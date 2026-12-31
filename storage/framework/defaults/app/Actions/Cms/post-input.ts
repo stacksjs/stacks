@@ -19,6 +19,7 @@ export function postInput(request: RequestInstance, creating: boolean) {
   catch (error) {
     if (error instanceof InputValidationError)
       return { error: error.message }
+
     throw error
   }
 }

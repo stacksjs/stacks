@@ -1,4 +1,5 @@
 import type { ModelRow, TaxRate } from '@stacksjs/orm'
+
 type TaxRateJsonResponse = ModelRow<typeof TaxRate>
 import { randomUUIDv7 } from 'bun'
 import { parseTaxRateWriteData } from '../tax-input'
@@ -14,6 +15,7 @@ import type { TaxRateWriteData } from './types'
  */
 export async function store(data: TaxRateWriteData): Promise<TaxRateJsonResponse> {
   data = parseTaxRateWriteData(data)
+
   try {
     return await db.transaction(async (trx) => {
       const taxData = {
@@ -63,6 +65,7 @@ export async function bulkStore(data: TaxRateWriteData[]): Promise<number> {
   try {
     return await db.transaction(async (trx) => {
       let createdCount = 0
+
       for (const item of data) {
         const taxData = {
           ...item,

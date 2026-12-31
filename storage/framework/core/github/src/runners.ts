@@ -25,6 +25,7 @@ export async function fetchRepoActiveRuns(
     ])
 
     const seen = new Map<number, Run>()
+
     for (const [rows, fallbackStatus] of [[inProgress, 'in_progress'], [queuedRuns, 'queued']] as const) {
       for (const r of rows) {
         if (!seen.has(r.id))
@@ -44,6 +45,7 @@ export async function fetchRepoActiveRuns(
         'jobs',
         options,
       )
+
       for (const j of jobs) {
         if (j.status === 'in_progress')
           running++

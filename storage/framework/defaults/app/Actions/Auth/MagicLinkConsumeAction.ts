@@ -8,9 +8,11 @@ import { createCsrfCookie } from '@stacksjs/router/csrf'
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   const current = getCurrentRequest() as unknown as Request | undefined
   if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
     return current
+
   return new Request('http://localhost/')
 }
 
@@ -47,6 +49,7 @@ export default new Action({
       // (stacksjs/stacks#3601).
       if (await passkeySignInRequired(grant.userId))
         return { kind: 'passkey' as const, grant }
+
       return {
         kind: 'login' as const,
         grant,
@@ -56,6 +59,7 @@ export default new Action({
         }),
       }
     })
+
     if (!consumed.ok) {
       const messages: Record<string, string> = {
         invalid: 'That sign-in link is not valid.',

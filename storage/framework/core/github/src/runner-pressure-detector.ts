@@ -92,14 +92,18 @@ interface ParsedSample {
 function medianConsecutiveInterval(sorted: ParsedSample[]): number {
   if (sorted.length < 2)
     return 0
+
   const deltas: number[] = []
+
   for (let i = 1; i < sorted.length; i++) {
     const delta = sorted[i]!.t - sorted[i - 1]!.t
     if (delta > 0)
       deltas.push(delta)
   }
+
   if (deltas.length === 0)
     return 0
+
   deltas.sort((a, b) => a - b)
   const mid = Math.floor(deltas.length / 2)
   return deltas.length % 2 === 1
@@ -142,15 +146,18 @@ export function detectRunnerPressure(
   const windowMs = options.windowMinutes * 60_000
   if (!Number.isFinite(now) || !Number.isFinite(options.queuedThreshold) || !Number.isFinite(windowMs) || windowMs <= 0)
     return []
+
   const cutoffMs = now - windowMs
 
   // Bucket all valid non-future samples by org so boundary samples taken
   // immediately before `cutoffMs` remain available for polling intervals > 1s.
   const byOrg = new Map<string, ParsedSample[]>()
+
   for (const s of samples) {
     const t = Date.parse(s.sampledAt)
     if (Number.isNaN(t) || t > now)
       continue
+
     const list = byOrg.get(s.org) ?? []
     list.push({ sample: s, t })
     byOrg.set(s.org, list)
@@ -167,6 +174,7 @@ export function detectRunnerPressure(
 
     const inWindow: ParsedSample[] = []
     let prior: ParsedSample | null = null
+
     for (const item of allOrgSamples) {
       if (item.t < cutoffMs)
         prior = item
@@ -186,6 +194,7 @@ export function detectRunnerPressure(
     // Include the immediately preceding boundary sample if it is contiguous
     // with the series (not separated by a multi-interval outage gap).
     let evaluated = inWindow
+
     if (prior && inWindow[0]!.t > cutoffMs) {
       const boundaryGap = inWindow[0]!.t - prior.t
       const maxBridgeGap = observedCadenceMs > 0

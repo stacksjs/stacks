@@ -9,6 +9,7 @@ import { useSearchEngine } from '@stacksjs/search-engine'
 export async function listIndexSettings(modelName?: string): Promise<Result<string, string>> {
   try {
     const { getFilterableAttributes, getSortableAttributes, getSearchableAttributes, getDisplayedAttributes } = useSearchEngine()
+
     for (const { file: modelFile, model: modelInstance } of await selectedSearchModels(modelName)) {
     const searchable = modelInstance.traits?.useSearch
 

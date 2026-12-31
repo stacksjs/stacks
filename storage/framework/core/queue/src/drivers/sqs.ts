@@ -140,6 +140,7 @@ export function signAwsV4Request(params: {
   body?: string
   date?: Date
 }): SignedAwsRequest {
+
   const parsed = new URL(params.url)
   const method = params.method.toUpperCase()
   const body = params.body ?? ''
@@ -148,11 +149,14 @@ export function signAwsV4Request(params: {
   const payloadHash = sha256Hex(body)
 
   const normalizedHeaders = new Map<string, string>()
+
   for (const [key, value] of Object.entries(params.headers ?? {})) {
     normalizedHeaders.set(key.toLowerCase(), value.trim().replace(/\s+/g, ' '))
   }
+
   normalizedHeaders.set('host', parsed.host)
   normalizedHeaders.set('x-amz-date', amzDate)
+
   if (params.sessionToken) {
     normalizedHeaders.set('x-amz-security-token', params.sessionToken)
   }
@@ -192,9 +196,11 @@ export function signAwsV4Request(params: {
   const authorization = `AWS4-HMAC-SHA256 Credential=${params.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
 
   const finalHeaders: Record<string, string> = {}
+
   for (const [k, v] of normalizedHeaders.entries()) {
     finalHeaders[k] = v
   }
+
   finalHeaders.authorization = authorization
 
   return {
@@ -227,6 +233,7 @@ export class SqsQueue {
     if (!config.region) {
       throw new Error('[queue/sqs] AWS region is required')
     }
+
     this.config = config
     this.fetchImpl = config.fetch ?? globalThis.fetch
   }
@@ -261,10 +268,12 @@ export class SqsQueue {
     if (this.config.endpoint) {
       return this.config.endpoint
     }
+
     if (this.config.prefix && (this.config.prefix.startsWith('http://') || this.config.prefix.startsWith('https://'))) {
       const parsed = new URL(this.config.prefix)
       return `${parsed.protocol}//${parsed.host}/`
     }
+
     return `https://sqs.${this.config.region}.amazonaws.com/`
   }
 
@@ -313,6 +322,7 @@ export class SqsQueue {
 
     const text = await response.text()
     let data: Record<string, unknown> = {}
+
     if (text) {
       try {
         data = JSON.parse(text) as Record<string, unknown>
@@ -402,9 +412,11 @@ export class SqsQueue {
     if (waitTimeSeconds !== undefined && waitTimeSeconds >= 0) {
       payload.WaitTimeSeconds = Math.min(Math.floor(waitTimeSeconds), 20)
     }
+
     if (visibilityTimeout !== undefined && visibilityTimeout >= 0) {
       payload.VisibilityTimeout = Math.floor(visibilityTimeout)
     }
+
     if (options.messageAttributeNames && options.messageAttributeNames.length > 0) {
       payload.MessageAttributeNames = options.messageAttributeNames
     }

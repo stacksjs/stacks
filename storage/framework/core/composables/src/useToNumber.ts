@@ -35,6 +35,7 @@ export function useToNumber(
   function convert(val: string | number): number {
     if (typeof val === 'number')
       return val
+
     let num: number
     if (method === 'parseInt')
       num = Number.parseInt(val, radix)
@@ -42,6 +43,7 @@ export function useToNumber(
       num = Number.parseFloat(val)
     if (nanToZero && Number.isNaN(num))
       return 0
+
     return num
   }
 

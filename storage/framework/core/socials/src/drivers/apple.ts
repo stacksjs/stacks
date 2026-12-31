@@ -109,6 +109,7 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
   public async getAuthUrl(): Promise<string> {
     if (this.native)
       throw new ConfigException('A native Apple provider redeems the app\'s codes; the web flow needs the Service ID')
+
     const state = this.resolveState()
     const { clientId, redirectUrl, scopes } = this.getConfig()
     this.validateConfig()
@@ -186,6 +187,7 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
     assertSafePublicHttpsUrl(this.baseUrl, 'Apple base URL')
 
     let claims: AppleIdTokenClaims
+
     try {
       claims = await verifyIdToken(token, {
         jwksUrl: `${this.baseUrl}/auth/keys`,
@@ -243,6 +245,7 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
     const input = `${this.base64urlJson(header)}.${this.base64urlJson(payload)}`
 
     let key: ReturnType<typeof createPrivateKey>
+
     try {
       key = createPrivateKey(privateKey)
     }

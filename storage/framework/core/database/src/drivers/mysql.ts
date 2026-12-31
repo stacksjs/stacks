@@ -65,8 +65,10 @@ export async function dropMysqlTables(): Promise<void> {
     if (!/^[a-z_][\w]*$/i.test(table)) {
       throw new Error(`[mysql] Refusing to drop table with unsafe name: ${table}`)
     }
+
     await db.unsafe(`DROP TABLE IF EXISTS \`${table}\``).execute()
   }
+
   await dropCommonTables()
 
   for (const userModel of modelFiles) {
@@ -77,6 +79,7 @@ export async function dropMysqlTables(): Promise<void> {
       if (!/^[a-z_][\w]*$/i.test(pivotTable.table)) {
         throw new Error(`[mysql] Refusing to drop pivot table with unsafe name: ${pivotTable.table}`)
       }
+
       await db.unsafe(`DROP TABLE IF EXISTS \`${pivotTable.table}\``).execute()
     }
   }
@@ -210,6 +213,7 @@ async function createTableMigration(modelPath: string): Promise<void> {
         migrationContent += `.notNull()`
       if (fieldOptions.unique)
         migrationContent += `.unique()`
+
       if (fieldOptions.default !== undefined) {
         if (typeof fieldOptions.default === 'string')
           migrationContent += `.defaultTo('${fieldOptions.default.replace(/'/g, "\\'")}')`
@@ -218,6 +222,7 @@ async function createTableMigration(modelPath: string): Promise<void> {
         else
           migrationContent += `.defaultTo(${fieldOptions.default})`
       }
+
       migrationContent += ``
     }
 
@@ -250,6 +255,7 @@ async function createTableMigration(modelPath: string): Promise<void> {
   // Add upvote table if useLikeable is enabled
   if (useLikeable) {
     const upvoteTable = getUpvoteTableName(model, tableName)
+
     if (upvoteTable) {
       // Singular FK — must match the runtime trait default or like()
       // can't write to the generated table (see getLikeableForeignKey).
@@ -365,6 +371,7 @@ export async function createAlterTableMigration(modelPath: string): Promise<void
   }
 
   const fieldValidations = findDifferingKeys(lastFields, currentFields)
+
   for (const fieldValidation of fieldValidations) {
     hasChanged = true
     const fieldNameFormatted = snakeCase(fieldValidation.key)
@@ -407,6 +414,7 @@ export function generateIndexCreationSQL(
     const whereClause = index.where ? ` WHERE ${index.where}` : ''
     return `  await db.unsafe(\`CREATE ${unique}INDEX IF NOT EXISTS \\\`${index.name}\\\` ON \\\`${tableName}\\\` (${cols})${whereClause}\`).execute()\n`
   }
+
   const columnsStr = index.columns.map(col => `'${snakeCase(col)}'`).join(', ')
   return `  await db.schema.createIndex('${index.name}').on('${tableName}').columns([${columnsStr}]).execute()\n`
 }
@@ -426,6 +434,7 @@ function reArrangeColumns(attributes: AttributesElements | undefined, tableName:
   let migrationContent = ''
 
   let previousField = ''
+
   for (const [fieldName] of fields) {
     const fieldNameFormatted = snakeCase(fieldName)
 

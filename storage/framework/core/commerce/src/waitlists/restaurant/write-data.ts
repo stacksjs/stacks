@@ -15,6 +15,7 @@ function timestamp(value: unknown): unknown {
     return formatDate(value <= 2147483647 ? value * 1000 : value)
   if (value instanceof Date)
     return formatDate(value)
+
   return value
 }
 

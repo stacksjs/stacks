@@ -19,6 +19,7 @@ export default new Action({
       const deleted = await transaction(async (trx) => {
         if (!await rowExists('pages', id, trx))
           return false
+
         await trx.deleteFrom('pages').where('id', '=', id).execute()
         return true
       })

@@ -131,6 +131,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
   async get(sid: string): Promise<SessionData | null> {
     const stored = await this.inner.get(sid)
     if (!stored) return null
+
     return this.unwrap(stored, sid)
   }
 
@@ -141,20 +142,24 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
   async all(): Promise<Record<string, SessionData>> {
     const wrapped = await this.inner.all?.() ?? {}
     const out: Record<string, SessionData> = {}
+
     for (const [sid, envelope] of Object.entries(wrapped)) {
       const decrypted = await this.unwrap(envelope, sid)
       if (decrypted) out[sid] = decrypted
     }
+
     return out
   }
 
   async length(): Promise<number> {
     if (this.inner.length) return this.inner.length()
+
     return Object.keys(await this.all()).length
   }
 
   async clear(): Promise<void> {
     if (this.inner.clear) return this.inner.clear()
+
     const sessions = await this.inner.all?.() ?? {}
     await Promise.all(Object.keys(sessions).map(sid => this.inner.destroy(sid)))
   }
@@ -188,6 +193,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
    */
   private async unwrap(stored: unknown, expectedSid?: string): Promise<SessionData | null> {
     if (!stored || typeof stored !== 'object') return null
+
     const candidate = stored as Partial<EncryptedEnvelope> & SessionData
 
     if (candidate._enc === true && typeof candidate.data === 'string') {
@@ -196,10 +202,12 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
         const decrypted = await decrypt(candidate.data, this.opts.appKey)
         const parsed = JSON.parse(decrypted) as SessionData & { __stacks_sid?: string }
         if (!parsed || typeof parsed !== 'object') return null
+
         if (expectedSid !== undefined) {
           if (typeof parsed.__stacks_sid !== 'string' || parsed.__stacks_sid !== expectedSid)
             return null
         }
+
         if (parsed.__stacks_sid !== undefined) {
           delete parsed.__stacks_sid
         }
@@ -208,6 +216,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
         if (expectedSid !== undefined) {
           parsed.id = expectedSid
         }
+
         return parsed
       }
       catch (err) {
@@ -220,6 +229,7 @@ export class EncryptedSessionStore implements SessionStore<SessionData> {
             .then(({ log }) => log.warn(`[session] EncryptedSessionStore failed to decrypt a session envelope (corrupted payload or APP_KEY mismatch): ${detail}`))
             .catch(() => {})
         }
+
         return null
       }
     }

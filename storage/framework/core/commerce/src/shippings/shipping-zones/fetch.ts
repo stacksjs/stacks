@@ -1,4 +1,5 @@
 import type { ModelRow, ShippingZone } from '@stacksjs/orm'
+
 type ShippingZoneJsonResponse = ModelRow<typeof ShippingZone>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
@@ -78,10 +79,13 @@ export async function getActiveShippingZones(): Promise<ShippingZoneJsonResponse
  */
 function zoneCoversCountry(countriesField: unknown, countryCode: string): boolean {
   if (!countriesField) return false
+
   const target = countryCode.trim().toUpperCase()
   if (!target) return false
+
   const raw = String(countriesField).trim()
   if (!raw) return false
+
   if (raw.startsWith('[')) {
     try {
       const parsed = JSON.parse(raw)
@@ -92,6 +96,7 @@ function zoneCoversCountry(countriesField: unknown, countryCode: string): boolea
       // Fall through to delimiter split
     }
   }
+
   return raw
     .split(/[\s,;|]+/)
     .map(token => token.replace(/^["']+|["']+$/g, '').trim().toUpperCase())
@@ -102,6 +107,7 @@ export async function getZonesByCountry(countryCode: string): Promise<ShippingZo
   const normalized = countryCode?.trim()
   if (!normalized || /[%_]/.test(normalized))
     return []
+
   try {
     // Load active zones and verify exact case-insensitive country token match
     // so PostgreSQL case-sensitive LIKE and substring collisions ('US' vs 'AUS') never occur.

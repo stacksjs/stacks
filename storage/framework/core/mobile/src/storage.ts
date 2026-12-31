@@ -22,11 +22,13 @@ export const storage: StorageApi = {
   setIfAbsent: (key, value) => afterBridge(() => {
     if (!supportsSetIfAbsent())
       throw Object.assign(new Error('This host or adapter cannot create storage atomically'), { code: 'STORAGE_SET_IF_ABSENT_UNSUPPORTED' })
+
     return craftStorage.setIfAbsent(key, value)
   }),
   compareAndSet: (key, expectedValue, nextValue) => afterBridge(() => {
     if (!supportsCompareAndSet())
       throw Object.assign(new Error('This host or adapter cannot compare storage atomically'), { code: 'STORAGE_COMPARE_AND_SET_UNSUPPORTED' })
+
     return craftStorage.compareAndSet(key, expectedValue, nextValue)
   }),
 }

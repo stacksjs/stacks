@@ -148,13 +148,16 @@ const MIME_TO_EXT: Record<string, string> = {
 
 function extFromOriginalName(name: string | undefined): string | null {
   if (!name) return null
+
   const idx = name.lastIndexOf('.')
   if (idx <= 0 || idx === name.length - 1) return null
+
   const ext = name.slice(idx + 1).toLowerCase()
   // Reject anything that looks like a path traversal token rather than an
   // extension, plus any non-alphanumeric content — defense in depth on top
   // of the storage adapter's own path checks.
   if (!/^[a-z0-9]+$/.test(ext)) return null
+
   return ext
 }
 
@@ -181,6 +184,7 @@ async function readBytes(file: UploadedFileLike): Promise<ArrayBuffer | Uint8Arr
   if (file.buffer !== undefined) return file.buffer
   if (typeof file.bytes === 'function') return await file.bytes()
   if (typeof file.arrayBuffer === 'function') return await file.arrayBuffer()
+
   throw new Error('UploadedFile is missing both `buffer` and `bytes()`/`arrayBuffer()` accessors - cannot read file contents.')
 }
 
@@ -204,6 +208,7 @@ async function resolveFilename(
   preReadBytes?: Uint8Array | Buffer,
 ): Promise<string> {
   if (typeof strategy === 'function') return strategy(file)
+
   switch (strategy) {
     case 'uuid': return crypto.randomUUID().replace(/-/g, '')
     case 'hash': {

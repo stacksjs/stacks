@@ -6,15 +6,19 @@ import { channelName, DurableReplayError, readInput } from './durable-replay-con
 export async function createDurableReplayResponse(options: { store: DurableReplayStore, channel: string, after: DurableReplayCursor | null, limit?: number, authorize: (channel: string) => boolean | Promise<boolean> }): Promise<Response> {
   channelName(options.channel)
   if (typeof options.authorize !== 'function') throw new TypeError('Durable replay requires current channel authorization')
+
   const { store, channel, after, limit } = options, authorize = options.authorize.bind(options)
   const response = (data: unknown, status: number) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+
   try {
     if (!await authorize(channel)) return response({ error: 'replay_forbidden' }, 403)
+
     let input
     try { input = readInput({ channel, after, limit }) }
     catch (error) { if (error instanceof TypeError) return response({ error: 'replay_input_invalid' }, 422); throw error }
     const result = await store.replay({ channel, ...input })
     if (!await authorize(channel)) return response({ error: 'replay_forbidden' }, 403)
+
     return response(result, result.gap ? 409 : 200)
   }
   catch (error) {

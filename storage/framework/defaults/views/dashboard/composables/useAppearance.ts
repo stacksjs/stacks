@@ -130,6 +130,7 @@ export function oppositeColorMode(mode: ColorMode, systemDark: boolean): 'light'
 function systemPrefersDark(): boolean {
   if (typeof window === 'undefined')
     return false
+
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
 }
 
@@ -169,6 +170,7 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
 export function readStoredAppearance(): AppearancePreferences {
   if (typeof window === 'undefined')
     return { ...DEFAULT_APPEARANCE }
+
   try {
     return normalizeAppearance(JSON.parse(window.localStorage?.getItem(APPEARANCE_STORAGE_KEY) || '{}'))
   }
@@ -237,7 +239,9 @@ export const appearanceStore = defineStore('appearance', () => {
   function persist(): void {
     if (typeof window === 'undefined')
       return
+
     const next = snapshot()
+
     try {
       // Save during the interaction so an immediate navigation sees the new
       // value in the synchronous appearance bootstrap.
@@ -246,6 +250,7 @@ export const appearanceStore = defineStore('appearance', () => {
     catch {
       // The appearance still works in this document if storage is disabled.
     }
+
     dashboardPreferences.save('appearance', next)
   }
 
@@ -262,6 +267,7 @@ export const appearanceStore = defineStore('appearance', () => {
     isDark.set(dark)
     if (typeof document === 'undefined')
       return
+
     const root = document.documentElement
 
     root.dataset.appearance = prefs.sidebarStyle
@@ -285,6 +291,7 @@ export const appearanceStore = defineStore('appearance', () => {
   function setSidebarStyle(style: SidebarStyle): void {
     if (!isSidebarStyle(style))
       return
+
     sidebarStyle.set(style)
     themeSidebarOverride.set(true)
     persist()
@@ -300,6 +307,7 @@ export const appearanceStore = defineStore('appearance', () => {
   function setColorMode(mode: ColorMode): void {
     if (!isColorMode(mode))
       return
+
     colorMode.set(mode)
     persist()
     apply()
@@ -308,6 +316,7 @@ export const appearanceStore = defineStore('appearance', () => {
   function setAnimation(value: DashboardAnimation): void {
     if (!isDashboardAnimation(value))
       return
+
     animation.set(value)
     apply()
     persist()
@@ -315,6 +324,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
   function setAppIcon(value: DashboardAppIcon): void {
     if (!isDashboardAppIcon(value)) return
+
     appIcon.set(value)
     apply()
     void applyDesktopAppIcon(dashboardAppIconUrl(value))
@@ -323,6 +333,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
   function setDesktopPresence(value: DashboardDesktopPresence): void {
     if (!isDashboardDesktopPresence(value)) return
+
     desktopPresence.set(value)
     void applyDesktopPresence(value)
     persist()
@@ -330,6 +341,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
   function setOpenAtLogin(value: boolean): void {
     if (typeof value !== 'boolean') return
+
     openAtLogin.set(value)
     void applyDesktopOpenAtLogin(value)
     persist()
@@ -412,10 +424,13 @@ export type AppearanceSnapshot = typeof appearanceStore
 function installAppearanceListeners(): void {
   if (typeof window === 'undefined')
     return
+
   const g = globalThis as typeof globalThis & { __stacksAppearanceListenersInstalled?: boolean }
   if (g.__stacksAppearanceListenersInstalled)
     return
+
   g.__stacksAppearanceListenersInstalled = true
+
   function sync(next: AppearancePreferences): void {
     appearanceStore.sidebarStyle.set(next.sidebarStyle)
     appearanceStore.themeSidebarOverride.set(next.themeSidebarOverride === true)
@@ -427,12 +442,15 @@ function installAppearanceListeners(): void {
     appearanceStore.openAtLogin.set(next.openAtLogin === true)
     appearanceStore.apply()
   }
+
   window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {
     sync((event as CustomEvent<DashboardPreferences>).detail.appearance ?? DEFAULT_APPEARANCE)
   })
+
   window.addEventListener('storage', (event) => {
     if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) sync(readStoredAppearance())
   })
+
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
     const store = appearanceStore
     store.systemDark.set(event.matches)

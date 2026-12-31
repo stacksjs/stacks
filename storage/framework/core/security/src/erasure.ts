@@ -62,6 +62,7 @@ export function evaluateGdprErasurePlan(
           retainUntil: null,
         }
       }
+
       if (retainMs > nowMs) {
         return {
           category: item.category,

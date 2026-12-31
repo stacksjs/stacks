@@ -13,6 +13,7 @@ export default new Action({
     try {
       const Model = await resolveDashboardModel('User')
       if (!Model) return response.json({ message: 'Model not found.' }, 404)
+
       return await Model.count()
     }
     catch (error) {

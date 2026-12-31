@@ -155,6 +155,7 @@ function isSensitiveEntry(key: string, value: unknown, extraKeys?: readonly Scru
     return true
   if (isCount(value))
     return false
+
   const segments = normalizeKey(key).split('_').filter(Boolean)
   const bounded = `_${segments.join('_')}_`
   return segments.some(segment => PLURAL_WORD_TOKENS.has(segment)) || PLURAL_SEGMENT_PHRASES.some(phrase => bounded.includes(phrase))
@@ -166,18 +167,21 @@ function isSensitiveEntry(key: string, value: unknown, extraKeys?: readonly Scru
  */
 export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[]): boolean {
   if (!key) return false
+
   const normalized = normalizeKey(key)
 
   if (DEFAULT_NORMALIZED_KEYS.has(normalized) || isScrubField(key))
     return true
 
   const segments = normalized.split('_').filter(Boolean)
+
   for (const seg of segments) {
     if (DEFAULT_WORD_TOKENS.has(seg))
       return true
   }
 
   const bounded = `_${segments.join('_')}_`
+
   for (const phrase of DEFAULT_SEGMENT_PHRASES) {
     if (bounded.includes(phrase))
       return true
@@ -195,6 +199,7 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
           pattern.lastIndex = 0
         if (pattern.test(key))
           return true
+
         if (pattern.global || pattern.sticky)
           pattern.lastIndex = 0
         if (pattern.test(normalized))
@@ -206,6 +211,7 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
           return true
       }
     }
+
     return false
   }
 
@@ -231,13 +237,16 @@ const scrubbedErrorOriginals = new WeakMap<Error, Error>()
 export function originalErrorOf(error: Error): Error {
   let current = error
   let depth = 0
+
   while (depth < MAX_SCRUB_DEPTH) {
     const parent = scrubbedErrorOriginals.get(current)
     if (!parent || parent === current)
       break
+
     current = parent
     depth++
   }
+
   return current
 }
 
@@ -282,16 +291,19 @@ const CREDENTIAL_HEADER = /(?<![\w-])((?:proxy-)?authorization|set-cookie2?|cook
 function namesCredential(separator: string, value: string, rest: string): boolean {
   if (/^["']/.test(value) || separator === '=')
     return true
+
   return /\d/.test(value) || value.length >= 16 || /^\s*(?:[\r\n,;)}\]]|$)/.test(rest)
 }
 
 function scrubNamedValues(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
   const plain = (name: string) => name.replace(/[[\].]+/g, '_')
   let out = input
+
   if (out.includes(':')) {
     out = out.replace(CREDENTIAL_HEADER, (match, name: string, separator: string, value: string) => {
       if (/cookie/i.test(name))
         return value.includes('=') ? `${name}${separator}${replacement}` : match
+
       return value.includes(replacement) ? match : /^\S+(?:\s+\S*[\d=]\S*)*\s*$/.test(value) ? `${name}${separator}${replacement}` : match
     })
     for (const member of JSON_MEMBERS) {
@@ -299,18 +311,22 @@ function scrubNamedValues(input: string, replacement: string, extraKeys?: readon
         const bare = value.replace(/^\\?["']|\\?["']$/g, '')
         if (bare === replacement || !isSensitiveEntry(plain(name), bare, extraKeys))
           return match
+
         return `${quote}${name}${quote}${separator}${quote}${replacement}${quote}`
       })
     }
   }
+
   if (!out.includes('=') && !out.includes(':'))
     return out
+
   return out.replace(NAMED_VALUE, (match, name: string, separator: string, value: string, offset: number) => {
     const bare = value.replace(/^["']|["']$/g, '')
     if (bare.startsWith(replacement) || /^(?:Bearer|Basic)$/i.test(bare) || !isSensitiveEntry(plain(name), bare, extraKeys))
       return match
     if (!namesCredential(separator, value, out.slice(offset + match.length)))
       return match
+
     const quote = /^["']/.test(value) ? value[0] : ''
     return `${name}${separator}${quote}${replacement}${quote}`
   })
@@ -318,11 +334,14 @@ function scrubNamedValues(input: string, replacement: string, extraKeys?: readon
 
 function scrubString(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
   let out = input
+
   for (const pattern of scrubPathPatterns) {
     out = out.replace(pattern, (_match, boundary: string, prefix: string) => `${boundary}${prefix}${replacement}`)
   }
+
   for (const { pattern, replace } of INLINE_SECRET_PATTERNS) {
     pattern.lastIndex = 0
+
     if (pattern.test(out)) {
       pattern.lastIndex = 0
       out = out.replace(pattern, replacement === REDACTED_VALUE ? replace : replace.replace('[REDACTED]', replacement))
@@ -349,17 +368,21 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
     return err
 
   let hasSensitive = messageChanged || stackChanged || (hasCause && typeof err.cause === 'object' && err.cause !== null) || (hasCause && typeof err.cause === 'string' && scrubString(err.cause, replacement, options.extraKeys) !== err.cause)
+
   if (!hasSensitive) {
     for (const key of keys) {
       const val = (err as unknown as Record<string, unknown>)[key]
+
       if (isSensitiveEntry(key, val, options.extraKeys)) {
         hasSensitive = true
         break
       }
+
       if (val && typeof val === 'object') {
         hasSensitive = true
         break
       }
+
       if (typeof val === 'string' && scrubString(val, replacement, options.extraKeys) !== val) {
         hasSensitive = true
         break
@@ -379,6 +402,7 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
   for (const key of keys) {
     if (PROTOTYPE_POLLUTION_KEYS.has(key))
       continue
+
     const val = (err as unknown as Record<string, unknown>)[key]
     ;(cloned as unknown as Record<string, unknown>)[key] = isSensitiveEntry(key, val, options.extraKeys)
       ? replacement
@@ -409,6 +433,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
 
   if (value instanceof Error) {
     seen.add(value)
+
     try {
       return scrubError(value, seen, options, depth)
     }
@@ -419,6 +444,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
 
   if (Array.isArray(value)) {
     seen.add(value)
+
     try {
       return value.map(item => scrubInner(item, seen, options, depth + 1))
     }
@@ -432,6 +458,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
+
       out[key] = isSensitiveEntry(key, val, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
@@ -442,6 +469,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
+
       out[key] = isSensitiveEntry(key, val, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
@@ -449,16 +477,20 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
 
   if (value instanceof Map) {
     seen.add(value)
+
     try {
       const out: Record<string, unknown> = {}
+
       for (const [rawKey, val] of value.entries()) {
         const key = String(rawKey)
         if (PROTOTYPE_POLLUTION_KEYS.has(key))
           continue
+
         out[key] = isSensitiveEntry(key, val, options.extraKeys)
           ? replacement
           : scrubInner(val, seen, options, depth + 1)
       }
+
       return out
     }
     finally {
@@ -468,6 +500,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
 
   if (value instanceof Set) {
     seen.add(value)
+
     try {
       return [...value].map(item => scrubInner(item, seen, options, depth + 1))
     }
@@ -477,14 +510,18 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
   }
 
   const proto = Object.getPrototypeOf(value)
+
   if (proto !== Object.prototype && proto !== null) {
     // Scrub class instances (ORM models, DTOs, etc.) via toJSON() or enumerable own properties
     // instead of returning them unredacted.
     if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
       return value
+
     seen.add(value)
+
     try {
       const toJson = (value as { toJSON?: () => unknown }).toJSON
+
       if (typeof toJson === 'function') {
         try {
           const json = toJson.call(value)
@@ -495,17 +532,22 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
           // Fall through to own enumerable properties
         }
       }
+
       const entries = Object.entries(value as Record<string, unknown>)
       if (entries.length === 0)
         return value
+
       const out: Record<string, unknown> = {}
+
       for (const [key, val] of entries) {
         if (PROTOTYPE_POLLUTION_KEYS.has(key))
           continue
+
         out[key] = isSensitiveEntry(key, val, options.extraKeys)
           ? replacement
           : scrubInner(val, seen, options, depth + 1)
       }
+
       return out
     }
     finally {
@@ -514,15 +556,19 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
   }
 
   seen.add(value)
+
   try {
     const out: Record<string, unknown> = {}
+
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         continue
+
       out[key] = isSensitiveEntry(key, val, options.extraKeys)
         ? replacement
         : scrubInner(val, seen, options, depth + 1)
     }
+
     return out
   }
   finally {
@@ -547,6 +593,7 @@ export function scrubValue<T>(value: T, options: ScrubOptions = {}): T {
 ): unknown => {
   if (!scrubbingEnabled)
     return value
+
   return scrubValue(value, extraKeys && extraKeys.length > 0 ? { extraKeys } : undefined)
 }
 
@@ -583,6 +630,7 @@ function described(value: unknown): string {
     return JSON.stringify(value)
   if (value === null || typeof value !== 'object')
     return String(value)
+
   return Array.isArray(value) ? 'a list' : 'an object'
 }
 
@@ -596,9 +644,11 @@ export function readScrubSettings(scrub: unknown): ScrubSettings {
   const settings: ScrubSettings = { enabled: true, keys: [], pathPrefixes: [], ignored: [] }
   if (!scrub || typeof scrub !== 'object')
     return settings
+
   const { enabled, keys, pathPrefixes } = scrub as { enabled?: unknown, keys?: unknown, pathPrefixes?: unknown }
   if (enabled === false)
     settings.enabled = false
+
   if (Array.isArray(keys)) {
     for (const key of keys) {
       if (key instanceof RegExp || (typeof key === 'string' && key.length > 0))
@@ -610,6 +660,7 @@ export function readScrubSettings(scrub: unknown): ScrubSettings {
   else if (keys !== undefined) {
     settings.ignored.push(`keys: ${described(keys)}`)
   }
+
   if (Array.isArray(pathPrefixes)) {
     for (const prefix of pathPrefixes) {
       if (typeof prefix === 'string' && /^\/(?:[\w.~-]+\/)*[\w.~-]+\/?$/.test(prefix))
@@ -621,6 +672,7 @@ export function readScrubSettings(scrub: unknown): ScrubSettings {
   else if (pathPrefixes !== undefined) {
     settings.ignored.push(`pathPrefixes: ${described(pathPrefixes)}`)
   }
+
   return settings
 }
 
@@ -630,6 +682,7 @@ export function setScrubPathPrefixes(prefixes: readonly string[]): void {
     const encodedPrefix = [...prefix].map((character) => {
       if (character === '/')
         return '/'
+
       const literal = character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       return `(?:${literal}|%${character.charCodeAt(0).toString(16)})`
     }).join('')
@@ -722,6 +775,7 @@ export function runProcessors(
       const next = processor(current)
       if (next === null)
         return null
+
       if (next && typeof next === 'object')
         current = next
     }

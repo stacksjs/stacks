@@ -13,7 +13,9 @@ let handshakeTimer: ReturnType<typeof setTimeout> | null = null
 function postSettingsPane(relativeHref: string): void {
   if (typeof BroadcastChannel === 'undefined')
     return
+
   pendingPaneRequest = { href: relativeHref, at: Date.now() }
+
   if (!handshakeChannel) {
     handshakeChannel = new BroadcastChannel(paneChannel)
     handshakeChannel.onmessage = ({ data }) => {
@@ -21,10 +23,12 @@ function postSettingsPane(relativeHref: string): void {
         if (Date.now() - pendingPaneRequest.at <= pendingPaneTtlMs) {
           handshakeChannel?.postMessage({ type: 'navigate', href: pendingPaneRequest.href })
         }
+
         pendingPaneRequest = null
       }
     }
   }
+
   handshakeChannel.postMessage({ type: 'navigate', href: relativeHref })
   if (handshakeTimer)
     clearTimeout(handshakeTimer)
@@ -40,6 +44,7 @@ export function isDashboardSettingsPath(path: string): boolean {
   const normalized = path.replace(/\/+$/, '')
   if (normalized === '/settings' || settingsPanes.some(pane => pane.href === normalized))
     return true
+
   const prefix = '/settings/config/'
   const section = normalized.startsWith(prefix) && projectConfigSection(normalized.slice(prefix.length))
   return Boolean(section && section.id !== 'general')
@@ -48,12 +53,14 @@ export function isDashboardSettingsPath(path: string): boolean {
 /** Return false when the link should continue through ordinary navigation. */
 export function openDashboardSettings(href = '/settings'): boolean {
   let url: URL
+
   try {
     url = new URL(href, location.href)
   }
   catch {
     return false
   }
+
   if (url.origin !== location.origin || !isDashboardSettingsPath(url.pathname) || isDashboardSettingsPath(location.pathname))
     return false
 
@@ -78,6 +85,7 @@ export function openDashboardSettings(href = '/settings'): boolean {
     }).catch(() => {
       location.assign(url.href)
     })
+
     return true
   }
 
@@ -96,6 +104,7 @@ export function openDashboardSettings(href = '/settings'): boolean {
     try { currentUrl = new URL(browserWindow.location.href) }
     catch {}
     const relativeHref = url.pathname + url.search + url.hash
+
     if (
       currentUrl
       && currentUrl.origin === location.origin
@@ -109,6 +118,7 @@ export function openDashboardSettings(href = '/settings'): boolean {
       browserWindow.location.href = url.href
     }
   }
+
   browserWindow.focus()
   return true
 }
@@ -116,9 +126,11 @@ export function openDashboardSettings(href = '/settings'): boolean {
 export function handleDashboardSettingsClick(event: MouseEvent): void {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
     return
+
   const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
   if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self'))
     return
+
   if (openDashboardSettings(link.href)) {
     event.preventDefault()
     event.stopPropagation()
@@ -128,6 +140,7 @@ export function handleDashboardSettingsClick(event: MouseEvent): void {
 export function listenForSettingsPane(navigate: (href: string) => void): () => void {
   if (typeof BroadcastChannel === 'undefined')
     return () => {}
+
   const channel = new BroadcastChannel(paneChannel)
   channel.onmessage = ({ data }) => {
     const rawHref = typeof data === 'string'
@@ -137,13 +150,16 @@ export function listenForSettingsPane(navigate: (href: string) => void): () => v
           : ''
     if (!rawHref || !rawHref.startsWith('/') || rawHref.startsWith('//'))
       return
+
     let url: URL
+
     try {
       url = new URL(rawHref, location.href)
     }
     catch {
       return
     }
+
     if (url.origin === location.origin && isDashboardSettingsPath(url.pathname) && url.href !== location.href)
       navigate(url.pathname + url.search + url.hash)
   }
@@ -179,11 +195,13 @@ export function returnToDashboard(event: MouseEvent, canLeave?: () => boolean): 
     const confirmed = typeof window.confirm === 'function'
       ? window.confirm('You have unsaved changes. Leave settings without saving?')
       : false
+
     if (!confirmed) {
       event.preventDefault()
       return
     }
   }
+
   if (window.opener && !window.opener.closed) {
     event.preventDefault()
     window.opener.focus()

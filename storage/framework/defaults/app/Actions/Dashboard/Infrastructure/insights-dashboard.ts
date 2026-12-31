@@ -40,6 +40,7 @@ export function compactSql(value: unknown, maximumLength = 240): string {
   const query = String(value || '').replace(/\s+/g, ' ').trim()
   if (query.length <= maximumLength)
     return query
+
   return `${query.slice(0, Math.max(0, maximumLength - 1)).trimEnd()}…`
 }
 

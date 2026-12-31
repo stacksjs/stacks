@@ -11,6 +11,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Pro
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error(`Operation timed out after ${ms}ms`)), ms)
   })
+
   try {
     return await Promise.race([promise, timeoutPromise])
   } finally {
@@ -20,10 +21,13 @@ async function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Pro
 
 function loadAwsCredentials(): void {
   const envPath = '.env.production'
+
   if (existsSync(envPath)) {
     const content = readFileSync(envPath, 'utf-8')
+
     for (const line of content.split('\n')) {
       const eq = line.indexOf('=')
+
       if (eq > 0 && !line.startsWith('#')) {
         process.env[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
       }
@@ -77,6 +81,7 @@ export function sms(buddy: CLI): void {
 
         // Phone Numbers
         console.log('Phone Numbers:')
+
         if (statusPhoneNumbers.length === 0) {
           console.log('  No phone numbers provisioned')
           console.log('  Run `buddy sms:setup` to provision a phone number')
@@ -97,6 +102,7 @@ export function sms(buddy: CLI): void {
 
         // Topics
         console.log('\nSNS Topics:')
+
         if (status.topics.length === 0) {
           console.log('  No SMS topics configured')
         }
@@ -130,6 +136,7 @@ export function sms(buddy: CLI): void {
 
           if (activeNumbers && activeNumbers.length > 0) {
             console.log('\n✅ SMS Service Active (End User Messaging)')
+
             for (const phone of activeNumbers) {
               console.log(`  Phone: ${phone.PhoneNumber} (${phone.Status})`)
             }
@@ -144,6 +151,7 @@ export function sms(buddy: CLI): void {
           process.exit(1)
         }
       }
+
       process.exit(0)
     })
 
@@ -182,8 +190,10 @@ export function sms(buddy: CLI): void {
 
         // Handle template if specified
         let finalMessage = msg
+
         if (options?.template && smsConfig?.templates) {
           const template = smsConfig.templates.find(t => t.name === options.template)
+
           if (template) {
             finalMessage = template.body
             console.log(`Using template: ${options.template}`)
@@ -205,6 +215,7 @@ export function sms(buddy: CLI): void {
         if (result.messageId) {
           console.log('✅ SMS sent successfully!')
           console.log(`   Message ID: ${result.messageId}`)
+
           if (originationNumber) {
             console.log(`   From: ${originationNumber}`)
           }
@@ -231,8 +242,10 @@ export function sms(buddy: CLI): void {
           console.log('\n💡 Phone number is still pending verification (24-72 hours for toll-free).')
           console.log('   Run `buddy sms:status` to check current status.')
         }
+
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -297,15 +310,19 @@ export function sms(buddy: CLI): void {
         if (result.success) {
           const setupResult = result as typeof result & { phoneNumber?: string, phoneNumberStatus?: string }
           console.log('\n✅ SMS infrastructure setup complete!\n')
+
           if (setupResult.phoneNumber) {
             console.log(`  Phone Number: ${setupResult.phoneNumber} (${setupResult.phoneNumberStatus ?? 'unknown'})`)
           }
+
           if (result.twoWayTopicArn) {
             console.log(`  Two-Way Topic: ${result.twoWayTopicArn}`)
           }
+
           if (result.inboxBucket) {
             console.log(`  Inbox: s3://${result.inboxBucket}/${result.inboxPrefix}`)
           }
+
           console.log(`  Spending Limit: $${result.spendingLimit}/month`)
           console.log(`  Sandbox Status: ${result.sandboxStatus}`)
 
@@ -316,6 +333,7 @@ export function sms(buddy: CLI): void {
 
           if (result.warnings.length > 0) {
             console.log('\n⚠️  Warnings:')
+
             for (const warning of result.warnings) {
               console.log(`   - ${warning}`)
             }
@@ -327,20 +345,25 @@ export function sms(buddy: CLI): void {
         }
         else {
           console.error('\n❌ SMS setup completed with errors:\n')
+
           for (const error of result.errors) {
             console.error(`   - ${error}`)
           }
+
           process.exit(1)
         }
       }
       catch (error: unknown) {
         console.error('Error setting up SMS:', getErrorMessage(error))
+
         if (getErrorMessage(error).includes('timeout')) {
           console.log('\n💡 Setup timed out. Some operations may have completed.')
           console.log('   Run `buddy sms:status` to check current status.')
         }
+
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -375,12 +398,15 @@ export function sms(buddy: CLI): void {
       }
       catch (error: unknown) {
         console.error('Error adding phone:', getErrorMessage(error))
+
         if (getErrorMessage(error).includes('already exists')) {
           console.log('\n💡 Phone number may already be in the sandbox.')
           console.log('   Run `buddy sms:status` to check sandbox numbers.')
         }
+
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -415,6 +441,7 @@ export function sms(buddy: CLI): void {
         console.error('Error verifying phone:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -447,6 +474,7 @@ export function sms(buddy: CLI): void {
         console.error('Error listing sandbox phones:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 

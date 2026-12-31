@@ -58,9 +58,11 @@ export function parseHeaderList(input?: Record<string, string> | string | readon
   for (const raw of list) {
     if (typeof raw !== 'string')
       continue
+
     const idx = raw.indexOf(':')
     if (idx <= 0)
       continue
+
     const name = raw.slice(0, idx).trim()
     const value = raw.slice(idx + 1).trim()
     if (name)
@@ -100,6 +102,7 @@ export async function runHttpBenchmark(options: HttpBenchmarkOptions): Promise<H
     throw new Error('A target URL is required.')
 
   let parsedUrl: URL
+
   try {
     parsedUrl = new URL(rawUrl)
   }
@@ -135,6 +138,7 @@ export async function runHttpBenchmark(options: HttpBenchmarkOptions): Promise<H
         return
 
       const reqStart = performance.now()
+
       try {
         const res = await fetchFn(parsedUrl.toString(), {
           method,

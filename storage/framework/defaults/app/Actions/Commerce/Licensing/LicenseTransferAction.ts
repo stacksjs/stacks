@@ -22,6 +22,7 @@ export default new Action({
         fromEmail: request.get('email'),
         toEmail: request.get('toEmail'),
       })
+
       if (!result.ok) {
         // "No such key" and "not yours" are one answer, so a key cannot be probed for its owner.
         const reason = result.reason === 'not-owner' ? 'not-found' : result.reason
@@ -30,6 +31,7 @@ export default new Action({
           : result.message
         return refusal(reason, message)
       }
+
       return response.json({ ok: true, email: result.license.email })
     })
   },

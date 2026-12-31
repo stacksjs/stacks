@@ -34,6 +34,7 @@ export default new Action({
     catch (err) {
       if (isUnprovisionedInboxError(err))
         return response.json({ message: 'Email not found.' }, 404)
+
       return inboxActionError(err, 'Email content could not be loaded.')
     }
   },

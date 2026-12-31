@@ -73,6 +73,7 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
     return { ok: false, reason: 'invalid', errors: { email: [TAKEN] } }
 
   let id: number | string
+
   try {
     await dependencies.clearSetupLinks(email)
     // Never shown, mailed or logged: it only has to satisfy the column until
@@ -82,6 +83,7 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
     const createdId = (row?.id ?? row?.attributes?.id) as number | string | null | undefined
     if (createdId === undefined || createdId === null)
       throw new Error('The created user came back without an id.')
+
     id = createdId
   }
   catch (error) {
@@ -90,12 +92,14 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
     // Two operators inviting one address at once: the second loses here.
     if (isUniqueViolation(error))
       return { ok: false, reason: 'invalid', errors: { email: [TAKEN] } }
+
     return { ok: false, reason: 'failed', cause: error }
   }
 
   const now = dependencies.now?.() ?? new Date()
   const expiresAt = new Date(now.getTime() + USER_INVITATION_DAYS * DAY_MS)
   let cause: unknown = new Error('No setup link was issued for the new account.')
+
   try {
     if (await dependencies.sendSetupLink(email, expiresAt))
       return { ok: true, id, email, expiresAt }
@@ -113,5 +117,6 @@ export async function inviteUser(input: InviteUserInput, dependencies: InviteUse
     // The account exists and its holder was never told. Say exactly that.
     return { ok: false, reason: 'stranded', cause: new AggregateError([cause, error], 'The invitation was not delivered and its account could not be removed.') }
   }
+
   return { ok: false, reason: 'undelivered', cause }
 }

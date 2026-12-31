@@ -202,12 +202,14 @@ export function getDriver(driverName: string): AIDriver {
       if (!apiKeys.anthropic) {
         throw new Error('Anthropic API key not set. Configure your API key in settings.')
       }
+
       return createAnthropicDriver({ apiKey: apiKeys.anthropic })
 
     case 'openai':
       if (!apiKeys.openai) {
         throw new Error('OpenAI API key not set. Configure your API key in settings.')
       }
+
       return createOpenAIDriver({ apiKey: apiKeys.openai })
 
     case 'ollama':
@@ -264,12 +266,14 @@ function getAllowedGitHosts(explicit?: string[]): Set<string> {
     .map(h => h.trim().toLowerCase())
     .filter(Boolean)
   for (const h of envHosts) hosts.add(h)
+
   if (explicit) {
     for (const h of explicit) {
       const normalized = h.trim().toLowerCase()
       if (normalized) hosts.add(normalized)
     }
   }
+
   return hosts
 }
 
@@ -281,9 +285,11 @@ function getAllowedLocalRoots(explicit?: string[]): string[] {
     ...(explicit || []),
   ]
   const resolved: string[] = []
+
   for (const candidate of candidates) {
     const expanded = candidate.startsWith('~') ? candidate.replace(/^~/, homedir()) : candidate
     const abs = resolve(expanded)
+
     try {
       resolved.push(existsSync(abs) ? realpathSync(abs) : abs)
     }
@@ -291,16 +297,19 @@ function getAllowedLocalRoots(explicit?: string[]): string[] {
       resolved.push(abs)
     }
   }
+
   return resolved
 }
 
 function isWithinAllowedRoots(targetPath: string, allowedRoots: string[]): boolean {
   const targetReal = realpathSync(targetPath)
+
   for (const root of allowedRoots) {
     const rel = relative(root, targetReal)
     if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)))
       return true
   }
+
   return false
 }
 
@@ -313,10 +322,12 @@ export async function openRepository(input: string, options: OpenRepositoryOptio
   let repoName: string
 
   const trimmedInput = input.trim()
+
   if (trimmedInput.startsWith('https://') || trimmedInput.startsWith('http://') || trimmedInput.startsWith('git@') || trimmedInput.includes('github.com')) {
     if (trimmedInput.startsWith('-')) {
       throw new Error(`Invalid repository URL: ${trimmedInput}`)
     }
+
     const allowedHosts = getAllowedGitHosts(options.allowedHosts)
     const httpsMatch = trimmedInput.match(/^https:\/\/([A-Za-z0-9.-]+)\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/)
     const sshMatch = trimmedInput.match(/^git@([A-Za-z0-9.-]+):([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/)
@@ -324,18 +335,22 @@ export async function openRepository(input: string, options: OpenRepositoryOptio
     if (!match) {
       throw new Error(`Invalid repository URL: ${trimmedInput}`)
     }
+
     const remoteHost = match[1]!.toLowerCase()
     if (!allowedHosts.has(remoteHost)) {
       throw new Error(`Repository host "${remoteHost}" is not in the allowed git hosts list`)
     }
 
     repoName = match[3] || 'repo'
+
     if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..') {
       throw new Error(`Invalid repository name: ${repoName}`)
     }
+
     if (!existsSync(CONFIG.workDir)) {
       mkdirSync(CONFIG.workDir, { recursive: true })
     }
+
     repoPath = join(CONFIG.workDir, repoName)
 
     if (existsSync(repoPath)) {
@@ -428,9 +443,11 @@ export async function applyChanges(aiResponse: string): Promise<string[]> {
 
     // Verify existing ancestor directory does not escape repoRoot via symlink.
     let ancestor = dirname(fullPath)
+
     while (!existsSync(ancestor) && ancestor !== dirname(ancestor)) {
       ancestor = dirname(ancestor)
     }
+
     if (existsSync(ancestor)) {
       const realAncestor = realpathSync(ancestor)
       if (realAncestor !== repoRoot && !realAncestor.startsWith(repoRoot + sep)) {
@@ -450,6 +467,7 @@ export async function applyChanges(aiResponse: string): Promise<string[]> {
     }
 
     const dir = dirname(fullPath)
+
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true })
     }
@@ -578,12 +596,15 @@ export async function buddyProcessStreaming(
 
   // Build command with conversation history for context
   let contextualCommand = command
+
   if (history && history.length > 0) {
     let conversationContext = '## Previous Conversation\nHere is our conversation so far:\n\n'
+
     for (const msg of history) {
       const role = msg.role === 'user' ? 'User' : 'Assistant'
       conversationContext += `**${role}:** ${msg.content}\n\n`
     }
+
     conversationContext += '---\n\n## Current Request\n'
     contextualCommand = conversationContext + command
   }
@@ -618,6 +639,7 @@ export async function buddyStreamSimple(
 
   // Build conversation messages
   const messages: AIMessage[] = []
+
   if (history && history.length > 0) {
     for (const msg of history) {
       messages.push({
@@ -626,6 +648,7 @@ export async function buddyStreamSimple(
       })
     }
   }
+
   messages.push({ role: 'user', content: command })
 
   // For simple Q&A mode, use a generic helpful assistant prompt
@@ -678,6 +701,7 @@ Be concise but thorough. If the user asks about coding or their project specific
 
         const reader = response.body?.getReader()
         if (!reader) throw new Error('No response body')
+
         activeReader = reader
 
         const decoder = new TextDecoder()
@@ -698,6 +722,7 @@ Be concise but thorough. If the user asks about coding or their project specific
 
               try {
                 const event = JSON.parse(data) as { type?: string; delta?: { text?: string } }
+
                 if (event.type === 'content_block_delta' && event.delta?.text) {
                   const text = event.delta.text
                   fullResponse += text
@@ -719,6 +744,7 @@ Be concise but thorough. If the user asks about coding or their project specific
       }
       catch (error) {
         resolveFullResponse(fullResponse) // Resolve with what we have
+
         if (!abortController.signal.aborted) {
           controller.error(error)
         }

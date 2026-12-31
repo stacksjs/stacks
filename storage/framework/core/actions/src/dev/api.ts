@@ -80,6 +80,7 @@ warnShadowedSecurityDefaults()
 // `app/Lib/typesense-dev.ts` with `ensureTypesenseRunning()`.
 try {
   const typesenseDev = path.appPath('Lib/typesense-dev.ts')
+
   if (existsSync(typesenseDev)) {
     const mod = await import(typesenseDev)
     if (typeof mod.ensureTypesenseRunning === 'function')
@@ -100,8 +101,10 @@ catch (err) {
 // so a missing/broken app/Listener.ts can't crash the API boot.
 try {
   const listenerPath = path.appPath('Listener.ts')
+
   if (existsSync(listenerPath)) {
     const listener = await import(listenerPath)
+
     if (typeof listener.handleEvents === 'function') {
       await listener.handleEvents()
     }
@@ -195,6 +198,7 @@ route.use(async (request, next) => {
   ) {
     try {
       const body = await response.clone().json()
+
       if (body && (body.message === 'Not Found' || body.error === 'Not Found')) {
         const url = new URL(request.url)
         const enriched = {
@@ -251,9 +255,11 @@ try {
 catch (err: unknown) {
   const errObj = err as { code?: unknown, errno?: unknown, message?: unknown } | null | undefined
   const code = errObj?.code || errObj?.errno
+
   if (code === 'EADDRINUSE' || String(errObj?.message || '').includes('EADDRINUSE')) {
     console.error(`\n[dev/api] Port ${port} is already in use. Kill the other process and re-run \`./buddy dev\`, or set PORT_API to another port.\n`)
     process.exit(1)
   }
+
   throw err
 }

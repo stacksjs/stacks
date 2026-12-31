@@ -52,6 +52,7 @@ export interface TwilioReceipt {
 export function twilioPriceMicros(value: string | null | undefined): number | undefined {
   if (typeof value !== 'string' || !/^-?\d+(?:\.\d{1,6})?$/.test(value))
     return undefined
+
   const [whole, fraction = ''] = value.replace(/^-/, '').split('.')
   const micros = BigInt(whole!) * 1000000n + BigInt(fraction.padEnd(6, '0'))
   return micros <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(micros) : undefined
@@ -66,6 +67,7 @@ async function fetchWithRetry(fetcher: typeof fetch, url: string, init: RequestI
     // acknowledgement might follow acceptance; resending can duplicate it.
     if (response.status !== 429 || attempt >= maxRetries)
       return response
+
     const retryHeader = response.headers.get('retry-after')
     await response.body?.cancel().catch(() => {})
     const seconds = retryHeader === null ? 2 ** attempt : Number(retryHeader)
@@ -111,6 +113,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
             : `${failures.length} of ${results.length} recipients failed (first: ${failures[0]!.error ?? 'unknown error'})`,
         }
       }
+
       return results[0] ?? {
         success: false,
         to: recipients[0] ?? '',
@@ -128,6 +131,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         provider: 'twilio',
       }
     }
+
     const from = message.from || this.config.from
 
     if (!from && !this.config.messagingServiceSid) {
@@ -145,6 +149,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       return { success: false, to, provider: 'twilio', outcome: 'rejected', error: 'Invalid Twilio Content SID' }
     if (contentSid && message.mediaUrls?.length)
       return { success: false, to, provider: 'twilio', outcome: 'rejected', error: 'Content templates cannot include MediaUrl' }
+
     if (variables !== undefined && (!contentSid || !variables || typeof variables !== 'object' || Array.isArray(variables)
       || Object.entries(variables).some(([key, value]) => !/^\d+$/.test(key) || typeof value !== 'string' || value.length > 1600)))
       return { success: false, to, provider: 'twilio', outcome: 'rejected', error: 'Content variables require a Content SID and numbered string values' }
@@ -152,6 +157,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
     try {
       const body = new URLSearchParams()
       body.append('To', to)
+
       if (contentSid) {
         body.append('ContentSid', String(contentSid))
         if (variables)
@@ -194,6 +200,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
 
       const text = await response.text()
       let data: TwilioMessageResponse = {} as TwilioMessageResponse
+
       if (text) {
         try {
           data = JSON.parse(text) as TwilioMessageResponse
@@ -209,6 +216,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
               httpStatus: response.status,
             }
           }
+
           return {
             success: false,
             to,
@@ -278,6 +286,7 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         const index = cursor++
         if (index >= messages.length)
           break
+
         results[index] = await this.send(messages[index]!)
       }
     })
@@ -320,10 +329,12 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
       headers: { Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}` },
       redirect: 'error', signal: AbortSignal.timeout(15000),
     })
+
     if (!response.ok) {
       await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio messaging resource HTTP ${response.status}`)
     }
+
     return await response.json() as Record<string, unknown>
   }
 
@@ -355,18 +366,22 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
   async getReceipt(messageId: string): Promise<TwilioReceipt> {
     if (!/^SM[a-f0-9]{32}$/i.test(messageId) && !/^MM[a-f0-9]{32}$/i.test(messageId))
       throw new Error('Invalid Twilio message SID')
+
     const response = await this.fetcher(`${API_BASE}/Accounts/${encodeURIComponent(this.config.accountSid)}/Messages/${encodeURIComponent(messageId)}.json`, {
       headers: { Authorization: `Basic ${btoa(`${this.config.accountSid}:${this.config.authToken}`)}` },
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     })
+
     if (!response.ok) {
       await response.body?.cancel().catch(() => {})
       throw new Error(`Twilio receipt API error: ${response.status}`)
     }
+
     const data = await response.json() as TwilioMessageResponse
     if (data.sid !== messageId)
       throw new Error('Twilio receipt SID mismatch')
+
     return { messageId: data.sid, from: data.from, to: data.to, createdAt: data.date_created, body: data.body, status: mapTwilioStatus(data.status), price: data.price ?? undefined,
       priceMicros: twilioPriceMicros(data.price), currency: data.price_unit,
       segments: data.num_segments ? Number.parseInt(data.num_segments, 10) : undefined }

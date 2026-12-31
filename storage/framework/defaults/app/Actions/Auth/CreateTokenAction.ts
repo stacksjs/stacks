@@ -51,8 +51,10 @@ export default new Action({
     // Privileged administrative scopes (`admin`, `deploy`) require an admin RBAC role
     // even when called with a wildcard login token or cookie session.
     const requestedPrivileged = scopeArray.filter(scope => PRIVILEGED_TOKEN_SCOPES.has(scope.toLowerCase()))
+
     if (requestedPrivileged.length > 0) {
       let isAdmin = false
+
       try {
         const userRoles = await getUserRoles(Number(user.id))
         isAdmin = userRoles.some(role => ADMIN_ROLE_SET.has(String(role.name || '').trim().toLowerCase()))
@@ -60,6 +62,7 @@ export default new Action({
       catch {
         isAdmin = false
       }
+
       if (!isAdmin)
         return response.forbidden('Only administrators may mint tokens with privileged scopes.')
     }

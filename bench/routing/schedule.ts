@@ -32,6 +32,7 @@ export function balancedTargetOrder<T>(targets: readonly T[], runIndex: number, 
   const phase = ((runIndex % 3) + 3) % 3
   if (phase === 0)
     return [...targets]
+
   if (phase === 1) {
     const offset = Math.ceil(targets.length / 2)
     return [...targets.slice(offset), ...targets.slice(0, offset)]
@@ -41,6 +42,7 @@ export function balancedTargetOrder<T>(targets: readonly T[], runIndex: number, 
   const lowerMiddle = Math.floor((targets.length - 1) / 2)
   let low = lowerMiddle
   let high = targets.length - 1
+
   while (low >= 0) {
     order.push(targets[low]!)
     if (high > lowerMiddle)
@@ -48,5 +50,6 @@ export function balancedTargetOrder<T>(targets: readonly T[], runIndex: number, 
     low--
     high--
   }
+
   return order
 }

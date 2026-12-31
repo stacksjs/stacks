@@ -52,6 +52,7 @@ export const manageTransaction: ManageTransaction = (() => {
     if (!Number.isFinite(expectedAmount) || expectedAmount <= 0) {
       throw new Error(`Payment product ${productId} has an invalid unit_price (${String(product.unit_price)}).`)
     }
+
     const expectedCurrency = resolveExpectedCurrency(product as Record<string, unknown>)
 
     let canonicalProviderId = providerId
@@ -62,29 +63,38 @@ export const manageTransaction: ManageTransaction = (() => {
       // reads as `succeeded` on the intent itself.
       const intent = await stripe.paymentIntents.retrieve(providerId, { expand: ['latest_charge'] })
       const intentCustomer = typeof intent.customer === 'string' ? intent.customer : intent.customer?.id
+
       if (intent.status !== 'succeeded') {
         throw new Error(`PaymentIntent ${providerId} is not succeeded (status: ${intent.status}).`)
       }
+
       if (!intentCustomer || intentCustomer !== user.stripe_id) {
         throw new Error('PaymentIntent does not belong to this customer.')
       }
+
       if (!intent.currency || intent.currency.toLowerCase() !== expectedCurrency) {
         throw new Error(`PaymentIntent currency (${intent.currency ?? 'unknown'}) does not match expected currency (${expectedCurrency}).`)
       }
+
       if (intent.amount !== expectedAmount && intent.amount_received !== expectedAmount) {
         throw new Error('PaymentIntent amount does not match the product price.')
       }
+
       if (typeof intent.amount_received === 'number' && intent.amount_received < expectedAmount) {
         throw new Error('PaymentIntent received amount is less than the product price.')
       }
+
       const latestCharge = typeof intent.latest_charge === 'string'
         ? await stripe.charges.retrieve(intent.latest_charge)
         : intent.latest_charge
+
       if (latestCharge) {
         if (latestCharge.id) candidateIds.add(latestCharge.id)
+
         if (latestCharge.refunded || (typeof latestCharge.amount_refunded === 'number' && latestCharge.amount_refunded > 0)) {
           throw new Error(`PaymentIntent ${providerId} has been refunded.`)
         }
+
         if (latestCharge.captured === false) {
           throw new Error(`PaymentIntent ${providerId} charge is not captured.`)
         }
@@ -93,21 +103,27 @@ export const manageTransaction: ManageTransaction = (() => {
     else {
       const charge = await stripe.charges.retrieve(providerId)
       const chargeCustomer = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id
+
       if (!charge.paid || charge.status !== 'succeeded') {
         throw new Error(`Charge ${providerId} is not paid.`)
       }
+
       if (charge.captured === false) {
         throw new Error(`Charge ${providerId} is not captured.`)
       }
+
       if (charge.refunded || (typeof charge.amount_refunded === 'number' && charge.amount_refunded > 0)) {
         throw new Error(`Charge ${providerId} has been refunded.`)
       }
+
       if (!chargeCustomer || chargeCustomer !== user.stripe_id) {
         throw new Error('Charge does not belong to this customer.')
       }
+
       if (!charge.currency || charge.currency.toLowerCase() !== expectedCurrency) {
         throw new Error(`Charge currency (${charge.currency ?? 'unknown'}) does not match expected currency (${expectedCurrency}).`)
       }
+
       if (charge.amount !== expectedAmount) {
         throw new Error('Charge amount does not match the product price.')
       }
@@ -116,6 +132,7 @@ export const manageTransaction: ManageTransaction = (() => {
       const intentId = typeof charge.payment_intent === 'string'
         ? charge.payment_intent
         : charge.payment_intent?.id
+
       if (intentId) {
         canonicalProviderId = intentId
         candidateIds.add(intentId)
@@ -129,6 +146,7 @@ export const manageTransaction: ManageTransaction = (() => {
         .where('provider_id', '=', candidateId)
         .selectAll()
         .executeTakeFirst()
+
       if (existing) {
         throw new Error(`Payment transaction for provider_id ${candidateId} already exists.`)
       }
@@ -145,6 +163,7 @@ export const manageTransaction: ManageTransaction = (() => {
     }
 
     let createdTransaction: unknown
+
     try {
       const insertBuilder = db.insertInto('payment_transactions').values(data) as unknown as {
         returningAll?: () => { executeTakeFirst: () => Promise<unknown> }
@@ -158,6 +177,7 @@ export const manageTransaction: ManageTransaction = (() => {
       if (isUniqueViolation(error)) {
         throw new Error(`Payment transaction for provider_id ${providerId} already exists.`)
       }
+
       throw error
     }
 

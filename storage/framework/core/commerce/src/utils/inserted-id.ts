@@ -32,6 +32,7 @@ export function insertedId(result: unknown): number | undefined {
       if (found !== undefined)
         return found
     }
+
     return undefined
   }
 
@@ -42,6 +43,7 @@ export function insertedId(result: unknown): number | undefined {
     const value = record[key]
     if (value === undefined || value === null)
       continue
+
     const id = normalize(value)
     if (id !== undefined)
       return id
@@ -55,5 +57,6 @@ function normalize(value: unknown): number | undefined {
   // A driver that reports `0` is saying "no row", not "row zero".
   if (!Number.isSafeInteger(id) || id <= 0)
     return undefined
+
   return id
 }

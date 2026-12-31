@@ -11,6 +11,7 @@ export async function withEphemeralSecret<T>(
   work: (secret: Uint8Array | Buffer) => Promise<T> | T,
 ): Promise<T> {
   const copy = Buffer.from(secretBytes)
+
   try {
     return await work(copy)
   }

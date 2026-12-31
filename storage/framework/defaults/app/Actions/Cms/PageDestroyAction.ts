@@ -13,6 +13,7 @@ export default new Action({
       return response.json({ error: 'Invalid page ID' }, 400)
 
     const siteId = currentSiteId()
+
     if (siteId !== undefined) {
       const existing = await pages.fetchById(id)
       if (!existing || (existing as { site_id?: number | null }).site_id !== siteId)

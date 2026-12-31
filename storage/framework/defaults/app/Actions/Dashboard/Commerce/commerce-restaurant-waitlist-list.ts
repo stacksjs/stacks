@@ -99,11 +99,13 @@ export function restaurantWaitlistFilter(query: Pick<RestaurantWaitlistListQuery
     clauses.push(`${asText('status', dialect)} = ${bind(query.status)}`)
   if (query.preference)
     clauses.push(`${asText('table_preference', dialect)} = ${bind(query.preference)}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = ['name', 'email', `COALESCE(phone, '')`, asText('status', dialect), asText('table_preference', dialect)]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -113,6 +115,7 @@ function orderBy(query: Pick<RestaurantWaitlistListQuery, 'sort' | 'direction'>,
   // repeat or skip a party.
   if (query.sort === 'created' || query.sort === 'id')
     return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, id ${direction}`
+
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, created_at DESC, id DESC`
 }
 
@@ -120,6 +123,7 @@ function orderBy(query: Pick<RestaurantWaitlistListQuery, 'sort' | 'direction'>,
 async function recordsFor(parties: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<RestaurantWaitlistRecord[]> {
   if (parties.length === 0)
     return []
+
   const customerIds = referencedIds(parties, 'customer_id')
   const customers = customerIds.length > 0
     ? await run.unsafe(`SELECT id FROM customers WHERE id IN (${idPlaceholders(customerIds, dialect)})`, customerIds).execute()

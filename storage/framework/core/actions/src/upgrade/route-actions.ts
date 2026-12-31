@@ -87,7 +87,9 @@ export function actionResolves(projectRoot: string, action: string): boolean {
 function routeFiles(dir: string): string[] {
   if (!existsSync(dir))
     return []
+
   const files: string[] = []
+
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry)
     if (statSync(path).isDirectory())
@@ -95,14 +97,17 @@ function routeFiles(dir: string): string[] {
     else if (/\.[cm]?ts$/.test(entry) && !entry.endsWith('.d.ts'))
       files.push(path)
   }
+
   return files.sort()
 }
 
 /** The line with any `//` comment removed, outside of string literals. */
 function withoutLineComment(line: string): string {
   let quote: string | null = null
+
   for (let i = 0; i < line.length; i++) {
     const char = line[i]!
+
     if (quote) {
       if (char === '\\')
         i++
@@ -110,11 +115,13 @@ function withoutLineComment(line: string): string {
         quote = null
       continue
     }
+
     if (char === '\'' || char === '"' || char === '`')
       quote = char
     else if (char === '/' && line[i + 1] === '/')
       return line.slice(0, i)
   }
+
   return line
 }
 
@@ -128,12 +135,14 @@ const normalize = (statement: string): string => statement.replace(/\s+/g, '').r
  */
 export function findDanglingRouteActions(projectRoot: string): RouteActionReference[] {
   const dangling: RouteActionReference[] = []
+
   for (const path of routeFiles(join(projectRoot, 'routes'))) {
     const lines = readFileSync(path, 'utf8').split('\n')
     lines.forEach((line, index) => {
       const code = withoutLineComment(line)
       if (/^\s*(?:\*|\/\*)/.test(code))
         return
+
       for (const match of code.matchAll(/(['"`])(Actions\/[\w/.-]+)\1/g)) {
         const action = match[2]!
         if (!actionResolves(projectRoot, action))
@@ -141,6 +150,7 @@ export function findDanglingRouteActions(projectRoot: string): RouteActionRefere
       }
     })
   }
+
   return dangling
 }
 
@@ -161,6 +171,7 @@ export function pruneRetiredScaffoldRoutes(projectRoot: string, options: { dryRu
     const kept = lines.filter((line, index) => {
       if (normalize(withoutLineComment(line)) !== normalize(retired.statement))
         return true
+
       pruned.push({ file: retired.file, line: index + 1, action: retired.action, removedIn: retired.removedIn, reason: retired.reason })
       return false
     })

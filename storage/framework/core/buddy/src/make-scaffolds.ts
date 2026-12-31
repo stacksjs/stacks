@@ -44,6 +44,7 @@ function toEventSlug(raw: string): string {
   const words = toKebabCase(cleaned).split('-').filter(Boolean)
   if (words.length >= 2)
     return `${words[0]}:${words.slice(1).join('-')}`
+
   return words[0] || 'app:event'
 }
 
@@ -337,11 +338,13 @@ export function scaffoldException(rawName: string, options: ScaffoldExceptionOpt
   const { className, relDir, fileStem } = parseScaffoldName(rawName)
 
   let status = 500
+
   if (options.status !== undefined && options.status !== '') {
     const rawStatus = String(options.status).trim()
     const parsed = /^\d+$/.test(rawStatus) ? Number(rawStatus) : Number.NaN
     if (!Number.isInteger(parsed) || parsed < 100 || parsed > 599)
       throw new Error(`Invalid HTTP status code "${options.status}": expected an integer between 100 and 599.`)
+
     status = parsed
   }
 

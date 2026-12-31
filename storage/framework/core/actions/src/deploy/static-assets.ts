@@ -22,5 +22,6 @@ export function hasContentHash(key: string): boolean {
 export function staticCacheControl(key: string): string {
   if (/\.html?$/i.test(key))
     return 'no-cache, no-store, must-revalidate'
+
   return hasContentHash(key) ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate'
 }

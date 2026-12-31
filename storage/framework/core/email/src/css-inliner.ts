@@ -90,10 +90,12 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
   type Decl = { prop: string, value: string }
   const inlinableRules: Array<{ selector: string, decls: Decl[] }> = []
   const leftover: string[] = []
+
   for (const body of styleBlocks) {
     for (const rule of splitRules(body)) {
       const { selector, declarations, body: ruleBody } = rule
       if (!selector) continue
+
       if (declarations !== null && isInlinable(selector)) {
         inlinableRules.push({ selector, decls: declarations })
       }
@@ -134,6 +136,7 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
  */
 function restorePassthroughs(html: string, blocks: string[], nonce: string): string {
   if (blocks.length === 0) return html
+
   const tokenRe = new RegExp(`\\0STX_PASSTHROUGH_${nonce}_(\\d+)\\0`, 'g')
   return html.replace(tokenRe, (_match, idx: string) => {
     return blocks[Number.parseInt(idx, 10)] ?? ''
@@ -151,20 +154,24 @@ function splitRules(body: string): Array<{ selector: string, body: string, decla
   const rules: Array<{ selector: string, body: string, declarations: Array<{ prop: string, value: string }> | null }> = []
 
   let i = 0
+
   while (i < cleaned.length) {
     // Find the next `{`. Everything before it is the selector.
     const open = cleaned.indexOf('{', i)
     if (open === -1) break
+
     const selector = cleaned.slice(i, open).trim()
     // Match braces to find the corresponding `}`.
     let depth = 1
     let j = open + 1
+
     while (j < cleaned.length && depth > 0) {
       const ch = cleaned[j]
       if (ch === '{') depth++
       else if (ch === '}') depth--
       j++
     }
+
     const inner = depth === 0 ? cleaned.slice(open + 1, j - 1) : cleaned.slice(open + 1)
     // Nested blocks are CSS rules, not property declarations. Preserve their
     // body for the stylesheet instead of emitting them into an inline style.
@@ -178,6 +185,7 @@ function splitRules(body: string): Array<{ selector: string, body: string, decla
     else {
       rules.push({ selector, body: inner.trim(), declarations: parseDeclarations(inner) })
     }
+
     i = j
   }
 
@@ -195,9 +203,11 @@ function parseDeclarations(body: string): Array<{ prop: string, value: string }>
     .map((decl) => {
       const colon = decl.indexOf(':')
       if (colon === -1) return null
+
       const prop = decl.slice(0, colon).trim()
       const value = decl.slice(colon + 1).trim()
       if (!VALID_CSS_PROP_RE.test(prop) || !value) return null
+
       return { prop, value }
     })
     .filter((d): d is { prop: string, value: string } => d !== null)
@@ -216,6 +226,7 @@ function isInlinable(selector: string): boolean {
   if (selector.includes(',')) {
     return selector.split(',').every(s => isInlinable(s.trim()))
   }
+
   if (selector.startsWith('@')) return false
   // Anything that uses a combinator or pseudo can't safely be inlined
   // by element-local matching.
@@ -232,9 +243,11 @@ function isInlinable(selector: string): boolean {
 function applyRule(html: string, selector: string, decls: Array<{ prop: string, value: string }>, important: boolean): string {
   if (selector.includes(',')) {
     let acc = html
+
     for (const branch of selector.split(',')) {
       acc = applyRule(acc, branch.trim(), decls, important)
     }
+
     return acc
   }
 
@@ -257,6 +270,7 @@ function applyRule(html: string, selector: string, decls: Array<{ prop: string, 
 
   return html.replace(tagRe, (match, _tagName: string, attrs: string) => {
     if (!elementMatches(attrs, classes, ids)) return match
+
     return mergeStyleAttr(match, attrs, newDeclString)
   })
 }
@@ -268,15 +282,18 @@ function parseSimpleSelector(selector: string): { tag: string | null, classes: s
   const ids: string[] = []
   // Peel off leading tag (if any) — anything before the first `.`/`#`.
   let i = 0
+
   while (i < selector.length && /[a-z0-9-]/i.test(selector[i]!)) {
     tag = (tag ?? '') + selector[i]!
     i++
   }
+
   if (tag === '') tag = null
   // Then alternating `.cls` / `#id` segments.
   while (i < selector.length) {
     const ch = selector[i]
     if (ch !== '.' && ch !== '#') break
+
     let j = i + 1
     while (j < selector.length && /[\w-]/.test(selector[j]!)) j++
     const name = selector.slice(i + 1, j)
@@ -284,6 +301,7 @@ function parseSimpleSelector(selector: string): { tag: string | null, classes: s
     else ids.push(name)
     i = j
   }
+
   return { tag, classes, ids }
 }
 
@@ -295,14 +313,17 @@ function elementMatches(attrs: string, classes: string[], ids: string[]): boolea
   if (classes.length > 0) {
     const classMatch = attrs.match(/\bclass\s*=\s*["']([^"']*)["']/i)
     if (!classMatch) return false
+
     const present = classMatch[1]!.split(/\s+/).filter(Boolean)
     if (!classes.every(c => present.includes(c))) return false
   }
+
   if (ids.length > 0) {
     const idMatch = attrs.match(/\bid\s*=\s*["']([^"']+)["']/i)
     if (!idMatch) return false
     if (!ids.every(id => idMatch[1]! === id)) return false
   }
+
   return true
 }
 
@@ -319,6 +340,7 @@ function elementMatches(attrs: string, classes: string[], ids: string[]): boolea
  */
 function mergeStyleAttr(originalTag: string, attrs: string, newDeclString: string): string {
   const styleMatch = attrs.match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
+
   if (styleMatch) {
     const rawExisting = (styleMatch[1] ?? styleMatch[2] ?? '').trim()
     const existing = rawExisting

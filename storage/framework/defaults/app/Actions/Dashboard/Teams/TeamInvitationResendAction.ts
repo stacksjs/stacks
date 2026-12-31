@@ -70,6 +70,7 @@ export default new Action({
           .whereRaw(raw`LOWER(email) = ${normalizedEmail}`)
           .select(['id'])
           .executeTakeFirst()
+
         if (existingUser) {
           const membership = await trx
             .selectFrom('team_members')
@@ -109,6 +110,7 @@ export default new Action({
 
       if ('error' in txResult && txResult.error)
         return txResult.error
+
       invitation = txResult.invitation
     }
     catch (error) {
@@ -116,6 +118,7 @@ export default new Action({
         return response.json({ message: error.message, seats: error.usage }, 402)
       if (isUniqueViolation(error))
         return response.json({ message: 'Another pending invitation already exists for this email.' }, 409)
+
       return teamOperationalError(error, 'Invitation could not be refreshed.', 'TeamInvitationResendAction.update', 500)
     }
 

@@ -52,6 +52,7 @@ export function usageCountersWidenPeriodSql(options: UsageCountersSchemaOptions 
     return [`ALTER TABLE ${table} ALTER COLUMN period TYPE VARCHAR(16)`]
   if (dialect === 'mysql')
     return [`ALTER TABLE ${table} MODIFY period VARCHAR(16) NOT NULL`]
+
   return []
 }
 
@@ -95,6 +96,7 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersStoreOp
     async add({ owner, meter, period, delta }) {
       const values = [owner, meter, period, delta]
       const spoken = await dialect()
+
       if (spoken === 'mysql') {
         // No RETURNING on MySQL, so the total costs a second statement.
         await runSql(
@@ -107,6 +109,7 @@ export function sqlCounterStore(client: SqlClient, options: UsageCountersStoreOp
         // total, not a failed delta that the counter should apply again.
         return read({ owner, meter, period }).catch(() => null)
       }
+
       const p = placeholderFor(spoken)
       const row = (await runSql(
         client,

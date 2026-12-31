@@ -50,6 +50,7 @@ const CEF_SEVERITY: Record<SiemSeverity, number> = {
 function maskEmail(email: string): string {
   const [local, domain] = email.split('@')
   if (!local || !domain) return '[REDACTED_EMAIL]'
+
   return `${local.slice(0, 2)}***@${domain}`
 }
 
@@ -58,9 +59,11 @@ function maskIp(ip: string): string {
     const parts = ip.split('.')
     if (parts.length === 4) return `${parts[0]}.${parts[1]}.0.0`
   }
+
   if (ip.includes(':')) {
     return `${ip.split(':').slice(0, 3).join(':')}::`
   }
+
   return '[REDACTED_IP]'
 }
 

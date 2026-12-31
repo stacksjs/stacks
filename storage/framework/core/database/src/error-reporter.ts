@@ -9,6 +9,7 @@ export function createDatabaseErrorReporter(): ErrorReporter {
   let legacySchema = false
   const warn = (message: string) => {
     if (warned) return
+
     warned = true
     process.stderr.write(`[error-reporting] Local error storage unavailable: ${message}\n`)
   }
@@ -23,10 +24,12 @@ export function createDatabaseErrorReporter(): ErrorReporter {
       // Copy only operational metadata. Request bodies, headers and arbitrary
       // context may contain credentials and do not belong in the error store.
       const context: Record<string, unknown> = {}
+
       for (const key of ['requestId', 'method', 'status', 'label', 'userId']) {
         const value = event.context?.[key]
         if (typeof value === 'string' || typeof value === 'number') context[key] = value
       }
+
       const occurredAt = new Date()
       const status = typeof event.context?.status === 'number' ? event.context.status : null
       const row = {
@@ -65,6 +68,7 @@ export function createDatabaseErrorReporter(): ErrorReporter {
             await insertLegacy()
             return
           }
+
           throw error
         }
       }).catch((error) => {

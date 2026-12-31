@@ -90,6 +90,7 @@ function systemBlockProblems(root: Record<string, unknown> | undefined, baseline
     return []
 
   let baselineSystem: unknown
+
   try {
     baselineSystem = (JSON.parse(baseline) as PantryLock).workspaces?.['']?.system
   }
@@ -158,6 +159,7 @@ export function pantryLockViolations(
   declarations?: Record<string, Record<string, unknown>>,
 ): string[] {
   let parsed: PantryLock
+
   try {
     parsed = JSON.parse(lock) as PantryLock
   }
@@ -173,27 +175,33 @@ export function pantryLockViolations(
     for (const [workspacePath, current] of Object.entries(declarations)) {
       const recorded = workspaces[workspacePath]
       const label = workspacePath || 'the workspace root'
+
       if (!recorded) {
         problems.push(`${label}: current workspace is missing from pantry.lock`)
         continue
       }
+
       for (const field of ['name', 'version'] as const) {
         if (current[field] !== recorded[field])
           problems.push(`${label}: ${field} is ${JSON.stringify(current[field])} but pantry.lock records ${JSON.stringify(recorded[field])}`)
       }
+
       for (const field of ['dependencies', 'devDependencies'] as const) {
         const expected = (current[field] ?? {}) as Record<string, unknown>
         const locked = (recorded[field] ?? {}) as Record<string, unknown>
+
         for (const [name, range] of Object.entries(expected)) {
           if (range !== locked[name])
             problems.push(`${label}: ${field}.${name} is ${JSON.stringify(range)} but pantry.lock records ${JSON.stringify(locked[name])}`)
         }
+
         for (const name of Object.keys(locked)) {
           if (!(name in expected))
             problems.push(`${label}: pantry.lock records undeclared ${field}.${name}`)
         }
       }
     }
+
     for (const workspacePath of Object.keys(workspaces)) {
       if (!(workspacePath in declarations))
         problems.push(`${workspacePath || 'the workspace root'}: pantry.lock records a workspace absent from current declarations`)

@@ -159,6 +159,7 @@ export class Database {
     if (!this._queryBuilder) {
       this.initialize()
     }
+
     return this._queryBuilder!
   }
 
@@ -268,6 +269,7 @@ export class Database {
       this._statementConnection = null
       await statements.close()
     }
+
     if (this._ownConnection) {
       // Its own handle: closing it leaves the process-wide connection alone.
       const own = this._ownConnection
@@ -277,9 +279,11 @@ export class Database {
       await own.close()
       return
     }
+
     if (this._queryBuilder && typeof (this._queryBuilder as { close?: () => Promise<void> | void }).close === 'function') {
       await (this._queryBuilder as { close: () => Promise<void> | void }).close()
     }
+
     this._queryBuilder = null
     this._initialized = false
 

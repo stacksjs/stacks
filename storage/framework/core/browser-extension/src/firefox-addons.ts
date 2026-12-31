@@ -60,6 +60,7 @@ function resolveFirefoxAuth(options: FirefoxAddonsAuth): Required<FirefoxAddonsA
   const missing = [!issuer && 'AMO_JWT_ISSUER', !secret && 'AMO_JWT_SECRET'].filter(Boolean)
   if (missing.length)
     throw new Error(`[browser-extension] missing Firefox Add-ons credentials: ${missing.join(', ')}`)
+
   return { issuer: issuer!, secret: secret! }
 }
 
@@ -101,6 +102,7 @@ export function resolveWebExtExecutable(
     const relativeBin = typeof packageJson.bin === 'string' ? packageJson.bin : packageJson.bin?.['web-ext']
     if (!relativeBin)
       return undefined
+
     const executable = resolve(packagePath, '..', relativeBin)
     return existsSync(executable) ? executable : undefined
   }
@@ -113,6 +115,7 @@ export function resolveWebExtExecutable(
 export async function publishFirefoxExtension(config: ExtensionConfig, options: FirefoxPublishOptions): Promise<FirefoxPublishResult> {
   if (!config.geckoId)
     throw new Error('[browser-extension] Firefox publishing needs geckoId in config/extension.ts')
+
   const store = config.firefoxAddons ?? {}
   const auth = resolveFirefoxAuth(options)
   const cwd = options.cwd ?? process.cwd()
@@ -124,6 +127,7 @@ export async function publishFirefoxExtension(config: ExtensionConfig, options: 
   const executable = resolveWebExtExecutable()
   if (!executable)
     throw new Error('[browser-extension] Firefox publishing needs web-ext, an optional peer dependency. Install it with `bun add -d web-ext`.')
+
   await mkdir(artifactsDir, { recursive: true })
   const before = new Set(existsSync(artifactsDir) ? readdirSync(artifactsDir) : [])
   const tempDir = await mkdtemp(join(tmpdir(), 'stacks-firefox-publish-'))
@@ -138,11 +142,13 @@ export async function publishFirefoxExtension(config: ExtensionConfig, options: 
       approvalTimeout: options.approvalTimeout ?? 0,
     })
     const metadata = firefoxListingMetadata(config, store)
+
     if (metadata) {
       const metadataPath = join(tempDir, 'amo-metadata.json')
       await Bun.write(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`)
       args.push('--amo-metadata', metadataPath)
     }
+
     if (options.sourceCodePath)
       args.push('--upload-source-code', resolve(cwd, options.sourceCodePath))
 

@@ -138,6 +138,7 @@ export function frameworkMaintenancePlan(input: {
   /** Every task name scheduled so far, to find a command the app runs itself. */
   scheduledNames?: string[]
 }): { tasks: string[], warnings: string[] } {
+
   const auth = input.auth ?? {}
   const tasks: string[] = []
   if (auth.pruneTokens !== false && !TOKEN_PRUNE_ALIASES.some(name => input.isScheduled(name)))
@@ -155,9 +156,11 @@ export function frameworkMaintenancePlan(input: {
     tasks.push(RESTORE_TEST_TASK)
 
   const warnings: string[] = []
+
   if (auth.tokenRotation !== undefined) {
     warnings.push('[scheduler] config/auth.ts sets `tokenRotation`, which nothing reads: a token is never rotated automatically, because a rotation could not hand the new bearer back to its client. Remove it, and rotate with `Auth.rotateToken()` or a refresh-token exchange.')
   }
+
   return { tasks, warnings }
 }
 
@@ -235,6 +238,7 @@ async function hasScheduledWorkflows(): Promise<boolean> {
   const file = await resolveJobFile(WORKFLOWS_JOB)
   if (!file)
     return false
+
   const { getScheduledWorkflowRegistry } = await import(file) as { getScheduledWorkflowRegistry?: () => ReadonlyMap<string, unknown> }
   return getScheduledWorkflowRegistry ? getScheduledWorkflowRegistry().size > 0 : true
 }
@@ -312,6 +316,7 @@ async function appJobOptions(name: string): Promise<{ rate?: string, enabled?: b
   const file = await appJobFile(name)
   if (!file)
     return {}
+
   return ((await import(file)) as { default?: { rate?: string, enabled?: boolean } }).default ?? {}
 }
 
@@ -326,13 +331,16 @@ export async function scheduleFrameworkJobs(options: {
   uses: FrameworkJobUses
   jobOptions?: (name: string) => Promise<{ rate?: string, enabled?: boolean }>
 }): Promise<void> {
+
   for (const { name, rate, uses, timeZone, when } of FRAMEWORK_JOBS) {
     if ((uses && !options.uses[uses]) || namesOf(name).some(scheduled => Schedule.isScheduled(scheduled)))
       continue
+
     try {
       const own = await (options.jobOptions ?? appJobOptions)(name)
       if (own.enabled === false)
         continue
+
       const task = Schedule.job(name as SchedulableJobName).cron(own.rate ?? rate).withoutOverlapping().onOneServer()
       if (timeZone && !own.rate)
         task.setTimeZone(timeZone)

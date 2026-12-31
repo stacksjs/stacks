@@ -55,6 +55,7 @@ function stableJson(value: unknown): string {
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(stableJson).join(',')}]`
+
   return `{${Object.keys(value as object).sort().filter(key => (value as Record<string, unknown>)[key] !== undefined).map(key => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(',')}}`
 }
 
@@ -66,6 +67,7 @@ export function uniqueLockClaim(jobName: string, payload: unknown, options: bool
   const ttl = settings.for ?? 3600
   if (!Number.isFinite(ttl) || ttl <= 0)
     throw new RangeError(`[queue] A unique job's lock lifetime must be a positive number of seconds, got ${String(ttl)}`)
+
   const rawKey = `${jobName}:${identity}`
   const key = rawKey.length <= 255
     ? rawKey
@@ -80,6 +82,7 @@ async function database(): Promise<typeof import('@stacksjs/database/runtime').d
   const { db, databaseConnectionScope } = runtime
   const scope = databaseConnectionScope()
   let ready = lockTables.get(scope)
+
   if (!ready) {
     ready = prepareLockTable(runtime).catch((error) => {
       lockTables.delete(scope)
@@ -87,6 +90,7 @@ async function database(): Promise<typeof import('@stacksjs/database/runtime').d
     })
     lockTables.set(scope, ready)
   }
+
   await ready
   return db
 }
@@ -95,6 +99,7 @@ async function prepareLockTable({ db, tableHasColumn }: typeof import('@stacksjs
   // A duplicate-column error aborts a PostgreSQL transaction even when caught.
   if (await tableHasColumn(TABLE, 'owner'))
     return
+
   await createTableIfMissing(db, `CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`)
   if (await tableHasColumn(TABLE, 'owner'))
     return
@@ -133,6 +138,7 @@ export async function acquireUniqueLock(claim: UniqueLockClaim, delaySeconds = 0
   await db.deleteFrom(TABLE).where('lock_key', '=', boundedKey).where('expires_at', '<=', nowSeconds()).execute()
 
   const expiresAt = expiryAfter(claim, delaySeconds)
+
   if (!dialect.isMysql) {
     // Conflict-free insert prevents aborting an enclosing PostgreSQL transaction (25P02).
     const claimed = await db.unsafe(
@@ -196,6 +202,7 @@ export async function unlockUniqueJob(jobName: string, key?: string): Promise<nu
 export async function holdUniqueLock(claim: UniqueLockClaim | undefined, delaySeconds: number): Promise<void> {
   if (claim?.until !== 'processed')
     return
+
   try {
     await renewUniqueLock(claim, delaySeconds)
   }

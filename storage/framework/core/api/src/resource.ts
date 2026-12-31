@@ -192,9 +192,11 @@ export type PaginatorLike<T = unknown> =
 function isCursorPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     return false
+
   const rec = input as Record<string, unknown>
   if (!Array.isArray(rec.data))
     return false
+
   const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
   return 'next_cursor' in meta || 'nextCursor' in meta || 'prev_cursor' in meta || 'prevCursor' in meta
 }
@@ -202,9 +204,11 @@ function isCursorPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
 function isOffsetPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     return false
+
   const rec = input as Record<string, unknown>
   if (!Array.isArray(rec.data))
     return false
+
   const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
   return typeof meta.total === 'number' || typeof meta.last_page === 'number' || typeof meta.lastPage === 'number'
 }
@@ -212,11 +216,13 @@ function isOffsetPaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
 function isSimplePaginatorLike<T>(input: unknown): input is PaginatorLike<T> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     return false
+
   const rec = input as Record<string, unknown>
   if (!Array.isArray(rec.data))
     return false
   if (isCursorPaginatorLike(input) || isOffsetPaginatorLike(input))
     return false
+
   const meta = (rec.meta && typeof rec.meta === 'object' ? rec.meta : rec) as Record<string, unknown>
   return (
     typeof meta.has_more_pages === 'boolean'
@@ -330,32 +336,43 @@ function resolveValue(value: unknown, request: ResourceRequest | undefined, cont
   if (value instanceof MissingValue || value === null || typeof value !== 'object' || value instanceof Date) return value
   if (context.depth >= MAX_RESOLVE_DEPTH) throw new RangeError('Resource serialization exceeded the maximum depth')
   if (context.ancestors.has(value)) throw new TypeError('Resource serialization contains a cycle')
+
   context.ancestors.add(value)
   const next = { depth: context.depth + 1, ancestors: context.ancestors }
+
   try {
     if (value instanceof ConditionalValue) return resolveValue(value.resolve(), request, next)
     if (value instanceof MergeValue) return resolveValue(value.data, request, next)
+
     const merge = mergePayloads.get(value)
     if (merge) return resolveValue(merge, request, next)
     if (value instanceof JsonResource || value instanceof ResourceCollection) return value.resolveAt(request, next)
+
     if (Array.isArray(value)) {
       const result: unknown[] = []
+
       for (const item of value) {
         const resolved = resolveValue(item, request, next)
         if (!(resolved instanceof MissingValue)) result.push(resolved)
       }
+
       return result
     }
+
     if ('toJSON' in value && typeof value.toJSON === 'function') return resolveValue(value.toJSON(), request, next)
+
     const entries: Array<[string, unknown]> = []
+
     for (const [key, item] of Object.entries(value)) {
       const resolved = resolveValue(item, request, next)
       if (resolved instanceof MissingValue) continue
+
       if (item instanceof MergeValue || (item !== null && typeof item === 'object' && mergePayloads.has(item))) {
         entries.push(...Object.entries(resolved as Record<string, unknown>))
       }
       else entries.push([key, resolved])
     }
+
     return Object.fromEntries(entries)
   }
   finally { context.ancestors.delete(value) }
@@ -533,6 +550,7 @@ export abstract class JsonResource<T = unknown> {
       return new PaginatedResourceCollection(toOffsetPaginatedData(resources), this)
     if (isSimplePaginatorLike<T>(resources))
       return new SimplePaginatedResourceCollection(toSimplePaginatedData(resources), this)
+
     return new ResourceCollection(resources as T[] | Record<string, T>, this)
   }
 
@@ -550,6 +568,7 @@ export abstract class JsonResource<T = unknown> {
       return new CursorPaginatedResourceCollection(toCursorPaginatedData(paginator, baseUrl, options.cursorParam), this)
     if (isSimplePaginatorLike<T>(paginator))
       return new SimplePaginatedResourceCollection(toSimplePaginatedData(paginator, baseUrl), this)
+
     return new PaginatedResourceCollection(toOffsetPaginatedData(paginator, baseUrl), this)
   }
 
@@ -679,6 +698,7 @@ export abstract class JsonResource<T = unknown> {
     }
 
     const pivot = resource.pivot as Record<string, unknown> | null | undefined
+
     if (pivot !== null && pivot !== undefined && typeof pivot === 'object') {
       const pivotTable = pivot.table
         ?? pivot.pivotTable
@@ -709,6 +729,7 @@ export abstract class JsonResource<T = unknown> {
     }
 
     const pivot = resource[accessor] as Record<string, unknown> | null | undefined
+
     if (pivot !== null && pivot !== undefined && typeof pivot === 'object') {
       const pivotTable = pivot.table
         ?? pivot.pivotTable
@@ -843,16 +864,19 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /** @internal Preserve the parent resource's request and serialization budget. */
   resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, unknown>[] | Record<string, Record<string, unknown>> {
     const req = request ?? this.request
+
     if (this.preserveKeys) {
       const keyed: Record<string, R> = {}
       const entries: Array<[string, T]> = Array.isArray(this.resources)
         ? this.resources.map((item, idx) => [String(idx), item])
         : Object.entries(this.resources)
+
       for (const [key, resource] of entries) {
         const instance = new this.ResourceClass(resource)
         if (req) instance.withRequest(req)
         keyed[key] = instance
       }
+
       return resolveValue(keyed, req, context) as Record<string, Record<string, unknown>>
     }
 
@@ -986,13 +1010,16 @@ export class PaginatedResourceCollection<T = unknown, R extends JsonResource<T> 
     },
   ): PaginatedResourceCollection<T, R> {
     const { currentPage, perPage, total, baseUrl = '' } = options
+
     for (const [name, value] of Object.entries({ currentPage, perPage, total })) {
       if (!Number.isSafeInteger(value) || value < (name === 'total' ? 0 : 1))
         throw new RangeError(`${name} must be a safe integer ${name === 'total' ? 'at least zero' : 'greater than zero'}`)
     }
+
     const offset = (currentPage - 1) * perPage
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(offset + data.length) || data.length > perPage || (data.length > 0 && offset + data.length > total))
       throw new RangeError('Pagination rows do not fit the requested page and total')
+
     const page = toPaginator({ data, meta: { page: currentPage, perPage, total, lastPage: Math.ceil(total / perPage) } })
     const link = (number: number) => withQuery(baseUrl, { page: number }, true)
 

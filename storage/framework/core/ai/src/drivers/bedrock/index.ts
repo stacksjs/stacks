@@ -54,6 +54,7 @@ function imageBlock(mediaType: string, data: string): ConverseBlock {
   const format = mediaType.replace(/^image\//, '').replace('jpg', 'jpeg')
   if (!IMAGE_FORMATS.has(format))
     throw new Error(`Bedrock Converse takes png, jpeg, gif or webp images, not ${mediaType}`)
+
   return { image: { format: format as 'png' | 'jpeg' | 'gif' | 'webp', source: { bytes: data } } }
 }
 
@@ -62,6 +63,7 @@ function contentBlock(part: AIMessageContent): ConverseBlock {
     return { text: part.text ?? '' }
   if (part.type === 'tool_call' && part.toolCall)
     return { toolUse: { toolUseId: part.toolCall.id, name: part.toolCall.name, input: part.toolCall.arguments } }
+
   if (part.type === 'tool_result' && part.toolResult) {
     return {
       toolResult: {
@@ -71,14 +73,18 @@ function contentBlock(part: AIMessageContent): ConverseBlock {
       },
     }
   }
+
   if (part.type === 'image' && part.source)
     return imageBlock(part.source.media_type, part.source.data)
+
   if (part.type === 'image_url' && part.image_url) {
     const inline = /^data:([^;]+);base64,(.*)$/.exec(part.image_url.url)
     if (!inline)
       throw new Error('Bedrock Converse takes image bytes, not a URL: pass the image as a data: URL or a base64 `image` block')
+
     return imageBlock(inline[1]!, inline[2]!)
   }
+
   throw new Error(`Unsupported message content for Bedrock: ${part.type}`)
 }
 
@@ -99,6 +105,7 @@ export function toConverseMessages(messages: AIMessage[], system?: string): Pick
         systemBlocks.push({ text })
       continue
     }
+
     turns.push({
       role: message.role,
       content: typeof message.content === 'string' ? [{ text: message.content }] : message.content.map(contentBlock),
@@ -118,6 +125,7 @@ function withJsonObjectInstruction(system?: string): string {
 function outputConfig(format: ChatCompletionOptions['responseFormat']): ConverseCommandInput['outputConfig'] {
   if (format?.type !== 'json_schema')
     return undefined
+
   return {
     textFormat: {
       type: 'json_schema',
@@ -152,6 +160,7 @@ function toolConfig(options: ChatCompletionOptions): ConverseCommandInput['toolC
 
   if (specs.length === 0)
     return undefined
+
   return { tools: specs.map(toolSpec => ({ toolSpec })), ...(choice ? { toolChoice: choice } : {}) }
 }
 
@@ -254,6 +263,7 @@ export async function chat(messages: AIMessage[], options: ChatCompletionOptions
 export async function* streamChatEvents(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> } = {}): AsyncGenerator<AIStreamEvent> {
   if (options.signal?.aborted)
     throw options.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+
   const startedAt = Date.now()
   const { input, region } = converseRequest(messages, options)
   const { stream } = await converseStream(input, region)
@@ -267,6 +277,7 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
   for await (const event of stream) {
     if (options.signal?.aborted)
       throw options.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+
     if ('contentBlockStart' in event) {
       const use = event.contentBlockStart.start.toolUse
       if (use)
@@ -274,6 +285,7 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
     }
     else if ('contentBlockDelta' in event) {
       const { contentBlockIndex, delta } = event.contentBlockDelta
+
       if (delta.text) {
         content += delta.text
         yield { type: 'text', text: delta.text }
@@ -282,11 +294,13 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
         const block = toolBlocks.get(contentBlockIndex)
         if (!block)
           continue
+
         block.json += delta.toolUse.input
       }
     }
     else if ('contentBlockStop' in event) {
       const block = toolBlocks.get(event.contentBlockStop.contentBlockIndex)
+
       if (block) {
         const call: AIToolCall = { id: block.id, name: block.name, arguments: parseToolArguments(block.json, block.name) }
         toolCalls.push(call)

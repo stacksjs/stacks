@@ -23,9 +23,11 @@ export function useMagicKeys(): Record<string, Ref<boolean>> & { current: Ref<Se
 
   function getRef(key: string): Ref<boolean> {
     const lower = key.toLowerCase()
+
     if (!refs.has(lower)) {
       refs.set(lower, ref(false))
     }
+
     return refs.get(lower)!
   }
 
@@ -90,6 +92,7 @@ export function useMagicKeys(): Record<string, Ref<boolean>> & { current: Ref<Se
   return new Proxy({ current } as unknown as Record<string, Ref<boolean>> & { current: Ref<Set<string>> }, {
     get(target, prop: string) {
       if (prop === 'current') return current
+
       return getRef(prop)
     },
   })

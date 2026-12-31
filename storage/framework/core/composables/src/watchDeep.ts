@@ -18,6 +18,7 @@ export function watchDeep<T>(
 
   const unwatch = watch(source, (newValue) => {
     const next = JSON.stringify(newValue)
+
     if (next !== prev) {
       prev = next
       callback(newValue)

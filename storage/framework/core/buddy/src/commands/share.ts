@@ -71,6 +71,7 @@ function unmuteOutput(): void {
 
 async function waitForPort(port: number, host = 'localhost', timeoutMs = 30_000): Promise<void> {
   const start = Date.now()
+
   while (Date.now() - start < timeoutMs) {
     try {
       const res = await fetch(`http://${host}:${port}`, { signal: AbortSignal.timeout(1000) })
@@ -81,6 +82,7 @@ async function waitForPort(port: number, host = 'localhost', timeoutMs = 30_000)
       await Bun.sleep(300)
     }
   }
+
   throw new Error(`Timed out waiting for server on port ${port}`)
 }
 
@@ -129,6 +131,7 @@ export function share(buddy: CLI): void {
 
       const serviceType = type || 'frontend'
       const hasDocs = existsSync(projectPath('docs'))
+
       if (serviceType === 'docs' && !hasDocs) {
         await log.error('This app has no docs/ folder, so there are no docs to share. Create docs/index.md first.')
         process.exit(ExitCode.InvalidArgument)
@@ -168,6 +171,7 @@ export function share(buddy: CLI): void {
         console.log()
 
         const runner = devServerRunners[serviceType]
+
         if (runner) {
           s.start(`Starting ${serviceType} dev server...`)
           muteOutput()
@@ -200,6 +204,7 @@ export function share(buddy: CLI): void {
             const result = results[i]
             const companion = companions[i]
             if (!result || !companion) continue
+
             if (result.status === 'fulfilled') {
               startedCompanions.push(companion)
               s.succeed(`${bold(companion.label)} ready ${dim(`on :${companion.port}`)}`)
@@ -231,6 +236,7 @@ export function share(buddy: CLI): void {
 
         // Create companion tunnels only for services that actually started
         const baseSubdomain = primaryTunnel.subdomain
+
         for (const companion of startedCompanions) {
           try {
             const companionTunnel = await localTunnel({
@@ -265,12 +271,14 @@ export function share(buddy: CLI): void {
         const maxLabel = Math.max(...entries.map(e => e.label.length))
 
         console.log()
+
         for (const entry of entries) {
           const padding = ' '.repeat(maxLabel - entry.label.length + 1)
           console.log(`  ${green('➜')}  ${bold(entry.label)}${padding} ${cyan(entry.url)}`)
         }
 
         console.log()
+
         for (const entry of entries) {
           const padding = ' '.repeat(maxLabel - entry.label.length + 1)
           console.log(`     ${dim(entry.label)}${dim(padding)}${dim(entry.url)} ${dim('→')} ${dim(entry.local)}`)

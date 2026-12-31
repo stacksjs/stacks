@@ -73,6 +73,7 @@ function filtered(query: PostListQuery, database: typeof db) {
   let chain = database.selectFrom('posts')
   if (query.status !== 'all')
     chain = chain.where('status', '=', query.status)
+
   if (query.search) {
     // Bound, and compared lowercased on every dialect. A `%` or `_` the
     // viewer types matches as a wildcard, as it does on the models page. The
@@ -83,6 +84,7 @@ function filtered(query: PostListQuery, database: typeof db) {
       .orWhereLike('excerpt', term)
       .orWhereLike('content', term))
   }
+
   return chain
 }
 

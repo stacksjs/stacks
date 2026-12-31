@@ -22,6 +22,7 @@ export function holdSchedulerOpen(): () => void {
   return () => {
     if (released)
       return
+
     released = true
     clearInterval(hold)
   }

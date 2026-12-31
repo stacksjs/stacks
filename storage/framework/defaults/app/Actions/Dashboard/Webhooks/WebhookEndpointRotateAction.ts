@@ -18,6 +18,7 @@ export default new Action({
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)
+
     const raw = dashboardRequestValue(request, 'overlap_seconds')
     const overlapSeconds = raw === '' ? undefined : Number(raw)
     if (overlapSeconds !== undefined && (!Number.isSafeInteger(overlapSeconds) || overlapSeconds < 0 || overlapSeconds > 30 * 86_400))

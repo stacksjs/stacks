@@ -14,12 +14,15 @@ export function createInviteLink(baseUrl: string, token: string, options: Invite
   if (options.email) url.searchParams.set('email', options.email)
   if (options.team) url.searchParams.set('team', options.team)
   if (options.role) url.searchParams.set('role', options.role)
+
   if (options.expiresAt) {
     const date = options.expiresAt instanceof Date ? options.expiresAt : new Date(options.expiresAt)
     if (Number.isNaN(date.valueOf()))
       throw new Error('Invite expiration must be a valid date')
+
     url.searchParams.set('expires', date.toISOString())
   }
+
   return url.toString()
 }
 
@@ -50,6 +53,7 @@ export async function sendDesktopInvites(
 ): Promise<DesktopInviteDelivery[]> {
   return Promise.all(recipients.map(async (input) => {
     const recipient = typeof input === 'string' ? { email: input } : input
+
     try {
       assertEmail(recipient.email)
       const token = await options.createToken(recipient)

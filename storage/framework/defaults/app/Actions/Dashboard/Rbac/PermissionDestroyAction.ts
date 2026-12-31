@@ -25,6 +25,7 @@ export default new Action({
     if (!name) {
       return response.json({ error: '`name` route param is required.' }, 400)
     }
+
     const guardName = String(request.get('guard', 'web')).trim()
     if (!guardName || guardName.length > 60) {
       return response.json({ error: 'Invalid guard name.' }, 400)

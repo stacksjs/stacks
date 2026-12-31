@@ -84,6 +84,7 @@ export interface CompleteRequestResult {
 
 export async function handleCompleteRequest(deps: CompleteRequestDeps): Promise<CompleteRequestResult> {
   let user
+
   try {
     user = await deps.authenticate()
   }
@@ -91,6 +92,7 @@ export async function handleCompleteRequest(deps: CompleteRequestDeps): Promise<
     deps.log?.('[ai] Completion auth failed', { error })
     return { status: 503, body: { message: 'Authentication could not be verified.' } }
   }
+
   if (!user?.id)
     return { status: 401, body: { message: 'Sign in to use completions.' } }
 
@@ -113,6 +115,7 @@ export async function handleCompleteRequest(deps: CompleteRequestDeps): Promise<
     // The client moved on (aborted its request): not a failure to report.
     if ((error as Error)?.name === 'AbortError')
       return { status: 200, body: { completion: '' } }
+
     deps.log?.('[ai] Completion request failed', { error })
     return { status: 502, body: { message: 'The AI provider could not complete the text.' } }
   }

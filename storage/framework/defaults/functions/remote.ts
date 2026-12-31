@@ -72,6 +72,7 @@ export async function* streamTerminal(id: string, after: number, signal: AbortSi
   const res = await dashboardStream(`/api/dashboard/remote/terminals/${encodeURIComponent(id)}/stream?after=${after}`, { signal })
   if (!res.body)
     return
+
   yield* parseTerminalEvents(res.body)
 }
 
@@ -90,9 +91,11 @@ function parseTerminalBlock(block: string): TerminalStreamEvent | null {
   let event = 'message'
   let id = ''
   const data: string[] = []
+
   for (const line of block.split('\n')) {
     if (!line || line.startsWith(':'))
       continue
+
     const colon = line.indexOf(':')
     const field = colon === -1 ? line : line.slice(0, colon)
     const raw = colon === -1 ? '' : line.slice(colon + 1)
@@ -120,6 +123,7 @@ function parseTerminalBlock(block: string): TerminalStreamEvent | null {
       const parsed = JSON.parse(data.join('\n')) as { reason?: unknown, exitCode?: unknown }
       if (!parsed || typeof parsed !== 'object')
         return null
+
       const reason = typeof parsed.reason === 'string' ? parsed.reason : 'unknown'
       const exitCode = typeof parsed.exitCode === 'number' && Number.isFinite(parsed.exitCode)
         ? parsed.exitCode
@@ -147,29 +151,36 @@ export async function* parseTerminalEvents(body: ReadableStream<Uint8Array>): As
   function appendNormalized(chunk: string): void {
     if (!chunk)
       return
+
     let text = chunk
+
     if (pendingCarriageReturn) {
       pendingCarriageReturn = false
       if (text.startsWith('\n'))
         text = text.slice(1)
     }
+
     if (text.endsWith('\r')) {
       pendingCarriageReturn = true
       text = `${text.slice(0, -1)}\n`
     }
+
     buffer += text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
   }
 
   try {
     while (true) {
       const { value, done } = await reader.read()
+
       if (done) {
         appendNormalized(decoder.decode())
         break
       }
+
       appendNormalized(decoder.decode(value, { stream: true }))
 
       let boundary = buffer.indexOf('\n\n')
+
       while (boundary !== -1) {
         const block = buffer.slice(0, boundary)
         buffer = buffer.slice(boundary + 2)

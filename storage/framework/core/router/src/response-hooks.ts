@@ -13,6 +13,7 @@ import './request-augmentation'
 
 function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
   const parts: string[] = []
+
   if (options.noStore) {
     parts.push('no-store')
   }
@@ -36,6 +37,7 @@ function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cach
     if (options.immutable)
       parts.push('immutable')
   }
+
   return parts.length > 0 ? parts.join(', ') : null
 }
 
@@ -47,6 +49,7 @@ function stripWeakTag(tag: string): string {
 function matchesEntityTagList(headerValue: string | null, currentEtag: string, weak: boolean): boolean {
   if (!headerValue)
     return false
+
   const trimmed = headerValue.trim()
   if (!trimmed)
     return false
@@ -60,6 +63,7 @@ function matchesEntityTagList(headerValue: string | null, currentEtag: string, w
 
   for (const match of candidates) {
     const candidate = match[1]!
+
     if (weak) {
       if (stripWeakTag(candidate) === currentOpaque)
         return true
@@ -70,6 +74,7 @@ function matchesEntityTagList(headerValue: string | null, currentEtag: string, w
         return true
     }
   }
+
   return false
 }
 
@@ -85,20 +90,26 @@ async function readStreamBounded(
   try {
     while (true) {
       const { done, value } = await reader.read()
+
       if (done) {
         reader.releaseLock()
         const out = new Uint8Array(total)
         let offset = 0
+
         for (const chunk of chunks) {
           out.set(chunk, offset)
           offset += chunk.byteLength
         }
+
         return { exceeded: false, bytes: out }
       }
+
       if (!value || value.byteLength === 0)
         continue
+
       chunks.push(value)
       total += value.byteLength
+
       if (total > maxBytes) {
         let chunkIdx = 0
         const passthrough = new ReadableStream<Uint8Array>({
@@ -107,7 +118,9 @@ async function readStreamBounded(
               controller.enqueue(chunks[chunkIdx++]!)
               return
             }
+
             const next = await reader.read()
+
             if (next.done) {
               reader.releaseLock()
               controller.close()
@@ -175,8 +188,10 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
   const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_CACHE_ETAG_BYTES
 
   const partial = response.status === 206 || headers.has('content-range')
+
   if (options.etag && !etag && !partial && passthroughBody && !isStreamOrBinary && !tooLargeForEtag) {
     const bounded = await readStreamBounded(passthroughBody, MAX_AUTO_CACHE_ETAG_BYTES)
+
     if (!bounded.exceeded) {
       bodyBytes = bounded.bytes
       passthroughBody = null
@@ -210,6 +225,7 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
     return conditionalResponse(method === 'GET' || method === 'HEAD' ? 304 : 412)
 
   const lastModified = headers.get('last-modified')
+
   if (
     response.status === 200
     && (method === 'GET' || method === 'HEAD')
@@ -217,6 +233,7 @@ export async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, res
     && lastModified
   ) {
     const ims = req.headers.get('if-modified-since')
+
     if (ims) {
       const imsMs = Date.parse(ims)
       const lmMs = Date.parse(lastModified)
@@ -261,10 +278,12 @@ function pruneRouterIdempotencyEntries(now: number): void {
     if (rec.expiresAt <= now)
       routerIdempotencyEntries.delete(k)
   }
+
   while (routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES) {
     const oldest = routerIdempotencyEntries.keys().next().value
     if (oldest === undefined)
       break
+
     routerIdempotencyEntries.delete(oldest)
   }
 }
@@ -274,10 +293,12 @@ const defaultRouterIdempotencyStore = {
     const rec = routerIdempotencyEntries.get(key)
     if (!rec)
       return null
+
     if (rec.expiresAt <= Date.now()) {
       routerIdempotencyEntries.delete(key)
       return null
     }
+
     return rec
   },
   set(key: string, record: RouterIdempotencyEntry): void {
@@ -291,6 +312,7 @@ const defaultRouterIdempotencyStore = {
     const existing = routerIdempotencyEntries.get(key)
     if (existing && existing.expiresAt > now)
       return false
+
     if (!existing && routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES)
       pruneRouterIdempotencyEntries(now)
     routerIdempotencyEntries.set(key, record)
@@ -313,23 +335,28 @@ function replayRouterIdempotencyEntry(existing: RouterIdempotencyEntry, ctx: Non
       { status: 422, headers: { 'Cache-Control': 'no-store' } },
     )
   }
+
   if (existing.state === 'pending') {
     return Response.json(
       { error: 'A request with this Idempotency-Key is currently in progress.' },
       { status: 409, headers: { 'Cache-Control': 'no-store' } },
     )
   }
+
   if (existing.response) {
     const headers = new Headers()
+
     for (const [k, v] of existing.response.headers) {
       if (k.toLowerCase() !== 'set-cookie')
         headers.append(k, v)
     }
+
     headers.set('Idempotency-Key', ctx.key)
     headers.set('Idempotency-Replayed', 'true')
     const status = existing.response.status
     if (status === 204 || status === 205 || status === 304)
       return new Response(null, { status, statusText: existing.response.statusText, headers })
+
     const payload = existing.response.bodyBase64 !== undefined
       ? Buffer.from(existing.response.bodyBase64, 'base64')
       : (existing.response.body ?? '')
@@ -339,6 +366,7 @@ function replayRouterIdempotencyEntry(existing: RouterIdempotencyEntry, ctx: Non
       headers,
     })
   }
+
   return null
 }
 
@@ -349,6 +377,7 @@ export async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest):
 
   const store = (ctx.store ?? defaultRouterIdempotencyStore) as IdempotencyEntryStore<RouterStoredIdempotentResponse>
   const result = await claimIdempotencyKey(store, ctx.storageKey, ctx.fingerprint, { ttlSeconds: ctx.ttlSeconds })
+
   if ('claim' in result) {
     ctx.claim = result.claim as IdempotencyClaim
     return null
@@ -365,6 +394,7 @@ export async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Pro
   const claim = req._idempotencyContext?.claim
   if (!claim)
     return
+
   try {
     await claim.release()
   }
@@ -381,6 +411,7 @@ export function holdRouterIdempotencyUntilSettled(req: EnhancedRequest, work: Pr
   const ctx = req._idempotencyContext
   if (!ctx?.claim)
     return
+
   const claim = ctx.claim
   // What follows for this request handles the 504, which is not the result.
   req._idempotencyContext = undefined
@@ -405,14 +436,17 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
     const isBodyless = response.status === 204 || response.status === 205 || response.status === 304
     const maxBodyBytes = MAX_ROUTER_IDEMPOTENCY_BODY_BYTES
     const declaredLen = Number(response.headers.get('content-length') ?? Number.NaN)
+
     if (!isBodyless && Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
       await claim.release()
       return response
     }
 
     let rawBytes: Uint8Array = new Uint8Array(0)
+
     if (!isBodyless && response.body) {
       const bounded = await readStreamBounded(response.body, maxBodyBytes)
+
       if (bounded.exceeded) {
         await claim.release()
         const outHeaders = new Headers(response.headers)
@@ -423,6 +457,7 @@ export async function storeRouterIdempotencyResponse(req: EnhancedRequest, respo
           headers: outHeaders,
         })
       }
+
       rawBytes = bounded.bytes
     }
 

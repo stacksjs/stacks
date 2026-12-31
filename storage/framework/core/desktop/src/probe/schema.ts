@@ -139,21 +139,25 @@ export function validateProbeRecord(value: unknown): string[] {
     errors.push('measuredAt must be an ISO 8601 timestamp')
 
   const host = value.host
+
   if (!isRecord(host)) {
     errors.push('host is missing')
   }
   else {
     if (host.kind !== 'craft' && host.kind !== 'browser')
       errors.push(`host.kind must be craft or browser, got ${JSON.stringify(host.kind)}`)
+
     for (const key of ['name', 'version', 'userAgent'] as const) {
       if (!nonEmptyString(host[key]))
         errors.push(`host.${key} is required`)
     }
+
     if (host.kind === 'craft' && nonEmptyString(host.version) && !/^\d+\.\d+\.\d+/.test(host.version))
       errors.push(`host.version must be a Craft release version, got ${JSON.stringify(host.version)}`)
   }
 
   const os = value.os
+
   if (!isRecord(os)) {
     errors.push('os is missing')
   }
@@ -165,6 +169,7 @@ export function validateProbeRecord(value: unknown): string[] {
   }
 
   const machine = value.machine
+
   if (!isRecord(machine)) {
     errors.push('machine is missing')
   }
@@ -173,7 +178,9 @@ export function validateProbeRecord(value: unknown): string[] {
       if (!nonEmptyString(machine[key]))
         errors.push(`machine.${key} is required`)
     }
+
     const display = machine.display
+
     if (!isRecord(display)) {
       errors.push('machine.display is missing')
     }
@@ -186,6 +193,7 @@ export function validateProbeRecord(value: unknown): string[] {
   }
 
   const run = value.run
+
   if (!isRecord(run)) {
     errors.push('run is missing')
   }
@@ -194,11 +202,13 @@ export function validateProbeRecord(value: unknown): string[] {
       if (!(typeof run[key] === 'number' && run[key] >= 0))
         errors.push(`run.${key} must be a non-negative number`)
     }
+
     if (typeof run.sawRealInput !== 'boolean')
       errors.push('run.sawRealInput must be a boolean')
   }
 
   const probes = value.probes
+
   if (!isRecord(probes)) {
     errors.push('probes is missing')
     return errors
@@ -206,10 +216,12 @@ export function validateProbeRecord(value: unknown): string[] {
 
   for (const [name] of PROBE_NAMES) {
     const probe = probes[name]
+
     if (!isRecord(probe)) {
       errors.push(`probes.${name} is missing`)
       continue
     }
+
     if (!PROBE_STATUSES.includes(probe.status as ProbeStatus))
       errors.push(`probes.${name}.status must be one of ${PROBE_STATUSES.join(', ')}, got ${JSON.stringify(probe.status)}`)
     if (!nonEmptyString(probe.note))
@@ -234,5 +246,6 @@ export function assertProbeRecord(value: unknown, source = 'probe record'): Inte
   const errors = validateProbeRecord(value)
   if (errors.length > 0)
     throw new Error(`${source} is invalid:\n- ${errors.join('\n- ')}`)
+
   return value as InteractiveProbeRecord
 }

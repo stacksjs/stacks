@@ -91,6 +91,7 @@ const RANGE_LINE = /^[0-9A-F]{35}:\d+$/i
 export async function breachedPassword(password: string, service: BreachedPasswordService): Promise<boolean | null> {
   // security-ignore: code/weak-hash SHA-1 is the range API's own format, used for the lookup only, never to store or compare a password
   const digest = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase()
+
   try {
     const response = await fetch(`${service.endpoint}${digest.slice(0, 5)}`, {
       headers: { 'Add-Padding': 'true', 'User-Agent': 'Stacks' },
@@ -99,9 +100,11 @@ export async function breachedPassword(password: string, service: BreachedPasswo
     })
     if (!response.ok)
       throw new Error(`it answered ${response.status}`)
+
     const lines = (await response.text()).split(/\r?\n/).map(line => line.trim()).filter(Boolean)
     if (!lines.every(line => RANGE_LINE.test(line)))
       throw new Error('its answer is not a list of hash suffixes')
+
     const suffix = digest.slice(5)
     return lines.some(line => line.slice(0, 35).toUpperCase() === suffix && Number(line.slice(36)) > 0)
   }
@@ -126,6 +129,7 @@ export async function passwordProblem(password: unknown, policy: PasswordPolicy 
     return { rule: 'max-length', message: passwordRuleMessage('max-length', policy) }
   if (policy.breached && await breachedPassword(password as string, policy.breached) === true)
     return { rule: 'breached', message: passwordRuleMessage('breached', policy) }
+
   return null
 }
 
@@ -148,6 +152,7 @@ function warnNoHistoryTable(consequence: string): void {
 export async function reusesRecentPassword(userId: number, password: string, currentHash: unknown, policy: PasswordPolicy = passwordPolicy()): Promise<boolean> {
   if (policy.history < 1)
     return false
+
   const hashes: string[] = typeof currentHash === 'string' && currentHash !== '' ? [currentHash] : []
   if (policy.history > 1 && !await tableExists(PASSWORD_HISTORY_TABLE))
     warnNoHistoryTable('a new password is compared with the current one only')
@@ -158,11 +163,13 @@ export async function reusesRecentPassword(userId: number, password: string, cur
       .orderBy('id', 'desc')
       .limit(policy.history - 1)
       .execute() as Array<{ password?: unknown }>
+
     for (const row of rows) {
       if (typeof row.password === 'string' && row.password !== '')
         hashes.push(row.password)
     }
   }
+
   const matches = await Promise.all(hashes.map(hash => verifyHash(password, hash).catch(() => false)))
   return matches.includes(true)
 }
@@ -176,15 +183,18 @@ export async function reusesRecentPassword(userId: number, password: string, cur
  */
 export async function rememberReplacedPassword(userId: number, replacedHash: unknown, policy: PasswordPolicy = passwordPolicy()): Promise<void> {
   const keep = Math.max(0, policy.history - 1)
+
   if (!await tableExists(PASSWORD_HISTORY_TABLE)) {
     if (keep > 0)
       warnNoHistoryTable('the replaced password is not kept in the history')
     return
   }
+
   if (keep === 0) {
     await db.deleteFrom(PASSWORD_HISTORY_TABLE).where('user_id', '=', userId).execute()
     return
   }
+
   if (typeof replacedHash === 'string' && replacedHash !== '')
     await db.insertInto(PASSWORD_HISTORY_TABLE).values({ user_id: userId, password: replacedHash, created_at: sqlDateTime() } as never).execute()
   const newest = await db.selectFrom(PASSWORD_HISTORY_TABLE)
@@ -201,5 +211,6 @@ export async function rememberReplacedPassword(userId: number, replacedHash: unk
 export async function forgetPasswordHistory(userId: number): Promise<number> {
   if (!await tableExists(PASSWORD_HISTORY_TABLE))
     return 0
+
   return mutationCount(await db.deleteFrom(PASSWORD_HISTORY_TABLE).where('user_id', '=', userId).execute())
 }

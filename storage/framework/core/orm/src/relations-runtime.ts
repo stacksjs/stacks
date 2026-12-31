@@ -160,11 +160,14 @@ export interface OrmRegisteredModel {
 function resolveRegisteredModelByTable(tableName: string): OrmRelationModelDef | undefined {
   const registry = getModelRegistry() as unknown as Map<string, OrmRegisteredModel> | Record<string, OrmRegisteredModel> | undefined
   if (!registry) return undefined
+
   const entries = registry instanceof Map ? registry.values() : Object.values(registry)
+
   for (const model of entries) {
     const def = typeof model?.getDefinition === 'function' ? model.getDefinition() : model?._definition
     if (def?.table === tableName) return def
   }
+
   return undefined
 }
 
@@ -184,6 +187,7 @@ function throughTableScopeClauses(
   const tenancyCfg = resolveTenancyConfig(throughDef.traits as Record<string, unknown> | undefined)
   if (tenancyCfg && !Tenancy.isSuspended()) {
     const tenantId = Tenancy.current()
+
     if (tenantId !== null) {
       assertSafeIdentifier(tenancyCfg.column, { context: 'through tenancy column' })
       clauses.push(`${tableAliasSql}.${q(tenancyCfg.column)} = ?`)
@@ -237,6 +241,7 @@ function setMorphMapEnforced(enforced: boolean): void {
 /** Register short aliases for polymorphic `*_type` columns (e.g. `{ post: 'Post', video: 'Video' }`). Non-enforcing for backwards compatibility. */
 export function registerMorphMap(map: Record<string, string>): void {
   const store = morphMapStore()
+
   for (const [alias, modelName] of Object.entries(map)) {
     store.set(alias, modelName)
   }
@@ -314,6 +319,7 @@ export function resolveMorphAlias(
     return aliases[0]!
   if (isMorphMapEnforced())
     throw new MorphMapViolationError(modelName, 'write')
+
   return modelName
 }
 
@@ -331,13 +337,16 @@ function resolveMorphTypeValues(
       if (!knownInLocal && !knownInGlobal)
         throw new MorphMapViolationError(explicitType, 'read')
     }
+
     return [explicitType]
   }
 
   const aliases = findAliasesForModel(modelName, tableName, snakeName, localMorphMap)
+
   if (isMorphMapEnforced()) {
     if (aliases.length === 0)
       throw new MorphMapViolationError(modelName || tableName || 'unknown', 'read')
+
     return aliases
   }
 
@@ -350,11 +359,13 @@ function resolveMorphTargetModel(
   operation: 'read' | 'write' = 'read',
 ): OrmRegisteredModel | undefined {
   if (!typeVal) return undefined
+
   const localMapped = localMorphMap && Object.hasOwn(localMorphMap, typeVal) ? localMorphMap[typeVal] : undefined
   const globalMapped = morphMapStore().get(typeVal)
   const mapped = localMapped ?? globalMapped
   if (isMorphMapEnforced() && !mapped)
     throw new MorphMapViolationError(typeVal, operation)
+
   return resolveRegisteredModel(mapped ?? typeVal, localMorphMap)
 }
 
@@ -368,6 +379,7 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -380,6 +392,7 @@ export function quoteSqlIdent(ident: string, dialect: string = getDatabaseDialec
   assertSafeIdentifier(ident, { context: 'SQL identifier' })
   if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess')
     return `\`${ident.replace(/`/g, '``')}\``
+
   return `"${ident.replace(/"/g, '""')}"`
 }
 
@@ -419,21 +432,26 @@ export function qualifySqlWhereColumns(
     // Single-quoted string literal: copy verbatim
     if (ch === '\'') {
       let j = i + 1
+
       while (j < len) {
         if (whereSql[j] === '\\' && dialect === 'mysql' && j + 1 < len) {
           j += 2
           continue
         }
+
         if (whereSql[j] === '\'') {
           if (whereSql[j + 1] === '\'') {
             j += 2
             continue
           }
+
           j++
           break
         }
+
         j++
       }
+
       out += whereSql.slice(i, j)
       prevNonSpace = '\''
       i = j
@@ -444,26 +462,32 @@ export function qualifySqlWhereColumns(
     if (ch === '"' || ch === '`') {
       const quoteChar = ch
       let j = i + 1
+
       while (j < len) {
         if (whereSql[j] === quoteChar) {
           if (whereSql[j + 1] === quoteChar) {
             j += 2
             continue
           }
+
           j++
           break
         }
+
         j++
       }
+
       const token = whereSql.slice(i, j)
       const nextNonSpace = peekNextNonSpace(j)
       const rest = whereSql.slice(j)
+
       if (prevNonSpace !== '.' && nextNonSpace !== '.' && nextNonSpace !== '(' && COMPARISON_LOOKAHEAD.test(rest)) {
         out += `${quoteSqlIdent(alias, dialect)}.${token}`
       }
       else {
         out += token
       }
+
       prevNonSpace = quoteChar
       i = j
       continue
@@ -490,6 +514,7 @@ export function qualifySqlWhereColumns(
       else {
         out += word
       }
+
       prevNonSpace = word[word.length - 1] ?? ''
       i = j
       continue
@@ -507,6 +532,7 @@ const MAX_IN_CHUNK_SIZE = 400
 
 function chunkIds<T>(items: T[], size = MAX_IN_CHUNK_SIZE): T[][] {
   if (items.length <= size) return items.length === 0 ? [] : [items]
+
   const chunks: T[][] = []
   for (let i = 0; i < items.length; i += size)
     chunks.push(items.slice(i, i + size))
@@ -521,13 +547,16 @@ async function runChunkedWhereInQuery(
 ): Promise<OrmInstanceLike[]> {
   const chunks = chunkIds(ids)
   if (chunks.length === 0) return []
+
   if (chunks.length === 1) {
     return await runModelQuery(model, (q) => {
       const qb = q.whereIn(column, chunks[0]!)
       return applyExtra ? ((applyExtra(qb) as OrmRelationQueryBuilder | undefined) ?? qb) : qb
     })
   }
+
   const allRows: OrmInstanceLike[] = []
+
   for (const chunk of chunks) {
     const rows = await runModelQuery(model, (q) => {
       const qb = q.whereIn(column, chunk)
@@ -535,6 +564,7 @@ async function runChunkedWhereInQuery(
     })
     allRows.push(...rows)
   }
+
   return allRows
 }
 
@@ -587,8 +617,10 @@ async function loadThroughLinks(
         : query.whereRaw(`${q(matchColumn)} IN (SELECT ${relatedColumn} ${from} ${condition})`, params)
       return constraint ? ((constraint(matched) as OrmRelationQueryBuilder | undefined) ?? matched) : matched
     })
+
     const rowsByKey = new Map<string, OrmInstanceLike[]>()
     const position = new Map<OrmInstanceLike, number>()
+
     for (const row of found) {
       const pk = String(getRawAttr(row, targetPk))
       const shared = loaded.get(pk) ?? row
@@ -601,14 +633,17 @@ async function loadThroughLinks(
     }
 
     const chunkByParent = new Map<string, OrmInstanceLike[]>()
+
     for (const row of links) {
       const related = rowsByKey.get(String(row[link.relatedColumn]))
       if (!related) continue
+
       const key = String(row[link.parentColumn])
       const list = chunkByParent.get(key)
       if (list) list.push(...related)
       else chunkByParent.set(key, [...related])
     }
+
     for (const [key, list] of chunkByParent) {
       // Left alone, the rows keep the order they were linked in.
       if (constraint)
@@ -626,6 +661,7 @@ function comparePrimaryKeys(a: unknown, b: unknown): number {
   const bNum = bStr !== '' ? Number(b) : Number.NaN
   if (Number.isFinite(aNum) && Number.isFinite(bNum))
     return aNum - bNum
+
   return aStr < bStr ? -1 : aStr > bStr ? 1 : 0
 }
 
@@ -657,12 +693,14 @@ export async function executeOrmSql(
 
   if (dialect === 'sqlite') {
     let sqliteDb: ReturnType<typeof getDatabase> | undefined
+
     try {
       sqliteDb = getDatabase()
     }
     catch {
       // Direct sqlite handle unavailable — fall through to db.unsafe
     }
+
     if (sqliteDb && typeof sqliteDb.query === 'function')
       return sqliteDb.query(sql).all(...(params as SQLQueryBindings[])) as Record<string, unknown>[]
   }
@@ -693,6 +731,7 @@ export async function executeBulkStatements(statements: BulkStatement[]): Promis
     if (hasBeforeQueryHooks()) {
       for (let i = 0; i < statements.length; i++) await runBeforeQueryHooks()
     }
+
     markContextWrote()
     return await serializeSqliteWrite(() => {
       const sqlite = getDatabase()
@@ -704,9 +743,11 @@ export async function executeBulkStatements(statements: BulkStatement[]): Promis
           return count
         })()
       }
+
       return db.transaction(write)
     })
   }
+
   return db.transaction(write)
 }
 
@@ -730,16 +771,19 @@ export async function executeOrmWrite(sql: string, params: unknown[] = []): Prom
   if (dialect === 'sqlite') {
     return await serializeSqliteWrite(() => {
       let sqliteDb: ReturnType<typeof getDatabase> | undefined
+
       try {
         sqliteDb = getDatabase()
       }
       catch {
         // Direct sqlite handle unavailable - fall through to db.unsafe
       }
+
       if (sqliteDb && typeof sqliteDb.run === 'function') {
         const res = (sqliteDb.run as (query: string, ...args: SQLQueryBindings[]) => unknown)(sql, ...(params as SQLQueryBindings[]))
         return mutationCount(res)
       }
+
       const adapted = toDialectPlaceholders(sql, dialect)
       return Promise.resolve(db.unsafe(adapted, params).execute()).then(mutationCount)
     })
@@ -760,6 +804,7 @@ function singularizeSimple(name: string): string {
     return name.slice(0, -2)
   if (name.endsWith('s') && !name.endsWith('ss') && name.length > 1)
     return name.slice(0, -1)
+
   return name
 }
 
@@ -768,6 +813,7 @@ function pluralizeSimple(name: string): string {
     return `${name.slice(0, -1)}ies`
   if (/(?:s|x|z|ch|sh)$/i.test(name))
     return `${name}es`
+
   return `${name}s`
 }
 
@@ -790,6 +836,7 @@ export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Reco
     const def = candidate?.getDefinition?.() ?? candidate?.definition ?? (candidate as unknown as OrmRelationModelDef)
     const modelName = String(def?.name ?? key)
     const table = String(def?.table ?? '')
+
     if (
       modelName === lookup
       || modelName.toLowerCase() === lower
@@ -808,6 +855,7 @@ export function resolveRegisteredModel(nameOrAlias: string, localMorphMap?: Reco
 
 function getDefinitionOf(model: OrmRegisteredModel | OrmRelationModelDef | undefined): OrmRelationModelDef | undefined {
   if (!model) return undefined
+
   const m = model as OrmRegisteredModel
   return m.getDefinition?.() ?? m.definition ?? (model as OrmRelationModelDef)
 }
@@ -870,14 +918,17 @@ export interface ResolvedOrmRelation {
 
 function relationNameMatches(declaredKey: string, modelName: string | undefined, requested: string): boolean {
   if (declaredKey === requested) return true
+
   const reqSnake = snakeCase(requested)
   const keySnake = snakeCase(declaredKey)
   if (keySnake === reqSnake) return true
+
   if (modelName) {
     const modelSnake = snakeCase(modelName)
     if (requested === modelName || reqSnake === modelSnake || reqSnake === pluralizeSimple(modelSnake) || reqSnake === `${modelSnake}s`)
       return true
   }
+
   return false
 }
 
@@ -899,10 +950,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
   ] as const) {
     const bag = definition[kind]
     if (!bag || typeof bag !== 'object') continue
+
     for (const [key, entry] of Object.entries(bag as Record<string, RawRelationEntry>)) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, undefined, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -929,14 +982,17 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
 
   // 2. morphTo
   const morphTo = definition.morphTo
+
   if (morphTo) {
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphTo)
       ? (morphTo as RawRelationEntry[]).map(item => typeof item === 'string' ? [item, {}] : [item.name ?? 'morphable', item])
       : typeof morphTo === 'object'
         ? Object.entries(morphTo as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       if (!relationNameMatches(key, undefined, relationName)) continue
+
       const cfg = !Array.isArray(entry) ? asRelationEntryConfig(entry) : undefined
       const base = snakeCase(key)
       const typeCol = cfg?.typeColumn || `${base}_type`
@@ -956,6 +1012,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
 
   // 3. morphToMany
   const morphToMany = definition.morphToMany
+
   if (morphToMany) {
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphToMany)
       ? (morphToMany as RawRelationEntry[]).map((item) => {
@@ -967,10 +1024,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof morphToMany === 'object'
         ? Object.entries(morphToMany as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1002,6 +1061,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
 
   // 4. morphedByMany
   const morphedByMany = definition.morphedByMany
+
   if (morphedByMany) {
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(morphedByMany)
       ? (morphedByMany as RawRelationEntry[]).map((item) => {
@@ -1013,10 +1073,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof morphedByMany === 'object'
         ? Object.entries(morphedByMany as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1050,6 +1112,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
   for (const kind of ['morphMany', 'morphOne'] as const) {
     const bag = definition[kind]
     if (!bag) continue
+
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
       ? (bag as RawRelationEntry[]).map((item) => {
           const cfg = asRelationEntryConfig(item)
@@ -1060,10 +1123,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof bag === 'object'
         ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1091,6 +1156,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
   for (const kind of ['hasMany', 'hasOne'] as const) {
     const bag = definition[kind]
     if (!bag) continue
+
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
       ? (bag as RawRelationEntry[]).map((item) => {
           const cfg = asRelationEntryConfig(item)
@@ -1101,21 +1167,25 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof bag === 'object'
         ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       let inferredFk: string | undefined
+
       if (!cfg?.foreignKey && relDef?.belongsTo) {
         const bt = relDef.belongsTo
         const btEntries: RawRelationEntry[] = Array.isArray(bt) ? bt as RawRelationEntry[] : Object.values(bt as Record<string, RawRelationEntry>)
         const inverse = btEntries.find((e): e is OrmRelationEntryConfig => typeof e === 'object' && e !== null && e.model === definition.name && typeof e.foreignKey === 'string')
         if (inverse) inferredFk = inverse.foreignKey
       }
+
       const foreignKey = cfg?.foreignKey || inferredFk || `${parentSnake}_id`
       const localKey = cfg?.localKey || pk
       const withDefault = kind === 'hasOne' ? cfg?.withDefault : undefined
@@ -1134,6 +1204,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
 
   // 7. belongsTo
   const belongsTo = definition.belongsTo
+
   if (belongsTo) {
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(belongsTo)
       ? (belongsTo as RawRelationEntry[]).map((item) => {
@@ -1145,10 +1216,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof belongsTo === 'object'
         ? Object.entries(belongsTo as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1171,6 +1244,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
 
   // 8. belongsToMany
   const belongsToMany = definition.belongsToMany
+
   if (belongsToMany) {
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(belongsToMany)
       ? (belongsToMany as RawRelationEntry[]).map((item) => {
@@ -1182,10 +1256,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof belongsToMany === 'object'
         ? Object.entries(belongsToMany as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const options = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : options?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
@@ -1193,6 +1269,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
       const throughDef = options?.through ? getDefinitionOf(resolveRegisteredModel(options.through)) : undefined
       let pivotTable: string
+
       if (options?.table || options?.pivotTable) {
         pivotTable = (options.table ?? options.pivotTable)!
       }
@@ -1202,6 +1279,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       else {
         pivotTable = [parentSnake, relatedSnake].sort().join('_')
       }
+
       const pivotFkParent = options?.foreignKey || options?.firstForeignKey || `${parentSnake}_id`
       const pivotFkRelated = options?.relatedKey || options?.secondForeignKey || `${relatedSnake}_id`
       const pivotColumns = options?.pivot?.columns ?? throughDef?.attributes
@@ -1226,6 +1304,7 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
   for (const kind of ['hasManyThrough', 'hasOneThrough'] as const) {
     const bag = definition[kind]
     if (!bag) continue
+
     const entries: Array<[string, RawRelationEntry]> = Array.isArray(bag)
       ? (bag as RawRelationEntry[]).map((item) => {
           const cfg = asRelationEntryConfig(item)
@@ -1236,10 +1315,12 @@ export function resolveOrmRelation(definition: OrmRelationModelDef, relationName
       : typeof bag === 'object'
         ? Object.entries(bag as Record<string, RawRelationEntry>)
         : []
+
     for (const [key, entry] of entries) {
       const cfg = asRelationEntryConfig(entry)
       const modelName = typeof entry === 'string' ? entry : cfg?.model
       if (!relationNameMatches(key, modelName, relationName)) continue
+
       const relatedModel = modelName ? resolveRegisteredModel(modelName) : undefined
       const relDef = getDefinitionOf(relatedModel)
       const throughModelName = cfg?.through
@@ -1274,8 +1355,10 @@ const EMPTY_DECLARED_RELATION_NAMES = new Set<string>()
 /** Collect all declared relation names on a model definition (for strict lazy-loading checks). */
 export function getDeclaredRelationNames(definition: OrmRelationModelDef | undefined): Set<string> {
   if (!definition || typeof definition !== 'object') return EMPTY_DECLARED_RELATION_NAMES
+
   const cached = declaredRelationNamesCache.get(definition)
   if (cached) return cached
+
   const names = new Set<string>()
 
   const addEntry = (key: string | undefined, modelName: string | undefined, plural: boolean) => {
@@ -1283,6 +1366,7 @@ export function getDeclaredRelationNames(definition: OrmRelationModelDef | undef
       names.add(key)
       names.add(snakeCase(key))
     }
+
     if (modelName) {
       const s = snakeCase(modelName)
       names.add(plural ? pluralizeSimple(s) : s)
@@ -1292,6 +1376,7 @@ export function getDeclaredRelationNames(definition: OrmRelationModelDef | undef
 
   const scan = (bag: unknown, plural: boolean) => {
     if (!bag) return
+
     if (Array.isArray(bag)) {
       for (const item of bag as RawRelationEntry[]) {
         if (typeof item === 'string') addEntry(undefined, item, plural)
@@ -1319,9 +1404,11 @@ export function getDeclaredRelationNames(definition: OrmRelationModelDef | undef
 
   for (const kind of ['morphTo', 'hasOneOfMany', 'latestOfMany', 'oldestOfMany'] as const) {
     const bag = definition[kind]
+
     if (Array.isArray(bag)) {
       for (const item of bag) {
         const key = typeof item === 'string' ? item : item?.name
+
         if (key) {
           names.add(key)
           names.add(snakeCase(key))
@@ -1357,14 +1444,18 @@ export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]
   const insertPath = (dotPath: string, constraint?: WithConstraint) => {
     const segments = dotPath.split('.').map(s => s.trim()).filter(Boolean)
     if (segments.length === 0) return
+
     let current = target
+
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i]!
       let node = current.get(seg)
+
       if (!node) {
         node = { name: seg, children: new Map() }
         current.set(seg, node)
       }
+
       if (i === segments.length - 1 && constraint) {
         const prev = node.constraint
         node.constraint = prev
@@ -1374,6 +1465,7 @@ export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]
             }
           : constraint
       }
+
       current = node.children
     }
   }
@@ -1399,6 +1491,7 @@ export function mergeWithArgs(target: Map<string, WithTreeNode>, args: unknown[]
 function getRawAttr(instance: OrmInstanceLike | null | undefined, col: string): unknown {
   if (!instance) return undefined
   if (instance._attributes && col in instance._attributes) return instance._attributes[col]
+
   return instance[col]
 }
 
@@ -1407,6 +1500,7 @@ function setInstanceRelation(instance: OrmInstanceLike, name: string, value: unk
     instance.setRelation(name, value)
     return
   }
+
   instance._relations ??= {}
   instance._relations[name] = value
 }
@@ -1432,23 +1526,29 @@ function buildDefaultRelation(
   const makeInstance = (attrs: Record<string, unknown> = {}): OrmInstanceLike => {
     if (targetModel && typeof targetModel.make === 'function') {
       const inst = targetModel.make(attrs)
+
       if (inst && typeof inst === 'object') {
         inst._exists = false
       }
+
       return inst
     }
+
     return { ...attrs }
   }
 
   if (typeof spec === 'function') {
     const base = makeInstance({})
     const result = spec(base, parent)
+
     if (result !== undefined && result !== null && result !== base) {
       if (typeof result === 'object' && !('_attributes' in result) && targetModel && typeof targetModel.make === 'function') {
         return makeInstance(result as Record<string, unknown>)
       }
+
       return result
     }
+
     return base
   }
 
@@ -1461,19 +1561,23 @@ function buildDefaultRelation(
 
 function hydrateWithModel(relatedModel: OrmRegisteredModel | undefined, rows: Record<string, unknown>[]): OrmInstanceLike[] {
   if (!relatedModel || typeof relatedModel.make !== 'function') return rows
+
   return rows.map((row) => {
     const inst = relatedModel.make!(row)
     // Mark as existing DB record with clean original snapshot without overwriting casted values
     if (inst && typeof inst === 'object') {
       inst._exists = true
+
       if (inst._attributes) {
         for (const [k, v] of Object.entries(row)) {
           if (!(k in inst._attributes))
             inst._attributes[k] = v
         }
+
         inst._original = { ...inst._attributes }
       }
     }
+
     return inst
   })
 }
@@ -1482,19 +1586,23 @@ function countSqlPlaceholders(sql: string): number {
   let count = 0
   let inSingle = false
   let inDouble = false
+
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!
     const next = sql[i + 1]
+
     if (inSingle) {
       if (ch === '\'' && next === '\'') { i++; continue }
       if (ch === '\'') inSingle = false
       continue
     }
+
     if (inDouble) {
       if (ch === '"' && next === '"') { i++; continue }
       if (ch === '"') inDouble = false
       continue
     }
+
     if (ch === '\'') { inSingle = true; continue }
     if (ch === '"') { inDouble = true; continue }
     if (ch === '?') count++
@@ -1503,6 +1611,7 @@ function countSqlPlaceholders(sql: string): number {
       while (i + 1 < sql.length && /\d/.test(sql[i + 1]!)) i++
     }
   }
+
   return count
 }
 
@@ -1520,27 +1629,32 @@ function extractTopLevelWhere(sql: string): { beforeWhere: string, whereSql: str
     if (pos + kw.length > sql.length) return false
     if (pos > 0 && isWordChar(sql[pos - 1])) return false
     if (pos + kw.length < sql.length && isWordChar(sql[pos + kw.length])) return false
+
     return sql.slice(pos, pos + kw.length).toUpperCase() === kw
   }
 
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!
     const next = sql[i + 1]
+
     if (inSingle) {
       if (ch === '\'' && next === '\'') { i++; continue }
       if (ch === '\'') inSingle = false
       continue
     }
+
     if (inDouble) {
       if (ch === '"' && next === '"') { i++; continue }
       if (ch === '"') inDouble = false
       continue
     }
+
     if (inBacktick) {
       if (ch === '`' && next === '`') { i++; continue }
       if (ch === '`') inBacktick = false
       continue
     }
+
     if (ch === '\'') { inSingle = true; continue }
     if (ch === '"') { inDouble = true; continue }
     if (ch === '`') { inBacktick = true; continue }
@@ -1571,6 +1685,7 @@ function extractTopLevelWhere(sql: string): { beforeWhere: string, whereSql: str
   }
 
   if (whereStart === -1) return { beforeWhere: sql, whereSql: '' }
+
   return {
     beforeWhere: sql.slice(0, whereStart),
     whereSql: sql.slice(whereBodyStart, whereEnd).trim(),
@@ -1584,11 +1699,14 @@ function extractTopLevelWhere(sql: string): { beforeWhere: string, whereSql: str
 function extractConstraintWhere(relatedModel: OrmRegisteredModel | undefined, constraint?: WithConstraint): { whereSql: string, params: unknown[] } {
   const baseQb = typeof relatedModel?.query === 'function' ? relatedModel.query() : null
   if (!baseQb) return { whereSql: '', params: [] }
+
   const constrained = constraint ? ((constraint(baseQb) as OrmRelationQueryBuilder | undefined) ?? baseQb) : baseQb
   if (typeof constrained.toSql !== 'function') return { whereSql: '', params: [] }
+
   const built = constrained.toSql()
   const { beforeWhere, whereSql } = extractTopLevelWhere(built.sql)
   if (!whereSql) return { whereSql: '', params: [] }
+
   const allParams = built.params ?? []
   const skipCount = countSqlPlaceholders(beforeWhere)
   const whereParamCount = countSqlPlaceholders(whereSql)
@@ -1622,11 +1740,14 @@ async function loadSingleNode(
 
   const collectForRecursion = (relDef: OrmRelationModelDef | undefined, items: OrmInstanceLike[]) => {
     if (!relDef || items.length === 0) return
+
     let bucket = loadedChildrenByModel.get(relDef)
+
     if (!bucket) {
       bucket = []
       loadedChildrenByModel.set(relDef, bucket)
     }
+
     bucket.push(...items)
   }
 
@@ -1635,8 +1756,10 @@ async function loadSingleNode(
   if (missingOnly && node.children.size > 0) {
     for (const inst of instances) {
       if (!hasLoadedRelation(inst, node.name)) continue
+
       const existing = getLoadedRelation(inst, node.name)
       const list = Array.isArray(existing) ? existing as OrmInstanceLike[] : (existing ? [existing as OrmInstanceLike] : [])
+
       for (const child of list) {
         const childDef = child?._definition
         if (childDef) collectForRecursion(childDef, [child])
@@ -1650,39 +1773,48 @@ async function loadSingleNode(
       const idCol = rel.morphIdColumn!
       // Group parent instances by target morph type
       const byType = new Map<string, { instances: OrmInstanceLike[], ids: Set<unknown> }>()
+
       for (const inst of toLoad) {
         const typeVal = getRawAttr(inst, typeCol)
         const idVal = getRawAttr(inst, idCol)
+
         if (typeVal == null || idVal == null) {
           setInstanceRelation(inst, node.name, null)
           continue
         }
+
         const key = String(typeVal)
         let group = byType.get(key)
+
         if (!group) {
           group = { instances: [], ids: new Set() }
           byType.set(key, group)
         }
+
         group.instances.push(inst)
         group.ids.add(idVal)
       }
 
       for (const [typeKey, group] of byType.entries()) {
         const targetModel = resolveMorphTargetModel(typeKey, rel.morphMap, 'read')
+
         if (!targetModel) {
           for (const inst of group.instances) setInstanceRelation(inst, node.name, null)
           continue
         }
+
         const targetDef = getDefinitionOf(targetModel)!
         const targetPk = targetDef.primaryKey || 'id'
         const ids = [...group.ids]
         const rows = await runChunkedWhereInQuery(targetModel, targetPk, ids, node.constraint)
         const byId = new Map<string, OrmInstanceLike>()
         for (const r of rows) byId.set(String(getRawAttr(r, targetPk)), r)
+
         for (const inst of group.instances) {
           const target = byId.get(String(getRawAttr(inst, idCol))) ?? null
           setInstanceRelation(inst, node.name, target)
         }
+
         collectForRecursion(targetDef, rows)
       }
     }
@@ -1690,9 +1822,11 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const targetPk = targetDef.primaryKey || 'id'
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+
       if (parentIds.length === 0) {
         for (const inst of toLoad) setInstanceRelation(inst, node.name, null)
       }
@@ -1718,6 +1852,7 @@ async function loadSingleNode(
         const qFk = q(rel.foreignKey)
         const qCol = q(rel.ofManyColumn!)
         const rawRows: Record<string, unknown>[] = []
+
         for (const idChunk of chunkIds(parentIds)) {
           const placeholders = idChunk.map(() => '?').join(', ')
           const subSql = `SELECT ${qFk} AS __fk, ${aggFn}(${qCol}) AS __agg FROM ${qTable} WHERE ${qFk} IN (${placeholders})${extraWhere} GROUP BY ${qFk}`
@@ -1725,13 +1860,16 @@ async function loadSingleNode(
           const allParams = [...idChunk, ...whereParams, ...idChunk, ...whereParams]
           rawRows.push(...await executeOrmSql(fullSql, allParams))
         }
+
         const hydrated = hydrateWithModel(targetModel, rawRows)
 
         // Deterministic tie-breaking by primary key (numeric or string/UUID) if multiple rows share the same agg column value
         const winners = new Map<string, OrmInstanceLike>()
+
         for (const row of hydrated) {
           const fkVal = String(getRawAttr(row, rel.foreignKey))
           const prev = winners.get(fkVal)
+
           if (!prev) {
             winners.set(fkVal, row)
           }
@@ -1741,10 +1879,12 @@ async function loadSingleNode(
               winners.set(fkVal, row)
           }
         }
+
         for (const inst of toLoad) {
           const parentId = getRawAttr(inst, rel.localKey)
           setInstanceRelation(inst, node.name, parentId != null ? (winners.get(String(parentId)) ?? null) : null)
         }
+
         collectForRecursion(targetDef, [...winners.values()])
       }
     }
@@ -1752,9 +1892,11 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const targetPk = targetDef.primaryKey || 'id'
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+
       if (parentIds.length === 0) {
         for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
       }
@@ -1772,10 +1914,12 @@ async function loadSingleNode(
           where: typeValues.length > 0 ? ` AND ${quoteSqlIdent(rel.morphTypeColumn!, getDatabaseDialect())} IN (${typeValues.map(() => '?').join(', ')})` : '',
           params: typeValues,
         }, parentIds, node.constraint)
+
         for (const inst of toLoad) {
           const pId = getRawAttr(inst, rel.localKey)
           setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
         }
+
         collectForRecursion(targetDef, rows)
       }
     }
@@ -1783,9 +1927,11 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const targetPk = targetDef.primaryKey || 'id'
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+
       if (parentIds.length === 0) {
         for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
       }
@@ -1798,10 +1944,12 @@ async function loadSingleNode(
           parentColumn: rel.pivotFkParent!,
           relatedColumn: rel.pivotFkRelated!,
         }, parentIds, node.constraint)
+
         for (const inst of toLoad) {
           const pId = getRawAttr(inst, rel.localKey)
           setInstanceRelation(inst, node.name, pId != null ? (byParent.get(String(pId)) ?? []) : [])
         }
+
         collectForRecursion(targetDef, rows)
       }
     }
@@ -1809,8 +1957,10 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+
       if (parentIds.length === 0 || !rel.throughTable) {
         for (const inst of toLoad) setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? null : [])
       }
@@ -1830,11 +1980,13 @@ async function loadSingleNode(
           where: extraThroughSql,
           params: throughScope.params,
         }, parentIds, node.constraint)
+
         for (const inst of toLoad) {
           const pId = getRawAttr(inst, rel.localKey)
           const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
           setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? (list[0] ?? null) : list)
         }
+
         collectForRecursion(targetDef, rows)
       }
     }
@@ -1842,8 +1994,10 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const fkIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.foreignKey)).filter(v => v != null))]
+
       if (fkIds.length === 0) {
         for (const inst of toLoad) setInstanceRelation(inst, node.name, buildDefaultRelation(rel, targetModel, inst))
       }
@@ -1851,11 +2005,13 @@ async function loadSingleNode(
         const relatedRows = await runChunkedWhereInQuery(targetModel, rel.localKey, fkIds, node.constraint)
         const byId = new Map<string, OrmInstanceLike>()
         for (const r of relatedRows) byId.set(String(getRawAttr(r, rel.localKey)), r)
+
         for (const inst of toLoad) {
           const fk = getRawAttr(inst, rel.foreignKey)
           const matched = fk != null ? (byId.get(String(fk)) ?? null) : null
           setInstanceRelation(inst, node.name, matched ?? buildDefaultRelation(rel, targetModel, inst))
         }
+
         collectForRecursion(targetDef, relatedRows)
       }
     }
@@ -1864,9 +2020,11 @@ async function loadSingleNode(
       const targetModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       if (!targetModel)
         throw new Error(`[ORM] Related model '${rel.relatedModelName}' for '${node.name}' is not registered`)
+
       const targetDef = getDefinitionOf(targetModel)!
       const isSingle = rel.type === 'hasOne' || rel.type === 'morphOne'
       const parentIds = [...new Set(toLoad.map(i => getRawAttr(i, rel.localKey)).filter(v => v != null))]
+
       if (parentIds.length === 0) {
         for (const inst of toLoad) {
           setInstanceRelation(inst, node.name, isSingle ? buildDefaultRelation(rel, targetModel, inst) : [])
@@ -1875,24 +2033,30 @@ async function loadSingleNode(
       else {
         const relatedRows = await runChunkedWhereInQuery(targetModel, rel.foreignKey, parentIds, (qb) => {
           let cur = qb
+
           if (rel.morphTypeColumn && rel.morphTypeValues && rel.morphTypeValues.length > 0) {
             cur = rel.morphTypeValues.length === 1
               ? cur.where(rel.morphTypeColumn, rel.morphTypeValues[0])
               : cur.whereIn(rel.morphTypeColumn, rel.morphTypeValues)
           }
+
           if (node.constraint) cur = (node.constraint(cur) as OrmRelationQueryBuilder | undefined) ?? cur
           return cur
         })
         const byParent = new Map<string, OrmInstanceLike[]>()
+
         for (const r of relatedRows) {
           const fkVal = String(getRawAttr(r, rel.foreignKey))
           let arr = byParent.get(fkVal)
+
           if (!arr) {
             arr = []
             byParent.set(fkVal, arr)
           }
+
           arr.push(r)
         }
+
         for (const inst of toLoad) {
           const pId = getRawAttr(inst, rel.localKey)
           const list = pId != null ? (byParent.get(String(pId)) ?? []) : []
@@ -1902,6 +2066,7 @@ async function loadSingleNode(
             isSingle ? (list[0] ?? buildDefaultRelation(rel, targetModel, inst)) : list,
           )
         }
+
         collectForRecursion(targetDef, relatedRows)
       }
     }
@@ -1922,21 +2087,26 @@ export async function loadRelationTree(
   options: { missingOnly?: boolean } = {},
 ): Promise<void> {
   if (instances.length === 0 || tree.size === 0) return
+
   const nodes = [...tree.values()]
+
   if (nodes.length === 1) {
     await loadSingleNode(instances, definition, nodes[0]!, Boolean(options.missingOnly))
     return
   }
+
   await Promise.all(nodes.map(node => loadSingleNode(instances, definition, node, Boolean(options.missingOnly))))
 }
 
 /** Batch-eager-load relations onto a collection of already-fetched model instances. */
 export async function loadRelations<T extends object>(instances: T[], ...relations: WithInput[]): Promise<T[]> {
   if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
+
   const tree = new Map<string, WithTreeNode>()
   mergeWithArgs(tree, relations)
   const firstDef = (instances[0] as OrmInstanceLike | undefined)?._definition
   if (!firstDef) return instances
+
   await loadRelationTree(instances as unknown as OrmInstanceLike[], firstDef, tree, { missingOnly: false })
   return instances
 }
@@ -1944,10 +2114,12 @@ export async function loadRelations<T extends object>(instances: T[], ...relatio
 /** Batch-eager-load only missing relations onto a collection of already-fetched model instances. */
 export async function loadMissingRelations<T extends object>(instances: T[], ...relations: WithInput[]): Promise<T[]> {
   if (!Array.isArray(instances) || instances.length === 0 || relations.length === 0) return instances
+
   const tree = new Map<string, WithTreeNode>()
   mergeWithArgs(tree, relations)
   const firstDef = (instances[0] as OrmInstanceLike | undefined)?._definition
   if (!firstDef) return instances
+
   await loadRelationTree(instances as unknown as OrmInstanceLike[], firstDef, tree, { missingOnly: true })
   return instances
 }
@@ -1968,12 +2140,14 @@ export interface RelationAggregateSpec {
 
 function parseRelationAndAlias(raw: string, kind: AggregateKind, column?: string): { relation: string, alias: string } {
   const match = raw.trim().match(/^(\S+)\s+as\s+(\S+)$/i)
+
   if (match) {
     const relation = match[1]!
     const alias = match[2]!
     assertSafeIdentifier(alias, { context: `with${kind} alias` })
     return { relation, alias }
   }
+
   const relation = raw.trim()
   const base = snakeCase(relation)
   let alias: string
@@ -1986,6 +2160,7 @@ function parseRelationAndAlias(raw: string, kind: AggregateKind, column?: string
 
 export function parseAggregateSpecs(kind: AggregateKind, args: unknown[]): RelationAggregateSpec[] {
   const specs: RelationAggregateSpec[] = []
+
   if (kind === 'count' || kind === 'exists') {
     for (const arg of args) {
       if (typeof arg === 'string') {
@@ -2010,6 +2185,7 @@ export function parseAggregateSpecs(kind: AggregateKind, args: unknown[]): Relat
         }
       }
     }
+
     return specs
   }
 
@@ -2018,6 +2194,7 @@ export function parseAggregateSpecs(kind: AggregateKind, args: unknown[]): Relat
   const column = typeof columnArg === 'string' ? columnArg : undefined
   if (!column)
     throw new TypeError(`[ORM] with${kind.charAt(0).toUpperCase() + kind.slice(1)}() requires a column name as the second argument`)
+
   assertSafeIdentifier(column, { context: `with${kind} column` })
 
   if (typeof relArg === 'string') {
@@ -2053,6 +2230,7 @@ export async function attachRelationAggregates(
   const defaultValueFor = (kind: AggregateKind): unknown => {
     if (kind === 'count') return 0
     if (kind === 'exists') return false
+
     return null
   }
 
@@ -2061,6 +2239,7 @@ export async function attachRelationAggregates(
     if (kind === 'exists') return Number(raw ?? 0) > 0
     if (raw == null) return null
     if (kind === 'sum' || kind === 'avg') return Number(raw)
+
     return raw
   }
 
@@ -2071,6 +2250,7 @@ export async function attachRelationAggregates(
 
     const parentKeyCol = rel.type === 'belongsTo' ? rel.foreignKey : rel.localKey
     const parentKeys = [...new Set(instances.map(i => getRawAttr(i, parentKeyCol)).filter(v => v != null))]
+
     if (parentKeys.length === 0) {
       for (const inst of instances) setAggAttr(inst, spec.alias, defaultValueFor(spec.kind))
       return
@@ -2087,6 +2267,7 @@ export async function attachRelationAggregates(
       : `${spec.kind.toUpperCase()}(r.${q(spec.column!)})`
 
     const aggRows: Record<string, unknown>[] = []
+
     for (const keyChunk of chunkIds(parentKeys)) {
       const placeholders = keyChunk.map(() => '?').join(', ')
       let sql: string
@@ -2111,15 +2292,18 @@ export async function attachRelationAggregates(
         const qPivotParent = q(rel.pivotFkParent!)
         const whereParts = [`p.${qPivotParent} IN (${placeholders})`]
         sqlParams = [...keyChunk]
+
         if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
           assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
           whereParts.push(`p.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
           sqlParams.push(...rel.morphTypeValues)
         }
+
         if (constraintWhere) {
           whereParts.push(`(${constraintWhere})`)
           sqlParams.push(...constraintParams)
         }
+
         sql = `SELECT p.${qPivotParent} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.pivotTable!)} p INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(relPk)} = p.${q(rel.pivotFkRelated!)} WHERE ${whereParts.join(' AND ')} GROUP BY p.${qPivotParent}`
       }
       else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
@@ -2131,10 +2315,12 @@ export async function attachRelationAggregates(
         const throughScope = throughTableScopeClauses(rel.throughTable!, 't', dialect)
         const whereParts = [`t.${q(rel.throughForeignKey!)} IN (${placeholders})`, ...throughScope.clauses]
         sqlParams = [...keyChunk, ...throughScope.params]
+
         if (constraintWhere) {
           whereParts.push(`(${constraintWhere})`)
           sqlParams.push(...constraintParams)
         }
+
         const qThroughFk = q(rel.throughForeignKey!)
         sql = `SELECT t.${qThroughFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.throughTable!)} t INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(rel.targetForeignKey!)} = t.${q(rel.throughLocalKey!)} WHERE ${whereParts.join(' AND ')} GROUP BY t.${qThroughFk}`
       }
@@ -2145,21 +2331,26 @@ export async function attachRelationAggregates(
         const qFk = q(rel.foreignKey)
         const whereParts = [`r.${qFk} IN (${placeholders})`]
         sqlParams = [...keyChunk]
+
         if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
           assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
           whereParts.push(`r.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
           sqlParams.push(...rel.morphTypeValues)
         }
+
         if (constraintWhere) {
           whereParts.push(`(${constraintWhere})`)
           sqlParams.push(...constraintParams)
         }
+
         sql = `SELECT r.${qFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.relatedTable!)} r WHERE ${whereParts.join(' AND ')} GROUP BY r.${qFk}`
       }
 
       aggRows.push(...await executeOrmSql(sql, sqlParams))
     }
+
     const map = new Map<string, unknown>()
+
     for (const row of aggRows) {
       map.set(String(row.__group_key), parseAggVal(spec.kind, row.__agg_val))
     }
@@ -2175,6 +2366,7 @@ export async function attachRelationAggregates(
     await processSpec(specs[0]!)
     return
   }
+
   await Promise.all(specs.map(processSpec))
 }
 
@@ -2253,6 +2445,7 @@ export function buildRelationExistsClause(
     const qPivot = q(rel.pivotTable!)
     joinClause = ` INNER JOIN ${qPivot} ON ${qPivot}.${q(rel.pivotFkRelated!)} = ${qInner}.${q(relPk)}`
     whereParts.push(`${qPivot}.${q(rel.pivotFkParent!)} = ${qOuter}.${q(rel.localKey)}`)
+
     if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
       assertSafeIdentifier(rel.morphTypeColumn, { context: 'whereHas morph type' })
       whereParts.push(`${qPivot}.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
@@ -2276,6 +2469,7 @@ export function buildRelationExistsClause(
     assertSafeIdentifier(rel.foreignKey, { context: 'whereHas FK' })
     assertSafeIdentifier(rel.localKey, { context: 'whereHas local key' })
     whereParts.push(`${qInner}.${q(rel.foreignKey)} = ${qOuter}.${q(rel.localKey)}`)
+
     if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
       assertSafeIdentifier(rel.morphTypeColumn, { context: 'whereHas morph type' })
       whereParts.push(`${qInner}.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
@@ -2287,6 +2481,7 @@ export function buildRelationExistsClause(
   if (rest) {
     if (!relatedDef)
       throw new Error(`[ORM] Cannot resolve nested relation '${rest}' — model '${rel.relatedModelName}' is not registered`)
+
     if (modelHasSoftDeletes(relatedDef))
       whereParts.push(`${qInner}.${q('deleted_at')} IS NULL`)
     const nested = buildRelationExistsClause(relatedDef, rest, {
@@ -2301,6 +2496,7 @@ export function buildRelationExistsClause(
   }
   else if (relatedModel) {
     const { whereSql, params: cbParams } = extractConstraintWhere(relatedModel, options.callback)
+
     if (whereSql) {
       whereParts.push(`(${qualifySqlWhereColumns(whereSql, innerRef, dialect)})`)
       params.push(...cbParams)
@@ -2379,6 +2575,7 @@ export async function touchParents(
     visited.add(`${selfTable}:${String(selfId)}`)
 
   const now = sqlDateTime()
+
   for (const relationName of touches) {
     const rel = resolveOrmRelation(definition, relationName)
     if (!rel) continue
@@ -2386,13 +2583,16 @@ export async function touchParents(
     if (rel.type === 'belongsTo') {
       const parentId = getRawAttr(rowOrInstance, rel.foreignKey)
       if (parentId == null) continue
+
       const parentModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
       const parentDef = getDefinitionOf(parentModel)
       const parentTable = parentDef?.table ?? rel.relatedTable
       const parentPk = parentDef?.primaryKey ?? rel.localKey
       if (!parentTable) continue
+
       const visitKey = `${parentTable}:${String(parentId)}`
       if (visited.has(visitKey)) continue
+
       visited.add(visitKey)
 
       assertSafeIdentifier(parentTable, { context: 'touches parent table' })
@@ -2410,11 +2610,14 @@ export async function touchParents(
       const typeVal = getRawAttr(rowOrInstance, rel.morphTypeColumn!)
       const idVal = getRawAttr(rowOrInstance, rel.morphIdColumn!)
       if (typeVal == null || idVal == null) continue
+
       const parentModel = resolveMorphTargetModel(String(typeVal), rel.morphMap, 'write')
       const parentDef = getDefinitionOf(parentModel)
       if (!parentDef?.table) continue
+
       const visitKey = `${parentDef.table}:${String(idVal)}`
       if (visited.has(visitKey)) continue
+
       visited.add(visitKey)
 
       const parentPk = parentDef.primaryKey || 'id'
@@ -2423,6 +2626,7 @@ export async function touchParents(
       const dialect = getDatabaseDialect()
       const q = (ident: string) => quoteSqlIdent(ident, dialect)
       await executeOrmWrite(`UPDATE ${q(parentDef.table)} SET ${q('updated_at')} = ? WHERE ${q(parentPk)} = ?`, [now, idVal])
+
       if (parentDef?.touches?.length && parentModel?.find) {
         const parentRow = await parentModel.find(idVal)
         if (parentRow) await touchParents(parentDef, parentRow, visited)

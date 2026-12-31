@@ -99,6 +99,7 @@ function orderTarget(status: StopTransition, pickup: boolean): OrderStatus | nul
     return status === 'completed' ? 'OUT_FOR_DELIVERY' : null
   if (status === 'failed')
     return 'SHIPPED'
+
   return status === 'completed' ? 'DELIVERED' : 'OUT_FOR_DELIVERY'
 }
 
@@ -113,6 +114,7 @@ async function requireStatus<T extends 'delivery_stops' | 'delivery_routes' | 'o
   const row = await lockRow(tx, table, { id })
   if (!row || row.status !== expected)
     throw new Error(`Failed to persist ${table} status for ${id}`)
+
   return row
 }
 
@@ -151,6 +153,7 @@ async function transitionStop(stopId: number, status: StopTransition, notes?: st
         return emitDeliveryCompleted(updated)
       if (status === 'failed')
         return emitDeliveryFailed(updated, notes)
+
       return emitDeliveryStarted(updated)
     })
     return updated
@@ -241,6 +244,7 @@ async function setOrderStatus(tx: typeof db.primary, orderId: number, next: Orde
 
   const { canTransition, emitForStatus } = await import('../../orders/events')
   const path = transitionPath(order.status as OrderStatus, next, canTransition)
+
   if (path.length === 0) {
     const { log } = await import('@stacksjs/logging').catch(() => ({ log: null })) as { log: { warn: (m: string) => void } | null }
     log?.warn(`[delivery] refused to move order ${orderId} from ${order.status} to ${next}: no legal transition`)
@@ -252,6 +256,7 @@ async function setOrderStatus(tx: typeof db.primary, orderId: number, next: Orde
     await requireStatus(tx, 'orders', orderId, step)
     enqueueAfterCommit(() => emitForStatus(step, { id: orderId, status: step }))
   }
+
   return true
 }
 

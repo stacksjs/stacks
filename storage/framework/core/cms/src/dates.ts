@@ -30,6 +30,7 @@ export function formatDate(date: Date | number | string): string {
       : date
   if (!(d instanceof Date) || Number.isNaN(d.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
+
   return d.toISOString().replace('T', ' ').split('.')[0] ?? ''
 }
 
@@ -39,10 +40,12 @@ export function sqlDateTime(value?: Date): string {
     return value.toISOString().slice(0, -1)
 
   const now = Date.now()
+
   if (now !== lastSqlTimestampMs) {
     lastSqlTimestamp = new Date(now).toISOString().slice(0, -1)
     lastSqlTimestampMs = now
   }
+
   return lastSqlTimestamp
 }
 
@@ -52,10 +55,12 @@ export function parseSqlDateTime(value: unknown): Date | null {
     return null
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   if (typeof value === 'number') {
     const parsed = new Date(value)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   }
+
   if (typeof value !== 'string')
     return null
 
@@ -87,6 +92,7 @@ export function formatDisplayDate(value: string): string {
   const date = parseSqlDateTime(value)
   if (!date)
     return value
+
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 }
 

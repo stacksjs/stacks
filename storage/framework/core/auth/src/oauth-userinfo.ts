@@ -14,6 +14,7 @@ export function pairwiseOAuthSubject(secret: string, clientId: string | number, 
     throw new TypeError('A pairwise subject secret must be at least 32 characters.')
   if (clientId === '' || clientId == null || !subject.type || !Number.isSafeInteger(subject.id))
     throw new TypeError('A pairwise subject needs a client, a subject type and a numeric subject id.')
+
   return createHmac('sha256', secret).update(`${clientId}\u0000${subject.type}\u0000${subject.id}`).digest('base64url')
 }
 
@@ -58,9 +59,11 @@ export async function oauthUserInfoResponse(request: Request, options: OAuthUser
       headers: { 'Allow': 'GET, POST', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' },
     })
   }
+
   const bearer = bearerOf(request)
   if (!bearer)
     return oauthBearerAuthorizationErrorResponse({ ok: false, reason: 'invalid_token' })
+
   const { pairwiseSecret, claims, authorize = authorizeOAuthDelegatedToken, ...requirement } = options
   let subject: OAuthDelegatedSubject | null = null
   const result = await authorize(bearer, {
@@ -72,13 +75,16 @@ export async function oauthUserInfoResponse(request: Request, options: OAuthUser
   })
   if (!result.ok)
     return oauthBearerAuthorizationErrorResponse(result)
+
   const resolved = subject as OAuthDelegatedSubject | null
   if (!resolved)
     return oauthBearerAuthorizationErrorResponse({ ok: false, reason: 'invalid_token' })
+
   const sub = pairwiseOAuthSubject(pairwiseSecret, resolved.clientId, resolved)
   const released = await claims({ sub, subject: resolved, clientId: resolved.clientId, scopes: [...result.token.scopes] })
   if (!released)
     return oauthBearerAuthorizationErrorResponse({ ok: false, reason: 'invalid_token' })
+
   return new Response(JSON.stringify({ ...released, sub }), {
     headers: { 'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'Content-Type': 'application/json; charset=utf-8' },
   })

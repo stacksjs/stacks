@@ -7,6 +7,7 @@ const scenario = process.env.BENCH_SCENARIO
 const serves = (id: string) => !scenario || scenario === id
 
 let express: any
+
 try {
   ;({ default: express } = await import('express') as any)
 }
@@ -20,6 +21,7 @@ if (serves('static-json'))
   app.get('/bench/json', (_req: any, res: any) => res.json({ hello: 'world' }))
 if (serves('path-param'))
   app.get('/bench/users/:id', (req: any, res: any) => res.json({ id: req.params.id }))
+
 if (serves('post-validate')) {
   // Let the route validate every valid JSON value. Express' default strict
   // parser rejects JSON primitives before the handler and emits an HTML error.
@@ -27,6 +29,7 @@ if (serves('post-validate')) {
   app.post('/bench/echo', (req: any, res: any) => {
     const { name, count } = req.body ?? {}
     if (typeof name !== 'string' || typeof count !== 'number') return res.status(422).json({ errors: {} })
+
     return res.json({ name, count })
   })
 }
@@ -45,9 +48,11 @@ const server = await new Promise<any>((resolve, reject) => {
   const listener = app.listen(port, hostname, () => resolve(listener))
   listener.once('error', reject)
 })
+
 const address = server.address()
 if (!address || typeof address === 'string')
   throw new Error('Express did not expose its listening port')
+
 if (process.env.BENCH_READY_HANDSHAKE === '1')
   console.log(`{"port":${address.port},"rssBytes":${process.memoryUsage().rss}}`)
 else

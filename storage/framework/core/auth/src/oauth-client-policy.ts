@@ -18,6 +18,7 @@ export interface StoredOAuthAuthorizationClient {
 
 export function storedOAuthValues(value: string | null): string[] | null {
   if (value == null) return null
+
   try {
     const parsed: unknown = JSON.parse(value)
     return Array.isArray(parsed) && parsed.every(item => typeof item === 'string') ? parsed : null
@@ -34,6 +35,7 @@ export function isInactiveOAuthFlag(value: boolean | number): boolean {
 function storedOAuthFlag(value: boolean | number): boolean | null {
   if (isInactiveOAuthFlag(value)) return false
   if (value === true || value === 1) return true
+
   return null
 }
 
@@ -46,11 +48,13 @@ export function oauthAuthorizationClientFromStored(
   const scopes = storedOAuthValues(row?.allowed_scopes ?? null)
   const resources = storedOAuthValues(row?.allowed_resources ?? null)
   if (!row || !redirectUris || !grantTypes || !scopes || !resources) return null
+
   const revoked = row ? storedOAuthFlag(row.revoked) : null
   const type = row?.client_type
   const method = row?.token_endpoint_auth_method
   const authorizationCode = grantTypes.includes('authorization_code')
   const clientCredentials = grantTypes.includes('client_credentials')
+
   if (String(row.id) !== String(id)
     || (type !== 'public' && type !== 'confidential')
     || (method !== 'none' && method !== 'client_secret_basic')

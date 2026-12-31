@@ -28,18 +28,22 @@ let warnedAboutMissingTable = false
 export async function keepUnmatchedPaymentEvent(event: PaymentEvent): Promise<boolean> {
   if (!event.reference)
     return false
+
   if (!await hasTable('unmatched_payment_events')) {
     if (!warnedAboutMissingTable) {
       warnedAboutMissingTable = true
       // eslint-disable-next-line no-console
       console.warn(`[commerce/webhook] ${event.provider} sent ${event.type} for payment ${event.reference}, which is not stored, and the unmatched_payment_events table to keep it in is missing. Run \`buddy migrate\`.`)
     }
+
     return false
   }
+
   const now = new Date()
   // Everything the handlers read. The provider's raw body is left out: it
   // holds the shopper's details, and none of them are needed.
   const payload = JSON.stringify({ ...event, raw: null })
+
   try {
     await db
       .deleteFrom('unmatched_payment_events')
@@ -54,6 +58,7 @@ export async function keepUnmatchedPaymentEvent(event: PaymentEvent): Promise<bo
   catch (err) {
     if (isUniqueViolation(err))
       return true
+
     throw err
   }
 }
@@ -63,20 +68,24 @@ interface KeptRow { id: number, payload: string }
 async function applyRows(rows: readonly KeptRow[]): Promise<number> {
   const { applyPaymentEvent } = await import('./webhook')
   let applied = 0
+
   for (const row of rows) {
     // Applying is idempotent (the event's id is recorded with its change), so
     // the row goes only once its event found a payment.
     if (await applyPaymentEvent(JSON.parse(row.payload) as PaymentEvent) !== 'applied')
       continue
+
     await db.deleteFrom('unmatched_payment_events').where('id', '=', row.id).execute()
     applied++
   }
+
   return applied
 }
 
 async function keptRows(reference?: string): Promise<KeptRow[]> {
   if (!await hasTable('unmatched_payment_events'))
     return []
+
   let query = db.selectFrom('unmatched_payment_events').select(['id', 'payload'])
   if (reference !== undefined)
     query = query.where('reference', '=', reference)

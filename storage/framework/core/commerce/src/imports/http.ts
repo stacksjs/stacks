@@ -43,6 +43,7 @@ export function normalizeStoreUrl(input: string): string {
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`
 
   let url: URL
+
   try {
     url = new URL(withScheme)
   }
@@ -85,6 +86,7 @@ export function retryAfterSeconds(header: string | null | undefined, now: () => 
     return undefined
   if (/^\d+(?:\.\d+)?$/.test(raw))
     return Number(raw)
+
   const at = Date.parse(raw)
   return Number.isNaN(at) ? undefined : Math.max(0, (at - now()) / 1000)
 }
@@ -97,6 +99,7 @@ export async function fetchJson<T = unknown>(url: string, fetcher: FetchLike = f
     headers['content-type'] = 'application/json'
 
   let response: Response
+
   try {
     response = await fetcher(url, {
       method: request.method ?? (request.json !== undefined ? 'POST' : 'GET'),
@@ -117,6 +120,7 @@ export async function fetchJson<T = unknown>(url: string, fetcher: FetchLike = f
   }
 
   const body = await response.text()
+
   try {
     return { data: JSON.parse(body) as T, headers: response.headers }
   }

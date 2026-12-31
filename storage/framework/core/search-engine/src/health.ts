@@ -15,6 +15,7 @@ export async function guardedHealth(
   const ms = timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([
       check(controller.signal),
@@ -73,24 +74,29 @@ export async function readSearchEngineStatus(driverName: SearchDriverName, drive
   const status: SearchEngineStatus = { driver: driverName, health }
   if (!health.ok)
     return status
+
   try {
     status.metrics = await driver.metrics()
   }
   catch (error) {
     status.metricsError = error instanceof Error ? error.message : String(error)
   }
+
   return status
 }
 
 function formatBytes(bytes: number | undefined): string {
   if (bytes === undefined) return 'n/a'
+
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
   let value = bytes
   let unit = 0
+
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024
     unit++
   }
+
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
 }
 
@@ -100,11 +106,13 @@ export function formatSearchEngineStatus(status: SearchEngineStatus): string {
     `Driver   ${status.driver}`,
     `Health   ${status.health.ok ? 'ok' : 'UNHEALTHY'}${status.health.detail ? ` (${status.health.detail})` : ''}`,
   ]
+
   if (status.metrics) {
     lines.push(`Memory   ${formatBytes(status.metrics.memoryBytes)}`)
     lines.push(`Disk     ${formatBytes(status.metrics.diskBytes)}`)
     lines.push(`Docs     ${status.metrics.documents ?? 'n/a'}`)
     const indexes = status.metrics.indexes ?? []
+
     if (indexes.length > 0) {
       const width = Math.max(5, ...indexes.map(index => index.name.length))
       lines.push('', `${'Index'.padEnd(width)}  Documents`)
@@ -112,6 +120,7 @@ export function formatSearchEngineStatus(status: SearchEngineStatus): string {
         lines.push(`${index.name.padEnd(width)}  ${index.documents}`)
     }
   }
+
   if (status.metricsError)
     lines.push(`Metrics  unavailable: ${status.metricsError}`)
   return lines.join('\n')

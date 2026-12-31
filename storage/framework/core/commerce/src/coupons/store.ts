@@ -1,4 +1,5 @@
 import type { Coupon, ModelRow, NewModelData } from '@stacksjs/orm'
+
 type CouponJsonResponse = ModelRow<typeof Coupon>
 type NewCoupon = NewModelData<typeof Coupon>
 import { randomUUIDv7 } from 'bun'
@@ -41,6 +42,7 @@ export async function store(data: NewCoupon): Promise<CouponJsonResponse | undef
       throw new HttpError(409, 'A coupon with this code already exists')
     if (error instanceof Error)
       throw new Error(`Failed to create coupon: ${error.message}`)
+
     throw error
   }
 }

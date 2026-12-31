@@ -34,6 +34,7 @@ function assetResponse(request: Request, asset: CachedAsset, contentType: string
   const target = normalizeEtag(asset.etag)
   if (ifNoneMatch && ifNoneMatch.split(',').some(tag => normalizeEtag(tag) === target || tag.trim() === '*'))
     return new Response(null, { status: 304, headers })
+
   return new Response(asset.body, { headers })
 }
 
@@ -78,9 +79,11 @@ export function dashboardAssetRoutes(
   function ensureIconWatchers(): boolean {
     if (!isDev)
       return false
+
     for (const dir of iconDirs) {
       if (watchedIconDirs.has(dir) || !existsSync(dir))
         continue
+
       try {
         const watcher: FSWatcher = watch(dir, { recursive: true }, (_event, filename) => {
           if (!filename || /\.(?:stx|ts)$/i.test(String(filename)))
@@ -97,6 +100,7 @@ export function dashboardAssetRoutes(
       }
       catch { /* best-effort watcher */ }
     }
+
     if (!iconExitHookInstalled && watchedIconDirs.size > 0) {
       iconExitHookInstalled = true
       process.once('exit', () => {
@@ -104,14 +108,17 @@ export function dashboardAssetRoutes(
           try { watcher.close() }
           catch {}
         }
+
         watchedIconDirs.clear()
       })
     }
+
     return watchedIconDirs.size === iconDirs.filter(dir => existsSync(dir)).length && watchedIconDirs.size > 0
   }
 
   function bootstrapMtime(): number {
     let max = 0
+
     for (const entry of [bootstrapEntry, themesEntry,
       join(defaultsRoot, 'views/dashboard/composables/dashboard-preferences.ts'),
       join(defaultsRoot, 'views/dashboard/composables/dashboard-preferences-cache.ts'),
@@ -123,19 +130,23 @@ export function dashboardAssetRoutes(
       }
       catch { /* ignore missing */ }
     }
+
     return max
   }
 
   async function scanIconFiles(): Promise<string[]> {
     const glob = new Bun.Glob('**/*.{stx,ts}')
     const files: string[] = []
+
     for (const dir of iconDirs) {
       if (!existsSync(dir))
         continue
+
       for await (const file of glob.scan({ cwd: dir, absolute: true })) {
         files.push(file)
       }
     }
+
     return files
   }
 
@@ -149,6 +160,7 @@ export function dashboardAssetRoutes(
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('Could not build the dashboard chart library.')
+
     return makeAsset(await output.text())
   }
 
@@ -164,12 +176,14 @@ export function dashboardAssetRoutes(
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('Could not build the dashboard theme bootstrap.')
+
     const { installBrandTheme } = await import(join(defaultsRoot, 'resources/functions/dashboard/brand.ts')) as { installBrandTheme: () => string }
     return makeAsset(installBrandTheme() + await output.text())
   }
 
   function resolveThemeCssStat(): { path: string, key: string } {
     const chosen = existsSync(projectThemeCss) ? projectThemeCss : defaultThemeCss
+
     try {
       const stats = statSync(chosen)
       return { path: chosen, key: `${chosen}:${stats.mtimeMs}:${stats.size}` }
@@ -196,14 +210,17 @@ export function dashboardAssetRoutes(
     const files = await scanIconFiles()
     const icons = new Set<string>()
     const BATCH = 16
+
     for (let i = 0; i < files.length; i += BATCH) {
       const slice = files.slice(i, i + BATCH)
       const contents = await Promise.all(slice.map(file => Bun.file(file).text().catch(() => '')))
+
       for (const text of contents) {
         for (const match of text.matchAll(/\bi-[a-z][a-z0-9]*(?:-[a-z0-9]+)+/g))
           icons.add(match[0])
       }
     }
+
     const css = icons.size ? await generateCss(`<div class="${[...icons].join(' ')}"></div>`, projectRoot) : ''
     return makeAsset(css)
   }
@@ -227,6 +244,7 @@ export function dashboardAssetRoutes(
     },
     '/__deps/charts.js': async (request) => {
       charts ??= bundleCharts()
+
       try {
         return assetResponse(request, await charts, 'text/javascript; charset=utf-8')
       }
@@ -237,6 +255,7 @@ export function dashboardAssetRoutes(
     },
     '/__deps/analytics-flow.svg': async (request) => {
       analyticsFlow ??= import('./dashboard-analytics-flow').then(({ dashboardAnalyticsFlow }) => makeAsset(dashboardAnalyticsFlow()))
+
       try {
         return assetResponse(request, await analyticsFlow, 'image/svg+xml; charset=utf-8')
       }
@@ -248,6 +267,7 @@ export function dashboardAssetRoutes(
     '/__deps/dashboard-icons.css': async (request) => {
       if (isDev && iconCss && !iconCssInFlight) {
         const allWatched = ensureIconWatchers()
+
         if (iconDirty || (!allWatched && Date.now() - iconLastChecked > 15_000)) {
           iconDirty = false
           iconCssInFlight = buildIconCss().finally(() => {
@@ -256,12 +276,14 @@ export function dashboardAssetRoutes(
           iconCss = iconCssInFlight
         }
       }
+
       if (!iconCss) {
         iconCssInFlight ??= buildIconCss().finally(() => {
           iconCssInFlight = undefined
         })
         iconCss = iconCssInFlight
       }
+
       try {
         return assetResponse(request, await iconCss, 'text/css; charset=utf-8')
       }
@@ -280,10 +302,12 @@ export function dashboardAssetRoutes(
       }
       if (request.headers.get('sec-fetch-site') && request.headers.get('sec-fetch-site') !== 'same-origin')
         return new Response(null, { status: 403, headers })
+
       try {
         const viewer = await resolvePreferenceViewer?.(request)
         if (viewer === undefined)
           return new Response('globalThis.__stacksDashboardPreferenceSeed = null;', { headers })
+
         const { readDashboardPreferences } = await import(
           join(defaultsRoot, 'app/Actions/Dashboard/Settings/dashboard-preferences-store.ts')
         )
@@ -302,7 +326,9 @@ export function dashboardAssetRoutes(
         if (mtime !== scriptMtime)
           script = bundleBootstrap()
       }
+
       script ??= bundleBootstrap()
+
       try {
         return assetResponse(request, await script, 'text/javascript; charset=utf-8')
       }
@@ -318,7 +344,9 @@ export function dashboardAssetRoutes(
         if (resolved.key !== themeCssKey)
           themeCss = readThemeCss(resolved)
       }
+
       themeCss ??= readThemeCss()
+
       try {
         return assetResponse(request, await themeCss, 'text/css; charset=utf-8')
       }

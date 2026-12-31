@@ -26,6 +26,7 @@ const siteResolverMiddleware: Middleware = new Middleware({
   async handle(rawRequest: unknown) {
     const request = rawRequest as SiteResolverRequest
     const options = sitesOptions()
+
     if (!options.enabled) {
       setCurrentSite(null)
       return

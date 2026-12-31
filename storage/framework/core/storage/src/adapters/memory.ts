@@ -49,12 +49,15 @@ let ephemeralMemorySigningSecret: string | undefined
 function resolveMemorySigningSecret(explicitSecret?: string): string {
   if (explicitSecret && explicitSecret.length > 0)
     return explicitSecret
+
   const envKey = process.env.APP_KEY?.trim()
   if (envKey && envKey.length > 0)
     return envKey
+
   if (!ephemeralMemorySigningSecret) {
     ephemeralMemorySigningSecret = randomBytes(32).toString('hex')
   }
+
   return ephemeralMemorySigningSecret
 }
 
@@ -99,6 +102,7 @@ export function verifySignedMemoryUrl(
     const qIdx = rest.indexOf('?')
     if (qIdx === -1)
       return { valid: false, reason: 'malformed' }
+
     rawPath = rest.slice(0, qIdx)
     params = new URLSearchParams(rest.slice(qIdx + 1))
   }
@@ -123,6 +127,7 @@ export function verifySignedMemoryUrl(
     return { valid: false, reason: 'malformed' }
 
   let decodedPath: string
+
   try {
     decodedPath = decodePathSegments(rawPath)
   }
@@ -172,15 +177,19 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       return ''
 
     const segments: string[] = []
+
     for (const part of cleaned.split('/')) {
       if (part === '' || part === '.')
         continue
+
       if (part === '..') {
         if (segments.length === 0)
           throw new Error(`Path traversal detected: '${path}' resolves outside storage root`)
+
         segments.pop()
         continue
       }
+
       segments.push(part)
     }
 
@@ -195,6 +204,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
   private async contentsToUint8Array(contents: FileContents, signal?: AbortSignal): Promise<Uint8Array> {
     signal?.throwIfAborted()
+
     if (typeof contents === 'string') {
       return new TextEncoder().encode(contents)
     }
@@ -220,13 +230,16 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       const chunks: Uint8Array[] = []
       const abort = () => { void reader.cancel(signal?.reason).catch(() => {}) }
       signal?.addEventListener('abort', abort, { once: true })
+
       try {
         if (signal?.aborted) abort()
+
         while (true) {
           signal?.throwIfAborted()
           const { done, value } = await reader.read()
           signal?.throwIfAborted()
           if (done) break
+
           if (value) chunks.push(new Uint8Array(value))
         }
       }
@@ -271,6 +284,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
     if (exclusive && (this.files.has(normalized) || this.directories.has(normalized)))
       throw new Error(`File already exists: ${path}`)
+
     this.files.set(normalized, {
       contents: data,
       visibility: 'private' as Visibility,
@@ -312,6 +326,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     const normalized = this.normalizePath(path)
     const file = this.files.get(normalized)
     if (!file) throw new Error(`File not found: ${path}`)
+
     const bytes = new Uint8Array(file.contents)
     return new ReadableStream<Uint8Array>({
       start(controller) {
@@ -388,6 +403,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       throw new Error('[storage/memory] Refusing to delete the storage root directory')
     if (this.files.has(normalized))
       throw new Error(`Not a directory: ${path}`)
+
     const prefix = `${normalized}/`
 
     // Delete all files in directory
@@ -430,10 +446,12 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     if (!file) {
       throw new Error(`File not found: ${from}`)
     }
+
     if (normalizedFrom === normalizedTo) return
 
     // Ensure destination directory exists
     const toDir = this.getDirectoryPath(normalizedTo)
+
     if (toDir) {
       await this.createDirectory(toDir)
     }
@@ -454,6 +472,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
     // Ensure destination directory exists
     const toDir = this.getDirectoryPath(normalizedTo)
+
     if (toDir) {
       await this.createDirectory(toDir)
     }
@@ -473,6 +492,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
     // Check if it's a file
     const file = this.files.get(normalized)
+
     if (file) {
       return {
         path: normalized,
@@ -516,6 +536,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         if (!deep) {
           // Only include direct children
           const parts = relativePath.split('/').filter(Boolean)
+
           if (parts.length === 1) {
             entries.push({
               path: filePath,
@@ -541,6 +562,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         if (!deep) {
           // Only include direct children
           const parts = relativePath.split('/').filter(Boolean)
+
           if (parts.length === 1 && !seen.has(dir)) {
             entries.push({
               path: dir,
@@ -629,9 +651,11 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
     if (configuredBase) {
       let signedPath = normalized
+
       try {
         const parsedBase = new URL(configuredBase)
         const basePath = parsedBase.pathname.replace(/^\/+|\/+$/g, '')
+
         if (basePath) {
           signedPath = normalized ? `${basePath}/${normalized}` : basePath
         }
@@ -639,6 +663,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       catch {
         // Non-standard baseUrl; sign normalized path directly.
       }
+
       const signature = computeMemorySignature(signedPath, expires, secret)
       const encoded = encodePathSegments(normalized)
       return `${configuredBase}/${encoded}?expires=${expires}&signature=${signature}`

@@ -155,6 +155,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     const raw = await options.storage.get(name)
     if (!raw)
       return null
+
     try {
       const state = JSON.parse(raw) as StoredLicense
       return typeof state?.key === 'string' && typeof state.deviceId === 'string' && typeof state.token === 'string' ? state : null
@@ -169,6 +170,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     const timer = setTimeout(() => controller.abort(), 10_000)
     timer.unref?.()
     let response: Response
+
     try {
       response = await fetcher(`${endpoint}${path}`, {
         method: 'POST',
@@ -180,7 +182,9 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     finally {
       clearTimeout(timer)
     }
+
     let data: Record<string, unknown> = {}
+
     try {
       const parsed: unknown = await response.json()
       data = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -190,19 +194,23 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
     catch {
       data = {}
     }
+
     return { status: response.status, data }
   }
 
   function read(state: StoredLicense, offline: boolean): LicenseStanding {
     let payload: LicenseTokenPayload
+
     try {
       payload = verifyLicenseToken(state.token, options.publicKeys, hashDeviceId(state.deviceId))
     }
     catch (error) {
       if (!(error instanceof LicenseTokenError))
         throw error
+
       return { ...UNLICENSED, reason: 'invalid-token', lastCheckedAt: state.lastCheckedAt, offline }
     }
+
     const standing = tokenStanding(payload, { buildDate: options.buildDate, now: now(), lastCheckedAt: state.lastCheckedAt })
     return {
       licensed: standing.licensed,
@@ -234,6 +242,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
 
     async activate(key, device) {
       let answer
+
       try {
         answer = await post('/activate', {
           key,
@@ -247,6 +256,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       catch (error) {
         return { ok: false, reason: 'network', message: `The license server could not be reached: ${error instanceof Error ? error.message : String(error)}` }
       }
+
       const { data } = answer
       if (!data.ok || typeof data.token !== 'string') {
         return {
@@ -268,6 +278,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       // A token this build cannot verify is a wrong public key, not a license.
       if (standing.reason === 'invalid-token')
         return { ok: false, reason: 'invalid-token', message: 'The server answered with a license token this build does not trust.' }
+
       await options.storage.set(name, JSON.stringify(state))
       return { ok: true, standing }
     },
@@ -276,6 +287,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
       const state = await load()
       if (!state)
         return { ok: true }
+
       if (!releaseOptions.localOnly) {
         try {
           const { data, status } = await post('/deactivate', { key: state.key, deviceHash: hashDeviceId(state.deviceId) })
@@ -287,6 +299,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
           return { ok: false, message: `The license server could not be reached: ${error instanceof Error ? error.message : String(error)}` }
         }
       }
+
       await options.storage.delete(name)
       return { ok: true }
     },
@@ -299,12 +312,14 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
         return read(state, request.online === false)
 
       let answer
+
       try {
         answer = await post('/check', { key: state.key, deviceHash: hashDeviceId(state.deviceId) })
       }
       catch {
         return read(state, true)
       }
+
       const { data, status } = answer
       // Only a definite answer changes anything. A 5xx or a proxy's error page
       // is the server being unreachable by another name.
@@ -316,6 +331,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
         const standing = read(next, false)
         if (standing.reason === 'invalid-token')
           return read(state, true)
+
         await options.storage.set(name, JSON.stringify(next))
         return standing
       }
@@ -327,6 +343,7 @@ export function createLicenseClient(options: LicenseClientOptions): LicenseClien
         const reason = typeof data.reason === 'string' && ['revoked', 'refunded', 'released', 'expired'].includes(data.reason) ? data.reason as LicenseStandingReason : 'unlicensed'
         return { ...UNLICENSED, reason }
       }
+
       return read(state, true)
     },
   }

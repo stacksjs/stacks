@@ -11,10 +11,12 @@ const MAX_LOG_TAIL_BYTES = 256 * 1024
 
 async function readTailSlice(filePath: string, maxBytes = MAX_LOG_TAIL_BYTES): Promise<string> {
   const handle = await open(filePath, 'r')
+
   try {
     const { size } = await handle.stat()
     if (size === 0)
       return ''
+
     const length = Math.min(size, maxBytes)
     const offset = Math.max(0, size - length)
     const buffer = Buffer.alloc(length)
@@ -25,6 +27,7 @@ async function readTailSlice(filePath: string, maxBytes = MAX_LOG_TAIL_BYTES): P
       const nl = text.indexOf('\n')
       return nl >= 0 ? text.slice(nl + 1) : text
     }
+
     return text
   }
   finally {
@@ -50,10 +53,12 @@ export default new Action({
     const publicPath = withinWorkspace ? relativePath : 'deployments.log'
     if (!withinWorkspace)
       return response.json({ message: 'Configured deployment log path must stay within the project workspace.' }, 403)
+
     try {
       const meta = await lstat(filePath)
       if (meta.isSymbolicLink() || !meta.isFile())
         return response.json({ message: 'Configured deployment log path must be a regular file.' }, 403)
+
       return {
         path: publicPath,
         output: tailLines(await readTailSlice(filePath)),

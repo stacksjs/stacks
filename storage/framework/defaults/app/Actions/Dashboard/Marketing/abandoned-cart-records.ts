@@ -88,15 +88,18 @@ export interface AbandonedCartIndexPayload {
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
     ? (record as { get: (key: string) => unknown }).get.bind(record)
     : null
   const obj = record as Record<string, unknown>
+
   for (const key of keys) {
     const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -139,6 +142,7 @@ function moment(input: unknown): number {
 function hoursBetween(from: number, to: number): number {
   if (!Number.isFinite(from) || !Number.isFinite(to))
     return 0
+
   return Math.max(0, Math.round((to - from) / 36e5 * 10) / 10)
 }
 
@@ -176,6 +180,7 @@ function parseSegment(input: unknown): Record<string, unknown> | null {
     return null
   if (typeof input === 'object')
     return input as Record<string, unknown>
+
   try {
     const parsed: unknown = JSON.parse(text(input))
     return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null
@@ -197,10 +202,12 @@ function ruleValue(segment: Record<string, unknown> | null, field: string, fallb
 
 function groupItems(itemRows: readonly unknown[]): Map<string, { count: number, names: string[] }> {
   const grouped = new Map<string, { count: number, names: string[] }>()
+
   for (const row of itemRows) {
     const cartId = text(value(row, 'cart_id', 'cartId'))
     if (!cartId)
       continue
+
     const current = grouped.get(cartId) || { count: 0, names: [] }
     current.count += Math.max(1, number(value(row, 'quantity')) || 1)
     const name = text(value(row, 'product_name', 'productName'))
@@ -208,6 +215,7 @@ function groupItems(itemRows: readonly unknown[]): Map<string, { count: number, 
       current.names.push(name)
     grouped.set(cartId, current)
   }
+
   return grouped
 }
 
@@ -220,19 +228,24 @@ function groupItems(itemRows: readonly unknown[]): Map<string, { count: number, 
  */
 function contactedRecipients(sendRows: readonly unknown[], recoveryCampaignIds: Set<string>): Map<string, number> {
   const contacted = new Map<string, number>()
+
   for (const row of sendRows) {
     if (!recoveryCampaignIds.has(text(value(row, 'campaign_id', 'campaignId'))))
       continue
+
     const recipient = text(value(row, 'recipient')).toLowerCase()
     if (!recipient)
       continue
+
     const sentAt = moment(value(row, 'sent_at', 'sentAt') ?? value(row, 'created_at', 'createdAt'))
     if (!Number.isFinite(sentAt))
       continue
+
     const existing = contacted.get(recipient)
     if (existing === undefined || sentAt < existing)
       contacted.set(recipient, sentAt)
   }
+
   return contacted
 }
 

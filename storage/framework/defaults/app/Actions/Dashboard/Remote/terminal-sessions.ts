@@ -45,6 +45,7 @@ export const HEARTBEAT_MS = 15_000
 export function encodeTerminalEvent(event: TerminalEvent): string {
   if (event.type === 'output')
     return `id: ${event.seq}\nevent: output\ndata: ${Buffer.from(event.data).toString('base64')}\n\n`
+
   return `event: exit\ndata: ${JSON.stringify({ reason: event.reason, exitCode: event.exitCode })}\n\n`
 }
 
@@ -73,12 +74,15 @@ export function terminalEventStream(events: AsyncIterable<TerminalEvent>, heartb
     },
     async pull(controller) {
       const { value, done } = await iterator.next()
+
       if (done) {
         clearInterval(heartbeat)
         controller.close()
         return
       }
+
       controller.enqueue(encoder.encode(encodeTerminalEvent(value)))
+
       if (value.type === 'exit') {
         clearInterval(heartbeat)
         controller.close()

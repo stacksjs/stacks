@@ -22,6 +22,7 @@ function constantTimeEquals(a: string, b: string): boolean {
   const bufB = Buffer.from(b)
   if (bufA.length !== bufB.length)
     return false
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -95,6 +96,7 @@ export function validateFormStep(
   }
 
   const step = steps[stepIndex]!
+
   if (form.fields.some(field => isReservedFieldName(field.name))) {
     return {
       ok: false,
@@ -107,6 +109,7 @@ export function validateFormStep(
 
   let allVisible: FormFieldDefinition[]
   let active: FormStep[]
+
   try {
     const resolved = resolveVisibility(form.fields, steps, values)
     allVisible = resolved.fields
@@ -114,6 +117,7 @@ export function validateFormStep(
   }
   catch (error) {
     if (!(error instanceof RangeError)) throw error
+
     return {
       ok: false,
       stepIndex,
@@ -146,10 +150,12 @@ export function validateFormStep(
 
     const raw = Object.hasOwn(values, field.name) ? values[field.name] : undefined
     const problem = checkFieldValue(field, raw, form)
+
     if (problem) {
       errors[field.name] = problem
       continue
     }
+
     const emptyMultiselect = field.type === 'multiselect' && Array.isArray(raw) && raw.length === 0
     if (!isBlank(raw) && !emptyMultiselect)
       coerced[field.name] = coerceFieldValue(field, raw)
@@ -201,6 +207,7 @@ export type FormDraftToken = `fdr.${string}`
 export function createFormDraftToken(input: CreateFormDraftTokenInput, secret?: string): FormDraftToken {
   if (!input.formUuid || typeof input.formUuid !== 'string')
     throw new TypeError('[forms] formUuid is required to create a draft token')
+
   const key = resolveFormSigningSecret(secret)
   const nowMs = input.nowMs ?? Date.now()
   const expiresAt = input.expiresAt ?? (nowMs + (input.ttlMs ?? DEFAULT_DRAFT_TTL_MS))
@@ -249,6 +256,7 @@ export function verifyFormDraftToken(
   const sig = rest.slice(dot + 1)
 
   let key: string
+
   try {
     key = resolveFormSigningSecret(options.secret)
   }
@@ -261,6 +269,7 @@ export function verifyFormDraftToken(
     return { ok: false, reason: 'invalid' }
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
   }
@@ -317,6 +326,7 @@ export class InMemoryFormDraftStore implements FormDraftStore {
     const max = options.maxEntries ?? DEFAULT_MAX_IN_MEMORY_DRAFTS
     if (!Number.isFinite(max) || max < 1)
       throw new RangeError('[forms] InMemoryFormDraftStore maxEntries must be a finite number >= 1')
+
     this.maxEntries = Math.floor(max)
   }
 
@@ -333,6 +343,7 @@ export class InMemoryFormDraftStore implements FormDraftStore {
       const oldestKey = this.drafts.keys().next().value
       if (oldestKey === undefined)
         break
+
       this.drafts.delete(oldestKey)
     }
   }
@@ -409,9 +420,11 @@ export async function saveFormDraft(
       secret,
       nowMs,
     })
+
     if (!verified.ok) {
       if (verified.reason === 'form_mismatch')
         throw new Error('[forms] Draft belongs to a different form')
+
       throw new Error(`[forms] Invalid or expired resumeToken for draft update (${verified.reason})`)
     }
 

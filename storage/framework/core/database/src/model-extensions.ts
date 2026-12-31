@@ -7,15 +7,19 @@ const extensionSql: Record<ModelDatabaseExtension, string> = { vector: 'CREATE E
 
 export function databaseExtensionStatements(definitions: unknown[], dialect: string): string[] {
   const requested = new Set<ModelDatabaseExtension>()
+
   for (const value of definitions) {
     if (!value || (typeof value !== 'object' && typeof value !== 'function')) continue
+
     const exported = value as Record<PropertyKey, unknown>
     const original = exported[Symbol.for('stacks.orm.modelDefinition')] ?? exported
     const declarations = (original as { databaseExtensions?: unknown }).databaseExtensions
     if (declarations === undefined) continue
     if (!Array.isArray(declarations)) throw new TypeError('Model databaseExtensions must be an array')
+
     for (const extension of declarations) {
       if (extension !== 'vector') throw new TypeError(`Unsupported model database extension: ${String(extension)}`)
+
       requested.add(extension)
     }
   }

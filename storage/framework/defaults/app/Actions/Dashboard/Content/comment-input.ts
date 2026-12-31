@@ -31,6 +31,7 @@ export function normalizeCommentStatus(value: unknown): CommentStatus {
 export function parseCommentStatus(value: unknown): CommentStatus | undefined {
   if (typeof value !== 'string')
     return undefined
+
   const status = value.trim().toLowerCase()
 
   return isCommentStatus(status) ? status : undefined
@@ -52,6 +53,7 @@ export type CommentSource = typeof COMMENT_SOURCES[number]
 export function parseCommentSource(value: unknown): CommentSource | undefined {
   if (value !== undefined && typeof value !== 'string')
     return undefined
+
   const source = str(value).trim().toLowerCase()
   if (!source)
     return 'comments'
@@ -104,11 +106,13 @@ export function parseCommentableRow(row: Record<string, unknown>): CommentableRo
   const text = (value: unknown, field: string): string | null => {
     if (value == null) return null
     if (typeof value !== 'string') throw new TypeError(`Comment ${field} must be text or null`)
+
     return value
   }
   const id = (value: unknown, field: string): number => {
     const number = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)) ? Number(value) : Number.NaN
     if (!Number.isSafeInteger(number) || number <= 0) throw new TypeError(`Comment ${field} must be a positive integer`)
+
     return number
   }
   const timestamp = (value: unknown, field: string): string | null => value instanceof Date ? value.toISOString() : text(value, field)

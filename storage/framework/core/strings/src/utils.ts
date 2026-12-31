@@ -41,9 +41,11 @@ export function ensurePrefix<P extends string, S extends string>(
   str: S,
 ): S extends `${P}${string}` ? S : `${P}${S}`
 export function ensurePrefix(prefix: string, str: string): string
+
 export function ensurePrefix(prefix: string, str: string): string {
   if (!str.startsWith(prefix))
     return prefix + str
+
   return str
 }
 
@@ -62,6 +64,7 @@ export function ensureSuffix<Sfx extends string, S extends string>(
   str: S,
 ): S extends `${string}${Sfx}` ? S : `${S}${Sfx}`
 export function ensureSuffix(suffix: string, str: string): string
+
 export function ensureSuffix(suffix: string, str: string): string {
   return str.endsWith(suffix) ? str : str + suffix
 }
@@ -129,6 +132,7 @@ export function random(size = 16, dict: string = urlAlphabet): string {
   const chars = Array.from(dict)
   const len = chars.length
   if (!Number.isFinite(size) || size <= 0 || len === 0) return ''
+
   const targetSize = Math.floor(size)
   if (targetSize <= 0) return ''
   // crypto.getRandomValues is available in Bun, Node ≥19, and all browsers.
@@ -143,14 +147,18 @@ export function random(size = 16, dict: string = urlAlphabet): string {
   // Use Uint32Array when dict has more than 256 characters so `maxVal` is never 0.
   let id = ''
   let count = 0
+
   if (len <= 256) {
     const maxByte = Math.floor(256 / len) * len
     const chunkSize = Math.min(65536, Math.max(64, targetSize * 2))
     const buf = new Uint8Array(chunkSize)
+
     while (count < targetSize) {
       g.crypto.getRandomValues(buf)
+
       for (let i = 0; i < buf.length && count < targetSize; i++) {
         const byte = buf[i]!
+
         if (byte < maxByte) {
           id += chars[byte % len]!
           count++
@@ -162,10 +170,13 @@ export function random(size = 16, dict: string = urlAlphabet): string {
     const maxVal = Math.floor(0x1_0000_0000 / len) * len
     const chunkSize = Math.min(16384, Math.max(32, targetSize * 2))
     const buf = new Uint32Array(chunkSize)
+
     while (count < targetSize) {
       g.crypto.getRandomValues(buf)
+
       for (let i = 0; i < buf.length && count < targetSize; i++) {
         const val = buf[i]!
+
         if (val < maxVal) {
           id += chars[val % len]!
           count++
@@ -173,6 +184,7 @@ export function random(size = 16, dict: string = urlAlphabet): string {
       }
     }
   }
+
   return id
 }
 

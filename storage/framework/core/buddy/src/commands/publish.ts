@@ -312,6 +312,7 @@ async function publishCorePackage(pkg: string, force: boolean): Promise<void> {
   // Verify the source exists and is a directory (symlink or real).
   try {
     const info = await stat(sourceDir)
+
     if (!info.isDirectory()) {
       fail(`${sourceDir} is not a directory.`)
     }
@@ -360,10 +361,13 @@ async function copyTreeFiltered(
   // recursive: true is fast (uses fs.cp under the hood) but we need filtering, so we walk manually.
   mkdirSync(targetDir, { recursive: true })
   const entries = await readdir(sourceDir, { withFileTypes: true })
+
   for (const entry of entries) {
     if (skip.has(entry.name)) continue
+
     const src = `${sourceDir}/${entry.name}`
     const dst = `${targetDir}/${entry.name}`
+
     if (entry.isDirectory()) {
       await copyTreeFiltered(src, dst, skip, onFile)
       continue
@@ -396,6 +400,7 @@ async function publishResource(ctx: PublishContext): Promise<void> {
   const sourcePath = matches[0]
   if (!sourcePath)
     throw new Error(`Could not resolve default ${kind}: ${fileName}`)
+
   const targetPath = publishedPath(kind, defaultsDir, userDir, sourcePath, fileName)
 
   if (existsSync(targetPath) && !force) {
@@ -494,6 +499,7 @@ async function publishStx(kind: StxResourceKind, name: string, force: boolean): 
 export async function carryRelativeImports(sourcePath: string, targetPath: string, seen: Set<string> = new Set<string>(), projectRoot: string = process.cwd()): Promise<string[]> {
   if (seen.has(sourcePath))
     return []
+
   seen.add(sourcePath)
 
   const source = await fs.promises.readFile(sourcePath, 'utf-8')
@@ -573,6 +579,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   }
 
   const framework = resolveFrameworkCheckout(explicitPath)
+
   if (!framework) {
     await log.error('No Stacks checkout found to vendor from.')
     log.info('Pass one with `--path <dir>`, or set STACKS_FRAMEWORK_PATH.')
@@ -583,6 +590,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
 
   const sourceCore = join(framework, 'storage/framework/core')
   const corePkgPath = resolve(sourceCore, 'package.json')
+
   if (!existsSync(corePkgPath)) {
     await log.error(`${sourceCore} has no package.json - that does not look like a Stacks checkout.`)
     process.exit(ExitCode.FatalError)
@@ -620,6 +628,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   }
 
   const provided = new Set<string>([depName])
+
   for (const entry of await readdir(coreDir, { withFileTypes: true })) {
     if (!entry.isDirectory())
       continue
@@ -631,6 +640,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   }
 
   let repointed = 0
+
   for (const field of ['dependencies', 'devDependencies'] as const) {
     const deps = rootPkg[field]
     if (!deps)
@@ -650,6 +660,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
 
   const workspaces = rootPkg.workspaces ?? []
   let addedGlobs = 0
+
   for (const glob of ['storage/framework/core', 'storage/framework/core/*']) {
     if (workspaces.some(existing => existing.replace(/^\.\//, '').replace(/\/$/, '') === glob))
       continue
@@ -657,6 +668,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
     workspaces.push(glob)
     addedGlobs++
   }
+
   rootPkg.workspaces = workspaces
 
   await fs.promises.writeFile(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`)
@@ -667,6 +679,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   //    effect without a rebuild of that package.
   const bunfigPath = resolve(process.cwd(), 'bunfig.toml')
   let rewrittenPreloads = 0
+
   if (existsSync(bunfigPath)) {
     const bunfig = await fs.promises.readFile(bunfigPath, 'utf-8')
     const next = bunfig.replace(
@@ -694,6 +707,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   //    map whole, so leaving it would hide the source mappings.
   const tsconfigPath = resolve(process.cwd(), 'tsconfig.json')
   let rewroteTsconfig = false
+
   if (existsSync(tsconfigPath)) {
     const raw = await fs.promises.readFile(tsconfigPath, 'utf-8')
     const next = raw.replace(
@@ -721,6 +735,7 @@ async function vendorFramework(explicitPath: string | undefined, force: boolean)
   log.info('Linking the workspace...')
   const install = Bun.spawn(['bun', 'install'], { cwd: process.cwd(), stdout: 'inherit', stderr: 'inherit' })
   const code = await install.exited
+
   if (code !== 0) {
     await log.error('`bun install` failed. The files are in place; re-run the install once the failure is resolved.')
     process.exit(ExitCode.FatalError)
@@ -826,6 +841,7 @@ async function unpublishCorePackage(pkg: string, force: boolean): Promise<void> 
   // Removing the override is only safe if something is left to resolve. An
   // app that vendored a package and never installed it would simply lose it.
   const installed = resolve(process.cwd(), 'node_modules', '@stacksjs', shortName)
+
   if (!existsSync(installed) && !force) {
     await log.error(`@stacksjs/${shortName} is not installed, so removing the vendored copy would leave nothing to resolve.`)
     log.info(`Run \`bun add @stacksjs/${shortName}\` first, or pass --force to remove it anyway.`)
@@ -932,12 +948,14 @@ async function vendorDefaults(): Promise<void> {
   }
 
   const packageRoot = packagedDefaultsRoot(root)
+
   if (!packageRoot) {
     await log.error('@stacksjs/defaults is not installed, so there is nothing to copy. Install the project\'s dependencies first.')
     process.exit(ExitCode.FatalError)
   }
 
   const tree = resolve(root, VENDORED_DEFAULTS)
+
   try {
     // The link only; never recurse into the package it points at.
     if (lstatSync(tree).isSymbolicLink())
@@ -978,6 +996,7 @@ async function unvendorDefaults(force: boolean): Promise<void> {
   }
 
   const packageRoot = packagedDefaultsRoot(root)
+
   if (!packageRoot) {
     await log.error('@stacksjs/defaults is not installed, so there is nothing to run the defaults from. Install the project\'s dependencies first.')
     process.exit(ExitCode.FatalError)
@@ -1017,6 +1036,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   }
 
   const corePkgPath = resolve(coreDir, 'package.json')
+
   if (!existsSync(corePkgPath)) {
     await log.error(`${rel(coreDir)} has no package.json, so its version cannot be determined.`)
     log.info('Unvendor the packages individually with `buddy unpublish:core <pkg>` instead.')
@@ -1030,6 +1050,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
     dependencies?: Record<string, string>
   }
   const version = corePkg.version
+
   if (!version) {
     await log.error(`${rel(corePkgPath)} has no version field.`)
     process.exit(ExitCode.FatalError)
@@ -1062,6 +1083,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   // once the directory is gone bun fails the whole install with
   // `Workspace dependency "<name>" not found` rather than falling back to npm.
   const provided = new Set<string>([depName, ...Object.keys(corePkg.dependencies ?? {}).filter(name => name.startsWith('@stacksjs/'))])
+
   for (const entry of await readdir(coreDir, { withFileTypes: true })) {
     if (entry.isDirectory())
       provided.add(`@stacksjs/${entry.name}`)
@@ -1070,6 +1092,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   let repointed = 0
   const repointWorkspaceRanges = (pkg: { dependencies?: Record<string, string>, devDependencies?: Record<string, string>, peerDependencies?: Record<string, string> }): boolean => {
     let touched = false
+
     for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
       const deps = pkg[field]
       if (!deps)
@@ -1084,6 +1107,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
         repointed++
       }
     }
+
     return touched
   }
 
@@ -1099,6 +1123,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   // project actually has, so it is right in both layouts — and a script like
   // `bun buddy lint` in CI fails hard otherwise, days after the unvendor.
   let rewrittenScripts = 0
+
   for (const [name, script] of Object.entries(rootPkg.scripts ?? {})) {
     if (!/storage\/framework\/core\/buddy\/src\/cli\.ts/.test(script))
       continue
@@ -1140,6 +1165,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   //    maps onto its build output.
   const bunfigPath = resolve(process.cwd(), 'bunfig.toml')
   let rewrittenPreloads = 0
+
   if (existsSync(bunfigPath)) {
     const bunfig = await fs.promises.readFile(bunfigPath, 'utf-8')
     const { next, packages: preloadedPackages, rewritten } = rewriteBunfigPreloads(bunfig)
@@ -1179,6 +1205,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
     }
 
     let declaredForPreload = 0
+
     for (const pkgName of preloadedPackages) {
       if (rootPkg.dependencies?.[pkgName] || rootPkg.devDependencies?.[pkgName])
         continue
@@ -1201,6 +1228,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   const tsconfigPath = resolve(process.cwd(), 'tsconfig.json')
   let rewroteTsconfig = false
   let rewroteTypecheck = false
+
   if (existsSync(tsconfigPath)) {
     const raw = await fs.promises.readFile(tsconfigPath, 'utf-8')
     const next = raw.replace(
@@ -1222,6 +1250,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   //     app it means the one command anybody runs checks everything EXCEPT the
   //     code they write, quietly, forever. Run both.
   const splitTypecheck = splitFrameworkTypecheckScript(rootPkg.scripts ?? {})
+
   if (splitTypecheck) {
     rootPkg.scripts = splitTypecheck
     rewroteTypecheck = true
@@ -1273,6 +1302,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   // workspace symlinks under ./pantry, and leaving those dangling is the exact
   // failure this step exists to prevent.
   let danglingRemoved = 0
+
   for (const depsDir of ['node_modules', 'pantry']) {
     const scopedDir = resolve(process.cwd(), depsDir, '@stacksjs')
     if (!existsSync(scopedDir))
@@ -1292,6 +1322,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
 
     // `stacks` itself is linked at the top level, not under the scope.
     const rootLink = resolve(process.cwd(), depsDir, depName)
+
     if (existsSync(dirname(rootLink)) && isDanglingLink(rootLink)) {
       await fs.promises.rm(rootLink, { force: true })
       danglingRemoved++
@@ -1316,6 +1347,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
     log.info('tsconfig.json now extends storage/framework/tsconfig.app.json')
   if (rewroteTypecheck)
     log.info('`typecheck` now checks this app as well as the framework files it still ships')
+
   for (const pruned of prunedWorkflows) {
     const parts = [
       pruned.removedJobs.length > 0 ? `${pruned.removedJobs.length} job${pruned.removedJobs.length === 1 ? '' : 's'} (${pruned.removedJobs.join(', ')})` : '',
@@ -1343,6 +1375,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
   // name them instead: a listed file is a five-minute fix now, while an
   // unlisted one is a container that boots for the last time at 3am.
   const stragglers = await findCoreReferences(process.cwd())
+
   if (stragglers.length > 0) {
     log.warn(`${stragglers.length} file${stragglers.length === 1 ? '' : 's'} still reference storage/framework/core, which no longer exists:`)
     for (const { file, line, text } of stragglers)
@@ -1360,6 +1393,7 @@ async function unvendorFramework(force: boolean, requestedInstaller?: UnvendorIn
       },
     },
   )
+
   if (code !== 0) {
     await log.error(`\`${installer.join(' ')}\` failed. package.json and bunfig.toml were updated; re-run the install once the failure is resolved.`)
     process.exit(ExitCode.FatalError)

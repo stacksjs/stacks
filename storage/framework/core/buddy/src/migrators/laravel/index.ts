@@ -38,14 +38,18 @@ export const laravelDriver: Driver = {
 
 async function migrateEnv(req: MigrateProjectRequest): Promise<ReportEntry[]> {
   const out: ReportEntry[] = []
+
   for (const file of ['.env', '.env.example']) {
     const sourcePath = join(req.source, file)
     if (!existsSync(sourcePath)) continue
+
     const targetPath = join(req.target, file)
+
     if (!req.dryRun) {
       await mkdir(req.target, { recursive: true })
       await copyFile(sourcePath, targetPath)
     }
+
     out.push({
       source: file,
       target: file,
@@ -53,6 +57,7 @@ async function migrateEnv(req: MigrateProjectRequest): Promise<ReportEntry[]> {
       note: 'Laravel-specific keys (BROADCAST_DRIVER, FILESYSTEM_DISK names) may need renaming; Stacks reads APP_*/DB_*/MAIL_* keys as-is.',
     })
   }
+
   return out
 }
 
@@ -68,12 +73,15 @@ async function migrateMigrations(req: MigrateProjectRequest): Promise<ReportEntr
   if (!req.dryRun) await mkdir(targetDir, { recursive: true })
 
   const out: ReportEntry[] = []
+
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!
     const rel = `database/migrations/${file}`
+
     try {
       const body = await readFile(join(dir, file), 'utf8')
       const parsed = parseLaravelMigration(body)
+
       if (!parsed) {
         out.push({
           source: rel,
@@ -108,6 +116,7 @@ async function migrateMigrations(req: MigrateProjectRequest): Promise<ReportEntr
       })
     }
   }
+
   return out
 }
 
@@ -120,11 +129,14 @@ async function migrateModels(req: MigrateProjectRequest): Promise<ReportEntry[]>
   if (!req.dryRun) await mkdir(targetDir, { recursive: true })
 
   const out: ReportEntry[] = []
+
   for (const file of files) {
     const rel = `app/Models/${file}`
+
     try {
       const body = await readFile(join(dir, file), 'utf8')
       const parsed = parseLaravelModel(body)
+
       if (!parsed) {
         out.push({
           source: rel,
@@ -161,6 +173,7 @@ async function migrateModels(req: MigrateProjectRequest): Promise<ReportEntry[]>
       })
     }
   }
+
   return out
 }
 
@@ -176,9 +189,11 @@ const DEFERRED_SURFACES = [
 
 function summariseDeferred(req: MigrateProjectRequest): ReportEntry[] {
   const out: ReportEntry[] = []
+
   for (const surface of DEFERRED_SURFACES) {
     const sourcePath = join(req.source, surface.path)
     if (!existsSync(sourcePath)) continue
+
     out.push({
       source: surface.path,
       target: '',
@@ -186,5 +201,6 @@ function summariseDeferred(req: MigrateProjectRequest): ReportEntry[] {
       note: surface.note,
     })
   }
+
   return out
 }

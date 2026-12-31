@@ -75,6 +75,7 @@ export function toAISseResponse(
     async start(controller) {
       const safeEnqueue = (chunk: string): void => {
         if (closed) return
+
         try {
           controller.enqueue(encoder.encode(chunk))
         }
@@ -85,7 +86,9 @@ export function toAISseResponse(
 
       const safeClose = (): void => {
         if (closed) return
+
         closed = true
+
         try {
           controller.close()
         }
@@ -108,6 +111,7 @@ export function toAISseResponse(
         onAbort()
         return
       }
+
       if (signal) {
         abortHandler = onAbort
         signal.addEventListener('abort', onAbort, { once: true })
@@ -115,16 +119,19 @@ export function toAISseResponse(
 
       try {
         iterator = stream[Symbol.asyncIterator]()
+
         while (!closed && !signal?.aborted) {
           const nextPromise = iterator.next()
           const step = signal
             ? await Promise.race([nextPromise, abortPromise])
             : await nextPromise
+
           if (step === abortSentinel) {
             // Suppress unhandled rejection if the abandoned next() rejects later
             nextPromise.catch(() => {})
             break
           }
+
           if (closed || signal?.aborted || step.done)
             break
 

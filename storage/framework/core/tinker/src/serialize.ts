@@ -140,11 +140,14 @@ const STACK_LINE = /^\s*at\s+(?:(.*?)\s+\()?(.+?):(\d+):(\d+)\)?\s*$/
 export function parseStack(stack: string | undefined): TinkerStackFrame[] {
   if (!stack)
     return []
+
   const frames: TinkerStackFrame[] = []
+
   for (const line of stack.split('\n')) {
     const match = STACK_LINE.exec(line)
     if (!match)
       continue
+
     frames.push({
       function: match[1] || undefined,
       file: match[2],
@@ -152,6 +155,7 @@ export function parseStack(stack: string | undefined): TinkerStackFrame[] {
       column: Number(match[4]),
     })
   }
+
   return frames
 }
 
@@ -159,11 +163,13 @@ function functionKind(fn: (...args: unknown[]) => unknown): TinkerFunctionKind {
   const source = Function.prototype.toString.call(fn)
   if (source.startsWith('class'))
     return 'class'
+
   const ctor = fn.constructor?.name
   if (ctor === 'AsyncFunction' || ctor === 'AsyncGeneratorFunction')
     return 'async'
   if (ctor === 'GeneratorFunction')
     return 'generator'
+
   return 'function'
 }
 
@@ -171,6 +177,7 @@ function constructorName(value: object): string | undefined {
   const proto = Object.getPrototypeOf(value)
   if (proto === null)
     return 'null prototype'
+
   const name = proto.constructor?.name
   return typeof name === 'string' && name && name !== 'Object' ? name : undefined
 }
@@ -196,10 +203,12 @@ const RELATION_KINDS = ['hasOne', 'hasMany', 'belongsTo', 'belongsToMany', 'hasO
 /** The relations a model definition declares, flattened. */
 export function relationsOf(definition: Record<string, unknown>): TinkerModelRelation[] {
   const relations: TinkerModelRelation[] = []
+
   for (const kind of RELATION_KINDS) {
     const declared = definition[kind]
     if (!declared)
       continue
+
     if (Array.isArray(declared)) {
       for (const entry of declared) {
         if (typeof entry === 'string')
@@ -219,6 +228,7 @@ export function relationsOf(definition: Record<string, unknown>): TinkerModelRel
       relations.push({ kind, model: declared })
     }
   }
+
   return relations
 }
 
@@ -278,6 +288,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
           return { t: 'number', v: '-Infinity' }
         if (Object.is(value, -0))
           return { t: 'number', v: '-0' }
+
         return { t: 'number', v: value }
       case 'bigint':
         return { t: 'bigint', v: value.toString() }
@@ -304,6 +315,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
       return { t: 'url', v: object.href }
     if (object instanceof Promise)
       return { t: 'promise' }
+
     if (ArrayBuffer.isView(object) || object instanceof ArrayBuffer) {
       const bytes = object instanceof ArrayBuffer
         ? new Uint8Array(object)
@@ -345,12 +357,14 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
 
     for (const describer of describers) {
       let described: TinkerValue | undefined
+
       try {
         described = describer(object, next)
       }
       catch {
         described = undefined
       }
+
       if (described)
         return described
     }
@@ -367,53 +381,68 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
 
     if (object instanceof Map) {
       const entries: Array<[TinkerValue, TinkerValue]> = []
+
       for (const [key, inner] of object) {
         if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
           break
+
         entries.push([next(key), next(inner)])
       }
+
       const more = object.size - entries.length
       return { t: 'map', id, size: object.size, entries, ...(more > 0 ? { more } : {}) }
     }
 
     if (object instanceof Set) {
       const items: TinkerValue[] = []
+
       for (const inner of object) {
         if (items.length >= limits.maxItems || nodes >= limits.maxNodes)
           break
+
         items.push(next(inner))
       }
+
       const more = object.size - items.length
       return { t: 'set', id, size: object.size, items, ...(more > 0 ? { more } : {}) }
     }
 
     if (typeof Headers !== 'undefined' && object instanceof Headers) {
       const entries: Array<[string, TinkerValue]> = []
+
       for (const [k, v] of object.entries()) {
         if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
           break
+
         entries.push([k, next(v)])
       }
+
       return { t: 'object', id, ctor: 'Headers', entries }
     }
 
     if (typeof URLSearchParams !== 'undefined' && object instanceof URLSearchParams) {
       const entries: Array<[string, TinkerValue]> = []
+
       for (const [k, v] of object.entries()) {
         if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
           break
+
         entries.push([k, next(v)])
       }
+
       return { t: 'object', id, ctor: 'URLSearchParams', entries }
     }
 
     if (typeof FormData !== 'undefined' && object instanceof FormData) {
       const entries: Array<[string, TinkerValue]> = []
+
       for (const [k, v] of object.entries()) {
         if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
           break
+
         entries.push([k, next(v)])
       }
+
       return { t: 'object', id, ctor: 'FormData', entries }
     }
 
@@ -453,10 +482,12 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
         ['size', next(object.size)],
         ['type', next(object.type)],
       ]
+
       if (typeof File !== 'undefined' && object instanceof File) {
         blobEntries.unshift(['name', next(object.name)])
         blobEntries.push(['lastModified', next(object.lastModified)])
       }
+
       return { t: 'object', id, ctor: object.constructor?.name ?? 'Blob', entries: blobEntries }
     }
 
@@ -468,6 +499,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
     // toJSON is the model's own answer to "what may be seen": it leaves out
     // hidden attributes. Own keys the JSON lacks are the hidden ones.
     let visible: Record<string, unknown> = {}
+
     try {
       const json = model.toJSON()
       if (json && typeof json === 'object')
@@ -478,6 +510,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
     }
 
     let loadedRelations: Record<string, unknown> = {}
+
     try {
       loadedRelations = model.getLoadedRelations?.() ?? {}
     }
@@ -487,18 +520,24 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
 
     const keys = Object.keys(visible).filter(key => !(key in loadedRelations))
     const attributes: Array<[string, TinkerValue]> = []
+
     for (const key of keys) {
       if (attributes.length >= limits.maxItems || nodes >= limits.maxNodes)
         break
+
       attributes.push([key, next(visible[key])])
     }
+
     const hidden = Object.keys(model).filter(key => !(key in visible))
     const loaded: Array<[string, TinkerValue]> = []
+
     for (const [name, related] of Object.entries(loadedRelations)) {
       if (loaded.length >= limits.maxItems || nodes >= limits.maxNodes)
         break
+
       loaded.push([name, next(related)])
     }
+
     const relations = relationsOf(definition)
     const primaryKey = typeof definition.primaryKey === 'string' ? definition.primaryKey : 'id'
     const more = keys.length - attributes.length
@@ -529,10 +568,12 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
     if (keys.length === 0 && ctor && typeof (object as { toJSON?: unknown }).toJSON === 'function') {
       try {
         const json = (object as { toJSON: () => unknown }).toJSON()
+
         if (Array.isArray(json)) {
           const described = next(json)
           return described.t === 'array' ? { ...described, ctor } : described
         }
+
         if (json && typeof json === 'object') {
           source = json as object
           keys = Object.keys(source)
@@ -544,11 +585,14 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
     }
 
     const entries: Array<[string, TinkerValue]> = []
+
     for (const key of keys) {
       if (entries.length >= limits.maxItems || nodes >= limits.maxNodes)
         break
+
       entries.push([key, next(readProperty(source, key))])
     }
+
     const more = keys.length - entries.length
     return { t: 'object', id, ...(ctor ? { ctor } : {}), entries, ...(more > 0 ? { more } : {}) }
   }
@@ -562,27 +606,33 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
       name: typeof name === 'string' && name ? name : 'Error',
       message: typeof message === 'string' ? message : '',
     }
+
     if (typeof stack === 'string') {
       described.stack = stack
       const frames = parseStack(stack)
       if (frames.length)
         described.frames = frames
     }
+
     const cause = readProperty(error, 'cause')
     if (cause !== undefined)
       described.cause = next(cause)
 
     const entries: Array<[string, TinkerValue]> = []
+
     if (error instanceof AggregateError && Array.isArray(error.errors)) {
       entries.push(['errors', next(error.errors)])
     }
+
     for (const key of Object.keys(error)) {
       if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause' || (error instanceof AggregateError && key === 'errors'))
         continue
       if (entries.length >= limits.maxItems)
         break
+
       entries.push([key, next(readProperty(error, key))])
     }
+
     if (entries.length)
       described.entries = entries
     return described
@@ -595,6 +645,7 @@ export function serialize(root: unknown, options: SerializeOptions = {}): Tinker
 export function serializeThrown(thrown: unknown, options: SerializeOptions = {}): TinkerErrorValue {
   if (thrown instanceof Error)
     return serialize(thrown, options) as TinkerErrorValue
+
   return {
     t: 'error',
     name: 'Thrown',

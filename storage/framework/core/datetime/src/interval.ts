@@ -134,9 +134,11 @@ export class CarbonInterval {
   constructor(parts: IntervalParts = {}) {
     this.yearsCount = parts.years ?? 0
     this.monthsCount = parts.months ?? 0
+
     if (!Number.isInteger(this.yearsCount) || !Number.isInteger(this.monthsCount)) {
       throw new RangeError('CarbonInterval years and months must be whole numbers')
     }
+
     this.weeksCount = parts.weeks ?? 0
     this.daysCount = parts.days ?? 0
     this.hoursCount = parts.hours ?? 0
@@ -190,6 +192,7 @@ export class CarbonInterval {
 
     // ISO-8601 duration support
     const isoMatch = ISO_DURATION_RE.exec(trimmed)
+
     if (isoMatch && trimmed !== 'P' && trimmed !== '-P') {
       const inverted = Boolean(isoMatch[1])
       const [whole, fraction = ''] = (isoMatch[8] ?? '0').split('.')
@@ -212,6 +215,7 @@ export class CarbonInterval {
 
     let body = trimmed
     let inverted = false
+
     if (body.startsWith('-')) {
       inverted = true
       body = body.slice(1).trim()
@@ -226,12 +230,14 @@ export class CarbonInterval {
     let matchedAny = false
 
     let match: RegExpExecArray | null
+
     while ((match = tokenRe.exec(body)) !== null) {
       // Allow only whitespace, commas, or "and" between tokens
       const between = body.slice(consumed, match.index).trim()
       if (between && between !== ',' && between.toLowerCase() !== 'and') {
         throw new RangeError(`Invalid CarbonInterval string: "${spec}"`)
       }
+
       consumed = match.index + match[0].length
       matchedAny = true
 
@@ -240,6 +246,7 @@ export class CarbonInterval {
       if (!unitKey) {
         throw new RangeError(`Unknown interval unit "${match[2]}" in "${spec}"`)
       }
+
       parts[unitKey] = (parts[unitKey] ?? 0) + value
     }
 
@@ -413,6 +420,7 @@ export class CarbonInterval {
     // Calendar fields cannot be converted into elapsed hours without a date.
     let { weeksCount, daysCount, hoursCount, minutesCount, secondsCount, millisecondsCount } = this
     const units = [weeksCount, daysCount, hoursCount, minutesCount, secondsCount, millisecondsCount]
+
     if (units.some(value => value < 0) && units.some(value => value > 0)) {
       weeksCount = 0
       daysCount = this.calendarDays()
@@ -436,8 +444,10 @@ export class CarbonInterval {
 
     const mixed = entries.some(([value]) => value < 0) && entries.some(([value]) => value > 0)
     const formatted: string[] = []
+
     for (const [rawVal, singular, plural, abbr] of entries) {
       if (rawVal === 0) continue
+
       const absVal = Math.abs(rawVal)
       const value = mixed ? (this.inverted ? -rawVal : rawVal) : absVal
       formatted.push(short ? `${value}${abbr}` : `${value} ${absVal === 1 ? singular : plural}`)

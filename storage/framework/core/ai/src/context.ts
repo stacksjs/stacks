@@ -122,6 +122,7 @@ function collectFiles(root: string): string[] {
       const fullPath = resolve(directory, entry.name)
       const projectPath = normalizePath(relative(root, fullPath))
       if (isExcluded(projectPath)) continue
+
       if (entry.isDirectory()) visit(fullPath)
       else if (entry.isFile() && !lstatSync(fullPath).isSymbolicLink()) files.push(projectPath)
     }
@@ -161,6 +162,7 @@ function filePriority(path: string): number {
   if (/^(?:resources|database|tests)\//.test(path)) return 3
   if (/^docs\//.test(path)) return 4
   if (/^storage\/framework\/defaults\//.test(path)) return 5
+
   return 6
 }
 
@@ -209,8 +211,10 @@ function renderContext(context: StacksProjectContext): string {
 
 function fitToBudget(text: string, maxChars: number): { text: string, truncated: boolean } {
   if (text.length <= maxChars) return { text, truncated: false }
+
   const marker = '\n[context truncated by character budget]'
   if (maxChars <= marker.length) return { text: marker.slice(0, maxChars), truncated: true }
+
   const available = maxChars - marker.length
   const prefix = text.slice(0, available)
   const lastLine = prefix.lastIndexOf('\n')

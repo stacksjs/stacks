@@ -81,6 +81,7 @@ export type FeatureResolver = (name: typeof FEATURE_BACKED_SECTIONS[keyof typeof
 function sectionFallback(section: keyof typeof FEATURE_BACKED_SECTIONS, isFeatureEnabled?: FeatureResolver): boolean {
   if (!isFeatureEnabled)
     return true
+
   return isFeatureEnabled(FEATURE_BACKED_SECTIONS[section])
 }
 
@@ -158,6 +159,7 @@ function parseNavItem(value: unknown, label: string): DashboardNavItem {
     : (() => {
         if (!Array.isArray(item.children))
           throw new TypeError(`${label}.children must be an array`)
+
         return item.children.map((child, childIndex) => parseNavItem(child, `${label}.children[${childIndex}]`))
       })()
 
@@ -242,11 +244,13 @@ function sectionEnabled(value: unknown, label: string, fallback: boolean): boole
     return fallback
   if (typeof section.enabled !== 'boolean')
     throw new TypeError(`dashboard config ${label}.enabled must be a boolean`)
+
   return section.enabled
 }
 
 function objectValue(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new TypeError(`${label} must be an object`)
+
   return value as Record<string, unknown>
 }

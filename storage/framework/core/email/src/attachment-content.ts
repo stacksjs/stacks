@@ -11,6 +11,7 @@ import { Buffer } from 'node:buffer'
  */
 export function attachmentBytes(attachment: Pick<EmailAttachment, 'content' | 'encoding'>): Buffer {
   const { content, encoding } = attachment
+
   if (typeof content === 'string') {
     if (encoding === 'base64')
       return Buffer.from(content, 'base64')
@@ -18,10 +19,13 @@ export function attachmentBytes(attachment: Pick<EmailAttachment, 'content' | 'e
       return Buffer.from(content, 'hex')
     if (encoding === 'binary')
       return Buffer.from(content, 'latin1')
+
     return Buffer.from(content, 'utf-8')
   }
+
   if (content instanceof Uint8Array)
     return Buffer.from(content.buffer, content.byteOffset, content.byteLength)
+
   return Buffer.from(content as ArrayBuffer)
 }
 
@@ -30,5 +34,6 @@ export function attachmentBase64(attachment: Pick<EmailAttachment, 'content' | '
   // Already base64: pass it through rather than decode and re-encode.
   if (typeof attachment.content === 'string' && attachment.encoding === 'base64')
     return attachment.content.replace(/\s+/g, '')
+
   return attachmentBytes(attachment).toString('base64')
 }

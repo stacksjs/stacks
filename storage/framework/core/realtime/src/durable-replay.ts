@@ -23,11 +23,13 @@ export function createMemoryDurableReplayStore(
   function pruneChannelEntries(value: ChannelEntry, now: number): void {
     const cutoffTs = now - configuration.policy.ttlMs
     let maxPruned = Math.max(value.prunedThrough, value.highWaterMark - configuration.policy.maxEvents)
+
     for (let i = 0; i < value.entries.length; i++) {
       const entry = value.entries[i]!
       if (entry.ts <= cutoffTs && entry.seq > maxPruned)
         maxPruned = entry.seq
     }
+
     value.prunedThrough = maxPruned
     let firstKeep = 0
     while (firstKeep < value.entries.length && value.entries[firstKeep]!.seq <= maxPruned)
@@ -39,6 +41,7 @@ export function createMemoryDurableReplayStore(
   function isIdleEmpty(value: ChannelEntry, now: number): boolean {
     if (value.entries.length > 0)
       return false
+
     return value.highWaterMark === 0 || value.lastRecordedAt <= now - configuration.policy.ttlMs
   }
 
@@ -49,6 +52,7 @@ export function createMemoryDurableReplayStore(
     for (const [key, entry] of channels) {
       if (key === protectedChannel)
         continue
+
       const effectiveNow = Math.max(now, entry.lastRecordedAt)
       pruneChannelEntries(entry, effectiveNow)
       if (isIdleEmpty(entry, effectiveNow))
@@ -57,12 +61,14 @@ export function createMemoryDurableReplayStore(
 
     // Second pass: if still at/over cap before inserting a new channel, evict oldest (LRU) channels.
     const limit = protectedChannel === undefined ? maxChannels : Math.max(0, maxChannels - 1)
+
     if (channels.size > limit) {
       for (const key of channels.keys()) {
         if (channels.size <= limit)
           break
         if (key === protectedChannel)
           continue
+
         channels.delete(key)
       }
     }
@@ -71,6 +77,7 @@ export function createMemoryDurableReplayStore(
   function state(channel: string, createIfMissing = true): ChannelEntry {
     channelName(channel)
     let value = channels.get(channel)
+
     if (value) {
       // Refresh LRU order on access
       channels.delete(channel)
@@ -84,12 +91,14 @@ export function createMemoryDurableReplayStore(
         lastRecordedAt: 0,
         entries: [],
       }
+
       if (createIfMissing) {
         if (channels.size >= maxChannels)
           evictIdleAndOverflow(channel)
         channels.set(channel, value)
       }
     }
+
     const now = Math.max(configuration.now(), value.lastRecordedAt)
     pruneChannelEntries(value, now)
     return value
@@ -107,13 +116,16 @@ export function createMemoryDurableReplayStore(
         throw new DurableReplayError('replay_idempotency_conflict', 'Operation ID was used with different event data')
       if (value.highWaterMark === Number.MAX_SAFE_INTEGER && !prior)
         throw new DurableReplayError('replay_sequence_exhausted', 'Channel sequence is exhausted')
+
       const entry = prior ?? { ...prepared, seq: value.highWaterMark + 1, ts: Math.max(configuration.now(), value.lastRecordedAt) }
+
       if (!prior) {
         value.highWaterMark = entry.seq
         value.lastRecordedAt = entry.ts
         value.entries.push(entry)
         pruneChannelEntries(value, entry.ts)
       }
+
       return {
         message: { seq: entry.seq, ts: entry.ts, event: entry.event, data: JSON.parse(entry.payload) },
         cursor: { incarnation: value.incarnation, seq: entry.seq },

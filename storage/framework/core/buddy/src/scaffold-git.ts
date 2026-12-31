@@ -52,10 +52,12 @@ export function commitScaffold(root: string, appName: string): string | null {
   // silently skips `database/schema/sqlite-schema.sql` during `git add --all`,
   // leaving a fresh repository with neither migrations nor a schema baseline.
   const schemaDir = join(root, 'database', 'schema')
+
   if (existsSync(schemaDir)) {
     const schemaDumps = readdirSync(schemaDir)
       .filter(file => file.endsWith('-schema.sql'))
       .map(file => join('database', 'schema', file))
+
     if (schemaDumps.length > 0) {
       const forced = git(root, ['add', '--force', '--', ...schemaDumps])
       if (!forced.ok)

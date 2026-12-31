@@ -31,6 +31,7 @@ export function formatUsageHeader(usage: UsageHeader): string {
     throw new TypeError(`Invalid meter name '${usage.meter}'.`)
   if (!STATES.has(usage.state))
     throw new TypeError(`Invalid usage state '${String(usage.state)}'.`)
+
   const used = Math.max(0, Math.floor(Number.isFinite(usage.used) ? usage.used : 0))
   const limit = usage.limit === null || usage.limit === Number.POSITIVE_INFINITY
     ? 'unlimited'
@@ -48,18 +49,22 @@ export function formatUsageHeader(usage: UsageHeader): string {
 export function parseUsageHeader(value: string | null | undefined): UsageHeader | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > 2048)
     return null
+
   const [meter, usedText, limitText, state, ...parameters] = value.trim().split(';').map(part => part.trim())
   if (!meter || !METER.test(meter) || usedText === undefined || limitText === undefined || !state || !STATES.has(state))
     return null
+
   const used = wholeNumber(usedText)
   const limit = limitText === 'unlimited' ? null : wholeNumber(limitText)
   if (used === null || (limit === null && limitText !== 'unlimited'))
     return null
 
   let upgradeUrl: string | null = null
+
   for (const parameter of parameters) {
     if (!parameter.startsWith('upgrade='))
       continue
+
     try {
       const url = decodeURIComponent(parameter.slice('upgrade='.length))
       // eslint-disable-next-line no-control-regex
@@ -70,5 +75,6 @@ export function parseUsageHeader(value: string | null | undefined): UsageHeader 
       return null
     }
   }
+
   return { meter, used, limit, state: state as UsageState, upgradeUrl }
 }

@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { shippingZoneWriteData } from '../write-data'
+
 type ShippingZoneJsonResponse = ModelRow<typeof ShippingZone>
 type ShippingZoneUpdate = UpdateModelData<typeof ShippingZone>
 

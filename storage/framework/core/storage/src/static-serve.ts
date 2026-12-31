@@ -100,6 +100,7 @@ export async function serveFile(
   // Cache the digest by path and file version, including replacements
   // that preserve modification time.
   let etag: { value: string, weak: boolean } | undefined
+
   if (options.etag !== false) {
     // A timestamp-preserving deploy can change content without changing
     // mtime or size. Keep inode and full-precision ctime in the cache version.
@@ -112,6 +113,7 @@ export async function serveFile(
   if (req.method === 'GET' || req.method === 'HEAD') {
     const headers = (): Headers => buildHeaders({ etag, lastModified, contentType, filePath, options, omitContentType: true })
     const ifNoneMatch = req.headers.get('if-none-match')
+
     if (ifNoneMatch !== null) {
       if (noneMatchHits(ifNoneMatch, etag?.value))
         return new Response(null, { status: 304, headers: headers() })
@@ -164,6 +166,7 @@ function pickCacheControl(filePath: string, options: ServeFileOptions): string {
   // The name only: a release directory may be named after a digest.
   if (FINGERPRINTED.test(basename(filePath)))
     return 'public, max-age=31536000, immutable'
+
   const maxAge = options.defaultMaxAge ?? 300
   return `public, max-age=${maxAge}, must-revalidate`
 }
@@ -177,6 +180,7 @@ async function computeEtag(filePath: string, version: string, file: ReturnType<t
 
   let value: string
   let weak: boolean
+
   if (size > STREAMING_ETAG_LIMIT) {
     // Metadata-derived ETags must be marked weak per RFC 9110 §8.8.3.
     value = createHash('sha256').update(`${filePath}:${version}`).digest('hex').slice(0, 16)
@@ -197,6 +201,7 @@ async function computeEtag(filePath: string, version: string, file: ReturnType<t
     const firstKey = etagCache.keys().next().value
     if (firstKey !== undefined) etagCache.delete(firstKey)
   }
+
   etagCache.set(filePath, { version, etag: value, weak })
   return { value, weak }
 }
@@ -212,6 +217,7 @@ function noneMatchHits(header: string, etag: string | undefined): boolean {
     return true
   if (!etag)
     return false
+
   return value.split(',').some((entry) => {
     let tag = entry.trim()
     if (tag.startsWith('W/'))
@@ -225,6 +231,7 @@ function noneMatchHits(header: string, etag: string | undefined): boolean {
 /** Tiny MIME fallback for a handful of common extensions Bun.file may not type. */
 function guessMime(filePath: string): string {
   const ext = extname(filePath).toLowerCase()
+
   switch (ext) {
     case '.js':
     case '.mjs':

@@ -17,19 +17,23 @@ export interface ProtoField {
 function varint(bytes: Uint8Array, at: number): { value: bigint, next: number } {
   let value = 0n
   let shift = 0n
+
   for (let i = at; i < bytes.length && i < at + 10; i++) {
     const byte = bytes[i]!
     value |= BigInt(byte & 0x7F) << shift
     if ((byte & 0x80) === 0)
       return { value, next: i + 1 }
+
     shift += 7n
   }
+
   throw new Error('Truncated varint')
 }
 
 export function fields(bytes: Uint8Array): ProtoField[] {
   const out: ProtoField[] = []
   let at = 0
+
   while (at < bytes.length) {
     const key = varint(bytes, at)
     at = key.next
@@ -37,6 +41,7 @@ export function fields(bytes: Uint8Array): ProtoField[] {
     const wire = Number(key.value & 7n)
     if (field === 0)
       throw new Error('Field number 0')
+
     if (wire === 0) {
       const v = varint(bytes, at)
       out.push({ field, wire, value: v.value })
@@ -46,6 +51,7 @@ export function fields(bytes: Uint8Array): ProtoField[] {
       const size = wire === 1 ? 8 : 4
       if (at + size > bytes.length)
         throw new Error('Truncated fixed field')
+
       let value = 0n
       for (let i = size - 1; i >= 0; i--)
         value = (value << 8n) | BigInt(bytes[at + i]!)
@@ -58,6 +64,7 @@ export function fields(bytes: Uint8Array): ProtoField[] {
       const end = start + Number(length.value)
       if (end > bytes.length)
         throw new Error('Truncated length-delimited field')
+
       out.push({ field, wire, value: bytes.subarray(start, end) })
       at = end
     }
@@ -65,6 +72,7 @@ export function fields(bytes: Uint8Array): ProtoField[] {
       throw new Error(`Unsupported wire type ${wire}`)
     }
   }
+
   return out
 }
 
@@ -72,6 +80,7 @@ export function fields(bytes: Uint8Array): ProtoField[] {
 export function tryFields(bytes: Uint8Array | null | undefined): ProtoField[] | null {
   if (!bytes || bytes.length === 0)
     return null
+
   try {
     return fields(bytes)
   }
@@ -93,7 +102,9 @@ export function stringOf(list: ProtoField[] | null, field: number): string | nul
   const raw = bytesOf(list, field)
   if (!raw)
     return null
+
   const text = new TextDecoder('utf-8', { fatal: true })
+
   try {
     return text.decode(raw)
   }

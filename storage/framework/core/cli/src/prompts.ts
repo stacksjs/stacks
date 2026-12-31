@@ -168,6 +168,7 @@ function nextMockResponse(kind: string, context: unknown): unknown {
     throw new Error(`No mock prompt queue active for ${kind}`)
   if (mockQueue.length === 0)
     throw new Error(`Mock prompt queue exhausted while waiting for ${kind} response`)
+
   const entry = mockQueue.shift()
   return typeof entry === 'function' ? (entry as (ctx: unknown) => unknown)(context) : entry
 }
@@ -195,6 +196,7 @@ function getGlobalRl(): Interface {
       globalRl = null
     })
   }
+
   return globalRl
 }
 
@@ -218,6 +220,7 @@ function readLineOrEof(prompt: string): Promise<string | typeof EOF> {
     const finish = (answer: string | typeof EOF) => {
       if (settled)
         return
+
       settled = true
       rl.off('close', onClose)
       rl.off('SIGINT', onInterrupt)
@@ -283,11 +286,13 @@ async function runValidation<T>(
 ): Promise<string | null> {
   if (!validator)
     return null
+
   const result = await validator(value)
   if (result === true || result === undefined || result === null || result === '')
     return null
   if (typeof result === 'string')
     return result
+
   return 'Invalid input. Please try again.'
 }
 
@@ -298,13 +303,16 @@ function printValidationError(message: string): void {
 function normalizeChoices<T>(input?: ChoiceInput<T>): Choice<T>[] {
   if (!input)
     return []
+
   if (Array.isArray(input)) {
     return input.map((item) => {
       if (typeof item === 'string')
         return { value: item as unknown as T, label: item }
+
       return item as Choice<T>
     })
   }
+
   return Object.entries(input as Record<string, string>).map(([value, label]) => ({
     value: value as unknown as T,
     label: String(label),
@@ -314,6 +322,7 @@ function normalizeChoices<T>(input?: ChoiceInput<T>): Choice<T>[] {
 function resolveChoices<T>(options: { choices?: ReadonlyArray<ChoiceItem<T>>, options?: ChoiceInput<T> }): Choice<T>[] {
   if (options.choices !== undefined)
     return normalizeChoices<T>(options.choices)
+
   return normalizeChoices<T>(options.options)
 }
 
@@ -321,11 +330,13 @@ function resolveMockChoiceValue<T>(raw: unknown, choices: Choice<T>[]): T {
   const exact = choices.find(c => c.value === raw)
   if (exact)
     return exact.value
+
   const byLabel = choices.find(c => c.label === raw)
   if (byLabel)
     return byLabel.value
   if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= choices.length)
     return choices[raw - 1]!.value
+
   return raw as T
 }
 
@@ -342,6 +353,7 @@ function normalizeConfirm(answer: string, defaultValue: boolean): boolean {
     return true
   if (normalized === 'n' || normalized === 'no' || normalized === 'false' || normalized === '0')
     return false
+
   return defaultValue
 }
 
@@ -378,6 +390,7 @@ function parseKeypress(chunk: Buffer | string): ParsedKey[] {
         if (code === 'F') { keys.push({ name: 'end', ctrl: false, sequence: '\x1B[F' }); i += 3; continue }
         if (code === '3' && str[i + 3] === '~') { keys.push({ name: 'delete', ctrl: false, sequence: '\x1B[3~' }); i += 4; continue }
       }
+
       keys.push({ name: 'escape', ctrl: false, sequence: '\x1B' })
       i += 1
       continue
@@ -386,12 +399,14 @@ function parseKeypress(chunk: Buffer | string): ParsedKey[] {
     if (ch === '\u0003') { keys.push({ name: 'c', ctrl: true, sequence: ch }); i += 1; continue }
     if (ch === '\u0004') { keys.push({ name: 'd', ctrl: true, sequence: ch }); i += 1; continue }
     if (ch === '\u0013') { keys.push({ name: 's', ctrl: true, sequence: ch }); i += 1; continue }
+
     if (ch === '\r' || ch === '\n') {
       keys.push({ name: 'return', ctrl: false, sequence: ch })
       // Consume \r\n pair as a single return
       i += (ch === '\r' && str[i + 1] === '\n') ? 2 : 1
       continue
     }
+
     if (ch === '\u007F' || ch === '\b') { keys.push({ name: 'backspace', ctrl: false, sequence: ch }); i += 1; continue }
     if (ch === '\t') { keys.push({ name: 'tab', ctrl: false, sequence: ch }); i += 1; continue }
     if (ch === ' ') { keys.push({ name: 'space', ctrl: false, sequence: ch }); i += 1; continue }
@@ -424,6 +439,7 @@ async function runRawSession<T>(
   const paint = () => {
     clearPrevious()
     const lines = render()
+
     if (lines.length > 0) {
       stdout.write(`${lines.join('\n')}\n`)
       renderedLines = lines.length
@@ -441,6 +457,7 @@ async function runRawSession<T>(
 
     const cleanup = () => {
       stdin.off('data', handleData)
+
       try {
         stdin.setRawMode!(wasRaw)
       }
@@ -452,6 +469,7 @@ async function runRawSession<T>(
 
     const handleData = (chunk: Buffer | string) => {
       const keys = parseKeypress(chunk)
+
       for (const key of keys) {
         if (key.ctrl && key.name === 'c') {
           clearPrevious()
@@ -459,10 +477,13 @@ async function runRawSession<T>(
           stdout.write('\n')
           process.exit(130)
         }
+
         queue = queue.then(async () => {
           if (finished)
             return
+
           const outcome = await onKey(key)
+
           if (outcome && outcome.done) {
             finished = true
             clearPrevious()
@@ -470,6 +491,7 @@ async function runRawSession<T>(
             resolve(outcome.value)
             return
           }
+
           paint()
         }).catch((err) => {
           if (finished)
@@ -502,6 +524,7 @@ async function readMaskedPasswordTTY(promptText: string, mask: string): Promise<
 
     const cleanup = () => {
       stdin.off('data', onData)
+
       try {
         stdin.setRawMode!(wasRaw)
       }
@@ -511,18 +534,21 @@ async function readMaskedPasswordTTY(promptText: string, mask: string): Promise<
 
     const onData = (chunk: Buffer | string) => {
       const keys = parseKeypress(chunk)
+
       for (const key of keys) {
         if (key.ctrl && key.name === 'c') {
           cleanup()
           stdout.write('\n')
           process.exit(130)
         }
+
         if (key.name === 'return') {
           cleanup()
           stdout.write('\n')
           resolve(buffer)
           return
         }
+
         if (key.name === 'backspace') {
           if (buffer.length > 0) {
             buffer = buffer.slice(0, -1)
@@ -531,6 +557,7 @@ async function readMaskedPasswordTTY(promptText: string, mask: string): Promise<
           }
           continue
         }
+
         if (!key.ctrl && key.sequence.length === 1 && key.sequence >= ' ') {
           buffer += key.sequence
           if (mask.length > 0)
@@ -546,13 +573,16 @@ async function readMaskedPasswordTTY(promptText: string, mask: string): Promise<
 function visibleWindow<T>(items: T[], cursor: number, maxRows: number): { start: number, end: number } {
   if (items.length <= maxRows)
     return { start: 0, end: items.length }
+
   const half = Math.floor(maxRows / 2)
   let start = Math.max(0, cursor - half)
   let end = start + maxRows
+
   if (end > items.length) {
     end = items.length
     start = Math.max(0, end - maxRows)
   }
+
   return { start, end }
 }
 
@@ -574,6 +604,7 @@ async function confirmOrNull(options: ConfirmOptions | string): Promise<boolean 
       return null
     if (typeof raw === 'boolean')
       return raw
+
     return normalizeConfirm(String(raw), defaultValue)
   }
 
@@ -602,6 +633,7 @@ async function confirm(options: ConfirmOptions | string): Promise<boolean> {
       return raw
     if (raw === undefined || raw === null)
       return defaultValue
+
     return normalizeConfirm(String(raw), defaultValue)
   }
 
@@ -641,6 +673,7 @@ async function text(options: TextOptions | string): Promise<string> {
     const error = await runValidation(opts.validate, value)
     if (!error)
       return value
+
     printValidationError(error)
     if (answer === EOF)
       return value
@@ -673,16 +706,19 @@ async function password(options: PasswordOptions | string): Promise<string> {
 
   while (true) {
     let rawAnswer: string | typeof EOF
+
     if (canUseRawTty()) {
       rawAnswer = await readMaskedPasswordTTY(promptLabel, mask)
     }
     else {
       rawAnswer = await readLineOrEof(promptLabel)
     }
+
     const value = rawAnswer === EOF ? '' : rawAnswer.trim()
     const error = await runValidation(opts.validate, value)
     if (!error)
       return value
+
     printValidationError(error)
     if (rawAnswer === EOF)
       return value
@@ -729,6 +765,7 @@ async function select<const T = string>(options: SelectOptions<T>): Promise<T> {
         const { start, end } = visibleWindow(choices, cursor, scrollLimit)
         if (start > 0)
           lines.push(dim(`  ↑ ${start} more above`))
+
         for (let i = start; i < end; i++) {
           const item = choices[i]!
           const active = i === cursor
@@ -737,6 +774,7 @@ async function select<const T = string>(options: SelectOptions<T>): Promise<T> {
           const hint = item.hint || item.description ? ` ${dim(item.hint ?? item.description ?? '')}` : ''
           lines.push(`  ${pointer} ${label}${hint}`)
         }
+
         if (end < choices.length)
           lines.push(dim(`  ↓ ${choices.length - end} more below`))
         if (errorMsg)
@@ -763,12 +801,15 @@ async function select<const T = string>(options: SelectOptions<T>): Promise<T> {
         else if (key.name === 'return') {
           const candidate = choices[cursor]!
           const err = await runValidation(options.validate, candidate.value)
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value: candidate }
         }
+
         return { done: false }
       },
     )
@@ -795,6 +836,7 @@ async function select<const T = string>(options: SelectOptions<T>): Promise<T> {
     const error = await runValidation(options.validate, chosen.value)
     if (!error || !promptsAreInteractive())
       return chosen.value
+
     printValidationError(error)
   }
 }
@@ -807,6 +849,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
   const choices = resolveChoices<T>(options)
 
   const initialSelected = new Set<number>()
+
   if (Array.isArray(options.initial)) {
     for (const idx of options.initial) {
       if (idx >= 0 && idx < choices.length)
@@ -816,6 +859,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
   else if (typeof options.initial === 'number' && options.initial >= 0 && options.initial < choices.length) {
     initialSelected.add(options.initial)
   }
+
   if (options.default) {
     for (const val of options.default) {
       const idx = choices.findIndex(c => c.value === val)
@@ -830,6 +874,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
         ? options.required
         : 'Please select at least one option.'
     }
+
     return runValidation(options.validate, values)
   }
 
@@ -861,6 +906,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
         const { start, end } = visibleWindow(choices, cursor, scrollLimit)
         if (start > 0)
           lines.push(dim(`  ↑ ${start} more above`))
+
         for (let i = start; i < end; i++) {
           const item = choices[i]!
           const active = i === cursor
@@ -871,6 +917,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
           const hint = item.hint || item.description ? ` ${dim(item.hint ?? item.description ?? '')}` : ''
           lines.push(`  ${pointer} ${box} ${label}${hint}`)
         }
+
         if (end < choices.length)
           lines.push(dim(`  ↓ ${choices.length - end} more below`))
         if (errorMsg)
@@ -903,12 +950,15 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
         else if (key.name === 'return') {
           const ordered = [...selected].sort((a, b) => a - b).map(i => choices[i]!)
           const err = await checkMulti(ordered.map(c => c.value))
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value: ordered }
         }
+
         return { done: false }
       },
     )
@@ -939,6 +989,7 @@ async function multiselect<const T = string>(options: MultiSelectOptions<T>): Pr
     const error = await checkMulti(values)
     if (!error || !promptsAreInteractive())
       return values
+
     printValidationError(error)
   }
 }
@@ -980,11 +1031,13 @@ async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
           `${cyan('?')} ${bold(options.message)}`,
           `  ${cyan('›')} ${displayQuery}`,
         ]
+
         if (results.length === 0) {
           lines.push(dim('  No matching options'))
         }
         else {
           const { start, end } = visibleWindow(results, cursor, scrollLimit)
+
           for (let i = start; i < end; i++) {
             const item = results[i]!
             const active = i === cursor
@@ -992,6 +1045,7 @@ async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
             lines.push(`  ${pointer} ${active ? cyan(bold(item.label)) : item.label}`)
           }
         }
+
         if (errorMsg)
           lines.push(red(`  ✗ ${errorMsg}`))
         return lines
@@ -1013,19 +1067,24 @@ async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
             results = normalizeChoices<T>(await options.options(query))
             cursor = 0
           }
+
           errorMsg = null
         }
         else if (key.name === 'return') {
           const candidate = results[cursor]
+
           if (!candidate) {
             errorMsg = 'No matching option selected.'
             return { done: false }
           }
+
           const err = await runValidation(options.validate, candidate.value)
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value: candidate }
         }
         else if (!key.ctrl && key.sequence.length === 1 && key.sequence >= ' ') {
@@ -1034,6 +1093,7 @@ async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
           cursor = 0
           errorMsg = null
         }
+
         return { done: false }
       },
     )
@@ -1046,17 +1106,21 @@ async function search<const T = string>(options: SearchOptions<T>): Promise<T> {
   while (true) {
     const query = (await readLine(`${options.message}${options.placeholder ? ` (${options.placeholder})` : ''} `)).trim()
     const results = normalizeChoices<T>(await options.options(query))
+
     if (results.length === 0) {
       if (!promptsAreInteractive())
         throw new Error('search prompt: no matching choices available')
+
       printValidationError('No matching options found.')
       continue
     }
+
     const exact = results.find(c => c.label.toLowerCase() === query.toLowerCase() || String(c.value) === query)
     const chosen = exact ?? results[0]!
     const error = await runValidation(options.validate, chosen.value)
     if (!error || !promptsAreInteractive())
       return chosen.value
+
     printValidationError(error)
   }
 }
@@ -1071,6 +1135,7 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
         ? options.required
         : 'Please select at least one option.'
     }
+
     return runValidation(options.validate, values)
   }
 
@@ -1104,11 +1169,13 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
           `${cyan('?')} ${bold(options.message)} ${dim('(Type to filter, ↑/↓ navigate, Tab toggle, Enter submit)')}`,
           `  ${cyan('›')} ${displayQuery} ${dim(`[${selectedMap.size} selected]`)}`,
         ]
+
         if (results.length === 0) {
           lines.push(dim('  No matching options'))
         }
         else {
           const { start, end } = visibleWindow(results, cursor, scrollLimit)
+
           for (let i = start; i < end; i++) {
             const item = results[i]!
             const active = i === cursor
@@ -1118,6 +1185,7 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
             lines.push(`  ${pointer} ${box} ${active ? cyan(bold(item.label)) : item.label}`)
           }
         }
+
         if (errorMsg)
           lines.push(red(`  ✗ ${errorMsg}`))
         return lines
@@ -1135,12 +1203,14 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
         }
         else if (key.name === 'tab' || (key.name === 'space' && query.length === 0)) {
           const candidate = results[cursor]
+
           if (candidate) {
             if (selectedMap.has(candidate.value))
               selectedMap.delete(candidate.value)
             else
               selectedMap.set(candidate.value, candidate)
           }
+
           errorMsg = null
         }
         else if (key.name === 'backspace') {
@@ -1149,15 +1219,18 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
             results = normalizeChoices<T>(await options.options(query))
             cursor = 0
           }
+
           errorMsg = null
         }
         else if (key.name === 'return') {
           const chosen = [...selectedMap.values()]
           const err = await checkMulti(chosen.map(c => c.value))
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value: chosen }
         }
         else if (!key.ctrl && key.sequence.length === 1 && key.sequence >= ' ') {
@@ -1166,6 +1239,7 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
           cursor = 0
           errorMsg = null
         }
+
         return { done: false }
       },
     )
@@ -1181,14 +1255,17 @@ async function multisearch<const T = string>(options: MultiSearchOptions<T>): Pr
     const results = normalizeChoices<T>(await options.options(query))
     const parts = query.split(',').map(s => s.trim()).filter(Boolean)
     const values: T[] = []
+
     for (const part of parts) {
       const match = results.find(c => c.label.toLowerCase() === part.toLowerCase() || String(c.value) === part)
       if (match)
         values.push(match.value)
     }
+
     const error = await checkMulti(values)
     if (!error || !promptsAreInteractive())
       return values
+
     printValidationError(error)
   }
 }
@@ -1202,9 +1279,11 @@ async function suggest(options: SuggestOptions): Promise<string> {
   const resolveSuggestions = async (query: string): Promise<string[]> => {
     if (typeof options.options === 'function')
       return [...await options.options(query)]
+
     const q = query.trim().toLowerCase()
     if (!q)
       return [...options.options]
+
     return options.options.filter(item => item.toLowerCase().includes(q))
   }
 
@@ -1235,15 +1314,18 @@ async function suggest(options: SuggestOptions): Promise<string> {
           `${cyan('?')} ${bold(options.message)} ${dim('(Tab to complete, Enter to submit)')}`,
           `  ${cyan('›')} ${display}`,
         ]
+
         if (suggestions.length > 0) {
           const effectiveCursor = Math.max(0, cursor)
           const { start, end } = visibleWindow(suggestions, effectiveCursor, scrollLimit)
+
           for (let i = start; i < end; i++) {
             const active = i === cursor
             const pointer = active ? cyan('❯') : ' '
             lines.push(`  ${pointer} ${active ? cyan(bold(suggestions[i]!)) : dim(suggestions[i]!)}`)
           }
         }
+
         if (errorMsg)
           lines.push(red(`  ✗ ${errorMsg}`))
         return lines
@@ -1261,11 +1343,13 @@ async function suggest(options: SuggestOptions): Promise<string> {
         }
         else if (key.name === 'tab') {
           const picked = cursor >= 0 ? suggestions[cursor] : suggestions[0]
+
           if (picked !== undefined) {
             value = picked
             suggestions = await resolveSuggestions(value)
             cursor = -1
           }
+
           errorMsg = null
         }
         else if (key.name === 'backspace') {
@@ -1274,15 +1358,18 @@ async function suggest(options: SuggestOptions): Promise<string> {
             suggestions = await resolveSuggestions(value)
             cursor = -1
           }
+
           errorMsg = null
         }
         else if (key.name === 'return') {
           const submitted = (cursor >= 0 && suggestions[cursor] !== undefined ? suggestions[cursor]! : value).trim() || defaultVal
           const err = await runValidation(options.validate, submitted)
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value: submitted }
         }
         else if (!key.ctrl && key.sequence.length === 1 && key.sequence >= ' ') {
@@ -1291,6 +1378,7 @@ async function suggest(options: SuggestOptions): Promise<string> {
           cursor = -1
           errorMsg = null
         }
+
         return { done: false }
       },
     )
@@ -1307,6 +1395,7 @@ async function suggest(options: SuggestOptions): Promise<string> {
     const error = await runValidation(options.validate, value)
     if (!error || !promptsAreInteractive())
       return value
+
     printValidationError(error)
   }
 }
@@ -1344,8 +1433,10 @@ async function textarea(options: TextareaOptions | string): Promise<string> {
           `${cyan('?')} ${bold(opts.message)} ${dim('(Enter for newline, Ctrl+D or Ctrl+S to submit)')}`,
         ]
         const displayRows = Math.max(rows, linesBuf.length)
+
         for (let i = 0; i < displayRows; i++) {
           const line = linesBuf[i]
+
           if (i === 0 && linesBuf.length === 1 && line === '' && opts.placeholder) {
             output.push(`  ${dim('│')} ${dim(opts.placeholder)}`)
           }
@@ -1353,6 +1444,7 @@ async function textarea(options: TextareaOptions | string): Promise<string> {
             output.push(`  ${dim('│')} ${line ?? ''}`)
           }
         }
+
         if (errorMsg)
           output.push(red(`  ✗ ${errorMsg}`))
         return output
@@ -1361,32 +1453,40 @@ async function textarea(options: TextareaOptions | string): Promise<string> {
         if ((key.ctrl && key.name === 'd') || (key.ctrl && key.name === 's')) {
           const value = linesBuf.join('\n')
           const err = await runValidation(opts.validate, value)
+
           if (err) {
             errorMsg = err
             return { done: false }
           }
+
           return { done: true, value }
         }
+
         if (key.name === 'return') {
           linesBuf.push('')
           errorMsg = null
           return { done: false }
         }
+
         if (key.name === 'backspace') {
           const last = linesBuf[linesBuf.length - 1] ?? ''
+
           if (last.length > 0) {
             linesBuf[linesBuf.length - 1] = last.slice(0, -1)
           }
           else if (linesBuf.length > 1) {
             linesBuf.pop()
           }
+
           errorMsg = null
           return { done: false }
         }
+
         if (!key.ctrl && key.sequence.length === 1 && key.sequence >= ' ') {
           linesBuf[linesBuf.length - 1] = `${linesBuf[linesBuf.length - 1] ?? ''}${key.sequence}`
           errorMsg = null
         }
+
         return { done: false }
       },
       { hideCursor: false },
@@ -1402,20 +1502,26 @@ async function textarea(options: TextareaOptions | string): Promise<string> {
     console.log(`${opts.message} ${dim('(end with an empty line)')}`)
     const collected: string[] = []
     let hitEof = false
+
     while (true) {
       const line = await readLineOrEof('> ')
+
       if (line === EOF) {
         hitEof = true
         break
       }
+
       if (line === '' && collected.length > 0)
         break
+
       collected.push(line)
     }
+
     const value = collected.length > 0 ? collected.join('\n') : defaultVal
     const error = await runValidation(opts.validate, value)
     if (!error || hitEof)
       return value
+
     printValidationError(error)
   }
 }
@@ -1455,6 +1561,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
       return explicitKey
     if (options && typeof options === 'object' && 'name' in options && typeof (options as { name?: unknown }).name === 'string')
       return (options as { name: string }).name
+
     return undefined
   }
 
@@ -1638,6 +1745,7 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
 
       if (step.when) {
         const shouldRun = await step.when(responses)
+
         if (!shouldRun) {
           if (step.key !== undefined)
             delete responses[step.key]
@@ -1663,16 +1771,19 @@ export class FormBuilder<T extends Record<string, unknown> = Record<never, never
 
         let targetIndex = 0
         let remaining = stepsBack
+
         while (executedIndices.length > 0 && remaining > 0) {
           const prevIdx = executedIndices.pop()!
           const prevStep = this.steps[prevIdx]!
           if (prevStep.key !== undefined)
             delete responses[prevStep.key]
+
           if (!prevStep.ignoreWhenReverting) {
             targetIndex = prevIdx
             remaining -= 1
           }
         }
+
         index = targetIndex
         continue
       }

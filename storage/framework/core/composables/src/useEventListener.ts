@@ -57,6 +57,7 @@ export function useEventListener(
 
   const register = (el: EventTarget | null | undefined): (() => void) => {
     if (!el) return noop
+
     el.addEventListener(event, listener, options)
     return () => {
       el.removeEventListener(event, listener, options)

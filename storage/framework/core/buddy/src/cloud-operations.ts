@@ -28,11 +28,13 @@ export interface DeletionGuard {
 export async function confirmDeletion(guard: DeletionGuard): Promise<'confirmed' | 'refused' | 'declined'> {
   if (guard.yes)
     return 'confirmed'
+
   if (!guard.interactive) {
     guard.warn(`Refusing to delete ${guard.what} from a non-interactive shell without confirmation.`)
     guard.warn(`Re-run with \`--yes\` to confirm (e.g. in CI): \`buddy ${guard.command} --yes\``)
     return 'refused'
   }
+
   guard.warn(`This will permanently delete ${guard.what}. This cannot be undone.`)
   const typed = await guard.ask(`Type the environment name "${guard.environment}" to confirm (blank to cancel):`)
   return typed.trim() === guard.environment ? 'confirmed' : 'declined'
@@ -60,9 +62,11 @@ function errorText(error: unknown): string {
  */
 export async function runCleanupSteps(steps: CleanupStep[], log: CleanupLog): Promise<Array<{ label: string, error: string }>> {
   const failures: Array<{ label: string, error: string }> = []
+
   for (const step of steps) {
     log.info(`Removing any ${step.label}...`)
     let failure: string | undefined
+
     try {
       const result = await step.fn() as { error?: unknown, value?: unknown } | undefined
       const failed: boolean = resultFailed(result)
@@ -74,11 +78,13 @@ export async function runCleanupSteps(steps: CleanupStep[], log: CleanupLog): Pr
     catch (error) {
       failure = errorText(error) || 'AWS SDK error'
     }
+
     if (failure !== undefined && !step.ignoreErrors?.includes(failure)) {
       log.warn(`${step.label} cleanup issue: ${failure}`)
       failures.push({ label: step.label, error: failure })
     }
   }
+
   return failures
 }
 
@@ -100,16 +106,20 @@ function usable(value: string | undefined): value is string {
 export async function useAwsCredentials(environment: string, options: { cwd: string, env?: Record<string, string | undefined> }): Promise<'environment' | 'files' | 'profile' | 'none'> {
   const env = options.env ?? process.env
   const exported = usable(env.AWS_ACCESS_KEY_ID) && usable(env.AWS_SECRET_ACCESS_KEY)
+
   if (!exported) {
     const { environmentFiles, parse, resolvePrivateKey } = await import('@stacksjs/env')
     const privateKey = resolvePrivateKey({ env: environment, cwd: options.cwd })
     const found: Record<string, string> = {}
     const locked = new Map<string, string>()
+
     for (const file of environmentFiles(environment, options.cwd)) {
       const path = resolve(options.cwd, file)
       if (!existsSync(path))
         continue
+
       const { parsed, skippedEncrypted } = parse(readFileSync(path, 'utf-8'), { privateKey, processEnv: {} })
+
       for (const key of AWS_KEYS) {
         if (usable(parsed[key])) {
           found[key] = parsed[key]
@@ -126,10 +136,12 @@ export async function useAwsCredentials(environment: string, options: { cwd: str
       // The pair and its token belong together; a token left over from
       // somewhere else would invalidate both.
       delete env.AWS_SESSION_TOKEN
+
       for (const key of AWS_KEYS) {
         if (found[key] && (key.includes('KEY') || key === 'AWS_SESSION_TOKEN' || !usable(env[key])))
           env[key] = found[key]
       }
+
       delete env.AWS_PROFILE
       return 'files'
     }
@@ -142,8 +154,10 @@ export async function useAwsCredentials(environment: string, options: { cwd: str
       if (env[key] && !usable(env[key]))
         delete env[key]
     }
+
     return env.AWS_PROFILE ? 'profile' : 'none'
   }
+
   delete env.AWS_PROFILE
   return 'environment'
 }
@@ -157,6 +171,7 @@ export async function useAwsCredentials(environment: string, options: { cwd: str
 export function cdnPurgeRequest(paths: unknown, provider: string, siteUrl?: string): CdnPurgeRequest {
   if (paths === undefined || paths === null || paths === false)
     return { everything: true }
+
   const entries = typeof paths === 'string' ? paths.split(/[\s,]+/).filter(Boolean) : []
   if (entries.length === 0)
     throw new Error('--paths needs at least one path, e.g. --paths /blog,/pricing. Leave it out to invalidate everything.')
@@ -164,10 +179,12 @@ export function cdnPurgeRequest(paths: unknown, provider: string, siteUrl?: stri
     return { everything: true }
 
   const wildcards = entries.filter(entry => entry.includes('*'))
+
   if (provider !== 'cloudflare') {
     const misplaced = wildcards.find(entry => entry.indexOf('*') !== entry.length - 1)
     if (misplaced)
       throw new Error(`"${misplaced}" cannot be invalidated: a * is only allowed at the end of a path.`)
+
     const exact = entries.filter(entry => !entry.includes('*'))
     return {
       ...(exact.length > 0 ? { urls: exact } : {}),
@@ -177,12 +194,14 @@ export function cdnPurgeRequest(paths: unknown, provider: string, siteUrl?: stri
 
   if (wildcards.length > 0)
     throw new Error(`Cloudflare cannot invalidate "${wildcards[0]}": it takes exact paths only. Name each path, or leave out --paths to invalidate everything.`)
+
   return {
     urls: entries.map((entry) => {
       if (/^https?:\/\//i.test(entry))
         return entry
       if (!siteUrl)
         throw new Error(`"${entry}" needs the site's address. Set APP_URL, or pass the full URL.`)
+
       const base = /^https?:\/\//i.test(siteUrl) ? siteUrl : `https://${siteUrl}`
       return new URL(entry.startsWith('/') ? entry : `/${entry}`, base).href
     }),

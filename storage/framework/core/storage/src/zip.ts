@@ -51,7 +51,9 @@ function inspectArchiveMembers(archive: string, cwd?: string): CommandError | un
   if (namesProc.exitCode !== 0) {
     return new Error(`Refusing to extract zip archive: failed to inspect entry names (exit ${namesProc.exitCode})`)
   }
+
   const entries = namesProc.stdout.toString('utf8').split(/\r?\n/).filter(Boolean)
+
   for (const entry of entries) {
     if (
       entry.includes('\0')
@@ -68,16 +70,21 @@ function inspectArchiveMembers(archive: string, cwd?: string): CommandError | un
   if (metaProc.exitCode !== 0) {
     return new Error(`Refusing to extract zip archive: failed to inspect entry metadata (exit ${metaProc.exitCode})`)
   }
+
   const lines = metaProc.stdout.toString('utf8').split(/\r?\n/)
   let totalUncompressedBytes = 0
   const maxUncompressedBytes = 512 * 1024 * 1024 // 512 MiB zip-bomb ceiling
+
   for (const line of lines) {
     if (/^l[rwxstST-]{9}\s/.test(line)) {
       throw new Error(`Refusing to extract zip archive containing symlink entry: ${line.trim()}`)
     }
+
     const sizeMatch = line.match(/^[d\-][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/)
+
     if (sizeMatch) {
       totalUncompressedBytes += Number(sizeMatch[1])
+
       if (totalUncompressedBytes > maxUncompressedBytes) {
         throw new Error(`Refusing to extract zip archive: uncompressed size exceeds ${maxUncompressedBytes} bytes`)
       }
@@ -89,6 +96,7 @@ async function extractArchive(source: string, options?: ZipOptions): Promise<Res
   const failure = inspectArchiveMembers(source, options?.cwd)
   if (failure)
     return err(failure)
+
   return runCommand(['unzip', '-o', safeZipArg(source)], options)
 }
 
@@ -109,9 +117,11 @@ export async function unzip(
     throw new Error('unzip() needs at least one archive')
 
   let result = await extractArchive(first, options)
+
   for (const source of rest) {
     if (result.isErr)
       break
+
     result = await extractArchive(source, options)
   }
 
@@ -203,6 +213,7 @@ function dosDateTime(at: Date): { date: number, time: number } {
 /** A relative path with forward slashes, refused when it could escape the folder it is extracted into. */
 function zipEntryName(name: string): string {
   const path = String(name ?? '').replace(/\\/g, '/')
+
   if (!path || path.startsWith('/') || /^[a-z]:/i.test(path) || path.includes('\0')
     || path.split('/').some(part => part === '' || part === '.' || part === '..'))
     throw new Error(`zipEntries(): "${name}" is not a safe file name inside a ZIP (relative, forward slashes, no empty, "." or ".." parts)`)
@@ -252,6 +263,7 @@ export function zipEntries(entries: ZipEntry[], options: ZipEntriesOptions = {})
     const path = zipEntryName(entry.name)
     if (seen.has(path))
       throw new Error(`zipEntries(): two entries are named "${path}"`)
+
     seen.add(path)
 
     const name = zipText.encode(path)
@@ -327,6 +339,7 @@ export function zipEntries(entries: ZipEntry[], options: ZipEntriesOptions = {})
 
   const out = new Uint8Array(offset + directorySize + end.length)
   let at = 0
+
   for (const part of [...parts, ...centrals, end]) {
     out.set(part, at)
     at += part.length

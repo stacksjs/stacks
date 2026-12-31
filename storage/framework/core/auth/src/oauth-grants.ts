@@ -64,6 +64,7 @@ function validIdentifier(value: number): boolean {
 function explicitValues(name: string, values: readonly string[]): string[] {
   if (values.some(value => !value) || new Set(values).size !== values.length)
     throw new TypeError(`OAuth grant ${name} must contain unique non-empty values.`)
+
   return [...values]
 }
 
@@ -97,6 +98,7 @@ export async function createOAuthGrant(input: CreateOAuthGrantInput): Promise<OA
     throw new TypeError('OAuth grant must contain at least one scope.')
   if (resources.length !== audiences.length)
     throw new TypeError('OAuth grant resource and audience bindings must have equal lengths.')
+
   const id = randomBytes(16).toString('hex')
   const createdAt = new Date()
   const sql = sqlHelpers(getDatabaseDialect())
@@ -174,6 +176,7 @@ export async function revokeOAuthGrant(id: string): Promise<boolean> {
       SET consumed_at = ${sql.param(1)}
       WHERE grant_id = ${sql.param(2)} AND consumed_at IS NULL
     `, [now, id])
+
     await trx.unsafe(`
       UPDATE oauth_refresh_tokens
       SET revoked = ${sql.boolTrue}
@@ -181,11 +184,13 @@ export async function revokeOAuthGrant(id: string): Promise<boolean> {
         SELECT id FROM oauth_access_tokens WHERE oauth_grant_id = ${sql.param(1)}
       )
     `, [id])
+
     await trx.unsafe(`
       UPDATE oauth_access_tokens
       SET revoked = ${sql.boolTrue}, updated_at = ${sql.param(1)}
       WHERE oauth_grant_id = ${sql.param(2)}
     `, [now, id])
+
     return true
   })
   if (revoked)
@@ -200,6 +205,7 @@ export async function revokeOAuthSubjectAuthorizationState(subjectType: string, 
 
   const sql = sqlHelpers(getDatabaseDialect())
   const now = sqlDateTime(new Date())
+
   try {
     // Keep missing optional OAuth tables from aborting an enclosing recovery
     // transaction on PostgreSQL. Other storage failures must still roll back
@@ -238,8 +244,10 @@ export async function revokeOAuthSubjectAuthorizationState(subjectType: string, 
       ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?oauth_(?:grants|auth_codes)|relation "oauth_(?:grants|auth_codes)" does not exist|Table '(?:[^'.]+\.)?oauth_(?:grants|auth_codes)' doesn't exist)$/i.test(message))
       return
+
     throw error
   }
+
   markContextWrote()
 }
 
@@ -265,6 +273,7 @@ export async function listOAuthConnections(subjectType: string, subjectId: numbe
     const resources = storedValues(row.resources)
     const audiences = storedValues(row.audiences)
     const createdAt = parseSqlDateTime(row.created_at)
+
     if (!/^[a-f0-9]{32}$/.test(row.grant_id)
       || !validIdentifier(clientId)
       || typeof row.client_name !== 'string'
@@ -323,6 +332,7 @@ export async function disconnectOAuthGrant(subjectType: string, subjectId: numbe
       SET consumed_at = ${sql.param(1)}
       WHERE grant_id = ${sql.param(2)} AND consumed_at IS NULL
     `, [now, grantId])
+
     await trx.unsafe(`
       UPDATE oauth_refresh_tokens
       SET revoked = ${sql.boolTrue}
@@ -330,11 +340,13 @@ export async function disconnectOAuthGrant(subjectType: string, subjectId: numbe
         SELECT id FROM oauth_access_tokens WHERE oauth_grant_id = ${sql.param(1)}
       )
     `, [grantId])
+
     await trx.unsafe(`
       UPDATE oauth_access_tokens
       SET revoked = ${sql.boolTrue}, updated_at = ${sql.param(1)}
       WHERE oauth_grant_id = ${sql.param(2)}
     `, [now, grantId])
+
     return true
   })
 

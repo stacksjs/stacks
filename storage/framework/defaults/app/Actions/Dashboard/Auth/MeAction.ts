@@ -96,8 +96,10 @@ export default new Action({
           if (resolved)
             user = resolved
         }
+
         if (!user) {
           const sessionId = readCookie('session_id')
+
           if (sessionId) {
             const resolved = await sessionUser(sessionId)
             if (resolved)
@@ -124,6 +126,7 @@ export default new Action({
     const userId = Number(user.id)
 
     let roles: string[]
+
     try {
       const records = await getUserRoles(userId)
       roles = records.map(r => r.name)

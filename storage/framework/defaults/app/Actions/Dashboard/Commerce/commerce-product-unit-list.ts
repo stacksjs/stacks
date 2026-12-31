@@ -92,11 +92,13 @@ export function productUnitFilter(query: Pick<ProductUnitListQuery, 'search' | '
     clauses.push(isTrue('u.is_default', dialect))
   if (query.isDefault === 'not-default')
     clauses.push(`NOT (${isTrue('u.is_default', dialect)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = ['u.name', 'u.abbreviation', 'u.type', `COALESCE(u.description, '')`, `COALESCE(p.name, '')`]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -106,6 +108,7 @@ function orderBy(query: Pick<ProductUnitListQuery, 'sort' | 'direction'>, dialec
   // remaining tie, so pages never repeat or skip a unit.
   if (query.sort === 'newest')
     return ` ORDER BY u.id ${direction}`
+
   const byName = query.sort === 'name' ? '' : ', LOWER(u.name) ASC'
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}${byName}, u.id ${direction}`
 }
@@ -114,6 +117,7 @@ function orderBy(query: Pick<ProductUnitListQuery, 'sort' | 'direction'>, dialec
 async function recordsFor(units: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<ProductUnitRecord[]> {
   if (units.length === 0)
     return []
+
   const productIds = referencedIds(units, 'product_id')
   const products = productIds.length > 0
     ? await run.unsafe(`SELECT id, name FROM products WHERE id IN (${idPlaceholders(productIds, dialect)})`, productIds).execute()

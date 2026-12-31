@@ -90,6 +90,7 @@ export const rbacStore = defineStore('rbac', () => {
     const signal = currentSignal()
     loading.set(true)
     error.set(null)
+
     try {
       const [rolesData, permsData, usersData] = await Promise.all([
         dashboardApi<{ roles?: RoleRow[], error?: string }>('/api/dashboard/rbac/roles', { signal }),
@@ -113,6 +114,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration || req !== loadSeq || (e instanceof Error && e.name === 'AbortError'))
         return
+
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -126,6 +128,7 @@ export const rbacStore = defineStore('rbac', () => {
   async function createRole(input: { name: string, guardName?: string, description?: string }): Promise<RoleRow | null> {
     const gen = sessionGeneration
     error.set(null)
+
     try {
       const data = await dashboardApi<{ role?: RoleRow, error?: string }>('/api/dashboard/rbac/roles', {
         method: 'POST',
@@ -134,12 +137,14 @@ export const rbacStore = defineStore('rbac', () => {
       if (gen !== sessionGeneration)
         return null
       if (data.error || !data.role) throw new Error(data.error ?? 'Create failed')
+
       roles.set([...roles(), data.role])
       return data.role
     }
     catch (e) {
       if (gen !== sessionGeneration)
         return null
+
       error.set(e instanceof Error ? e.message : String(e))
       return null
     }
@@ -189,6 +194,7 @@ export const rbacStore = defineStore('rbac', () => {
   async function createPermission(input: { name: string, guardName?: string, description?: string }): Promise<PermissionRow | null> {
     const gen = sessionGeneration
     error.set(null)
+
     try {
       const data = await dashboardApi<{ permission?: PermissionRow, error?: string }>('/api/dashboard/rbac/permissions', {
         method: 'POST',
@@ -197,12 +203,14 @@ export const rbacStore = defineStore('rbac', () => {
       if (gen !== sessionGeneration)
         return null
       if (data.error || !data.permission) throw new Error(data.error ?? 'Create failed')
+
       permissions.set([...permissions(), data.permission])
       return data.permission
     }
     catch (e) {
       if (gen !== sessionGeneration)
         return null
+
       error.set(e instanceof Error ? e.message : String(e))
       return null
     }
@@ -232,6 +240,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration)
         return false
+
       permissions.set(snapshot)
       rolePermissions.set(rolePermsSnapshot)
       error.set(e instanceof Error ? e.message : String(e))
@@ -244,10 +253,13 @@ export const rbacStore = defineStore('rbac', () => {
   async function loadUserRoles(userId: number, guardName: string = 'web'): Promise<void> {
     const cacheKey = userRoleKey(userId, guardName)
     if (userRoles()[cacheKey] !== undefined) return
+
     const loadingKey = `user:${cacheKey}`
     if (loadingPivots()[loadingKey]) return
+
     const gen = sessionGeneration
     loadingPivots.set({ ...loadingPivots(), [loadingKey]: true })
+
     try {
       const data = await dashboardApi<{ roles?: Array<{ name: string }>, error?: string }>(
         `/api/dashboard/rbac/users/${userId}/roles?guard=${encodeURIComponent(guardName)}`,
@@ -255,10 +267,12 @@ export const rbacStore = defineStore('rbac', () => {
       )
       if (gen !== sessionGeneration)
         return
+
       if (data.error) {
         error.set(data.error)
         return
       }
+
       userRoles.set({
         ...userRoles(),
         [cacheKey]: (data.roles ?? []).map(r => r.name),
@@ -267,6 +281,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
         return
+
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -285,6 +300,7 @@ export const rbacStore = defineStore('rbac', () => {
     const snapshot = userRoles()[cacheKey] ?? []
     // Optimistic mutation.
     userRoles.set({ ...userRoles(), [cacheKey]: roleNames })
+
     try {
       const data = await dashboardApi<{ roles?: Array<{ name: string }>, error?: string }>(`/api/dashboard/rbac/users/${userId}/roles`, {
         method: 'POST',
@@ -303,6 +319,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration)
         return false
+
       userRoles.set({ ...userRoles(), [cacheKey]: snapshot })
       error.set(e instanceof Error ? e.message : String(e))
       return false
@@ -314,10 +331,13 @@ export const rbacStore = defineStore('rbac', () => {
   async function loadRolePermissions(roleName: string, guardName: string = 'web'): Promise<void> {
     const cacheKey = rolePermissionKey(roleName, guardName)
     if (rolePermissions()[cacheKey] !== undefined) return
+
     const loadingKey = `role:${cacheKey}`
     if (loadingPivots()[loadingKey]) return
+
     const gen = sessionGeneration
     loadingPivots.set({ ...loadingPivots(), [loadingKey]: true })
+
     try {
       const data = await dashboardApi<{ permissions?: Array<{ name: string }>, error?: string }>(
         `/api/dashboard/rbac/roles/${encodeURIComponent(roleName)}/permissions?guard=${encodeURIComponent(guardName)}`,
@@ -325,10 +345,12 @@ export const rbacStore = defineStore('rbac', () => {
       )
       if (gen !== sessionGeneration)
         return
+
       if (data.error) {
         error.set(data.error)
         return
       }
+
       rolePermissions.set({
         ...rolePermissions(),
         [cacheKey]: (data.permissions ?? []).map(p => p.name),
@@ -337,6 +359,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
         return
+
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -354,6 +377,7 @@ export const rbacStore = defineStore('rbac', () => {
     const cacheKey = rolePermissionKey(roleName, guardName)
     const snapshot = rolePermissions()[cacheKey] ?? []
     rolePermissions.set({ ...rolePermissions(), [cacheKey]: permissionNames })
+
     try {
       const data = await dashboardApi<{ permissions?: Array<{ name: string }>, error?: string }>(
         `/api/dashboard/rbac/roles/${encodeURIComponent(roleName)}/permissions`,
@@ -365,6 +389,7 @@ export const rbacStore = defineStore('rbac', () => {
       if (gen !== sessionGeneration)
         return false
       if (data.error) throw new Error(data.error)
+
       rolePermissions.set({
         ...rolePermissions(),
         [cacheKey]: (data.permissions ?? []).map(p => p.name),
@@ -374,6 +399,7 @@ export const rbacStore = defineStore('rbac', () => {
     catch (e) {
       if (gen !== sessionGeneration)
         return false
+
       rolePermissions.set({ ...rolePermissions(), [cacheKey]: snapshot })
       error.set(e instanceof Error ? e.message : String(e))
       return false

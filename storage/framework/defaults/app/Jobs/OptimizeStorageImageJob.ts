@@ -44,9 +44,11 @@ function assertSafeImagePath(rawPath: string): string {
     throw new Error('[OptimizeStorageImage] payload.path is required')
   if (rawPath.includes('\0') || rawPath.includes('\\') || rawPath.startsWith('/'))
     throw new Error('[OptimizeStorageImage] Invalid storage path')
+
   const segments = rawPath.split('/')
   if (segments.some(seg => seg === '' || seg === '.' || seg === '..'))
     throw new Error('[OptimizeStorageImage] Storage path must not contain traversal or empty segments')
+
   return rawPath
 }
 
@@ -72,6 +74,7 @@ export default new Job({
         const buffer = await adapter.readToBuffer(safePath)
         if (buffer.byteLength > MAX_IMAGE_SOURCE_BYTES)
           throw new Error(`[OptimizeStorageImage] Source image exceeds maximum allowed size (${MAX_IMAGE_SOURCE_BYTES} bytes)`)
+
         await writeFile(source, buffer)
 
         const manifest = await image(source)

@@ -25,6 +25,7 @@ export default new Middleware({
   async handle(request) {
     const result = verifySignedUrl(request.url)
     if (result.valid) return
+
     const isExpired = result.reason === 'expired'
     const status = isExpired ? 410 : 401
     const message = isExpired

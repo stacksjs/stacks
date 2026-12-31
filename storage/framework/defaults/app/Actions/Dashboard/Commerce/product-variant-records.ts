@@ -46,6 +46,7 @@ export function normalizeProductVariantRecord(
   const productName = productId ? productNames.get(productId) : undefined
   if (productId && !productName)
     throw new TypeError(`${source}.product_id references missing Product ${productId}.`)
+
   return {
     id,
     variant: commerceRequiredString(commerceValue(record, 'variant'), source, 'variant'),

@@ -64,6 +64,7 @@ export function resolvePolicy(policy: MeterPolicy | MeterPolicyName | undefined)
     return HARD_REQUEST
   if (policy === 'overage')
     return OVERAGE
+
   return policy
 }
 
@@ -94,9 +95,11 @@ export function graceCeiling(limit: number, policy?: MeterPolicy | MeterPolicyNa
 export function graceCeiling(limit: null, policy?: MeterPolicy | MeterPolicyName): null
 // eslint-disable-next-line pickier/no-unused-vars
 export function graceCeiling(limit: number | null, policy?: MeterPolicy | MeterPolicyName): number | null
+
 export function graceCeiling(limit: number | null, policy?: MeterPolicy | MeterPolicyName): number | null {
   if (unlimited(limit))
     return null
+
   const allowance = count(limit)
   const { gracePercent } = resolvePolicy(policy)
   return allowance + Math.floor(allowance * count(gracePercent) / 100)
@@ -135,17 +138,21 @@ export function evaluate(
   const overage = total > allowance ? { overage: total - allowance } : {}
   if (resolved.kind === 'overage' && total > allowance)
     return { ...base, ...overage, state: 'over', allowed: true }
+
   if (total > ceiling) {
     if (resolved.kind === 'hard-send' || resolved.kind === 'hard-request')
       return { ...base, ...overage, state: 'over', allowed: false }
+
     const keepEvery = Math.max(1, count(resolved.keepEvery))
     const seen = sequence === undefined ? total - ceiling : count(sequence)
     return { ...base, ...overage, state: 'sampled', allowed: seen > 0 && seen % keepEvery === 0 }
   }
+
   if (total >= allowance)
     return { ...base, ...overage, state: 'over', allowed: true }
   if (total * 100 >= allowance * count(resolved.warnPercent))
     return { ...base, state: 'warn', allowed: true }
+
   return { ...base, state: 'ok', allowed: true }
 }
 

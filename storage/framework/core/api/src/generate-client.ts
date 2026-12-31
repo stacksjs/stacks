@@ -59,13 +59,17 @@ export function methodName(operationId: string): string {
 
 function successType(operation: OpenApiOperation, document: OpenApiDocument, method: string): string {
   if (method === 'head') return 'null'
+
   const types: string[] = []
+
   for (const [status, entry] of Object.entries(operation.responses ?? {})) {
     if (!/^2(?:\d\d|XX)$/i.test(status)) continue
+
     const response = resolveOpenApiReference<OpenApiResponse>(entry, document)
     if (status === '204' || status === '205' || !Object.keys(response.content ?? {}).length) types.push('null')
     else for (const media of Object.values(response.content ?? {})) types.push(schemaType(media.schema, { document, direction: 'response' }))
   }
+
   return types.includes('unknown') ? 'unknown' : [...new Set(types)].join(' | ') || 'unknown'
 }
 
@@ -87,6 +91,7 @@ function renderOperation(route: string, method: string, operation: OpenApiOperat
     const styles = parameter.in === 'query' ? ['form', 'deepObject', 'spaceDelimited', 'pipeDelimited'] : ['simple']
     if (!['path', 'query', 'header'].includes(parameter.in) || (parameter.style && !styles.includes(parameter.style)))
       throw new TypeError(`Unsupported parameter serialization: ${parameter.in} ${parameter.style ?? ''}`)
+
     return { name: parameter.name, in: parameter.in, required: parameter.in === 'path' || Boolean(parameter.required),
       ...(parameter.in === 'header' ? { group: 'headers' } : grouped ? { group: parameter.in } : {}),
       ...(parameter.style ? { style: parameter.style } : {}), ...(parameter.explode !== undefined ? { explode: parameter.explode } : {}) }
@@ -95,12 +100,15 @@ function renderOperation(route: string, method: string, operation: OpenApiOperat
   const required = (parameter: OpenApiParameter) => parameter.in === 'path' || parameter.required
   const field = (parameter: OpenApiParameter) => `${JSON.stringify(parameter.name)}${required(parameter) ? '' : '?'}: ${schemaType(parameter.schema, { document, direction: 'request' })}`
   if (!grouped) fields.push(...pathAndQuery.map(field))
+
   for (const location of [...(grouped ? ['path', 'query'] : []), 'header']) {
     const entries = parameters.filter(parameter => parameter.in === location)
     if (entries.length) fields.push(`${location === 'header' ? 'headers' : location}${entries.some(required) ? '' : '?'}: { ${entries.map(field).join('; ')} }`)
   }
+
   const content = Object.keys(body?.content ?? {})
   if (body && !content.length) throw new TypeError('Request body must declare a media type')
+
   if (body) {
     const bodyTypes = Object.entries(body.content ?? {}).map(([type, media]) => {
       const shape = schemaType(media.schema, { document, direction: 'request' })
@@ -108,6 +116,7 @@ function renderOperation(route: string, method: string, operation: OpenApiOperat
     })
     fields.push(`body${body.required ? '' : '?'}: ${[...new Set(bodyTypes)].join(' | ')}`)
   }
+
   const everyFieldOptional = !parameters.some(required) && !body?.required
   const argument = fields.length ? `input${everyFieldOptional ? '?' : ''}: { ${fields.join('; ')} }, ` : ''
   const documentation = comment([operation.summary && operation.summary !== route ? operation.summary : `${method.toUpperCase()} ${route}`, operation.description ?? ''])
@@ -132,9 +141,11 @@ export function renderApiClient(document: OpenApiDocument, options: { name?: str
   const methods = operations.map((entry) => {
     let name = entry.preferred
     let suffix = 2
+
     if (used.has(name)) {
       do { name = `${entry.preferred}${suffix++}` } while (used.has(name) || preferred.has(name))
     }
+
     used.add(name)
     return renderOperation(entry.route, entry.method, entry.operation, entry.item, name, document)
   })

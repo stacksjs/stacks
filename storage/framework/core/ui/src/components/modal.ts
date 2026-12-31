@@ -24,6 +24,7 @@ export function createModal<T = unknown>(initialValue?: T): ModalController<T> {
 
   function publish(next: ModalSnapshot<T>): void {
     snapshot = next
+
     for (const listener of [...listeners]) {
       if (listeners.has(listener)) listener(snapshot)
     }

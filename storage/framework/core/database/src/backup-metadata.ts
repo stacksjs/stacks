@@ -33,6 +33,7 @@ export function manifestPath(dump: string): string {
 export function readBackupManifestSync(dump: string): BackupManifest | null {
   const path = manifestPath(dump)
   let parsed: unknown
+
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'))
   }
@@ -41,16 +42,20 @@ export function readBackupManifestSync(dump: string): BackupManifest | null {
       return null
     if (!(error instanceof SyntaxError))
       throw error
+
     throw new Error(`${path} is not valid JSON.`)
   }
+
   const manifest = parsed as Partial<BackupManifest> | null
   const counts = manifest?.tables
+
   if (manifest?.version !== 1
     || typeof manifest.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(manifest.sha256)
     || typeof manifest.bytes !== 'number' || !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 0
     || !counts || typeof counts !== 'object' || Array.isArray(counts)
     || !Object.values(counts).every(count => Number.isInteger(count) && (count as number) >= 0))
     throw new Error(`${path} is not a backup manifest this version of Stacks can read.`)
+
   return manifest as BackupManifest
 }
 

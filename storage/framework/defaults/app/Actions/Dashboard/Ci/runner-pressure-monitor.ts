@@ -57,6 +57,7 @@ async function appendSamples(snapshot: DashboardData, nowIso: string): Promise<v
     const r = runners[org] ?? { running: 0, queued: 0, cap: 0 }
     return { org, running: r.running, queued: r.queued, cap: r.cap, sampled_at: nowIso }
   })
+
   await db.insertInto('ci_runner_samples').values(rows).execute()
 }
 
@@ -90,6 +91,7 @@ async function loadAlertStates(): Promise<Map<string, RunnerAlertState>> {
   ).execute() as unknown as AlertStateRow[]
 
   const map = new Map<string, RunnerAlertState>()
+
   for (const r of rows ?? []) {
     map.set(r.org, {
       org: r.org,
@@ -98,6 +100,7 @@ async function loadAlertStates(): Promise<Map<string, RunnerAlertState>> {
       lastClearedAt: r.last_cleared_at,
     })
   }
+
   return map
 }
 
@@ -179,6 +182,7 @@ export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise
   const nowMs = Date.now()
   if (nowMs - lastSampledAtMs < MIN_SAMPLE_INTERVAL_MS)
     return
+
   const nowIso = new Date(nowMs).toISOString()
 
   pressureInFlight = (async () => {
@@ -222,6 +226,7 @@ export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise
             console.warn('[runner-pressure-monitor] chat broadcast failed:', err)
           }
         }
+
         if (recipientChannels.length > 0 && recipients.length > 0) {
           for (const r of recipients) {
             try {

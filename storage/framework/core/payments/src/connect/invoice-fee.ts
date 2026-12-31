@@ -32,6 +32,7 @@ function amounts(invoice: Stripe.Invoice): Pick<DirectInvoiceFee, 'gross' | 'tax
   const totals = invoiceTaxAmounts(invoice)
   if (invoice.amount_due !== totals.gross)
     throw new Error('[payments/connect] Invoice credits or balance adjustments require a separate fee settlement')
+
   return totals
 }
 
@@ -47,11 +48,13 @@ export async function prepareDirectInvoiceFee(invoiceId: string, account: string
   if (!/^in_[a-z0-9_]+$/i.test(invoiceId) || !/^cus_[a-z0-9_]+$/i.test(options.customer) || (options.subscription != null && !/^sub_[a-z0-9_]+$/i.test(options.subscription)) || !/^[a-z]{3}$/i.test(options.currency))
     throw new Error('[payments/connect] Expected original invoice, customer, subscription and currency')
   if (options.platformFeePercent == null) throw new Error('[payments/connect] An explicit invoice fee percentage is required')
+
   manageDestinationSubscription.feePercentFor({ platformFeePercent: options.platformFeePercent })
   const invoice = await client.invoices.retrieve(invoiceId, {}, request)
   const verify = (value: Stripe.Invoice) => {
     if (value.id !== invoiceId || value.status !== 'draft' || id(value.customer) !== options.customer || id(value.parent?.subscription_details?.subscription) !== options.subscription || value.currency.toUpperCase() !== options.currency.toUpperCase())
       throw new Error('[payments/connect] Fee requires the original draft invoice, customer, subscription and currency')
+
     return amounts(value)
   }
   const basis = verify(invoice)
@@ -64,5 +67,6 @@ export async function prepareDirectInvoiceFee(invoiceId: string, account: string
   const current = verify(updated)
   if (current.gross !== basis.gross || current.tax !== basis.tax)
     throw new Error('[payments/connect] Invoice tax or amount changed while preparing the fee; collection remains held')
+
   return { invoice: updated, currency: invoice.currency.toUpperCase(), ...basis, fee }
 }

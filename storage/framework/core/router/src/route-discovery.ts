@@ -244,6 +244,7 @@ export async function runImportRoutes(
   assertMiddlewareResolvable: () => Promise<void>,
 ): Promise<void> {
   log.debug('[router] Loading user routes from registry...')
+
   try {
     const { appRouteRegistry, loadRoutes } = await import('./route-loader')
     await loadRoutes(await appRouteRegistry())
@@ -256,6 +257,7 @@ export async function runImportRoutes(
   log.debug('[router] Loading ORM routes...')
   const ormRoutesPackage = '@stacksjs/orm/routes'
   let ormRoutesLoaded = false
+
   try {
     await import(ormRoutesPackage)
     ormRoutesLoaded = true
@@ -271,6 +273,7 @@ export async function runImportRoutes(
         frameworkPath('orm/routes.ts'),
         frameworkPath('core/orm/routes.ts'),
       ]
+
   for (const candidate of ormRoutesCandidates) {
     try {
       if (await Bun.file(candidate).exists()) {
@@ -290,6 +293,7 @@ export async function runImportRoutes(
     log.warn('[router] No ORM routes candidate loaded - model useApi endpoints are unavailable.')
 
   log.debug('[router] Loading discovered package routes...')
+
   try {
     await router.loadDiscoveredRoutes()
   }

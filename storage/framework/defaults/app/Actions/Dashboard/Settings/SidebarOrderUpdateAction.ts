@@ -23,11 +23,13 @@ export default new Action({
       const location = { viewer: await sidebarOrderViewer(request) }
       if (request.get('scope') !== sidebarOrderScope(location))
         return response.json({ message: 'The dashboard viewer changed. Reload sidebar order before saving.' }, 409)
+
       const order = await writeSidebarOrder(request.get('order'), location)
       return response.json({ order }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
     catch (error) {
       if (error instanceof TypeError) return response.json({ message: error.message }, 422)
+
       return dashboardOperationalError(error, 'Sidebar order could not be saved.', 'SidebarOrderUpdateAction', 503)
     }
   },

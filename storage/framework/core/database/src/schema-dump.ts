@@ -54,12 +54,14 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
 export function escapeSqlLiteral(value: string, dialect: 'sqlite' | 'postgres' | 'mysql' = 'sqlite'): string {
   if (dialect === 'mysql')
     return value.replace(/\\/g, '\\\\').replace(/'/g, '\'\'')
+
   return value.replace(/'/g, '\'\'')
 }
 
@@ -78,6 +80,7 @@ export function buildMysqlDumpInvocation(cfg: {
   username?: string
   password?: string
 }): { cmd: string[], env: Record<string, string | undefined> } {
+
   const args = ['--no-data', '--routines', '--triggers', '--compact']
   if (cfg.host) args.push('-h', cfg.host)
   if (cfg.port) args.push('-P', String(cfg.port))
@@ -121,12 +124,14 @@ function dumpSqliteFromHandle(sqlite: BunSqlite): { objects: SqliteObject[], mig
   ).all() as SqliteObject[]).filter(row => row.sql.trim())
 
   const migrations: Array<{ migration: string, batch?: number }> = []
+
   if (objects.some(row => row.type === 'table' && row.name === 'migrations')) {
     const cols = sqlite.query('PRAGMA table_info(migrations)').all() as Array<{ name: string }>
     const hasBatch = cols.some(c => c.name === 'batch')
     const rows: Array<{ migration: string, batch?: number }> = hasBatch
       ? sqlite.query('SELECT migration, batch FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string, batch?: number }>
       : sqlite.query('SELECT migration FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string }>
+
     for (const row of rows) {
       if (row.migration) migrations.push({ migration: String(row.migration), batch: row.batch !== undefined ? Number(row.batch) : undefined })
     }
@@ -151,12 +156,14 @@ async function dumpSqliteFromActiveDb(): Promise<{ objects: SqliteObject[], migr
     .filter(row => row.sql.trim())
 
   const migrations: Array<{ migration: string, batch?: number }> = []
+
   if (objects.some(row => row.type === 'table' && row.name === 'migrations')) {
     const cols = await queryActiveDb('PRAGMA table_info(migrations)')
     const hasBatch = cols.some(c => String(c.name ?? '') === 'batch')
     const rows = hasBatch
       ? await queryActiveDb('SELECT migration, batch FROM migrations ORDER BY id ASC, migration ASC')
       : await queryActiveDb('SELECT migration FROM migrations ORDER BY id ASC, migration ASC')
+
     for (const row of rows) {
       if (row.migration) {
         migrations.push({
@@ -184,8 +191,10 @@ async function dumpPostgresSchema(): Promise<{ ddlStatements: string[], tableCou
       if (cfg.username) args.push('-U', cfg.username)
       args.push(cfg.name)
       const proc = Bun.spawnSync(['pg_dump', ...args], { env, stdout: 'pipe', stderr: 'pipe' })
+
       if (proc.exitCode === 0) {
         const text = new TextDecoder().decode(proc.stdout).trim()
+
         if (text) {
           const stmts = splitSqlStatements(text).map(normalizeStatement)
           const tables = await queryActiveDb(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name ASC`)
@@ -207,6 +216,7 @@ async function dumpPostgresSchema(): Promise<{ ddlStatements: string[], tableCou
   for (const t of tables) {
     const tableName = String(t.table_name ?? '')
     if (!tableName) continue
+
     const cols = await queryActiveDb(
       `SELECT column_name, data_type, is_nullable, column_default
        FROM information_schema.columns
@@ -226,6 +236,7 @@ async function dumpPostgresSchema(): Promise<{ ddlStatements: string[], tableCou
   const indexes = await queryActiveDb(
     `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY indexname ASC`,
   )
+
   for (const idx of indexes) {
     if (idx.indexdef) ddlStatements.push(normalizeStatement(String(idx.indexdef)))
   }
@@ -248,8 +259,10 @@ async function dumpMysqlSchema(): Promise<{ ddlStatements: string[], tableCount:
         password: cfg.password,
       })
       const proc = Bun.spawnSync(cmd, { env, stdout: 'pipe', stderr: 'pipe' })
+
       if (proc.exitCode === 0) {
         const text = new TextDecoder().decode(proc.stdout).trim()
+
         if (text) {
           const stmts = splitSqlStatements(text).map(normalizeStatement)
           const tables = await queryActiveDb(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY table_name ASC`)
@@ -266,9 +279,11 @@ async function dumpMysqlSchema(): Promise<{ ddlStatements: string[], tableCount:
   const tables = await queryActiveDb(
     `SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY table_name ASC`,
   )
+
   for (const t of tables) {
     const name = String(t.table_name ?? t.TABLE_NAME ?? '')
     if (!name) continue
+
     const createRows = await queryActiveDb(`SHOW CREATE TABLE ${quoteMysqlIdent(name)}`)
     const createSql = createRows[0]?.['Create Table'] ?? createRows[0]?.['create table']
     if (createSql) ddlStatements.push(normalizeStatement(String(createSql)))
@@ -285,6 +300,7 @@ async function readRecordedMigrations(dialect: 'postgres' | 'mysql'): Promise<Ar
       : `SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'migrations'`
     const cols = await queryActiveDb(colQuery)
     if (cols.length === 0) return []
+
     const hasBatch = cols.some(c => String(c.column_name ?? c.COLUMN_NAME ?? '').toLowerCase() === 'batch')
     const rows = hasBatch
       ? await queryActiveDb('SELECT migration, batch FROM migrations ORDER BY id ASC, migration ASC')
@@ -306,8 +322,10 @@ function buildMigrationInsertStatements(
   migrations: Array<{ migration: string, batch?: number }>,
 ): string[] {
   const statements: string[] = []
+
   for (const m of migrations) {
     const escaped = escapeSqlLiteral(m.migration, dialect)
+
     if (dialect === 'sqlite') {
       if (m.batch !== undefined)
         statements.push(`INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('${escaped}', ${m.batch});`)
@@ -327,6 +345,7 @@ function buildMigrationInsertStatements(
         statements.push(`INSERT IGNORE INTO migrations (migration) VALUES ('${escaped}');`)
     }
   }
+
   return statements
 }
 
@@ -395,6 +414,7 @@ function sqliteColumnToBlueprintLine(col: SqliteTableColumnInfo, isSingleAutoId:
   const rawType = (col.type || '').trim().toUpperCase()
   let call: string
   const varcharMatch = /^(?:VAR)?CHAR\s*\(\s*(\d+)\s*\)$/.exec(rawType)
+
   if (varcharMatch) {
     const len = Number(varcharMatch[1])
     call = len === 255 ? `table.string(${quoteTsString(col.name)})` : `table.string(${quoteTsString(col.name)}, ${len})`
@@ -445,6 +465,7 @@ function sqliteColumnToBlueprintLine(col: SqliteTableColumnInfo, isSingleAutoId:
   if (col.dflt_value !== null && col.dflt_value !== undefined) {
     const trimmed = String(col.dflt_value).trim()
     const unwrapped = trimmed.startsWith('(') && trimmed.endsWith(')') ? trimmed.slice(1, -1).trim() : trimmed
+
     if (/^CURRENT_TIMESTAMP$/i.test(unwrapped)) {
       modifiers.push('.useCurrent()')
     }
@@ -483,17 +504,20 @@ async function introspectSqliteTable(
 
   const idxRows = await queryFn(`PRAGMA index_list("${safeTable}")`)
   const indexes: SqliteTableIndexInfo[] = []
+
   for (const idx of idxRows) {
     const idxName = String(idx.name ?? '')
     const origin = String(idx.origin ?? '')
     if (!idxName || origin === 'pk')
       continue
+
     const safeIdx = idxName.replace(/"/g, '""')
     const idxCols = await queryFn(`PRAGMA index_info("${safeIdx}")`)
     const cols = idxCols
       .sort((a, b) => Number(a.seqno ?? 0) - Number(b.seqno ?? 0))
       .map(c => String(c.name ?? ''))
       .filter(Boolean)
+
     if (cols.length > 0) {
       indexes.push({
         name: idxName,
@@ -524,6 +548,7 @@ function buildTsSchemaDumpContent(options: {
   rawStatements: string[]
   migrations: Array<{ migration: string, batch?: number }>
 }): string {
+
   const usesRawSql = { value: false }
   const blocks: string[] = []
 
@@ -587,10 +612,12 @@ function buildTsSchemaDumpContent(options: {
 
   if (options.migrations.length > 0) {
     lines.push('export const recordedMigrations = [')
+
     for (const m of options.migrations) {
       const batchPart = m.batch !== undefined ? `, batch: ${m.batch}` : ''
       lines.push(`  { migration: ${quoteTsString(m.migration)}${batchPart} },`)
     }
+
     lines.push('] as const')
     lines.push('')
   }
@@ -621,9 +648,11 @@ export function findSchemaDumpPath(dialect: string): string | null {
   const tsPath = schemaDumpPath(dialect, 'ts')
   if (existsSync(tsPath))
     return tsPath
+
   const sqlPath = schemaDumpPath(dialect, 'sql')
   if (existsSync(sqlPath))
     return sqlPath
+
   return null
 }
 
@@ -642,6 +671,7 @@ async function tablesCreatedInCode(found: { objects: SqliteObject[], migrations:
   if (existsSync(previousDump))
     sources.push({ file: basename(previousDump), path: previousDump })
   const { packageMigrationRoots } = await import('@stacksjs/config')
+
   for (const root of packageMigrationRoots()) {
     for (const file of readdirSync(root.dir).filter(name => name.endsWith('.sql'))) {
       if (recorded.has(stagedMigrationName(root.package, file)))
@@ -657,10 +687,12 @@ async function tablesCreatedInCode(found: { objects: SqliteObject[], migrations:
     recorded: true,
   })))
   const created = new Set(planRequeue(compiledSources, new Set()).missing)
+
   for (const rename of (frameworkRenames ?? []).flatMap(group => group.tables)) {
     if (created.has(rename.from))
       created.add(rename.to)
   }
+
   return new Set(found.objects
     .filter(row => row.type === 'table' && row.name !== 'migrations' && !row.sql.startsWith('CREATE VIRTUAL TABLE') && !created.has(row.name.toLowerCase()))
     .map(row => row.name.toLowerCase()))
@@ -675,10 +707,12 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
     ?? (options.outputPath?.toLowerCase().endsWith('.ts') ? 'ts' : 'sql')
   if (options.prune && dialect !== 'sqlite')
     throw new Error(`[database] schema:dump --prune is SQLite-only: buddy migrate does not load a ${dialect} dump, so a fresh database would miss the pruned tables.`)
+
   const defaultPath = schemaDumpPath(dialect, format)
   const validAutoPaths = new Set([schemaDumpPath(dialect, 'sql'), schemaDumpPath(dialect, 'ts')])
   if (options.prune && options.outputPath && !validAutoPaths.has(resolve(options.outputPath)))
     throw new Error(`[database] buddy migrate never loads ${options.outputPath}, so a fresh database would miss the pruned tables. Drop --output, or run without --prune.`)
+
   const outputPath = options.outputPath ?? defaultPath
 
   let dump: { ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> }
@@ -688,15 +722,19 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
 
   if (dialect === 'sqlite') {
     let found: Awaited<ReturnType<typeof dumpSqliteFromActiveDb>>
+
     if (options.databasePath) {
       const sqlite = new BunSqlite(options.databasePath, { readonly: true })
+
       try {
         found = dumpSqliteFromHandle(sqlite)
+
         if (format === 'ts') {
           if (options.migrationsDir && existsSync(options.migrationsDir))
             inCode = await tablesCreatedInCode(found, options.migrationsDir, outputPath)
           const kept = found.objects.filter(row => !inCode.has(row.tbl_name.toLowerCase()))
           sqliteSnapshots = []
+
           for (const row of kept) {
             if (row.type === 'table' && !row.sql.toUpperCase().startsWith('CREATE VIRTUAL TABLE')) {
               sqliteSnapshots.push(await introspectSqliteTable(row.name, sql => sqlite.query(sql).all() as Record<string, unknown>[]))
@@ -713,11 +751,13 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
     }
     else {
       found = await dumpSqliteFromActiveDb()
+
       if (format === 'ts') {
         if (options.migrationsDir && existsSync(options.migrationsDir))
           inCode = await tablesCreatedInCode(found, options.migrationsDir, outputPath)
         const kept = found.objects.filter(row => !inCode.has(row.tbl_name.toLowerCase()))
         sqliteSnapshots = []
+
         for (const row of kept) {
           if (row.type === 'table' && !row.sql.toUpperCase().startsWith('CREATE VIRTUAL TABLE')) {
             sqliteSnapshots.push(await introspectSqliteTable(row.name, sql => queryActiveDb(sql)))
@@ -752,6 +792,7 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
   const pruned = pruneDir
     ? readdirSync(pruneDir).sort().filter(file => isMigrationFile(file) && (recorded.has(file) || recorded.has(file.replace(/\.(?:sql|ts)$/i, '')))).map(file => join(pruneDir, file))
     : []
+
   for (const path of pruned) {
     const up = isTypeScriptMigrationFile(path)
       ? (await compileTypeScriptMigrationSql(path, dialect)).join(';\n')
@@ -800,9 +841,11 @@ export async function loadSchemaDump(
     throw new Error(`[database] Schema dump file not found: ${resolvedPath}`)
 
   let statements: string[]
+
   if (isTypeScriptMigrationFile(resolvedPath)) {
     const ddlStatements = await compileTypeScriptMigrationSql(resolvedPath, dialect)
     let recorded: Array<{ migration: string, batch?: number }> = []
+
     try {
       const mod = await import(`${pathToFileURL(resolve(resolvedPath)).href}?schemaDump=${Date.now()}`) as {
         recordedMigrations?: ReadonlyArray<{ migration: string, batch?: number }>
@@ -813,6 +856,7 @@ export async function loadSchemaDump(
     catch {
       // No recordedMigrations export is still valid for pure schema files.
     }
+
     statements = [
       ...ddlStatements,
       ...buildMigrationInsertStatements(dialect, recorded),
@@ -826,11 +870,14 @@ export async function loadSchemaDump(
   if (options.databasePath) {
     mkdirSync(dirname(options.databasePath), { recursive: true })
     const sqlite = new BunSqlite(options.databasePath)
+
     try {
       sqlite.exec('PRAGMA foreign_keys = OFF;')
+
       for (const stmt of statements) {
         sqlite.exec(stmt)
       }
+
       sqlite.exec('PRAGMA foreign_keys = ON;')
     }
     finally {
@@ -840,6 +887,7 @@ export async function loadSchemaDump(
   else {
     const isSqlite = dialect === 'sqlite'
     if (isSqlite) await execActiveDb('PRAGMA foreign_keys = OFF')
+
     try {
       for (const stmt of statements) {
         await execActiveDb(stmt)

@@ -36,6 +36,7 @@ export default new Action({
     if (!Number.isFinite(columnId) || columnId <= 0) {
       return kanbanError('`columnId` is required and must be a positive integer.', 400)
     }
+
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     if (!title || title.length > 300) {
       return kanbanError('`title` is required and must be 1-300 characters.', 400)
@@ -50,6 +51,7 @@ export default new Action({
       if (!column) {
         return kanbanError('Column not found.', 404)
       }
+
       const boardId = Number(column.get('boardId') ?? column.get('board_id'))
       if (!Number.isFinite(boardId) || boardId <= 0)
         return kanbanError('Column is not attached to a valid board.', 409)

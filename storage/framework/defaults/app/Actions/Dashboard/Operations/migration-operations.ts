@@ -123,6 +123,7 @@ export async function applyMigrationPlan(input: { revision: string, confirmation
     throw new MigrationOperationError('Another migration is already running. Wait for it to finish before applying changes.')
 
   migrationApplyInFlight = true
+
   try {
     const plan = await migrationPlan({ fresh: true })
     if (input.revision !== plan.revision)
@@ -135,6 +136,7 @@ export async function applyMigrationPlan(input: { revision: string, confirmation
     const result = await runBoundedBuddy(['migrate', '--force'], { timeoutMs: 5 * 60_000 })
     if (result.timedOut)
       throw new MigrationOperationError('The migration command timed out after 5 minutes.')
+
     if (result.exitCode !== 0) {
       log.error('[dashboard/migrations] migration command failed', {
         exitCode: result.exitCode,

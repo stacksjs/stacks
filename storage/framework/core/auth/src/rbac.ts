@@ -81,23 +81,30 @@ const INVALID_SCOPE_VALUE_RE = /[|:\0\r\n]/
 function normalizeScopeKey(scope?: RbacScope): string | null {
   if (!scope)
     return null
+
   const hasTenant = scope.tenantId !== undefined && scope.tenantId !== null && String(scope.tenantId).trim() !== ''
   const hasTeam = scope.teamId !== undefined && scope.teamId !== null && String(scope.teamId).trim() !== ''
   if (!hasTenant && !hasTeam)
     return null
+
   const parts: string[] = []
+
   if (hasTenant) {
     const tenantVal = String(scope.tenantId).trim()
     if (INVALID_SCOPE_VALUE_RE.test(tenantVal))
       throw new RangeError('[rbac] Invalid scope tenantId: must not contain delimiters (|, :, or control characters).')
+
     parts.push(`tenant:${tenantVal}`)
   }
+
   if (hasTeam) {
     const teamVal = String(scope.teamId).trim()
     if (INVALID_SCOPE_VALUE_RE.test(teamVal))
       throw new RangeError('[rbac] Invalid scope teamId: must not contain delimiters (|, :, or control characters).')
+
     parts.push(`team:${teamVal}`)
   }
+
   return parts.join('|')
 }
 
@@ -152,10 +159,12 @@ class BoundedMap<K, V> {
   get(key: K): V | undefined {
     const entry = this.map.get(key)
     if (!entry) return undefined
+
     if (entry.expiresAt <= Date.now()) {
       this.map.delete(key)
       return undefined
     }
+
     return entry.value
   }
 
@@ -167,12 +176,15 @@ class BoundedMap<K, V> {
     const ttl = rbacCacheTtl()
     // A TTL of zero turns caching off: nothing is kept to go stale.
     if (ttl <= 0) return this
+
     if (this.map.has(key)) this.map.delete(key)
     this.map.set(key, { value, expiresAt: Date.now() + ttl })
+
     if (this.map.size > this.max) {
       const oldest = this.map.keys().next().value
       if (oldest !== undefined) this.map.delete(oldest)
     }
+
     return this
   }
 
@@ -251,10 +263,12 @@ const scopedRoleAssignments = new WeakMap<RbacStore, Map<string, Set<number>>>()
 
 function getScopedMap(rbacStore: RbacStore): Map<string, Set<number>> {
   let map = scopedRoleAssignments.get(rbacStore)
+
   if (!map) {
     map = new Map<string, Set<number>>()
     scopedRoleAssignments.set(rbacStore, map)
   }
+
   return map
 }
 
@@ -399,6 +413,7 @@ function getStore(): RbacStore {
     const { createBqbRbacStore } = require('./rbac-store-bqb') as typeof import('./rbac-store-bqb')
     store = createBqbRbacStore()
   }
+
   return store
 }
 
@@ -416,8 +431,10 @@ function getUserId(user: UserModel | { id: number } | number): number {
   if (typeof user === 'number') {
     if (!Number.isFinite(user) || user <= 0)
       throw new TypeError('RBAC user id must be a positive number')
+
     return user
   }
+
   const raw = (user as { id?: unknown }).id
 
   /*
@@ -473,6 +490,7 @@ export async function findRole(name: RoleName, guardName: RbacGuardName = 'web')
   const cacheKey = `${name}:${guardName}`
   const cachedRole = cache.roles.get(cacheKey)
   if (cachedRole) return cachedRole
+
   const observed = generation
 
   const role = await getStore().findRoleByName(name, guardName)
@@ -485,6 +503,7 @@ export async function findRole(name: RoleName, guardName: RbacGuardName = 'web')
  */
 export async function deleteRole(name: RoleName, guardName: RbacGuardName = 'web'): Promise<void> {
   const role = await findRole(name, guardName)
+
   if (role) {
     await getStore().deleteRole(role.id)
     cache.roles.delete(`${name}:${guardName}`)
@@ -517,6 +536,7 @@ export async function findPermission(name: PermissionName, guardName: RbacGuardN
   const cacheKey = `${name}:${guardName}`
   const cachedPermission = cache.permissions.get(cacheKey)
   if (cachedPermission) return cachedPermission
+
   const observed = generation
 
   const permission = await getStore().findPermissionByName(name, guardName)
@@ -529,6 +549,7 @@ export async function findPermission(name: PermissionName, guardName: RbacGuardN
  */
 export async function deletePermission(name: PermissionName, guardName: RbacGuardName = 'web'): Promise<void> {
   const permission = await findPermission(name, guardName)
+
   if (permission) {
     await getStore().deletePermission(permission.id)
     cache.permissions.delete(`${name}:${guardName}`)
@@ -572,6 +593,7 @@ function scoped(scopeKey: string | null): { scope?: string } {
 async function storeUserHoldsRole(rbacStore: RbacStore, userId: number, roleId: number, scopeKey: string | null): Promise<boolean> {
   if (scopeKey && typeof rbacStore.getScopedUserRoles !== 'function')
     return getScopedMap(rbacStore).get(userCacheKey(userId, scopeKey))?.has(roleId) ?? false
+
   return (await readStoreUserRoles(rbacStore, userId, scopeKey)).some(held => held.id === roleId)
 }
 
@@ -608,10 +630,12 @@ async function assignStoreUserRole(rbacStore: RbacStore, userId: number, roleId:
   const map = getScopedMap(rbacStore)
   const key = userCacheKey(userId, scopeKey)
   let ids = map.get(key)
+
   if (!ids) {
     ids = new Set<number>()
     map.set(key, ids)
   }
+
   ids.add(roleId)
 }
 
@@ -629,6 +653,7 @@ async function removeStoreUserRole(rbacStore: RbacStore, userId: number, roleId:
   const map = getScopedMap(rbacStore)
   const key = userCacheKey(userId, scopeKey)
   const ids = map.get(key)
+
   if (ids) {
     ids.delete(roleId)
     if (ids.size === 0)
@@ -656,6 +681,7 @@ async function readFreshUserPermissions(rbacStore: RbacStore, userId: number, sc
 
   const roles = await readStoreUserRoles(rbacStore, userId, scopeKey)
   let rolePermissions: PermissionRecord[] = []
+
   if (roles.length > 0) {
     if ('getPermissionsForRoles' in rbacStore && typeof rbacStore.getPermissionsForRoles === 'function') {
       rolePermissions = await rbacStore.getPermissionsForRoles(roles.map(r => r.id))
@@ -671,12 +697,14 @@ async function readFreshUserPermissions(rbacStore: RbacStore, userId: number, sc
 
   const seen = new Set<number>()
   const allPermissions: PermissionRecord[] = []
+
   for (const perm of [...directPermissions, ...rolePermissions]) {
     if (!seen.has(perm.id)) {
       seen.add(perm.id)
       allPermissions.push(perm)
     }
   }
+
   return allPermissions
 }
 
@@ -781,6 +809,7 @@ export async function syncRoles(user: UserModel | { id: number } | number, roleN
   for (const name of new Set(roleNames)) {
     const role = await findRole(name, guardName)
     if (!role) throw new RbacEntityNotFoundError('role', name, guardName)
+
     wanted.push(role)
   }
 
@@ -844,6 +873,7 @@ export async function hasAllRoles(
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   if (roleNames.length === 0) return false
+
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
   const roles = await getUserRoles(user, scopeKey ? (guardOrOptions as RbacScope) : undefined)
   return roleNames.every(name => roles.some(r => r.name === name && r.guard_name === guardName))
@@ -864,6 +894,7 @@ export async function getUserPermissions(user: UserModel | { id: number } | numb
 
   const observed = generation
   const rbacStore = getStore()
+
   if (!scopeKey && 'getUserPermissions' in rbacStore && rbacStore.getUserPermissions) {
     const permissions = await rbacStore.getUserPermissions(userId)
     if (observed === generation) cache.userPermissions.set(cacheKey, permissions)
@@ -875,8 +906,10 @@ export async function getUserPermissions(user: UserModel | { id: number } | numb
 
   const rolePermissions: PermissionRecord[] = []
   const uncachedRoleIds: number[] = []
+
   for (const role of roles) {
     const cachedRolePerms = cache.rolePermissions.get(role.id)
+
     if (cachedRolePerms) {
       rolePermissions.push(...cachedRolePerms)
     }
@@ -987,6 +1020,7 @@ export async function syncPermissions(user: UserModel | { id: number } | number,
   for (const name of new Set(permissionNames)) {
     const perm = await findPermission(name, guardName)
     if (!perm) throw new RbacEntityNotFoundError('permission', name, guardName)
+
     wanted.push(perm)
   }
 
@@ -1051,6 +1085,7 @@ export async function hasAllPermissions(
   guardOrOptions: RbacGuardOrOptions = 'web',
 ): Promise<boolean> {
   if (permissionNames.length === 0) return false
+
   const { guardName, scopeKey } = parseGuardAndScope(guardOrOptions)
   const permissions = await getUserPermissions(user, scopeKey ? (guardOrOptions as RbacScope) : undefined)
   return permissionNames.every(name => permissions.some(p => p.guard_name === guardName && matchesPermission(p.name, name)))
@@ -1118,9 +1153,11 @@ export async function syncRolePermissions(roleName: RoleName, permissionNames: r
   if (!role) throw new RbacEntityNotFoundError('role', roleName, guardName)
 
   const permissions: PermissionRecord[] = []
+
   for (const name of permissionNames) {
     const perm = await findPermission(name, guardName)
     if (!perm) throw new RbacEntityNotFoundError('permission', name, guardName)
+
     permissions.push(perm)
   }
 

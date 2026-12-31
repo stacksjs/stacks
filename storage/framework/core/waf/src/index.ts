@@ -109,12 +109,14 @@ function validateNonNegativeInt(name: string, value: number | undefined, fallbac
   const n = value ?? fallback
   if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0)
     throw new RangeError(`security.waf.${name} must be a non-negative integer, got ${String(value)}.`)
+
   return n
 }
 
 function validatePort(name: 'clientPort' | 'serverPort', value: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 65_535)
     throw new RangeError(`WAF request ${name} must be an integer between 1 and 65535, got ${String(value)}.`)
+
   return value
 }
 
@@ -159,6 +161,7 @@ export class Waf {
     const status = this.lib.zig_waf_create_with_rules_at(ptr(config.buffer), safePtr(text), text.length, safePtr(dataDir), dataDir.length, ptr(out))
     if (status !== Status.OK)
       throw new Error(`zig-waf refused the rules (${statusName(status)}). Run \`zig-waf validate\` on them for the line at fault.`)
+
     this.handle = out[0]!
   }
 
@@ -172,6 +175,7 @@ export class Waf {
     const out = new BigUint64Array(1)
     this.check(this.lib.zig_waf_transaction_create(this.handle, ptr(out)), 'start a transaction')
     const tx = out[0]!
+
     try {
       const client = bytes(request.clientAddress)
       const server = bytes(request.serverAddress)
@@ -187,6 +191,7 @@ export class Waf {
         const v = bytes(value)
         this.check(this.lib.zig_waf_transaction_add_request_header(tx, safePtr(n), n.length, safePtr(v), v.length), 'read a header')
       }
+
       this.check(this.lib.zig_waf_transaction_process_request_headers(tx), 'process the headers')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_HEADERS), 'evaluate the headers')
 
@@ -200,6 +205,7 @@ export class Waf {
       const bodyTruncated = Boolean(body && body.length > this.maxBodyBytes)
       if (bodyTruncated && this.mode === 'blocking')
         return { matched: true, enforced: true, status: 413 }
+
       if (bodyTruncated && body) {
         this.onBodyTruncated({
           method: request.method.toUpperCase(),
@@ -208,6 +214,7 @@ export class Waf {
           inspectedBodyBytes: this.maxBodyBytes,
         })
       }
+
       const toWrite = body ? Math.min(body.length, this.maxBodyBytes) : 0
       if (body && toWrite > 0)
         this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), toWrite), 'read the body')
@@ -219,6 +226,7 @@ export class Waf {
         : phase1Decision.matched
           ? phase1Decision
           : phase2Decision
+
       if (bodyTruncated && body) {
         return {
           ...result,
@@ -227,6 +235,7 @@ export class Waf {
           inspectedBodyBytes: this.maxBodyBytes,
         }
       }
+
       return result
     }
     finally {
@@ -237,6 +246,7 @@ export class Waf {
   close(): void {
     if (!this.handle)
       return
+
     this.check(this.lib.zig_waf_destroy(this.handle), 'close')
     this.handle = 0n
   }
@@ -248,6 +258,7 @@ export class Waf {
     const status = this.lib.zig_waf_transaction_intervention(tx, ptr(out.buffer))
     if (status === Status.NOT_FOUND)
       return { matched: false, enforced: false }
+
     this.check(status, 'read the decision')
 
     const code = out.getUint16(12, true)

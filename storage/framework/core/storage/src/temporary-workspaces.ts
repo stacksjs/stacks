@@ -54,26 +54,32 @@ function inspectWorkspaceMounts(path: string): TemporaryWorkspaceInspection {
     if (process.platform === 'linux') {
       const table = readFileSync('/proc/self/mountinfo', 'utf8')
       if (!table.trim()) return { unused: false, reason: 'inspection-unavailable', operation: 'mounts' }
+
       const mounted = mountedWorkspace(table, path)
       return { unused: !mounted, reason: mounted ? 'mounted' : 'unused' }
     }
+
     if (process.platform === 'darwin') {
       const mounts = workspaceProbe(['mount'])
       if (mounts.exitCode !== 0 || mounts.stderr.length > 0 || mounts.stdout.length === 0)
         return { unused: false, reason: 'inspection-unavailable', operation: 'mounts' }
+
       const mounted = mounts.stdout.toString().split('\n').some((line) => {
         const onIndex = line.indexOf(' on ')
         const parenIndex = line.lastIndexOf(' (')
         if (onIndex === -1 || parenIndex <= onIndex + 4) return false
+
         const target = line.slice(onIndex + 4, parenIndex)
         return beneath(target, path)
       })
+
       return { unused: !mounted, reason: mounted ? 'mounted' : 'unused' }
     }
   }
   catch (error) {
     return { unused: false, reason: 'inspection-unavailable', operation: 'mounts', code: error instanceof Error && 'code' in error ? String(error.code) : undefined }
   }
+
   return { unused: false, reason: 'unsupported-platform' }
 }
 
@@ -94,23 +100,29 @@ export function inspectDirectoryMounts(path: string): DirectoryMountInspection {
   catch (error) {
     return { unmounted: false, reason: 'inspection-unavailable', operation: 'path', code: error instanceof Error && 'code' in error ? String(error.code) : undefined }
   }
+
   const result = inspectWorkspaceMounts(path)
   if (result.reason === 'unused') return { unmounted: true, reason: 'unmounted' }
   if (result.reason === 'mounted') return { unmounted: false, reason: 'mounted' }
   if (result.reason === 'unsupported-platform') return { unmounted: false, reason: 'unsupported-platform' }
+
   return { unmounted: false, reason: 'inspection-unavailable', operation: 'mounts', code: result.code }
 }
 
 /** Report missing inspection permission explicitly; never infer that an unreadable process is idle. */
 export function inspectTemporaryWorkspace(path: string): TemporaryWorkspaceInspection {
   let operation = 'mounts'
+
   try {
     const mounts = inspectWorkspaceMounts(path)
     if (!mounts.unused) return mounts
+
     if (process.platform === 'linux') {
       const uid = process.getuid?.()
+
       for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
         const directory = `/proc/${pid}`
+
         try {
           operation = 'process-owner'
           // proc directory ownership can change when a process becomes non-dumpable.
@@ -118,34 +130,44 @@ export function inspectTemporaryWorkspace(path: string): TemporaryWorkspaceInspe
           const identities = /^Uid:\s+(.+)$/m.exec(readFileSync(`${directory}/status`, 'utf8'))?.[1]?.trim().split(/\s+/).map(Number)
           if (!identities?.length) return { unused: false, reason: 'inspection-unavailable', pid: Number(pid), operation }
           if (uid !== 0 && !identities.includes(Number(uid))) continue
+
           operation = 'process-mounts'
           if (mountedWorkspace(readFileSync(`${directory}/mountinfo`, 'utf8'), path)) return { unused: false, reason: 'mounted', pid: Number(pid) }
+
           operation = 'process-paths'
           const references = [readlinkSync(`${directory}/cwd`), readlinkSync(`${directory}/exe`)]
           operation = 'process-files'
+
           for (const fd of readdirSync(`${directory}/fd`)) {
             try { references.push(readlinkSync(`${directory}/fd/${fd}`)) }
             catch (error) { if (!vanished(error)) throw error }
           }
+
           operation = 'process-maps'
+
           for (const line of readFileSync(`${directory}/maps`, 'utf8').split('\n')) {
             const mapped = /^\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(.+)$/.exec(line)?.[1]
             if (mapped) references.push(mapped)
           }
+
           if (references.some(reference => beneath(reference, path))) return { unused: false, reason: 'process-reference', pid: Number(pid) }
         }
         catch (error) {
           if (!vanished(error)) return { unused: false, reason: 'inspection-unavailable', pid: Number(pid), operation, code: error instanceof Error && 'code' in error ? String(error.code) : undefined }
         }
       }
+
       return { unused: true, reason: 'unused' }
     }
+
     if (process.platform === 'darwin') {
       const uid = process.getuid?.()
       if (uid === undefined) return { unused: false, reason: 'inspection-unavailable', operation: 'process-owner' }
+
       operation = 'process-files'
       const files = workspaceProbe(['lsof', '-w', '-nP', '-F0n', ...(uid === 0 ? [] : ['-u', String(uid)])])
       if (files.exitCode !== 0 || files.stderr.length > 0) return { unused: false, reason: 'inspection-unavailable', operation }
+
       const used = files.stdout.toString().split('\0').some(field => field.startsWith('n') && beneath(field.slice(1), path))
       return { unused: !used, reason: used ? 'process-reference' : 'unused' }
     }
@@ -172,19 +194,23 @@ export class TemporaryWorkspaceJournal {
 
   constructor(options: { directory: string, temporaryRoot: string, prefix: string, ownerUid?: number }) {
     if (typeof options.prefix !== 'string' || !/^[a-z0-9_-]+$/i.test(options.prefix)) throw new TypeError('Invalid temporary workspace prefix')
+
     const currentUid = process.getuid?.()
     const ownerUid = options.ownerUid ?? currentUid
     if (currentUid === undefined || ownerUid === undefined || !Number.isSafeInteger(ownerUid) || ownerUid < 0) throw new Error('Workspace ownership requires a POSIX user identity')
     if (ownerUid !== currentUid && currentUid !== 0) throw new Error('Only root may maintain another user\'s workspace journal')
     if (ownerUid !== currentUid && !existsSync(options.directory)) throw new Error('Another user\'s journal must already exist')
+
     mkdirSync(options.directory, { recursive: true, mode: 0o700 })
     const journal = lstatSync(options.directory)
     if (!journal.isDirectory() || journal.isSymbolicLink() || journal.uid !== ownerUid || (journal.mode & 0o077) !== 0)
       throw new Error('A workspace journal must be a private directory owned by its declared user')
+
     this.ownerUid = ownerUid
     this.directory = realpathSync(options.directory)
     this.temporaryRoot = realpathSync(options.temporaryRoot)
     if (this.directory === this.temporaryRoot) throw new Error('The journal cannot be the temporary root')
+
     this.prefix = options.prefix
     const root = lstatSync(this.temporaryRoot, { bigint: true })
     const journalIdentity = lstatSync(this.directory, { bigint: true })
@@ -198,10 +224,12 @@ export class TemporaryWorkspaceJournal {
     if (typeof key !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(key)) throw new TypeError('Invalid workspace key')
     if (this.ownerUid !== process.getuid?.()) throw new Error('Maintenance cannot create workspaces for another user')
     if (!this.rootsUnchanged()) throw new Error('The workspace or journal root changed')
+
     const path = mkdtempSync(join(this.temporaryRoot, `${this.prefix}${key}-`))
     const identity = lstatSync(path, { bigint: true })
     const record: TemporaryWorkspaceRecord = Object.freeze({ id: crypto.randomUUID(), key, path, inode: String(identity.ino), device: String(identity.dev), uid: String(identity.uid) })
     const file = join(this.directory, `${record.id}.json`)
+
     try {
       writeFileSync(`${file}.tmp`, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
       renameSync(`${file}.tmp`, file)
@@ -217,12 +245,16 @@ export class TemporaryWorkspaceJournal {
 
   list(): TemporaryWorkspaceRecord[] {
     if (!this.rootsUnchanged()) return []
+
     const records: TemporaryWorkspaceRecord[] = []
+
     for (const entry of readdirSync(this.directory).slice(0, 1000)) {
       if (!entry.endsWith('.json')) continue
+
       const record = this.read(entry.slice(0, -5))
       if (record) records.push(record)
     }
+
     return records
   }
 
@@ -230,6 +262,7 @@ export class TemporaryWorkspaceJournal {
   complete(record: TemporaryWorkspaceRecord): boolean {
     if (!record || this.active.get(record.id) !== record) return false
     if (!this.remove(record)) return false
+
     this.active.delete(record.id)
     return true
   }
@@ -267,12 +300,15 @@ export class TemporaryWorkspaceJournal {
   private remove(record: TemporaryWorkspaceRecord): boolean {
     try {
       if (!this.rootsUnchanged()) return false
+
       const identity = this.identity(record)
       if (identity === 'changed' || identity === 'unavailable') return false
+
       if (identity === 'same') {
         // Recheck immediately before both live completion and recovered cleanup.
         // rmSync can unlink mounted contents before its final rmdir fails EBUSY.
         if (!inspectWorkspaceMounts(record.path).unused) return false
+
         rmSync(record.path, { recursive: true })
       }
     }
@@ -284,11 +320,14 @@ export class TemporaryWorkspaceJournal {
   private read(id: string): TemporaryWorkspaceRecord | null {
     if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return null
     if (!this.rootsUnchanged()) return null
+
     try {
       const file = join(this.directory, `${id}.json`)
       const identity = lstatSync(file)
       if (!identity.isFile() || identity.isSymbolicLink() || identity.uid !== this.ownerUid || (identity.mode & 0o077) !== 0 || identity.size > 4096) return null
+
       const value = JSON.parse(readFileSync(file, 'utf8'))
+
       if (!value || value.id !== id || typeof value.key !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(value.key)
         || typeof value.path !== 'string' || resolve(value.path) !== value.path || dirname(value.path) !== this.temporaryRoot
         || !basename(value.path).startsWith(`${this.prefix}${value.key}-`)

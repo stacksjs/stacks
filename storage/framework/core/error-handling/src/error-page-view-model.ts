@@ -105,6 +105,7 @@ function groupFrames(frames: ParsedFrame[]): Array<ParsedFrame | ParsedFrame[]> 
       groups.push(frame)
     }
   }
+
   flushVendor()
   return groups
 }
@@ -112,6 +113,7 @@ function groupFrames(frames: ParsedFrame[]): Array<ParsedFrame | ParsedFrame[]> 
 async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: number, editor?: string): Promise<FrameViewModel> {
   const snippet = readCodeSnippet(frame.absoluteFile, frame.line, snippetLines)
   let codeHtml = ''
+
   if (snippet) {
     const code = snippet.lines.map(l => l.content).join('\n')
     const startingLine = snippet.lines[0]?.number ?? frame.line
@@ -147,6 +149,7 @@ export function readVisibleContext(): Record<string, unknown> {
       : (g[Symbol.for('stacks.utils.contextFallback')] as { data?: Record<string, unknown> } | undefined)?.data
     if (!data || typeof data !== 'object')
       return {}
+
     return { ...data }
   }
   catch {
@@ -157,6 +160,7 @@ export function readVisibleContext(): Record<string, unknown> {
 function formatContextValue(val: unknown): string {
   if (typeof val === 'string') return val
   if (val === null || val === undefined) return String(val)
+
   try {
     return JSON.stringify(val)
   }
@@ -185,6 +189,7 @@ export async function buildErrorPageViewModel(opts: {
   queries?: QueryInfo[]
   context?: Record<string, unknown>
 }): Promise<ErrorPageViewModel> {
+
   const { error, status, config } = opts
   const editor = config.editor
   const httpInfo = HTTP_ERROR_MAP[status as HttpStatusCode]
@@ -199,6 +204,7 @@ export async function buildErrorPageViewModel(opts: {
 
   const traceGroups: TraceGroupViewModel[] = []
   let frameIndex = 0
+
   for (const group of groupFrames(frames)) {
     if (Array.isArray(group)) {
       const vendorFrames = await Promise.all(
@@ -228,6 +234,7 @@ export async function buildErrorPageViewModel(opts: {
   const routing: KeyValueRow[] = []
   if (opts.routing?.controller) routing.push({ key: 'controller', value: opts.routing.controller })
   if (opts.routing?.routeName) routing.push({ key: 'route name', value: opts.routing.routeName })
+
   if (opts.routing?.middleware?.length) {
     routing.push({ key: 'middleware', value: opts.routing.middleware.join(', ') })
   }

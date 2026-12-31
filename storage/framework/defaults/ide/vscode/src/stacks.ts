@@ -102,6 +102,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
   /** The root, if it has the `./buddy` the command is about to run. */
   function buddyRoot(): string | undefined {
     const root = projectRoot()
+
     if (root && !host.exists(join(root, 'buddy'))) {
       void api.window.showErrorMessage(`Stacks: there is no ./buddy in ${root}. Run the command from the project root, or run \`buddy install\` there first.`)
       return undefined
@@ -172,6 +173,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     return api.window.terminals.find((terminal) => {
       if (terminal.name !== name || terminal.exitStatus !== undefined)
         return false
+
       const options = terminal.creationOptions
       const cwd = terminal.shellIntegration?.cwd ?? ('cwd' in options ? options.cwd : undefined)
       return (typeof cwd === 'string' ? cwd : cwd?.fsPath) === root
@@ -208,6 +210,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
     const integration = await waitForShellIntegration(run.terminal)
     if (!run.running)
       return
+
     if (!integration) {
       run.terminal.sendText(commandLine)
       return
@@ -230,6 +233,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
 
     void (async () => {
       let tail = ''
+
       for await (const chunk of execution.read()) {
         if (run.url)
           continue
@@ -361,6 +365,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       return
 
     let args = ''
+
     if (command.arguments.length) {
       const required = requiresArguments(command)
       const answer = await api.window.showInputBox({
@@ -498,6 +503,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       run.running = false
       run.endListener?.dispose()
     }
+
     devRuns.clear()
     commandLists.clear()
   }

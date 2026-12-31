@@ -38,6 +38,7 @@ function isBlockedPrivateOrMetadataHost(hostname: string, allowLocalhost: boolea
 
   // IPv4 private, link-local (AWS/GCP metadata 169.254.169.254), unspecified, CGNAT
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+
   if (ipv4Match) {
     const a = Number(ipv4Match[1])
     const b = Number(ipv4Match[2])
@@ -46,6 +47,7 @@ function isBlockedPrivateOrMetadataHost(hostname: string, allowLocalhost: boolea
     if (a === 172 && b >= 16 && b <= 31) return true
     if (a === 192 && b === 168) return true
     if (a === 100 && b >= 64 && b <= 127) return true
+
     return false
   }
 
@@ -57,16 +59,19 @@ function isBlockedPrivateOrMetadataHost(hostname: string, allowLocalhost: boolea
     // NAT64 (64:ff9b::/96), 6to4 (2002::/16), Teredo (2001:0::/32) can encapsulate private IPv4
     if (host.startsWith('64:ff9b:') || host.startsWith('2002:') || host.startsWith('2001:0:') || host.startsWith('2001:0000:'))
       return true
+
     if (host.startsWith('::ffff:')) {
       const mapped = host.slice(7)
       // Hex IPv4-mapped form e.g. ::ffff:a9fe:a9fe or ::ffff:7f00:1
       const hexPair = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(mapped)
+
       if (hexPair) {
         const hi = Number.parseInt(hexPair[1]!, 16)
         const lo = Number.parseInt(hexPair[2]!, 16)
         const dotted = `${(hi >> 8) & 0xFF}.${hi & 0xFF}.${(lo >> 8) & 0xFF}.${lo & 0xFF}`
         return isBlockedPrivateOrMetadataHost(dotted, allowLocalhost)
       }
+
       return isBlockedPrivateOrMetadataHost(mapped, allowLocalhost)
     }
     // Deprecated IPv4-compatible IPv6 (::169.254.169.254)
@@ -83,21 +88,25 @@ export function assertSafeMcpUrl(
   options?: { allowPrivateNetwork?: boolean, allowLocalhost?: boolean },
 ): string {
   let parsed: URL
+
   try {
     parsed = new URL(rawUrl)
   }
   catch {
     throw new Error(`Invalid MCP server URL: ${rawUrl}`)
   }
+
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Unsupported MCP URL protocol "${parsed.protocol}": only http: and https: are allowed`)
   }
+
   if (!options?.allowPrivateNetwork) {
     const allowLocalhost = options?.allowLocalhost === true
     if (isBlockedPrivateOrMetadataHost(parsed.hostname, allowLocalhost)) {
       throw new Error(`Blocked MCP server URL targeting private or metadata address: ${parsed.hostname}`)
     }
   }
+
   return parsed.toString()
 }
 
@@ -199,10 +208,12 @@ export class MCPClient {
     if (this.process) {
       await this.disconnect().catch(() => {})
     }
+
     const transport = this.config.transport as { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
     const { spawn } = await import('bun')
 
     const minimalEnv: Record<string, string> = {}
+
     for (const key of ['PATH', 'HOME', 'TMPDIR', 'USER', 'LANG', 'LC_ALL']) {
       const value = process.env[key]
       if (value !== undefined)
@@ -233,6 +244,7 @@ export class MCPClient {
 
       this.serverCapabilities = initialized?.capabilities ?? {}
       if (typeof initialized?.protocolVersion !== 'string') throw new Error('Invalid MCP initialization response')
+
       this.protocolVersion = initialized.protocolVersion
 
       // Send initialized notification
@@ -257,31 +269,39 @@ export class MCPClient {
 
       let text: string
       const reader = response.body?.getReader()
+
       if (reader) {
         const chunks: Uint8Array[] = []
         let total = 0
+
         try {
           while (true) {
             const { done, value } = await reader.read()
             if (done) break
             if (!value) continue
+
             total += value.byteLength
+
             if (total > MAX_SSE_BYTES) {
               await reader.cancel().catch(() => {})
               throw new Error(`MCP SSE response exceeds maximum size of ${MAX_SSE_BYTES} bytes`)
             }
+
             chunks.push(value)
           }
         }
         finally {
           reader.releaseLock()
         }
+
         const merged = new Uint8Array(total)
         let offset = 0
+
         for (const chunk of chunks) {
           merged.set(chunk, offset)
           offset += chunk.byteLength
         }
+
         text = new TextDecoder().decode(merged)
       }
       else {
@@ -294,6 +314,7 @@ export class MCPClient {
       // so multi-line JSON-RPC SSE payloads parse properly.
       const events: string[] = []
       let currentData: string[] = []
+
       for (const line of text.split(/\r?\n/)) {
         if (line === '') {
           if (currentData.length > 0) {
@@ -302,17 +323,20 @@ export class MCPClient {
           }
           continue
         }
+
         if (line.startsWith('data:')) {
           const val = line.slice(5)
           currentData.push(val.startsWith(' ') ? val.slice(1) : val)
         }
       }
+
       if (currentData.length > 0)
         events.push(currentData.join('\n'))
 
       for (let i = events.length - 1; i >= 0; i--) {
         const candidate = events[i]!.trim()
         if (!candidate) continue
+
         try {
           const parsed = JSON.parse(candidate)
           if (parsed && typeof parsed === 'object' && ('result' in parsed || 'error' in parsed))
@@ -322,6 +346,7 @@ export class MCPClient {
           // keep looking for the JSON-RPC envelope
         }
       }
+
       throw new Error('MCP SSE response contained no valid JSON-RPC message')
     }
     return response.json()
@@ -371,8 +396,10 @@ export class MCPClient {
       capabilities?: Record<string, unknown>
       protocolVersion?: string
     }>(response)
+
     if (initialized.error || typeof initialized.result?.protocolVersion !== 'string')
       throw new Error(initialized.error?.message || 'Invalid MCP initialization response')
+
     this.serverCapabilities = initialized.result.capabilities ?? {}
     this.protocolVersion = initialized.result.protocolVersion
     this.sessionId = response.headers.get('mcp-session-id')
@@ -386,7 +413,9 @@ export class MCPClient {
       | undefined
     if (!stdin)
       return
+
     const bytes = new TextEncoder().encode(message)
+
     if (typeof stdin.write === 'function') {
       await stdin.write(bytes)
       if (typeof stdin.flush === 'function')
@@ -394,6 +423,7 @@ export class MCPClient {
     }
     else if (typeof stdin.getWriter === 'function') {
       const writer = stdin.getWriter()
+
       try {
         await writer.write(bytes)
       }
@@ -420,10 +450,12 @@ export class MCPClient {
         if (done) break
 
         this.buffer += decoder.decode(value, { stream: true })
+
         if (this.buffer.length > MAX_BUFFER_CHARS) {
           this.buffer = ''
           throw new Error('MCP stdio message exceeded 16 MiB buffer limit')
         }
+
         this.processBuffer()
       }
     }
@@ -432,6 +464,7 @@ export class MCPClient {
     }
     finally {
       const disconnectError = new Error('MCP stdio transport closed before response arrived')
+
       for (const [id, pending] of this.pendingRequests) {
         this.pendingRequests.delete(id)
         pending.reject(disconnectError)
@@ -448,6 +481,7 @@ export class MCPClient {
 
       try {
         const message = JSON.parse(line)
+
         if (message.id !== undefined && this.pendingRequests.has(message.id)) {
           const pending = this.pendingRequests.get(message.id)!
           this.pendingRequests.delete(message.id)
@@ -506,6 +540,7 @@ export class MCPClient {
         this.pendingRequests.delete(id)
         pending?.reject(error instanceof Error ? error : new Error(String(error)))
       }
+
       return promise
     }
 
@@ -544,6 +579,7 @@ export class MCPClient {
       if (result.error) {
         throw new Error(result.error.message || 'MCP error')
       }
+
       return result.result as T
     }
 
@@ -580,6 +616,7 @@ export class MCPClient {
         body: message,
       })
       if (!response.ok) throw new Error(`MCP notification failed: ${response.status}`)
+
       await response.body?.cancel()
     }
   }
@@ -590,15 +627,19 @@ export class MCPClient {
       const items: TItem[] = []
       const seen = new Set<string>()
       let cursor: string | undefined
+
       do {
         const result = await this.sendRequest<Record<string, unknown>>(method, cursor ? { cursor } : {})
         const batch = result?.[key]
         if (!Array.isArray(batch)) throw new Error(`Invalid MCP ${key} response`)
+
         items.push(...(batch as TItem[]))
         cursor = result.nextCursor as string | undefined
+
         if (cursor !== undefined) {
           if (typeof cursor !== 'string' || seen.has(cursor) || seen.size >= 1000)
             throw new Error('Invalid or repeated MCP discovery cursor')
+
           seen.add(cursor)
         }
       } while (cursor !== undefined)
@@ -720,11 +761,13 @@ export class MCPClient {
       const proc = this.process
       this.process = null
       const pid = (proc as { pid?: number }).pid
+
       try {
         if (process.platform !== 'win32' && typeof pid === 'number' && pid > 0) {
           try { process.kill(-pid, 'SIGTERM') } catch {}
           try { process.kill(-pid, 'SIGKILL') } catch {}
         }
+
         proc.kill('SIGKILL')
       }
       catch {}
@@ -733,6 +776,7 @@ export class MCPClient {
     for (const pending of this.pendingRequests.values()) {
       try { pending.reject(new Error('MCP client disconnected')) } catch { /* ignore */ }
     }
+
     this.pendingRequests.clear()
 
     this.initialized = false
@@ -785,6 +829,7 @@ export class MCPManager {
    */
   async removeServer(name: string): Promise<void> {
     const client = this.clients.get(name)
+
     if (client) {
       await client.disconnect()
       this.clients.delete(name)
@@ -827,12 +872,14 @@ export class MCPManager {
    */
   async callTool(toolPath: string, args: Record<string, unknown> = {}): Promise<MCPToolCallResult> {
     const separator = toolPath.includes('/') ? '/' : toolPath.includes('__') ? '__' : null
+
     if (separator) {
       const idx = toolPath.indexOf(separator)
       const serverName = toolPath.slice(0, idx)
       const toolName = toolPath.slice(idx + separator.length)
       if (!serverName || !toolName)
         throw new Error(`Invalid MCP tool path: ${toolPath}`)
+
       const client = this.clients.get(serverName)
       if (client)
         return client.callTool(toolName, args)

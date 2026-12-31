@@ -73,6 +73,7 @@ function expandedCharge(source: RefundSource): RefundSource | null {
  */
 export function isDestinationCharge(source: RefundSource | null | undefined): boolean {
   if (!source) return false
+
   const charge = expandedCharge(source)
   return Boolean(source.transfer_data?.destination || source.transfer || charge?.transfer_data?.destination || charge?.transfer)
 }
@@ -80,6 +81,7 @@ export function isDestinationCharge(source: RefundSource | null | undefined): bo
 /** True when the charge carried a platform fee (so there is a fee to give back). */
 export function tookApplicationFee(source: RefundSource | null | undefined): boolean {
   if (!source) return false
+
   const charge = expandedCharge(source)
   return Boolean((source.application_fee_amount ?? 0) > 0 || source.application_fee || (charge?.application_fee_amount ?? 0) > 0 || charge?.application_fee)
 }
@@ -136,6 +138,7 @@ export async function connectRefund(
 ): Promise<Stripe.Response<Stripe.Refund>> {
   if (!paymentId || typeof paymentId !== 'string')
     throw new Error('[payments/connect] connectRefund needs a PaymentIntent or Charge id')
+
   const { idempotencyKey, client = stripe, ...refundOptions } = options
   const onAccount: Stripe.RequestOptions = refundOptions.account ? { stripeAccount: refundOptions.account } : {}
   const source: RefundSource = paymentId.startsWith('pi_')

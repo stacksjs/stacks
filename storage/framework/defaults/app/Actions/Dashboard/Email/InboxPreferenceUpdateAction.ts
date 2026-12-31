@@ -28,10 +28,12 @@ function stringInput(
   const value = request.get(key)
   if (value === null || value === undefined)
     return fallback
+
   if (typeof value !== 'string') {
     fields[key] = 'This field must be a string.'
     return fallback
   }
+
   return value
 }
 
@@ -44,10 +46,12 @@ function booleanInput(
   const value = request.get(key)
   if (value === null || value === undefined)
     return fallback
+
   if (typeof value !== 'boolean') {
     fields[key] = 'This field must be a boolean.'
     return fallback
   }
+
   return value
 }
 
@@ -59,10 +63,12 @@ function enumInput<T extends string>(
   fallback: T,
 ): T {
   const value = stringInput(request, key, fields, fallback)
+
   if (!allowed.has(value)) {
     fields[key] = `Choose one of: ${[...allowed].join(', ')}.`
     return fallback
   }
+
   return value as T
 }
 
@@ -90,6 +96,7 @@ export function inputFromRequest(
 
   const listInput = (key: 'filters' | 'blockedSenders' | 'labels'): string => {
     const value = stringInput(request, key, fields, current[key])
+
     try {
       return normalizeStringList(value, key)
     }
@@ -105,6 +112,7 @@ export function inputFromRequest(
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
     if (!match)
       return false
+
     const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
     return date.getUTCFullYear() === Number(match[1])
       && date.getUTCMonth() === Number(match[2]) - 1
@@ -154,6 +162,7 @@ export default new Action({
 
   async handle(request) {
     let mailbox: string
+
     try {
       mailbox = dashboardMailbox(request)
     }
@@ -168,6 +177,7 @@ export default new Action({
         return response.json({ message: 'The mail settings are invalid.', fields }, 422)
 
       const attributes = mailPreferenceAttributes(input)
+
       if (record) {
         await record.update(attributes)
       }
@@ -179,9 +189,11 @@ export default new Action({
           const raced = await MailPreference.where('mailbox', '=', mailbox).first()
           if (!raced)
             throw new Error('Mail preferences could not be created.')
+
           const merged = inputFromRequest(request, mailbox, serializeMailPreference(raced, mailbox))
           if (Object.keys(merged.fields).length)
             return response.json({ message: 'The mail settings are invalid.', fields: merged.fields }, 422)
+
           await raced.update(mailPreferenceAttributes(merged.input))
         }
       }

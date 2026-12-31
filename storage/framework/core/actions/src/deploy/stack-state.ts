@@ -27,6 +27,7 @@ export async function findStack(cloudFormation: Pick<StackReader, 'describeStack
   catch (error) {
     if (isMissingStackError(error))
       return undefined
+
     throw error
   }
 }
@@ -39,6 +40,7 @@ export async function settledStack(cloudFormation: StackReader, stackName: strin
     return stack
 
   console.log(`Stack is busy (${status}). Waiting for the current operation to finish...`)
+
   try {
     await cloudFormation.waitForStack(stackName, status.startsWith('DELETE')
       ? 'stack-delete-complete'
@@ -47,5 +49,6 @@ export async function settledStack(cloudFormation: StackReader, stackName: strin
   catch {
     // An operation that ended in a rollback fails the wait. Where it ended is read below.
   }
+
   return findStack(cloudFormation, stackName)
 }

@@ -63,6 +63,7 @@ export const BroadcastNotificationDriver = {
   async send(options: BroadcastNotificationOptions): Promise<BroadcastNotificationResult> {
     const event = options.event ?? 'notification'
     let channel = options.channel
+
     if (!channel) {
       if (options.userId === undefined) {
         return {

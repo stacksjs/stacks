@@ -27,6 +27,7 @@ export interface FetchBuilder<T = unknown> {
 function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== 'object')
     return false
+
   return (err as { name?: unknown }).name === 'AbortError'
 }
 
@@ -74,6 +75,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
       const onExternalAbort = (): void => {
         controller.abort()
       }
+
       if (externalSignal) {
         if (externalSignal.aborted)
           controller.abort()
@@ -139,6 +141,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
 
           let parsed: unknown
           let parsedOk = false
+
           try {
             parsed = JSON.parse(rawText)
             parsedOk = true
@@ -162,6 +165,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
         .catch((e) => {
           if (controller.signal.aborted || isAbortError(e))
             return
+
           error.value = e
         })
         .finally(() => {

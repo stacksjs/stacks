@@ -29,6 +29,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Pro
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error(`Operation timed out after ${ms}ms`)), ms)
   })
+
   try {
     return await Promise.race([promise, timeoutPromise])
   } finally {
@@ -62,6 +63,7 @@ async function validateS3Bucket(bucket: string, region: string): Promise<{ ok: t
     // most SDKs use for the existence probe.
     const list = (s3 as { listObjects?: (opts: { bucket: string, prefix?: string, maxKeys?: number }) => Promise<unknown> }).listObjects
     if (typeof list !== 'function') return { ok: true } // can't probe; assume ok
+
     await withTimeout(list.call(s3, { bucket, maxKeys: 1 }), 5000)
     return { ok: true }
   }
@@ -74,6 +76,7 @@ async function validateS3Bucket(bucket: string, region: string): Promise<{ ok: t
         hint: 'Run `buddy deploy` to create email infrastructure, or pass --bucket <name> if you know the correct bucket.',
       }
     }
+
     if (/AccessDenied|Forbidden/i.test(message)) {
       return {
         ok: false,
@@ -81,6 +84,7 @@ async function validateS3Bucket(bucket: string, region: string): Promise<{ ok: t
         hint: 'Check that AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (or your IAM role) have s3:ListBucket permission for this bucket.',
       }
     }
+
     if (/region/i.test(message) || /PermanentRedirect/i.test(message)) {
       return {
         ok: false,
@@ -110,12 +114,15 @@ async function validateS3Bucket(bucket: string, region: string): Promise<{ ok: t
  */
 async function loadAwsCredentials(): Promise<void> {
   if (_awsCredsLoaded) return
+
   _awsCredsLoaded = true
   const envPath = '.env.production'
   if (!existsSync(envPath)) return
+
   const { parse } = await import('@stacksjs/env')
   const content = readFileSync(envPath, 'utf-8')
   const { parsed } = parse(content)
+
   for (const [key, value] of Object.entries(parsed)) {
     if (process.env[key] === undefined) {
       process.env[key] = value
@@ -177,8 +184,10 @@ export function email(buddy: CLI): void {
 
           if ((identity).DkimAttributes) {
             console.log(`\nDKIM Status: ${(identity).DkimAttributes.Status || 'Unknown'}`)
+
             if ((identity).DkimAttributes.Tokens) {
               console.log('\nDKIM Records needed:')
+
               for (const token of (identity).DkimAttributes.Tokens) {
                 console.log(`  CNAME: ${token}._domainkey.${emailDomain}`)
                 console.log(`  Value: ${token}.dkim.amazonses.com`)
@@ -194,6 +203,7 @@ export function email(buddy: CLI): void {
         console.error('\n❌ Error checking verification:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -250,6 +260,7 @@ export function email(buddy: CLI): void {
           console.log('\n💡 Tip: make sure your domain is verified in SES (`buddy email:verify`).')
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -273,10 +284,12 @@ export function email(buddy: CLI): void {
       }
       else {
         console.log('Mailboxes:')
+
         for (const mailbox of mailboxes) {
           console.log(`  📬 ${mailbox}`)
         }
       }
+
       console.log('')
       process.exit(0)
     })
@@ -313,6 +326,7 @@ export function email(buddy: CLI): void {
         }
 
         const logStreamName = streams.logStreams[0]?.logStreamName
+
         if (!logStreamName) {
           console.log('No log stream name found.')
           return
@@ -344,6 +358,7 @@ export function email(buddy: CLI): void {
           process.exit(1)
         }
       }
+
       process.exit(0)
     })
 
@@ -373,6 +388,7 @@ export function email(buddy: CLI): void {
 
         console.log('✅ Email Server Deployed\n')
         console.log('Resources:')
+
         for (const resource of emailResources) {
           const status = resource.ResourceStatus === 'CREATE_COMPLETE' || resource.ResourceStatus === 'UPDATE_COMPLETE' ? '✅' : '⏳'
           console.log(`  ${status} ${resource.LogicalResourceId}`)
@@ -385,6 +401,7 @@ export function email(buddy: CLI): void {
 
         if (emailOutputs.length > 0) {
           console.log('\nConfiguration:')
+
           for (const output of emailOutputs) {
             console.log(`  ${output.OutputKey}: ${output.OutputValue}`)
           }
@@ -394,6 +411,7 @@ export function email(buddy: CLI): void {
         console.error('Error checking status:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -417,6 +435,7 @@ export function email(buddy: CLI): void {
       // work" reports — usually a misconfigured AWS_REGION or the
       // user hasn't run `buddy deploy` yet.
       const probe = await validateS3Bucket(bucketName, region)
+
       if (!probe.ok) {
         console.error(`\n❌ ${probe.reason}\n💡 ${probe.hint}\n`)
         process.exit(ExitCode.FatalError)
@@ -425,12 +444,14 @@ export function email(buddy: CLI): void {
       // If --raw flag, show raw email content
       if (options?.raw) {
         console.log(`\n📧 Fetching raw email: ${options.raw}\n`)
+
         try {
           const { S3Client } = await import('@stacksjs/ts-cloud')
           const s3 = new S3Client(region)
 
           // Try inbox/ prefix first (raw SES storage)
           let rawContent: string | null = null
+
           try {
             rawContent = await withTimeout(s3.getObject(bucketName, `inbox/${options.raw}`))
           } catch (e) {
@@ -450,6 +471,7 @@ export function email(buddy: CLI): void {
               const matchingKey = listResult.objects?.find(
                 obj => obj.Key.includes(options!.raw!) && obj.Key.endsWith('/raw.eml'),
               )
+
               if (matchingKey) {
                 rawContent = await withTimeout(s3.getObject(bucketName, matchingKey.Key))
               }
@@ -465,6 +487,7 @@ export function email(buddy: CLI): void {
           console.error('Error fetching email:', getErrorMessage(error))
           process.exit(1)
         }
+
         process.exit(0)
         return
       }
@@ -490,6 +513,7 @@ export function email(buddy: CLI): void {
 
         try {
           const inboxData = await withTimeout(s3.getObject(bucketName, inboxKey))
+
           if (inboxData) {
             try {
               inboxEmails = JSON.parse(inboxData) as InboxEmailSummary[]
@@ -519,6 +543,7 @@ export function email(buddy: CLI): void {
 
             // See above: this client answers `objects`, never `Contents`.
             const objects = listResult.objects || []
+
             if (objects.length === 0) {
               // Also try incoming/ prefix (old format)
               const listResult2 = await withTimeout(s3.listObjects({
@@ -574,6 +599,7 @@ export function email(buddy: CLI): void {
         for (let i = 0; i < Math.min(inboxEmails.length, limit); i++) {
           const e = inboxEmails[i]
           if (!e) continue
+
           const date = e.date ? new Date(e.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?'
           const from = (e.from || '').substring(0, 20).padEnd(20)
           const subject = (e.subject || '').substring(0, 40)
@@ -588,6 +614,7 @@ export function email(buddy: CLI): void {
         console.error('Error reading inbox:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -625,6 +652,7 @@ export function email(buddy: CLI): void {
         console.log(`   Found ${report.discovered} raw emails to process\n`)
         for (const skipped of report.skipped)
           console.log(`   Skipping ${skipped.key}: ${skipped.error}`)
+
         for (const mailbox of report.mailboxes) {
           console.log(`   Updated inbox for ${mailbox.mailbox}: ${mailbox.newCount} new, ${mailbox.refreshedCount} refreshed (${mailbox.total} total)`)
         }
@@ -649,11 +677,13 @@ function parseRawEmailHeaders(rawEmail: string): Record<string, string> {
 
   for (const line of lines) {
     if (line === '') break
+
     if (/^\s/.test(line) && currentKey) {
       currentValue += ' ' + line.trim()
       headers[currentKey] = currentValue
     } else {
       const match = line.match(/^([^:]+):\s*(.*)$/)
+
       if (match) {
         currentKey = match[1]!.toLowerCase()
         currentValue = match[2] ?? ''
@@ -668,6 +698,7 @@ function parseRawEmailHeaders(rawEmail: string): Record<string, string> {
 // Helper: extract email address from "Name <email>" format
 function extractEmailAddress(str: string): string {
   if (!str) return ''
+
   const match = str.match(/<([^>]+)>/)
   return (match?.[1] ?? str).toLowerCase().trim()
 }
@@ -675,6 +706,7 @@ function extractEmailAddress(str: string): string {
 // Helper: extract display name from "Name <email>" format
 function extractEmailName(str: string): string {
   if (!str) return ''
+
   const match = str.match(/^"?([^"<]+)"?\s*</)
   return match?.[1]?.trim() ?? ''
 }

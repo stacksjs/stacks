@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+
 type CustomerJsonResponse = ModelRow<typeof Customer>
 type CustomerUpdate = UpdateModelData<typeof Customer>
 
@@ -41,6 +42,7 @@ export async function update(id: number, data: Omit<CustomerUpdate, 'id'>): Prom
       throw new HttpError(409, 'A customer with this email already exists')
     if (error instanceof Error)
       throw new Error(`Failed to update customer: ${error.message}`)
+
     throw error
   }
 }

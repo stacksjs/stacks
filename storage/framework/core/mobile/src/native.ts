@@ -56,6 +56,7 @@ export const dialog: DialogApi = {
     const payload = { ...options, anchor: options.anchor ? toNativeRect(options.anchor) : undefined }
     const id = await callNative<unknown>('dialog.actionSheet', [payload], () => presentActionSheet(options), { fallbackOnError: true })
     if (typeof id !== 'string') return null
+
     return options.actions.find(action => action.id === id)?.style === 'cancel' ? null : id
   },
 }
@@ -83,6 +84,7 @@ export interface ConfirmActionOptions extends ConfirmOptions {
 export async function confirmAction(options: ConfirmActionOptions): Promise<boolean> {
   const style = options.style ?? (options.destructive ? 'sheet' : 'alert')
   if (style === 'alert') return dialog.confirm(options)
+
   const answer = await dialog.actionSheet({
     title: options.title,
     message: options.message,
@@ -164,9 +166,11 @@ const BLOCKED_DATA_URL_MIMES: readonly string[] = [
 function isSafeDataUrl(raw: string, allowedMimes?: ReadonlySet<string>): boolean {
   const match = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/i)
   if (!match) return false
+
   const mime = (match[1] || 'text/plain').trim().toLowerCase()
   if (allowedMimes)
     return allowedMimes.has(mime)
+
   return !BLOCKED_DATA_URL_MIMES.includes(mime)
 }
 
@@ -175,6 +179,7 @@ function isSafeHttpOrRelativeUrl(raw: string, dataPolicy: 'none' | 'pdf' | 'down
   if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return false
   if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\'))
     return true
+
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
@@ -185,6 +190,7 @@ function isSafeHttpOrRelativeUrl(raw: string, dataPolicy: 'none' | 'pdf' | 'down
       return isSafeDataUrl(trimmed, new Set(['application/pdf']))
     if (dataPolicy === 'download' && parsed.protocol === 'data:')
       return isSafeDataUrl(trimmed)
+
     return false
   }
   catch {
@@ -194,6 +200,7 @@ function isSafeHttpOrRelativeUrl(raw: string, dataPolicy: 'none' | 'pdf' | 'down
 
 function openOnTheWeb(url: string, options: BrowserOpenOptions): BrowserResult {
   if (!isSafeHttpOrRelativeUrl(url)) return { cancelled: true }
+
   const host = craftHost() as unknown as (Window & { craft?: { openURL?: (url: string) => unknown } }) | undefined
   if (!host) return { cancelled: true }
   // A shell before the in-app browser can still hand the link to Safari.
@@ -206,6 +213,7 @@ function openOnTheWeb(url: string, options: BrowserOpenOptions): BrowserResult {
     host.location?.assign(url)
     return { cancelled: false }
   }
+
   const opened = typeof host.open === 'function' ? host.open(url, '_blank', 'noopener') : null
   if (!opened) host.location?.assign(url)
   return { cancelled: false }
@@ -215,6 +223,7 @@ function isSafeFilename(filename: string): boolean {
   const trimmed = filename.trim()
   if (!trimmed || trimmed === '.' || trimmed === '..')
     return false
+
   return !/[\\/\0\r\n]/.test(trimmed) && !trimmed.includes('..')
 }
 
@@ -222,8 +231,10 @@ export const browser: BrowserApi = {
   open: async (url, options = {}) => {
     if (!isSafeHttpOrRelativeUrl(url))
       return { cancelled: true }
+
     const result = await callNative<unknown>('browser.open', [url, options], () => openOnTheWeb(url, options), { fallbackOnError: true })
     if (!result || typeof result !== 'object') return { cancelled: false }
+
     const { url: returned, cancelled } = result as { url?: unknown, cancelled?: unknown }
     return typeof returned === 'string' ? { url: returned, cancelled: Boolean(cancelled) } : { cancelled: Boolean(cancelled) }
   },
@@ -261,9 +272,11 @@ function symbolKey(name: string, options: SymbolOptions): string {
 function cacheSymbolImage(key: string, value: string | null): void {
   symbolImages.delete(key)
   symbolImages.set(key, value)
+
   while (symbolImages.size > MAX_SYMBOL_CACHE_ENTRIES) {
     const oldest = symbolImages.keys().next().value
     if (oldest === undefined) break
+
     symbolImages.delete(oldest)
   }
 }
@@ -274,8 +287,10 @@ export const symbols: SymbolsApi = {
     const key = symbolKey(name, options)
     if (symbolImages.has(key))
       return Promise.resolve(symbolImages.get(key) ?? null)
+
     const pending = symbolRequests.get(key)
     if (pending) return pending
+
     let failed = false
     const request = callNative<unknown>('symbols.image', [name, options], nothing)
       .then(
@@ -293,6 +308,7 @@ export const symbols: SymbolsApi = {
         if (!failed) {
           cacheSymbolImage(key, value)
         }
+
         return value
       })
     symbolRequests.set(key, request)
@@ -374,11 +390,13 @@ export const clipboard: ClipboardApi = {
   write: text => callNative('clipboard.write', [text], async () => {
     const clip = hostNavigator()?.clipboard
     if (!clip?.writeText) return false
+
     return clip.writeText(text).then(done, no)
   }, { fallbackOnError: true }).then(result => result !== false),
   read: () => callNative<unknown>('clipboard.read', [], async () => {
     const clip = hostNavigator()?.clipboard
     if (!clip?.readText) return null
+
     return clip.readText().catch(nothing)
   }, { fallbackOnError: true }).then(value => (typeof value === 'string' ? value : null)),
 }
@@ -404,6 +422,7 @@ export const db: DatabaseApi = {
     callNative<unknown>('db.query', [sql, params], nothing).then(rows => (Array.isArray(rows) ? rows as T[] : null)),
   execute: (sql, params = []) => callNative<unknown>('db.execute', [sql, params], nothing).then((result) => {
     if (!result || typeof result !== 'object') return null
+
     const { rowsAffected, lastInsertId } = result as Record<string, unknown>
     return { rowsAffected: Number(rowsAffected) || 0, lastInsertId: Number(lastInsertId) || 0 }
   }),
@@ -444,8 +463,10 @@ export interface FilesApi {
 
 function downloadOnTheWeb(href: string, filename: string): string | null {
   if (!isSafeHttpOrRelativeUrl(href, 'download')) return null
+
   const doc = craftHost()?.document
   if (!doc?.body) return null
+
   const link = doc.createElement('a')
   link.href = href
   link.download = filename
@@ -460,6 +481,7 @@ function downloadOnTheWeb(href: string, filename: string): string | null {
 function pickOnTheWeb(types: string[]): Promise<PickedFile | null> {
   const doc = craftHost()?.document
   if (!doc?.body) return Promise.resolve(null)
+
   return new Promise((resolve) => {
     const input = doc.createElement('input')
     input.type = 'file'
@@ -473,6 +495,7 @@ function pickOnTheWeb(types: string[]): Promise<PickedFile | null> {
     input.addEventListener('change', () => {
       const file = input.files?.[0]
       if (!file) return finish(null)
+
       const reader = new FileReader()
       reader.onload = () => finish({ name: file.name, mimeType: file.type || undefined, data: typeof reader.result === 'string' ? reader.result : undefined })
       reader.onerror = () => finish({ name: file.name, mimeType: file.type || undefined })
@@ -487,6 +510,7 @@ export const files: FilesApi = {
   openPDF: (source, page = 0) => {
     if (!isSafeHttpOrRelativeUrl(source, 'pdf'))
       return Promise.resolve(false)
+
     return callNative('openPDF', [source, page], () => {
       const host = craftHost() as unknown as Window | undefined
       return Boolean(host?.open?.(source, '_blank', 'noopener'))
@@ -497,13 +521,16 @@ export const files: FilesApi = {
   // A dismissed scanner or picker rejects natively; to a page that is no answer.
   scanQRCode: () => callNative<unknown>('scanQRCode', [], nothing).then((value) => {
     if (!value || typeof value !== 'object') return null
+
     const { type, data } = value as Record<string, unknown>
     return typeof data === 'string' ? { type: String(type ?? ''), data } : null
   }, nothing),
   pickFile: (types = []) => callNative<unknown>('pickFile', [types], () => pickOnTheWeb(types)).then((value) => {
     if (!value || typeof value !== 'object') return null
+
     const file = value as Record<string, unknown>
     if (typeof file.name !== 'string') return null
+
     return {
       name: file.name,
       path: typeof file.path === 'string' ? file.path : undefined,
@@ -514,11 +541,14 @@ export const files: FilesApi = {
   saveFile: (data, filename, mimeType) => {
     if (!isSafeFilename(filename))
       return Promise.resolve(null)
+
     return callNative<unknown>('saveFile', [data, filename, mimeType], () => {
       if (data.startsWith('data:')) {
         if (!isSafeDataUrl(data)) return null
+
         return downloadOnTheWeb(data, filename)
       }
+
       const blob = new Blob([data], { type: mimeType || 'text/plain' })
       const url = URL.createObjectURL(blob)
       const saved = downloadOnTheWeb(url, filename)
@@ -529,6 +559,7 @@ export const files: FilesApi = {
   downloadFile: (url, filename) => {
     if (!isSafeHttpOrRelativeUrl(url, 'download') || !isSafeFilename(filename))
       return Promise.resolve(null)
+
     return callNative<unknown>('downloadFile', [url, filename], () => downloadOnTheWeb(url, filename))
       .then(value => (typeof value === 'string' ? value : null))
   },
@@ -648,6 +679,7 @@ export interface AuthApi {
 export const auth: AuthApi = {
   signInWithApple: (options = {}) => callNative<unknown>('signInWithApple', options.nonce ? [{ nonce: options.nonce }] : [], nothing).then((value) => {
     if (!value || typeof value !== 'object' || typeof (value as { userId?: unknown }).userId !== 'string') return null
+
     return value as AppleSignInResult
   }),
 }
@@ -686,6 +718,7 @@ export const storeKit: StoreKitApi = {
     (error: unknown) => {
       // Cancelling is an answer, not a failure.
       if (/cancel/i.test(String((error as Error)?.message ?? error))) return null
+
       throw error
     },
   ),

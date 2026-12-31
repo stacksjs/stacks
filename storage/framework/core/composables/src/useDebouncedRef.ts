@@ -19,6 +19,7 @@ export function useDebouncedRef<T>(value: T, delay: number = 200): Ref<T> {
     if (timeoutId !== null) {
       clearTimeout(timeoutId)
     }
+
     timeoutId = setTimeout(() => {
       debounced.value = newVal
       timeoutId = null

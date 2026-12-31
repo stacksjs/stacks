@@ -41,6 +41,7 @@ export function parseDeliveryMetadata(
     throw new TypeError(`${label} must be a JSON object`)
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(value)
   }
@@ -63,6 +64,7 @@ export function sanitizeNotificationBodyPreview(body: string): string {
 
 export function serializeNotificationDelivery(row: NotificationDeliveryRow): DashboardNotificationDelivery {
   let metadata: Record<string, unknown> = {}
+
   try {
     metadata = parseDeliveryMetadata(row.metadata, `notification delivery ${row.id} metadata`)
   }

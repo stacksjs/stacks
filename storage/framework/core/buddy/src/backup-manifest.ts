@@ -39,6 +39,7 @@ export async function fileSha256(path: string): Promise<string> {
 export async function countSqliteRows(file: string): Promise<TableCounts> {
   const { Database } = await import('bun:sqlite')
   const database = new Database(file, { readonly: true })
+
   try {
     const tables = database.query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name`).all()
     const counts: TableCounts = {}
@@ -99,12 +100,15 @@ export class DumpRowCounter {
   push(chunk: Uint8Array): void {
     const piece = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
     let at = piece.indexOf(NEWLINE)
+
     if (at === -1) {
       // A copy: the caller may reuse its buffer.
       this.carry.push(Buffer.from(piece))
       return
     }
+
     let start = 0
+
     if (this.carry.length) {
       const first = Buffer.concat([...this.carry, piece.subarray(0, at)])
       this.carry = []
@@ -112,11 +116,13 @@ export class DumpRowCounter {
       start = at + 1
       at = piece.indexOf(NEWLINE, start)
     }
+
     while (at !== -1) {
       this.line(piece, start, at)
       start = at + 1
       at = piece.indexOf(NEWLINE, start)
     }
+
     if (start < piece.length)
       this.carry.push(Buffer.from(piece.subarray(start)))
   }
@@ -127,8 +133,10 @@ export class DumpRowCounter {
       this.carry = []
       this.line(last, 0, last.length)
     }
+
     if (this.copying !== null)
       throw new Error(`The dump ends inside the rows of ${this.copying}, so it was cut short.`)
+
     return { ...this.tables }
   }
 
@@ -149,31 +157,39 @@ export class DumpRowCounter {
         this.tables[this.copying]!++
       return
     }
+
     if (end - start < 5 || data.toString('latin1', start, start + 5) !== 'COPY ')
       return
+
     const text = data.toString('utf8', start, end)
     if (!text.endsWith(' FROM stdin;'))
       return
+
     const name = postgresName(text.slice(5))
     if (!name)
       return
+
     this.tables[name] ??= 0
     this.copying = name
   }
 
   private mysqlLine(data: Buffer, start: number, end: number): void {
     const head = data.toString('latin1', start, Math.min(end, start + 14))
+
     if (head.startsWith('CREATE TABLE `')) {
       const name = mysqlName(data.toString('utf8', start + 13, Math.min(end, start + 13 + 4096)))
       if (name)
         this.tables[name.name] ??= 0
       return
     }
+
     if (!head.startsWith('INSERT INTO `'))
       return
+
     const name = mysqlName(data.toString('utf8', start + 12, Math.min(end, start + 12 + 4096)))
     if (!name)
       return
+
     const values = data.indexOf(' VALUES ', start + 12 + name.bytes, 'latin1')
     if (values === -1 || values >= end)
       return
@@ -181,8 +197,10 @@ export class DumpRowCounter {
     let rows = 0
     let depth = 0
     let quoted = false
+
     for (let index = values + 8; index < end; index++) {
       const byte = data[index]
+
       if (quoted) {
         if (byte === BACKSLASH)
           index++
@@ -200,6 +218,7 @@ export class DumpRowCounter {
         depth--
       }
     }
+
     this.tables[name.name] = (this.tables[name.name] ?? 0) + rows
   }
 }
@@ -216,14 +235,17 @@ export async function readDumpPlaintext(path: string, key: BackupKey | null | un
   const { createGunzip } = await import('node:zlib')
 
   let source: Readable
+
   if (isEncryptedBackup(path)) {
     if (!key)
       throw new Error(`${path} is encrypted. Set DB_BACKUP_KEY to the backup key it was made with.`)
+
     source = stream.Readable.from(decryptedChunks(path, key))
   }
   else {
     source = createReadStream(path)
   }
+
   const compressed = path.replace(/\.enc$/, '').endsWith('.gz')
   await pipeline(source, ...(compressed ? [createGunzip()] : []), async (plain: AsyncIterable<Uint8Array>) => {
     for await (const chunk of plain)
@@ -249,6 +271,7 @@ export async function buildBackupManifest(input: {
   key?: BackupKey | null
   tables?: TableCounts
 }): Promise<BackupManifest> {
+
   const { basename } = await import('node:path')
   const { statSync } = await import('node:fs')
   const tables = input.tables ?? (input.target.engine === 'sqlite'
@@ -295,15 +318,18 @@ export async function readBackupManifest(dump: string): Promise<BackupManifest |
  */
 export function compareRowCounts(expected: TableCounts, restored: TableCounts): string[] {
   const differences: string[] = []
+
   for (const name of Object.keys(expected).sort()) {
     if (!Object.hasOwn(restored, name))
       differences.push(`${name}: ${expected[name]} rows in the backup, and no such table after the restore.`)
     else if (restored[name] !== expected[name])
       differences.push(`${name}: ${expected[name]} rows in the backup, ${restored[name]} after the restore.`)
   }
+
   for (const name of Object.keys(restored).sort()) {
     if (!Object.hasOwn(expected, name))
       differences.push(`${name}: not in the backup, and ${restored[name]} rows after the restore.`)
   }
+
   return differences
 }

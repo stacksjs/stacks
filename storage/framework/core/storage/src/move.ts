@@ -101,6 +101,7 @@ export async function rename(
     const source = canonicalEntry(from), destination = canonicalEntry(to)
     const sourceIdentity = identity(source), destinationIdentity = identity(destination)
     const sameEntry = source === destination || matches(sourceIdentity, destinationIdentity)
+
     if (!sameEntry) {
       if (beneath(source, destination) || beneath(destination, source)
         || directoryContainsEntry(sourceIdentity, destination) || directoryContainsEntry(destinationIdentity, source))
@@ -113,6 +114,7 @@ export async function rename(
 
     if (canonicalEntry(from) !== source || canonicalEntry(to) !== destination)
       throw new Error('The source or destination parent changed')
+
     replaceEntry(source, destination, options?.overwrite === true)
 
     return ok({ message: 'File moved successfully' })
@@ -128,6 +130,7 @@ export async function rename(
 }
 
 interface Identity { device: bigint, inode: bigint, directory: boolean }
+
 function identity(file: string): Identity | undefined {
   try {
     const stat = fs.lstatSync(file, { bigint: true })
@@ -135,9 +138,11 @@ function identity(file: string): Identity | undefined {
   }
   catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+
     throw error
   }
 }
+
 function matches(left: Identity | undefined, right: Identity | undefined): boolean {
   return left?.device === right?.device && left?.inode === right?.inode && left?.directory === right?.directory
 }
@@ -152,9 +157,11 @@ function replaceEntry(source: string, destination: string, overwrite: boolean): 
   try { fs.mkdirSync(lock, { mode: 0o700 }) }
   catch (error) { throw new StorageRenameRecoveryError(source, destination, lock, undefined, 'lock', false, error) }
   let lockIdentity: Identity
+
   try {
     const observed = identity(lock)
     if (!observed?.directory) throw new Error('The acquired storage rename lock changed')
+
     lockIdentity = observed
   }
   catch (error) { throw new StorageRenameRecoveryError(source, destination, lock, undefined, 'lock', false, error) }
@@ -169,12 +176,15 @@ function replaceEntry(source: string, destination: string, overwrite: boolean): 
     if (identity(journal)) fs.unlinkSync(journal)
     fs.rmdirSync(lock)
   }
+
   try {
     unchanged()
     if (!sourceIdentity || !matches(sourceIdentity, identity(source))) throw new Error('The source entry changed')
+
     previous = identity(destination)
     const sameEntry = matches(sourceIdentity, previous)
     if (previous && !sameEntry && !overwrite) throw new Error(`File or directory already exists: ${destination}`)
+
     fs.writeFileSync(journal, `${JSON.stringify({ version: 1, source, destination, backup, sourceIdentity, previous }, (_, value) => typeof value === 'bigint' ? String(value) : value)}\n`, { flag: 'wx', mode: 0o600 })
     unchanged()
     if (!matches(previous, identity(destination))) throw new Error('The destination entry changed')
@@ -187,14 +197,17 @@ function replaceEntry(source: string, destination: string, overwrite: boolean): 
     catch (nativeError) {
       const refusal = nativeError instanceof Error && 'code' in nativeError && ['ENOTEMPTY', 'EEXIST', 'EISDIR', 'ENOTDIR', 'EPERM'].includes(String(nativeError.code))
       if (!refusal || !previous || sameEntry || (!previous.directory && !sourceIdentity.directory)) throw nativeError
+
       unchanged()
       if (!matches(previous, identity(destination)) || !matches(sourceIdentity, identity(source)))
         throw new Error('A storage rename entry changed before replacement', { cause: nativeError })
+
       fs.renameSync(destination, backup)
       moved = true
       unchanged()
       if (!matches(previous, identity(backup)) || identity(destination) || !matches(sourceIdentity, identity(source)))
         throw new Error('A storage rename entry changed before installation')
+
       fs.renameSync(source, destination)
       installed = true
     }
@@ -204,21 +217,27 @@ function replaceEntry(source: string, destination: string, overwrite: boolean): 
       try {
         unchanged()
         if (identity(destination) || !matches(previous, identity(backup))) throw new Error('Cannot restore over changed replacement entries')
+
         fs.renameSync(backup, destination)
       }
       catch (recoveryError) { throw new StorageRenameRecoveryError(source, destination, lock, backup, 'rollback', false, error, recoveryError) }
     }
+
     try { unlock() }
     catch (recoveryError) { throw new StorageRenameRecoveryError(source, destination, lock, undefined, 'cleanup', false, error, recoveryError) }
     throw error
   }
+
   try {
     unchanged()
     if (!matches(sourceIdentity, identity(destination))) throw new Error('The installed destination entry changed')
+
     if (moved) {
       if (!matches(previous, identity(backup))) throw new Error('The previous destination entry changed')
+
       fs.rmSync(backup, { recursive: true })
     }
+
     unlock()
   }
   catch (error) { throw new StorageRenameRecoveryError(source, destination, lock, moved ? backup : undefined, 'cleanup', installed, error) }
@@ -229,12 +248,15 @@ function canonicalEntry(file: string): string {
   const absolute = path.resolve(file)
   let parent = path.dirname(absolute)
   const pending: string[] = []
+
   while (!fs.existsSync(parent)) {
     pending.unshift(path.basename(parent))
     const next = path.dirname(parent)
     if (next === parent) throw new Error(`Cannot resolve the parent of ${file}`)
+
     parent = next
   }
+
   return path.join(fs.realpathSync(parent), ...pending, path.basename(absolute))
 }
 
@@ -246,11 +268,15 @@ function beneath(child: string, parent: string): boolean {
 /** Compare real directory identities so filesystem case/Unicode aliases count. */
 function directoryContainsEntry(directory: Identity | undefined, entry: string): boolean {
   if (!directory?.directory) return false
+
   let parent = path.dirname(entry)
+
   for (;;) {
     if (matches(directory, identity(parent))) return true
+
     const next = path.dirname(parent)
     if (next === parent) return false
+
     parent = next
   }
 }

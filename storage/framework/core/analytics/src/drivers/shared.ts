@@ -26,6 +26,7 @@ export function validateScriptUrl(rawUrl: string, label = 'Analytics scriptUrl')
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(raw))
     throw new Error(`${label} must not contain control characters`)
+
   const trimmed = raw.trim()
   if (!trimmed)
     throw new Error(`${label} must not be empty`)
@@ -35,10 +36,12 @@ export function validateScriptUrl(rawUrl: string, label = 'Analytics scriptUrl')
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\'))
       throw new Error(`${label} must not be a protocol-relative URL`)
+
     return trimmed
   }
 
   let parsed: URL
+
   try {
     parsed = new URL(trimmed)
   }

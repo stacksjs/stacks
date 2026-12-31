@@ -50,6 +50,7 @@ function isLocalRuntime(): boolean {
     return true
 
   const url = (process.env.APP_URL ?? '').trim()
+
   if (url) {
     try {
       const host = new URL(url.includes('://') ? url : `https://${url}`).hostname.toLowerCase()
@@ -87,6 +88,7 @@ function getAppKey(): string {
   if (!ephemeralLocalKey) {
     ephemeralLocalKey = randomBytes(32).toString('base64')
   }
+
   return ephemeralLocalKey
 }
 
@@ -95,6 +97,7 @@ function getVerificationKeys(): string[] {
   const rawPrev = process.env.APP_PREVIOUS_KEYS
   if (!rawPrev)
     return [primary]
+
   const prev = rawPrev
     .split(',')
     .map(k => k.trim())
@@ -116,6 +119,7 @@ function normalizeExpiry(expiresIn: number | Date): number {
     : Math.floor(Date.now() / 1000) + Math.floor(expiresIn)
   if (!Number.isFinite(exp))
     throw new RangeError('[storage/signed-url] expiresIn must be a valid Date or finite number of seconds')
+
   return exp
 }
 
@@ -180,47 +184,60 @@ const revokedSignatures = new Map<string, number>()
 
 function rememberRevoked(sigPart: string, expiresAt: number): void {
   if (revokedSignatures.has(sigPart)) return
+
   if (revokedSignatures.size >= REVOCATION_LIMIT) {
     const now = Math.floor(Date.now() / 1000)
+
     for (const [signature, expiry] of revokedSignatures) {
       if (expiry <= now) revokedSignatures.delete(signature)
     }
   }
+
   if (revokedSignatures.size >= REVOCATION_LIMIT)
     throw new Error('[storage/signed-url] Revocation capacity reached. Rotate APP_KEY or use a durable revocation store.')
+
   revokedSignatures.set(sigPart, expiresAt)
 }
 
 export function revokeSignedStorageToken(token: string, options: { allowBareSignature?: boolean } = {}): void {
   if (typeof token !== 'string' || token.length === 0) return
+
   const parts = token.split('.')
   // Require a full authenticated 3-part token by default so unauthenticated callers
   // cannot exhaust the process-local revocation map with arbitrary 32-byte strings.
   if (parts.length !== 3) {
     if (!options.allowBareSignature) return
+
     const decodedSig = base64UrlDecode(token)
     if (decodedSig.length !== 32 || base64UrlEncode(decodedSig) !== token) return
+
     rememberRevoked(token, Math.floor(Date.now() / 1000) + DEFAULT_BARE_REVOCATION_TTL_SECONDS)
     return
   }
+
   const sig = parts[2]!
   if (!sig) return
+
   const decodedSig = base64UrlDecode(sig)
   // HS256 signatures are always 32 bytes; ignore malformed/non-signature inputs so they cannot fill capacity.
   if (decodedSig.length !== 32 || base64UrlEncode(decodedSig) !== sig) return
 
   let expiresAt = Math.floor(Date.now() / 1000) + DEFAULT_BARE_REVOCATION_TTL_SECONDS
+
   try {
     const payload = JSON.parse(base64UrlDecode(parts[1]!).toString('utf8'))
     if (typeof payload?.path !== 'string') return
+
     const verified = verifySignedStorageToken(token, payload.path, typeof payload?.disk === 'string' ? payload.disk : undefined)
     if (!verified.valid) return
+
     if (Number.isFinite(verified.claims?.exp))
       expiresAt = verified.claims!.exp
   }
   catch {
     return
   }
+
   rememberRevoked(base64UrlEncode(decodedSig), expiresAt)
 }
 
@@ -263,15 +280,18 @@ export function verifySignedStorageToken(
   if (typeof token !== 'string') {
     return { valid: false, reason: 'malformed' }
   }
+
   const parts = token.split('.')
   if (parts.length !== 3) {
     return { valid: false, reason: 'malformed' }
   }
+
   const headerPart = parts[0]!
   const payloadPart = parts[1]!
   const sigPart = parts[2]!
   const signingInput = `${headerPart}.${payloadPart}`
   let providedSig: Buffer
+
   try {
     providedSig = base64UrlDecode(sigPart)
   }
@@ -286,14 +306,18 @@ export function verifySignedStorageToken(
   if (base64UrlEncode(providedSig) !== sigPart) {
     return { valid: false, reason: 'bad_signature' }
   }
+
   let signatureMatched = false
+
   for (const key of getVerificationKeys()) {
     const expectedSig = createHmac('sha256', key).update(signingInput).digest()
+
     if (providedSig.length === expectedSig.length && timingSafeEqual(providedSig, expectedSig)) {
       signatureMatched = true
       break
     }
   }
+
   if (!signatureMatched) {
     return { valid: false, reason: 'bad_signature' }
   }
@@ -304,23 +328,29 @@ export function verifySignedStorageToken(
   if (revokedSignatures.has(base64UrlEncode(providedSig))) {
     return { valid: false, reason: 'revoked' }
   }
+
   let header: { alg?: unknown, typ?: unknown }
+
   try {
     header = JSON.parse(base64UrlDecode(headerPart).toString('utf8')) as { alg?: unknown, typ?: unknown }
   }
   catch {
     return { valid: false, reason: 'malformed' }
   }
+
   if (!header || typeof header !== 'object' || header.alg !== ALG || header.typ !== 'JWT') {
     return { valid: false, reason: 'malformed' }
   }
+
   let claims: SignedTokenClaims
+
   try {
     claims = JSON.parse(base64UrlDecode(payloadPart).toString('utf8')) as SignedTokenClaims
   }
   catch {
     return { valid: false, reason: 'malformed' }
   }
+
   const now = Math.floor(Date.now() / 1000)
   if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || now >= claims.exp) {
     return { valid: false, reason: 'expired' }
@@ -333,8 +363,10 @@ export function verifySignedStorageToken(
   if (claims.path !== requestedPath) {
     return { valid: false, reason: 'path_mismatch' }
   }
+
   if (expectedDisk !== undefined && claims.disk !== undefined && claims.disk !== expectedDisk) {
     return { valid: false, reason: 'disk_mismatch' }
   }
+
   return { valid: true, claims }
 }

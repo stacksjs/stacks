@@ -26,6 +26,7 @@ export default new Action({
       return response.unauthorized('Authentication required')
     if (!await hasFullAccountAccess(request))
       return response.forbidden('A scoped token cannot approve OAuth consent.')
+
     const id = oauthPositiveId(user.id)
     if (!id)
       return response.unauthorized('Authentication required')

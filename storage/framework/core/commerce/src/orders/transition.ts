@@ -26,11 +26,14 @@ function didUpdateMatchRow(result: unknown): boolean {
   if (Array.isArray(result)) {
     if (result.length === 0)
       return false
+
     const first = result[0]
     if (first && typeof first === 'object' && 'id' in first)
       return true
+
     return mutationCount(result) > 0
   }
+
   return mutationCount(result) > 0
 }
 

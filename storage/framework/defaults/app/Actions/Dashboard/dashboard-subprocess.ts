@@ -21,6 +21,7 @@ export interface BoundedBuddyResult {
 function killProcessTree(pid: number, signal: NodeJS.Signals): void {
   if (!Number.isInteger(pid) || pid <= 0)
     return
+
   if (process.platform !== 'win32') {
     try {
       process.kill(-pid, signal)
@@ -30,6 +31,7 @@ function killProcessTree(pid: number, signal: NodeJS.Signals): void {
       // Fall back to direct PID if not a process group leader.
     }
   }
+
   try {
     process.kill(pid, signal)
   }
@@ -41,11 +43,13 @@ function killProcessTree(pid: number, signal: NodeJS.Signals): void {
 async function readBoundedStream(stream: ReadableStream<Uint8Array> | number | undefined, maxBytes: number): Promise<string> {
   if (!stream || typeof stream === 'number')
     return ''
+
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let text = ''
   let bytes = 0
   let truncated = false
+
   try {
     while (true) {
       const { value, done } = await reader.read()
@@ -53,6 +57,7 @@ async function readBoundedStream(stream: ReadableStream<Uint8Array> | number | u
         break
       if (!value)
         continue
+
       if (bytes < maxBytes) {
         const remaining = maxBytes - bytes
         const chunk = value.byteLength <= remaining ? value : value.subarray(0, remaining)
@@ -65,6 +70,7 @@ async function readBoundedStream(stream: ReadableStream<Uint8Array> | number | u
         truncated = true
       }
     }
+
     text += decoder.decode()
     if (truncated)
       text += '\n[output truncated]'

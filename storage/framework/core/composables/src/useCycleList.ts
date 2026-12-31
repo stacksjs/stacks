@@ -38,6 +38,7 @@ export function useCycleList<const T>(list: readonly T[], options: UseCycleListO
   function normalizeIndex(i: number): number {
     if (!Number.isFinite(i))
       return index.value
+
     const int = Math.trunc(i)
     // Handle negative modulo properly
     return ((int % length) + length) % length

@@ -43,6 +43,7 @@ export function commenter(row: Pick<CommentRow, 'author_name' | 'user_id'>): str
     return row.author_name
   if (row.user_id)
     return `user #${row.user_id}`
+
   return 'anonymous'
 }
 
@@ -54,11 +55,13 @@ export function formatCommentRow(row: CommentRow): string {
 /** The comment id from argv, or exit with the reason it is not one. */
 async function commentId(raw: string): Promise<number> {
   const id = Number(raw)
+
   if (!Number.isInteger(id) || id <= 0) {
     await log.error(`\`${raw}\` is not a comment id. Find one with \`buddy comments:list\`.`)
     await log.flush()
     process.exit(ExitCode.FatalError)
   }
+
   return id
 }
 
@@ -66,11 +69,13 @@ async function commentId(raw: string): Promise<number> {
 async function requireComment(id: number): Promise<CommentRow> {
   const { comments } = await import('@stacksjs/cms')
   const row = await comments.fetchCommentById(id) as CommentRow | undefined
+
   if (!row) {
     await log.error(`No comment with id ${id}.`)
     await log.flush()
     process.exit(ExitCode.FatalError)
   }
+
   return row
 }
 

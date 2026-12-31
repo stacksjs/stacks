@@ -101,6 +101,7 @@ function askedState(value: unknown): boolean | null {
     return true
   if (value === false || value === 0 || value === '0' || value === 'false' || value === 'off')
     return false
+
   return null
 }
 
@@ -112,16 +113,19 @@ function askedState(value: unknown): boolean | null {
 export function requestedSwitches(Model: DashboardModelLike | null | undefined, body: Record<string, unknown>): { asked: ModelSwitchRequest[], errors: Record<string, string[]> } {
   const asked: ModelSwitchRequest[] = []
   const errors: Record<string, string[]> = {}
+
   for (const entry of modelSwitches(Model)) {
     const key = [entry.name, entry.column].find(name => Object.prototype.hasOwnProperty.call(body, name))
     if (key === undefined)
       continue
+
     const on = askedState(body[key])
     if (on === null)
       errors[entry.name] = [`${modelColumnLabel(Model, entry.name)} is on or off.`]
     else
       asked.push({ switch: entry, on })
   }
+
   return { asked, errors }
 }
 
@@ -135,15 +139,19 @@ export function requestedSwitches(Model: DashboardModelLike | null | undefined, 
 export function planSwitches(Model: DashboardModelLike | null | undefined, asked: ModelSwitchRequest[], stored: Record<string, unknown>): { turning: ModelSwitchRequest[], errors: Record<string, string[]> } {
   const turning: ModelSwitchRequest[] = []
   const errors: Record<string, string[]> = {}
+
   for (const request of asked) {
     if (modelSwitchOn(stored[request.switch.column]) === request.on)
       continue
+
     if (request.switch.only && (request.switch.only === 'on') !== request.on) {
       errors[request.switch.name] = [request.switch.lockedHelp ?? `${modelColumnLabel(Model, request.switch.name)} cannot be turned ${request.on ? 'on' : 'off'} from here.`]
       continue
     }
+
     turning.push(request)
   }
+
   return { turning, errors }
 }
 
@@ -152,6 +160,7 @@ export async function storedSwitches(Model: DashboardModelLike | null | undefine
   const columns = modelSwitchColumns(Model)
   if (columns.length === 0 || !Model?.table)
     return {}
+
   const row = await db.selectFrom(String(Model.table) as never)
     .select(columns as never)
     .where(String(Model.primaryKey || 'id') as never, '=', id as never)

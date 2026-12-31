@@ -15,12 +15,15 @@ const NO_SAMPLING_API_VERSION = '2026-10-21'
 export function acceptsSampling(model: string, apiVersion?: string): boolean {
   if (apiVersion && apiVersion >= NO_SAMPLING_API_VERSION)
     return false
+
   const match = /claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?!\d)/i.exec(model)
   if (!match)
     return true
+
   const [, family, major, minor] = match
   if (/fable|mythos/i.test(family!))
     return false
+
   return Number(major) * 100 + Number(minor ?? 0) < 407
 }
 
@@ -51,6 +54,7 @@ export function openaiLimits(model: string, options: { maxTokens?: number, tempe
 export function anthropicText(content: unknown): string {
   if (!Array.isArray(content))
     return ''
+
   return content
     .filter((block): block is { type?: string, text: string } => typeof block?.text === 'string' && (block.type === undefined || block.type === 'text'))
     .map(block => block.text)

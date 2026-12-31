@@ -92,6 +92,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     return await bunFile.arrayBuffer().then(buf => new Uint8Array(buf))
   }
 
@@ -144,19 +145,23 @@ export class BunStorageAdapter implements StorageAdapter {
           controller.error(reason)
           return
         }
+
         const { done, value } = await reader.read()
+
         if (signal.aborted) {
           const reason = signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
           await reader.cancel(reason).catch(() => {})
           controller.error(reason)
           return
         }
+
         if (done) {
           if (onAbort) signal.removeEventListener('abort', onAbort)
           reader.releaseLock()
           controller.close()
           return
         }
+
         if (value) controller.enqueue(value)
       },
       async cancel(reason) {
@@ -199,6 +204,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     return await bunFile.text()
   }
 
@@ -208,6 +214,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     const arrayBuffer = await bunFile.arrayBuffer()
     return Buffer.from(arrayBuffer)
   }
@@ -218,6 +225,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     const arrayBuffer = await bunFile.arrayBuffer()
     return new Uint8Array(arrayBuffer)
   }
@@ -239,6 +247,7 @@ export class BunStorageAdapter implements StorageAdapter {
     const fullPath = this.resolvePath(path)
     if (fullPath === this.resolvePath(''))
       throw new Error('[storage/bun] Refusing to delete the storage root directory')
+
     await removeDirectory(fullPath)
   }
 
@@ -261,6 +270,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     const stats = await Bun.file(fullPath).stat()
     const isDir = stats.isDirectory()
     return {
@@ -288,6 +298,7 @@ export class BunStorageAdapter implements StorageAdapter {
     const entries: DirectoryEntry[] = []
     try {
       const glob = new Bun.Glob(deep ? '**/*' : '*')
+
       for await (const entry of glob.scan({ cwd: dirPath, onlyFiles: false })) {
         const fullEntryPath = join(dirPath, entry)
         const stats = await Bun.file(fullEntryPath).stat()
@@ -336,6 +347,7 @@ export class BunStorageAdapter implements StorageAdapter {
 
   async directoryExists(path: string): Promise<boolean> {
     const fullPath = this.resolvePath(path)
+
     try {
       const stats = await Bun.file(fullPath).stat()
       return stats.isDirectory()
@@ -387,18 +399,22 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     const hasher = new Bun.CryptoHasher(algorithm)
     const reader = bunFile.stream().getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (value) hasher.update(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     return hasher.digest('hex')
   }
 
@@ -408,6 +424,7 @@ export class BunStorageAdapter implements StorageAdapter {
     if (!(await bunFile.exists())) {
       throw new Error(`File not found: ${path}`)
     }
+
     return bunFile.type || 'application/octet-stream'
   }
 

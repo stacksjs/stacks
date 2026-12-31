@@ -56,17 +56,22 @@ export function listRecentEvidenceBundles(root: string): ComplianceBundleSummary
       .sort((a, b) => b.localeCompare(a))
 
     const bundles: ComplianceBundleSummary[] = []
+
     for (const name of entries) {
       if (bundles.length >= MAX_RECENT_BUNDLES)
         break
+
       const fullPath = join(baseDir, name)
+
       try {
         const stat = lstatSync(fullPath)
         if (!stat.isDirectory() || stat.isSymbolicLink())
           continue
+
         const files = readdirSync(fullPath).filter(file => !file.startsWith('.'))
         if (files.length === 0)
           continue
+
         bundles.push({
           name,
           directory: relative(root, fullPath).replaceAll('\\', '/'),
@@ -77,6 +82,7 @@ export function listRecentEvidenceBundles(root: string): ComplianceBundleSummary
         // Ignore unreadable bundle directories
       }
     }
+
     return bundles
   }
   catch {
@@ -156,13 +162,16 @@ export default new Action({
         let passing = 0
         let failing = 0
         let manual = 0
+
         for (const id of policy.relatedChecks) {
           const found = checkById.get(id)
           if (!found) continue
+
           if (found.status === 'pass') passing++
           else if (found.status === 'fail') failing++
           else manual++
         }
+
         return {
           ...policy,
           markdown: renderPolicyTemplate(policy, { appName }),

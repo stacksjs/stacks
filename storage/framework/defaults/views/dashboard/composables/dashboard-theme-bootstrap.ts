@@ -10,6 +10,7 @@ let themes = DEFAULT_DASHBOARD_THEMES
 let colorMode: ColorMode = 'system'
 let sidebar: SidebarStyle | undefined
 let appIcon: DashboardAppIcon = DEFAULT_DASHBOARD_APP_ICON
+
 try {
   const seed = dashboardPreferenceSeed()
   if (seed !== undefined)

@@ -115,12 +115,15 @@ async function directDependencies(projectRoot: string): Promise<string[]> {
     return []
 
   const names = new Set<string>()
+
   for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
     const block = pkg[field]
+
     if (block && typeof block === 'object') {
       for (const name of Object.keys(block as Record<string, unknown>)) names.add(name)
     }
   }
+
   return [...names].sort()
 }
 
@@ -131,13 +134,16 @@ async function fromNodeModules(projectRoot: string): Promise<Candidate[]> {
     return []
 
   const out: Candidate[] = []
+
   for (const name of await directDependencies(projectRoot)) {
     const dir = join(root, name)
     const pkg = await readManifest(join(dir, 'package.json'))
     if (!pkg?.name || !pkg.stacks || typeof pkg.stacks !== 'object')
       continue
+
     out.push({ name: pkg.name, meta: pkg.stacks as PackageStacksMeta, dir })
   }
+
   return out
 }
 
@@ -148,15 +154,19 @@ async function fromPantry(projectRoot: string): Promise<Candidate[]> {
     return []
 
   const out: Candidate[] = []
+
   for (const pattern of ['*/package.json', '@*/*/package.json']) {
     const glob = new Bun.Glob(pattern)
+
     for await (const file of glob.scan({ cwd: root, absolute: true, onlyFiles: true })) {
       const pkg = await readManifest(file)
       if (!pkg?.name || !pkg.stacks || typeof pkg.stacks !== 'object')
         continue
+
       out.push({ name: pkg.name, meta: pkg.stacks as PackageStacksMeta, dir: join(file, '..') })
     }
   }
+
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -189,6 +199,7 @@ export async function discoverPackages(
 
     const root = toRelative(projectRoot, candidate.dir)
     const already = chosen.get(candidate.name)
+
     if (already !== undefined) {
       shadowed.push({ name: candidate.name, used: already, ignored: root })
       continue
@@ -211,6 +222,7 @@ export async function discoverPackages(
   // comparing whole manifests would dirty a committed file on every boot.
   try {
     const current = await Bun.file(manifestPath).json() as DiscoveredPackagesManifest
+
     if (JSON.stringify(current.packages ?? {}) === JSON.stringify(manifest.packages)
       && JSON.stringify(current.shadowed ?? []) === JSON.stringify(shadowed)) {
       return current
@@ -228,6 +240,7 @@ export async function discoverPackages(
   // and models for the lifetime of that boot. `rename` within a directory is
   // atomic, so a reader sees either the old manifest or the new one.
   const temp = `${manifestPath}.${process.pid}.tmp`
+
   try {
     await Bun.write(temp, `${JSON.stringify(manifest, null, 2)}\n`)
     renameSync(temp, manifestPath)
@@ -239,6 +252,7 @@ export async function discoverPackages(
     catch {
       // Already gone, or never created.
     }
+
     throw error
   }
 

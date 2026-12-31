@@ -104,6 +104,7 @@ function notificationTaskName(...parts: unknown[]): string {
     // Key order is not part of the notification.
     if (value && typeof value === 'object' && !Array.isArray(value))
       return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+
     return value
   })
   return `notification-${createHash('sha256').update(canonical).digest('hex').slice(0, 12)}`
@@ -132,11 +133,14 @@ function isInMaintenanceModeSync(): boolean | Promise<boolean> {
     const res = customMaintenanceChecker()
     if (res && typeof (res as Promise<boolean>).then === 'function')
       return (res as Promise<boolean>).then(Boolean)
+
     return Boolean(res)
   }
+
   if (process.env.APP_MAINTENANCE === 'true' || process.env.APP_MAINTENANCE === '1') {
     return true
   }
+
   try {
     return existsSync(frameworkPath('down'))
   }
@@ -160,14 +164,17 @@ async function evaluatePredicate(predicate: SchedulePredicate): Promise<boolean>
 function resolveCurrentEnvironment(): string {
   const envVal = process.env.APP_ENV
   if (envVal && envVal.trim()) return envVal.trim()
+
   const configured = (config as { app?: { env?: string } }).app?.env
   if (configured && configured.trim()) return configured.trim()
   if (process.env.NODE_ENV && process.env.NODE_ENV.trim()) return process.env.NODE_ENV.trim()
+
   return 'local'
 }
 
 async function pingUrl(url: string, timeoutMs = 10_000): Promise<void> {
   const fetchFn = customFetch ?? globalThis.fetch
+
   try {
     const res = await fetchFn(url, {
       method: 'GET',
@@ -185,17 +192,20 @@ async function pingUrl(url: string, timeoutMs = 10_000): Promise<void> {
 
 async function deliverScheduledOutputEmail(payload: ScheduleMailPayload): Promise<void> {
   if (payload.to.length === 0) return
+
   try {
     if (customMailer) {
       await customMailer(payload)
       return
     }
+
     try {
       const emailMod = await import('@stacksjs/email' as string) as {
         mail?: { send?: (msg: { to: string | string[], subject: string, text?: string, html?: string }) => Promise<unknown> }
         send?: (msg: { to: string | string[], subject: string, text?: string, html?: string }) => Promise<unknown>
       }
       const sendFn = emailMod.mail?.send ?? emailMod.send
+
       if (typeof sendFn === 'function') {
         await sendFn({
           to: payload.to,
@@ -210,6 +220,7 @@ async function deliverScheduledOutputEmail(payload: ScheduleMailPayload): Promis
     }
 
     const { notify } = await import('@stacksjs/notifications')
+
     for (const address of payload.to) {
       await notify(
         { email: address },
@@ -227,6 +238,7 @@ function toWindowDate(value: string | Date, label: string): Date {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value)
   if (Number.isNaN(date.getTime()))
     throw new Error(`between(): ${label} is not a valid date: ${String(value)}`)
+
   return date
 }
 
@@ -368,6 +380,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     // pending timer in the loop.
     queueMicrotask(() => {
       if (this.generation !== Schedule.generation) return
+
       try {
         this.registeredJob = this.start()
       }
@@ -531,31 +544,39 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    */
   cron(expression: CronExpression): TimedSchedule<TContext> {
     const fields = String(expression).trim().split(/\s+/).filter(Boolean)
+
     if (fields.length === 6) {
       const [seconds, ...rest] = fields as [string, ...string[]]
+
       if (rest.every(field => field === '*')) {
         const step = seconds === '*' ? 1 : Number(/^\*\/(\d+)$/.exec(seconds)?.[1])
+
         if (Number.isInteger(step) && step >= 1 && step < 60 && 60 % step === 0) {
           this.intervalMs = step * 1000
           this.cronPattern = step === 1 ? '@every_second' : `@every_${step}_seconds`
           return this as TimedSchedule<TContext>
         }
       }
+
       if (seconds !== '0')
         throw new Error(`cron(): '${expression}' runs on particular seconds, which the scheduler cannot do. Use '*' or '*/N' (N dividing 60) with every other field '*', or a seconds field of 0`)
+
       fields.shift()
     }
+
     if (fields.length !== 5)
       throw new Error(`cron(): '${expression}' is not a cron expression; expected 5 fields, or 6 with leading seconds`)
 
     const pattern = fields.join(' ')
     let next: Date | null
+
     try {
       next = parse(pattern, Date.now(), { tz: 'UTC' })
     }
     catch (error) {
       throw new Error(`cron(): '${expression}' is not a valid cron expression: ${error instanceof Error ? error.message : String(error)}`)
     }
+
     if (!next)
       throw new Error(`cron(): '${expression}' never matches a date`)
 
@@ -585,11 +606,13 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     if (!Array.isArray(days) || days.length === 0) {
       throw new Error(`onDays() requires a non-empty array; got ${JSON.stringify(days)}`)
     }
+
     for (const d of days) {
       if (!Number.isInteger(d) || d < 0 || d > 6) {
         throw new Error(`onDays(): each day must be an integer 0-6 (Sun-Sat). Got ${d}`)
       }
     }
+
     return this.setDays('*', '*', days.join(','))
   }
 
@@ -597,6 +620,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     if (!/^\d{1,2}:\d{1,2}$/.test(time)) {
       throw new Error(`Invalid time format "${time}". Expected "HH:MM" (e.g., "14:30")`)
     }
+
     const [hour, minute] = time.split(':').map(Number) as [number, number]
     if (hour > 23 || minute > 59) {
       throw new Error(`Invalid time "${time}". Hour must be 0-23, minute must be 0-59`)
@@ -671,6 +695,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   withInterval(seconds: number): this {
     if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0)
       throw new Error(`withInterval() takes a positive number of seconds; got ${String(seconds)}`)
+
     this.options.interval = seconds
     return this
   }
@@ -688,6 +713,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const stop = toWindowDate(stopAt, 'stopAt')
     if (stop.getTime() <= start.getTime())
       throw new Error(`between(): stopAt (${stop.toISOString()}) must be after startAt (${start.toISOString()})`)
+
     this.options.startAt = start
     this.options.stopAt = stop
     return this
@@ -703,6 +729,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       throw new Error('onQueue() applies to schedule.job(...) only: an action, command or callback has no job to dispatch')
     if (typeof queue !== 'string' || queue.trim() === '')
       throw new Error(`onQueue() takes a queue name; got ${JSON.stringify(queue)}`)
+
     this.dispatchQueue = queue
     return this
   }
@@ -790,6 +817,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         this.allowedEnvironments.push(entry.trim())
       }
     }
+
     return this
   }
 
@@ -893,6 +921,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const trimmed = token?.trim()
     if (!trimmed)
       return this
+
     const origin = (options.baseUrl || process.env.STATUSHQ_URL || 'https://statushq.org').replace(/\/+$/, '')
     const base = `${origin}/ping/${encodeURIComponent(trimmed)}`
     if (options.reportStart !== false)
@@ -905,9 +934,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    */
   emailOutputTo(addresses: string | readonly string[]): this {
     const list: readonly string[] = Array.isArray(addresses) ? addresses : [addresses as string]
+
     for (const addr of list) {
       if (typeof addr === 'string' && addr.trim()) this.emailOutputAddresses.push(addr.trim())
     }
+
     return this
   }
 
@@ -916,9 +947,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    */
   emailOutputOnFailure(addresses: string | readonly string[]): this {
     const list: readonly string[] = Array.isArray(addresses) ? addresses : [addresses as string]
+
     for (const addr of list) {
       if (typeof addr === 'string' && addr.trim()) this.emailOnFailureAddresses.push(addr.trim())
     }
+
     return this
   }
 
@@ -953,37 +986,45 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           log.debug(`[scheduler] task ${taskName} skipped: application is in maintenance mode`)
           return true
         }
+
         return await this.checkEnvAndPredicatesAsync(taskName)
       }
+
       if (startPhase === 'when') {
         if (!(await pending)) {
           log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
           return true
         }
+
         for (let i = startIndex + 1; i < this.whenPredicates.length; i++) {
           if (!(await evaluatePredicate(this.whenPredicates[i]!))) {
             log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
             return true
           }
         }
+
         for (const predicate of this.skipPredicates) {
           if (await evaluatePredicate(predicate)) {
             log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
             return true
           }
         }
+
         return false
       }
+
       if (await pending) {
         log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
         return true
       }
+
       for (let i = startIndex + 1; i < this.skipPredicates.length; i++) {
         if (await evaluatePredicate(this.skipPredicates[i]!)) {
           log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
           return true
         }
       }
+
       return false
     }
 
@@ -992,6 +1033,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       if (maint && typeof (maint as Promise<boolean>).then === 'function') {
         return checkRemainingAsync('maintenance', 0, maint as Promise<boolean>)
       }
+
       if (maint) {
         log.debug(`[scheduler] task ${taskName} skipped: application is in maintenance mode`)
         return true
@@ -1000,6 +1042,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
 
     if (this.allowedEnvironments.length > 0) {
       const currentEnv = resolveCurrentEnvironment()
+
       if (!this.allowedEnvironments.includes(currentEnv)) {
         log.debug(`[scheduler] task ${taskName} skipped: environment "${currentEnv}" not in [${this.allowedEnvironments.join(', ')}]`)
         return true
@@ -1012,6 +1055,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       if (res && typeof (res as Promise<boolean>).then === 'function') {
         return checkRemainingAsync('when', i, (res as Promise<boolean>).then(Boolean))
       }
+
       if (!res) {
         log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
         return true
@@ -1024,6 +1068,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       if (res && typeof (res as Promise<boolean>).then === 'function') {
         return checkRemainingAsync('skip', i, (res as Promise<boolean>).then(Boolean))
       }
+
       if (res) {
         log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
         return true
@@ -1036,23 +1081,27 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private async checkEnvAndPredicatesAsync(taskName: string): Promise<boolean> {
     if (this.allowedEnvironments.length > 0) {
       const currentEnv = resolveCurrentEnvironment()
+
       if (!this.allowedEnvironments.includes(currentEnv)) {
         log.debug(`[scheduler] task ${taskName} skipped: environment "${currentEnv}" not in [${this.allowedEnvironments.join(', ')}]`)
         return true
       }
     }
+
     for (const predicate of this.whenPredicates) {
       if (!(await evaluatePredicate(predicate))) {
         log.debug(`[scheduler] task ${taskName} skipped: when() predicate returned false`)
         return true
       }
     }
+
     for (const predicate of this.skipPredicates) {
       if (await evaluatePredicate(predicate)) {
         log.debug(`[scheduler] task ${taskName} skipped: skip() predicate returned true`)
         return true
       }
     }
+
     return false
   }
 
@@ -1088,6 +1137,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       log.warn('[scheduler] runMissed() requires a cron-based schedule; interval-based tasks (everySecond) have no concept of missed slots')
       return 0
     }
+
     const max = opts.max ?? 100
     const timestamp = opts.since instanceof Date ? opts.since.getTime() : opts.since
     if (!Number.isSafeInteger(max) || max < 0)
@@ -1106,6 +1156,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     // a between() window was ignored, and a slot ran while the task held its
     // withoutOverlapping() or onOneServer() lock.
     const taskName = this.options.name || 'unnamed-task'
+
     if (!Schedule.isEnabled(taskName)) {
       log.info(`[scheduler] runMissed: ${taskName} is paused, so its missed slots are not run`)
       return 0
@@ -1125,9 +1176,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const slotsAfter = (from: number): Date[] => {
       const found: Date[] = []
       let cursor = from
+
       while (true) {
         const next = parse(this.cronPattern, cursor, tz)
         if (!next || next.getTime() > now) return found
+
         found.push(next)
         cursor = next.getTime()
       }
@@ -1136,6 +1189,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     let span = 60_000 * (max + 1)
     let from = Math.max(since, now - span)
     let slots = slotsAfter(from)
+
     while (slots.length <= max && from > since) {
       span *= 2
       from = Math.max(since, now - span)
@@ -1153,11 +1207,15 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     await Promise.resolve()
     const replay = this.registeredJob?.replay
     if (!replay) return 0
+
     let fired = 0
+
     for (const slot of slots) {
       if (this.generation !== Schedule.generation) break
+
       if (await replay(slot)) fired++
     }
+
     return fired
   }
 
@@ -1172,6 +1230,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   static listJobs(): ScheduledJobSnapshot[] {
     const out: ScheduledJobSnapshot[] = []
     const history = Schedule.lastRuns()
+
     for (const [name, job] of Schedule.jobs) {
       out.push({
         name,
@@ -1184,6 +1243,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         ...(job.evenInMaintenanceMode ? { evenInMaintenanceMode: true } : {}),
       })
     }
+
     return out
   }
 
@@ -1213,6 +1273,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const write = Schedule.historyWriteQueue.then(async () => {
       try {
         let runs: Record<string, ScheduledRun> = {}
+
         try {
           const raw = await readFile(file, 'utf8')
           const value = JSON.parse(raw) as { runs?: Record<string, ScheduledRun> }
@@ -1222,6 +1283,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         catch {
           // Missing or unreadable file starts fresh
         }
+
         const lastSuccessAt = run.status === 'success' ? run.finishedAt : runs[name]?.lastSuccessAt
         runs[name] = { ...run, ...(lastSuccessAt ? { lastSuccessAt } : {}) }
         await mkdir(dirname(file), { recursive: true })
@@ -1249,6 +1311,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       throw new Error(`Scheduled task "${name}" was not found.`)
     if (!Schedule.isEnabled(name))
       throw new Error(`Scheduled task "${name}" is paused.`)
+
     const here = options.inProcess ? Schedule.inProcessRuns.get(name) : undefined
     await (here ? here() : job.run())
   }
@@ -1275,11 +1338,13 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private static refreshDisabledCacheAsync(file: string): void {
     if (Schedule.disabledRefreshInFlight)
       return
+
     Schedule.disabledRefreshInFlight = true
     void readFile(file, 'utf8')
       .then((raw) => {
         if (Schedule.stateFile !== file)
           return
+
         const value = JSON.parse(raw) as { disabled?: unknown }
         const disabled = new Set(Array.isArray(value.disabled) ? value.disabled.filter((entry): entry is string => typeof entry === 'string') : [])
         Schedule.disabledCache = { file, checkedAt: Date.now(), disabled }
@@ -1310,11 +1375,13 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const file = Schedule.stateFile
     const now = Date.now()
     const cached = Schedule.disabledCache
+
     if (!forceRead && cached && cached.file === file) {
       if (now - cached.checkedAt >= 1000)
         Schedule.refreshDisabledCacheAsync(file)
       return new Set(cached.disabled)
     }
+
     try {
       const value = JSON.parse(readFileSync(file, 'utf8')) as { disabled?: unknown }
       const disabled = new Set(Array.isArray(value.disabled) ? value.disabled.filter((name): name is string => typeof name === 'string') : [])
@@ -1357,6 +1424,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     // before the first await so a concurrent caller cannot enter and unlock a re-entrant
     // Postgres advisory lock held by the first caller.
     if (Schedule.activeLocks.has(name)) return false
+
     Schedule.activeLocks.set(name, null)
 
     try {
@@ -1369,6 +1437,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         : { dialect: null, adminDb: null }
 
       const handle = await acquireSchedulerLock(name, expiryMs, dialect, adminDb, Schedule.lockDir)
+
       if (!handle) {
         Schedule.activeLocks.delete(name)
         return false
@@ -1419,6 +1488,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    */
   private async claimSlot(name: string, slot: number): Promise<boolean> {
     if (!this.shouldRunOnOneServer) return true
+
     const { dialect, adminDb } = await this.oneServerDb(false)
     return claimSchedulerSlot(name, slot, dialect, adminDb)
   }
@@ -1427,6 +1497,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const handle = Schedule.activeLocks.get(name)
     Schedule.activeLocks.delete(name)
     if (!handle) return
+
     await handle.release()
   }
 
@@ -1459,6 +1530,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       const outputAppend = this.outputAppend
       wrappedTask = async () => {
         let output: number | 'inherit' = 'inherit'
+
         if (outputPath) {
           try {
             mkdirSync(dirname(outputPath), { recursive: true })
@@ -1468,18 +1540,22 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             log.warn(`[scheduler] couldn't open ${outputPath} for background task ${taskName}: ${err instanceof Error ? err.message : String(err)}; its output goes to this process instead`)
           }
         }
+
         const closeOutput = () => {
           if (typeof output !== 'number') return
+
           try {
             closeSync(output)
           }
           catch {
             // Already closed: nothing to recover.
           }
+
           output = 'inherit'
         }
 
         let child
+
         try {
           child = spawn(buddy, ['schedule:run-one', taskName, '--in-process'], {
             cwd: process.cwd(),
@@ -1518,6 +1594,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const base = startAt && startAt.getTime() > now ? startAt.getTime() - 1 : now
     const next = this.nextCronTime(base)
     if (next && stopAt && next.getTime() > stopAt.getTime()) return null
+
     return next
   }
 
@@ -1532,6 +1609,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   private zone(): Timezone {
     if (this.timezone)
       return this.timezone
+
     const app = (config as { app?: { timezone?: string } }).app
     return (app?.timezone || 'UTC') as Timezone
   }
@@ -1588,6 +1666,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
 
     const stop = () => {
       stopped = true
+
       if (timer !== null) {
         if (this.intervalMs !== null)
           clearInterval(timer)
@@ -1610,28 +1689,35 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       if (slot !== undefined && await Schedule.checkInterrupt()) {
         return false
       }
+
       if (!Schedule.isEnabled(taskName)) {
         log.debug(`[scheduler] task ${taskName} is paused`)
         return false
       }
+
       const { startAt, stopAt, interval, protect } = this.options
       const now = Date.now()
       const scheduledAt = missed?.getTime() ?? now
+
       if (stopAt && scheduledAt > stopAt.getTime()) {
         log.debug(`[scheduler] task ${taskName} is past its between() window; stopping`)
         stop()
         return false
       }
+
       if (startAt && scheduledAt < startAt.getTime()) {
         log.debug(`[scheduler] task ${taskName} has not reached its between() window`)
         return false
       }
+
       if (this.options.maxRuns && runCount >= this.options.maxRuns) {
         stop()
         return false
       }
+
       const overlaps = (): boolean => {
         if (activeRuns === 0) return false
+
         if (protect) {
           log.debug(`[scheduler] task ${taskName} is still running; skipping this tick (withProtection)`)
           if (typeof protect === 'function') protect(job)
@@ -1639,16 +1725,21 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         }
         // Manual runs have no slot and are allowed by default.
         if (slot === undefined || this.allowOverlap) return false
+
         log.info(`[scheduler] task ${taskName} is still running; skipping this tick (allowOverlapping() to run concurrently)`)
         return true
       }
+
       if (overlaps()) return false
+
       if (interval && lastStartedAt !== null && now - lastStartedAt < interval * 1000) {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return false
       }
+
       try {
         const skipCheck = this.shouldSkipByFiltersSync(taskName)
+
         if (typeof skipCheck === 'boolean' ? skipCheck : await skipCheck) {
           Schedule.lastRunOutcome.set(taskName, { skipped: true })
           return false
@@ -1664,14 +1755,17 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       // then reserve runCount / lastStartedAt / activeRuns BEFORE awaiting claimSlot
       // or body() so concurrent ticks (e.g. allowOverlapping()) cannot race past them.
       const reserveNow = Date.now()
+
       if (this.options.maxRuns && runCount >= this.options.maxRuns) {
         stop()
         return false
       }
+
       if (interval && lastStartedAt !== null && reserveNow - lastStartedAt < interval * 1000) {
         log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
         return false
       }
+
       const previousLastStartedAt = lastStartedAt
       runCount++
       lastStartedAt = reserveNow
@@ -1681,8 +1775,10 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         if (lastStartedAt === reserveNow)
           lastStartedAt = previousLastStartedAt
       }
+
       if (slot !== undefined) {
         let claimed: boolean
+
         try {
           claimed = await this.claimSlot(taskName, slot)
         }
@@ -1692,6 +1788,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           await reportFailure(error, missed)
           throw error
         }
+
         if (!claimed || this.generation !== Schedule.generation) {
           rollbackReservation()
           activeRuns--
@@ -1699,6 +1796,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           return false
         }
       }
+
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
@@ -1726,9 +1824,11 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       let failure: Error | undefined
       let capturedOutput: string | undefined
       let skippedByLock = false
+
       try {
         if (this.shouldPreventOverlap || this.shouldRunOnOneServer) {
           acquired = await this.acquireLock(taskName)
+
           if (!acquired) {
             skippedByLock = true
             rollbackReservation()
@@ -1737,6 +1837,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             return false
           }
         }
+
         void Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
         await runInScheduledTaskScopes(
           { taskName, expression: taskExpression },
@@ -1755,14 +1856,17 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             if (typeof resolvedResult === 'string') {
               capturedOutput = resolvedResult
             }
+
             Schedule.lastRunOutcome.set(taskName, { skipped: false, output: capturedOutput })
 
             for (const hook of this.successHooks) {
               await hook(capturedOutput)
             }
+
             for (const hook of afterHooks) {
               await hook(capturedOutput)
             }
+
             if (this.emailOutputAddresses.length > 0) {
               await deliverScheduledOutputEmail({
                 to: [...this.emailOutputAddresses],
@@ -1791,6 +1895,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             log.error(`[scheduler] onFailure hook for ${taskName} threw: ${hookErr instanceof Error ? hookErr.message : String(hookErr)}`)
           }
         }
+
         for (const hook of afterHooks) {
           try {
             await hook(errorOutput)
@@ -1801,6 +1906,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         }
 
         const failureRecipients = [...new Set([...this.emailOutputAddresses, ...this.emailOnFailureAddresses])]
+
         if (failureRecipients.length > 0) {
           const textBody = errorOutput
             ? `${errorOutput}\n\nError: ${errObj.message}`
@@ -1827,8 +1933,10 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             log.error(`[scheduler] releasing the lock for ${taskName} failed: ${error instanceof Error ? error.message : String(error)}`)
           }
         }
+
         activeRuns--
         const finished = Date.now()
+
         if (!skippedByLock) {
           const durationMs = finished - now
           await Schedule.recordRun(taskName, {
@@ -1850,13 +1958,16 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
             startedAt: now,
           })
         }
+
         Schedule.inFlight.delete(tracked)
         settle()
       }
+
       return true
     }
     const reportFailure = async (error: unknown, missed?: Date): Promise<void> => {
       reportFailedTask(error, taskName, taskExpression, missed)
+
       try {
         await this.options.catch?.(error instanceof Error ? error : new Error(String(error)))
       }
@@ -1888,6 +1999,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     const dedupeKey = this.options.name
       ? `${this.options.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}::${this.cronPattern || `every:${this.intervalMs}`}`
       : null
+
     if (dedupeKey && Schedule.scheduledKeys.has(dedupeKey)) {
       log.debug(`[scheduler] duplicate schedule for "${this.options.name}" (${this.cronPattern || `every ${this.intervalMs}ms`}) skipped`)
       // Explicit replay still belongs to this instance and its own guards.
@@ -1906,6 +2018,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       const intervalMs = this.intervalMs
       timer = setInterval(() => {
         if (stopped) return
+
         void emitScheduleHeartbeat()
         void executeTask(Math.floor(Date.now() / intervalMs) * intervalMs).catch(() => {})
       }, intervalMs)
@@ -1920,16 +2033,19 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         if (this.options.maxRuns && runCount >= this.options.maxRuns) return
 
         const nextTime = this.getNextRunTime(afterMs)
+
         if (!nextTime) {
           stop()
           return
         }
 
         const delay = Math.max(nextTime.getTime() - Date.now(), 0)
+
         if (delay > MAX_TIMEOUT) {
           // Delay exceeds setTimeout max — wait the max then re-check
           timer = setTimeout(() => {
             if (stopped) return
+
             scheduleNext(afterMs)
           }, MAX_TIMEOUT)
           ;(timer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.()
@@ -1937,6 +2053,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         else {
           timer = setTimeout(() => {
             if (stopped) return
+
             void emitScheduleHeartbeat()
             void executeTask(nextTime.getTime()).catch(() => {})
             // Advance strictly past the fired slot so a 1-2ms early timer
@@ -1950,10 +2067,12 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     }
 
     Schedule.allJobs.add(job)
+
     if (this.options.name) {
       Schedule.jobs.set(this.options.name, job)
       Schedule.inProcessRuns.set(this.options.name, async () => { await runTask(taskHere) })
     }
+
     if (dedupeKey) {
       Schedule.scheduledKeys.add(dedupeKey)
     }
@@ -1969,6 +2088,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
     let instance: Schedule<SchedulableJobPayload<N>> | null = null
     instance = new Schedule<SchedulableJobPayload<N>>(async (context?: SchedulableJobPayload<N>) => {
       const queue = instance?.dispatchQueue ?? null
+
       try {
         if (queue !== null) {
           log.info(`Dispatching job: ${name} to queue ${queue}`)
@@ -1976,6 +2096,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           await (context === undefined ? pending : pending.withContext(context)).dispatch()
           return
         }
+
         log.info(`Running job: ${name}`)
         await runJob(name, context === undefined ? {} : { context })
       }
@@ -1991,6 +2112,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
   static action(name: SchedulableActionName): UntimedSchedule {
     return new Schedule(async () => {
       log.info(`Running action: ${name}`)
+
       try {
         await runNamedAction(name)
       }
@@ -2011,14 +2133,17 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       const outputPath = instance?.outputPath ?? null
       const outputAppend = instance?.outputAppend ?? false
       const captureOutput = instance?.needsOutputCapture() ?? false
+
       try {
         log.info(`Executing command: ${cmd}`)
+
         if (outputPath || captureOutput) {
           const { spawn: childSpawn } = await import('node:child_process')
           const { createWriteStream } = await import('node:fs')
           const MAX_CAPTURED_OUTPUT_CHARS = 1024 * 1024 // 1 MiB capped memory tail
           let captured = ''
           let fileStream: ReturnType<typeof createWriteStream> | null = null
+
           if (outputPath) {
             try {
               mkdirSync(dirname(outputPath), { recursive: true })
@@ -2035,7 +2160,9 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
               try { fileStream.write(chunk) }
               catch { /* best-effort */ }
             }
+
             const str = String(chunk)
+
             if (captured.length + str.length <= MAX_CAPTURED_OUTPUT_CHARS) {
               captured += str
             }
@@ -2052,6 +2179,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
               done()
               return
             }
+
             const stream = fileStream
             fileStream = null
             stream.once('finish', () => done())
@@ -2084,10 +2212,12 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
               })
             })
           })
+
           return captured
         }
 
         const result = await runCommand(cmd)
+
         if (result.isErr) {
           log.error(result.error)
           throw result.error
@@ -2145,6 +2275,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
         const { notify } = await import('@stacksjs/notifications')
         const results = await notify(recipient, payload, channels, options)
         const failed = results.filter(result => !result.success)
+
         if (failed.length > 0) {
           const reasons = failed.map(result => `${result.channel}: ${result.error?.message ?? 'not delivered'}`).join('; ')
           throw new Error(`Scheduled notification was not delivered on ${failed.length} of ${results.length} channel(s) - ${reasons}`)
@@ -2214,11 +2345,14 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
    */
   static stopOnSignals(options: { timeoutMs?: number } = {}): void {
     if (Schedule.stoppingOnSignals) return
+
     Schedule.stoppingOnSignals = true
     let stopping = false
     const stopAndExit = async (signal: NodeJS.Signals): Promise<void> => {
       if (stopping) return
+
       stopping = true
+
       try {
         await log.info(`[scheduler] ${signal}: stopping after the running jobs finish`)
         await Schedule.gracefulShutdown(options)
@@ -2278,6 +2412,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
           process.exit(0)
         }
       }
+
       return true
     })().finally(() => {
       if (Schedule.interruptCheckInFlight === run)
@@ -2335,6 +2470,7 @@ export class Schedule<TContext = unknown> implements UntimedSchedule<TContext> {
       clearInterval(Schedule.interruptWatcherTimer)
       Schedule.interruptWatcherTimer = null
     }
+
     Schedule.interruptWatcherConfig = null
   }
 
@@ -2371,9 +2507,11 @@ export async function runScheduledTaskByName(
 ): Promise<ScheduledTaskRunResult> {
   const tasks = Schedule.listJobs()
   let target = tasks.find(t => t.name === name)?.name
+
   if (!target) {
     const lower = name.toLowerCase()
     const matches = tasks.filter(t => t.name.toLowerCase() === lower)
+
     if (matches.length === 1) {
       target = matches[0]!.name
     }
@@ -2434,6 +2572,7 @@ export function sendAt(cronExpression: string | Date): Date | null {
   if (cronExpression instanceof Date) {
     return cronExpression > new Date() ? cronExpression : null
   }
+
   return parse(cronExpression)
 }
 
@@ -2446,6 +2585,7 @@ export function sendAt(cronExpression: string | Date): Date | null {
 export function timeout(cronExpression: string | Date): number {
   const next = sendAt(cronExpression)
   if (!next) return -1
+
   return next.getTime() - Date.now()
 }
 

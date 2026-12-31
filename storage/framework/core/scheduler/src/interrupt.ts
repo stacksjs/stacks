@@ -46,13 +46,16 @@ function resolveFilePath(options?: ScheduleInterruptOptions): string {
 function parseTimestamp(raw: unknown): number | null {
   if (typeof raw === 'number')
     return Number.isFinite(raw) && raw > 0 ? raw : null
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed)
       return null
+
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null
   }
+
   return null
 }
 
@@ -92,9 +95,11 @@ export async function getScheduleInterruptTimestamp(options: ScheduleInterruptOp
   }
 
   const filePath = resolveFilePath(options)
+
   try {
     if (!existsSync(filePath))
       return null
+
     const raw = readFileSync(filePath, 'utf8')
     return parseTimestamp(raw)
   }
@@ -113,6 +118,7 @@ export async function clearScheduleInterrupt(options: ScheduleInterruptOptions =
   }
 
   const filePath = resolveFilePath(options)
+
   try {
     if (existsSync(filePath))
       unlinkSync(filePath)
@@ -132,6 +138,7 @@ export async function shouldInterruptSchedule(
 ): Promise<boolean> {
   if (!Number.isFinite(loopStartedAtMs))
     return false
+
   const signalTs = await getScheduleInterruptTimestamp(options)
   return signalTs !== null && signalTs > loopStartedAtMs
 }

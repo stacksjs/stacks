@@ -263,6 +263,7 @@ async function withConnection<T>(
   const client = connect(buildConnectionUrl(target, database))
 
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -399,6 +400,7 @@ export async function canCreateDatabases(
         const row = (Array.isArray(rows) ? rows[0] : undefined) as { rolcreatedb?: unknown, rolsuper?: unknown } | undefined
         if (!row)
           return null
+
         return Boolean(row.rolcreatedb || row.rolsuper)
       })
     }

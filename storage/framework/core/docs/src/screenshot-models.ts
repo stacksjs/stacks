@@ -82,33 +82,42 @@ export function planScreenshotModels(definitions: Record<string, ModelDefinition
   const names = new Set(models.map(model => model.name))
   const pending = new Map(models.map(model => [model.name, model]))
   const creationOrder: string[] = []
+
   for (;;) {
     const ready = [...pending.values()].filter(model => model.parents.every(parent => !names.has(parent) || creationOrder.includes(parent)))
     if (!ready.length) break
+
     for (const model of ready) { creationOrder.push(model.name); pending.delete(model.name) }
   }
+
   const cycleNames = new Set<string>()
   const indices = new Map<string, number>()
   const low = new Map<string, number>()
   const stack: string[] = []
   const active = new Set<string>()
   let index = 0
+
   function visit(name: string): void {
     indices.set(name, index)
     low.set(name, index++)
     stack.push(name)
     active.add(name)
+
     for (const parent of pending.get(name)?.parents ?? []) {
       if (!pending.has(parent)) continue
+
       if (!indices.has(parent)) { visit(parent); low.set(name, Math.min(low.get(name)!, low.get(parent)!)) }
       else if (active.has(parent)) low.set(name, Math.min(low.get(name)!, indices.get(parent)!))
     }
+
     if (low.get(name) !== indices.get(name)) return
+
     const component: string[] = []
     let member: string
     do { member = stack.pop()!; active.delete(member); component.push(member) } while (member !== name)
     if (component.length > 1 || pending.get(name)?.parents.includes(name)) for (const member of component) cycleNames.add(member)
   }
+
   for (const name of pending.keys()) if (!indices.has(name)) visit(name)
   return { models, creationOrder, cycles: [...cycleNames].sort(), blocked: [...pending.keys()].filter(name => !cycleNames.has(name)), externalParents: [...new Set(models.flatMap(model => model.parents).filter(parent => !names.has(parent)))].sort() }
 }
@@ -116,13 +125,17 @@ export function planScreenshotModels(definitions: Record<string, ModelDefinition
 export async function discoverScreenshotModels(root: string, options: ScreenshotModelOptions | false = {}): Promise<ScreenshotModelPlan> {
   if (options === false) return planScreenshotModels({})
   if (options.directory !== undefined && !options.directory.trim()) throw new Error('Model directory must not be empty')
+
   const userRoot = resolve(root, options.directory ?? 'app/Models')
   if (isAbsolute(options.directory ?? '') || relative(root, userRoot).split(/[\\/]/)[0] === '..') throw new Error('Model directory must be inside the project')
+
   const defaultsRoot = options.includeDefaults ? join(root, 'storage/framework/defaults/app/Models') : undefined
   if (!existsSync(userRoot) && !defaultsRoot) return planScreenshotModels({})
+
   const failures: string[] = []
   const definitions = await loadModelRegistry({ userRoot, defaultsRoot, onImportError: file => failures.push(file) })
   if (failures.length) throw new Error(`Cannot inspect screenshot models: ${failures.join(', ')}`)
+
   const plan = planScreenshotModels(definitions)
   const files = [...modelFiles(userRoot), ...(defaultsRoot ? modelFiles(defaultsRoot) : [])].sort()
   plan.sourceHash = createHash('sha256').update(Buffer.concat(await Promise.all(files.map(file => readFile(file))))).digest('hex')
@@ -132,17 +145,22 @@ export async function discoverScreenshotModels(root: string, options: Screenshot
 /** Bind concrete fixture fields to [id], [slug], or :id route parameters. */
 export function screenshotFixturePath(path: string, model: string | undefined, fixtures: ScreenshotFixtures, plan: ScreenshotModelPlan): string {
   if (!/\[[^\]]+\]|:[a-z][\w]*(?=\/|$|[?#])/i.test(path)) return path
+
   const candidates = model ? plan.models.filter(item => item.name === model) : plan.models.filter(item => item.api && path.replace(/^\//, '').startsWith(`${item.api.replace(/^\//, '')}/`))
   const candidate = candidates.length === 1 ? candidates[0] : undefined
   if (!candidate) throw new Error('A dynamic screenshot route needs an explicit model or an unambiguous model API URI')
+
   const row = fixtures[candidate.name]
   if (!row) throw new Error(`No screenshot fixture supplied for ${candidate.name}`)
+
   return path.replace(/\[([^\]]+)\]|:([a-z][\w]*)(?=\/|$|[?#])/gi, (_match, bracket: string, colon: string) => {
     const key = bracket || colon
     const field = key === 'id' ? candidate.primaryKey : key
     if (candidate.sensitiveFields.includes(field) || /token|secret|password/i.test(key)) throw new Error(`Refusing to publish a sensitive route parameter: ${key}`)
+
     const value = row[field]
     if (value === undefined || value === '' || (typeof value !== 'string' && typeof value !== 'number') || (typeof value === 'number' && !Number.isFinite(value))) throw new Error(`Screenshot fixture ${candidate.name} has no ${key}`)
+
     return encodeURIComponent(String(value))
   })
 }

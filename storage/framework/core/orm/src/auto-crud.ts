@@ -81,17 +81,22 @@ export function mapWriteError(
  */
 export function toSnakeCase(s: string): string {
   let hasUppercase = false
+
   for (let index = 0; index < s.length; index++) {
     const code = s.charCodeAt(index)
     if (code > 127)
       return s.replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase()
+
     if (code >= 65 && code <= 90) hasUppercase = true
   }
+
   if (!hasUppercase) return s
 
   let result = ''
+
   for (let index = 0; index < s.length; index++) {
     const code = s.charCodeAt(index)
+
     if (code < 65 || code > 90) {
       result += s[index]
       continue
@@ -104,6 +109,7 @@ export function toSnakeCase(s: string): string {
     if (index > 0 && (followsWord || endsAcronym)) result += '_'
     result += String.fromCharCode(code + 32)
   }
+
   return result
 }
 
@@ -140,7 +146,9 @@ export interface BelongsToEntry {
 export function belongsToEntries(belongsTo: unknown): BelongsToEntry[] {
   if (!Array.isArray(belongsTo))
     return []
+
   const entries: BelongsToEntry[] = []
+
   for (const relation of belongsTo) {
     const model = typeof relation === 'string'
       ? relation.trim()
@@ -149,12 +157,14 @@ export function belongsToEntries(belongsTo: unknown): BelongsToEntry[] {
         : ''
     if (!model)
       continue
+
     const declared = typeof relation === 'object' ? (relation as { foreignKey?: unknown }).foreignKey : undefined
     entries.push({
       model,
       foreignKey: typeof declared === 'string' && declared.trim() ? declared.trim() : `${toSnakeCase(model)}_id`,
     })
   }
+
   return entries
 }
 
@@ -236,6 +246,7 @@ export function stampOwnership(
       return { data, error: 'Ownership value is required' }
     if (!value.some(allowed => String(allowed) === String(data[ownerKey])))
       return { data, error: 'Ownership value is not available to this caller' }
+
     return { data: { ...data, [field]: data[ownerKey] } }
   }
 
@@ -288,6 +299,7 @@ export function getWritableFields(model: {
   for (const relation of belongsToEntries(model.belongsTo)) {
     if (guardedColumns.has(toSnakeCase(relation.foreignKey)))
       continue
+
     const words = relation.foreignKey.split('_').filter(Boolean)
     if (words.length === 0)
       continue
@@ -309,17 +321,21 @@ export function getWritableFields(model: {
  */
 export function filterFillable(body: Record<string, unknown> | null | undefined, fillableFields: string[]): Record<string, unknown> {
   if (!body || fillableFields.length === 0) return {}
+
   const result: Record<string, unknown> = {}
   let snakeByField: Map<string, string> | undefined
+
   for (const field of fillableFields) {
     if (Object.hasOwn(body, field)) {
       result[field] = body[field]
       continue
     }
+
     snakeByField ??= resolveFieldSpellingMap(fillableFields)
     const snake = snakeByField.get(field)!
     if (snake !== field && Object.hasOwn(body, snake)) result[field] = body[snake]
   }
+
   return result
 }
 
@@ -342,6 +358,7 @@ export function normalizeValidationValue(rule: { name?: unknown } | null | undef
   const month = Number(match[2])
   const day = Number(match[3])
   const parsed = new Date(Date.UTC(year, month - 1, day))
+
   if (
     parsed.getUTCFullYear() !== year
     || parsed.getUTCMonth() !== month - 1
@@ -363,14 +380,17 @@ const fieldSpellingMaps = new WeakMap<ResolvedFieldSpelling[], Map<string, strin
 
 function resolveFieldSpellings(fields: string[]): ResolvedFieldSpelling[] {
   const cached = fieldSpellingsByList.get(fields)
+
   if (cached && cached.length === fields.length) {
     let unchanged = true
+
     for (let index = 0; index < fields.length; index++) {
       if (cached[index]?.field !== fields[index]) {
         unchanged = false
         break
       }
     }
+
     if (unchanged) return cached
   }
 
@@ -397,11 +417,14 @@ function resolveFieldSpellingMap(fields: string[]): Map<string, string> {
  */
 export function dropHiddenInputs(data: Record<string, unknown>, hiddenFields: string[]): Record<string, unknown> {
   if (!hiddenFields.length) return data
+
   const out: Record<string, unknown> = { ...data }
+
   for (const { field, snake } of resolveFieldSpellings(hiddenFields)) {
     delete out[field]
     if (snake !== field) delete out[snake]
   }
+
   return out
 }
 
@@ -432,22 +455,27 @@ export function hiddenFieldsForModel(
   model: { attributes?: Record<string, { hidden?: boolean, sensitive?: boolean } | undefined> } | null | undefined,
 ): string[] {
   const fields = new Set<string>(FRAMEWORK_SECRET_COLUMNS)
+
   if (model?.attributes) {
     for (const [name, attr] of Object.entries(model.attributes)) {
       if (attr?.hidden === true || attr?.sensitive === true)
         fields.add(name)
     }
   }
+
   return [...fields]
 }
 
 export function stripHidden<T extends Record<string, unknown> | null | undefined>(record: T, hiddenFields: string[]): T {
   if (!record || hiddenFields.length === 0) return record
+
   const result = { ...record }
+
   for (const { field, snake } of resolveFieldSpellings(hiddenFields)) {
     delete result[field]
     if (snake !== field) delete result[snake]
   }
+
   return result
 }
 
@@ -490,11 +518,13 @@ export function buildReadColumnMap(
 ): Map<string, string> {
   const map = new Map<string, string>()
   const foreignKeys = belongsToEntries(belongsTo).map(relation => relation.foreignKey)
+
   for (const name of [...Object.keys(attributes ?? {}), ...SYSTEM_COLUMNS, ...foreignKeys]) {
     const column = toSnakeCase(name)
     // bun-query-builder interpolates ORDER BY / WHERE columns raw and
     // unquoted — only word-shaped columns may enter the map.
     if (!/^\w+$/.test(column)) continue
+
     map.set(name, column)
     map.set(column, column)
   }
@@ -503,6 +533,7 @@ export function buildReadColumnMap(
   for (const foreignKey of foreignKeys) {
     const column = toSnakeCase(foreignKey)
     if (!/^\w+$/.test(column)) continue
+
     const camel = column.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase())
     if (camel !== column && !map.has(camel))
       map.set(camel, column)
@@ -513,10 +544,12 @@ export function buildReadColumnMap(
   const hiddenColumns = new Set(hiddenFields.map(field => toSnakeCase(field)))
   for (const f of hiddenFields)
     map.delete(f)
+
   for (const [name, column] of [...map]) {
     if (hiddenColumns.has(column))
       map.delete(name)
   }
+
   return map
 }
 
@@ -539,17 +572,23 @@ export function applySorting<Q extends { orderBy: (_column: string, _direction: 
   columns: ReadonlyMap<string, string>,
 ): Q {
   if (!sortParam) return query
+
   let q = query
+
   for (const rawToken of String(sortParam).split(',')) {
     const tok = rawToken.trim()
     if (!tok) continue
+
     const desc = tok.startsWith('-')
     const requested = desc ? tok.slice(1) : tok
     if (!/^\w+$/.test(requested)) continue
+
     const column = columns.get(requested)
     if (!column) continue
+
     q = q.orderBy(column, desc ? 'desc' : 'asc')
   }
+
   return q
 }
 
@@ -581,24 +620,30 @@ function resolveAutoCrudCasts(
   attrs: string[],
 ): ResolvedAutoCrudCast[] {
   const cached = autoCrudCastsByDefinition.get(casts)
+
   if (cached && cached.length === attrs.length) {
     let unchanged = true
+
     for (let index = 0; index < attrs.length; index++) {
       const attr = attrs[index]!
+
       if (cached[index]?.attr !== attr || cached[index]?.definition !== casts[attr]) {
         unchanged = false
         break
       }
     }
+
     if (unchanged) return cached
   }
 
   const resolved: ResolvedAutoCrudCast[] = []
+
   for (const attr of attrs) {
     const castDef = casts[attr]!
     const caster = typeof castDef === 'string' ? AUTO_CRUD_CASTERS[castDef] : castDef
     resolved.push({ attr, snake: toSnakeCase(attr), definition: castDef, caster })
   }
+
   autoCrudCastsByDefinition.set(casts, resolved)
   return resolved
 }
@@ -623,18 +668,25 @@ export function applyCasts<T extends Record<string, unknown> | null | undefined>
   direction: 'get' | 'set',
 ): T {
   if (!record || typeof record !== 'object' || !casts) return record
+
   const attrs = Object.keys(casts)
   if (attrs.length === 0) return record
+
   const resolvedCasts = resolveAutoCrudCasts(casts, attrs)
   if (resolvedCasts.length === 0) return record
+
   const out: Record<string, unknown> = { ...record }
+
   for (const { attr, caster, snake } of resolvedCasts) {
     if (!caster) continue
+
     const cast = caster[direction]
     if (typeof cast !== 'function') continue
+
     if (Object.prototype.hasOwnProperty.call(out, attr)) out[attr] = cast.call(caster, out[attr])
     if (snake !== attr && Object.prototype.hasOwnProperty.call(out, snake)) out[snake] = cast.call(caster, out[snake])
   }
+
   return out as T
 }
 
@@ -691,9 +743,11 @@ function resolveWriteValidators(attributes: Record<string, WriteAttributeDefinit
   if (cached) return cached
 
   const validators: WriteValidatorDefinition[] = []
+
   for (const [field, definition] of Object.entries(attributes)) {
     const rule = definition?.validation?.rule as { name?: unknown, validate?: unknown } | undefined
     if (!definition || !rule || typeof rule.validate !== 'function') continue
+
     validators.push({
       definition,
       field,
@@ -722,18 +776,23 @@ function resolveWriteValidators(attributes: Record<string, WriteAttributeDefinit
 export function normalizeTimestampWrites<T>(data: T, model: WriteModelLike | null | undefined): T {
   if (!data || typeof data !== 'object' || Array.isArray(data))
     return data
+
   const record = data as Record<string, unknown>
   let result = record
+
   for (const key of dateTimeWriteKeys(model)) {
     if (!Object.prototype.hasOwnProperty.call(record, key))
       continue
+
     const converted = sqlDateTimeInput(record[key])
+
     if (converted !== record[key]) {
       if (result === record)
         result = { ...record }
       result[key] = converted
     }
   }
+
   return result as T
 }
 
@@ -756,16 +815,19 @@ export function dateTimeWriteKeys(model: WriteModelLike | null | undefined): Set
     traitColumns.push('created_at', 'updated_at')
   if (traits.useSoftDeletes ?? traits.softDeletable)
     traitColumns.push('deleted_at')
+
   for (const column of traitColumns) {
     if (!declared.has(column))
       keys.add(column)
   }
+
   for (const { field, rule } of resolveWriteValidators(attributes)) {
     if (isDateTimeColumnRule(rule)) {
       keys.add(field)
       keys.add(toSnakeCase(field))
     }
   }
+
   return keys
 }
 
@@ -794,13 +856,16 @@ export function validateWriteBody(
 
   const errors: Record<string, string[]> = Object.create(null)
   const context: Record<string, unknown> = Object.assign(Object.create(null), data)
+
   for (const [field, definition] of Object.entries(attributes)) {
     const column = toSnakeCase(field)
     const key = Object.hasOwn(data, field) ? field : column
     if (Object.hasOwn(data, key) || hook === 'creating' && definition && Object.hasOwn(definition, 'default'))
       context[field] = context[column] = Object.hasOwn(data, key) ? data[key] : definition?.default
   }
+
   let hasErrors = false
+
   for (const validator of validators) {
     const { definition, field, hasDefault } = validator
     // The attribute's camelCase name or its column's snake_case: the
@@ -811,6 +876,7 @@ export function validateWriteBody(
     const key = Object.prototype.hasOwnProperty.call(data, field) ? field : column
     const present = Object.prototype.hasOwnProperty.call(data, key)
     if (!present && hook === 'updating') continue
+
     const rule = applyConditionals(validator.rule, context)
 
     // An absent field on create is worth `default`, not `undefined`.
@@ -835,6 +901,7 @@ export function validateWriteBody(
     // storing an invalid row.
     const value = normalizeValidationValue(rule, raw)
     const result = validateRule(rule, value)
+
     if (!result.valid) {
       hasErrors = true
       const reported = Array.isArray(result.errors) ? result.errors : Object.values(result.errors).flat()
@@ -849,6 +916,7 @@ export function validateWriteBody(
       )
     }
   }
+
   return hasErrors ? { valid: false, errors: Object.fromEntries(Object.entries(errors)) } : { valid: true }
 }
 
@@ -882,10 +950,12 @@ export function routeShapeKey(method: string, path: string): string {
  */
 export function indexRouteShapes<T extends RegisteredRouteLike>(routes: readonly T[]): Map<string, T> {
   const index = new Map<string, T>()
+
   for (const route of routes) {
     const key = routeShapeKey(String(route.method ?? ''), String(route.path ?? ''))
     if (!index.has(key)) index.set(key, route)
   }
+
   return index
 }
 
@@ -918,6 +988,7 @@ export function routeShape(path: string): string {
 function middlewareList(raw: unknown): string[] {
   if (Array.isArray(raw))
     return raw.filter((m: unknown): m is string => typeof m === 'string' && m.length > 0)
+
   return typeof raw === 'string' && raw ? [raw] : []
 }
 
@@ -1187,6 +1258,7 @@ export async function policyDecision<TUser = unknown>(
   subject?: unknown,
 ): Promise<PolicyVerdict | null> {
   let gate: PolicyGate<TUser> | null
+
   try {
     gate = await deps.gate()
   }
@@ -1305,6 +1377,7 @@ export function buildIndexMeta(
     prev_page_url: page > 1 ? pageUrl(url, page - 1) : null,
     next_page_url: hasMore ? pageUrl(url, page + 1) : null,
   }
+
   if (total !== undefined && !Number.isNaN(total)) {
     const lastPage = Math.max(1, Math.ceil(total / perPage))
     meta.total = total
@@ -1312,6 +1385,7 @@ export function buildIndexMeta(
     meta.first_page_url = pageUrl(url, 1)
     meta.last_page_url = pageUrl(url, lastPage)
   }
+
   return meta
 }
 
@@ -1467,6 +1541,7 @@ export function shouldSkipUnscopedReadRoute(options: {
   rowScopingPolicy: ApiRowScopingPolicy
   middleware: readonly string[]
 }): boolean {
+
   if (options.rowScopingPolicy !== 'deny')
     return false
   if (options.rowScoped || options.declaredUnscoped)
@@ -1475,6 +1550,7 @@ export function shouldSkipUnscopedReadRoute(options: {
     return false
   if (hasRoleOrAuthorizationMiddleware(options.middleware))
     return false
+
   return true
 }
 
@@ -1490,6 +1566,7 @@ export function describeUnscopedReadModels(
     return null
 
   const names = [...modelNames].sort().join(', ')
+
   if (policy === 'deny') {
     return `[orm] security.api.rowScoping is 'deny': NOT registering unscoped index/show for ${modelNames.length} model(s) `
       + `with no row-level scoping - ${names}. Add an \`ownership\` config (e.g. parentOwnership/selfOwnership), `

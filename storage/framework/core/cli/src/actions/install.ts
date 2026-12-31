@@ -22,6 +22,7 @@ function assertValidPackageManager(pm: string): string {
       `Unsupported package manager: "${pm}". Allowed: ${[...ALLOWED_PACKAGE_MANAGERS].join(', ')}`,
     )
   }
+
   return pm
 }
 
@@ -33,6 +34,7 @@ function assertValidPackageName(name: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\s\u0000-\u001F\u007F]/.test(name) || name.includes('..') || !VALID_PACKAGE_SPECIFIER.test(name))
     throw new TypeError(`Invalid package name: "${name}"`)
+
   return name
 }
 
@@ -64,6 +66,7 @@ async function runInstall(name: string, options: InstallPackageOptions = { silen
   let timedOut = false
   let timeoutTimer: ReturnType<typeof setTimeout> | undefined
   let killTimer: ReturnType<typeof setTimeout> | undefined
+
   if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
     timeoutTimer = setTimeout(() => {
       timedOut = true
@@ -79,6 +82,7 @@ async function runInstall(name: string, options: InstallPackageOptions = { silen
   }
 
   let exitCode: number
+
   try {
     exitCode = await proc.exited
   }
@@ -117,5 +121,6 @@ export async function installPackage(name: string, options?: InstallPackageOptio
 export async function installStack(name: string, options?: InstallPackageOptions): Promise<void> {
   if (typeof name !== 'string' || !name || name !== name.trim() || name.startsWith('-') || name.includes('..') || !VALID_STACK_NAME.test(name))
     throw new TypeError(`Invalid stack name: "${name}"`)
+
   return runInstall(`@stacksjs/${name}`, options ?? { silent: true })
 }

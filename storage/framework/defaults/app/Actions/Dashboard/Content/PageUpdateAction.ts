@@ -47,6 +47,7 @@ export default new Action({
         const updated = await findRow('pages', id, trx)
         if (!updated)
           throw new Error('Updated page could not be loaded.')
+
         return updated
       })
 

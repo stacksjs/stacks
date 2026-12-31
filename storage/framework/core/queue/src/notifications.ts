@@ -133,6 +133,7 @@ export class FailedJobNotifier {
     // Check rate limit
     if (this.config.rateLimit) {
       const now = Date.now()
+
       if (now - this.lastResetTime > 3600000) {
         // Reset counter every hour
         this.notificationCount = 0
@@ -182,6 +183,7 @@ export class FailedJobNotifier {
 
     const batch = [...this.pendingBatch]
     this.pendingBatch = []
+
     if (this.batchTimeout) {
       clearTimeout(this.batchTimeout)
       this.batchTimeout = null
@@ -207,6 +209,7 @@ export class FailedJobNotifier {
     if (this.activeFlush) {
       await this.activeFlush.catch(() => { /* logged inside */ })
     }
+
     await this.flushBatch().catch(error => log.error('Failed to flush notification batch on shutdown:', error))
   }
 

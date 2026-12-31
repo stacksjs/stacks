@@ -36,6 +36,7 @@ export function readApproval(path: string): GenerationApproval | undefined {
 export function writeApprovalState(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const temporary = `${path}.${randomUUID()}`
+
   try {
     writeFileSync(temporary, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
     renameSync(temporary, path)

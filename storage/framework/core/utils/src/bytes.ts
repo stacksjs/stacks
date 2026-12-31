@@ -93,6 +93,7 @@ export function formatBytes(bytes: number, options: BytesOptions = {}): string {
     exponent++
     value /= base
   }
+
   const numberString = value.toLocaleString(locale, {
     minimumFractionDigits,
     maximumFractionDigits,
@@ -125,6 +126,7 @@ export function parseBytes(input: string): number {
   if (numberStr === undefined) {
     throw new Error(`Invalid byte string: ${input}`)
   }
+
   const number = Number(numberStr)
 
   if (!Number.isFinite(number)) {
@@ -138,8 +140,10 @@ export function parseBytes(input: string): number {
   const units = isBinary ? BINARY_UNITS : DECIMAL_UNITS
   const exponent = units.findIndex(value => value.toUpperCase() === normalizedUnit)
   if (exponent < 0) throw new Error(`Unknown byte unit: ${unit}`)
+
   const bytes = number * base ** exponent
   if (!Number.isFinite(bytes)) throw new RangeError('Byte value out of range')
+
   return bytes
 }
 

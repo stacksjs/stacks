@@ -96,6 +96,7 @@ export async function signCardAttachmentUrl(
     // same outcome as one that fails to: listed, but with nothing to open.
     if (typeof disk.signedUrl !== 'function')
       throw new Error(`disk '${row.disk}' does not support signedUrl`)
+
     return await disk.signedUrl(row.path, { expiresIn: CARD_ATTACHMENT_URL_TTL_SECONDS })
   }
   catch (err) {

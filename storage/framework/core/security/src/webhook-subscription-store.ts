@@ -76,10 +76,12 @@ export function createWebhookSubscriptionStore(
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
         throw new RangeError('Webhook URL must use http:// or https://')
       }
+
       const events = [...new Set(input.events.map(e => e.trim()).filter(Boolean))]
       if (events.length === 0) {
         throw new RangeError('Webhook subscription requires at least one event')
       }
+
       const nowIso = new Date(nowMs).toISOString()
       const sub: StoredWebhookSubscription = {
         id: randomUUID(),
@@ -99,6 +101,7 @@ export function createWebhookSubscriptionStore(
         if (list.length >= maxSubs) {
           throw new RangeError(`Tenant ${tKey} reached max webhook subscriptions (${maxSubs})`)
         }
+
         kv.set(subNs, tKey, [...list, sub], null, nowMs)
       })
       return sub
@@ -115,6 +118,7 @@ export function createWebhookSubscriptionStore(
         const next = list.filter(item => item.id !== subscriptionId)
         if (next.length === list.length)
           return false
+
         kv.set(subNs, tKey, next)
         return true
       })
@@ -142,6 +146,7 @@ export function createWebhookSubscriptionStore(
 
         const subs = kv.get<StoredWebhookSubscription[]>(subNs, tKey, nowMs) ?? []
         const idx = subs.findIndex(s => s.id === input.subscriptionId)
+
         if (idx !== -1) {
           const current = subs[idx]!
           const failures = input.ok ? 0 : current.consecutiveFailures + 1

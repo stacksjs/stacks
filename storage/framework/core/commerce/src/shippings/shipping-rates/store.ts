@@ -42,11 +42,13 @@ export async function store(data: NewShippingRate): Promise<ShippingRateJsonResp
       .executeTakeFirst()
     if (!model)
       throw new Error('Failed to resolve created shipping rate')
+
     return asModelRow<ShippingRateJsonResponse>(model)
   }
   catch (error) {
     if (error instanceof ShippingRateInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to create shipping rate: ${error.message}`)
     }
@@ -87,6 +89,7 @@ export async function bulkStore(data: NewShippingRate[]): Promise<number> {
   catch (error) {
     if (error instanceof ShippingRateInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to create shipping rates in bulk: ${error.message}`)
     }

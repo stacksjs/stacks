@@ -5,6 +5,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import type { TaxRateWriteData } from './types'
+
 type TaxRateJsonResponse = ModelRow<typeof TaxRate>
 
 /**
@@ -16,6 +17,7 @@ type TaxRateJsonResponse = ModelRow<typeof TaxRate>
  */
 export async function update(id: number, data: TaxRateWriteData): Promise<TaxRateJsonResponse | undefined> {
   data = parseTaxRateWriteData(data)
+
   try {
     if (!id)
       throw new Error('Tax rate ID is required for update')
@@ -32,6 +34,7 @@ export async function update(id: number, data: TaxRateWriteData): Promise<TaxRat
 
       const isDefault = data.is_default ?? storedBoolean(current.is_default, false)
       const updatedAt = formatDate(new Date())
+
       if (isDefault) {
         await trx
           .updateTable('tax_rates')
@@ -77,6 +80,7 @@ export async function updateStatus(
   status: 'active' | 'inactive',
 ): Promise<TaxRateJsonResponse> {
   status = parseTaxRateWriteData({ status }).status!
+
   try {
     const result = await db
       .updateTable('tax_rates')
@@ -114,6 +118,7 @@ export async function updateRate(
   rate: number,
 ): Promise<TaxRateJsonResponse> {
   rate = parseTaxRateWriteData({ rate }).rate!
+
   try {
     const result = await db
       .updateTable('tax_rates')
@@ -148,6 +153,7 @@ export async function updateRate(
  */
 export async function updateDefaultStatus(id: number, isDefault: boolean): Promise<boolean> {
   isDefault = parseTaxRateWriteData({ is_default: isDefault }).is_default!
+
   try {
     return await db.transaction(async (trx) => {
       const existing = await trx
@@ -160,6 +166,7 @@ export async function updateDefaultStatus(id: number, isDefault: boolean): Promi
         return false
 
       const updatedAt = formatDate(new Date())
+
       if (isDefault) {
         await trx
           .updateTable('tax_rates')
@@ -180,6 +187,7 @@ export async function updateDefaultStatus(id: number, isDefault: boolean): Promi
   catch (error) {
     if (error instanceof Error)
       throw new TypeError(`Failed to update tax rate default status: ${error.message}`)
+
     throw error
   }
 }

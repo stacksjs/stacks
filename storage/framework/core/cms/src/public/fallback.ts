@@ -77,10 +77,12 @@ export async function cmsPageFallback(
     return await renderCmsPage(site, page)
 
   const redirect = await resolveRedirectDetailed(site.id, path, { trackHit: true })
+
   if (redirect) {
     if (redirect.statusCode === 410) {
       return new Response(null, { status: 410 })
     }
+
     const location = url.search && redirect.toPath.includes('?')
       ? `${redirect.toPath}&${url.search.slice(1)}`
       : redirect.toPath + url.search

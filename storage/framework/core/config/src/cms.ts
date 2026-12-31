@@ -13,6 +13,7 @@ const PREFIXABLE_SET = new Set<string>(CMS_PREFIXABLE_TABLES)
 function rawCmsConfig(override?: CmsConfig): Record<string, unknown> {
   if (override !== undefined)
     return override as Record<string, unknown>
+
   const root = config as unknown as Record<string, unknown>
   const raw = Object.hasOwn(root, 'cms') ? root.cms : undefined
   return raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
@@ -28,9 +29,11 @@ export function cmsTablePrefix(override?: CmsConfig): string {
     return ''
   if (typeof value !== 'string')
     throw new TypeError(`[cms] config.cms.tablePrefix must be a string, received ${typeof value}.`)
+
   const trimmed = value.trim()
   if (!VALID_TABLE_PREFIX.test(trimmed))
     throw new RangeError(`[cms] Invalid config.cms.tablePrefix "${value}". Use ASCII letters, digits, and underscores starting with a letter (for example "cms_").`)
+
   return trimmed
 }
 
@@ -43,6 +46,7 @@ export function cmsTable(table: CmsTableName | (string & {}), override?: CmsConf
   const prefix = cmsTablePrefix(override)
   if (!prefix)
     return table
+
   const lower = table.toLowerCase()
   return PREFIXABLE_SET.has(lower) ? `${prefix}${lower}` : table
 }
@@ -57,6 +61,7 @@ export function cmsTable(table: CmsTableName | (string & {}), override?: CmsConf
  */
 export function cmsSubsystem(name: CmsSubsystem, override?: CmsConfig): boolean {
   const cfg = rawCmsConfig(override)
+
   if (override === undefined) {
     if (!feature('cms'))
       return false
@@ -104,8 +109,10 @@ const CMS_MODEL_TO_SUBSYSTEM: Readonly<Record<string, CmsSubsystem>> = {
 export function cmsModelEnabled(modelName: string, override?: CmsConfig): boolean {
   if (modelName === 'Author')
     return cmsSubsystem('pages', override) || cmsSubsystem('posts', override)
+
   const subsystem = CMS_MODEL_TO_SUBSYSTEM[modelName]
   if (!subsystem)
     return cmsSubsystem('pages', override) || cmsSubsystem('posts', override)
+
   return cmsSubsystem(subsystem, override)
 }

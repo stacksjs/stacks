@@ -41,6 +41,7 @@ export function useDropZone(
       const onDragLeave = (event: DragEvent): void => {
         event.preventDefault()
         dragCounter--
+
         if (dragCounter <= 0) {
           dragCounter = 0
           isOverDropZone.value = false

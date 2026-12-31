@@ -170,6 +170,7 @@ export function captureContextSnapshot(): ContextSnapshot | undefined {
     const hasHidden = Object.keys(snapshot.hidden).length > 0
     if (!hasData && !hasHidden)
       return undefined
+
     return snapshot
   }
   catch {
@@ -189,6 +190,7 @@ export function runWithContextSnapshot<T>(
     if (snapshot) {
       Context.hydrate(snapshot)
     }
+
     return fn()
   })
 }
@@ -208,9 +210,11 @@ export function createEnvelope(
   const snapshot = extra?.contextSnapshot !== undefined ? extra.contextSnapshot : captureContextSnapshot()
   let traceparent = extra?.traceparent
   let tracestate = extra?.tracestate
+
   if (!traceparent) {
     try {
       const activeTrace = currentTraceContext()
+
       if (activeTrace) {
         traceparent = formatTraceparent(activeTrace)
         if (!tracestate && activeTrace.traceState)
@@ -221,6 +225,7 @@ export function createEnvelope(
       // Tracing must never block job dispatch.
     }
   }
+
   return {
     jobName,
     payload,
@@ -271,6 +276,7 @@ export async function sealChainState(envelope: JobEnvelope): Promise<JobEnvelope
     return envelope
   if (!envelope.encrypted && !chain.remaining.some(step => step.options?.encrypted))
     return envelope
+
   assertEnvelopeSerializable(envelope)
   const { encrypt } = await import('@stacksjs/security')
   const { remaining, catchJob, ...open } = chain
@@ -284,6 +290,7 @@ export async function sealChainState(envelope: JobEnvelope): Promise<JobEnvelope
 export async function openChainState(chain: ChainEnvelopeState): Promise<ChainEnvelopeState> {
   if (!chain.sealed)
     return chain
+
   const { decrypt } = await import('@stacksjs/security')
   const { sealed, ...open } = chain
   return { ...open, ...JSON.parse(await decrypt(sealed)) as Pick<ChainEnvelopeState, 'remaining' | 'catchJob'> }
@@ -298,18 +305,22 @@ export async function openChainState(chain: ChainEnvelopeState): Promise<ChainEn
 export async function decryptEnvelopePayload(envelope: JobEnvelope): Promise<JobEnvelope> {
   if (!envelope.encrypted)
     return envelope
+
   if (typeof envelope.payload !== 'string') {
     throw new Error(`[queue] Encrypted job "${envelope.jobName}" has non-string ciphertext payload`)
   }
+
   const { decrypt } = await import('@stacksjs/security')
   const plaintext = await decrypt(envelope.payload)
   let decoded: unknown
+
   try {
     decoded = JSON.parse(plaintext)
   }
   catch (cause) {
     throw new Error(`[queue] Decrypted payload for job "${envelope.jobName}" is not valid JSON`, { cause })
   }
+
   return {
     ...envelope,
     payload: decoded,
@@ -431,6 +442,7 @@ function serializationError(envelope: JobEnvelope, cause: unknown): Error {
     // Only now is the second walk worth paying for, and only to name a
     // property the cause has already told us exists.
     let offender: { path: string, value: bigint } | null = null
+
     try {
       offender = findBigInt(envelope, '', new Set())
     }
@@ -527,6 +539,7 @@ function findBigInt(value: unknown, path: string, seen: Set<object>): { path: st
 
   if (seen.has(value))
     return null
+
   seen.add(value)
 
   if (Array.isArray(value)) {
@@ -535,6 +548,7 @@ function findBigInt(value: unknown, path: string, seen: Set<object>): { path: st
       if (hit)
         return hit
     }
+
     return null
   }
 
@@ -560,8 +574,10 @@ export type ParsedEnvelope =
 // the migration-window message a single time. Per-source bucket so
 // each fallback path's warning is independent.
 const warned = new Set<string>()
+
 function warnOnce(source: string, message: string): void {
   if (warned.has(source)) return
+
   warned.add(source)
   // eslint-disable-next-line no-console
   console.warn(message)
@@ -589,17 +605,21 @@ export function clearEnvelopeWarnings(): void {
  */
 export function parseEnvelope(raw: unknown): ParsedEnvelope {
   let obj: Record<string, unknown>
+
   if (typeof raw === 'string') {
     let parsed: unknown
+
     try {
       parsed = JSON.parse(raw)
     }
     catch {
       return { ok: false, reason: 'malformed', detail: 'not valid JSON' }
     }
+
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { ok: false, reason: 'malformed', detail: 'expected JSON object' }
     }
+
     obj = parsed as Record<string, unknown>
   }
   else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
@@ -614,6 +634,7 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
     if (typeof obj.jobName !== 'string' || obj.jobName.trim().length === 0) {
       return { ok: false, reason: 'missing-job-name' }
     }
+
     const envelope: JobEnvelope = {
       jobName: obj.jobName,
       payload: obj.payload,
@@ -681,6 +702,7 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
     if (jobName.trim().length === 0) {
       return { ok: false, reason: 'missing-job-name' }
     }
+
     warnOnce(
       'laravel-legacy',
       '[queue/envelope] Processing Laravel-legacy job envelope (`{ job, data }` shape). '
@@ -706,6 +728,7 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
 function isContextSnapshot(value: unknown): value is ContextSnapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return false
+
   const record = value as Record<string, unknown>
   return (
     typeof record.data === 'object' && record.data !== null && !Array.isArray(record.data)
@@ -716,6 +739,7 @@ function isContextSnapshot(value: unknown): value is ContextSnapshot {
 function isChainState(value: unknown): value is ChainEnvelopeState {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return false
+
   const record = value as Record<string, unknown>
   return (
     typeof record.chainId === 'string'

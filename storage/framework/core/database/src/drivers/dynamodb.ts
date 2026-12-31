@@ -191,25 +191,33 @@ function toDynamoValue(value: unknown): DynamoAttributeValue {
   if (value === null || value === undefined) {
     return { NULL: true }
   }
+
   if (typeof value === 'string') {
     return { S: value }
   }
+
   if (typeof value === 'number') {
     return { N: String(value) }
   }
+
   if (typeof value === 'boolean') {
     return { BOOL: value }
   }
+
   if (Array.isArray(value)) {
     return { L: value.map(v => toDynamoValue(v)) }
   }
+
   if (typeof value === 'object') {
     const m: Record<string, DynamoAttributeValue> = {}
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       m[k] = toDynamoValue(v)
     }
+
     return { M: m }
   }
+
   return { S: String(value) }
 }
 
@@ -227,13 +235,17 @@ function fromDynamoValue(attr: DynamoAttributeValue): unknown {
     return attr.BOOL
   if ('L' in attr && attr.L !== undefined)
     return attr.L.map(v => fromDynamoValue(v))
+
   if ('M' in attr && attr.M !== undefined) {
     const obj: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(attr.M)) {
       obj[k] = fromDynamoValue(v)
     }
+
     return obj
   }
+
   if ('SS' in attr && attr.SS !== undefined)
     return attr.SS
   if ('NS' in attr && attr.NS !== undefined)
@@ -242,6 +254,7 @@ function fromDynamoValue(attr: DynamoAttributeValue): unknown {
     return attr.B
   if ('BS' in attr && attr.BS !== undefined)
     return attr.BS
+
   return null
 }
 
@@ -250,15 +263,18 @@ function fromDynamoValue(attr: DynamoAttributeValue): unknown {
  */
 function marshall(obj: Record<string, unknown>): DynamoItem {
   const result: DynamoItem = {}
+
   for (const [key, value] of Object.entries(obj)) {
     result[key] = toDynamoValue(value)
   }
+
   return result
 }
 
 function marshallValue(value: unknown): DynamoAttributeValue {
   const marshalled = marshall({ value }).value
   if (!marshalled) throw new Error('Failed to marshal DynamoDB attribute value')
+
   return marshalled
 }
 
@@ -267,9 +283,11 @@ function marshallValue(value: unknown): DynamoAttributeValue {
  */
 function unmarshall(obj: DynamoItem): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(obj)) {
     result[key] = fromDynamoValue(value)
   }
+
   return result
 }
 
@@ -523,6 +541,7 @@ export class EntityQueryBuilder<T = unknown> {
           break
         }
       }
+
       idx++
     }
 
@@ -574,6 +593,7 @@ export class EntityQueryBuilder<T = unknown> {
         exprValues[valueKey] = marshallValue(cond.value)
         filterParts.push(`${nameKey} ${cond.operator} ${valueKey}`)
       }
+
       idx++
     }
 
@@ -584,18 +604,21 @@ export class EntityQueryBuilder<T = unknown> {
     // Build projection expression
     if (this._projectionAttrs.length > 0) {
       const projParts: string[] = []
+
       for (const attr of this._projectionAttrs) {
         const nameKey = `#proj${idx}`
         exprNames[nameKey] = attr
         projParts.push(nameKey)
         idx++
       }
+
       request.ProjectionExpression = projParts.join(', ')
     }
 
     if (Object.keys(exprNames).length > 0) {
       request.ExpressionAttributeNames = exprNames
     }
+
     if (Object.keys(exprValues).length > 0) {
       request.ExpressionAttributeValues = exprValues
     }
@@ -647,6 +670,7 @@ export class EntityQueryBuilder<T = unknown> {
     const hasFilter = Boolean(this._entityType || this._filterConditions.length > 0)
     const savedLimit = this._limitValue
     const savedStartKey = this._startKey
+
     try {
       // Only cap Limit=1 when there is no FilterExpression; DynamoDB applies
       // Limit BEFORE filtering, so Limit=1 under a filter can skip matching rows.
@@ -655,6 +679,7 @@ export class EntityQueryBuilder<T = unknown> {
 
       const isQuery = this._pkValue !== undefined
       let lastKey: Record<string, unknown> | undefined
+
       do {
         if (lastKey)
           this._startKey = lastKey
@@ -664,6 +689,7 @@ export class EntityQueryBuilder<T = unknown> {
           : await this.client.scan(request)
         if (response.Items && response.Items.length > 0)
           return unmarshall(response.Items[0]!) as T
+
         lastKey = response.LastEvaluatedKey ? unmarshall(response.LastEvaluatedKey) : undefined
       } while (lastKey && hasFilter)
       return undefined
@@ -691,6 +717,7 @@ export class EntityQueryBuilder<T = unknown> {
         const request = this.toRequest()
         const client = this.client
         if (!client) throw new Error('DynamoDB client is not configured')
+
         const isQuery = this._pkValue !== undefined
         const response = isQuery
           ? await client.query(request)
@@ -873,6 +900,7 @@ class DynamoClient {
     if (!this.client) {
       throw new Error('DynamoDB client not configured. Call setClient() first.')
     }
+
     if (!this._configured) {
       throw new Error('DynamoDB not configured. Call dynamo.connection() first.')
     }
@@ -905,8 +933,10 @@ class DynamoClient {
 
     const BATCH_LIMIT = 25
     const MAX_RETRIES = 5
+
     for (let i = 0; i < requestItems.length; i += BATCH_LIMIT) {
       let pending: Array<Record<string, unknown>> = requestItems.slice(i, i + BATCH_LIMIT)
+
       for (let attempt = 0; pending.length > 0; attempt++) {
         const response = await this.client.batchWriteItem({
           RequestItems: {
@@ -918,6 +948,7 @@ class DynamoClient {
           break
         if (attempt >= MAX_RETRIES)
           throw new Error(`[dynamodb] batchWrite left ${unprocessed.length} unprocessed item(s) after ${MAX_RETRIES} retries`)
+
         pending = unprocessed
         await new Promise(resolve => setTimeout(resolve, Math.min(1000, 25 * 2 ** attempt)))
       }
@@ -931,6 +962,7 @@ class DynamoClient {
     if (!this.client) {
       throw new Error('DynamoDB client not configured. Call setClient() first.')
     }
+
     if (!this._configured) {
       throw new Error('DynamoDB not configured. Call dynamo.connection() first.')
     }
@@ -947,15 +979,18 @@ class DynamoClient {
           TableName: this.tableName,
           Item: marshall(item),
         }
+
         if (op.put.condition) {
           putPayload.ConditionExpression = op.put.condition
         }
+
         transactItems.push({ Put: putPayload })
       }
       else if (op.update) {
         const key: Record<string, unknown> = {
           [this.pkAttribute]: op.update.pk,
         }
+
         if (op.update.sk) {
           key[this.skAttribute] = op.update.sk
         }
@@ -967,6 +1002,7 @@ class DynamoClient {
 
         if (op.update.set) {
           const setParts: string[] = []
+
           for (const [attr, value] of Object.entries(op.update.set)) {
             const nameKey = `#set${idx}`
             const valueKey = `:set${idx}`
@@ -975,6 +1011,7 @@ class DynamoClient {
             setParts.push(`${nameKey} = ${valueKey}`)
             idx++
           }
+
           if (setParts.length > 0) {
             updateParts.push(`SET ${setParts.join(', ')}`)
           }
@@ -982,6 +1019,7 @@ class DynamoClient {
 
         if (op.update.add) {
           const addParts: string[] = []
+
           for (const [attr, value] of Object.entries(op.update.add)) {
             const nameKey = `#add${idx}`
             const valueKey = `:add${idx}`
@@ -990,6 +1028,7 @@ class DynamoClient {
             addParts.push(`${nameKey} ${valueKey}`)
             idx++
           }
+
           if (addParts.length > 0) {
             updateParts.push(`ADD ${addParts.join(', ')}`)
           }
@@ -997,12 +1036,14 @@ class DynamoClient {
 
         if (op.update.remove && op.update.remove.length > 0) {
           const removeParts: string[] = []
+
           for (const attr of op.update.remove) {
             const nameKey = `#rem${idx}`
             exprNames[nameKey] = attr
             removeParts.push(nameKey)
             idx++
           }
+
           updateParts.push(`REMOVE ${removeParts.join(', ')}`)
         }
 
@@ -1025,9 +1066,11 @@ class DynamoClient {
             [this.skAttribute]: op.delete.sk,
           }),
         }
+
         if (op.delete.condition) {
           deletePayload.ConditionExpression = op.delete.condition
         }
+
         transactItems.push({ Delete: deletePayload })
       }
       else if (op.conditionCheck) {
@@ -1108,6 +1151,7 @@ class DynamoClient {
     const key: Record<string, unknown> = {
       [this.pkAttribute]: pk,
     }
+
     if (sk) {
       key[this.skAttribute] = sk
     }
@@ -1129,6 +1173,7 @@ class DynamoClient {
     const key: Record<string, unknown> = {
       [this.pkAttribute]: pk,
     }
+
     if (sk) {
       key[this.skAttribute] = sk
     }
@@ -1139,6 +1184,7 @@ class DynamoClient {
     let idx = 0
 
     const setParts: string[] = []
+
     for (const [attr, value] of Object.entries(updates)) {
       const nameKey = `#upd${idx}`
       const valueKey = `:upd${idx}`
@@ -1225,9 +1271,11 @@ export function parseKeyPattern(pattern: string, key: string): Record<string, st
  */
 export function buildKey(pattern: string, values: Record<string, string>): string {
   let key = pattern
+
   for (const [field, value] of Object.entries(values)) {
     key = key.replace(`{${field}}`, value)
   }
+
   return key
 }
 

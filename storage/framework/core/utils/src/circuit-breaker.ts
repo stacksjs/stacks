@@ -87,15 +87,19 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
   if (!Number.isFinite(failureThreshold) || failureThreshold < 1) {
     throw new RangeError('CircuitBreaker failureThreshold must be at least 1')
   }
+
   if (!Number.isFinite(resetTimeoutMs) || resetTimeoutMs < 0) {
     throw new RangeError('CircuitBreaker resetTimeoutMs must be non-negative')
   }
+
   if (!Number.isFinite(halfOpenMaxCalls) || halfOpenMaxCalls < 1) {
     throw new RangeError('CircuitBreaker halfOpenMaxCalls must be at least 1')
   }
+
   if (slidingWindowMs !== undefined && (!Number.isFinite(slidingWindowMs) || slidingWindowMs <= 0)) {
     throw new RangeError('CircuitBreaker slidingWindowMs must be positive')
   }
+
   if (!Number.isFinite(jitterRatio) || jitterRatio < 0 || jitterRatio > 1) {
     throw new RangeError('CircuitBreaker jitterRatio must be between 0 and 1')
   }
@@ -118,6 +122,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
   function transition(to: CircuitState, reason: string, timestamp: number): void {
     if (currentState === to) return
+
     const from = currentState
     currentState = to
     // Observers must never turn a completed operation into a failed call.
@@ -133,6 +138,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
   function computeResetDelay(): number {
     if (jitterRatio === 0 || resetTimeoutMs === 0) return resetTimeoutMs
+
     const spread = resetTimeoutMs * jitterRatio
     const offset = (Math.random() * 2 - 1) * spread
     return Math.max(0, Math.round(resetTimeoutMs + offset))
@@ -140,7 +146,9 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
   function pruneWindow(nowTs: number): void {
     if (slidingWindowMs === undefined) return
+
     const cutoff = nowTs - slidingWindowMs
+
     while (failureTimestamps.length > 0 && failureTimestamps[0]! < cutoff) {
       failureTimestamps.shift()
     }
@@ -238,22 +246,28 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
       rejected++
       const retryAfter = nextAttemptAt !== null ? Math.max(0, nextAttemptAt - nowTs) : resetTimeoutMs
       const err = new CircuitOpenError(name, retryAfter, 'open')
+
       if (fallback) {
         return await fallback(err)
       }
+
       throw err
     }
 
     const isProbe = currentState === 'half-open'
+
     if (isProbe) {
       if (halfOpenInFlight + halfOpenSuccesses >= halfOpenMaxCalls) {
         rejected++
         const err = new CircuitOpenError(name, resetTimeoutMs, 'half-open')
+
         if (fallback) {
           return await fallback(err)
         }
+
         throw err
       }
+
       halfOpenInFlight++
     }
 
@@ -262,6 +276,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
     try {
       const result = await fn()
+
       if (callGeneration !== generation) {
         return result
       }
@@ -272,8 +287,10 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
       if (isProbe) {
         halfOpenInFlight = Math.max(0, halfOpenInFlight - 1)
+
         if (currentState === 'half-open') {
           halfOpenSuccesses++
+
           if (halfOpenSuccesses >= halfOpenMaxCalls) {
             closeCircuit('half-open probes succeeded', doneTs)
           }
@@ -288,6 +305,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
     catch (error: unknown) {
       if (callGeneration === generation) {
         const doneTs = clock()
+
         if (isProbe) {
           halfOpenInFlight = Math.max(0, halfOpenInFlight - 1)
         }
@@ -304,6 +322,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
             if (slidingWindowMs !== undefined) {
               pruneWindow(doneTs)
               failureTimestamps.push(doneTs)
+
               if (failureTimestamps.length >= failureThreshold) {
                 openCircuit(`sliding window failure threshold (${failureThreshold}) reached`, doneTs)
               }
@@ -318,6 +337,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
       if (fallback) {
         return await fallback(error)
       }
+
       throw error
     }
   }
@@ -340,10 +360,12 @@ export class CircuitBreakerRegistry {
 
   for(name: string, options?: Omit<CircuitBreakerOptions, 'name'>): CircuitBreakerInstance {
     let instance = this.breakers.get(name)
+
     if (!instance) {
       instance = createCircuitBreaker({ ...options, name })
       this.breakers.set(name, instance)
     }
+
     return instance
   }
 
@@ -375,9 +397,11 @@ export class CircuitBreakerRegistry {
 
   allMetrics(): Record<string, CircuitBreakerMetrics> {
     const out: Record<string, CircuitBreakerMetrics> = {}
+
     for (const [name, breaker] of this.breakers.entries()) {
       out[name] = breaker.metrics()
     }
+
     return out
   }
 }

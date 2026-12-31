@@ -27,20 +27,25 @@ export async function rowToken(options: RowTokenOptions): Promise<string | null>
   for (const key of Object.keys(scope)) assertSqlIdentifier(key)
   if (!['read', 'enable', 'rotate', 'disable'].includes(action)) throw new Error('Invalid token operation')
   if (!Object.keys(scope).length) throw new Error('A token operation requires a scope')
+
   const currentToken = (row: Record<string, unknown>): string | null => typeof row[column] === 'string' && row[column] ? row[column] as string : null
+
   if (action === 'read') {
     let query = (options.tx ?? db).selectFrom(table).select([column])
     for (const [key, value] of Object.entries(scope)) query = value === null ? query.whereNull(key) : query.where(key, '=', value)
     const rows = await query.limit(2).execute()
     if (rows.length > 1) throw new Error('Token operations require a unique owner scope')
+
     const row = rows[0]
     if (!row) throw new RowTokenNotFoundError('Token owner not found')
+
     return currentToken(row)
   }
   // An object wrapper distinguishes a missing owner from a disabled (null) token.
   const result = await withLockedRow(table, scope, async (row, tx) => {
     const current = currentToken(row)
     const token = action === 'disable' ? null : action === 'enable' && current ? current : randomBytes(32).toString('hex')
+
     if (token !== current) {
       const values: Record<string, unknown> = { [column]: token }
       if (timestamp) values[timestamp] = sqlDateTime()
@@ -48,8 +53,11 @@ export async function rowToken(options: RowTokenOptions): Promise<string | null>
       for (const [key, value] of Object.entries(scope)) update = value === null ? update.whereNull(key) : update.where(key, '=', value)
       await update.execute()
     }
+
     return { token }
   }, options)
+
   if (!result) throw new RowTokenNotFoundError('Token owner not found')
+
   return result.token
 }

@@ -67,20 +67,24 @@ export class ValidatedInput<T extends Record<string, unknown> = Record<string, u
 
   only<K extends keyof T>(keys: readonly K[]): Pick<T, K> {
     const out = {} as Pick<T, K>
+
     for (const key of keys) {
       if (Object.prototype.hasOwnProperty.call(this.data, key))
         out[key] = this.data[key]
     }
+
     return out
   }
 
   except<K extends keyof T>(keys: readonly K[]): Omit<T, K> {
     const omit = new Set<PropertyKey>(keys)
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(this.data)) {
       if (!omit.has(k))
         out[k] = v
     }
+
     return out as Omit<T, K>
   }
 
@@ -124,6 +128,7 @@ function mergeCustomMessages(
     if (typeof value === 'string') {
       // Support Laravel `'field.rule': 'message'` dot syntax
       const lastDot = key.lastIndexOf('.')
+
       if (lastDot > 0 && !Object.hasOwn(rules, key)) {
         const field = key.slice(0, lastDot)
         const ruleName = key.slice(lastDot + 1)
@@ -139,12 +144,15 @@ function mergeCustomMessages(
   }
 
   const out: ValidationRules = {}
+
   for (const [field, def] of Object.entries(rules)) {
     const extra = grouped[field]
+
     if (!extra) {
       out[field] = def
       continue
     }
+
     if (!Array.isArray(def) && 'rule' in def) {
       out[field] = {
         rule: def.rule,
@@ -273,10 +281,12 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
   // eslint-disable-next-line ts/no-empty-object-type -- `(string & {})` preserves field autocomplete while staying open
   only<const K extends (keyof TValidated & string) | (string & {})>(...keys: K[]): Partial<Record<K, unknown>> {
     const out: Record<string, unknown> = {}
+
     for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(this.inputData, k))
         out[k] = this.inputData[k]
     }
+
     return out as Partial<Record<K, unknown>>
   }
 
@@ -301,6 +311,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     beginValidation(this.errorBag)
     this.validatedData = null
     const source = request ?? this.rawRequest
+
     if (source !== undefined) {
       this.rawRequest = source
       this.inputData = { ...(await gatherRequestInput(source, options)) }
@@ -322,6 +333,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     })
 
     const afterHooks = this.after()
+
     if (afterHooks.length > 0) {
       const extraErrors: Record<string, string[]> = Object.create(null)
       const ctx: FormRequestAfterContext<TValidated> = {
@@ -357,6 +369,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
     }
 
     this.validatedData = validatedPayload
+
     try {
       await this.passedValidation()
       return this.validatedData
@@ -378,6 +391,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
       throw new Error('FormRequest has not been validated yet. Call await request.validate() first.')
     if (key === undefined)
       return { ...this.validatedData }
+
     return Object.prototype.hasOwnProperty.call(this.validatedData, key) && this.validatedData[key] !== undefined
       ? this.validatedData[key]
       : defaultValue
@@ -389,6 +403,7 @@ export abstract class FormRequest<TValidated extends Record<string, unknown> = R
   safe(): ValidatedInput<TValidated> {
     if (this.validatedData === null)
       throw new Error('FormRequest has not been validated yet. Call await request.validate() first.')
+
     return new ValidatedInput(this.validatedData)
   }
 }
@@ -445,12 +460,14 @@ export function defineFormRequest<const TRules extends ValidationRules>(
     override messages(): Record<string, FieldMessages | string> {
       if (!options.messages)
         return {}
+
       return (typeof options.messages === 'function' ? options.messages(this) : options.messages) as Record<string, FieldMessages | string>
     }
 
     override attributes(): Record<string, string> {
       if (!options.attributes)
         return {}
+
       return (typeof options.attributes === 'function' ? options.attributes(this) : options.attributes) as Record<string, string>
     }
 

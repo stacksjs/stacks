@@ -69,9 +69,11 @@ export function calculateLineItemRefund(input: PartialRefundInput): PartialRefun
   const remainingTotal = Math.max(0, Math.round(input.orderTotalCents) - prevTotal)
 
   let itemRefundCents = 0
+
   for (const line of input.affectedLines) {
     if (line.orderedQuantity <= 0 || line.affectedQuantity <= 0 || line.lineSubtotalCents <= 0)
       continue
+
     const qty = Math.min(line.affectedQuantity, line.orderedQuantity)
     itemRefundCents += Math.round((line.lineSubtotalCents * qty) / line.orderedQuantity)
   }
@@ -134,6 +136,7 @@ export function evaluateBuyerIssueRisk(history: BuyerIssueHistory): BuyerIssueRi
   const ratio = history.completedOrderCount > 0
     ? history.lifetimeIssueCount / history.completedOrderCount
     : history.lifetimeIssueCount
+
   if (history.completedOrderCount >= 3 && ratio > 0.35) {
     riskScore += 40
     reasons.push('high_lifetime_claim_ratio')
@@ -155,6 +158,7 @@ export function evaluateBuyerIssueRisk(history: BuyerIssueHistory): BuyerIssueRi
     return { decision: 'manual_review', riskScore, reasons }
   if (riskScore >= 30)
     return { decision: 'credit_only', riskScore, reasons }
+
   return { decision: 'auto_approve', riskScore, reasons }
 }
 

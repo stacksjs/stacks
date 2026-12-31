@@ -46,9 +46,11 @@ export async function update(id: number, data: Omit<PaymentUpdate, 'id'>): Promi
     if (isUniqueViolation(error)) {
       throw new Error('A payment with this transaction ID already exists')
     }
+
     if (error instanceof Error) {
       throw new Error(`Failed to update payment: ${error.message}`)
     }
+
     throw error
   }
 }
@@ -100,6 +102,7 @@ export async function recordRefund(id: number, amount: number, options: RecordRe
         : undefined
       if (byKey && (Number(byKey.payment_id) !== id || Number(byKey.amount) !== amount))
         throw new Error(`Idempotency key "${givenKey}" cannot be refunded again: it belongs to another refund`)
+
       const recorded = byKey ?? (providerRefundId ? (await refundRows(trx, 'payment_id', id)).find(row => row.provider_refund_id === providerRefundId) : undefined)
       if (recorded && recorded.status !== 'failed')
         return null
@@ -108,6 +111,7 @@ export async function recordRefund(id: number, amount: number, options: RecordRe
     const status = String(payment.status || '')
     if (!REFUNDABLE_STATUSES.has(status))
       throw new Error(`Payment status ${status || 'unknown'} cannot be refunded`)
+
     const remaining = Number(payment.amount || 0) - Number(payment.refund_amount ?? 0)
     if (amount > remaining)
       throw new Error(`Refund amount exceeds the remaining ${remaining} minor units`)
@@ -126,8 +130,10 @@ export async function recordRefund(id: number, amount: number, options: RecordRe
     if (order)
       await emitOrderRefunded(order, amount)
   }
+
   const updated = await fetchById(id)
   if (!updated)
     throw new Error(`Payment with ID ${id} disappeared during refund`)
+
   return updated
 }

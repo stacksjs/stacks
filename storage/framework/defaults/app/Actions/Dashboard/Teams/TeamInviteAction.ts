@@ -49,6 +49,7 @@ export default new Action({
     const pendingKey = `${teamId}:${email}`
     const expiresAt = invitationExpiresAt()
     let created: { id: number, teamName: string } | Response
+
     try {
       const requester = await request.user()
       const requesterId = Number(requester?.id)
@@ -77,6 +78,7 @@ export default new Action({
             .select(['id', 'expires_at', 'token_hash'])
             .executeTakeFirst(),
         ])
+
         if (existingUser) {
           const membership = await trx
             .selectFrom('team_members')
@@ -143,6 +145,7 @@ export default new Action({
         return response.json({ message: error.message, seats: error.usage }, 402)
       if (isUniqueViolation(error))
         return response.json({ message: 'A pending invitation already exists. Resend or revoke it from the invitation list.' }, 409)
+
       return teamOperationalError(error, 'The invitation could not be created.', 'TeamInviteAction.create', 500)
     }
 

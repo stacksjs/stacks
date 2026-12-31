@@ -42,6 +42,7 @@ function sourceFiles(root: string, extensions: string[]): string[] {
   const visit = (directory: string): void => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const absolute = join(directory, entry.name)
+
       if (entry.isDirectory()) {
         visit(absolute)
         continue
@@ -137,6 +138,7 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
     throw new Error('Could not read dashboard library source bun.lock: file does not exist')
 
   let lockfile: { workspaces?: Record<string, unknown> }
+
   try {
     lockfile = Bun.JSONC.parse(readFileSync(lockPath, 'utf8')) as {
       workspaces?: Record<string, unknown>
@@ -159,6 +161,7 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
     .map((workspacePath) => {
       const manifestPath = resolve(projectRoot, workspacePath, 'package.json')
       const manifestRelativePath = relative(projectRoot, manifestPath)
+
       if (
         manifestRelativePath === '..'
         || manifestRelativePath.startsWith(`..${sep}`)
@@ -182,6 +185,7 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
         optionalDependencies?: Record<string, string>
         peerDependencies?: Record<string, string>
       }
+
       try {
         manifest = Bun.JSONC.parse(readFileSync(manifestPath, 'utf8')) as typeof manifest
       }
@@ -218,16 +222,19 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
 
   const lockPath = join(projectRoot, 'bun.lock')
   let lockRaw: string
+
   try {
     lockRaw = await readFile(lockPath, 'utf8')
   }
   catch (error: unknown) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
       throw new Error('Could not read dashboard library source bun.lock: file does not exist')
+
     throw sourceError('bun.lock', error)
   }
 
   let lockfile: { workspaces?: Record<string, unknown> }
+
   try {
     lockfile = Bun.JSONC.parse(lockRaw) as { workspaces?: Record<string, unknown> }
   }
@@ -247,6 +254,7 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
   const rows = await Promise.all(workspacePaths.map(async (workspacePath) => {
     const manifestPath = resolve(projectRoot, workspacePath, 'package.json')
     const manifestRelativePath = relative(projectRoot, manifestPath)
+
     if (
       manifestRelativePath === '..'
       || manifestRelativePath.startsWith(`..${sep}`)
@@ -256,12 +264,14 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
     }
 
     let manifestRaw: string
+
     try {
       manifestRaw = await readFile(manifestPath, 'utf8')
     }
     catch (error: unknown) {
       if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
         throw new Error(`Could not read dashboard library source ${workspacePath}/package.json: file does not exist`)
+
       throw sourceError(`${workspacePath}/package.json`, error)
     }
 
@@ -277,6 +287,7 @@ export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Pr
       optionalDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
     }
+
     try {
       manifest = Bun.JSONC.parse(manifestRaw) as typeof manifest
     }

@@ -17,6 +17,7 @@ export class ChatTransportError extends Error {
 
 export async function chatRequest(fetcher: typeof fetch, url: string, init: RequestInit): Promise<Response> {
   let response: Response
+
   try {
     response = await fetcher(url, { ...init, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(15000) })
   }
@@ -24,6 +25,7 @@ export async function chatRequest(fetcher: typeof fetch, url: string, init: Requ
     // A timeout/disconnect can happen AFTER the provider accepted the POST.
     throw new ChatTransportError('Provider acknowledgement unavailable', 'unknown')
   }
+
   if (!response.ok) {
     const retryHeader = response.headers.get('retry-after')
     const retrySeconds = retryHeader !== null && retryHeader.trim() !== '' ? Number(retryHeader) : Number.NaN
@@ -31,6 +33,7 @@ export async function chatRequest(fetcher: typeof fetch, url: string, init: Requ
     throw new ChatTransportError(`Provider HTTP ${response.status}`, response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', response.status,
       response.status === 429 && Number.isFinite(retrySeconds) && retrySeconds >= 0 ? Math.min(retrySeconds * 1000, 30000) : undefined)
   }
+
   return response
 }
 

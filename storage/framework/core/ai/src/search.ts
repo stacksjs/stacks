@@ -71,6 +71,7 @@ export interface RAGResult extends AIResult {
 async function resolveAIConfig(override?: ConfiguredAIOptions): Promise<ConfiguredAIOptions> {
   if (override)
     return override
+
   try {
     const mod = await import('@stacksjs/config')
     return (mod.ai ?? {}) as ConfiguredAIOptions
@@ -160,8 +161,10 @@ async function createEmbeddingOpenAI(
   if (Array.isArray(input)) {
     return orderedEmbeddings(data.data, input.length)
   }
+
   const first = data.data[0]
   if (!first) throw new Error('OpenAI Embeddings API returned no embedding')
+
   return first.embedding
 }
 
@@ -209,8 +212,10 @@ async function createEmbeddingOllama(
     })
 
     if (Array.isArray(input)) return vectors
+
     const first = vectors[0]
     if (!first) throw new Error('Ollama Embeddings API returned no embedding')
+
     return first
   }
 
@@ -221,6 +226,7 @@ async function createEmbeddingOllama(
   }
 
   const embeddings: number[][] = []
+
   for (const text of inputs) {
     const response = await fetchWithRetry(`${host}/api/embeddings`, {
       method: 'POST',
@@ -250,8 +256,10 @@ async function createEmbeddingOllama(
   })
 
   if (Array.isArray(input)) return embeddings
+
   const first = embeddings[0]
   if (!first) throw new Error('Ollama Embeddings API returned no embedding')
+
   return first
 }
 
@@ -294,9 +302,11 @@ export function dotProduct(a: number[], b: number[]): number {
   }
 
   let result = 0
+
   for (let i = 0; i < a.length; i++) {
     result += a[i]! * b[i]!
   }
+
   return result
 }
 
@@ -309,10 +319,12 @@ export function euclideanDistance(a: number[], b: number[]): number {
   }
 
   let sum = 0
+
   for (let i = 0; i < a.length; i++) {
     const diff = a[i]! - b[i]!
     sum += diff * diff
   }
+
   return Math.sqrt(sum)
 }
 
@@ -339,6 +351,7 @@ export class VectorIndex {
     if (documents.length === 0) return
 
     const BATCH_SIZE = 64
+
     for (let start = 0; start < documents.length; start += BATCH_SIZE) {
       const batch = documents.slice(start, start + BATCH_SIZE)
       const contents = batch.map(d => d.content)
@@ -348,6 +361,7 @@ export class VectorIndex {
         const document = batch[i]
         const embedding = embeddings[i]
         if (!document || !embedding) continue
+
         this.addWithEmbedding(document, embedding)
       }
     }
@@ -361,6 +375,7 @@ export class VectorIndex {
       throw new RangeError('Embedding vector must be a non-empty numeric array')
     if (this.documents.length > 0 && this.documents[0]!.embedding.length !== embedding.length)
       throw new RangeError(`Embedding dimension mismatch: expected ${this.documents[0]!.embedding.length}, received ${embedding.length}`)
+
     const existingIdx = this.documents.findIndex(d => d.id === document.id)
     if (existingIdx !== -1)
       this.documents[existingIdx] = { ...document, embedding }
@@ -385,6 +400,7 @@ export class VectorIndex {
     if (this.documents.length === 0) return []
     if (!Array.isArray(queryEmbedding) || queryEmbedding.length !== this.documents[0]!.embedding.length)
       throw new RangeError(`Query embedding dimension mismatch: expected ${this.documents[0]!.embedding.length}, received ${Array.isArray(queryEmbedding) ? queryEmbedding.length : 0}`)
+
     const limit = topK === Number.POSITIVE_INFINITY
       ? this.documents.length
       : (Number.isFinite(topK) ? Math.max(0, Math.floor(topK)) : 0)

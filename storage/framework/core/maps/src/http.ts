@@ -50,6 +50,7 @@ export function createTtlCache<K, V>(options: TtlCacheOptions = {}): TtlCache<K,
     const entry = store.get(key)
     if (!entry)
       return undefined
+
     if (Date.now() >= entry.expiresAt) {
       store.delete(key)
       return undefined
@@ -63,14 +64,18 @@ export function createTtlCache<K, V>(options: TtlCacheOptions = {}): TtlCache<K,
   const set = (key: K, value: V, ttlMs = defaultTtlMs): void => {
     if (!Number.isFinite(ttlMs) || ttlMs <= 0)
       return
+
     if (store.has(key))
       store.delete(key)
+
     while (store.size >= maxEntries) {
       const oldestKey = store.keys().next().value
       if (oldestKey === undefined)
         break
+
       store.delete(oldestKey)
     }
+
     store.set(key, { value, expiresAt: Date.now() + ttlMs })
   }
 
@@ -94,10 +99,12 @@ async function abortableSleep(ms: number, signal?: AbortSignal, sleep: (ms: numb
     throw abortError(signal)
   if (ms <= 0)
     return
+
   if (!signal) {
     await sleep(ms)
     return
   }
+
   await new Promise<void>((resolve, reject) => {
     const onAbort = () => {
       reject(abortError(signal))
@@ -121,6 +128,7 @@ async function abortableSleep(ms: number, signal?: AbortSignal, sleep: (ms: numb
 
 async function readTextWithLimit(driver: string, response: Response, maxBytes: number): Promise<string> {
   const contentLengthHeader = response.headers.get('content-length')
+
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader)
     if (Number.isFinite(declared) && declared > maxBytes)
@@ -131,23 +139,28 @@ async function readTextWithLimit(driver: string, response: Response, maxBytes: n
     const text = await response.text()
     if (new TextEncoder().encode(text).byteLength > maxBytes)
       throw new GeocodingProviderError(driver, `response body exceeded ${maxBytes} bytes limit`)
+
     return text
   }
 
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done)
         break
+
       if (value) {
         total += value.byteLength
+
         if (total > maxBytes) {
           await reader.cancel().catch(() => {})
           throw new GeocodingProviderError(driver, `response body exceeded ${maxBytes} bytes limit`)
         }
+
         chunks.push(value)
       }
     }
@@ -158,22 +171,27 @@ async function readTextWithLimit(driver: string, response: Response, maxBytes: n
 
   const combined = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return new TextDecoder().decode(combined)
 }
 
 function parseRetryAfterMs(header: string | null): number | null {
   if (!header)
     return null
+
   const seconds = Number(header.trim())
   if (Number.isFinite(seconds) && seconds >= 0)
     return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
+
   const dateMs = Date.parse(header)
   if (Number.isFinite(dateMs))
     return Math.max(0, Math.min(dateMs - Date.now(), MAX_RETRY_AFTER_MS))
+
   return null
 }
 
@@ -228,6 +246,7 @@ export async function getJson<T>(driver: string, url: URL, init: GetJsonOptions 
     const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
 
     let response: Response
+
     try {
       response = await (init.fetch ?? fetch)(url, {
         method,
@@ -239,10 +258,12 @@ export async function getJson<T>(driver: string, url: URL, init: GetJsonOptions 
     catch (error) {
       if (init.signal?.aborted)
         throw error
+
       if (attempt < retries) {
         await abortableSleep(retryDelayMs * (2 ** attempt), init.signal)
         continue
       }
+
       throw new GeocodingProviderError(driver, `request failed: ${error instanceof Error ? error.message : String(error)}`)
     }
 
@@ -258,6 +279,7 @@ export async function getJson<T>(driver: string, url: URL, init: GetJsonOptions 
 
       let code: string | undefined
       let message = `responded ${response.status}`
+
       try {
         const rawErr = await readTextWithLimit(driver, response, Math.min(maxBytes, 64 * 1024))
         const body = JSON.parse(rawErr) as { code?: string, message?: string }
@@ -281,6 +303,7 @@ export async function getJson<T>(driver: string, url: URL, init: GetJsonOptions 
         throw error
       if (init.signal?.aborted)
         throw error
+
       throw new GeocodingProviderError(driver, `invalid JSON response: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
@@ -314,11 +337,13 @@ export function serialized(
         await prev
         return
       }
+
       await new Promise<void>((resolve, reject) => {
         if (signal.aborted) {
           reject(abortError(signal))
           return
         }
+
         const onAbort = () => reject(abortError(signal))
         signal.addEventListener('abort', onAbort, { once: true })
         prev.then(
@@ -356,6 +381,7 @@ export function serialized(
           await abortableSleep(safeIntervalMs - since, signal, sleep)
         if (signal?.aborted)
           throw abortError(signal)
+
         last = Date.now()
         return await work()
       }

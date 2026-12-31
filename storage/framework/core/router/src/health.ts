@@ -31,6 +31,7 @@ export class HealthProbeFailure extends Error {
   constructor(reason: string, message?: string) {
     if (!PUBLIC_REASON.test(reason))
       throw new RangeError(`[health] a probe failure reason is a lower-case slug of at most 40 characters, got "${reason}"`)
+
     super(message ?? reason)
     this.name = 'HealthProbeFailure'
     this.reason = reason
@@ -41,6 +42,7 @@ export class HealthProbeFailure extends Error {
 function publicReason(error: unknown): string | undefined {
   if (!(error instanceof Error) || error.name !== 'HealthProbeFailure')
     return undefined
+
   const reason = (error as { reason?: unknown }).reason
   return typeof reason === 'string' && PUBLIC_REASON.test(reason) ? reason : undefined
 }
@@ -203,6 +205,7 @@ export const databaseHealthComponent: HealthComponent = {
     const unsafe = (db as { unsafe?: (sql: string) => Promise<unknown> }).unsafe
     if (typeof unsafe !== 'function')
       throw new Error('database driver does not expose a raw health probe')
+
     await unsafe.call(db, 'SELECT 1')
   },
 }
@@ -215,6 +218,7 @@ export const cacheHealthComponent: HealthComponent = {
     const { cache } = await import('@stacksjs/cache')
     const key = `__health__:${Date.now()}`
     let stored = false
+
     try {
       await cache.set(key, 1, 5)
       stored = true
@@ -260,6 +264,7 @@ export async function checkApplicationComponents(
   options: HealthProbeOptions & { components?: HealthComponent[] } = {},
 ): Promise<ApplicationHealthReport> {
   let components = options.components
+
   if (!components) {
     await loadHealthConfig()
     const { config } = await import('@stacksjs/config')
@@ -268,6 +273,7 @@ export async function checkApplicationComponents(
       ...registeredHealthProbes().filter(probe => !probe.readinessOnly),
     ]
   }
+
   return healthReport(await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options }), components)
 }
 
@@ -374,6 +380,7 @@ export function resetHealthProbes(): void {
 export function applyHealthConfig(config: HealthConfig | undefined): void {
   if (!config || typeof config !== 'object')
     return
+
   configureHealth(config)
   for (const [name, probe] of Object.entries(config.probes ?? {}))
     registerHealthProbe(name, probe.run, probe)
@@ -394,6 +401,7 @@ export function loadHealthConfig(): Promise<void> {
       const file = path.projectPath('config/health.ts')
       if (!existsSync(file))
         return
+
       const module = await import(file) as { default?: HealthConfig }
       applyHealthConfig(module.default)
     }
@@ -424,6 +432,7 @@ async function logReadinessChange(result: ApplicationHealthResult): Promise<void
   const key = failing.map(([name, check]) => `${name}:${check.reason ?? (check.message === 'timeout' ? 'timeout' : 'failed')}`).sort().join(',')
   if (key === loggedFailures)
     return
+
   loggedFailures = key
   const { log } = await import('@stacksjs/logging')
   if (failing.length === 0)
@@ -452,6 +461,7 @@ export async function checkReadiness(
 
   const run = (async () => {
     let components = options.components
+
     if (!components) {
       await loadHealthConfig()
       const { config } = await import('@stacksjs/config')
@@ -460,6 +470,7 @@ export async function checkReadiness(
         ...registeredHealthProbes(),
       ]
     }
+
     const result = await runHealthProbes(components, { timeoutMs: healthSettings.timeoutMs, ...options })
     if (!options.components)
       await logReadinessChange(result)
@@ -474,6 +485,7 @@ export async function checkReadiness(
         readinessCache = undefined
     })
   }
+
   return run
 }
 

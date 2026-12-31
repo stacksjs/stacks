@@ -171,6 +171,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
             contentType: attachment.contentType,
           })),
         ]
+
         if (parsedEmail.text) {
           writes.push(options.storage.putObject({
             bucket: options.bucket,
@@ -179,6 +180,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
             contentType: 'text/plain; charset=utf-8',
           }))
         }
+
         if (parsedEmail.html) {
           writes.push(options.storage.putObject({
             bucket: options.bucket,
@@ -187,6 +189,7 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
             contentType: 'text/html; charset=utf-8',
           }))
         }
+
         await withOperationTimeout(Promise.all(writes), 30_000)
 
         const inboxKey = `${mailbox.domain}/${mailbox.localPart}`
@@ -215,10 +218,12 @@ export async function reprocessInboundEmails(options: EmailReprocessOptions): Pr
   }
 
   const mailboxes: EmailReprocessMailboxReport[] = []
+
   for (const [key, emails] of inboxes) {
     const [mailboxDomain, localPart] = key.split('/') as [string, string]
     const inboxJsonKey = `mailboxes/${mailboxDomain}/${localPart}/inbox.json`
     let existing: ReprocessInboxEntry[] = []
+
     try {
       const existingData = await options.storage.getObject(options.bucket, inboxJsonKey)
       existing = existingData ? JSON.parse(existingData) as ReprocessInboxEntry[] : []

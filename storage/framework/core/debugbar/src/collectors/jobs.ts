@@ -19,6 +19,7 @@ export const jobsCollector: Collector = {
       const collection = current()
       if (!collection || !event.startsWith('job:') && !event.startsWith('batch:'))
         return
+
       collection.push<JobEntry>('jobs', {
         event,
         name: payload?.jobName ?? payload?.jobId ?? 'unknown',

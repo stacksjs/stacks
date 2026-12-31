@@ -24,8 +24,10 @@ export async function fetchPullRequestCounts(org: string, qualifiers: string): P
       if (item.id != null) {
         if (seen.has(item.id))
           continue
+
         seen.add(item.id)
       }
+
       const fullName = item.repository_url.replace(`${GITHUB_API}/repos/`, '')
       counts.set(fullName, (counts.get(fullName) ?? 0) + 1)
     }

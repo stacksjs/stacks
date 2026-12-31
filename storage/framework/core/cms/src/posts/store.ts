@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type PostJsonResponse = RowOf<'posts'>
 type NewPost = Partial<PostJsonResponse>
 import { randomUUIDv7 } from 'bun'
@@ -22,6 +23,7 @@ export const POST_STATUS_ARCHIVED = 'archived'
  */
 export async function store(data: NewPost & { body?: string, category?: string }): Promise<PostJsonResponse & { body?: string, category?: string }> {
   const db = await getDb()
+
   try {
     if (!data.title || (typeof data.title === 'string' && data.title.trim() === '')) {
       throw new Error('Post title is required')
@@ -89,6 +91,7 @@ export async function attach(
   ids: number[],
 ): Promise<void> {
   const db = await getDb()
+
   try {
     // Get the foreign key names based on the table name
     const postForeignKey = tableName === 'categorizable_models' ? 'categorizable_id' : 'taggable_id'
@@ -133,6 +136,7 @@ export async function detach(
   ids?: number[],
 ): Promise<void> {
   const db = await getDb()
+
   try {
     // Get the foreign key names based on the table name
     const postForeignKey = tableName === 'categorizable_models' ? 'categorizable_id' : 'taggable_id'
@@ -154,6 +158,7 @@ export async function detach(
           .where(relatedForeignKey, '=', relatedId)
           .execute()
       }
+
       return
     }
 
@@ -182,6 +187,7 @@ export async function sync(
   ids: number[],
 ): Promise<void> {
   const db = await getDb()
+
   try {
     // Get the foreign key names based on the table name
     const postForeignKey = tableName === 'categorizable_models' ? 'categorizable_id' : 'taggable_id'

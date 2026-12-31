@@ -54,16 +54,19 @@ export async function validateRedirectHop(
   options: { allowHttp?: boolean, resolveHost?: (host: string) => Promise<string[]> } = {},
 ): Promise<RedirectValidationResult> {
   let targetUrl: string
+
   try {
     targetUrl = new URL(locationHeader, currentUrl).toString()
   }
   catch {
     return { safe: false, reason: 'malformed_redirect_location' }
   }
+
   const check = await checkUrlWithDns(targetUrl, options)
   if (!check.safe) {
     return { safe: false, resolvedUrl: targetUrl, reason: check.reason ?? 'ssrf_redirect_blocked' }
   }
+
   return { safe: true, resolvedUrl: targetUrl }
 }
 
@@ -91,6 +94,7 @@ export async function safeGuardedFetch(
       resolve: options.resolveHost,
     })
   }
+
   const fetcher = options.fetchImpl
   let currentUrl = initialUrl
 
@@ -103,27 +107,35 @@ export async function safeGuardedFetch(
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const res = await fetcher(currentUrl, { ...currentInit, redirect: 'manual' })
+
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location')
       if (!location) return res
+
       await res.body?.cancel().catch(() => {})
+
       if (hop === maxRedirects) {
         throw new Error(`SSRF fetch exceeded maxRedirects (${maxRedirects})`)
       }
+
       const hopCheck = await validateRedirectHop(currentUrl, location, options)
       if (!hopCheck.safe || !hopCheck.resolvedUrl) {
         throw new Error(`SSRF blocked redirect hop: ${hopCheck.reason ?? 'blocked'}`)
       }
+
       const prevOrigin = new URL(currentUrl).origin
       const nextOrigin = new URL(hopCheck.resolvedUrl).origin
       const nextHeaders = new Headers(currentInit.headers)
+
       if (prevOrigin !== nextOrigin) {
         nextHeaders.delete('authorization')
         nextHeaders.delete('cookie')
         nextHeaders.delete('proxy-authorization')
       }
+
       const method = (currentInit.method ?? 'GET').toUpperCase()
       const rewriteToGet = (res.status === 303 && method !== 'GET' && method !== 'HEAD') || ((res.status === 301 || res.status === 302) && method === 'POST')
+
       if (rewriteToGet) {
         nextHeaders.delete('content-length')
         nextHeaders.delete('content-type')
@@ -132,9 +144,11 @@ export async function safeGuardedFetch(
       else {
         currentInit = { ...currentInit, headers: nextHeaders, redirect: 'manual' }
       }
+
       currentUrl = hopCheck.resolvedUrl
       continue
     }
+
     return res
   }
 

@@ -23,6 +23,7 @@ interface UseIntervalOptions {
  */
 export function useInterval(interval?: number, options?: { controls: true, immediate?: boolean }): UseIntervalControls
 export function useInterval(interval?: number, options?: { controls?: false, immediate?: boolean }): Ref<number>
+
 export function useInterval(interval: number = 1000, options: UseIntervalOptions = {}): Ref<number> | UseIntervalControls {
   const { controls = false, immediate = true } = options
   const counter = ref<number>(0)
@@ -37,6 +38,7 @@ export function useInterval(interval: number = 1000, options: UseIntervalOptions
 
   function resume(): void {
     if (intervalId !== null) return
+
     intervalId = setInterval(() => {
       counter.value++
     }, interval)
@@ -45,6 +47,7 @@ export function useInterval(interval: number = 1000, options: UseIntervalOptions
   function reset(): void {
     counter.value = 0
     pause()
+
     if (immediate) {
       resume()
     }

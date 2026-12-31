@@ -37,12 +37,14 @@ createFixture(FIXTURE)
 
 for (const targetId of ['stacks', 'stacks-warm']) {
   const target = targetById(targetId)!
+
   for (const scenario of SCENARIOS) {
     await checkHostLoad(false, busyProcesses)
     const prefix = `${target.id}--${scenario.id}`
     console.error(`[profile] ${prefix}`)
     const capturePath = join(output, `${prefix}.json`)
     const worker = startProfileWorker(target, scenario, capturePath)
+
     try {
       await worker.ready()
       const before = await assertParity(target, scenario)
@@ -62,16 +64,20 @@ for (const targetId of ['stacks', 'stacks-warm']) {
       await Bun.write(join(output, `${prefix}--parity.json`), `${JSON.stringify({ before, after }, null, 2)}\n`)
       if (load.requests <= 0 || load.errors !== 0 || warmup.requests <= 0 || warmup.errors !== 0)
         throw new Error(`${prefix} did not complete error-free profile traffic`)
+
       const capture = await Bun.file(capturePath).json()
       if (!Array.isArray(capture.stackTraces?.traces) || capture.stackTraces.traces.length === 0)
         throw new Error(`${prefix} contains no CPU samples`)
+
       await Bun.write(join(output, `${prefix}.txt`), `${meta.reason}\n\n${capture.functions}\n${capture.bytecodes}`)
     }
     finally {
       const logs = await worker.close()
       await Bun.write(join(output, `${prefix}--worker.log`), `${logs.stdout}\n${logs.stderr}`)
     }
+
     await checkHostLoad(false, busyProcesses)
   }
 }
+
 await Bun.write(join(output, 'profile-complete.json'), `${JSON.stringify({ sourceAtEnd: await readSourceState(REPO_ROOT), completedAt: new Date().toISOString() }, null, 2)}\n`)

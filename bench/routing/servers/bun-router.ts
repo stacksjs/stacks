@@ -37,6 +37,7 @@ if (serves('post-validate')) {
     const body = await req.json() as { name?: unknown, count?: unknown } | unknown[] | null
     if (!body || Array.isArray(body) || typeof body.name !== 'string' || typeof body.count !== 'number')
       return Response.json({ errors: {} }, { status: 422 })
+
     return { name: body.name, count: body.count }
   })
 }

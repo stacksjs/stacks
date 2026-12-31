@@ -176,26 +176,33 @@ export async function connectedCustomer(
   // 2: this install's customer for this buyer; 1: an unmarked one with the buyer's email; 0: not theirs.
   const claim = (customer: Stripe.Customer | Stripe.DeletedCustomer): number => {
     if ('deleted' in customer && customer.deleted) return 0
+
     const found = customer as Stripe.Customer
     if (found.metadata?.stacks_user_id !== userId || normalizedEmail(found.email) !== email) return 0
+
     const mark = found.metadata?.stacks_install
     if (mark === install) return 2
+
     return !mark && email ? 1 : 0
   }
   const best = (customers: Array<Stripe.Customer | Stripe.DeletedCustomer>): Stripe.Customer | undefined => {
     let pick: Stripe.Customer | undefined
     let rank = 0
+
     for (const customer of customers) {
       const score = claim(customer)
+
       if (score > rank) {
         pick = customer as Stripe.Customer
         rank = score
       }
     }
+
     return pick
   }
   const adopt = async (customer: Stripe.Customer): Promise<Stripe.Customer> => {
     if (customer.metadata?.stacks_install === install) return customer
+
     try {
       return await client.customers.update(customer.id, { metadata: { stacks_install: install } }, options)
     }
@@ -252,6 +259,7 @@ export async function directCheckout(
 ): Promise<Stripe.Response<Stripe.Checkout.Session>> {
   requireAccountId(accountId, 'directCheckout')
   if (request.idempotencyKey !== undefined && (typeof request.idempotencyKey !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(request.idempotencyKey))) throw new TypeError('A checkout idempotency key must contain 1-255 printable ASCII characters')
+
   assertSameOriginUrl(params.success_url, 'success_url')
   assertSameOriginUrl(params.cancel_url, 'cancel_url')
   const customer = params.customer ?? (params.customer_email ? undefined : (await connectedCustomer(user, accountId, client)).id)
@@ -292,6 +300,7 @@ export const manageDirectSubscription: ManageDirectSubscription = (() => {
   function subscriptionData(options: Pick<DirectSubscriptionCheckoutOptions, 'trialDays' | 'platformFeePercent' | 'metadata'> = {}): Stripe.Checkout.SessionCreateParams.SubscriptionData {
     if (options.trialDays != null && (!Number.isInteger(options.trialDays) || options.trialDays < 1 || options.trialDays > 730))
       throw new Error(`[payments/connect] trialDays must be a whole number from 1 to 730, got ${options.trialDays}`)
+
     const fee = manageDestinationSubscription.feePercentFor({ platformFeePercent: options.platformFeePercent })
     return {
       ...(fee != null ? { application_fee_percent: fee } : {}),

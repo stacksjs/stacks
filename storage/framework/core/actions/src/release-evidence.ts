@@ -43,12 +43,15 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
   const maxDepth = options.maxDepth ?? 128
   const maxBytes = options.maxBytes ?? 256 * 1024 * 1024
   const maxFileBytes = options.maxFileBytes ?? maxBytes
+
   for (const limit of [maxEntries, maxDepth, maxBytes, maxFileBytes]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) fail('Installed package budgets must be positive safe integers')
   }
+
   if (expected.size > maxEntries) fail('Installed package expected inventory exceeds its budget')
   const identities = new Map<string, InstalledFileIdentity>()
   let expectedBytes = 0
+
   for (const [name, entry] of expected) {
     const size = entry instanceof Uint8Array ? entry.byteLength : entry?.bytes
     if (!Number.isSafeInteger(size) || size < 0 || size > maxFileBytes || expectedBytes + size > maxBytes)
@@ -59,6 +62,7 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
     expectedBytes += identity.bytes
     identities.set(name, identity)
   }
+
   const rootStat = lstatSync(directory)
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) fail('Installed package root must be a real directory')
   const root = realpathSync(directory)
@@ -67,6 +71,7 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
   const hasBundledDependencies = [...expected.keys()].some(name => name.startsWith('node_modules/'))
   let entries = 0
   let bytesRead = 0
+
   function visit(path: string, depth: number): void {
     if (depth > maxDepth) fail('Installed package directory depth exceeds its budget')
     const fullDirectory = join(root, path)
@@ -74,6 +79,7 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
     if (!before.isDirectory() || before.isSymbolicLink() || realpathSync(fullDirectory) !== fullDirectory)
       fail('Installed package directory is a link or escapes its root')
     const handle = opendirSync(fullDirectory)
+
     try {
       for (let entry = handle.readSync(); entry; entry = handle.readSync()) {
         if (++entries > maxEntries) fail('Installed package entry count exceeds its budget')
@@ -81,6 +87,7 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
         if (!safeArchivePath(name)) fail('Installed package contains an unsafe path')
         // Only legacy evidence delegates separately installed dependencies.
         if (separateDependencies && !path && entry.name === 'node_modules' && !hasBundledDependencies) continue
+
         const fullPath = join(root, name)
         const stat = lstatSync(fullPath)
         if (stat.isSymbolicLink()) fail(`Installed package file ${name} is a symbolic link`)
@@ -95,22 +102,26 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
         // Open without following a substituted leaf; never read a FIFO/device.
         const fd = openSync(fullPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
         let bytes: Uint8Array
+
         try {
           const opened = fstatSync(fd)
           if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size !== stat.size) fail(`Installed package file ${name} changed during inspection`)
           bytes = new Uint8Array(stat.size)
           let offset = 0
+
           while (offset < bytes.length) {
             const count = readSync(fd, bytes, offset, bytes.length - offset, null)
             if (!count) fail(`Installed package file ${name} changed during inspection`)
             offset += count
           }
+
           const after = fstatSync(fd)
           if (readSync(fd, new Uint8Array(1), 0, 1, null) || after.size !== stat.size || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs)
             fail(`Installed package file ${name} changed during inspection`)
         }
         finally { closeSync(fd) }
         bytesRead += bytes.length
+
         if (bunTag) {
           if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(new TextDecoder().decode(bytes))) fail('Installed package has invalid Bun installer metadata')
         }
@@ -125,6 +136,7 @@ function verifyInstalledFiles(directory: string, expected: ReadonlyMap<string, I
     if (!after.isDirectory() || after.dev !== before.dev || after.ino !== before.ino || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || realpathSync(fullDirectory) !== fullDirectory)
       fail('Installed package directory changed during inspection')
   }
+
   visit('', 0)
   if (actual.size !== expected.size) fail('Installed package is missing files from the verified archive')
   if (realpathSync(directory) !== root) fail('Installed package root changed during inspection')
@@ -210,22 +222,26 @@ function nonemptyStrings(value: unknown): value is string[] {
 /** Validate data before using any value as a URL, filesystem path or command. */
 export function validateReleaseEvidencePlan(value: unknown): asserts value is ReleaseEvidencePlan {
   const plan = value as ReleaseEvidencePlan | null
+
   if (!plan || plan.schemaVersion !== 1 || !Array.isArray(plan.sources) || !plan.sources.length
     || !nonemptyStrings(plan.checks) || plan.checks.some(name => !/^[a-z0-9][\w:.-]*$/i.test(name))
     || new Set(plan.checks).size !== plan.checks.length)
     fail('Expected a version 1 plan with sources and named consumer checks')
   const packages = new Set<string>()
+
   for (const source of plan.sources) {
     if (!source || !/^[\w.-]+\/[\w.-]+$/.test(source.repository)
       || !/^[a-f0-9]{40}$/.test(source.commit) || typeof source.tag !== 'string' || !source.tag
       || !Array.isArray(source.gates) || !source.gates.length || !Array.isArray(source.packages) || !source.packages.length)
       fail('Each source needs a repository, full commit, tag, release gates and packages')
+
     for (const gate of source.gates) {
       if (!gate || !Number.isSafeInteger(gate.runId) || gate.runId <= 0
         || !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(gate.workflow)
         || !nonemptyStrings(gate.requiredJobs) || new Set(gate.requiredJobs).size !== gate.requiredJobs.length)
         fail('Each release gate needs an exact run, workflow and required jobs')
     }
+
     for (const pkg of source.packages) {
       if (!pkg || !/^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/.test(pkg.name)
         || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(pkg.version)
@@ -246,6 +262,7 @@ function installedState(plan: ReleaseEvidencePlan, cwd: string, archives: Map<st
   const parsed = Bun.JSONC.parse(lock) as { packages?: Record<string, unknown[]> }
   const nodeModules = realpathSync(join(cwd, 'node_modules'))
   const manifests: string[] = []
+
   for (const source of plan.sources) {
     for (const pkg of source.packages) {
       const locked = parsed.packages?.[pkg.name]
@@ -263,6 +280,7 @@ function installedState(plan: ReleaseEvidencePlan, cwd: string, archives: Map<st
       manifests.push(hash(raw))
     }
   }
+
   return { lock, sha256: hash(lock), manifests: manifests.join(':') }
 }
 
@@ -278,15 +296,18 @@ export async function verifyReleaseEvidence(plan: ReleaseEvidencePlan, options: 
   const checkTimeoutMs = options.checkTimeoutMs ?? 300_000
   const maxArchiveBytes = options.maxArchiveBytes ?? 128 * 1024 * 1024
   const maxExpandedBytes = options.maxExpandedBytes ?? 128 * 1024 * 1024
+
   for (const number of [requestTimeoutMs, checkTimeoutMs, maxArchiveBytes, maxExpandedBytes]) {
     if (!Number.isSafeInteger(number) || number <= 0) fail('Budgets must be positive safe integers')
   }
+
   const read = options.fetch ?? fetch
   const archives = new Map<string, PackageFiles>()
   const receipt: ReleaseEvidenceReceipt = {
     schemaVersion: 1, verifiedAt: '', sources: [],
     consumer: { lockfile: 'bun.lock', sha256: '', bunVersion: '', checks: [] },
   }
+
   async function request(url: string, github: boolean, limit = 1024 * 1024): Promise<Uint8Array> {
     const timeout = AbortSignal.timeout(requestTimeoutMs)
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
@@ -295,15 +316,19 @@ export async function verifyReleaseEvidence(plan: ReleaseEvidencePlan, options: 
       method: 'GET', redirect: 'error', signal,
       headers: github ? { Accept: 'application/vnd.github+json', ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) } : {},
     })
+
     if (response.status !== 200) {
       await response.body?.cancel()
       fail(`${github ? 'Source evidence' : 'Published package'} request returned HTTP ${response.status}`)
     }
+
     return boundedBody(response, limit)
   }
+
   async function github<T>(path: string): Promise<T> {
     return JSON.parse(new TextDecoder().decode(await request(`https://api.github.com/repos/${path}`, true))) as T
   }
+
   for (const source of plan.sources) {
     let ref = (await github<{ object?: GitObject }>(`${source.repository}/git/ref/tags/${encodeURIComponent(source.tag)}`)).object
     for (let depth = 0; ref?.type === 'tag' && depth < 5; depth++)
@@ -314,26 +339,33 @@ export async function verifyReleaseEvidence(plan: ReleaseEvidencePlan, options: 
     const sourcePackage = JSON.parse(Buffer.from(manifest.content, 'base64').toString('utf8')) as PackageManifest
     const releaseScript = sourcePackage.scripts?.['release:patch']
     if (typeof releaseScript !== 'string' || !releaseScript.trim()) fail(`${source.repository} has no existing release:patch command`)
+
     for (const gate of source.gates) {
       const run = await github<WorkflowRun>(`${source.repository}/actions/runs/${gate.runId}`)
+
       if (run.id !== gate.runId || run.repository?.full_name !== source.repository || run.path !== gate.workflow
         || run.head_sha !== source.commit) fail(`Release gate ${gate.runId} does not verify the exact source and workflow`)
       if (run.status !== 'completed' || run.conclusion !== 'success') fail(`Release gate ${gate.runId} is not successful`)
       const jobs: WorkflowJob[] = []
+
       for (let page = 1; page <= 10; page++) {
         const batch = await github<{ jobs?: WorkflowJob[] }>(`${source.repository}/actions/runs/${gate.runId}/jobs?per_page=100&page=${page}`)
         if (!Array.isArray(batch.jobs)) fail(`Release gate ${gate.runId} has no readable jobs`)
         jobs.push(...batch.jobs)
         if (batch.jobs.length < 100) break
+
         if (page === 10) fail('Release job inventory exceeds its budget')
       }
+
       for (const name of gate.requiredJobs) {
         const matches = jobs.filter(job => job.name === name)
         if (matches.length !== 1 || matches[0]?.status !== 'completed' || matches[0]?.conclusion !== 'success')
           fail(`Required release job ${name} did not pass exactly once`)
       }
     }
+
     const verified: ReleaseEvidenceReceipt['sources'][number] = { ...source, releaseCommand: 'bun run release:patch', releaseScript, packages: [] }
+
     for (const pkg of source.packages) {
       const metadata = JSON.parse(new TextDecoder().decode(await request(`https://registry.npmjs.org/${encodeURIComponent(pkg.name)}/${encodeURIComponent(pkg.version)}`, false))) as PublishedPackage
       if (metadata.name !== pkg.name || metadata.version !== pkg.version || metadata.dist?.integrity !== pkg.integrity)
@@ -351,8 +383,10 @@ export async function verifyReleaseEvidence(plan: ReleaseEvidencePlan, options: 
       const filesSha256 = hash(JSON.stringify([...files].sort(([left], [right]) => left.localeCompare(right))))
       verified.packages.push({ ...pkg, tarball: tarball.href, bytes: bytes.byteLength, filesSha256 })
     }
+
     receipt.sources.push(verified)
   }
+
   const initial = installedState(plan, options.cwd, archives, maxExpandedBytes)
   const { runProjectScripts } = await import('./project-scripts.js')
   const checks = await runProjectScripts({ cwd: options.cwd, scripts: plan.checks, signal: options.signal, timeoutMs: checkTimeoutMs })

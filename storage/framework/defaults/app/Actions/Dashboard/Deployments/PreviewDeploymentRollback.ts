@@ -19,6 +19,7 @@ export default new Action({
     catch (error) {
       if (error instanceof DeploymentRollbackError)
         return response.json({ message: error.message }, 409)
+
       return dashboardOperationalError(error, 'Deployment rollback could not be previewed.', 'PreviewDeploymentRollback')
     }
   },

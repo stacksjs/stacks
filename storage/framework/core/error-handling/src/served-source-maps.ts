@@ -108,12 +108,15 @@ export async function uploadServedSourceMaps(
     const pending = pendingServedScripts(target, maker)
     if (pending.length === 0)
       return { uploaded, failed, message: '' }
+
     const handled = handledFiles(target)
     const templates = maker.projectTemplates(target.root)
     const minified = maker.readMinifiedScripts(target.root)
     let inARow = 0
+
     for (const file of pending) {
       let map: unknown
+
       try {
         map = await maker.servedBundleSourceMap(file, { projectRoot: target.root, templates, minified })
       }
@@ -125,15 +128,18 @@ export async function uploadServedSourceMaps(
       // Nothing of the project in it, such as stx's own runtime.
       if (map) {
         const error = await sendSourceMap({ host: target.host, release: target.release, token, file, map: JSON.stringify(map) }, send)
+
         if (error) {
           failed++
           lastError = `${file}: ${error}`
           if (++inARow === MAX_FAILURES) break
           continue
         }
+
         inARow = 0
         uploaded++
       }
+
       handled.add(file)
       saveHandled(target, handled)
     }
@@ -174,10 +180,12 @@ export function startServedSourceMapUploads(
   const browser = resolveBrowserBugHqConfig(config, { cwd: root, onWarning: () => {} })
   if (!browser?.uploadSourceMaps)
     return null
+
   if (!process.env.BUGHQ_UPLOAD_TOKEN?.trim()) {
     options.log.info('BugHQ: BUGHQ_UPLOAD_TOKEN is not set, so stack traces from browsers name built scripts, not your files.')
     return null
   }
+
   if (!browser.release) {
     options.log.warn('BugHQ: this app has no release name (BUGHQ_RELEASE, APP_RELEASE or .stacks-release), so source maps cannot be matched to its errors.')
     return null
@@ -197,10 +205,12 @@ export function startServedSourceMapUploads(
   const round = async (): Promise<void> => {
     try {
       const maker = await loadMaker()
+
       if (!isMaker(maker)) {
         options.log.warn('BugHQ: this version of @stacksjs/stx makes no source maps of served scripts. Update it to get readable stack traces from browsers.')
         return
       }
+
       if (pendingServedScripts(target, maker).length > 0) {
         const { ok, output } = await runRound(target)
         // Once for each kind of failure, not every five minutes.
@@ -214,10 +224,12 @@ export function startServedSourceMapUploads(
     catch (error) {
       options.log.warn(`BugHQ: source maps were not uploaded (${error instanceof Error ? error.message : String(error)}).`)
     }
+
     schedule(options.intervalMs ?? ROUND_INTERVAL_MS)
   }
   const schedule = (ms: number): void => {
     if (stopped) return
+
     timer = setTimeout(() => void round(), ms)
     timer.unref?.()
   }
@@ -250,6 +262,7 @@ async function runRoundInProcess(target: ServedSourceMapTarget): Promise<{ ok: b
   const result = out.split('\n').findLast(line => line.startsWith('Uploaded '))
   if (code === 0)
     return { ok: true, output: result ?? '' }
+
   return { ok: false, output: result ?? (err.trim().split('\n').at(-1) || `the process uploading source maps ended with code ${code}.`) }
 }
 
@@ -261,10 +274,12 @@ if (import.meta.main) {
   catch {}
   const target = JSON.parse(process.env[TARGET_VARIABLE] ?? 'null') as ServedSourceMapTarget | null
   const token = process.env.BUGHQ_UPLOAD_TOKEN?.trim()
+
   if (!target || !token) {
     console.error('Started by the page server with a target and BUGHQ_UPLOAD_TOKEN.')
     process.exit(1)
   }
+
   const { failed, message } = await uploadServedSourceMaps(target, token, await import('@stacksjs/stx') as unknown as ServedSourceMapMaker)
   if (message) console.log(message)
   process.exit(failed ? 1 : 0)

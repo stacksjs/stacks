@@ -7,6 +7,7 @@ export function sensitiveAttributes(model: ModelAttributes | undefined): string[
   const attributes = model?.attributes
   if (!attributes)
     return []
+
   return Object.entries(attributes)
     .filter(([, attribute]) => (attribute as { sensitive?: boolean } | undefined)?.sensitive === true)
     .map(([name]) => name)
@@ -23,13 +24,16 @@ export function withSensitiveAttributes<T extends StacksModelDefinition>(model: 
     return model
 
   const attributes = { ...model.attributes }
+
   for (const name of fields) {
     const attribute = attributes[name]!
     if (attribute.default != null)
       throw new TypeError(`[orm] Sensitive attribute '${model.name}.${name}' cannot declare a database default.`)
+
     if (attribute.personal && typeof attribute.personal === 'object'
       && attribute.personal.anonymize != null && typeof attribute.personal.anonymize !== 'string')
       throw new TypeError(`[orm] Sensitive attribute '${model.name}.${name}' requires a string or null anonymization value.`)
+
     attributes[name] = {
       ...attribute,
       type: 'text',
@@ -38,5 +42,6 @@ export function withSensitiveAttributes<T extends StacksModelDefinition>(model: 
       personal: typeof attribute.personal === 'object' ? attribute.personal : true,
     }
   }
+
   return { ...model, attributes }
 }

@@ -102,6 +102,7 @@ export function detectMimeFromMagicBytes(bytes: Uint8Array | ArrayBuffer): strin
   // MP3 without ID3 tag: 11-bit frame sync (FF E0–FF) with valid MPEG version (!= 01)
   // and layer (!= 00), excluding UTF-16LE BOM (FF FE xx 00) and all-ones (FF FF).
   const b1 = view[1] ?? 0
+
   if (view[0] === 0xFF && (b1 & 0xE0) === 0xE0 && b1 !== 0xFF
     && (b1 & 0x18) !== 0x08 && (b1 & 0x06) !== 0x00
     && !(b1 === 0xFE && view[3] === 0x00))
@@ -148,6 +149,7 @@ async function readHeadBytes(
     const reader = stream.getReader()
     const head = new Uint8Array(limit)
     let filled = 0
+
     try {
       while (filled < limit) {
         const { done, value } = await reader.read()
@@ -155,6 +157,7 @@ async function readHeadBytes(
           break
         if (!value || value.byteLength === 0)
           continue
+
         const take = Math.min(value.byteLength, limit - filled)
         head.set(value.subarray(0, take), filled)
         filled += take
@@ -164,6 +167,7 @@ async function readHeadBytes(
       await reader.cancel().catch(() => {})
       reader.releaseLock()
     }
+
     return head.subarray(0, filled)
   }
 

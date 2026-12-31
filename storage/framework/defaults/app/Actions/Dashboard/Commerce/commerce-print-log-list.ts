@@ -101,6 +101,7 @@ function utcSlot(dialect: QueryBuilderDialect): { day: string, quarter: string }
       quarter: `(CAST(strftime('%H', timestamp) AS INTEGER) * 4 + CAST(strftime('%M', timestamp) AS INTEGER) / 15)`,
     }
   }
+
   if (dialect === 'postgres') {
     // The model stores timestamptz; the cast also reads a text column.
     const utc = `(CAST(timestamp AS TIMESTAMPTZ) AT TIME ZONE 'UTC')`
@@ -109,6 +110,7 @@ function utcSlot(dialect: QueryBuilderDialect): { day: string, quarter: string }
       quarter: `(CAST(EXTRACT(HOUR FROM ${utc}) AS INTEGER) * 4 + CAST(EXTRACT(MINUTE FROM ${utc}) AS INTEGER) / 15)`,
     }
   }
+
   return { day: `CAST(DATE(timestamp) AS CHAR)`, quarter: '(HOUR(timestamp) * 4 + MINUTE(timestamp) DIV 15)' }
 }
 
@@ -120,8 +122,10 @@ export function printLogFilter(query: Pick<PrintLogListQuery, 'search' | 'printe
   if (query.status)
     // A text comparison: PostgreSQL keeps the status as an enum.
     clauses.push(`${asText('status', dialect)} = ${bind(query.status)}`)
+
   if (query.days > 0) {
     const cutoff = new Date(now.getTime() - query.days * 86_400_000)
+
     if (dialect === 'sqlite') {
       // SQLite keeps timestamps as text, where a time zone suffix or a "T"
       // makes plain text comparison wrong, so both sides go through datetime().
@@ -136,11 +140,13 @@ export function printLogFilter(query: Pick<PrintLogListQuery, 'search' | 'printe
       clauses.push(`timestamp >= ${bind(sqlDateTime(cutoff))}`)
     }
   }
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [`COALESCE(printer, '')`, 'document', asText('status', dialect)]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -148,6 +154,7 @@ function orderBy(sort: PrintLogSort, dialect: QueryBuilderDialect): string {
   // SQLite text timestamps with different zone suffixes do not sort as text;
   // julianday() reads each as the instant it is, milliseconds included.
   const at = dialect === 'sqlite' ? 'julianday(timestamp)' : 'timestamp'
+
   switch (sort) {
     case 'oldest': return ` ORDER BY ${at} ASC, id ASC`
     // Logs from one printer read newest first; the id breaks every remaining tie.
@@ -161,6 +168,7 @@ function orderBy(sort: PrintLogSort, dialect: QueryBuilderDialect): string {
 async function recordsFor(logs: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<PrintLogRecord[]> {
   if (logs.length === 0)
     return []
+
   const deviceIds = referencedIds(logs, 'print_device_id')
   const devices = deviceIds.length > 0
     ? await run.unsafe(`SELECT id FROM print_devices WHERE id IN (${idPlaceholders(deviceIds, dialect)})`, deviceIds).execute()
@@ -188,10 +196,12 @@ async function summarize(where: string, values: unknown[], run: CommerceSqlRunne
 
   const tally = (result: unknown) => {
     const merged = new Map<string, number>()
+
     for (const entry of sqlRows(result)) {
       const key = String(entry.value ?? '').trim() || 'Unknown'
       merged.set(key, (merged.get(key) ?? 0) + countOf(entry.item_count))
     }
+
     return [...merged.entries()]
       .map(([key, value]) => ({ key, count: value }))
       .sort((left, right) => right.count - left.count || left.key.localeCompare(right.key))
@@ -275,6 +285,7 @@ export async function readPrintLogsForExport(
 ): Promise<PrintLogRecord[]> {
   const { where, values } = printLogFilter(query, dialect, now)
   const records: PrintLogRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -285,5 +296,6 @@ export async function readPrintLogsForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }

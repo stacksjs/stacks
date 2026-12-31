@@ -18,6 +18,7 @@
   // a 1px row grid, so the DOM and reading order never change.
   // Without JavaScript, or on narrow windows, the static spans from the renderer stay in force.
   const board = document.querySelector('.board');
+
   function layoutBoard() {
     const panels = all(':scope>.panel',board);
     const floor = textFloor();
@@ -37,12 +38,14 @@
     const reset = () => { board.classList.remove('measured'); panels.forEach(panel=>{panel.style.gridColumn = '';panel.style.gridRow = '';}); };
     if (window.innerWidth <= 760 || panels.length < 2) { reset(); return; }
     if (!board.clientWidth) return;
+
     const gap = parseFloat(getComputedStyle(board).columnGap) || 0;
     const column = (board.clientWidth - gap * 11) / 12;
     const px = span => span * column + (span - 1) * gap;
     const readableSpan = panel => {
       const svgs = all('.diagram-preview>svg',panel);
       if (!svgs.length) return 0;
+
       const body = panel.querySelector('.panel-body'), style = getComputedStyle(body);
       const inset = panel.offsetWidth - body.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const need = Math.max(...svgs.map(svg=>readableWidth(svg) + inset));
@@ -62,6 +65,7 @@
         height[span] = Math.ceil(panel.getBoundingClientRect().height);
         fits[span] = fixed ? true : span >= min && !all('.table-scroll,.diff-scroll,pre',panel).some(element=>element.scrollWidth > element.clientWidth + 1);
       }
+
       panel.style.width = '';
       return {panel,fixed,wide,height,fits,text:panel.dataset.measure === 'text'};
     });
@@ -81,26 +85,32 @@
       const close = () => {
         // A conclusion alone in its section takes the full width rather than leaving blank columns beside it.
         const alone = last.filter(Boolean);
+
         if (alone.length === 1 && !alone[0].item.fixed && alone[0] === placed[0] && placed.length === 1 && template.length > 1) {
           Object.assign(alone[0],{line:1,span:12,height:alone[0].item.height[12]});
           cursor += alone[0].height + gap;
           open();
           return;
         }
+
         const bottom = Math.max(...heights) - gap;
         if (bottom <= 0) return;
+
         template.forEach((span,c)=>{
           waste += px(span) * (heights[c] ? bottom - (heights[c] - gap) : bottom * 1.6);
           if (last[c]) last[c].height = cursor + bottom - last[c].top;
         });
+
         cursor += bottom + gap;
         open();
       };
       open();
+
       for (const [index,item] of section.entries()) {
         const answer = item.panel.id === 'answer' && item === items[0];
         const choices = template.map((span,c)=>({c,span})).filter(({c,span})=>template.length > 1 && !item.wide && item.fits[span] && (!answer || c === 0));
         options.push(choices.length);
+
         if (!choices.length) {
           chosen.push(0);
           close();
@@ -126,6 +136,7 @@
         last[c] = entry;
         wide += excess(item,span);
       }
+
       close();
       return {placed,options,chosen,height:cursor,cost:cursor * width + waste + wide};
     }
@@ -133,19 +144,23 @@
     // chosen by completing the rest of the section greedily for every option and keeping the cheapest.
     function plan(template, section) {
       let best = simulate(template,section);
+
       for (let index = 0; index < section.length; index++) {
         const prefix = best.chosen.slice(0,index);
+
         for (let option = 0; option < best.options[index]; option++) {
           const trial = simulate(template,section,[...prefix,option]);
           if (trial.cost < best.cost - 1) best = trial;
         }
       }
+
       return best;
     }
     // Full-width panels split the page into sections; each section picks its own column lines.
     const templates = [[6,6],[5,7],[7,5],[4,8],[8,4],[4,4,4],[12]];
     const sections = items.reduce((list,item)=>{ if (item.wide || list.at(-1)?.[0]?.wide) list.push([item]); else list.at(-1).push(item); return list; },[[]]).filter(section=>section.length);
     let offset = 0;
+
     for (const section of sections) {
       const layout = templates.map(template=>plan(template,section)).reduce((a,b)=>b.cost < a.cost ? b : a);
       layout.placed.forEach(({item,line,span,top,height})=>{
@@ -154,19 +169,23 @@
       });
       offset += layout.height;
     }
+
     board.classList.add('measured');
   }
   // Phase rows that step down share one lane width, which leaves a wide empty strip beside each row.
   // In the preview each lane frame hugs its own nodes; the full Viewer keeps the native geometry.
   function fitLaneFrames(svg) {
     if (svg.closest('.bare-lanes')) return;
+
     const frames = all('rect[data-composition-frame-kind="lane"]',svg);
     if (frames.length < 2) return;
+
     const nodes = all('[data-node-id]',svg).map(node=>node.getBBox());
     frames.forEach(frame=>{
       const y = frame.y.baseVal.value, bottom = y + frame.height.baseVal.value, label = frame.nextElementSibling?.tagName === 'text' ? frame.nextElementSibling : null;
       const inside = nodes.filter(box=>box.y >= y && box.y + box.height <= bottom);
       if (!inside.length) return;
+
       const pad = 16, left = Math.min(...inside.map(box=>box.x)) - pad, right = Math.max(...inside.map(box=>box.x + box.width)) + pad;
       const width = Math.max(right - left, (label?.getComputedTextLength() || 0) + 28);
       frame.setAttribute('x',left); frame.setAttribute('width',width);
@@ -177,9 +196,11 @@
   function cropDiagramPreviews() {
     all('.diagram-preview>svg').forEach(svg=>{
       if (svg.dataset.cropped) return;
+
       fitLaneFrames(svg);
       let box; try { box = svg.getBBox(); } catch { return; }
       if (!box.width || !box.height) return;
+
       const pad = 6;
       svg.setAttribute('viewBox',[box.x - pad,box.y - pad,box.width + pad * 2,box.height + pad * 2].map(n=>Math.round(n)).join(' '));
       svg.parentElement.style.setProperty('--native-width',Math.round(box.width + pad * 2) + 'px');
@@ -188,6 +209,7 @@
   }
   // Edge labels are secondary to node text and may sit a little below the reading floor.
   const secondary = text => text.closest('[data-edge-id]') ? .7 : 1;
+
   function textFloor() {
     const bodySize = parseFloat(getComputedStyle(document.querySelector('.block-prose>p') || document.body).fontSize);
     return window.innerWidth >= 1440 ? Math.max(10,bodySize * .75) : 10;
@@ -195,6 +217,7 @@
   // A fit notice that appears or goes away changes a panel's height after the board was planned,
   // so the board is planned again and the notices rechecked at the new widths.
   function ensureDiagramReadability() { if (fitDiagrams()) { layoutBoard(); fitDiagrams(); } }
+
   function fitDiagrams() {
     const minimumText = textFloor();
     let changed = false;
@@ -213,10 +236,12 @@
       // On a phone, preserve the reading floor inside a local scroll surface.
       // Desktop keeps the complete-fit contract and its actionable fit warning.
       const scrolling = insufficient && window.innerWidth <= 760;
+
       if (scrolling) {
         svg.style.minWidth = Math.ceil(needed) + 'px';
         preview.tabIndex = 0;
       } else preview.removeAttribute('tabindex');
+
       if (insufficient && !scrolling) {
         preview.dataset.diagramRequiredWidth = String(Math.ceil(needed));
       } else delete preview.dataset.diagramRequiredWidth;
@@ -231,8 +256,10 @@
     });
     return changed;
   }
+
   const preference = matchMedia('(prefers-color-scheme: dark)');
   let theme = 'auto';
+
   function applyTheme() {
     const effective = theme === 'auto' ? preference.matches ? 'dark' : 'light' : theme;
     root.dataset.theme = effective;
@@ -240,6 +267,7 @@
     all('.diagram-preview').forEach(preview=>preview.dataset.theme = effective);
     if (viewer?.ready) sendViewer();
   }
+
   all('[data-theme-choice]').forEach(button=>button.addEventListener('click',()=>{theme = button.dataset.themeChoice; applyTheme();}));
   preference.addEventListener?.('change',applyTheme);
   // Toolbar menus, not native selects, so they match the toolbar: arrow keys move, Escape or Tab
@@ -267,6 +295,7 @@
   const styleItems = all('[data-style-choice]',styleMenu || document);
   const setStyle = (style, remember) => {
     if (!styleItems.some(item=>item.dataset.styleChoice === style)) return;
+
     root.dataset.style = style;
     styleItems.forEach(item=>item.setAttribute('aria-checked',String(item.dataset.styleChoice === style)));
     styleToggle.querySelector('[data-style-label]').textContent = words.styles[style];
@@ -281,6 +310,7 @@
   // foreignObject canvas (Safari) get a notice pointing to Print / PDF.
   async function pageImage(format = 'png') {
     exportingCount++;
+
     try {
       const shell = document.querySelector('.shell'), liveWidth = root.clientWidth;
       const liveShellWidth = shell.getBoundingClientRect().width;
@@ -293,22 +323,28 @@
       };
       const expandingTables = new Set(readingElements('.table-scroll').filter(el=>el.scrollWidth > el.clientWidth));
       const tableAncestors = new Set();
+
       for (const table of readingElements('table')) {
         if (table.closest('pre,.diff-scroll,.diagram-preview')) continue;
+
         for (let el = table.parentElement; el && el !== shell; el = el.parentElement) {
           if (el.scrollWidth > el.clientWidth + 1 && ['auto','scroll'].includes(getComputedStyle(el).overflowX)) expandingTables.add(el);
         }
       }
+
       for (const table of expandingTables) {
         for (let el = table.parentElement; el && el !== shell && !el.matches('.panel-body,.panel,.board'); el = el.parentElement) tableAncestors.add(el);
       }
+
       let width = liveWidth + maxOverflow(expandingTables);
       let height = Math.ceil(shell.getBoundingClientRect().height + 48);
       const wrap = new Set(readingElements('pre,.diff-scroll').filter(el=>el.scrollWidth > el.clientWidth + 1));
       const wrapAncestors = new Set();
+
       for (const item of wrap) {
         for (let el = item.parentElement; el && el !== shell; el = el.parentElement) wrapAncestors.add(el);
       }
+
       if (board && (wrap.size || width > liveWidth)) {
         for (const spacer of all(':scope>.board-spacer',board)) omitLightControls.add(spacer);
       }
@@ -331,6 +367,7 @@
             token=>token === ':root' ? '[data-archify-artifact]' : token);
           return selector + rule.cssText.slice(rule.selectorText.length);
         }
+
         return rule.cssText;
       };
 
@@ -338,32 +375,40 @@
       // descendants are copied. Only the clone receives export layout and serialized form state.
       const clone = root.cloneNode(false);
       const parents = [[root,clone]];
+
       while (parents.length) {
         const [source,parent] = parents.pop();
+
         for (const node of source.childNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) {
             parent.append(node.cloneNode(false));
             continue;
           }
+
           if (omitLightControls.has(node) || node.matches('script,noscript,iframe,link[rel~=stylesheet i]')) continue;
           if (node.localName === 'style' && (node.disabled || node.sheet?.disabled)) continue;
+
           const copy = node.cloneNode(false);
           parent.append(copy);
+
           if (node.localName === 'style') {
             copy.textContent = node.sheet ? Array.from(node.sheet.cssRules,inlineRule).join('\n') : node.textContent;
             if (node.media) copy.setAttribute('media',pinScriptingMedia(node.media));
             continue;
           }
+
           if (node.localName === 'textarea') {
             copy.textContent = node.value;
             continue;
           }
+
           if (node.localName === 'input') {
             copy.toggleAttribute('checked',node.checked);
             if (node.type !== 'file' && (node.value || node.hasAttribute('value'))) copy.setAttribute('value',node.value);
           } else if (node.localName === 'option') {
             copy.toggleAttribute('selected',node.selected);
           }
+
           if (expandingTables.has(node)) copy.setAttribute('data-export-table-scroll','');
           if (tableAncestors.has(node)) copy.setAttribute('data-export-table-ancestor','');
           if (wrap.has(node)) copy.classList.add(node.localName === 'pre' ? 'export-code' : 'export-diff');
@@ -387,10 +432,12 @@
         const value = raw.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g,'').replace(/[\t\n\r]/g,'');
         if (!value.includes('#')) return raw;
         if (value.startsWith('#') && (fromCss || !explicitBase)) return value;
+
         try {
           const resolved = new URL(value,svgBaseUrl).href;
           const index = resolved.indexOf('#');
           if (resolved.slice(0,index) === svgDocumentUrl) return resolved.slice(index);
+
           return resolved;
         } catch {
           return raw;
@@ -398,6 +445,7 @@
       };
       const decodeSvgCssUrl = value => value.replace(/\\(?:([0-9a-f]{1,6})(?:\r\n|[ \t\n\r\f])?|(\r\n|[\s\S]))/gi,(_,hex,ch)=>{
         if (!hex) return /[\r\n\f]/.test(ch) ? '' : ch;
+
         const code = parseInt(hex,16);
         return !code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '\ufffd' : String.fromCodePoint(code);
       });
@@ -408,9 +456,11 @@
         return css.replace(tokens,(token,double,single,bare)=>{
           const raw = double ?? single ?? bare;
           if (raw === undefined) return token;
+
           const url = decodeSvgCssUrl(raw);
           const mapped = visit(url);
           if (mapped === undefined || mapped === url) return token;
+
           return 'url("' + mapped.replace(/["\\\n\r\f]/g,ch=>'\\' + ch.codePointAt(0).toString(16) + ' ') + '")';
         });
       };
@@ -421,14 +471,18 @@
         for (const stack = [[liveRoot,copyRoot,false]]; stack.length;) {
           const [lEl,copy,inPaintServer] = stack.pop();
           if (lEl.matches('style,script,noscript')) continue;
+
           const painted = inPaintServer || paintServerTags.has(lEl.localName);
+
           if (lEl.namespaceURI === svgNamespace) {
             const cs = window.getComputedStyle(lEl);
             const parentStyle = !painted && lEl !== liveRoot && window.getComputedStyle(lEl.parentElement);
+
             for (const prop of inheritedSvgProps) {
               const value = cs.getPropertyValue(prop);
               if (value && (painted || (parentStyle && value !== parentStyle.getPropertyValue(prop)))) copy.style.setProperty(prop,value,painted ? 'important' : '');
             }
+
             for (const [prop,initial] of paintSvgProps) {
               const value = cs.getPropertyValue(prop);
               if (value && (painted || value !== initial)) copy.style.setProperty(prop,value,painted ? 'important' : '');
@@ -438,8 +492,10 @@
               const value = cs.getPropertyValue(prop);
               if (value && (value !== initial || lEl.hasAttribute(prop))) copy.style.setProperty(prop,value,'important');
             }
+
             if (svgSizeTags.has(lEl.localName)) {
               const computed = lEl.computedStyleMap?.();
+
               for (const prop of ['width','height']) {
                 // Computed style preserves percentages in the original viewport.
                 const value = computed?.get(prop)?.toString() || cs.getPropertyValue(prop);
@@ -447,8 +503,10 @@
               }
             }
           }
+
           for (let i = lEl.children.length - 1; i >= 0; i--) stack.push([lEl.children[i],copy.children[i],painted]);
         }
+
         if (/currentcolor/i.test(copyRoot.outerHTML) && !copyRoot.style.color) {
           copyRoot.style.color = window.getComputedStyle(liveRoot).color;
         }
@@ -463,35 +521,43 @@
       };
       const buildRetainedOmittedSvgDefs = exportRoot => {
         const candidates = new Map();
+
         for (const control of omitLightControls) {
           for (const el of [control,...all('[id]',control)]) {
             if (el.namespaceURI === svgNamespace && el.id && !el.matches('script,style') && !candidates.has(el.id)) candidates.set(el.id,el);
           }
         }
+
         if (!candidates.size) return null;
+
         const keptIds = new Set(all('[id]',exportRoot).map(el=>el.id)), pending = new Set();
         if (exportRoot.id) keptIds.add(exportRoot.id);
         const addRef = fragment => {
           if (!fragment.startsWith('#') || fragment.length === 1) return;
+
           const id = fragment.slice(1);
           pending.add(id);
           try { pending.add(decodeURIComponent(id)); } catch {}
         };
+
         for (const el of [exportRoot,...all('style,[style],svg,svg *',exportRoot)]) {
           if (el.localName === 'style') scanRefIdsInCss(el.textContent,addRef);
           scanSvgElementRefs(el,addRef);
         }
+
         const retained = new Map();
         // Iterating a Set visits IDs added while scanning a retained definition.
         for (const id of pending) {
           const candidate = candidates.get(id);
           if (!candidate || keptIds.has(id) || retained.has(candidate)) continue;
+
           const copy = candidate.cloneNode(true);
           snapshotRetainedSvgStyles(candidate,copy);
           for (const child of all('script,noscript,style,iframe,link[rel~=stylesheet i]',copy)) child.remove();
           for (const el of [copy,...all('*',copy)]) scanSvgElementRefs(el,addRef);
           retained.set(candidate,copy);
         }
+
         if (!retained.size) return null;
 
         const holder = document.createElement('div');
@@ -500,34 +566,45 @@
         holder.style.cssText = 'position:fixed!important;left:-100000px!important;top:0!important;width:0!important;height:0!important;overflow:hidden!important;contain:layout paint style!important;pointer-events:none!important';
         const byViewport = new Map();
         const seenIds = new Set(keptIds);
+
         for (const candidate of candidates.values()) {
           const copy = retained.get(candidate);
           if (!copy || seenIds.has(candidate.id)) continue;
+
           let ancestor = candidate.parentElement;
           while (ancestor && !retained.has(ancestor)) ancestor = ancestor.parentElement;
           if (ancestor) continue;
+
           for (const el of [copy,...all('*',copy)]) {
             el.removeAttribute('class');
+
             for (const {name} of [...el.attributes]) {
               if (name.startsWith('data-') || ['role','tabindex','aria-haspopup'].includes(name)) el.removeAttribute(name);
             }
+
             if (!el.id) continue;
+
             if (seenIds.has(el.id)) el.removeAttribute('id');
             else seenIds.add(el.id);
           }
+
           const owner = candidate.ownerSVGElement;
           let defs = byViewport.get(owner);
+
           if (!defs) {
             const viewport = document.createElementNS(svgNamespace,'svg');
             let width = 0, height = 0;
+
             if (owner) {
               for (const name of ['viewBox','preserveAspectRatio']) {
                 if (owner.hasAttribute(name)) viewport.setAttribute(name,owner.getAttribute(name));
               }
+
               const cs = window.getComputedStyle(owner), rect = owner.getBoundingClientRect();
               width = parseFloat(cs.width) || rect.width || owner.width?.baseVal?.value || owner.viewBox?.baseVal?.width || 0;
               height = parseFloat(cs.height) || rect.height || owner.height?.baseVal?.value || owner.viewBox?.baseVal?.height || 0;
             }
+
             viewport.setAttribute('width',String(width));
             viewport.setAttribute('height',String(height));
             viewport.style.cssText = `display:block!important;width:${width}px!important;height:${height}px!important;overflow:hidden!important`;
@@ -536,14 +613,17 @@
             holder.append(viewport);
             byViewport.set(owner,defs);
           }
+
           defs.append(copy);
         }
+
         return holder;
       };
 
       const normalizeSameDocRefsInTree = treeRoot => {
         for (const el of [treeRoot,...all('svg,svg *,[style],style',treeRoot)]) {
           if (el.localName === 'style') el.textContent = mapSvgCssUrls(el.textContent,url=>resolveSvgFragment(url,true));
+
           for (const attr of [...el.attributes]) {
             if (svgHrefAttr(el,attr)) {
               const resolved = resolveSvgFragment(attr.value);
@@ -552,6 +632,7 @@
             } else if (svgCssAttr(el,attr)) attr.value = mapSvgCssUrls(attr.value,url=>resolveSvgFragment(url,true));
           }
         }
+
         for (const base of all('base[href]',treeRoot)) base.removeAttribute('href');
       };
 
@@ -572,17 +653,21 @@
       `;
       clone.querySelector('head').append(exportStyle);
       const copyBoard = clone.querySelector('.board');
+
       if (wrap.size) {
         copyBoard.classList.remove('measured');
         all(':scope>.panel',copyBoard).forEach(panel=>panel.style.gridRow='');
       }
+
       const copyShell = clone.querySelector('.shell');
+
       if (width > liveWidth) {
         copyBoard.style.display = 'flex';
         copyBoard.style.flexDirection = 'column';
         copyShell.style.width = `${liveShellWidth + width - liveWidth}px`;
         copyShell.style.maxWidth = 'none';
       }
+
       clone.style.width = `${width}px`;
 
       const pictureMedia = all('picture>source[media]',clone).map(source=>[source,pinScriptingMedia(source.media)]);
@@ -592,6 +677,7 @@
           win.frameElement.getBoundingClientRect();
           clone.getBoundingClientRect();
         }
+
         for (const [source,query] of pictureMedia) {
           if (query.trim()) source.media = win.matchMedia(query).matches ? 'all' : 'not all';
         }
@@ -605,10 +691,12 @@
           new Promise(resolve=>setTimeout(resolve,40)),
         ]);
         let timer;
+
         try {
           await Promise.race([
             Promise.all(images.map(img=>img.decode().catch(()=>{
               if (img.complete) return;
+
               return new Promise(resolve=>{
                 img.addEventListener('load',resolve,{once:true});
                 img.addEventListener('error',resolve,{once:true});
@@ -627,18 +715,23 @@
         };
         const remaining = maxOverflow(tables);
         if (remaining) widen(remaining);
+
         for (const table of tables) {
           if (!table.hasAttribute('data-export-table-scroll') || table.scrollWidth <= table.clientWidth + 1) continue;
+
           table.style.setProperty('min-width',`${table.scrollWidth}px`,'important');
           table.style.setProperty('overflow-x','visible','important');
           const panel = table.closest('.panel');
+
           if (panel) {
             const clipped = Math.ceil(table.getBoundingClientRect().right - panel.getBoundingClientRect().right + 20);
             if (clipped > 0) widen(clipped);
           }
         }
+
         if (tables.some(table=>table.scrollWidth > table.clientWidth + 1)) throw new Error('Export table does not fit');
       };
+
       if (width > liveWidth || wrap.size || clone.querySelector('[data-diagram-fit="scroll"]')) {
         // Measure the clone at the export viewport. Its styles, focus and layout stay
         // isolated from the reader, including while images settle after a second resize.
@@ -648,20 +741,24 @@
         const loaded = new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
         frame.srcdoc = '<!doctype html>';
         root.append(frame);
+
         try {
           await loaded;
           const doc = frame.contentDocument;
           doc.replaceChild(clone,doc.documentElement);
           syncPictureMedia(frame.contentWindow);
           await Promise.all([doc.fonts.ready,waitStagedImages(doc)]);
+
           if (width > liveWidth) {
             const previousWidth = width;
             refineFrameTables(frame);
+
             if (width !== previousWidth) {
               syncPictureMedia(frame.contentWindow);
               await waitStagedImages(doc);
             }
           }
+
           height = Math.ceil(copyShell.getBoundingClientRect().height + 48);
         } finally { frame.remove(); }
       } else {
@@ -669,33 +766,42 @@
       }
 
       const xmlNcNameRe = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+
       for (const el of [clone,...clone.querySelectorAll('*')]) {
         for (const attr of [...el.attributes]) {
           if (attr.namespaceURI) continue;
+
           const name = attr.name, colon = name.indexOf(':');
           if (colon < 0) continue;
+
           const prefix = name.slice(0,colon), local = name.slice(colon + 1);
           el.removeAttributeNode(attr);
           if (!xmlNcNameRe.test(prefix) || !xmlNcNameRe.test(local)) continue;
+
           if (prefix.toLowerCase() === 'xmlns') {
             if (attr.value && local.toLowerCase() !== 'xml' && local.toLowerCase() !== 'xmlns') {
               try { el.setAttributeNS('http://www.w3.org/2000/xmlns/',name,attr.value); } catch {}
             }
             continue;
           }
+
           let ns = prefix === 'xml' ? 'http://www.w3.org/XML/1998/namespace' : prefix === 'xlink' ? 'http://www.w3.org/1999/xlink' : '';
+
           if (!ns) {
             for (let anc = el; anc; anc = anc.parentElement) {
               const decl = anc.getAttributeNS('http://www.w3.org/2000/xmlns/',prefix) || anc.getAttribute(`xmlns:${prefix}`);
               if (decl) { ns = decl; break; }
             }
+
             if (!ns) ns = `urn:archify-ns:${prefix}`;
           }
+
           if (!el.hasAttributeNS(ns,local)) {
             try { el.setAttributeNS(ns,name,attr.value); } catch {}
           }
         }
       }
+
       const xhtml = new XMLSerializer().serializeToString(clone);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`;
       const image = new Image();
@@ -711,11 +817,13 @@
       if (!--exportingCount && pendingRelayout) { pendingRelayout = false; relayout(); }
     }
   }
+
   const exportToggle = document.querySelector('[data-export-toggle]');
   // PNG keeps text sharpest; WebP and JPG are smaller to share. A browser that cannot encode the
   // chosen format returns PNG, and the file is named for what it actually holds.
   async function exportImage(format) {
     if (exportToggle) exportToggle.disabled = true;
+
     try {
       const blob = await pageImage(format), link = document.createElement('a'), extension = {'image/jpeg':'jpg','image/webp':'webp'}[blob.type] || 'png';
       if (blob.type !== `image/${format}`) notify(say(`This browser cannot save ${format.toUpperCase()}; saved as PNG.`,`当前浏览器不支持导出 ${format.toUpperCase()}，已改存为 PNG。`));
@@ -724,22 +832,29 @@
     } catch { notify(say('This browser cannot export the page as an image. Use Print / PDF instead.','当前浏览器无法导出长图，请用"打印 / PDF"。')); }
     finally { if (exportToggle) exportToggle.disabled = false; }
   }
+
   window.ArchifyExplainer = {pageImage};
   // Only the isolated srcdoc copy receives this bridge. The payload remains byte-for-byte native.
   const viewerDialog = byId('diagram-dialog');
   let viewer = null;
   let viewerOpener;
+
   function validHash(diagram,hash) {
     if(!hash) return true;
+
     const nodes = new Set((diagram.semantic?.nodes || []).map(node=>node.id));
+
     try {
       if(hash.startsWith('focus=')) return nodes.has(decodeURIComponent(hash.slice(6)));
+
       if(hash.startsWith('route=')) { const parts = hash.slice(6).split('~').map(decodeURIComponent); return parts.length === 2 && parts.every(id=>nodes.has(id)); }
     } catch {}
     return false;
   }
+
   // The Viewer follows the page's theme, and its editorial preset matches the editorial style.
   function sendViewer() { if(!viewer?.ready) return; viewer.frame.contentWindow.postMessage({kind:'archify-explainer-host',token:viewer.token,theme:root.dataset.theme,preset:root.dataset.style === 'editorial' ? 'editorial' : 'classic',hash:viewer.hash,nodes:viewer.nodes,edges:viewer.edges},'*'); }
+
   function openViewer(id,hash,opener) {
     const diagram = diagrams[id];
     if(!diagram || !validHash(diagram,hash)) { notify(say('Diagram target unavailable.','图中目标不可用。')); return; }
@@ -797,16 +912,20 @@
     viewerDialog.append(frame);
     nativeHtml(diagram).then(html=>{
       if (viewer?.frame !== frame) return;
+
       const end = html.toLowerCase().lastIndexOf('<\/body>');
       frame.srcdoc = end < 0 ? html + script : html.slice(0,end) + script + html.slice(end);
     },()=>notify(say('This diagram could not be opened.','无法打开此交互图。')));
   }
+
   // The page stores each native Viewer gzip-compressed; inflate it once, on first open.
   function nativeHtml(diagram) {
     if (typeof diagram.html === 'string') return Promise.resolve(diagram.html);
+
     const bytes = Uint8Array.from(atob(diagram.htmlGzip),character=>character.charCodeAt(0));
     return diagram.inflating ||= new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   }
+
   function closeViewer() { if(viewerDialog.open) viewerDialog.close(); }
   document.querySelector('[data-close-diagram]').addEventListener('click',closeViewer);
   viewerDialog.addEventListener('close',()=>{ document.body.classList.remove('dialog-open'); viewerOpener?.focus({preventScroll:true}); });
@@ -819,17 +938,21 @@
   }));
   // One spotlight for every text-to-diagram link: the named nodes and edges stay lit, the rest dims.
   const previewOf = id => byId(id)?.querySelector('.diagram-preview');
+
   function spotlight(preview, nodes = [], edges = []) {
     if (!preview) return;
+
     let matched = false;
     all('[data-node-id],[data-edge-id]',preview).forEach(element=>{const hit = nodes.includes(element.dataset.nodeId) || edges.includes(element.dataset.edgeId); matched ||= hit; element.classList.toggle('reader-highlight',hit);});
     preview.classList.toggle('focusing',matched);
   }
+
   const targetOf = link => {
     const hash = link.dataset.diagramHash || '';
     let edges = []; try { edges = JSON.parse(link.dataset.diagramEdges || '[]'); } catch {}
     return {preview:previewOf(link.dataset.diagramLink),nodes:hash.startsWith('focus=') ? [decodeURIComponent(hash.slice(6))] : hash.startsWith('route=') ? hash.slice(6).split('~').map(decodeURIComponent) : [],edges};
   };
+
   all('[data-diagram-link]').forEach(link=>{
     link.addEventListener('click',event=>{ event.preventDefault(); openViewer(link.dataset.diagramLink,link.dataset.diagramHash || '',link); });
     // A walk-through owns the highlight while it runs.
@@ -838,6 +961,7 @@
     const hover = link.closest('.steps>li') || link;
     hover.addEventListener('mouseenter',()=>highlight(true)); hover.addEventListener('mouseleave',()=>highlight(false)); link.addEventListener('focus',()=>highlight(true)); link.addEventListener('blur',()=>highlight(false));
   });
+
   // A name in the text that is also a node label is linked to that node, once per panel, both ways:
   // hovering the word lights the node, hovering the node lights the word.
   function linkTerms() {
@@ -850,6 +974,7 @@
       if (/^[a-z]{3,}$/.test(target.node) && !terms.has(target.node)) terms.set(target.node,target);
     }));
     if (!terms.size) return;
+
     const pattern = new RegExp([...terms.keys()].sort((a,b)=>b.length - a.length).map(label=>label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
       .join('|'),'giu');
     const word = /[\p{L}\p{N}_]/u;
@@ -857,14 +982,19 @@
       const seen = new Set();
       const walker = document.createTreeWalker(panel.querySelector('.panel-body') || panel,NodeFilter.SHOW_TEXT,{acceptNode:text=>text.parentElement.closest('.block-diagram,.block-chart,pre,code,a,button,svg,figcaption,.term,.diagram-semantics,thead') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
       const texts = []; while (walker.nextNode()) texts.push(walker.currentNode);
+
       for (const text of texts) {
         const value = text.nodeValue, parts = []; let last = 0;
+
         for (const match of value.matchAll(pattern)) {
           const before = value[match.index - 1], after = value[match.index + match[0].length];
           if (seen.has(match[0].toLowerCase()) || (!/\p{Script=Han}/u.test(match[0]) && ((before && word.test(before)) || (after && word.test(after))))) continue;
+
           seen.add(match[0].toLowerCase()); parts.push(value.slice(last,match.index),match[0]); last = match.index + match[0].length;
         }
+
         if (!parts.length) continue;
+
         const fragment = document.createDocumentFragment();
         parts.forEach((part,index)=>{ if (index % 2 === 0) { fragment.append(part); return; } const target = terms.get(part.toLowerCase()), span = document.createElement('span'); span.className = 'term'; span.dataset.diagram = target.diagram; span.dataset.node = target.node; span.textContent = part; fragment.append(span); });
         fragment.append(value.slice(last)); text.replaceWith(fragment);
@@ -877,15 +1007,19 @@
       preview.addEventListener('mouseleave',()=>all('.term-lit').forEach(term=>term.classList.remove('term-lit')));
     });
   }
+
   const domEl = (tag,attrs = {},...kids) => {
     const node = document.createElement(tag);
+
     for (const [k,v] of Object.entries(attrs)) {
       if (v === true) node.setAttribute(k,'');
       else if (v !== false && v !== null && v !== undefined) node.setAttribute(k,String(v));
     }
+
     for (const kid of kids) if (kid !== false && kid !== null && kid !== undefined) node.append(kid);
     return node;
   };
+
   const svgIconEl = pathData => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 16 16');
@@ -894,9 +1028,11 @@
     svg.append(p);
     return svg;
   };
+
   // Walk-through: step lists that point into a diagram, and sequence diagrams message by message.
   // Each step lights its part of the diagram; arrow keys move, Escape ends.
   let walking = null;
+
   function walk(control, items, show) {
     const stop = () => { walking?.end(); };
     if (walking?.control === control) { stop(); return; }
@@ -926,16 +1062,19 @@
     walking = {control,end:()=>{ const refocus = bar.contains(document.activeElement); document.removeEventListener('keydown',keys); bar.remove(); control.hidden = false; control.setAttribute('aria-pressed','false'); if (refocus) control.focus(); show(-1); walking = null; replan(); }};
     render();
   }
+
   function setupWalks() {
     all('ol.steps').forEach(list=>{
       const steps = all(':scope>li',list).filter(item=>item.querySelector('[data-diagram-link]'));
       if (steps.length < 2) return;
+
       const button = document.createElement('button'); button.type = 'button'; button.className = 'interactive walk-start'; button.textContent = `▶ ${words.walk}`; button.setAttribute('aria-pressed','false');
       list.before(button);
       button.addEventListener('click',()=>walk(button,steps,index=>{
         steps.forEach((step,i)=>step.classList.toggle('walk-current',i === index));
         all('.diagram-preview').forEach(preview=>spotlight(preview));
         if (index < 0) return;
+
         const {preview,nodes,edges} = targetOf(steps[index].querySelector('[data-diagram-link]'));
         spotlight(preview,nodes,edges);
         const box = preview?.getBoundingClientRect();
@@ -948,6 +1087,7 @@
     all('.block-diagram').forEach(block=>{
       const diagram = diagrams[block.id], nodes = diagram?.semantic?.nodes || [], edges = diagram?.semantic?.edges || [];
       if (diagram?.diagramType !== 'workflow' || walked.has(block.id) || nodes.length < 3) return;
+
       const preview = block.querySelector('.diagram-preview');
       const button = document.createElement('button'); button.type = 'button'; button.className = 'walk-start'; button.textContent = `▶ ${words.walkFlow}`; button.setAttribute('aria-pressed','false');
       block.querySelector('.diagram-title')?.after(button);
@@ -962,8 +1102,10 @@
     });
     all('.block-diagram').forEach(block=>{
       if (diagrams[block.id]?.diagramType !== 'sequence') return;
+
       const preview = block.querySelector('.diagram-preview'), messages = all('[data-edge-id]',preview);
       if (messages.length < 2) return;
+
       const button = document.createElement('button'); button.type = 'button'; button.className = 'walk-start'; button.textContent = `▶ ${words.walkMessages}`; button.setAttribute('aria-pressed','false');
       block.querySelector('.diagram-title')?.after(button);
       const label = id => preview.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.dataset.nodeLabel || id;
@@ -977,10 +1119,12 @@
       }));
     });
   }
+
   all('[data-copy]').forEach(button=>button.addEventListener('click',()=>{
     const text = button.closest('figure').querySelector('pre code').textContent;
     copyText(text).then(()=>{button.textContent = words.copied;setTimeout(()=>{button.textContent = words.copy;},1600);},()=>notify(say('Copy failed. Select the code and copy it manually.','复制失败，请选中代码后手动复制。')));
   }));
+
   // Follow-up questions: a reader asks about a panel, or about selected text in it, and copies a
   // message that names the page, the panel ID and the quote, so the agent can revise just that panel.
   function setupAsk() {
@@ -1020,12 +1164,15 @@
       quoteBox.hidden = !quote; quoteBox.textContent = quote;
       area.value = ''; note.textContent = words.askNote; dialog.showModal(); area.focus();
     };
+
     function questionBody() {
       const value = area.value;
       if (!manual) return value;
+
       const body = manual.prefix && value.startsWith(manual.prefix) ? value.slice(manual.prefix.length) : value;
       return manual.suffix && body.endsWith(manual.suffix) ? body.slice(0, -manual.suffix.length) : body;
     }
+
     // A suggested question is added once; choosing it again takes it back out.
     dialog.querySelectorAll('[data-chip]').forEach(chip=>chip.addEventListener('click',()=>{
       const lines = questionBody().split('\n').filter(line=>line.trim()), on = !lines.includes(chip.textContent);
@@ -1033,8 +1180,10 @@
       area.value = (on ? [...lines,chip.textContent] : lines.filter(line=>line !== chip.textContent)).join('\n');
       chip.setAttribute('aria-pressed',String(on)); area.focus();
     }));
+
     area.addEventListener('keydown',event=>{ if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); dialog.querySelector('form').requestSubmit(); } });
     dialog.querySelectorAll('[data-ask-cancel]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+
     function buildMessage(question) {
       const {panel,quote,number,title} = context, page = document.querySelector('.masthead')?.dataset.title || document.querySelector('h1')?.textContent.trim();
       const file = location.protocol === 'file:' ? decodeURIComponent(location.pathname) : location.href.split('#')[0];
@@ -1049,16 +1198,19 @@
       const suffix = panel.id === 'answer' ? '' : `\n${words.askPatch}`;
       return { prefix, suffix, text: `${prefix}${question}${suffix}` };
     }
+
     dialog.querySelector('form').addEventListener('submit',event=>{
       event.preventDefault();
       const payload = manual !== null && area.value === manual.text ? manual : buildMessage(questionBody().trim() || words.askChips[0]);
       copyText(payload.text).then(()=>{ manual = null; dialog.close(); notify(words.askCopied); },()=>{ manual = payload; area.value = payload.text; area.focus(); area.select(); note.textContent = say('Copy failed. The text is selected; copy it manually.','复制失败，已选中文本，请手动复制。'); });
     });
+
     all('.panel').forEach(panel=>{
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ask-button interactive'; button.textContent = words.ask;
       button.addEventListener('click',()=>open(panel));
       panel.querySelector('.panel-head')?.append(button);
     });
+
     const floating = document.createElement('button'); floating.type = 'button'; floating.className = 'ask-floating'; floating.textContent = words.askQuote; floating.hidden = true;
     document.body.append(floating);
     let selected = null;
@@ -1075,6 +1227,7 @@
     floating.addEventListener('mousedown',event=>event.preventDefault());
     floating.addEventListener('click',()=>{ if (selected) open(selected.panel,selected.text); floating.hidden = true; });
   }
+
   // Source cards: hovering or focusing a citation shows where the claim comes from, with the pinned
   // code excerpt for a repository source, so a reader can check it without leaving the page.
   const sourceIconPaths = {
@@ -1082,6 +1235,7 @@
     web:'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM2 8h12M8 2c1.7 1.6 2.5 3.6 2.5 6S9.7 12.4 8 14C6.3 12.4 5.5 10.4 5.5 8S6.3 3.6 8 2z',
     note:'M4 2.5h5.5l2.5 2.5v8.5H4zM9.5 2.5V5H12M6 8h4M6 10.5h4',
   };
+
   function setupSourceCards() {
     const sources = prepared.preparedSources?.sources || {};
     const card = document.createElement('div'); card.className = 'source-card'; card.hidden = true; card.setAttribute('role','group'); card.setAttribute('aria-label',say('Source details','来源详情'));
@@ -1094,6 +1248,7 @@
       const content = blockId && byId(blockId);
       const source = sources[id] || prepared.document?.sources?.find(entry=>entry.id === id) || {};
       if (!Object.keys(source).length && !content) return;
+
       clearTimeout(hideTimer);
       opener = link;
       // A repository source shows its pinned excerpt; a web page its host; any other note its text.
@@ -1154,6 +1309,7 @@
         node.classList.add('has-source');
         node.addEventListener('mouseenter',()=>show(node,id || '',blockId)); node.addEventListener('mouseleave',hide);
         node.addEventListener('focus',()=>show(node,id || '',blockId)); node.addEventListener('blur',hide);
+
         if (blockId) {
           node.setAttribute('tabindex','0'); node.setAttribute('role','button');
           node.setAttribute('aria-label',node.getAttribute('data-node-label') || node.dataset.nodeId);
@@ -1175,12 +1331,14 @@
       }
     });
   }
+
   // Checklist ticks are the reader's own progress; keep them per page and block across reloads.
   all('.checklist').forEach(list=>{
     const key = `archify-checklist:${root.dataset.artifact}:${list.closest('.block').id}`, boxes = all('input',list);
     let saved = []; try { saved = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
     boxes.forEach((box,index)=>{ box.checked = saved[index] === 1; box.addEventListener('change',()=>{ try { localStorage.setItem(key,JSON.stringify(boxes.map(b=>b.checked ? 1 : 0))); } catch {} }); });
   });
+
   // Native dialogs supply Escape, focus trapping and the accessible modal semantics.
   const printDetails = new Map();
   all('.diagram-semantics').forEach(details=>details.open = false);
@@ -1200,17 +1358,21 @@
     menu.addEventListener('keydown',event=>{
       if (event.key === 'Escape' && menu.open) { event.stopPropagation(); menu.open = false; summary?.focus({preventScroll:true}); }
     });
+
     if (copyBtn) {
       const label = copyBtn.querySelector('[data-copy-label]'), initialText = label?.textContent || '';
       copyBtn.addEventListener('click',async()=>{
         const email = copyBtn.dataset.copyEmail || '';
         let ok = false;
+
         try { await copyText(email); ok = true; } catch {
           const area = document.createElement('textarea'); area.value = email; area.setAttribute('readonly','');
           area.style.cssText = 'position:fixed;opacity:0;pointer-events:none'; document.body.appendChild(area); area.select();
           try { ok = document.execCommand('copy'); } catch {} area.remove();
         }
+
         if (!label || !ok) return;
+
         label.textContent = words.copied;
         copyBtn.classList.add('is-copied');
         clearTimeout(copyTimer);

@@ -327,6 +327,7 @@ export function clearCustomErrorPageCache(): void {
 function resolveResourcesPathFn(): ((_sub?: string) => string) | null {
   if (_cachedResourcesPath !== undefined)
     return _cachedResourcesPath
+
   try {
     // eslint-disable-next-line ts/no-require-imports
     const mod = require('@stacksjs/path') as { path?: { resourcesPath?: (_sub?: string) => string }, resourcesPath?: (_sub?: string) => string }
@@ -335,6 +336,7 @@ function resolveResourcesPathFn(): ((_sub?: string) => string) | null {
   catch {
     _cachedResourcesPath = null
   }
+
   return _cachedResourcesPath
 }
 
@@ -346,6 +348,7 @@ function loadCustomErrorPage(status: number, title: string, message: string): st
   const useCache = env === 'production' || env === 'prod' || env === 'live' || env === 'staging' || env === 'stage'
 
   let template: string | null | undefined = useCache ? _customErrorTemplateCache.get(status) : undefined
+
   if (template === undefined) {
     if (_cachedFs === undefined) {
       try {
@@ -356,6 +359,7 @@ function loadCustomErrorPage(status: number, title: string, message: string): st
         _cachedFs = null
       }
     }
+
     const fs = _cachedFs
     if (!fs) return null
 
@@ -364,14 +368,17 @@ function loadCustomErrorPage(status: number, title: string, message: string): st
       resourcesPath(`views/errors/${status}.html`),
       resourcesPath('views/errors/error.html'),
     ]
+
     for (const filePath of candidates) {
       try {
         if (!fs.existsSync(filePath)) continue
+
         template = fs.readFileSync(filePath, 'utf-8')
         break
       }
       catch { /* unreadable file — try the next candidate */ }
     }
+
     if (useCache)
       _customErrorTemplateCache.set(status, template)
   }
@@ -453,6 +460,7 @@ export function renderProductionErrorPage(status: number): string {
 export function renderHttpErrorHints(status: number): string {
   const info = HTTP_ERRORS[status as HttpStatusCode]
   if (!info) return ''
+
   const hasCauses = Array.isArray(info.commonCauses) && info.commonCauses.length > 0
   const hasSuggestion = typeof info.suggestion === 'string' && info.suggestion.length > 0
   const hasDoc = typeof info.docLink === 'string' && info.docLink.length > 0
@@ -485,9 +493,11 @@ export function renderHttpErrorHints(status: number): string {
 export function isDebugErrorPageAllowed(config?: ErrorPageConfig): boolean {
   if (config?.forceDebug === true)
     return true
+
   const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
   if (debugFlag === 'false' || debugFlag === '0')
     return false
+
   const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
   return env === 'development' || env === 'local' || env === 'dev'
 }
@@ -534,6 +544,7 @@ export class ErrorPageHandler {
     } else {
       this.request = request
     }
+
     return this
   }
 
@@ -666,6 +677,7 @@ export async function renderErrorPage(error: Error, status: number = 500, config
   if (!isDebugErrorPageAllowed(config)) {
     return renderProductionErrorPage(status)
   }
+
   const handler = createErrorHandler(config)
   return handler.render(error, status)
 }
@@ -684,12 +696,14 @@ export async function renderError(error: Error, status: number = 500, config?: E
  */
 export async function errorResponse(error: Error, requestedStatus?: number, config?: ErrorPageConfig): Promise<Response> {
   const status = resolveErrorStatus(error, requestedStatus)
+
   if (!isDebugErrorPageAllowed(config)) {
     return new Response(renderProductionErrorPage(status), {
       status,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
     })
   }
+
   const handler = createErrorHandler(config)
   return handler.handleError(error, status)
 }

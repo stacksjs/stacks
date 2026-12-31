@@ -34,6 +34,7 @@ export function isUnprovisionedInboxError(error: unknown): boolean {
     return true
   if (isLocalDeployment() && /credentials|aws_access_key|could not load credentials/i.test(message))
     return true
+
   return false
 }
 

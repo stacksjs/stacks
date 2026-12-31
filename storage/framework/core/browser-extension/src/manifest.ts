@@ -92,6 +92,7 @@ export function generateManifest(
         : {}),
     }
   }
+
   if (config.pages?.options)
     manifest.options_page = 'options.html'
 

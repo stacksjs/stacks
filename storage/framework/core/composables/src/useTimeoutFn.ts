@@ -30,6 +30,7 @@ export function useTimeoutFn(
       clearTimeout(timeoutId)
       timeoutId = null
     }
+
     isPending.value = false
   }
 

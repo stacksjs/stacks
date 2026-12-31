@@ -28,6 +28,7 @@ export async function isDirectoryEmpty(path: string): Promise<Result<boolean, Er
       if (fs.statSync(path).isDirectory()) {
         if (fs.readdirSync(path).length === 0)
           return resolve(ok(true))
+
         return resolve(ok(false))
       }
 
@@ -65,14 +66,17 @@ export async function deleteEmptyFolders(dir: string): Promise<Result<string, Er
       return ok(`Path ${dir} does not exist`)
 
     const files = fs.readdirSync(dir)
+
     for (const file of files) {
       const p = join(dir, file)
+
       if (isFolder(p)) {
         // Empty the children first, then look again: a folder holding only
         // empty folders is empty once they are gone.
         const nested = await deleteEmptyFolders(p)
         if (nested.isErr)
           return nested
+
         if (fs.readdirSync(p).length === 0)
           fs.rmSync(p, { recursive: true, force: true })
       }
@@ -119,9 +123,11 @@ export async function deleteGlob(path: string): Promise<Result<string, Error>> {
     .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
 
   let deleted = 0
+
   for (const match of matches) {
     if (!fs.existsSync(match))
       continue
+
     try {
       fs.rmSync(match, { recursive: true, force: true })
     }
@@ -130,6 +136,7 @@ export async function deleteGlob(path: string): Promise<Result<string, Error>> {
       log.error(failure)
       return err(failure)
     }
+
     deleted++
     log.info(`Deleted ${italic(match)}`)
   }

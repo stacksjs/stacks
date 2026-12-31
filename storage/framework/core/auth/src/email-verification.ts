@@ -42,6 +42,7 @@ function getVerificationKey(): string {
       + 'Run `./buddy key:generate` to provision one, or set the APP_KEY env var before booting the app.',
     )
   }
+
   return appKey
 }
 
@@ -67,6 +68,7 @@ function verifyToken(userId: number, email: string, token: string, storedHash: s
   const b = Buffer.from(storedHash)
   if (a.length !== b.length)
     return false
+
   return timingSafeEqual(a, b)
 }
 
@@ -76,12 +78,14 @@ function verifyToken(userId: number, email: string, token: string, storedHash: s
 function getExpiryMinutes(): number {
   const authConfig = (config.auth ?? {}) as Record<string, unknown>
   const emailVerification = authConfig.emailVerification
+
   if (emailVerification != null && typeof emailVerification === 'object') {
     const ev = emailVerification as Record<string, unknown>
     if (typeof ev.expire === 'number') {
       return ev.expire
     }
   }
+
   return 60
 }
 
@@ -129,6 +133,7 @@ async function prepareVerificationEmail(user: { id: number, email: string, name?
     const owner = await ownerQuery.executeTakeFirst()
     if (!owner || typeof owner.email !== 'string' || !owner.email)
       throw new Error('[auth] Email verification owner no longer exists or has no email.')
+
     const { token, hash } = generateVerificationToken(user.id, owner.email)
 
     await db
@@ -180,6 +185,7 @@ async function deliverVerificationEmail(user: { id: number, email: string, name?
 
   let html: string | undefined
   let text: string | undefined
+
   try {
     const rendered = await template('email-verification', {
       subject: `Verify Your ${appName} Email Address`,
@@ -247,6 +253,7 @@ export async function verifyEmail(userId: number, token: string): Promise<EmailV
       : observed.where('expires_at', '=', record.expires_at)
 
     const expiresAt = parseSqlDateTime(record.expires_at) ?? new Date(Number.NaN)
+
     if (Number.isNaN(expiresAt.getTime()) || Date.now() >= expiresAt.getTime()) {
       await claim.execute()
       return { success: false, message: 'Verification link has expired. Please request a new one.' }
@@ -321,6 +328,7 @@ export async function resendVerificationEmail(user: { id: number, email: string,
       .where('user_id', '=', user.id).select(['created_at'])
     if (getDatabaseDialect() !== 'sqlite') existingQuery = existingQuery.lockForUpdate()
     const existing = await existingQuery.executeTakeFirst()
+
     if (existing) {
       const createdAt = parseSqlDateTime(existing.created_at)
       const secondsSince = createdAt ? (Date.now() - createdAt.getTime()) / 1000 : Number.NaN
@@ -328,6 +336,7 @@ export async function resendVerificationEmail(user: { id: number, email: string,
       if (Number.isNaN(secondsSince)) {
         return { result: { success: false, message: 'Please wait a moment before requesting another verification email.' } }
       }
+
       if (secondsSince < 60) {
         return { result: { success: false, message: `Please wait ${Math.ceil(60 - secondsSince)} seconds before requesting another verification email.` } }
       }
@@ -338,6 +347,7 @@ export async function resendVerificationEmail(user: { id: number, email: string,
   // Reserve SQLite's writer before reading ownership and cooldown state.
   // Delivery happens below, outside the transaction and every retry attempt.
   }, getDatabaseDialect() === 'sqlite' ? { sqliteMode: 'immediate', retries: 3 } : undefined)
+
   if (outcome.deliver) await deliverAfterCommit(outcome.deliver)
   return outcome.result
 }

@@ -225,6 +225,7 @@ export function isVitessSharded(explicit?: boolean | string): boolean {
   const raw = (typeof explicit === 'string' ? explicit : process.env.DB_VITESS_SHARDED)?.trim().toLowerCase()
   if (raw === undefined || raw === '')
     return true
+
   return !['0', 'false', 'no', 'off'].includes(raw)
 }
 
@@ -335,6 +336,7 @@ export function isLibsqlDriver(driver: string | undefined | null): boolean {
  */
 export function toSqlIntrospectionDialect(dialect: string): SqlIntrospectionDialect {
   if (!isKnownDialect(dialect)) return 'other'
+
   return dialectCapabilities(dialect).wire
 }
 
@@ -346,6 +348,7 @@ export function toSqlIntrospectionDialect(dialect: string): SqlIntrospectionDial
 export function indexSqlForDialect(statement: string, dialect: string): string {
   if (dialectCapabilities(dialect).supportsCreateIndexIfNotExists)
     return statement
+
   return statement.replace(/^(\s*CREATE\s+(?:UNIQUE\s+)?INDEX)\s+IF\s+NOT\s+EXISTS\s+/i, '$1 ')
 }
 

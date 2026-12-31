@@ -106,6 +106,7 @@ function signPayload(encoded: string, secret: string): string {
 function toNowMs(now?: Date | number): number {
   if (now instanceof Date)
     return now.getTime()
+
   return typeof now === 'number' && Number.isFinite(now) ? now : Date.now()
 }
 
@@ -152,6 +153,7 @@ export async function findRecoverableCarts(
     .execute() as Record<string, unknown>[]
 
   const recoverable: RecoverableCart[] = []
+
   for (const row of rows) {
     const status = String(row.status ?? 'active').toLowerCase()
     if (NON_RECOVERABLE_STATUSES.has(status))
@@ -237,6 +239,7 @@ export function verifyCartRecoveryToken(
     return { valid: false, reason: 'invalid-signature' }
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
   }
@@ -350,6 +353,7 @@ export async function dispatchAbandonedCartRecovery(
 
   for (const cart of carts) {
     let token: string
+
     try {
       token = createCartRecoveryToken(cart.id, options.secret, ttlHours, nowMs)
     }
@@ -362,6 +366,7 @@ export async function dispatchAbandonedCartRecovery(
       continue
 
     const expiresAt = Math.floor(nowMs + ttlHours * 60 * 60 * 1000)
+
     try {
       await options.onRecoverable({ cart, token, expiresAt })
     }

@@ -43,10 +43,12 @@ export function removeMatchingFiles(rootDir: string, pattern: string): number {
 
   let removed = 0
   const glob = new Bun.Glob(pattern)
+
   for (const rel of glob.scanSync({ cwd: rootDir, dot: true, onlyFiles: true })) {
     rmSync(join(rootDir, rel), { force: true })
     removed++
   }
+
   return removed
 }
 

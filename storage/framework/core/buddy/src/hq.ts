@@ -155,6 +155,7 @@ function origin(url: string): string {
 function httpUrl(value: unknown, base?: string): string | null {
   if (typeof value !== 'string' || !value)
     return null
+
   try {
     const url = new URL(value, base)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null
@@ -174,9 +175,11 @@ function toGrant(body: Record<string, unknown>, base: string, licensed: boolean)
   const project = body.project
   if (!isRecord(project) || project.id == null)
     return null
+
   if (licensed) {
     if (typeof body.licenseKey !== 'string' || !body.licenseKey)
       return null
+
     return {
       project: { id: String(project.id), name: String(project.name ?? project.id) },
       ingestKey: '',
@@ -185,10 +188,12 @@ function toGrant(body: Record<string, unknown>, base: string, licensed: boolean)
       dashboardUrl: httpUrl(body.dashboardUrl, base) ?? '',
     }
   }
+
   if (typeof body.ingestKey !== 'string' || typeof body.readKey !== 'string')
     return null
   if (!body.ingestKey || !body.readKey)
     return null
+
   return {
     project: { id: String(project.id), name: String(project.name ?? project.id) },
     ingestKey: body.ingestKey,
@@ -200,6 +205,7 @@ function toGrant(body: Record<string, unknown>, base: string, licensed: boolean)
 /** A request that gives up after ten seconds, or at once when the person cancels. */
 async function request(deps: HqCliDeps, url: string, init: RequestInit = {}): Promise<Response | null> {
   const signals = [AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...(deps.signal ? [deps.signal] : [])]
+
   try {
     return await deps.fetch(url, { ...init, signal: AbortSignal.any(signals) })
   }
@@ -218,9 +224,11 @@ export function resolveHqServices(requested: readonly string[], fallback: HqServ
   const names = requested.map(name => name.trim().toLowerCase()).filter(Boolean)
   if (!names.length)
     return { services: [...fallback] }
+
   const unknown = names.filter(name => !(name in HQ_SERVICES))
   if (unknown.length)
     return { error: `Unknown service: ${unknown.join(', ')}. Choose from ${HQ_SERVICE_NAMES.join(', ')}.` }
+
   return { services: [...new Set(names)] as HqServiceName[] }
 }
 
@@ -251,11 +259,13 @@ async function connectOne(service: HqServiceName, url: string, options: HqConnec
   let approveUrl = isRecord(body) ? httpUrl(body.approveUrl, base) : null
   if (!code || !approveUrl)
     return outcome('failed', 'the service answered something that is not a connect code')
+
   if (options.bundle && !new URL(approveUrl).hash) {
     // A fragment selects a visible checkbox. It grants no authority and never enters server logs.
     approveUrl += '#bundle'
     deps.print('Check the bundle option on the approval page and confirm the private link in your billing inbox.')
   }
+
   const confirmCode = isRecord(body) && typeof body.confirmCode === 'string' && /^[\w-]{1,32}$/.test(body.confirmCode) ? body.confirmCode : null
 
   deps.print('')
@@ -291,10 +301,12 @@ async function connectOne(service: HqServiceName, url: string, options: HqConnec
     // A dropped request while waiting is not the end: the code is still good.
     if (!polled)
       continue
+
     if (polled.status === 429) {
       await deps.sleep(retryAfterMs(polled, interval), deps.signal)
       continue
     }
+
     if (polled.status === 404)
       return outcome('expired', 'the request expired, run the command again')
     if (!polled.ok)
@@ -309,6 +321,7 @@ async function connectOne(service: HqServiceName, url: string, options: HqConnec
     const grant = toGrant(answer, base, Boolean(HQ_SERVICES[service].env.license))
     if (!grant)
       return outcome('failed', 'the service approved the request without sending keys')
+
     return {
       grant,
       outcome: { service, status: 'connected', project: grant.project.name, dashboardUrl: grant.dashboardUrl || undefined, send: 'skipped', read: 'skipped' },
@@ -321,6 +334,7 @@ function envEntries(service: HqServiceName, grant: Grant): Record<string, string
   const entries: Record<string, string> = {}
   if (names.license && grant.licenseKey)
     return { [names.license]: grant.licenseKey }
+
   if (names.key)
     entries[names.key] = grant.ingestKey
   if (names.readKey)
@@ -337,6 +351,7 @@ async function verify(service: HqServiceName, url: string, grant: Grant, options
     return { send: 'skipped', read: 'skipped' }
 
   const base = origin(url)
+
   if (kind === 'support') {
     const client = createHqClient({ services: { supporthq: { url: base, readKey: grant.readKey, project: grant.project.id } }, fetch: deps.fetch })
     const result = await client.support.conversations({ limit: 1 })
@@ -344,6 +359,7 @@ async function verify(service: HqServiceName, url: string, grant: Grant, options
       ? { send: 'skipped', read: 'pass' }
       : { send: 'skipped', read: 'fail', detail: describeUnavailable(result) }
   }
+
   const marker = `hq-connect-${crypto.randomUUID().slice(0, 8)}`
   const message = `buddy hq:connect test ${marker}`
   const timestamp = new Date(deps.now()).toISOString()
@@ -377,6 +393,7 @@ async function verify(service: HqServiceName, url: string, grant: Grant, options
 
   let reason = `the test ${kind} was accepted but did not show up`
   const attempts = options.readAttempts ?? 5
+
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt > 0)
       await deps.sleep(1000, deps.signal)
@@ -387,6 +404,7 @@ async function verify(service: HqServiceName, url: string, grant: Grant, options
       const page = await client.logs.list({ search: marker, limit: 5 })
       if (page.ok && page.data.logs.some(log => log.message.includes(marker)))
         return { send: 'pass', read: 'pass' }
+
       if (!page.ok)
         reason = describeUnavailable(page)
     }
@@ -394,10 +412,12 @@ async function verify(service: HqServiceName, url: string, grant: Grant, options
       const list = await client.issues.list()
       if (list.ok && list.data.some(issue => issue.title.includes(marker)))
         return { send: 'pass', read: 'pass' }
+
       if (!list.ok)
         reason = describeUnavailable(list)
     }
   }
+
   return { send: 'pass', read: 'fail', detail: reason }
 }
 
@@ -430,6 +450,7 @@ export function renderTable(headers: string[], rows: string[][]): string[] {
 export function hqEnvFile(environment: string): string {
   if (!/^[a-z][a-z0-9_-]*$/i.test(environment))
     throw new Error(`"${environment}" is not an environment name. Use one like production or staging.`)
+
   return resolveEnvFile(undefined, environment) || '.env'
 }
 
@@ -467,12 +488,14 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
 
   for (const service of services) {
     const { label } = HQ_SERVICES[service]
+
     if (deps.signal?.aborted) {
       outcomes.push({ service, status: 'cancelled', detail: 'cancelled', send: 'skipped', read: 'skipped' })
       continue
     }
 
     const url = config[service]?.url
+
     if (!url) {
       outcomes.push({ service, status: 'failed', detail: 'no URL is configured in config/services.ts', send: 'skipped', read: 'skipped' })
       continue
@@ -480,6 +503,7 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
 
     const bundle = options.bundle && !outcomes.some(entry => entry.status === 'connected')
     const { outcome, grant } = await connectOne(service, url, { ...options, bundle }, deps)
+
     if (!grant) {
       if (outcome.status === 'unavailable')
         deps.print(`${label}: not available yet`)
@@ -493,6 +517,7 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
     // `--env development` names `.env`, which is written either way.
     const named = options.environment ? hqEnvFile(options.environment) : '.env'
     const deployFile = named === '.env' ? undefined : named
+
     try {
       await deps.writeEnv(entries)
     }
@@ -503,6 +528,7 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
       outcomes.push({ ...outcome, status: 'failed', detail: 'the keys could not be written to .env' })
       continue
     }
+
     if (deployFile) {
       try {
         await deps.writeEnv(entries, options.environment)
@@ -514,6 +540,7 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
         continue
       }
     }
+
     const written = deployFile ? `.env and ${deployFile}` : '.env'
     deps.print(grant.licenseKey
       ? `${label}: licensed "${grant.project.name}". Licence written to ${written}.`
@@ -541,6 +568,7 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
       outcomes.push(outcome)
       continue
     }
+
     outcomes.push({ ...outcome, ...await verify(service, url, grant, options, deps) })
   }
 
@@ -590,6 +618,7 @@ const REPORTSHQ_LICENSE = /^rhq_lic_[0-9a-f]{32}$/
 export function describeReportsHqLicense(license: string | undefined): string {
   if (!license)
     return 'unlicensed. Reports work in full; set REPORTSHQ_LICENSE to remove the notice'
+
   return REPORTSHQ_LICENSE.test(license)
     ? 'licensed (checked offline, nothing is metered)'
     : 'the licence key is not in the expected format. Reports are unaffected'
@@ -599,6 +628,7 @@ export function describeReportsHqLicense(license: string | undefined): string {
 export async function runHqStatus(config: HqServicesConfig, deps: Pick<HqCliDeps, 'fetch' | 'print'>, services: HqServiceName[] = HQ_SERVICE_NAMES): Promise<HqStatusRow[]> {
   const connected = services.filter(service => config[service]?.url && config[service]?.readKey)
   const license = services.includes('reportshq') ? config.reportshq?.license : undefined
+
   if (!connected.length && !license) {
     deps.print('No HQ service is connected yet. Run `buddy hq:connect` to connect one.')
     return []
@@ -611,14 +641,18 @@ export async function runHqStatus(config: HqServicesConfig, deps: Pick<HqCliDeps
   })
 
   const rows: HqStatusRow[] = []
+
   for (const [index, usage] of (await Promise.all(connected.map(service => client.getUsage(service)))).entries()) {
     const service = connected[index]!
+
     if (!usage.ok) {
       rows.push({ service, unavailable: describeUnavailable(usage) })
       continue
     }
+
     if (!usage.data.length)
       rows.push({ service, unavailable: 'no meters reported' })
+
     for (const report of usage.data) {
       const over = report.limit !== null && report.limit > 0 && report.used / report.limit >= 0.8
       rows.push({
@@ -655,10 +689,12 @@ export async function runHqStatus(config: HqServicesConfig, deps: Pick<HqCliDeps
   const upgrades = rows.filter(row => row.upgradeUrl)
   if (upgrades.length)
     deps.print('')
+
   for (const row of upgrades) {
     const percent = Math.round((row.used! / row.limit!) * 100)
     deps.print(`${HQ_SERVICES[row.service].label} ${row.meter} is at ${percent}% of its allowance. Upgrade: ${row.upgradeUrl}`)
   }
+
   return rows
 }
 
@@ -676,16 +712,19 @@ export async function runSupportDoctor(config: HqServicesConfig, deps: Pick<HqCl
     ok: configured,
     detail: configured ? 'server key, read key and project configured' : 'missing configuration; run `buddy support:install`',
   }]
+
   if (configured) {
     const client = createHqClient({ services: { supporthq: { url: service!.url, readKey: service!.readKey!, project: service!.project } }, fetch: deps.fetch })
     const usage = await client.getUsage('supporthq')
     checks.push({ name: 'usage', ok: usage.ok, detail: usage.ok ? `${usage.data.length} usage meters readable` : describeUnavailable(usage) })
     const conversations = await client.support.conversations({ limit: 1 })
     checks.push({ name: 'conversations', ok: conversations.ok, detail: conversations.ok ? 'project summaries readable' : describeUnavailable(conversations) })
+
     if (service?.enabled === true) {
       try {
         const target = new URL(service.url)
         if (target.username || target.password || target.search || target.hash || target.pathname !== '/' || (target.protocol !== 'https:' && !(target.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)))) throw new Error('Invalid support origin')
+
         const base = target.origin
         const probe = await deps.fetch(`${base}/api/v1/projects/${encodeURIComponent(service.project!)}/installation`, { headers: { Authorization: `Bearer ${service.key}` }, redirect: 'error', signal: AbortSignal.timeout(10000) })
         const body: unknown = probe.ok ? await probe.json() : null
@@ -694,10 +733,12 @@ export async function runSupportDoctor(config: HqServicesConfig, deps: Pick<HqCl
         checks.push({ name: 'installation', ok: accepted, detail: accepted ? 'approved project and exact app origin; no customer probe was created' : 'native installation or app origin is not approved' })
       }
       catch { checks.push({ name: 'installation', ok: false, detail: 'native installation could not be read' }) }
+
       if (service.messenger?.enabled) {
         try {
           const loader = new URL(service.messenger.loaderUrl || `${(service.url || 'https://hq.support').replace(/\/$/, '')}/support.js`)
           if (loader.username || loader.password || loader.search || loader.hash || (loader.protocol !== 'https:' && !(loader.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(loader.hostname)))) throw new Error('Invalid loader')
+
           const response = await deps.fetch(new URL('/widgets/manifest.json', loader).href, { redirect: 'error', signal: AbortSignal.timeout(10000) })
           const manifest: unknown = response.ok ? await response.json() : null
           const published = isRecord(manifest) && manifest.schemaVersion === 1 && Array.isArray(manifest.files) && manifest.files.some((file: unknown) => isRecord(file) && typeof file.path === 'string' && file.path.endsWith('/bundle.js') && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256) && typeof file.gzipBytes === 'number' && file.gzipBytes > 0 && file.gzipBytes <= 100000)
@@ -707,6 +748,7 @@ export async function runSupportDoctor(config: HqServicesConfig, deps: Pick<HqCl
       }
     }
   }
+
   for (const check of checks)
     deps.print(`HQ.support ${check.name}: ${check.ok ? 'pass' : 'fail'} (${check.detail})`)
   return { ok: checks.every(check => check.ok), checks }

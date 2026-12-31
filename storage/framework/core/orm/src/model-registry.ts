@@ -16,6 +16,7 @@ export function modelFiles(root: string): string[] {
 
   const walk = (directory: string): void => {
     let entries: Dirent[]
+
     try {
       entries = readdirSync(directory, { withFileTypes: true })
     }
@@ -25,14 +26,17 @@ export function modelFiles(root: string): string[] {
 
     for (const entry of entries) {
       const file = join(directory, entry.name)
+
       if (entry.isDirectory()) {
         walk(file)
         continue
       }
+
       if (!['.ts', '.js'].includes(extname(entry.name)))
         continue
       if (entry.name.startsWith('.') || entry.name.startsWith('index'))
         continue
+
       files.push(file)
     }
   }
@@ -180,6 +184,7 @@ export async function loadEveryModel(options: Omit<ModelRegistryOptions, 'onImpo
   })
   if (failures.length > 0)
     throw new Error(`Could not load ${failures.length} model definition(s), so nothing was done:\n${failures.join('\n')}`)
+
   return models
 }
 

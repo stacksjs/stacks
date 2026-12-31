@@ -52,6 +52,7 @@ export async function runDatabaseRuntimeBenchmark(args = process.argv.slice(2)):
     })
     if (child.exitCode !== 0)
       throw new Error(`Database sample ${scheduled.pair}/${scheduled.variant} failed: ${child.stderr.toString().trim()}`)
+
     samples.push({
       ...scheduled,
       ...parseProcessSample(child.stdout.toString(), child.stderr.toString()),
@@ -62,6 +63,7 @@ export async function runDatabaseRuntimeBenchmark(args = process.argv.slice(2)):
   const sourceAfter = await readSourceSnapshot(repositoryRoot)
   if (sourceBefore.revision !== sourceAfter.revision || sourceBefore.fingerprint !== sourceAfter.fingerprint)
     throw new Error('Repository source changed during the database runtime benchmark')
+
   const graphsAfter = {
     root: await readBuiltGraph(entries.root, distRoot),
     runtime: await readBuiltGraph(entries.runtime, distRoot),

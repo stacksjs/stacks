@@ -25,10 +25,12 @@ const HOST_GLOBALS: ReadonlySet<string> = (() => {
   // A job can import the ORM before the preloader. As in server/src/imports,
   // exclude only models the ORM installed, leaving host-owned names protected.
   const ormAdded = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('stacks.ormModelGlobals')]
+
   if (ormAdded instanceof Set) {
     for (const name of ormAdded)
       snapshot.delete(name)
   }
+
   ;(globalThis as Record<PropertyKey, unknown>)[PLATFORM_GLOBALS_SYMBOL] = snapshot
   return snapshot
 })()
@@ -157,6 +159,7 @@ if (!skipPreloader) {
   // flag (`deploy --staging`). CI deploys use the flag form, so detecting only
   // the positional arg left APP_ENV wrong and loaded the wrong .env file.
   const isDeployCommand = args[0] === 'deploy'
+
   if (isDeployCommand) {
     const flagEnv = args.includes('--production') || args.includes('--prod')
       ? 'production'
@@ -293,6 +296,7 @@ export async function findStacksScopeDirs(startDir: string = import.meta.dir): P
 
   const dirs: string[] = []
   let dir = startDir
+
   for (;;) {
     const candidate = join(dir, 'node_modules', '@stacksjs')
     if (existsSync(candidate))
@@ -300,6 +304,7 @@ export async function findStacksScopeDirs(startDir: string = import.meta.dir): P
     const parent = dirname(dir)
     if (parent === dir)
       break
+
     dir = parent
   }
 
@@ -327,9 +332,11 @@ function isPreloaderDebugEnabled(): boolean {
   const flag = process.env.STACKS_PRELOADER_DEBUG
   if (flag === '1' || flag === 'true')
     return true
+
   const debug = process.env.DEBUG
   if (!debug)
     return false
+
   return debug.split(',').some((token) => {
     const t = token.trim()
     return t === '*' || t === 'stacks:*' || t === 'stacks:preloader'
@@ -383,6 +390,7 @@ export async function loadAutoImports() {
   ]
 
   const debugPreloader = isPreloaderDebugEnabled()
+
   for (const pkg of stacksPackages) {
     // See `belongsToThisProject`. Skipping is what the `catch` below always
     // meant to do; it just never got the chance for a specifier that resolves
@@ -397,9 +405,11 @@ export async function loadAutoImports() {
 
     try {
       const module = await import(pkg)
+
       for (const [name, value] of Object.entries(module)) {
         // Skip default exports and anything the runtime already owns
         if (name === 'default' || isProtectedGlobal(name)) continue
+
         if (typeof value !== 'undefined') {
           Reflect.set(globalThis, name, value)
         }
@@ -420,9 +430,11 @@ export async function loadAutoImports() {
 
     try {
       const module = await import(file)
+
       for (const [name, value] of Object.entries(module)) {
         // Skip default exports and anything the runtime already owns
         if (name === 'default' || isProtectedGlobal(name)) continue
+
         if (typeof value !== 'undefined') {
           Reflect.set(globalThis, name, value)
         }
@@ -457,6 +469,7 @@ export async function loadAutoImports() {
 
         try {
           const module = await import(file)
+
           if (module.default) {
             Reflect.set(globalThis, modelName, module.default)
             loadedModels.add(modelName)
@@ -490,6 +503,7 @@ export async function loadAutoImports() {
 
       try {
         const module = await import(file)
+
         if (module.default) {
           Reflect.set(globalThis, jobName, module.default)
           loadedJobs.add(jobName)
@@ -527,6 +541,7 @@ export async function loadAutoImports() {
 
         try {
           const module = await import(file)
+
           if (module.default) {
             Reflect.set(globalThis, controllerName, module.default)
             loadedControllers.add(controllerName)
@@ -553,11 +568,13 @@ export async function loadAutoImports() {
 // servers never touch models — so the preloader's eager ~800ms auto-import +
 // discoverPackages pass is redundant work on the critical boot path. Skip it.
 const skipAutoImports = skipPreloader || isWebviewDevEntry || process.env.STACKS_DEV_SERVER === '1' || (args.length > 0 && ['--version', '-v', 'version', '--help', '-h', 'help'].includes(args[0]))
+
 if (!skipAutoImports) {
   await loadAutoImports()
 
   // Run package auto-discovery after all imports are loaded
   const actionsPackage = '@stacksjs/' + 'actions'
+
   if (await belongsToThisProject(actionsPackage)) {
     try {
       const { discoverPackages } = await import(actionsPackage)

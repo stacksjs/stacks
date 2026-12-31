@@ -63,6 +63,7 @@ export function useTransition(
 
     function tick(now: number): void {
       const elapsed = now - start
+
       if (elapsed < 0) {
         rafId = requestAnimationFrame(tick)
         return
@@ -134,12 +135,14 @@ export function executeTransition(
 
     function tick(now: number): void {
       const elapsed = now - start
+
       if (elapsed < 0) {
         requestAnimationFrame(tick)
         return
       }
 
       const progress = Math.min(elapsed / duration, 1)
+
       if (progress >= 1) {
         onFinished?.()
         resolve()

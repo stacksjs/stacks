@@ -62,6 +62,7 @@ export function applyMarkdown(mark: MarkdownMark, text: string, start: number, e
   const selected = text.slice(from, to)
 
   const wrap = WRAPS[mark]
+
   if (wrap) {
     const size = wrap.around.length
     // Already wrapped, with the marks inside the selection or just outside it.
@@ -69,8 +70,10 @@ export function applyMarkdown(mark: MarkdownMark, text: string, start: number, e
       const inner = selected.slice(size, -size)
       return { text: text.slice(0, from) + inner + text.slice(to), start: from, end: from + inner.length }
     }
+
     if (text.slice(from - size, from) === wrap.around && text.slice(to, to + size) === wrap.around)
       return { text: text.slice(0, from - size) + selected + text.slice(to + size), start: from - size, end: to - size }
+
     const inner = selected || wrap.empty
     return { text: text.slice(0, from) + wrap.around + inner + wrap.around + text.slice(to), start: from + size, end: from + size + inner.length }
   }

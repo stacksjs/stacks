@@ -128,6 +128,7 @@ function resumedAuthorizationRequestId(params: URLSearchParams): string | null |
     return undefined
   if (values.length !== 1 || [...params.keys()].some(name => name !== 'request_id'))
     return null
+
   return isOAuthAuthorizationRequestId(values[0]!) ? values[0]! : null
 }
 
@@ -151,6 +152,7 @@ export async function handleOAuthAuthorizationPageRequest(
     return pageResponse(JSON.stringify({ error: 'invalid_request' }), 400, browser.cookie, { 'Content-Type': 'application/json; charset=utf-8' })
 
   let requestId = resumed
+
   if (requestId === undefined) {
     try {
       const begin = input.dependencies.begin ?? beginOAuthAuthorizationRequest
@@ -163,9 +165,11 @@ export async function handleOAuthAuthorizationPageRequest(
     catch (error) {
       if (!(error instanceof OAuthAuthorizationRequestError))
         throw error
+
       const protocol = oauthAuthorizationRequestErrorResponse(error, input.provider.issuer)
       if (!protocol)
         return pageResponse(JSON.stringify({ error: 'invalid_request' }), 400, browser.cookie, { 'Content-Type': 'application/json; charset=utf-8' })
+
       const headers = new Headers(protocol.headers)
       headers.set('Set-Cookie', browser.cookie)
       return new Response(protocol.body, { status: protocol.status, headers })
@@ -194,9 +198,11 @@ export async function handleOAuthAuthorizationPageRequest(
         workspaceId: input.subject.workspaceId,
         resolveWorkspaceId: input.subject.resolveWorkspaceId,
       })
+
       if (reused) {
         if (!reused.ok)
           return pageResponse(JSON.stringify({ error: 'invalid_request' }), 400, browser.cookie, { 'Content-Type': 'application/json; charset=utf-8' })
+
         const protocol = oauthAuthorizationConsentResponse(reused.value, input.provider.issuer)
         const headers = new Headers(protocol.headers)
         headers.set('Set-Cookie', browser.cookie)
@@ -206,9 +212,11 @@ export async function handleOAuthAuthorizationPageRequest(
     catch (error) {
       if (!(error instanceof OAuthAuthorizationRequestError))
         throw error
+
       const protocol = oauthAuthorizationRequestErrorResponse(error, input.provider.issuer)
       if (!protocol)
         return pageResponse(JSON.stringify({ error: 'invalid_request' }), 400, browser.cookie, { 'Content-Type': 'application/json; charset=utf-8' })
+
       const headers = new Headers(protocol.headers)
       headers.set('Set-Cookie', browser.cookie)
       return new Response(protocol.body, { status: protocol.status, headers })
@@ -276,11 +284,13 @@ export async function handleOAuthAuthorizationConsentRequest(
     return localAuthorizationError(405)
   if (input.request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/x-www-form-urlencoded')
     return localAuthorizationError(415)
+
   const contentLength = Number(input.request.headers.get('content-length'))
   if (Number.isFinite(contentLength) && contentLength > 4096)
     return localAuthorizationError(400)
 
   let consent
+
   try {
     consent = parseOAuthAuthorizationConsentRequest(await readTextBody(input.request, 4096))
   }
@@ -288,6 +298,7 @@ export async function handleOAuthAuthorizationConsentRequest(
     if (error instanceof OAuthAuthorizationConsentRequestError)
       return localAuthorizationError(400)
     if (error instanceof RequestBodyError) return localAuthorizationError(error.status)
+
     throw error
   }
 
@@ -300,6 +311,7 @@ export async function handleOAuthAuthorizationConsentRequest(
   }
 
   let approved
+
   try {
     approved = await approveOAuthAuthorizationRequestSession({
       provider: input.provider,
@@ -316,7 +328,9 @@ export async function handleOAuthAuthorizationConsentRequest(
   catch (error) {
     if (error instanceof OAuthAuthorizationRequestError)
       return oauthAuthorizationRequestErrorResponse(error, input.provider.issuer) ?? localAuthorizationError(400)
+
     throw error
   }
+
   return approved.ok ? oauthAuthorizationConsentResponse(approved.value, input.provider.issuer, { json }) : localAuthorizationError(400)
 }

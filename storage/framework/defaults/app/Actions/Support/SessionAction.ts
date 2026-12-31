@@ -8,8 +8,10 @@ export default new Action({
     await overridesReady
     const service = config.services.supporthq
     if (service?.enabled !== true || !service.key || !service.project) return Response.json({ error: { code: 'support_disabled' } }, { status: 404 })
+
     const user = await request.user()
     if (!user) return Response.json({ error: { code: 'unauthorized' } }, { status: 401 })
+
     try {
       const client = createSupportClient({ url: service.url, key: service.key, project: service.project })
       const session = await createAuthenticatedSupportSession(client, { user: async () => user }, { expose: service.expose })
@@ -20,6 +22,7 @@ export default new Action({
         return Response.json({ error: { code: 'unauthorized' } }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
       if (error instanceof SupportError && error.source === 'local' && error.code === 'forbidden')
         return Response.json({ error: { code: 'forbidden' } }, { status: 403, headers: { 'Cache-Control': 'no-store' } })
+
       return Response.json({ error: { code: 'support_unavailable' } }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
     }
   },

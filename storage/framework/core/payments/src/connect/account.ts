@@ -174,6 +174,7 @@ export const manageConnectedAccount: ManageConnectedAccount = (() => {
 
     if (!options?.refreshUrl || !options?.returnUrl)
       throw new Error('[payments/connect] accountOnboardingLink requires refreshUrl and returnUrl')
+
     assertSameOriginUrl(options.refreshUrl, 'refreshUrl')
     assertSameOriginUrl(options.returnUrl, 'returnUrl')
 

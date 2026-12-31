@@ -21,6 +21,7 @@ export default new Action({
       return response.json({ message: 'Recovery policy not found.' }, 404)
     if (!policy.enabled)
       return response.json({ message: 'Enable this recovery policy before running it.' }, 409)
+
     const actor = await dashboardOperator(request)
     const job = runtime.coordinator.enqueueBackup(policy, new Date().toISOString(), actor.id)
     await appendOperatorEvent(request, 'backup.run_queued', { policyId: policy.id, backupJobId: job.id }, policy.resourceId)

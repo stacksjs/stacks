@@ -52,15 +52,18 @@ export function resolveBenchmarkServerModules(repoRoot: string, specifiers: read
     throw new Error(`Could not resolve modules in the benchmark server environment: ${probe.stderr.toString().trim()}`)
 
   const modules = JSON.parse(probe.stdout.toString()) as Record<string, string>
+
   for (const specifier of specifiers) {
     if (typeof modules[specifier] !== 'string')
       throw new TypeError(`Benchmark server source probe did not resolve ${specifier}`)
   }
+
   return modules
 }
 
 export function stacksSourceIssues(repoRoot: string, modules: StacksSourceModules): string[] {
   const issues: string[] = []
+
   for (const specifier of STACKS_BENCHMARK_MODULES) {
     const packageName = specifier.slice('@stacksjs/'.length).split('/', 1)[0]!
     const expectedRoot = resolve(repoRoot, 'storage', 'framework', 'core', packageName, 'src')
@@ -69,6 +72,7 @@ export function stacksSourceIssues(repoRoot: string, modules: StacksSourceModule
     if (fromExpectedRoot === '..' || fromExpectedRoot.startsWith(`..${sep}`) || resolve(expectedRoot, fromExpectedRoot) !== resolvedPath)
       issues.push(`${specifier} resolved outside ${expectedRoot}: ${resolvedPath}`)
   }
+
   return issues
 }
 

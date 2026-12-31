@@ -65,6 +65,7 @@ export class DatabaseCheck extends BaseHealthCheck {
         const { db } = await import('@stacksjs/database/runtime')
         await db.unsafe(this.query).execute()
       }
+
       return HealthResult.ok('Connected', { query: this.query })
     }
     catch (err) {
@@ -125,6 +126,7 @@ export class CacheCheck extends BaseHealthCheck {
       const store: CacheProbeStore = this.store ?? (await import('@stacksjs/cache') as unknown as { cache: CacheProbeStore }).cache
       let actual: unknown
       await store.set(probeKey, expected, 30)
+
       try {
         actual = await store.get(probeKey)
       }
@@ -143,6 +145,7 @@ export class CacheCheck extends BaseHealthCheck {
       if (actual !== expected) {
         return HealthResult.failed('Cache read/write probe mismatch', { expected, actual })
       }
+
       return HealthResult.ok('Cache operational')
     }
     catch (err) {
@@ -198,6 +201,7 @@ export async function countJobRows(
   catch (error) {
     if (isMissingTableError(error))
       return 0
+
     throw error
   }
 }
@@ -237,17 +241,21 @@ export class QueueCheck extends BaseHealthCheck {
       const pending = stats.pending ?? 0
       if (!Number.isFinite(failed) || !Number.isFinite(pending) || failed < 0 || pending < 0)
         return HealthResult.failed('Queue stats reported invalid job counts', { failed, pending })
+
       const meta = { failed, pending, ...(stats.queue ? { queue: stats.queue } : {}) }
 
       if (failed >= this.failFailedJobs) {
         return HealthResult.failed(`${failed} failed jobs (threshold: ${this.failFailedJobs})`, meta)
       }
+
       if (this.failPendingJobs !== undefined && pending >= this.failPendingJobs) {
         return HealthResult.failed(`${pending} pending jobs (threshold: ${this.failPendingJobs})`, meta)
       }
+
       if (failed >= this.warnFailedJobs) {
         return HealthResult.warning(`${failed} failed jobs`, meta)
       }
+
       if (this.warnPendingJobs !== undefined && pending >= this.warnPendingJobs) {
         return HealthResult.warning(`${pending} pending jobs`, meta)
       }
@@ -323,6 +331,7 @@ export class ScheduleCheck extends BaseHealthCheck {
     const heartbeatMs = raw instanceof Date ? raw.getTime() : raw
     if (typeof heartbeatMs !== 'number' || !Number.isFinite(heartbeatMs))
       return HealthResult.failed('Scheduler reported an invalid heartbeat timestamp')
+
     const ageSeconds = Math.max(0, Math.round((this.now() - heartbeatMs) / 1000))
     const meta = { lastHeartbeatAt: new Date(heartbeatMs).toISOString(), ageSeconds, maxAgeSeconds: this.maxAgeSeconds }
 
@@ -391,6 +400,7 @@ export class DiskSpaceCheck extends BaseHealthCheck {
     const usage = await this.getDiskUsage(this.path)
     if (!Number.isFinite(usage.usedPercent) || usage.usedPercent < 0)
       return HealthResult.failed('Disk usage probe returned an invalid percentage', { path: this.path })
+
     const pct = Math.round(usage.usedPercent * 10) / 10
     const meta = {
       path: this.path,
@@ -402,9 +412,11 @@ export class DiskSpaceCheck extends BaseHealthCheck {
     if (pct >= this.failWhenUsedPercent) {
       return HealthResult.failed(`Disk is ${pct}% full (threshold: ${this.failWhenUsedPercent}%)`, meta)
     }
+
     if (pct >= this.warnWhenUsedPercent) {
       return HealthResult.warning(`Disk is ${pct}% full (warning: ${this.warnWhenUsedPercent}%)`, meta)
     }
+
     return HealthResult.ok(`${pct}% used`, meta)
   }
 }
@@ -447,6 +459,7 @@ export class MemoryCheck extends BaseHealthCheck {
     const bytes = this.metric === 'heapUsed' ? usage.heapUsed : usage.rss
     if (!Number.isFinite(bytes) || bytes < 0)
       return HealthResult.failed('Memory usage probe returned invalid bytes', { metric: this.metric })
+
     const usedMb = Math.round((bytes / (1024 * 1024)) * 10) / 10
     const meta = {
       metric: this.metric,
@@ -460,9 +473,11 @@ export class MemoryCheck extends BaseHealthCheck {
     if (usedMb >= this.failMb) {
       return HealthResult.failed(`Memory usage ${usedMb} MB exceeds ${this.failMb} MB`, meta)
     }
+
     if (usedMb >= this.warnMb) {
       return HealthResult.warning(`Memory usage ${usedMb} MB exceeds ${this.warnMb} MB`, meta)
     }
+
     return HealthResult.ok(`${usedMb} MB (${this.metric})`, meta)
   }
 }
@@ -505,9 +520,11 @@ export class EnvironmentCheck extends BaseHealthCheck {
   run(): HealthCheckOutcome {
     const actual = this.getEnv() ?? 'unknown'
     const meta = { expected: this.expected, actual }
+
     if (actual !== this.expected) {
       return HealthResult.failed(`Expected environment "${this.expected}", got "${actual}"`, meta)
     }
+
     return HealthResult.ok(actual, meta)
   }
 }
@@ -556,6 +573,7 @@ export class DebugModeCheck extends BaseHealthCheck {
     const meta = { debug, env }
 
     const isProd = env.toLowerCase() === 'production' || env.toLowerCase() === 'prod'
+
     if (debug && (this.alwaysEnforce || isProd)) {
       const summary = isProd
         ? 'Debug mode (DEBUG / APP_DEBUG) is enabled in production'
@@ -628,9 +646,11 @@ export class PingCheck extends BaseHealthCheck {
       await response.body?.cancel().catch(() => {})
 
       const meta = { url: this.url, statusCode: response.status }
+
       if (!this.expectedStatuses.includes(response.status)) {
         return HealthResult.failed(`Unexpected HTTP ${response.status} from ${this.url}`, meta)
       }
+
       return HealthResult.ok(`HTTP ${response.status}`, meta)
     }
     catch (err) {
@@ -671,6 +691,7 @@ export class CustomCheck extends BaseHealthCheck {
     if (typeof result === 'boolean') {
       return result ? HealthResult.ok('OK') : HealthResult.failed('Check returned false')
     }
+
     return result
   }
 }

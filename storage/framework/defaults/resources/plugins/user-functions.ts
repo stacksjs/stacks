@@ -16,6 +16,7 @@ import { existsSync } from 'node:fs'
 export async function* userFunctionFiles(dir: string): AsyncGenerator<string> {
   if (!existsSync(dir))
     return
+
   for await (const file of new Glob('**/*.ts').scan({ cwd: dir, absolute: true, onlyFiles: true })) {
     if (!file.endsWith('.d.ts'))
       yield file

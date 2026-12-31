@@ -74,28 +74,35 @@ export function create(buddy: CLI): void {
         await log.error('--adopt requires --native')
         process.exit(ExitCode.FatalError)
       }
+
       if (options.tv && options.native) {
         await log.error('--tv requires a Stacks app. Remove --native to scaffold the Apple TV target.')
         process.exit(ExitCode.FatalError)
       }
+
       if (options.desktop && options.native) {
         await log.error('--desktop makes a Stacks app with a native Mac app; --native makes a standalone Craft app. Choose one.')
         process.exit(ExitCode.FatalError)
       }
+
       if (options.native) {
         const { scaffoldNativeProject } = await import('../native-project')
         const { version } = await import('../../package.json')
         const { latest } = await fetchPublishedVersions('@stacksjs/stx')
+
         if (!latest) {
           await log.error('The registry has no published stx version.')
           process.exit(ExitCode.FatalError)
         }
+
         scaffoldNativeProject(path, { adopt: options.adopt, buddyVersion: version, stxVersion: latest })
         const installed = await runCommand(['bun', 'install'], { cwd: path })
+
         if (resultFailed(installed)) {
           await log.error(installed.error)
           process.exit(ExitCode.FatalError)
         }
+
         log.success(`Native app ready at ${path}. Run ./buddy dev to launch.`)
         await log.flush()
         return
@@ -153,6 +160,7 @@ export function create(buddy: CLI): void {
     trimDefaultsOnlyConfig(path, [...MINIMAL_DEFAULTS_ONLY_CONFIG, ...MINIMAL_OPTIONAL_CONFIG])
     pruneDefaultsOnlyConfig(path, [...MINIMAL_DEMO_ASSETS, ...MINIMAL_BOILERPLATE_FILES, ...MINIMAL_GITHUB_FILES])
   }
+
   if (!options.withCore)
     await dropDisabledFeatureMigrations(path)
 
@@ -270,6 +278,7 @@ export function resolveNewProjectTarget(
 export function scaffoldTargetOccupants(path: string): string[] {
   if (!isFolder(path))
     return []
+
   return readdirSync(path).filter(entry => entry !== '.git')
 }
 
@@ -355,8 +364,10 @@ export async function templateRef(
 ): Promise<string | null> {
   if (requested !== undefined) {
     if (typeof requested !== 'string' || !/^[a-zA-Z0-9][\w./-]{0,199}$/.test(requested) || requested.includes('..') || requested.endsWith('/')) throw new Error('Choose a valid Stacks template ref')
+
     return requested
   }
+
   try {
     const { latest } = await fetchVersions('stacks')
     // A package with no release has no tag to scaffold from either.
@@ -381,6 +392,7 @@ async function download(path: string, options: NewOptions) {
 
   try {
     const { downloadTemplate } = await import('@stacksjs/gitit')
+
     try {
       await downloadTemplate(templateSpec(ref), { dir: path, force: true })
     }
@@ -391,10 +403,12 @@ async function download(path: string, options: NewOptions) {
       // produces a working app far more often than not, so say what happened
       // and carry on rather than failing here.
       if (!ref || options.ref !== undefined) throw error
+
       log.warn(`No ${ref} tag to scaffold from (${error instanceof Error ? error.message : String(error)}).`)
       log.info('Falling back to the default branch. If this app does not typecheck, that gap is why.')
       await downloadTemplate(templateSpec(null), { dir: path, force: true })
     }
+
     log.success(`Successfully scaffolded your project at ${cyan(path)}`)
     return { isErr: false as const }
   }
@@ -487,6 +501,7 @@ function applyAppConfigTemplate(path: string) {
       const template = readFileSync(resolve(source, file), 'utf8')
       writeFileSync(resolve(destination, file), renderTemplate(template, identity))
     }
+
     log.success('App-safe infrastructure configuration installed')
   }
   catch (error) {
@@ -727,9 +742,11 @@ function ensureExecutableScripts(path: string) {
  */
 async function ensureEnv(path: string, options: NewOptions): Promise<string | null> {
   log.info('Ensuring your environment is ready...')
+
   if (options.provision === false) {
     const installed = await runCommand(['bun', 'install'], { cwd: path })
     if (resultFailed(installed)) throw installed.error
+
     log.success('JavaScript dependencies installed; system provisioning skipped')
     // Nothing is missing: skipping the system packages is what was asked for.
     return null
@@ -745,6 +762,7 @@ async function ensureEnv(path: string, options: NewOptions): Promise<string | nu
       const bun = bunExecutable(Bun.which('bun'), process.execPath, isCompiledBinary())
       if (bun === null)
         return 'Bun is not on PATH, and this buddy is a compiled binary, so it cannot run Bun itself.'
+
       log.info('Installing the JavaScript packages with Bun...')
       const result = await runCommand([bun, 'install'], { cwd: path })
       return resultFailed(result) ? failureReason(result.error) : null
@@ -792,6 +810,7 @@ async function install(path: string, options: CreateOptions): Promise<boolean> {
 
   log.info('Generating application key...')
   const keyResult = await runAction(Action.KeyGenerate, { ...options, cwd: path })
+
   if (resultFailed(keyResult)) {
     await log.error(keyResult.error)
     process.exit(ExitCode.FatalError)
@@ -800,12 +819,14 @@ async function install(path: string, options: CreateOptions): Promise<boolean> {
   // Scaffolding into a cloned repository is supported (see isFolderCheck), and
   // re-running `git init` there would be pointless noise at best.
   const createdRepository = !existsSync(resolve(path, '.git'))
+
   if (!createdRepository) {
     log.info('Existing git repository detected, skipping git init')
   }
   else {
     log.info('Initializing git repository...')
     result = await runCommand('git init', { ...options, cwd: path })
+
     if (resultFailed(result)) {
       await log.error(result.error)
       process.exit(ExitCode.FatalError)
@@ -971,10 +992,12 @@ export async function squashStarterMigrations(path: string, buddyCmd: string[] =
     const after = existsSync(migrationsDir) ? readdirSync(migrationsDir).filter(file => file.endsWith('.sql')).length : 0
     const squashed = before.length - after
     const schemaPath = join(path, 'database/schema/sqlite-schema.sql')
+
     if (squashed > 0 && existsSync(schemaPath)) {
       log.success(`Squashed ${squashed} framework migrations into database/schema/sqlite-schema.sql`)
       return { squashed, schemaPath }
     }
+
     return null
   }
   catch (error) {
@@ -995,6 +1018,7 @@ export async function squashStarterMigrations(path: string, buddyCmd: string[] =
  */
 function linkFrameworkDefaults(path: string) {
   log.info('Linking the framework defaults from node_modules (pass --vendor-defaults to commit a copy)...')
+
   try {
     const adopted = adoptPackagedDefaults(path)
     log.success(`storage/framework/defaults now links to ${relative(path, adopted.packageRoot)}`)
@@ -1055,6 +1079,7 @@ async function stripFeatures(path: string) {
     log.info(`  - set zero-dependency search driver (SEARCH_ENGINE_DRIVER=database in ${searchEnv.join(', ')})`)
 
   let strippedAny = false
+
   for (const { feature, configOutcome, filesRemoved } of results) {
     if (configOutcome === 'flipped' || filesRemoved.length > 0) {
       strippedAny = true

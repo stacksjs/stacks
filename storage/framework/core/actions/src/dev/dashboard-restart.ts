@@ -21,22 +21,27 @@ export async function runningDashboardInstance(port: number): Promise<string | n
   }).catch(() => null)
   if (!response?.ok || response.headers.get(dashboardPendingHeader) === '1')
     return null
+
   return response.headers.get(dashboardReadyHeader)
 }
 
 /** The supervisor can stay alive while no worker has a published service record. */
 export async function waitForDashboardRestart(root: string, previous: ProjectService, signal?: AbortSignal): Promise<void> {
   const deadline = Date.now() + 115_000
+
   while (Date.now() < deadline) {
     signal?.throwIfAborted()
     const next = readProjectService(root, 'dashboard')
     if (!isProcessAlive(previous.pid) || (next && next.pid !== previous.pid))
       throw new Error('The dashboard stopped before it could restart.')
+
     if (next?.restartInstance && next.restartInstance !== previous.restartInstance
       && await runningDashboardInstance(next.port) === next.restartInstance)
       return
+
     await Bun.sleep(100)
   }
+
   throw new Error('The dashboard restarted but has not finished starting.')
 }
 
@@ -46,6 +51,7 @@ export async function restartProjectDashboard(root: string): Promise<void> {
     throw new Error('This dashboard has already stopped.')
 
   const control = service.restartInstance ? findRestartControl(root, 'dashboard', service.pid) : null
+
   if (control) {
     await restartAppSession(control)
     return
@@ -66,6 +72,7 @@ export async function restartProjectDashboard(root: string): Promise<void> {
   const daemon = await daemonStatus()
   if (!daemon?.dashboards.some(dashboard => dashboard.path === root) || !await stopProjectDashboard(root))
     throw new Error('This dashboard was started outside Buddy’s managed lifecycle.')
+
   await openProjectDashboard(root)
 }
 

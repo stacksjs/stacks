@@ -19,6 +19,7 @@ const throughDriver = refundWith((provider) => {
   const name = provider ?? configuredPaymentDriver()
   if (!isPaymentDriverConfigured(name))
     throw new Error(`The payment was taken by ${name}, which has no credentials here`)
+
   return paymentDriver(name)
 })
 
@@ -52,10 +53,12 @@ export default new Job({
     const nothing = { settled: [], failed: [], unconfirmed: [], tooOld: [], skipped: true }
     // Read before the app's config has loaded, a provider looks like it has no credentials.
     await awaitConfig()
+
     if (!payload?.refundPayment && !isPaymentDriverConfigured()) {
       log.debug('[commerce] RetryUnconfirmedRefundsJob skipped: no payment provider configured')
       return nothing
     }
+
     if (!await jobTablesExist('refunds', 'orders', 'payments')) {
       log.debug('[commerce] RetryUnconfirmedRefundsJob skipped: commerce tables not migrated yet')
       return nothing

@@ -5,6 +5,7 @@ import { unquarantineJob } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const jobName = options.name
+
 if (!jobName) {
   await log.error('Usage: buddy queue:unquarantine --name=<JobName>')
   process.exit(1)

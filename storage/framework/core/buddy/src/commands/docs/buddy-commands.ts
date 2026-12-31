@@ -91,6 +91,7 @@ export function renderBuddyCommandReference(inventory: BuddyInventory): string {
     throw new Error('Buddy inventory contains duplicate canonical command names')
 
   const groups = new Map<string, BuddyCommandInventoryEntry[]>()
+
   for (const command of commands) {
     const group = command.namespace || (command.name.includes(':') ? command.name.split(':')[0]! : 'general')
     const entries = groups.get(group) || []
@@ -147,20 +148,24 @@ export function loadBuddyInventory(): BuddyInventory {
   // and when there isn't one, say what we got instead.
   const start = stdout.indexOf('{')
   const end = stdout.lastIndexOf('}')
+
   if (start === -1 || end <= start) {
     const noise = (stdout.trim() || stderr || '(no output)').split('\n').slice(0, 10).join('\n')
     throw new Error(`Buddy command inventory printed no JSON payload. \`buddy list --json\` said:\n${noise}`)
   }
 
   let inventory: BuddyInventory
+
   try {
     inventory = JSON.parse(stdout.slice(start, end + 1)) as BuddyInventory
   }
   catch (error) {
     throw new Error(`Buddy command inventory returned unparseable JSON: ${(error as Error).message}`)
   }
+
   if (!Array.isArray(inventory.commands) || !Number.isInteger(inventory.total))
     throw new Error('Buddy command inventory returned an invalid payload')
+
   return inventory
 }
 
@@ -170,12 +175,14 @@ export async function run(): Promise<void> {
   assertFrameworkRepo(root, 'docs:buddy')
 
   const mode = process.argv.includes('--write') ? 'write' : process.argv.includes('--check') ? 'check' : null
+
   if (!mode) {
     console.error('usage: bun storage/framework/core/buddy/src/commands/docs/buddy-commands.ts --write | --check')
     process.exit(2)
   }
 
   const expected = renderBuddyCommandReference(loadBuddyInventory())
+
   if (mode === 'write') {
     mkdirSync(dirname(outputPath), { recursive: true })
     writeFileSync(outputPath, expected)
@@ -185,6 +192,7 @@ export async function run(): Promise<void> {
     if (!existsSync(outputPath)) throw new Error('Buddy command reference is missing; run bun run docs:buddy')
 
     const current = readFileSync(outputPath, 'utf8')
+
     if (current !== expected) {
       // Say what differs. "Stale" on its own sends whoever sees it to
       // regenerate and commit, which is no help at all when the file already
@@ -201,6 +209,7 @@ export async function run(): Promise<void> {
 
       throw new Error(`Buddy command reference is stale; run bun run docs:buddy\n${differences.join('\n')}`)
     }
+
     console.log('Buddy command reference matches the runtime registry')
   }
 }

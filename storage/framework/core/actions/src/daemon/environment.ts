@@ -42,12 +42,14 @@ function isProjectBin(entry: string, explicitProjectBins: Set<string>): boolean 
   const normalized = entry.replace(/[/\\]+$/, '')
   if (explicitProjectBins.has(normalized))
     return true
+
   return /[/\\](?:pantry|node_modules)[/\\]\.bin$/.test(normalized)
     || /[/\\]pantry[/\\]envs[/\\][^/\\]+[/\\]bin$/.test(normalized)
 }
 
 export function machineEnvironment(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const kept: Record<string, string> = {}
+
   for (const name of MACHINE_VARIABLES) {
     const value = env[name]
     if (value)
@@ -55,6 +57,7 @@ export function machineEnvironment(env: Record<string, string | undefined> = pro
   }
 
   const explicitProjectBins = new Set<string>()
+
   for (const key of ['PANTRY_ENV_BIN_PATH', 'PANTRY_BIN_PATH'] as const) {
     const value = env[key]?.trim()
     if (value)

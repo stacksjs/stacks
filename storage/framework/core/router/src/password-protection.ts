@@ -149,12 +149,14 @@ function list(fromConfig: readonly string[] | undefined, fromEnv: string | undef
 /** Whether `path` tries to be somewhere other than where it reads as being. */
 function isDisguisedPath(path: string): boolean {
   let decoded: string
+
   try {
     decoded = decodeURIComponent(path)
   }
   catch {
     return true
   }
+
   return /[\0\\]/.test(decoded) || decoded.split('/').includes('..')
 }
 
@@ -174,6 +176,7 @@ function withoutFingerprint(path: string): string {
 export function matchesAccessPath(path: string, entries: readonly string[]): boolean {
   if (isDisguisedPath(path))
     return false
+
   return entries.some((entry) => {
     const prefix = entry.endsWith('*') ? entry.slice(0, -1) : entry.endsWith('/') && entry !== '/' ? entry : undefined
     return prefix === undefined ? path === entry || withoutFingerprint(path) === entry : path.startsWith(prefix)
@@ -196,9 +199,11 @@ function verify(key: Buffer, kind: string, token: string): number {
   const match = /^(\d{1,12})\.[\w-]{43}$/.exec(token)
   if (!match)
     return 0
+
   const expires = Number(match[1])
   if (expires * 1000 <= Date.now())
     return 0
+
   return digestEqual(sign(key, kind, expires), token) ? expires : 0
 }
 
@@ -208,6 +213,7 @@ function cookieValue(header: string | null, name: string): string {
     if (at > 0 && part.slice(0, at).trim() === name)
       return part.slice(at + 1).trim()
   }
+
   return ''
 }
 
@@ -215,6 +221,7 @@ function basicCredentials(header: string | null): { username: string, password: 
   const encoded = /^basic\s+(\S+)$/i.exec(header ?? '')?.[1]
   if (!encoded)
     return undefined
+
   const decoded = Buffer.from(encoded, 'base64').toString('utf8')
   const colon = decoded.indexOf(':')
   return colon < 0 ? undefined : { username: decoded.slice(0, colon), password: decoded.slice(colon + 1) }
@@ -251,9 +258,11 @@ function returnAddress(url: URL, page: string): string {
   const wanted = url.searchParams.get(ACCESS_RETURN_QUERY) ?? ''
   if (!wanted.startsWith('/') || !URL.canParse(wanted, base))
     return '/'
+
   const target = new URL(wanted, base)
   if (target.origin !== base || target.pathname === page)
     return '/'
+
   // `/.//host` parses to the path `//host`, which is another site to a browser.
   return `/${target.pathname.replace(/^[/\\]+/, '')}${searchWithoutAccess(target.search)}`
 }
@@ -268,6 +277,7 @@ function isHttps(request: Request, url: URL): boolean {
   const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
   if (forwarded)
     return forwarded === 'https'
+
   return url.protocol === 'https:' || (process.env.APP_URL ?? '').trim().toLowerCase().startsWith('https://')
 }
 
@@ -338,14 +348,17 @@ function failureCounter(): { waitSeconds: (client: string) => number, add: (clie
       const entry = failures.get(client)
       if (!entry || entry.until <= Date.now() || entry.count < scaledLimit(FAILURES_ALLOWED))
         return 0
+
       return Math.ceil((entry.until - Date.now()) / 1000)
     },
     add(client) {
       const entry = failures.get(client)
+
       if (entry && entry.until > Date.now()) {
         entry.count++
         return
       }
+
       failures.delete(client)
       if (failures.size >= FAILURE_CLIENTS)
         failures.delete(failures.keys().next().value!)
@@ -370,6 +383,7 @@ function keepPrivate(response: Response): Response {
     for (const name of ['cdn-cache-control', 'cloudflare-cdn-cache-control', 'surrogate-control'])
       headers.delete(name)
   }
+
   try {
     apply(response.headers)
     return response
@@ -398,6 +412,7 @@ function configuredPassword(options: PasswordProtectionSettings): string {
 export function requiresPasswordProtection(required: boolean | readonly string[] | undefined, environment: string): boolean {
   if (Array.isArray(required))
     return required.some(name => canonicalName(String(name)) === canonicalName(environment))
+
   return required === true
 }
 
@@ -441,6 +456,7 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
   const reachable = (request: Request, url: URL): boolean => {
     if (matchesAccessPath(url.pathname, allow))
       return true
+
     // A browser sends no credentials with a preflight, and the answer to one
     // is headers only.
     return request.method === 'OPTIONS' && request.headers.has('origin') && request.headers.has('access-control-request-method')
@@ -560,20 +576,25 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
     // The app's own page is what a refused visitor is sent to, so it answers
     // everyone. Only its address does: what it loads goes in `allow`.
     const onOwnPage = reading && views === true && url.pathname === page
+
     if (marker && reading) {
       const expires = verify(key!, 'link', marker)
+
       if (expires > 0) {
         const location = onOwnPage ? returnAddress(url, page!) : `/${url.pathname.replace(/^[/\\]+/, '')}${searchWithoutAccess(url.search)}`
         return unlocked(request, url, location, Math.min(expires, sessionExpiry()))
       }
+
       if (!onOwnPage && marker !== FORM_MARKER && !verify(key!, 'session', cookieValue(request.headers.get('cookie'), ACCESS_COOKIE)))
         return refusal(request, url, { status: 401, views, outcome: 'expired', error: 'That link has expired or is not valid. Enter the password instead.' })
     }
+
     if (onOwnPage)
       return undefined
 
     if (verify(key!, 'session', cookieValue(request.headers.get('cookie'), ACCESS_COOKIE)))
       return undefined
+
     if (allowIps.length > 0) {
       const address = clientAddress(request)
       if (address && addressInRanges(address, allowIps))
@@ -585,15 +606,18 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
       return undefined
 
     const basic = basicCredentials(request.headers.get('authorization'))
+
     if (token || basic) {
       const from = client(request)
       const wait = failures.waitSeconds(from)
       if (wait > 0)
         return tooMany(request, url, wait, views)
+
       const right = (token !== undefined && digestEqual(token, password))
         || (basic !== undefined && digestEqual(basic.password, password) && (!username || digestEqual(basic.username, username)))
       if (right)
         return undefined
+
       failures.add(from)
     }
 
@@ -615,13 +639,16 @@ function createPasswordProtection(options: PasswordProtectionSettings): Password
       // `response` is this module's own refusal already.
       if (decision === 'refused')
         return response
+
       if (decision === undefined) {
         const answer = onRequest(request)
+
         if (answer) {
           void response.body?.cancel().catch(() => {})
           return answer
         }
       }
+
       return keepPrivate(await finish?.(request, response) ?? response)
     },
   }
@@ -644,6 +671,7 @@ export function passwordProtection(): PasswordProtection | undefined {
     else if (active)
       log.info(`[access] ${environmentName() || 'This environment'} is password protected.`)
   }
+
   return resolved.value
 }
 
@@ -671,9 +699,11 @@ export function resetPasswordProtection(): void {
 export function createAccessToken(options: { expiresIn: number, password?: string, appKey?: string }): string {
   if (!Number.isFinite(options.expiresIn) || options.expiresIn <= 0)
     throw new RangeError('[access] expiresIn is a positive number of seconds.')
+
   const password = (options.password ?? configuredPassword(settings())).trim()
   if (!password || isCiphertext(password))
     throw new Error('[access] No usable APP_ACCESS_PASSWORD to sign with.')
+
   return sign(signingKey(password, options.appKey), 'link', Math.floor(Date.now() / 1000 + options.expiresIn))
 }
 
@@ -688,6 +718,7 @@ export function accessHeaders(): Record<string, string> {
   const active = passwordProtection()
   if (!active || active.problem)
     return {}
+
   if (!internalToken || internalToken.renewAt <= Date.now())
     internalToken = { value: createAccessToken({ expiresIn: 600 }), renewAt: Date.now() + 300_000 }
   return { [ACCESS_HEADER]: internalToken.value }

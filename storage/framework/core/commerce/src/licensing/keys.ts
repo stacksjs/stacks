@@ -16,18 +16,22 @@ const TIERS: readonly LicenseTier[] = ['standard', 'lifetime', 'team']
 export function generateLicenseKey(bytes: Uint8Array = randomBytes(13)): string {
   if (bytes.length < 13)
     throw new Error('A license key needs 13 random bytes')
+
   let bits = 0
   let value = 0
   let out = ''
+
   for (const byte of bytes) {
     // Only the bits not yet written out are kept: `<<` works on 32 bits.
     value = ((value & ((1 << bits) - 1)) << 8) | byte
     bits += 8
+
     while (bits >= 5) {
       out += ALPHABET[(value >>> (bits - 5)) & 31]
       bits -= 5
     }
   }
+
   return out.slice(0, 20).match(/.{4}/g)!.join('-')
 }
 
@@ -35,9 +39,11 @@ export function generateLicenseKey(bytes: Uint8Array = randomBytes(13)): string 
 export function normalizeLicenseKey(input: unknown): string | null {
   if (typeof input !== 'string')
     return null
+
   const compact = input.toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (!/^[A-Z0-9]{20}$/.test(compact))
     return null
+
   return compact.match(/.{4}/g)!.join('-')
 }
 
@@ -50,9 +56,11 @@ export function normalizeLicenseKey(input: unknown): string | null {
 export function normalizeEmail(input: unknown): string | null {
   if (typeof input !== 'string')
     return null
+
   const email = input.trim().toLowerCase()
   if (email.length > 254 || !/^[^\s@%]+@[^\s@%]+\.[^\s@%]+$/.test(email))
     return null
+
   return email
 }
 
@@ -85,12 +93,15 @@ export interface LicensePurchase {
 export function licensePurchaseReference(purchase: { tier: LicenseTier, seats?: number, productId?: number | null }): string {
   if (!TIERS.includes(purchase.tier))
     throw new Error(`Not a license tier: ${String(purchase.tier)}`)
+
   const seats = purchase.seats ?? 1
   if (!Number.isSafeInteger(seats) || seats < 1)
     throw new Error('A license covers at least one seat')
+
   const productId = purchase.productId ?? 0
   if (!Number.isSafeInteger(productId) || productId < 0)
     throw new Error('A product id is a positive integer')
+
   return `lic_${purchase.tier}_${seats}_${productId}_${randomBytes(12).toString('hex')}`
 }
 
@@ -98,12 +109,15 @@ export function licensePurchaseReference(purchase: { tier: LicenseTier, seats?: 
 export function parseLicensePurchaseReference(reference: unknown): LicensePurchase | null {
   if (typeof reference !== 'string')
     return null
+
   const match = reference.match(/^lic_(standard|lifetime|team)_(\d{1,6})_(\d{1,15})_[a-f0-9]{24}$/)
   if (!match)
     return null
+
   const seats = Number(match[2])
   if (seats < 1)
     return null
+
   const productId = Number(match[3])
   return { tier: match[1] as LicenseTier, seats, productId: productId > 0 ? productId : null }
 }

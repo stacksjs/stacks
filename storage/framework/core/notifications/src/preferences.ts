@@ -114,12 +114,14 @@ async function readNotificationPreferences(
   // `./database-schema.d.ts` (Notif-3, follow-up to #1937).
   const q = wherePreferenceCategory(db.selectFrom(TABLE).select(['channel', 'enabled', 'category']).where('user_id', '=', userId), category ?? null)
   const rows = await q.execute() as Array<Pick<NotificationPreferenceRow, 'channel' | 'enabled' | 'category'>>
+
   for (const row of rows) {
     // Older global rows can conflict because UNIQUE allows repeated NULLs.
     // Honor any opt-out until the user explicitly changes this preference.
     if (map.get(row.channel) !== false)
       map.set(row.channel, row.enabled === true || row.enabled === 1)
   }
+
   return map
 }
 
@@ -151,6 +153,7 @@ export async function setNotificationPreference(
 async function writeNotificationPreference(userId: number, channel: PreferenceChannel, enabled: boolean, category?: NotificationCategory): Promise<void> {
   if (!Number.isSafeInteger(userId) || userId <= 0 || typeof enabled !== 'boolean')
     throw new Error('A notification preference needs a valid user id and enabled boolean')
+
   const now = sqlDateTime()
   const cat = category ?? null
 
@@ -249,10 +252,12 @@ export async function filterChannelsByPreferences<const T extends PreferenceChan
   // toggled the marketing-specific row.
   if (category !== undefined) {
     const global = await readNotificationPreferences(userId, undefined)
+
     for (const [k, v] of global) {
       if (!v || !prefs.has(k)) prefs.set(k, v)
     }
   }
+
   return channels.filter((ch) => {
     const pref = prefs.get(ch)
     return pref === undefined ? true : pref === true

@@ -115,6 +115,7 @@ export async function authenticatedUser<TUser = AuthenticatedUser>(request: Auth
     return cached as TUser
 
   const macro = req?.user
+
   if (typeof macro === 'function') {
     const resolved = await macro.call(request)
     return isUserLike(resolved) ? resolved as TUser : undefined
@@ -145,6 +146,7 @@ export async function optionalRequestUser<TUser = AuthenticatedUser>(request: Au
   const known = await authenticatedUser<TUser>(request)
   if (known)
     return known
+
   const req = request as AuthMiddlewareRequestShape | null | undefined
   const bearerToken = requestToken(req)
   const sessionId = !bearerToken
@@ -152,9 +154,11 @@ export async function optionalRequestUser<TUser = AuthenticatedUser>(request: Au
     : undefined
   if (!bearerToken && !sessionId)
     return undefined
+
   const user = bearerToken ? await Auth.getUserFromToken(bearerToken) : await sessionUser(sessionId!)
   if (!isUserLike(user) || await passwordChangePending(user as { id: unknown }) || await mfaEnrollmentPending(user as { id: unknown }))
     return undefined
+
   return user as TUser
 }
 
@@ -169,8 +173,10 @@ export async function optionalRequestUser<TUser = AuthenticatedUser>(request: Au
 function isUserLike(value: unknown): boolean {
   if (!value || typeof value !== 'object')
     return false
+
   const id = (value as { id?: unknown }).id
   if (typeof id === 'number')
     return Number.isFinite(id) && id > 0
+
   return typeof id === 'string' && id.trim().length > 0
 }

@@ -62,6 +62,7 @@ function failure(message: string, code: string): Error {
 
 function realDay(date: unknown): boolean {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+
   const [year, month, day] = date.split('-').map(Number) as [number, number, number]
   const parsed = new Date(Date.UTC(year, month - 1, day))
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
@@ -100,22 +101,29 @@ export function createScheduledWorkoutsFake(options: ScheduledWorkoutsFakeOption
       calls.push('schedule')
       allowed()
       if (!plan || typeof plan.id !== 'string' || !UUID.test(plan.id)) throw failure('A scheduled workout needs an id (a UUID)', 'INVALID_ARGUMENT')
+
       const hour = plan.hour ?? 7
       const minute = plan.minute ?? 0
       if (!realDay(plan.date) || !wholeIn(hour, 0, 23) || !wholeIn(minute, 0, 59))
         throw failure('A scheduled workout needs a date (\'YYYY-MM-DD\') and, when given, an hour 0-23 and a minute 0-59', 'INVALID_ARGUMENT')
+
       const activity = plan.workout?.activity
       if (!SCHEDULED_WORKOUT_ACTIVITIES.includes(activity)) throw failure(`WorkoutKit has no activity '${activity ?? ''}'`, 'INVALID_ARGUMENT')
+
       const refusal = options.refuse?.(plan)
       if (refusal) throw failure(refusal, 'UNSUPPORTED_GOAL')
+
       const id = plan.id.toLowerCase()
       const same = scheduled.filter(row => row.id === id)
+
       if (!same.some(row => row.date === plan.date && row.hour === hour && row.minute === minute)) {
         if (scheduled.length - same.length >= maxCount)
           throw failure(`The Apple Watch holds at most ${maxCount} scheduled workouts; remove one first`, 'LIMIT_REACHED')
+
         scheduled.splice(0, scheduled.length, ...scheduled.filter(row => row.id !== id))
         scheduled.push({ id, date: plan.date, hour, minute, complete: false })
       }
+
       const dropped = options.dropAlerts?.(plan) ?? []
       return dropped.length ? { id, droppedAlerts: dropped } : { id }
     },
@@ -123,6 +131,7 @@ export function createScheduledWorkoutsFake(options: ScheduledWorkoutsFakeOption
       calls.push('remove')
       allowed()
       if (typeof id !== 'string' || !UUID.test(id)) throw failure('remove needs a plan id (a UUID)', 'INVALID_ARGUMENT')
+
       const before = scheduled.length
       scheduled.splice(0, scheduled.length, ...scheduled.filter(row => row.id !== id.toLowerCase()))
       return scheduled.length < before

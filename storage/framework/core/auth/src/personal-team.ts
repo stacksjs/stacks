@@ -29,6 +29,7 @@ export async function createPersonalTeam(trx: DatabaseExecutor, userId: number, 
   const teamId = rows[0]?.id
   if (teamId == null)
     throw new Error('Failed to retrieve the created personal team')
+
   const membershipUuid = randomUUID()
   await trx.insertInto('team_members')
     .values({ uuid: membershipUuid, team_id: Number(teamId), user_id: userId, role: 'owner', status: 'active', created_at: now, updated_at: now })

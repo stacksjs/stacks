@@ -203,6 +203,7 @@ interface PendingCrashRestart {
 function normalizeQueues(queues?: string[]): string[] {
   if (!Array.isArray(queues) || queues.length === 0)
     return ['default']
+
   const unique = [...new Set(queues.map(q => q.trim()).filter(Boolean))]
   return unique.length > 0 ? unique : ['default']
 }
@@ -220,6 +221,7 @@ function normalizeMetricsMap(
     for (const item of metrics) {
       if (!item || typeof item.queue !== 'string')
         continue
+
       map.set(item.queue, {
         pending: Math.max(0, Number(item.pending) || 0),
         waitTimeSeconds: Math.max(0, Number(item.waitTimeSeconds) || 0),
@@ -268,11 +270,13 @@ export function computeBalancedProcesses(
     const result: Record<string, number> = {}
     const base = Math.floor(maxProcesses / queues.length)
     let remainder = maxProcesses % queues.length
+
     for (const q of queues) {
       result[q] = base + (remainder > 0 ? 1 : 0)
       if (remainder > 0)
         remainder--
     }
+
     return result
   }
 
@@ -297,6 +301,7 @@ export function computeBalancedProcesses(
     for (const q of queues) {
       if (remainingCapacity <= 0)
         break
+
       baselinePerQueue[q] = 1
       remainingCapacity--
     }
@@ -348,6 +353,7 @@ export function computeBalancedProcesses(
       })
 
       let allocated = 0
+
       for (const item of shares) {
         desired[item.queue] = (desired[item.queue] ?? 0) + item.whole
         allocated += item.whole
@@ -356,17 +362,21 @@ export function computeBalancedProcesses(
       let leftover = remainingCapacity - allocated
       // Sort descending by fractional remainder (preserve queue priority on ties).
       const byRemainder = [...shares].sort((a, b) => b.frac - a.frac)
+
       while (leftover > 0) {
         let progressed = false
+
         for (const item of byRemainder) {
           if (leftover <= 0)
             break
+
           if ((desired[item.queue] ?? 0) < (baselinePerQueue[item.queue] ?? 0) + (extraDemand[item.queue] ?? 0) && (pressureScore[item.queue] ?? 0) > 0) {
             desired[item.queue] = (desired[item.queue] ?? 0) + 1
             leftover--
             progressed = true
           }
         }
+
         if (!progressed)
           break
       }
@@ -377,9 +387,11 @@ export function computeBalancedProcesses(
   if (config.currentProcesses && config.balanceMaxShift !== undefined && config.balanceMaxShift > 0) {
     const maxShift = Math.max(1, Math.floor(config.balanceMaxShift))
     const shifted: Record<string, number> = {}
+
     for (const q of queues) {
       const current = Math.max(0, Math.floor(config.currentProcesses[q] ?? 0))
       const target = desired[q] ?? 0
+
       if (target > current) {
         shifted[q] = Math.min(target, current + maxShift)
       }
@@ -393,19 +405,24 @@ export function computeBalancedProcesses(
 
     // Ensure shifted total never exceeds `maxProcesses`.
     let total = Object.values(shifted).reduce((sum, n) => sum + n, 0)
+
     while (total > maxProcesses) {
       // Trim from a queue that is above its desired target first, else highest count above baseline.
       let candidate = queues.find(q => (shifted[q] ?? 0) > (desired[q] ?? 0) && (shifted[q] ?? 0) > (baselinePerQueue[q] ?? 0))
+
       if (!candidate) {
         candidate = [...queues]
           .filter(q => (shifted[q] ?? 0) > (baselinePerQueue[q] ?? 0))
           .sort((a, b) => (shifted[b] ?? 0) - (shifted[a] ?? 0))[0]
       }
+
       if (!candidate) {
         candidate = [...queues].sort((a, b) => (shifted[b] ?? 0) - (shifted[a] ?? 0))[0]
       }
+
       if (!candidate || (shifted[candidate] ?? 0) <= 0)
         break
+
       shifted[candidate] = (shifted[candidate] ?? 0) - 1
       total--
     }
@@ -442,6 +459,7 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
     const redisConfig = queueConfig?.connections?.redis
     if (!redisConfig)
       throw new Error('Redis queue connection is not configured. Check config/queue.ts')
+
     const { sharedRedisQueue } = await import('./drivers/redis')
     return Promise.all(queues.map(async (queue) => {
       const counts = await sharedRedisQueue(queue, redisConfig as Parameters<typeof sharedRedisQueue>[1]).getJobCounts()
@@ -492,6 +510,7 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
 
     for (const row of rows) {
       if (!row.queue || !emptyByQueue.has(row.queue)) continue
+
       const pending = Number(row.pending_count ?? 0)
       const active = Number(row.active_count ?? 0)
       const oldest = row.oldest_available != null ? Number(row.oldest_available) : Number.POSITIVE_INFINITY
@@ -500,6 +519,7 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
         : 0
       emptyByQueue.set(row.queue, { queue: row.queue, pending, waitTimeSeconds, active })
     }
+
     return queues.map(q => emptyByQueue.get(q)!)
   }
   catch {
@@ -554,7 +574,9 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
   const notifyExit = (code: number | null, signal?: string | null): void => {
     if (exited)
       return
+
     exited = true
+
     for (const cb of exitListeners) {
       cb(code, signal)
     }
@@ -575,6 +597,7 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
     stop: async () => {
       if (exited)
         return
+
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
           try {
@@ -683,6 +706,7 @@ export class QueueSupervisor {
   private emit(type: SupervisorEventType, extra: Omit<SupervisorEvent, 'type' | 'timestamp'> = {}): void {
     if (!this.onEvent)
       return
+
     try {
       this.onEvent({ type, timestamp: this.now(), ...extra })
     }
@@ -694,14 +718,17 @@ export class QueueSupervisor {
   private currentCountsByQueue(): Record<string, number> {
     const counts: Record<string, number> = {}
     const poolKeys = this.balance === 'false' ? [this.queues.join(',')] : this.queues
+
     for (const q of poolKeys) {
       counts[q] = 0
     }
+
     for (const worker of this.workers.values()) {
       if (worker.state === 'running') {
         counts[worker.queue] = (counts[worker.queue] ?? 0) + 1
       }
     }
+
     return counts
   }
 
@@ -789,6 +816,7 @@ export class QueueSupervisor {
   private async stopWorker(entry: InternalWorker, reason: string, force = false): Promise<void> {
     if (!this.workers.has(entry.id))
       return
+
     entry.intentionalStop = true
     entry.state = 'stopping'
     this.workers.delete(entry.id)
@@ -876,6 +904,7 @@ export class QueueSupervisor {
       return { ...this.targetByQueue }
 
     const now = this.now()
+
     if (!options.force && this.lastScaledAt !== null && this.balanceCooldownMs > 0) {
       if (now - this.lastScaledAt < this.balanceCooldownMs) {
         return { ...this.targetByQueue }
@@ -883,18 +912,22 @@ export class QueueSupervisor {
     }
 
     let metrics: QueueDepthMetric[]
+
     try {
       metrics = await this.getQueueMetricsFn(this.queues)
     }
     catch (error) {
       // An unreadable queue is not an empty one: keep the workers there are.
       log.warn(`[queue/supervisor] Could not read queue depth: ${error instanceof Error ? error.message : String(error)}`)
+
       if (this.workers.size > 0) {
         this.lastScaledAt = now
         return { ...this.targetByQueue }
       }
+
       metrics = []
     }
+
     const current = this.currentCountsByQueue()
     const isInitialScale = this.lastScaledAt === null
 
@@ -921,6 +954,7 @@ export class QueueSupervisor {
         for (let i = 0; i < diff; i++) {
           if (this.state !== 'running')
             break
+
           await this.spawnForQueue(queue)
         }
       }
@@ -956,6 +990,7 @@ export class QueueSupervisor {
       return
 
     this.ticking = true
+
     try {
       // 1. Graceful rolling restart on `signalQueueRestart()`.
       if (await shouldWorkerRestart(this.restartBaselineMs, this.restartOptions)) {
@@ -987,11 +1022,13 @@ export class QueueSupervisor {
     for (const worker of snapshot) {
       if (this.state !== 'running')
         break
+
       const queue = worker.queue
       worker.state = 'restarting'
       await this.stopWorker(worker, 'restart-signal')
       if (this.state !== 'running')
         break
+
       const replacement = await this.spawnForQueue(queue)
       this.stats.restarted++
       this.emit('worker:restarted', {
@@ -1026,6 +1063,7 @@ export class QueueSupervisor {
       }
 
       let recycleReason: string | null = null
+
       if (this.maxJobs > 0 && worker.jobsProcessed >= this.maxJobs) {
         recycleReason = `maxJobs (${worker.jobsProcessed}/${this.maxJobs})`
       }
@@ -1073,8 +1111,10 @@ export class QueueSupervisor {
     for (const item of due) {
       if (this.state !== 'running')
         break
+
       const targetForQueue = this.targetByQueue[item.queue] ?? this.minProcesses
       const currentForQueue = this.currentCountsByQueue()[item.queue] ?? 0
+
       if (currentForQueue < targetForQueue) {
         const replacement = await this.spawnForQueue(item.queue)
         this.stats.restarted++
@@ -1095,10 +1135,12 @@ export class QueueSupervisor {
       return
 
     this.state = 'terminated'
+
     if (this.timer !== null) {
       clearInterval(this.timer)
       this.timer = null
     }
+
     this.pendingCrashRestarts.length = 0
 
     const active = [...this.workers.values()]

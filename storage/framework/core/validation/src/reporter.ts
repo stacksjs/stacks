@@ -11,28 +11,34 @@ const reports = ((globalThis as Record<symbol, unknown>)[key] ??= new AsyncLocal
 
 function ensureStore(): ValidationReport {
   let store = reports.getStore()
+
   if (!store) {
     store = { scoped: false, bags: Object.create(null) }
     reports.enterWith(store)
   }
+
   return store
 }
 
 /** Called synchronously before a validation operation's first await. */
 export function beginValidation(bagName = 'default'): void {
   const existing = reports.getStore()
+
   if (existing?.scoped) {
     existing.bags[bagName] = []
     return
   }
+
   if (bagName === 'default') {
     reports.enterWith({ scoped: false, bags: Object.assign(Object.create(null), { default: [] }) })
     return
   }
+
   if (existing) {
     existing.bags[bagName] = []
     return
   }
+
   reports.enterWith({ scoped: false, bags: Object.assign(Object.create(null), { [bagName]: [] }) })
 }
 
@@ -55,6 +61,7 @@ export function getErrorBags(): Record<string, MessageObject[]> {
   const bags = reports.getStore()?.bags
   if (!bags)
     return {}
+
   const out: Record<string, MessageObject[]> = {}
   for (const [name, messages] of Object.entries(bags))
     out[name] = messages.map(error => ({ ...error }))
@@ -69,6 +76,7 @@ export function clearErrors(bagName?: string): void {
   const store = reports.getStore()
   if (!store)
     return
+
   if (bagName === undefined) {
     store.bags = Object.create(null)
   }

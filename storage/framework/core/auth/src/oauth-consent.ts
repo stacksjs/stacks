@@ -155,6 +155,7 @@ function includesResourceBindings(
 ): boolean {
   if (approvedResources.length !== approvedAudiences.length || requestedResources.length !== requestedAudiences.length)
     return false
+
   return requestedResources.every((resource, index) => {
     const approvedIndex = approvedResources.indexOf(resource)
     return approvedIndex >= 0 && approvedAudiences[approvedIndex] === requestedAudiences[index]
@@ -165,6 +166,7 @@ function consentParameter(params: URLSearchParams, name: string): string {
   const values = params.getAll(name)
   if (values.length !== 1 || values[0] === '')
     throw new OAuthAuthorizationConsentRequestError(`OAuth consent parameter must appear exactly once: ${name}`)
+
   return values[0]!
 }
 
@@ -183,11 +185,14 @@ export function parseOAuthAuthorizationConsentRequest(
     throw new OAuthAuthorizationConsentRequestError('OAuth consent request identifier is invalid.')
   if (decision !== 'approve' && decision !== 'deny')
     throw new OAuthAuthorizationConsentRequestError('OAuth consent decision is invalid.')
+
   const scopeValues = params.getAll('scope')
   if (scopeValues.length > 1) throw new OAuthAuthorizationConsentRequestError('Consent scope must appear once.')
+
   const approvedScopes = scopeValues.length ? scopeValues[0]!.split(' ') : undefined
   if (approvedScopes && (!approvedScopes.length || approvedScopes.some(scope => !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(scope)) || new Set(approvedScopes).size !== approvedScopes.length))
     throw new OAuthAuthorizationConsentRequestError('Invalid consent scopes.')
+
   return { requestId, decision, ...(approvedScopes ? { approvedScopes } : {}) }
 }
 
@@ -198,11 +203,13 @@ export async function loadOAuthAuthorizationConsentView(
   const request = await loadOAuthAuthorizationRequestSession(input.requestId, input.browserSessionId)
   if (!request)
     return null
+
   const client = await loadOAuthAuthorizationClientDetails(request.clientId)
   if (!client)
     return null
 
   let current: ValidatedOAuthAuthorizationRequest
+
   try {
     current = validateOAuthAuthorizationRequest(input.provider, client, {
       responseType: request.responseType,
@@ -218,22 +225,28 @@ export async function loadOAuthAuthorizationConsentView(
   catch (error) {
     if (error instanceof OAuthAuthorizationRequestError)
       return null
+
     throw error
   }
 
   const permissions: OAuthAuthorizationConsentView['permissions'] = []
+
   for (const name of current.scopes) {
     const scope = input.provider.scopes[name]
     if (!scope)
       return null
+
     permissions.push({ name, description: scope.description })
   }
+
   const resources: OAuthAuthorizationConsentView['resources'] = []
+
   for (const [index, name] of current.resources.entries()) {
     const resource = input.provider.resources[name]
     const audience = current.audiences[index]
     if (!resource || !audience)
       return null
+
     resources.push({
       name,
       audience,
@@ -265,6 +278,7 @@ async function reusableOAuthConsentGrantId(
     return null
 
   const client = await loadOAuthAuthorizationClient(input.request.clientId)
+
   if (!client || client.revoked || client.type !== input.request.clientType
     || !client.redirectUris.includes(input.request.redirectUri)
     || !client.grantTypes.includes('authorization_code')
@@ -309,12 +323,15 @@ async function reusableOAuthConsentGrantId(
       && includesResourceBindings(resources, audiences, input.request.resources, input.request.audiences)
     if (!covers)
       continue
+
     if (options.exact && (JSON.stringify(scopes) !== JSON.stringify(input.request.scopes)
       || JSON.stringify(resources) !== JSON.stringify(input.request.resources)
       || JSON.stringify(audiences) !== JSON.stringify(input.request.audiences)))
       continue
+
     return grantId
   }
+
   return null
 }
 
@@ -336,9 +353,11 @@ export async function reuseOAuthAuthorizationRequestSession(
       const workspaceId = input.resolveWorkspaceId
         ? await input.resolveWorkspaceId()
         : input.workspaceId
+
       if (input.provider.consent.resolveWorkspace
         && (!workspace.bound || workspace.id !== (workspaceId ?? null)))
         throw new NoReusableOAuthConsentError()
+
       const grantId = await reusableOAuthConsentGrantId({
         request,
         subjectType: input.subjectType,
@@ -375,6 +394,7 @@ export async function reuseOAuthAuthorizationRequestSession(
   catch (error) {
     if (error instanceof NoReusableOAuthConsentError)
       return null
+
     throw error
   }
 }
@@ -391,12 +411,15 @@ export async function approveOAuthAuthorizationRequestSession(
     const workspaceId = input.resolveWorkspaceId
       ? await input.resolveWorkspaceId()
       : input.workspaceId
+
     if (input.provider.consent.resolveWorkspace
       && (!workspace.bound || workspace.id !== (workspaceId ?? null)))
       throw new OAuthAuthorizationRequestError('invalid_request', 'OAuth consent workspace changed after it was displayed.')
+
     const approvedScopes = input.approvedScopes ? [...input.approvedScopes] : request.scopes
     if (!approvedScopes.length || new Set(approvedScopes).size !== approvedScopes.length || approvedScopes.some(scope => !request.scopes.includes(scope)))
       throw new OAuthAuthorizationRequestError('invalid_scope', 'Consent may only grant a non-empty subset of requested scopes.')
+
     const grant = await createOAuthGrant({
       clientId: Number(request.clientId),
       subjectType: input.subjectType,

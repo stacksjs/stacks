@@ -138,6 +138,7 @@ export function licenseSigningKeyFromEnv(): LicenseSigningKey | null {
   const privateKey = source.LICENSE_SIGNING_KEY
   if (!privateKey)
     return null
+
   return { privateKey, keyId: source.LICENSE_SIGNING_KEY_ID || 'license-1' }
 }
 
@@ -149,6 +150,7 @@ function resolve(options?: LicensingOptions): { now: () => Date, signingKey: () 
       const key = merged.signingKey ?? licenseSigningKeyFromEnv()
       if (!key)
         throw new LicensingNotConfiguredError()
+
       return key
     },
     onIssued: merged.onIssued ?? fallbackOnIssued,
@@ -244,6 +246,7 @@ export async function findLicenseByKey(rawKey: unknown): Promise<License | null>
 export async function findLicenseByPurchase(purchaseReference: string): Promise<License | null> {
   if (!purchaseReference)
     return null
+
   const row = await db.selectFrom('license_keys').where('purchase_reference', '=', purchaseReference).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   return row ? toLicense(row) : null
 }
@@ -377,11 +380,13 @@ export function buyerEmailFromEvent(event: PaymentEvent): string | null {
     asRecord(object.attributes)?.user_email,
     asRecord(raw.additionalData)?.shopperEmail,
   ]
+
   for (const candidate of candidates) {
     const email = normalizeEmail(candidate)
     if (email)
       return email
   }
+
   return null
 }
 
@@ -445,16 +450,19 @@ export async function handleLicensePaymentEvent(event: PaymentEvent, options?: L
   // A payment's own id is what a refund will name, so it replaces a checkout's.
   if (event.reference && (isPayment ? license.paymentReference !== event.reference && license.provider === event.provider : !license.paymentReference))
     patch.payment_reference = event.reference
+
   if (license.amountPaid === null && event.amount) {
     patch.amount_paid = event.amount.amount
     patch.currency = event.amount.currency
   }
+
   if (!Object.keys(patch).length)
     return { action: 'existing', license }
 
   const { now, onIssued } = resolve(options)
   await db.updateTable('license_keys').set({ ...patch, updated_at: sqlDateTime(now()) }).where('id', '=', license.rowId).execute()
   const updated = toLicense((await rowById(license.rowId))!)
+
   if (patch.email && onIssued) {
     try {
       await onIssued(updated)
@@ -463,6 +471,7 @@ export async function handleLicensePaymentEvent(event: PaymentEvent, options?: L
       console.error(`[licensing] ${updated.key.slice(-4)}: could not send the license email: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
   return { action: 'existing', license: updated }
 }
 
@@ -482,6 +491,7 @@ async function applyRefund(event: PaymentEvent, options?: LicensingOptions): Pro
     // Recorded with the change it makes, so a provider's retry adds nothing.
     // The id is namespaced: commerce records the same event for its orders.
     const stamp = sqlDateTime(now())
+
     try {
       await trx.insertInto('payment_webhook_events').values({
         provider: event.provider,
@@ -493,12 +503,14 @@ async function applyRefund(event: PaymentEvent, options?: LicensingOptions): Pro
     catch (error) {
       if (isUniqueViolation(error))
         return
+
       throw error
     }
 
     const current = await rowById(licenseId, trx)
     if (!current || current.status === 'refunded')
       return
+
     const already = Number(current.amount_refunded ?? 0)
     const paid = numberOrNull(current.amount_paid)
     const stated = event.refundedTotal?.amount
@@ -519,6 +531,7 @@ async function applyRefund(event: PaymentEvent, options?: LicensingOptions): Pro
 
   if (outcome === 'ignored')
     return { action: 'ignored' }
+
   const license = toLicense((await rowById(licenseId))!)
   if (outcome === 'refunded')
     await emit('license:revoked', license)
@@ -531,6 +544,7 @@ function blocked(license: License, at: Date): 'revoked' | 'refunded' | 'inactive
     return license.status
   if (license.expiresAt && at.getTime() > Date.parse(license.expiresAt))
     return 'expired'
+
   return null
 }
 
@@ -615,6 +629,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
     return { ok: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
   if (typeof input.deviceHash !== 'string' || !/^[a-f0-9]{64}$/.test(input.deviceHash))
     return { ok: false, reason: 'invalid-device', message: 'A device is identified by the SHA-256 of its id.' }
+
   const deviceHash = input.deviceHash
   // Before anything is written: an activation the server cannot sign for is no activation.
   const signer = signingKey()
@@ -631,12 +646,14 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
     const row = await rowByKey(key, trx)
     if (!row)
       return { ok: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
+
     let license = toLicense(row)
     const reason = blocked(license, at)
     if (reason)
       return { ok: false, reason, message: BLOCKED_MESSAGES[reason] }
 
     let seatId: number | null = null
+
     if (isTeam(license)) {
       const email = normalizeEmail(input.email)
       const seat = email
@@ -644,6 +661,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
         : null
       if (!seat)
         return { ok: false, reason: 'no-seat', message: 'This is a team license. Ask the team\'s owner to assign you a seat, then activate with that address.' }
+
       seatId = Number(seat.id)
     }
 
@@ -653,6 +671,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
       .selectAll()
       .executeTakeFirst()
     const others = (await activeActivations(license.rowId, seatId, trx)).filter(activation => activation.device_hash !== deviceHash)
+
     if (others.length >= license.maxDevices) {
       const devices = others.map(activation => ({
         name: stringOrNull(activation.device_name),
@@ -677,6 +696,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
       released_at: null,
       updated_at: stamp,
     }
+
     if (existing) {
       await trx.updateTable('license_activations').set(fields).where('id', '=', existing.id).execute()
     }
@@ -706,6 +726,7 @@ export async function deactivateLicense(input: { key: unknown, deviceHash: unkno
   const license = await findLicenseByKey(input.key)
   if (!license || typeof input.deviceHash !== 'string')
     return { ok: false, released: false }
+
   const activation = await db.selectFrom('license_activations')
     .where('license_key_id', '=', license.rowId)
     .where('device_hash', '=', input.deviceHash)
@@ -714,6 +735,7 @@ export async function deactivateLicense(input: { key: unknown, deviceHash: unkno
     .executeTakeFirst()
   if (!activation)
     return { ok: true, released: false }
+
   const stamp = sqlDateTime(now())
   await db.updateTable('license_activations').set({ released_at: stamp, updated_at: stamp }).where('id', '=', activation.id).execute()
   return { ok: true, released: true }
@@ -733,6 +755,7 @@ export async function checkLicense(input: { key: unknown, deviceHash: unknown, a
   const license = await findLicenseByKey(input.key)
   if (!license)
     return { valid: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
+
   const at = now()
   const reason = blocked(license, at)
   if (reason)
@@ -767,6 +790,7 @@ export async function licenseDevices(rawKey: unknown): Promise<LicenseDeviceSumm
   const license = await findLicenseByKey(rawKey)
   if (!license)
     return []
+
   return (await activeActivations(license.rowId, null)).map(activation => ({
     name: stringOrNull(activation.device_name),
     platform: stringOrNull(activation.platform),
@@ -780,6 +804,7 @@ export async function revokeLicense(rawKey: unknown, options?: LicensingOptions 
   const license = await findLicenseByKey(rawKey)
   if (!license)
     return null
+
   const stamp = sqlDateTime(now())
   await db.updateTable('license_keys').set({ status: options?.status ?? 'revoked', revoked_at: stamp, updated_at: stamp }).where('id', '=', license.rowId).execute()
   const revoked = toLicense((await rowById(license.rowId))!)
@@ -793,9 +818,11 @@ export async function extendLicense(rawKey: unknown, until: Date, options?: Lice
   const license = await findLicenseByKey(rawKey)
   if (!license)
     return null
+
   const column = license.expiresAt ? 'expiry_date' : license.updatesUntil ? 'updates_until' : null
   if (!column)
     return license
+
   await db.updateTable('license_keys').set({ [column]: sqlDateTime(until), updated_at: sqlDateTime(now()) }).where('id', '=', license.rowId).execute()
   return toLicense((await rowById(license.rowId))!)
 }
@@ -816,9 +843,11 @@ export async function transferLicense(input: { key: unknown, fromEmail: unknown,
   // One answer for "no such key" and "not yours", so a key cannot be probed for its owner.
   if (!license || !from || license.email !== from)
     return { ok: false, reason: license ? 'not-owner' : 'not-found', message: 'That key and address do not match a license.' }
+
   const to = normalizeEmail(input.toEmail)
   if (!to)
     return { ok: false, reason: 'invalid-email', message: 'The new owner needs a valid email address.' }
+
   const at = now()
   const reason = blocked(license, at)
   if (reason)
@@ -831,6 +860,7 @@ export async function transferLicense(input: { key: unknown, fromEmail: unknown,
   })
   const moved = toLicense((await rowById(license.rowId))!)
   await emit('license:transferred', moved)
+
   if (onIssued) {
     try {
       await onIssued(moved)
@@ -839,6 +869,7 @@ export async function transferLicense(input: { key: unknown, fromEmail: unknown,
       console.error(`[licensing] ${moved.key.slice(-4)}: could not send the license email: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
   return { ok: true, license: moved }
 }
 
@@ -848,6 +879,7 @@ export async function activeLicensesFor(rawEmail: unknown, options?: LicensingOp
   const email = normalizeEmail(rawEmail)
   if (!email)
     return []
+
   const rows = await db.selectFrom('license_keys').where('email', '=', email).selectAll().execute() as Array<Record<string, unknown>>
   const at = now()
   return rows.map(toLicense).filter(license => license.status === 'active' && !blocked(license, at))
@@ -867,6 +899,7 @@ export async function licenseSeats(rawKey: unknown): Promise<LicenseSeatSummary[
   const license = await findLicenseByKey(rawKey)
   if (!license)
     return []
+
   const rows = await db.selectFrom('license_seats').where('license_key_id', '=', license.rowId).selectAll().execute() as Array<Record<string, unknown>>
   return rows.map(toSeat)
 }
@@ -932,10 +965,12 @@ export async function unassignLicenseSeat(input: { key: unknown, userId: number 
   const license = await findLicenseByKey(input.key)
   if (!license)
     return { ok: false, removed: false }
+
   return await db.transaction(async (trx) => {
     const seat = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).where('user_id', '=', Number(input.userId)).selectAll().executeTakeFirst()
     if (!seat)
       return { ok: true, removed: false }
+
     const stamp = sqlDateTime(now())
     await trx.updateTable('license_activations')
       .set({ released_at: stamp, updated_at: stamp })

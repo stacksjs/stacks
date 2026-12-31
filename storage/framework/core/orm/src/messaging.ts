@@ -9,10 +9,12 @@ interface RealtimeBroadcast {
   getServer: () => unknown
 }
 let _realtimeCache: Promise<RealtimeBroadcast | null> | undefined
+
 function getRealtime(): Promise<RealtimeBroadcast | null> {
   if (!_realtimeCache) {
     _realtimeCache = loadOptionalPackage<RealtimeBroadcast>('@stacksjs/realtime').catch(() => null)
   }
+
   return _realtimeCache
 }
 
@@ -105,20 +107,26 @@ const MAX_ATTACHMENTS_LENGTH = 4000
 function positive(value: unknown): number {
   if (!Number.isSafeInteger(value) || Number(value) <= 0)
     throw new MessagingError('A positive integer is required', 422)
+
   return Number(value)
 }
+
 function duplicate(error: unknown): boolean {
   const e = error as { code?: string, errno?: number }
   return e.code === '23505' || e.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || e.code === 'SQLITE_CONSTRAINT_UNIQUE' || e.code === 'SQLITE_CONSTRAINT' || e.errno === 1062
 }
+
 function whole(value: unknown, name: string): number {
   if (!Number.isSafeInteger(value) || Number(value) < 0) throw new MessagingError(`An attachment ${name} is a whole number of 0 or more`, 422)
+
   return Number(value)
 }
 /** The keys an attachment may carry, in the order they are stored. */
 const ATTACHMENT_KEYS = new Set(['file', 'type', 'name', 'size', 'width', 'height'])
+
 function text(value: unknown, name: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 255) throw new MessagingError(`An attachment ${name} is 1 to 255 characters`, 422)
+
   return value.trim()
 }
 /**
@@ -132,12 +140,15 @@ function attachmentsOf(value: unknown): DirectMessageAttachment[] {
   if (value === undefined || value === null) return []
   if (!Array.isArray(value)) throw new MessagingError('Attachments are a list', 422)
   if (value.length > MAX_ATTACHMENTS) throw new MessagingError(`Send at most ${MAX_ATTACHMENTS} attachments`, 422)
+
   const list = value.map((entry) => {
     const item = (entry ?? {}) as Record<string, unknown>
     const file = typeof item.file === 'string' ? item.file.trim() : ''
     if (!file || file.length > 255) throw new MessagingError('Each attachment needs a file of 1 to 255 characters', 422)
+
     const unknown = Object.keys(item).find(key => !ATTACHMENT_KEYS.has(key))
     if (unknown !== undefined) throw new MessagingError(`An attachment cannot carry \`${unknown.slice(0, 64)}\`; it may carry ${[...ATTACHMENT_KEYS].join(', ')}`, 422)
+
     const out: DirectMessageAttachment = { file }
     if (item.type !== undefined) out.type = text(item.type, 'type')
     if (item.name !== undefined) out.name = text(item.name, 'name')
@@ -147,6 +158,7 @@ function attachmentsOf(value: unknown): DirectMessageAttachment[] {
     return out
   })
   if (JSON.stringify(list).length > MAX_ATTACHMENTS_LENGTH) throw new MessagingError('Those attachments are too long to record', 422)
+
   return list
 }
 /**
@@ -156,12 +168,14 @@ function attachmentsOf(value: unknown): DirectMessageAttachment[] {
  */
 function storedAttachments(value: unknown): DirectMessageAttachment[] {
   if (typeof value !== 'string' || !value) return []
+
   try {
     const parsed = JSON.parse(value)
     return Array.isArray(parsed) ? parsed as DirectMessageAttachment[] : []
   }
   catch { return [] }
 }
+
 function message(row: Record<string, unknown>): DirectMessage {
   return { id: Number(row.id), conversation_id: String(row.conversation_id), sender_id: Number(row.sender_id), body: String(row.body), attachments: storedAttachments(row.attachments), client_key: String(row.client_key), created_at: parseSqlDateTime(row.created_at)!.toISOString(), read_at: parseSqlDateTime(row.read_at)?.toISOString() ?? null, edited_at: parseSqlDateTime(row.edited_at)?.toISOString() ?? null, deleted_at: parseSqlDateTime(row.deleted_at)?.toISOString() ?? null }
 }
@@ -193,28 +207,35 @@ export function createMessenger(options: MessagingOptions): Messenger {
     if (recipientId === actorId || !await options.authorize(actorId, recipientId))
       throw new MessagingError('Conversation not found', 404)
   }
+
   async function conversation(id: string) {
     if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new MessagingError('Conversation not found', 404)
+
     const row = await db.selectFrom('chat_conversations').selectAll().where('id', '=', id).where('scope', '=', options.scope).where('participant_type', '=', participantType).executeTakeFirst()
     if (!row || (Number(row.first_id) !== actorId && Number(row.second_id) !== actorId)) throw new MessagingError('Conversation not found', 404)
+
     const recipientId = Number(row.first_id) === actorId ? Number(row.second_id) : Number(row.first_id)
     await authorize(recipientId)
     return recipientId
   }
+
   async function direct(recipientId: number): Promise<{ id: string, recipient_id: number }> {
     positive(recipientId)
     await authorize(recipientId)
     const [first, second] = [actorId, recipientId].sort((a, b) => a - b)
     const id = createHash('sha256').update(JSON.stringify([options.scope, participantType, first, second])).digest('hex')
     const existing = await db.selectFrom('chat_conversations').select('id').where('id', '=', id).executeTakeFirst()
+
     if (!existing) {
       try {
         await db.insertInto('chat_conversations').values({ id, scope: options.scope, participant_type: participantType, first_id: first, second_id: second, created_at: sqlDateTime() }).execute()
       }
       catch (error) { if (!duplicate(error)) throw error }
     }
+
     return { id, recipient_id: recipientId }
   }
+
   async function list(): Promise<DirectConversation[]> {
     if (options.enabled === false) throw new MessagingError('Messaging is disabled', 403)
     // Two indexed queries avoid an untyped OR predicate and preserve tenant scoping.
@@ -237,16 +258,20 @@ export function createMessenger(options: MessagingOptions): Messenger {
     const recipientOf = new Map(visible.map(thread => [thread.id, thread.recipientId]))
     const unreadRows = await db.selectFrom('chat_messages').select(['conversation_id', 'sender_id']).selectRaw(raw`COUNT(*) AS unread`).where('conversation_id', 'in', ids).whereNull('read_at').groupBy('conversation_id', 'sender_id').execute() as Array<Record<string, unknown>>
     const unread = new Map<string, number>()
+
     for (const row of unreadRows) {
       const thread = String(row.conversation_id)
       if (Number(row.sender_id) === recipientOf.get(thread)) unread.set(thread, Number(row.unread))
     }
+
     const results: DirectConversation[] = visible.map((thread) => {
       const row = latestByThread.get(thread.id)
       return { id: thread.id, recipient_id: thread.recipientId, last_message: row ? message(row) : null, unread: unread.get(thread.id) ?? 0 }
     })
+
     return results.sort((a, b) => (b.last_message?.id ?? 0) - (a.last_message?.id ?? 0))
   }
+
   async function messages(id: string, before?: number) {
     await conversation(id)
     let query = db.selectFrom('chat_messages').selectAll().where('conversation_id', '=', id)
@@ -254,6 +279,7 @@ export function createMessenger(options: MessagingOptions): Messenger {
     const rows = await query.orderBy('id', 'desc').limit(pageSize + 1).execute()
     return { messages: rows.slice(0, pageSize).reverse().map(message), has_more: rows.length > pageSize }
   }
+
   async function send(id: string, body: string, clientKey: string, attachments?: DirectMessageAttachment[]): Promise<DirectMessage> {
     const recipientId = await conversation(id)
     const files = attachmentsOf(attachments)
@@ -261,10 +287,12 @@ export function createMessenger(options: MessagingOptions): Messenger {
     // A photo with no caption is a message; an empty box is not.
     if (typeof body !== 'string' || (!text && !files.length) || text.length > maxLength) throw new MessagingError(`Write a message of 1 to ${maxLength} characters, or send an attachment`, 422)
     if (typeof clientKey !== 'string' || !/^[\w-]{1,100}$/.test(clientKey)) throw new MessagingError('A valid message retry key is required', 422)
+
     const stored = files.length ? JSON.stringify(files) : null
     const lookup = () => db.selectFrom('chat_messages').selectAll().where('conversation_id', '=', id).where('sender_id', '=', actorId).where('client_key', '=', clientKey).executeTakeFirst()
     let row = await lookup()
     let inserted = false
+
     if (!row) {
       try {
         // The column is named only when there is something to put in it, so
@@ -276,12 +304,15 @@ export function createMessenger(options: MessagingOptions): Messenger {
       catch (error) { if (!duplicate(error)) throw error }
       row = await lookup()
     }
+
     if (!row) throw new Error('Message could not be saved')
     // A retry is the same message or it is not this key's. The attachments
     // are part of that: the same words with a different photo is a new
     // message, and silently keeping the first one would lose the second.
     if (row.body !== text || String(row.attachments ?? '') !== String(stored ?? '')) throw new MessagingError('This retry key belongs to a different message', 409)
+
     const saved = message(row)
+
     if (inserted) {
       const deliver = async () => {
         await notify(recipientId, id, 'messaging.sent')
@@ -290,6 +321,7 @@ export function createMessenger(options: MessagingOptions): Messenger {
       }
       if (!enqueueAfterCommit(deliver)) await deliver()
     }
+
     return saved
   }
   /**
@@ -306,12 +338,15 @@ export function createMessenger(options: MessagingOptions): Messenger {
     const row = await db.selectFrom('chat_messages').selectAll().where('conversation_id', '=', id).where('id', '=', messageId).executeTakeFirst()
     if (!row || Number(row.sender_id) !== actorId) throw new MessagingError('Message not found', 404)
     if (row.deleted_at) throw new MessagingError('This message was unsent', 409)
+
     if (changeWindowMs !== undefined) {
       const sent = parseSqlDateTime(row.created_at)?.getTime()
       if (sent === undefined || Date.now() - sent > changeWindowMs) throw new MessagingError('This message can no longer be changed', 409)
     }
+
     return { row, recipientId }
   }
+
   async function edit(id: string, messageId: number, body: string): Promise<DirectMessage> {
     const { row, recipientId } = await ownMessage(id, messageId)
     const text = typeof body === 'string' ? body.trim() : ''
@@ -319,11 +354,13 @@ export function createMessenger(options: MessagingOptions): Messenger {
     // message. Removing every word is unsending it, and says so.
     if (typeof body !== 'string' || !text || text.length > maxLength) throw new MessagingError(`Write a message of 1 to ${maxLength} characters`, 422)
     if (text === String(row.body)) return message(row)
+
     await db.updateTable('chat_messages').set({ body: text, edited_at: sqlDateTime() }).where('id', '=', Number(row.id)).execute()
     const saved = await db.selectFrom('chat_messages').selectAll().where('id', '=', Number(row.id)).executeTakeFirst()
     await notify(recipientId, id, 'messaging.changed')
     return message(saved ?? row)
   }
+
   async function unsend(id: string, messageId: number): Promise<DirectMessage> {
     const { row, recipientId } = await ownMessage(id, messageId)
     // The words go, not the row: `client_key` stays unique, the thread keeps
@@ -335,22 +372,27 @@ export function createMessenger(options: MessagingOptions): Messenger {
     await notify(recipientId, id, 'messaging.changed')
     return message(saved ?? row)
   }
+
   async function markRead(id: string, throughId: number) {
     const recipientId = await conversation(id)
     positive(throughId)
     const seen = await db.selectFrom('chat_messages').select('id').where('conversation_id', '=', id).where('id', '=', throughId).executeTakeFirst()
     if (!seen) throw new MessagingError('Message not found', 404)
+
     const unread = await db.selectFrom('chat_messages').select('id').where('conversation_id', '=', id).where('sender_id', '=', recipientId).where('id', '<=', throughId).whereNull('read_at').limit(1).executeTakeFirst()
     await db.updateTable('chat_messages').set({ read_at: sqlDateTime() }).where('conversation_id', '=', id).where('sender_id', '=', recipientId).where('id', '<=', throughId).whereNull('read_at').execute()
     if (unread) await notify(recipientId, id, 'messaging.read')
   }
+
   async function notify(recipientId: number, id: string, event: string) {
     if (options.broadcast === false) return
+
     const rt = await getRealtime()
     if (!rt || !rt.getServer()) return
     // No message text or identity data goes on the wire. Consumers re-read through their current policy.
     for (const userId of [actorId, recipientId]) rt.emit(messagingChannel(participantType, userId), event, { conversation_id: id })
   }
+
   return { direct, list, messages, send, edit, unsend, markRead }
 }
 

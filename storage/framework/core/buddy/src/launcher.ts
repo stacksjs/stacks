@@ -114,10 +114,12 @@ export function findProjectSelector(args: string[], builtInCommands: ReadonlySet
  */
 export function projectAfterCommand(args: string[]): string[] {
   const first = args[0]
+
   if (first === '--project' || first === '-p') {
     const [, value, command, ...rest] = args
     if (value !== undefined && !value.startsWith('-') && command !== undefined && !command.startsWith('-'))
       return [command, '--project', value, ...rest]
+
     return args
   }
 
@@ -164,6 +166,7 @@ function isDesktopTargetCommand(args: string[]): boolean {
     return false
   if (DESKTOP_TARGET_COMMANDS.has(command))
     return true
+
   if (command === 'dev' || command === 'build') {
     for (let index = 1; index < args.length; index++) {
       const arg = args[index]!
@@ -173,6 +176,7 @@ function isDesktopTargetCommand(args: string[]): boolean {
         return true
     }
   }
+
   return false
 }
 
@@ -181,6 +185,7 @@ function findDesktopConfigOption(args: string[]): ProjectSelector | null {
     const arg = args[index]!
     if (arg === '--')
       break
+
     for (const flag of ['--config', '--root']) {
       if (arg === flag) {
         const value = args[index + 1]
@@ -192,6 +197,7 @@ function findDesktopConfigOption(args: string[]): ProjectSelector | null {
       }
     }
   }
+
   return null
 }
 
@@ -204,9 +210,11 @@ export function resolveDesktopProjectDir(query: string, cwd: string): string | n
   const wanted = query.trim()
   if (!wanted)
     return null
+
   const candidate = resolve(cwd, expandHomeDir(wanted))
   if (!existsSync(join(candidate, 'config', 'desktop.ts')))
     return null
+
   try {
     const resolved = realpathSync(candidate)
     return isProjectRoot(resolved) ? null : resolved
@@ -224,16 +232,20 @@ export function resolveDesktopConfigTarget(query: string, cwd: string): { root: 
   const wanted = query.trim()
   if (!wanted)
     return { error: 'Desktop config path cannot be empty.' }
+
   const candidate = resolve(cwd, expandHomeDir(wanted))
   if (!existsSync(candidate))
     return { error: `Desktop config path does not exist: ${candidate}` }
 
   let targetDir = candidate
+
   try {
     const stats = statSync(candidate)
+
     if (stats.isFile()) {
       if (basename(candidate) !== 'desktop.ts' || basename(dirname(candidate)) !== 'config')
         return { error: `Desktop config path "${query}" must be a directory containing config/desktop.ts or a config/desktop.ts file.` }
+
       targetDir = dirname(dirname(candidate))
     }
   }
@@ -272,6 +284,7 @@ export function resolveDesktopCommandRoot(
     const resolved = resolveDesktopConfigTarget(explicitFlag, process.cwd())
     if ('error' in resolved)
       throw new Error(resolved.error)
+
     return { root: resolved.root, explicit: true }
   }
   const fromEnv = env[DESKTOP_ROOT_ENV]?.trim()
@@ -357,12 +370,15 @@ export function planInvocation(context: InvocationContext): Invocation {
   }
 
   const isHelp = forwarded.includes('--help') || forwarded.includes('-h')
+
   if (!isHelp && isDesktopTargetCommand(forwarded)) {
     const configOption = findDesktopConfigOption(forwarded)
+
     if (configOption) {
       const resolved = resolveDesktopConfigTarget(configOption.value, cwd)
       if ('error' in resolved)
         return { kind: 'refuse', message: resolved.error }
+
       desktopRoot = resolved.root
       clearDesktopRoot = false
       forwarded = configOption.attached

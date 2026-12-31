@@ -76,6 +76,7 @@ export function compact<T>(array: readonly T[]): NonNullable<T>[] {
 export function first(array: readonly []): undefined
 export function first<T extends readonly [unknown, ...unknown[]]>(array: T): T[0]
 export function first<T>(array: readonly T[]): T | undefined
+
 export function first<T>(array: readonly T[]): T | undefined {
   return array[0]
 }
@@ -94,6 +95,7 @@ export function first<T>(array: readonly T[]): T | undefined {
 export function tail(array: readonly []): []
 export function tail<T extends readonly [unknown, ...unknown[]]>(array: T): T extends readonly [unknown, ...infer Rest] ? Rest : never
 export function tail<T>(array: readonly T[]): T[]
+
 export function tail<T>(array: readonly T[]): T[] {
   return array.slice(1)
 }
@@ -147,13 +149,17 @@ export function takeLast<T>(array: readonly T[], count: number): T[] {
  */
 export function takeWhile<T, S extends T>(array: readonly T[], predicate: (value: T, index: number) => value is S): S[]
 export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[]
+
 export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[] {
   const result: T[] = []
+
   for (const [index, value] of array.entries()) {
     if (!predicate(value, index))
       break
+
     result.push(value)
   }
+
   return result
 }
 
@@ -169,11 +175,13 @@ export function takeWhile<T>(array: readonly T[], predicate: (value: T, index: n
  */
 export function takeLastWhile<T, S extends T>(array: readonly T[], predicate: (value: T, index: number) => value is S): S[]
 export function takeLastWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[]
+
 export function takeLastWhile<T>(array: readonly T[], predicate: (value: T, index: number) => boolean): T[] {
   for (let index = array.length - 1; index >= 0; index--) {
     if (!predicate(array[index] as T, index))
       return array.slice(index + 1)
   }
+
   return array.slice()
 }
 
@@ -224,6 +232,7 @@ export function dropWhile<T>(array: readonly T[], predicate: (value: T, index: n
     if (!predicate(value, index))
       return array.slice(index)
   }
+
   return []
 }
 
@@ -241,6 +250,7 @@ export function dropLastWhile<T>(array: readonly T[], predicate: (value: T, inde
     if (!predicate(array[index] as T, index))
       return array.slice(0, index + 1)
   }
+
   return []
 }
 
@@ -267,13 +277,16 @@ export function groupBy<T, K extends PropertyKey>(
   key: (value: T, index: number) => K | undefined,
 ): Partial<Record<K, T[]>> {
   const groups: Partial<Record<K, T[]>> = {}
+
   for (const [index, value] of array.entries()) {
     const group = key(value, index)
     if (group === undefined)
       continue
+
     if (!Object.hasOwn(groups, group)) defineValue(groups, group, [])
     groups[group]!.push(value)
   }
+
   return groups
 }
 
@@ -296,11 +309,13 @@ export function keyBy<T, K extends PropertyKey>(
   key: (value: T, index: number) => K | undefined,
 ): Partial<Record<K, T>> {
   const indexed: Partial<Record<K, T>> = {}
+
   for (const [index, value] of array.entries()) {
     const at = key(value, index)
     if (at !== undefined)
       defineValue(indexed, at, value)
   }
+
   return indexed
 }
 
@@ -318,11 +333,13 @@ export function countBy<T, K extends PropertyKey>(
   key: (value: T, index: number) => K | undefined,
 ): Partial<Record<K, number>> {
   const counts: Partial<Record<K, number>> = {}
+
   for (const [index, value] of array.entries()) {
     const at = key(value, index)
     if (at !== undefined)
       defineValue(counts, at, (Object.hasOwn(counts, at) ? counts[at]! : 0) + 1)
   }
+
   return counts
 }
 
@@ -339,6 +356,7 @@ function compareNumeric(a: number, b: number): number {
   if (aNaN) return 1
   if (bNaN) return -1
   if (a === b) return 0
+
   return a < b ? -1 : 1
 }
 
@@ -363,6 +381,7 @@ function compareSelected(a: unknown, b: unknown): number {
     return Number(a) - Number(b)
   if (typeof a === 'bigint' && typeof b === 'bigint')
     return a < b ? -1 : a > b ? 1 : 0
+
   return compareNumeric(Number(a), Number(b))
 }
 
@@ -387,6 +406,7 @@ export function sortBy<T>(array: readonly T[], ...selectors: SortSelector<T>[]):
   )
 
   if (normalized.length === 0) return array.slice()
+
   return array.map(value => ({ value, keys: normalized.map(({ by }) => by(value)) })).sort((left, right) => {
     for (let index = 0; index < normalized.length; index++) {
       const { order } = normalized[index]!
@@ -397,10 +417,12 @@ export function sortBy<T>(array: readonly T[], ...selectors: SortSelector<T>[]):
         return missing
       if (a === null || a === undefined)
         continue
+
       const comparison = compareSelected(a, b)
       if (comparison !== 0)
         return order === 'desc' ? -comparison : comparison
     }
+
     return 0
   }).map(entry => entry.value)
 }
@@ -459,14 +481,17 @@ export function maxBy<T>(array: readonly T[], value: (item: T, index: number) =>
   let found = false
   let best: T | undefined
   let bestValue = Number.NEGATIVE_INFINITY
+
   for (const [index, item] of array.entries()) {
     const candidate = value(item, index)
+
     if (!Number.isNaN(candidate) && (!found || candidate > bestValue)) {
       found = true
       bestValue = candidate
       best = item
     }
   }
+
   return best
 }
 
@@ -483,14 +508,17 @@ export function minBy<T>(array: readonly T[], value: (item: T, index: number) =>
   let found = false
   let best: T | undefined
   let bestValue = Number.POSITIVE_INFINITY
+
   for (const [index, item] of array.entries()) {
     const candidate = value(item, index)
+
     if (!Number.isNaN(candidate) && (!found || candidate < bestValue)) {
       found = true
       bestValue = candidate
       best = item
     }
   }
+
   return best
 }
 
@@ -544,10 +572,12 @@ export function zipWith<A, B, R>(
 export function unzip<A, B>(pairs: ReadonlyArray<readonly [A, B]>): [A[], B[]] {
   const first: A[] = []
   const second: B[] = []
+
   for (const [a, b] of pairs) {
     first.push(a)
     second.push(b)
   }
+
   return [first, second]
 }
 
@@ -584,6 +614,7 @@ export function intersection<T>(array: readonly T[], other: readonly T[]): T[] {
   return array.filter((value) => {
     if (!include.has(value) || seen.has(value))
       return false
+
     seen.add(value)
     return true
   })
@@ -639,6 +670,7 @@ export function splitWhen<T>(array: readonly T[], predicate: (value: T, index: n
     if (predicate(value, index))
       return [array.slice(0, index), array.slice(index)]
   }
+
   return [array.slice(), []]
 }
 

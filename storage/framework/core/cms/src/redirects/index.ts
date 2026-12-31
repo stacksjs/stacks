@@ -45,6 +45,7 @@ interface RawRedirectRow {
 function normalizeStatusCode(code: number | undefined | null): RedirectStatusCode {
   if (code === 301 || code === 302 || code === 307 || code === 308 || code === 410)
     return code
+
   return 301
 }
 
@@ -52,6 +53,7 @@ function splitPathAndQuery(rawPath: string): { pathname: string, search: string 
   const queryIndex = rawPath.indexOf('?')
   if (queryIndex === -1)
     return { pathname: rawPath, search: '' }
+
   return {
     pathname: rawPath.slice(0, queryIndex) || '/',
     search: rawPath.slice(queryIndex),
@@ -66,6 +68,7 @@ function appendSearchQuery(toPath: string, search: string): string {
   const queryPart = sanitized.startsWith('?') ? sanitized.slice(1) : sanitized
   if (!queryPart)
     return toPath
+
   return toPath.includes('?') ? `${toPath}&${queryPart}` : `${toPath}?${queryPart}`
 }
 
@@ -83,6 +86,7 @@ function assertNoControlChars(value: string, field: string): void {
 function validateAndNormalizeFromPath(rawFromPath: string): string {
   if (typeof rawFromPath !== 'string' || !rawFromPath.trim())
     throw new Error('Redirect fromPath is required')
+
   assertNoControlChars(rawFromPath, 'fromPath')
   const trimmed = rawFromPath.trim()
   return trimmed === '*' ? '*' : normalizeRedirectPath(trimmed)
@@ -91,6 +95,7 @@ function validateAndNormalizeFromPath(rawFromPath: string): string {
 function validateAndNormalizeToPath(rawToPath: string): string {
   if (typeof rawToPath !== 'string' || !rawToPath.trim())
     throw new Error('Redirect toPath is required for non-410 redirects')
+
   assertNoControlChars(rawToPath, 'toPath')
   const trimmed = rawToPath.trim()
 
@@ -105,14 +110,17 @@ function validateAndNormalizeToPath(rawToPath: string): string {
 
   if (/^https?:\/\//i.test(trimmed)) {
     let parsed: URL
+
     try {
       parsed = new URL(trimmed)
     }
     catch {
       throw new Error(`Redirect toPath is not a valid URL: ${JSON.stringify(rawToPath)}`)
     }
+
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
       throw new Error(`Redirect toPath uses an unsupported protocol: ${parsed.protocol}`)
+
     return trimmed
   }
 
@@ -160,6 +168,7 @@ function applyWildcardTarget(toTemplate: string, captured: string): string {
 
   const safeCaptured = captured.replace(/[\r\n\0]/g, '')
   let replaced = toTemplate.replace(/[\r\n\0]/g, '')
+
   if (replaced.includes('*')) {
     replaced = replaced.replace('*', () => safeCaptured)
   }
@@ -171,17 +180,20 @@ function applyWildcardTarget(toTemplate: string, captured: string): string {
   // while preserving external URL origin strictly against `@host` / `//host` hijacking.
   if (/^https?:\/\//i.test(toTemplate.trim())) {
     let expectedOrigin: string
+
     try {
       expectedOrigin = new URL(toTemplate.trim().replace(/\*|\$1/g, '')).origin
     }
     catch {
       return ''
     }
+
     const sepIndex = replaced.indexOf('://')
     const scheme = replaced.slice(0, sepIndex)
     const rest = replaced.slice(sepIndex + 3)
     const cleanedRest = rest.replace(/\/+/g, '/')
     const candidate = `${scheme}://${cleanedRest.endsWith('/') && cleanedRest.length > 1 ? cleanedRest.slice(0, -1) : cleanedRest}`
+
     try {
       if (new URL(candidate).origin !== expectedOrigin)
         return ''
@@ -189,6 +201,7 @@ function applyWildcardTarget(toTemplate: string, captured: string): string {
     catch {
       return ''
     }
+
     return candidate
   }
 
@@ -252,6 +265,7 @@ export async function recordRedirectHit(target: number | { siteId: number, fromP
   catch (err) {
     if (isMissingColumnError(err))
       return false
+
     throw err
   }
 }
@@ -284,11 +298,13 @@ export async function resolveRedirectDetailed(
     const statusCode = normalizeStatusCode(exact.status_code)
     const toPath = statusCode === 410 ? '' : appendSearchQuery(String(exact.to_path ?? ''), search)
     let hits = Number(exact.hits ?? 0)
+
     if (options.trackHit) {
       const recorded = await recordRedirectHit(Number(exact.id))
       if (recorded)
         hits += 1
     }
+
     return {
       id: Number(exact.id),
       fromPath: exact.from_path,
@@ -308,10 +324,12 @@ export async function resolveRedirectDetailed(
     .execute() as RawRedirectRow[]
 
   let best: { row: RawRedirectRow, toPath: string, specificity: number } | null = null
+
   for (const row of wildcards) {
     const matched = matchWildcardRedirect(row.from_path, String(row.to_path ?? ''), path)
     if (!matched)
       continue
+
     if (!best || matched.specificity > best.specificity)
       best = { row, toPath: matched.toPath, specificity: matched.specificity }
   }
@@ -322,6 +340,7 @@ export async function resolveRedirectDetailed(
   const statusCode = normalizeStatusCode(best.row.status_code)
   const toPath = statusCode === 410 ? '' : appendSearchQuery(best.toPath, search)
   let hits = Number(best.row.hits ?? 0)
+
   if (options.trackHit) {
     const recorded = await recordRedirectHit(Number(best.row.id))
     if (recorded)
@@ -389,22 +408,27 @@ export async function createRedirect(siteId: number, input: CreateRedirectInput)
         .execute() as Array<{ from_path: string, to_path: string | null, status_code: number }>
 
       const edges = new Map<string, string>()
+
       for (const row of existing) {
         if (row.status_code === 410 || !row.to_path || /^https?:\/\//i.test(row.to_path))
           continue
+
         edges.set(
           row.from_path === '*' ? '*' : normalizeRedirectPath(row.from_path),
           normalizeRedirectPath(splitPathAndQuery(row.to_path).pathname),
         )
       }
+
       edges.set(fromPath, targetComparable)
 
       let cursor: string | undefined = targetComparable
       const visited = new Set<string>([fromPath])
       let steps = 0
+
       while (cursor !== undefined && steps < 64) {
         if (visited.has(cursor))
           throw new Error(`Redirect cycle detected: "${fromPath}" -> "${toPath}" creates a loop`)
+
         visited.add(cursor)
         cursor = edges.get(cursor)
         steps++

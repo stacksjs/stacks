@@ -21,6 +21,7 @@ export default new Action({
       return response.json({ message: query.error }, 422)
 
     const queryLogging = config.database?.queryLogging
+
     try {
       const result = await readQueryLogPage(query)
 

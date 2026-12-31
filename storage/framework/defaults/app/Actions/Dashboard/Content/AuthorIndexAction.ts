@@ -43,9 +43,11 @@ export default new Action({
       ])
 
       const postCounts = new Map<number, number>()
+
       for (const row of countRows) {
         if (row.author_id == null)
           continue
+
         postCounts.set(Number(row.author_id), Number(row.count || 0))
       }
 

@@ -316,6 +316,7 @@ export type DsfinvkTableName = 'Stamm_Abschluss' | 'Stamm_Orte' | 'Stamm_Kassen'
 export function dsfinvkTable(name: DsfinvkTableName): DsfinvkTable {
   const table = DSFINVK_TABLES.find(entry => entry.name === name)
   if (!table) throw new Error(`Unknown DSFinV-K table ${name}`)
+
   return table
 }
 
@@ -400,12 +401,14 @@ export type DsfinvkRow = Record<string, DsfinvkValue>
 /** A numeric value with its column's decimals and "," as the decimal symbol. */
 export function dsfinvkNumber(value: number, accuracy: number): string {
   if (!Number.isFinite(value)) throw new Error('Not a number')
+
   return value.toFixed(accuracy).replace('.', ',')
 }
 
 /** A cent amount as a DSFinV-K money value ("12,34", "-5,00"), at `accuracy` decimals (2 or 5). */
 export function dsfinvkMoney(cents: number, accuracy = 2): string {
   if (!Number.isSafeInteger(cents)) throw new Error('An amount must be whole cents')
+
   const sign = cents < 0 ? '-' : ''
   const abs = Math.abs(cents)
   const decimals = String(abs % 100).padStart(2, '0') + '0'.repeat(Math.max(0, accuracy - 2))
@@ -425,21 +428,27 @@ export function dsfinvkRowProblems(table: DsfinvkTable, row: DsfinvkRow): Array<
   const filled = (name: string) => row[name] !== undefined && row[name] !== null && row[name] !== ''
   const failedTse = table.name === 'TSE_Transaktionen' && filled('TSE_TA_FEHLER')
   const mandatory = ['Z_KASSE_ID', 'Z_ERSTELLUNG', 'Z_NR', ...(DSFINVK_MANDATORY[table.name as DsfinvkTableName] ?? [])]
+
   for (const name of mandatory) {
     if (failedTse && ['TSE_TANR', 'TSE_TA_START', 'TSE_TA_ENDE', 'TSE_TA_SIGZ', 'TSE_TA_SIG'].includes(name)) continue
+
     if (!filled(name)) problems.push({ column: name, problem: 'must be filled' })
   }
+
   if (table.name === 'Stamm_Abschluss' && !filled('STNR') && !filled('USTID'))
     problems.push({ column: 'STNR', problem: 'a tax number (STNR) or VAT id (USTID) is needed' })
+
   for (const column of table.columns) {
     const value = row[column.name]
     if (value === undefined || value === null || value === '') continue
+
     if (column.type === 'numeric') {
       const number = typeof value === 'number' ? value : Number(String(value).replace(',', '.'))
       if (!Number.isFinite(number)) problems.push({ column: column.name, problem: `is not a number (${String(value)})` })
       else if ((column.accuracy ?? 0) === 0 && !Number.isInteger(number)) problems.push({ column: column.name, problem: 'must be a whole number' })
       continue
     }
+
     const text = String(value)
     if (column.maxLength && [...text].length > column.maxLength) problems.push({ column: column.name, problem: `is longer than ${column.maxLength} characters` })
     const allowed = ENUM_COLUMNS[column.name]
@@ -450,6 +459,7 @@ export function dsfinvkRowProblems(table: DsfinvkTable, row: DsfinvkRow): Array<
     if (column.name === 'Z_BUCHUNGSTAG' && !DATE.test(text)) problems.push({ column: column.name, problem: `is not a date (${text})` })
     if (column.name === 'TSE_VORGANGSDATEN' && text !== text.trim()) problems.push({ column: column.name, problem: 'may not start or end with a space' })
   }
+
   return problems
 }
 
@@ -459,10 +469,12 @@ export function dsfinvkCsv(table: DsfinvkTable, rows: readonly DsfinvkRow[]): st
   rows.forEach((row, index) => {
     const problem = dsfinvkRowProblems(table, row)[0]
     if (problem) throw new DsfinvkError(table.name, index + 1, problem.column, problem.problem)
+
     lines.push(table.columns.map((column) => {
       const value = row[column.name]
       if (value === undefined || value === null || value === '') return ''
       if (column.type === 'numeric') return typeof value === 'number' ? dsfinvkNumber(value, column.accuracy ?? 0) : String(value)
+
       return dsfinvkText(String(value))
     }).join(';'))
   })
@@ -488,6 +500,7 @@ export function dsfinvkIndexXml(tables: readonly DsfinvkTable[] = DSFINVK_TABLES
     '  <Media>',
     '    <Name>CD Nummer 1</Name>',
   ]
+
   for (const table of tables) {
     out.push(
       '    <Table>',
@@ -505,8 +518,10 @@ export function dsfinvkIndexXml(tables: readonly DsfinvkTable[] = DSFINVK_TABLES
       '        <RecordDelimiter>&#xD;&#xA;</RecordDelimiter>',
       '        <TextEncapsulator>"</TextEncapsulator>',
     )
+
     for (const column of table.columns) {
       out.push('        <VariableColumn>', `          <Name>${column.name}</Name>`, `          <Description>${xmlText(column.description)}</Description>`)
+
       if (column.type === 'alphanumeric') {
         out.push('          <AlphaNumeric />')
         if (column.maxLength) out.push(`          <MaxLength>${column.maxLength}</MaxLength>`)
@@ -517,10 +532,13 @@ export function dsfinvkIndexXml(tables: readonly DsfinvkTable[] = DSFINVK_TABLES
       else {
         out.push('          <Numeric />')
       }
+
       out.push('        </VariableColumn>')
     }
+
     out.push('      </VariableLength>', '    </Table>')
   }
+
   out.push('  </Media>', '</DataSet>')
   return `${out.join('\r\n')}\r\n`
 }
@@ -684,10 +702,13 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
     for (const transaction of closing.transactions) {
       const lineNumbers = new Set<number>()
       const vatGross = new Map<DeVatKey, number>()
+
       for (const line of transaction.lines) {
         if (lineNumbers.has(line.lineNumber)) throw new DsfinvkError('Bonpos', 0, 'POS_ZEILE', `${line.lineNumber} appears twice in receipt ${transaction.id}`)
+
         lineNumbers.add(line.lineNumber)
         if (!(line.vatKey in DE_VAT_KEYS)) throw new DsfinvkError('Bonpos_USt', 0, 'UST_SCHLUESSEL', `${line.vatKey} is not a VAT key this export knows`)
+
         vatKeys.add(line.vatKey)
         vatGross.set(line.vatKey, (vatGross.get(line.vatKey) ?? 0) + line.grossCents)
         const split = splitGross(line.grossCents, DE_VAT_KEYS[line.vatKey].rate)
@@ -709,6 +730,7 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
           STK_BR: line.unitGrossCents / 100,
         })
         add('Bonpos_USt', { ...key, BON_ID: transaction.id, POS_ZEILE: String(line.lineNumber), UST_SCHLUESSEL: line.vatKey, POS_BRUTTO: dsfinvkMoney(line.grossCents, 5), POS_NETTO: dsfinvkMoney(split.net, 5), POS_UST: dsfinvkMoney(split.vat, 5) })
+
         if ((transaction.type ?? 'Beleg') === 'Beleg') {
           const caseKey = `${line.businessCase ?? 'Umsatz'}:${line.vatKey}`
           const entry = businessCases.get(caseKey) ?? { type: line.businessCase ?? 'Umsatz', vatKey: line.vatKey, gross: 0 }
@@ -716,6 +738,7 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
           businessCases.set(caseKey, entry)
         }
       }
+
       const gross = [...vatGross.values()].reduce((sum, cents) => sum + cents, 0)
       add('Bonkopf', {
         ...key,
@@ -740,10 +763,12 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
         const split = splitGross(cents, DE_VAT_KEYS[vatKey].rate)
         add('Bonkopf_USt', { ...key, BON_ID: transaction.id, UST_SCHLUESSEL: vatKey, BON_BRUTTO: dsfinvkMoney(cents, 5), BON_NETTO: dsfinvkMoney(split.net, 5), BON_UST: dsfinvkMoney(split.vat, 5) })
       }
+
       if (transaction.allocationGroup) add('Bonkopf_AbrKreis', { ...key, BON_ID: transaction.id, ABRECHNUNGSKREIS: transaction.allocationGroup })
       const paid = transaction.payments.reduce((sum, payment) => sum + payment.cents, 0)
       if ((transaction.type ?? 'Beleg') === 'Beleg' && paid !== gross)
         throw new DsfinvkError('Bonkopf_Zahlarten', 0, 'BASISWAEH_BETRAG', `receipt ${transaction.id} was paid ${paid} cents for ${gross} cents of goods`)
+
       for (const payment of transaction.payments) {
         const currency = (payment.currency || closing.register.currency).toUpperCase()
         add('Bonkopf_Zahlarten', {
@@ -756,16 +781,19 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
           BASISWAEH_BETRAG: dsfinvkMoney(payment.cents),
         })
         if ((transaction.type ?? 'Beleg') !== 'Beleg') continue
+
         allPayments += payment.cents
         const totalKey = `${payment.type}:${payment.name ?? ''}`
         const total = paymentTotals.get(totalKey) ?? { type: payment.type, name: payment.name ?? null, cents: 0 }
         total.cents += payment.cents
         paymentTotals.set(totalKey, total)
+
         if (payment.type === 'Bar') {
           cashPayments += payment.cents
           cashByCurrency.set(currency, (cashByCurrency.get(currency) ?? 0) + (payment.foreignCents ?? payment.cents))
         }
       }
+
       for (const reference of transaction.references ?? []) {
         add('Bon_Referenzen', {
           ...key,
@@ -779,6 +807,7 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
           REF_BON_ID: reference.bonId,
         })
       }
+
       if (transaction.tse) {
         const tse = transaction.tse
         add('TSE_Transaktionen', {
@@ -825,9 +854,11 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
       KASSE_BASISWAEH_CODE: closing.register.currency.toUpperCase(),
       KEINE_UST_ZUORDNUNG: vatKeys.has(7) ? '1' : '',
     })
+
     for (const terminal of closing.terminals ?? []) {
       add('Stamm_Terminals', { ...key, TERMINAL_ID: terminal.id, TERMINAL_BRAND: terminal.brand ?? '', TERMINAL_MODELL: terminal.model ?? '', TERMINAL_SERIENNR: terminal.serialNumber, TERMINAL_SW_BRAND: terminal.softwareBrand ?? '', TERMINAL_SW_VERSION: terminal.softwareVersion ?? '' })
     }
+
     for (const tse of closing.tses) {
       const parts = tse.certificate.match(/.{1,1000}/gs) ?? ['']
       certificateParts = Math.max(certificateParts, parts.length)
@@ -843,14 +874,17 @@ export function dsfinvkExport(closings: readonly DsfinvkClosing[], options: { su
       parts.forEach((part, index) => { row[certificateColumn(index)] = part })
       add('Stamm_TSE', row)
     }
+
     for (const vatKey of [...vatKeys].sort((a, b) => a - b)) {
       const info = DE_VAT_KEYS[vatKey]
       add('Stamm_USt', { ...key, UST_SCHLUESSEL: vatKey, UST_SATZ: info.rate, UST_BESCHR: info.description })
     }
+
     for (const entry of [...businessCases.values()].sort((a, b) => a.type.localeCompare(b.type) || a.vatKey - b.vatKey)) {
       const split = splitGross(entry.gross, DE_VAT_KEYS[entry.vatKey].rate)
       add('Z_GV_Typ', { ...key, GV_TYP: entry.type, GV_NAME: '', AGENTUR_ID: 0, UST_SCHLUESSEL: entry.vatKey, Z_UMS_BRUTTO: dsfinvkMoney(entry.gross, 5), Z_UMS_NETTO: dsfinvkMoney(split.net, 5), Z_UST: dsfinvkMoney(split.vat, 5) })
     }
+
     for (const total of paymentTotals.values()) add('Z_Zahlart', { ...key, ZAHLART_TYP: total.type, ZAHLART_NAME: total.name ?? '', Z_ZAHLART_BETRAG: dsfinvkMoney(total.cents) })
     for (const [currency, cents] of [...cashByCurrency.entries()].sort(([a], [b]) => a.localeCompare(b))) add('Z_Waehrungen', { ...key, ZAHLART_WAEH: currency, ZAHLART_BETRAG_WAEH: dsfinvkMoney(cents) })
   }
@@ -866,12 +900,14 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 
 function certificateColumn(index: number): string {
   if (index >= ROMAN.length) throw new Error('A TSE certificate longer than 10000 characters')
+
   return `TSE_ZERTIFIKAT_${ROMAN[index]}`
 }
 
 /** Stamm_TSE with TSE_ZERTIFIKAT_III and on when a certificate is longer than 2000 characters (Anhang E). */
 export function withCertificateParts(table: DsfinvkTable, parts: number): DsfinvkTable {
   if (parts <= 2) return table
+
   const extra: DsfinvkColumn[] = []
   for (let index = 2; index < parts; index++) extra.push(alpha(certificateColumn(index), 1000, 'Ggf. Rest des base64-codierten Zertifikats der TSE (in base64-Codierung)'))
   return { ...table, columns: [...table.columns, ...extra] }

@@ -17,6 +17,7 @@ async function getBedrockClient(region: string): Promise<BedrockModelAccessClien
       '@stacksjs/ts-cloud/aws does not export BedrockClient - rebuild ts-cloud or remove the AI dependency.',
     )
   }
+
   return new mod.BedrockClient(region)
 }
 

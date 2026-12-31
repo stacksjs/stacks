@@ -82,6 +82,7 @@ function ignoredPaths(paths: string[]): Set<string> {
 /** Every file with `extension` under `dir`, ignoring barrels. Repo-relative. */
 function walkFiles(dir: string, extension: string, recursive = true): string[] {
   let entries: string[]
+
   try {
     entries = readdirSync(abs(dir))
   }
@@ -95,6 +96,7 @@ function walkFiles(dir: string, extension: string, recursive = true): string[] {
       return recursive ? walkFiles(join(dir, entry), extension) : []
     if (!entry.endsWith(extension) || entry === 'index.ts')
       return []
+
     return [join(dir, entry)]
   })
 }
@@ -111,6 +113,7 @@ function countSkills(): number {
   const addFrom = (dir: string): void => {
     if (!existsSync(dir))
       return
+
     for (const entry of readdirSync(dir)) {
       if (existsSync(join(dir, entry, 'SKILL.md')))
         names.add(entry)
@@ -118,9 +121,11 @@ function countSkills(): number {
   }
 
   addFrom(abs(SKILLS))
+
   for (const pkg of readdirSync(abs(CORE))) {
     if (pkg === 'defaults')
       continue
+
     addFrom(join(abs(CORE), pkg, 'skills'))
   }
 
@@ -322,10 +327,12 @@ export async function run(): Promise<void> {
   if (process.argv.includes('--write')) {
     const rewritten = write()
     const history = pendingAgentsHistory()
+
     if (history !== null) {
       writeFileSync(abs(join('storage/framework', AGENTS_HISTORY_FILE)), history, 'utf-8')
       console.log('✓ recorded this version of AGENTS.md in its history')
     }
+
     console.log(rewritten === 0
       ? '✓ agent-facing counts were already current'
       : `✓ updated ${rewritten} count(s); run \`buddy setup:ai\` to refresh the installed copies`)
@@ -348,11 +355,13 @@ export async function run(): Promise<void> {
   }
 
   console.error(`✗ ${drift.length} of ${checked} agent-facing count(s) no longer match the tree:`)
+
   for (const entry of drift) {
     console.error(entry.stated === null
       ? `  ${entry.file}: the ${entry.what} claim is gone - reword the check, or restore the sentence`
       : `  ${entry.file}: says ${entry.stated} ${entry.what}, tree has ${entry.actual}`)
   }
+
   console.error('\nRun `buddy docs:agent-counts` to rewrite them from the tree.')
 
   if (process.argv.includes('--check'))

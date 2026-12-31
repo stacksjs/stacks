@@ -37,12 +37,14 @@ export function useFullscreen(target?: MaybeRefOrGetter<HTMLElement | null>): Us
     if (target) {
       return toValue(target)
     }
+
     return doc?.documentElement ?? null
   }
 
   function getFullscreenElement(): Element | null {
     if (!doc)
       return null
+
     return (doc).fullscreenElement
       ?? doc.webkitFullscreenElement
       ?? null
@@ -67,6 +69,7 @@ export function useFullscreen(target?: MaybeRefOrGetter<HTMLElement | null>): Us
       else if ((el).webkitRequestFullscreen) {
         await (el).webkitRequestFullscreen()
       }
+
       updateState()
     }
     catch {
@@ -85,6 +88,7 @@ export function useFullscreen(target?: MaybeRefOrGetter<HTMLElement | null>): Us
       else if (doc.webkitExitFullscreen) {
         await doc.webkitExitFullscreen()
       }
+
       updateState()
     }
     catch {

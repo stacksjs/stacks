@@ -25,9 +25,11 @@ export interface CraftHost extends EventTarget {
 export function craftHost(): CraftHost | undefined {
   if (typeof window !== 'undefined')
     return window as unknown as CraftHost
+
   const g = globalThis as unknown as CraftHost
   if (g && (g.craft !== undefined || g.CraftAndroid !== undefined || g.webkit?.messageHandlers?.craft !== undefined))
     return g
+
   return undefined
 }
 
@@ -52,6 +54,7 @@ export function isIosUserAgent(
   const ua = n?.userAgent || ''
   if (/iPhone|iPad|iPod/.test(ua)) return true
   if (!(/Macintosh/.test(ua) || n?.platform === 'MacIntel')) return false
+
   return (n?.maxTouchPoints ?? 0) > 1
     || Boolean(host && 'ontouchend' in host)
     || Boolean(host?.document && 'ontouchend' in host.document)
@@ -63,8 +66,10 @@ export function hasNativeMobileHost(): boolean {
   const host = craftHost()
   if (!host) return false
   if (host.CraftAndroid) return true
+
   const platform = (craftRoot() as { platform?: unknown } | undefined)?.platform
   if (platform === 'ios' || platform === 'android') return true
+
   return Boolean(host.webkit?.messageHandlers?.craft) && isIosUserAgent(host.navigator, host)
 }
 
@@ -73,8 +78,10 @@ export function hasNativeHost(): boolean {
   const host = craftHost()
   if (!host) return false
   if (host.CraftAndroid) return true
+
   const platform = (craftRoot() as { platform?: unknown } | undefined)?.platform
   if (platform === 'ios' || platform === 'android' || platform === 'macos') return true
+
   return Boolean(host.webkit?.messageHandlers?.craft)
 }
 
@@ -82,6 +89,7 @@ export function hasNativeHost(): boolean {
 export function bridgePending(): boolean {
   const host = craftHost()
   if (!host || host.craft) return false
+
   return Boolean(host.CraftAndroid || host.webkit?.messageHandlers?.craft)
 }
 
@@ -121,17 +129,22 @@ const BLOCKED_LOOKUP_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function lookup(root: Record<string, unknown> | undefined, path: string): ((...args: unknown[]) => unknown) | null {
   if (!root || !path) return null
+
   const parts = path.split('.')
   if (parts.some(part => !part || BLOCKED_LOOKUP_KEYS.has(part))) return null
+
   let owner: unknown = root
+
   for (const part of parts.slice(0, -1)) {
     owner = (owner as Record<string, unknown>)?.[part]
     if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return null
   }
+
   const leaf = parts[parts.length - 1] as string
   const fn = (owner as Record<string, unknown>)?.[leaf]
   if (typeof fn !== 'function' || fn === (Object.prototype as Record<string, unknown>)[leaf])
     return null
+
   return (fn as (...args: unknown[]) => unknown).bind(owner)
 }
 
@@ -151,6 +164,7 @@ export function nativeFunctionNow(path: string): ((...args: unknown[]) => unknow
 export async function nativeFunction(path: string, timeoutMs: number = BRIDGE_WAIT_MS): Promise<((...args: unknown[]) => unknown) | null> {
   const now = nativeFunctionNow(path)
   if (now || !bridgePending()) return now
+
   await whenBridgeReady(timeoutMs)
   return nativeFunctionNow(path)
 }
@@ -176,11 +190,13 @@ export async function callNative<T>(
 ): Promise<T> {
   const fn = await nativeFunction(path, options.timeoutMs)
   if (!fn) return fallback()
+
   try {
     return await fn(...args) as T
   }
   catch (error) {
     if (options.fallbackOnError) return fallback()
+
     throw error
   }
 }
@@ -210,6 +226,7 @@ export function subscribeWhenReady(subscribe: () => (() => void) | void, timeout
   let stop: (() => void) | void
   let cancelled = false
   const current = craftHost()
+
   if (!bridgePending() || !current || typeof current.addEventListener !== 'function') {
     stop = subscribe()
   }
@@ -218,14 +235,17 @@ export function subscribeWhenReady(subscribe: () => (() => void) | void, timeout
       stop = undefined
       queueMicrotask(() => {
         if (cancelled) return
+
         const unsubscribe = subscribe()
         if (cancelled) unsubscribe?.()
         else stop = unsubscribe
       })
     })
   }
+
   return () => {
     if (cancelled) return
+
     cancelled = true
     if (typeof stop === 'function') stop()
   }
@@ -235,6 +255,7 @@ export function subscribeWhenReady(subscribe: () => (() => void) | void, timeout
 export function onCraftEvent<T = Record<string, unknown>>(name: string, callback: (detail: T) => void): () => void {
   const host = craftHost()
   if (!host || typeof host.addEventListener !== 'function') return () => {}
+
   const listener = (event: Event): void => callback(((event as CustomEvent).detail ?? {}) as T)
   host.addEventListener(name, listener)
   return () => host.removeEventListener?.(name, listener)

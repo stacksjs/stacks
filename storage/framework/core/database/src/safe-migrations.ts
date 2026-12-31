@@ -98,6 +98,7 @@ export async function addColumnSafely(
         + 'SQLite has no ALTER COLUMN, so the constraint has to be part of the ADD COLUMN, which needs a value for the existing rows.',
       )
     }
+
     const notNullSql = notNull ? ' NOT NULL' : ''
     await execRaw(dbAny, `ALTER TABLE ${quote(tableName)} ADD COLUMN ${quote(columnName)} ${type}${notNullSql}${defaultSql}`)
     return
@@ -196,6 +197,7 @@ export async function backfillInBatches(
   const dbAny = db
   const wire = wireProtocol()
   let updated = 0
+
   do {
     // MySQL takes a LIMIT on UPDATE directly. It rejects one inside an IN
     // subquery (error 1235) and rejects selecting from the table being
@@ -259,6 +261,7 @@ export async function renameColumnSafely(
   options: { type: string, atomic?: boolean },
 ): Promise<void> {
   const dbAny = db
+
   if (options.atomic) {
     await execRaw(dbAny, `ALTER TABLE ${quote(tableName)} RENAME COLUMN ${quote(oldName)} TO ${quote(newName)}`)
     return
@@ -295,18 +298,23 @@ function quote(name: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(name)) {
     throw new Error(`Refusing to quote unsafe identifier: ${JSON.stringify(name)}`)
   }
+
   const quoteChar = wireProtocol() === 'mysql' ? '`' : '"'
   return `${quoteChar}${name}${quoteChar}`
 }
 
 function formatDefault(value: string | number | boolean | null): string {
   if (value === null) return 'NULL'
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       throw new RangeError(`Default numeric value must be finite (got ${String(value)})`)
+
     return String(Object.is(value, -0) ? 0 : value)
   }
+
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+
   return `'${String(value).replace(/'/g, '\'\'')}'`
 }
 

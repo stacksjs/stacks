@@ -119,30 +119,38 @@ export class WhatsAppDriver implements InboxDriver {
   private pictureFile(path: string | undefined): string | null {
     if (!path || path.includes('..') || path.startsWith('/') || path.includes('\0'))
       return null
+
     let root: string
+
     try {
       root = realpathSync(dirname(this.databasePath))
     }
     catch {
       return null
     }
+
     const base = join(root, path)
+
     for (const candidate of [`${base}.jpg`, `${base}.thumb`, base]) {
       if (!existsSync(candidate))
         continue
+
       try {
         const resolved = realpathSync(candidate)
         if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
           continue
+
         const stat = statSync(resolved)
         if (!stat.isFile() || stat.size > 10 * 1024 * 1024)
           continue
+
         return resolved
       }
       catch {
         continue
       }
     }
+
     return null
   }
 
@@ -176,6 +184,7 @@ export class WhatsAppDriver implements InboxDriver {
   async status(): Promise<InboxStatus> {
     if (this.platform !== 'darwin')
       return { connected: false, detail: 'WhatsApp is read from WhatsApp for Mac, so it needs a Mac.', needs: 'unsupported-platform' }
+
     try {
       this.open(() => undefined)
       return { connected: true, detail: 'Reading WhatsApp on this Mac.' }
@@ -183,6 +192,7 @@ export class WhatsAppDriver implements InboxDriver {
     catch (error) {
       if (error instanceof WhatsAppAccessError && error.needsFullDiskAccess && existsSync(dirname(this.databasePath)))
         return { connected: false, detail: 'Grant Full Disk Access in System Settings > Privacy & Security.', needs: 'full-disk-access' }
+
       return { connected: false, detail: 'Install WhatsApp for Mac and link it to your phone.', needs: 'signed-out' }
     }
   }
@@ -190,6 +200,7 @@ export class WhatsAppDriver implements InboxDriver {
   private archiveSupport(session: SessionRow): ArchiveSupport {
     if (this.controller)
       return { mode: 'native', detail: ARCHIVE_DETAIL }
+
     return this.url(session)
       ? { mode: 'confirm', detail: 'Opens the chat in WhatsApp for you to archive it there.' }
       : { mode: 'unsupported', detail: 'WhatsApp cannot open a group by link, so archive it there yourself.' }
@@ -288,6 +299,7 @@ export class WhatsAppDriver implements InboxDriver {
         const emoji = stringOf(reaction, 3)
         if (!emoji)
           return
+
         const jid = stringOf(reaction, 2)
         const fromMe = !jid && numberOf(reaction, 6) === 1n
         const reactor = jid ?? (fromMe ? null : session.jid)
@@ -366,6 +378,7 @@ export class WhatsAppDriver implements InboxDriver {
     const label = MEDIA_LABEL[row.type]
     if (!media || (!media.path && !label) || row.type === MessageType.Text || row.type === MessageType.Link)
       return []
+
     const path = media.path ? join(this.mediaRoot, media.path) : null
     const recorded = media.vcard && /^[\w.+-]+\/[\w.+-]+/.test(media.vcard) ? media.vcard.split(';')[0]!.trim() : null
     const file = media.path ? basename(media.path) : null
@@ -389,11 +402,13 @@ export class WhatsAppDriver implements InboxDriver {
 
   private async settled(jid: string, archived: boolean): Promise<boolean> {
     const deadline = Date.now() + this.settleMs
+
     while (true) {
       if (this.open(db => db.session(jid))?.archived === archived)
         return true
       if (Date.now() >= deadline)
         return false
+
       await Bun.sleep(250)
     }
   }
@@ -409,6 +424,7 @@ export class WhatsAppDriver implements InboxDriver {
       const result = await this.controller.archive(this.rowNames(session))
       if (!result.ok)
         return { mode: 'native', removed: false, detail: result.detail }
+
       const removed = await this.settled(conversationId, true)
       return { mode: 'native', removed, detail: removed ? 'Archived in WhatsApp.' : 'WhatsApp did not record the archive.' }
     }
@@ -426,9 +442,11 @@ export class WhatsAppDriver implements InboxDriver {
   async unarchive(conversationId: string): Promise<void> {
     if (!this.controller)
       return
+
     const session = this.open(db => db.session(conversationId))
     if (!session?.archived)
       return
+
     const result = await this.controller.unarchive(this.rowNames(session))
     if (result.ok)
       await this.settled(conversationId, false)
@@ -440,6 +458,7 @@ export class WhatsAppDriver implements InboxDriver {
       const resolved = realpathSync(filePath)
       if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
         return null
+
       return resolved
     }
     catch {
@@ -450,9 +469,11 @@ export class WhatsAppDriver implements InboxDriver {
   async attachment(attachment: InboxAttachment): Promise<Response> {
     if (!attachment.path)
       return new Response('Not found', { status: 404 })
+
     const safePath = this.isContainedMediaPath(attachment.path)
     if (!safePath)
       return new Response('Not found', { status: 404 })
+
     return new Response(Bun.file(safePath), {
       headers: {
         'content-type': attachment.mimeType ?? 'application/octet-stream',

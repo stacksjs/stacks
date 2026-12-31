@@ -4,6 +4,7 @@ import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+
 type CouponJsonResponse = ModelRow<typeof Coupon>
 type CouponUpdate = UpdateModelData<typeof Coupon>
 import { asModelRow } from '../utils/model-row'
@@ -56,6 +57,7 @@ export async function update(id: number, data: Omit<CouponUpdate, 'id'>): Promis
       throw new HttpError(409, 'A coupon with this code already exists')
     if (error instanceof Error)
       throw new Error(`Failed to update coupon: ${error.message}`)
+
     throw error
   }
 }
@@ -102,12 +104,14 @@ export async function redeem(id: number, conn: CommerceDb = db): Promise<CouponR
       AND (end_date IS NULL OR end_date >= ${p(4)} OR end_date = ${p(5)})`,
     [now, id, now, now, todayUtc],
   )
+
   if (mutationCount(statement) > 0) {
     const refreshed = conn === db
       ? await fetchById(id)
       : asModelRow<CouponJsonResponse>(await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst(), true)
     if (refreshed)
       return { ok: true, coupon: refreshed }
+
     return { ok: false, reason: 'not-found' }
   }
 
@@ -116,10 +120,12 @@ export async function redeem(id: number, conn: CommerceDb = db): Promise<CouponR
     ? await fetchById(id)
     : await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   if (!existing) return { ok: false, reason: 'not-found' }
+
   const isActive = 'isActive' in existing
     ? Boolean(existing.isActive)
     : Boolean(existing.is_active === true || existing.is_active === 1 || existing.is_active === '1')
   if (!isActive) return { ok: false, reason: 'inactive' }
+
   const startDate = ('startDate' in existing ? existing.startDate : existing.start_date) as string | null | undefined
   const endDate = ('endDate' in existing ? existing.endDate : existing.end_date) as string | null | undefined
   const startOk = !startDate || startDate <= now

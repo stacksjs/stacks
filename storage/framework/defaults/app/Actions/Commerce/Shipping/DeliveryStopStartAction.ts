@@ -24,6 +24,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'DeliveryStop')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const denied = await assertStopBelongsToCourier(id, session.courierId)

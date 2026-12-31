@@ -43,6 +43,7 @@ export async function storefrontUpsellCharger(order: Record<string, unknown>, sh
     : null
   if (shopper?.id == null || String(customer?.user_id ?? '') !== String(shopper.id))
     return 'collect-later'
+
   const user = customer?.user_id
     ? await db.selectFrom('users').where('id', '=', Number(customer.user_id)).selectAll().executeTakeFirst()
     : null

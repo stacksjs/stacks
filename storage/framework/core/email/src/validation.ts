@@ -85,14 +85,18 @@ export function filterStringHeaders(
   headers: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
   if (!headers) return undefined
+
   const out: Record<string, string> = {}
+
   for (const [k, v] of Object.entries(headers)) {
     if (typeof v !== 'string') continue
     // CR / LF / NUL or protected MIME headers would let a caller smuggle or
     // override envelope/auth headers. Drop them defensively.
     if (!isHeaderName(k) || isProtectedMimeHeader(k) || /[\r\n\0]/.test(v)) continue
+
     out[k] = v
   }
+
   return Object.keys(out).length > 0 ? out : undefined
 }
 
@@ -105,9 +109,11 @@ export function assertSafeAttachment(attachment: { filename?: unknown, contentTy
   if (typeof filename !== 'string' || filename.trim().length === 0) {
     throw new Error('Email attachment filename must be a non-empty string')
   }
+
   if (/[\r\n\0/\\]/.test(filename) || filename === '.' || filename === '..' || filename.includes('..')) {
     throw new Error(`Email attachment filename contains forbidden characters or path separators: ${JSON.stringify(filename)}`)
   }
+
   if (contentType !== undefined) {
     if (typeof contentType !== 'string' || /[\r\n\0]/.test(contentType)) {
       throw new Error('Email attachment contentType contains forbidden header characters')

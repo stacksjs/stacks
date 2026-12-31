@@ -19,9 +19,11 @@ export default new Action({
     const user = await accountHolder(request, 'change the profile')
     if (user instanceof Response)
       return user
+
     const problem = displayNameProblem(request.get('name'))
     if (problem)
       return response.json({ message: displayNameMessage(problem), errors: { name: [displayNameMessage(problem)] } }, { status: 422 })
+
     const name = normalizeDisplayName(request.get('name'))
     await db.updateTable('users').set({ name, updated_at: new Date().toISOString().slice(0, 19).replace('T', ' ') } as never).where('id', '=', user.id).execute()
     if (name !== user.name)

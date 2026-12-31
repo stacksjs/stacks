@@ -51,6 +51,7 @@ export async function readEnvironmentPage(requested: unknown, options: Environme
     if (layer?.content === (environment.exists ? environment.content : undefined))
       return { environment, files, readElsewhere: keysReadElsewhere(layers, file) }
   }
+
   throw new Error('The environment file changed while loading. Reload to try again.')
 }
 

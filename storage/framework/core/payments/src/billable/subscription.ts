@@ -140,6 +140,7 @@ export const manageSubscription: SubscriptionManager = (() => {
       if (!customer || !customer.id) {
         throw new Error('Customer does not exist in Stripe')
       }
+
       return customer.id
     })
 
@@ -394,11 +395,13 @@ export const manageSubscription: SubscriptionManager = (() => {
     // than a raw 500 (#1957). 409 is the conservative mapping; idempotent
     // return-existing semantics are deferred as a product call.
     let insertedRow: Record<string, unknown> | undefined
+
     try {
       const insertBuilder = db.insertInto('subscriptions').values(data) as unknown as {
         returningAll?: () => { executeTakeFirst: () => Promise<Record<string, unknown> | undefined> }
         executeTakeFirst: () => Promise<{ insertId?: unknown, id?: unknown } | undefined>
       }
+
       if (typeof insertBuilder.returningAll === 'function') {
         insertedRow = await insertBuilder.returningAll().executeTakeFirst()
       }
@@ -406,7 +409,9 @@ export const manageSubscription: SubscriptionManager = (() => {
         const res = await insertBuilder.executeTakeFirst()
         if (!res)
           throw new Error('Failed to insert subscription record')
+
         const insertedId = res.insertId ?? res.id
+
         if (insertedId !== undefined && insertedId !== null && Number.isFinite(Number(insertedId))) {
           insertedRow = await db.selectFrom('subscriptions').where('id', '=', Number(insertedId)).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
         }
@@ -415,8 +420,10 @@ export const manageSubscription: SubscriptionManager = (() => {
     catch (error) {
       if (isUniqueViolation(error))
         throw new HttpError(409, 'A subscription with this provider ID already exists')
+
       throw error
     }
+
     invalidateEntitlements()
 
     const subscriptionModel = insertedRow

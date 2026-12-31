@@ -31,6 +31,7 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
       if (typeof id !== 'number' || !Number.isFinite(id) || id <= 0) {
         throw new Error(`[orm/likeable] like requires a positive numeric id (received ${String(id)})`)
       }
+
       if (typeof userId !== 'number' || !Number.isFinite(userId) || userId <= 0) {
         throw new Error(`[orm/likeable] like requires a positive numeric userId (received ${String(userId)})`)
       }
@@ -51,6 +52,7 @@ export function createLikeableMethods(tableName: string, options?: { table?: str
         .executeTakeFirst()
       if (!like)
         throw new Error(`[orm/likeable] Could not record the like of ${tableName} ${id} by user ${userId}`)
+
       return like
     },
 

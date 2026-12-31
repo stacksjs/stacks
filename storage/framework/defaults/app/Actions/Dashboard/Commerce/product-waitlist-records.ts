@@ -74,6 +74,7 @@ export function normalizeProductWaitlistRecord(
   )
   if (products && !products.has(productId))
     throw new TypeError(`${source}.product_id references missing Product ${productId}.`)
+
   const customerId = commerceOptionalIdentifier(
     commerceValue(record, 'customer_id', 'customerId'),
     source,
@@ -81,6 +82,7 @@ export function normalizeProductWaitlistRecord(
   )
   if (customerId && customerIds && !customerIds.has(customerId))
     throw new TypeError(`${source}.customer_id references missing Customer ${customerId}.`)
+
   return {
     id,
     name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),

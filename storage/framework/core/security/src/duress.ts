@@ -23,6 +23,7 @@ export function hashAccessCode(code: string, saltHex?: string): string {
   const normalized = String(code ?? '').trim()
   if (!normalized)
     throw new Error('Access code cannot be empty.')
+
   const salt = saltHex ?? randomBytes(16).toString('hex')
   const derived = scryptSync(normalized, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P })
   return `scrypt$${salt}$${derived.toString('hex')}`
@@ -35,8 +36,10 @@ function constantTimeVerifyHash(code: string, encodedHash: string | null | undef
 
   if (typeof encodedHash === 'string') {
     const parts = encodedHash.split('$')
+
     if (parts.length === 3 && parts[0] === 'scrypt' && parts[1] && parts[2]) {
       const candidate = Buffer.from(parts[2], 'hex')
+
       if (candidate.length === KEY_LEN) {
         salt = parts[1]
         expected = candidate

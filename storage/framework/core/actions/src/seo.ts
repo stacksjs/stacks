@@ -156,12 +156,15 @@ export function isDynamicPath(path: string): boolean {
 export function pathMatchesExclude(path: string, pattern: string): boolean {
   if (!pattern)
     return false
+
   if (pattern.endsWith('*')) {
     const prefix = pattern.slice(0, -1)
     return path.startsWith(prefix) || `${path}/` === prefix
   }
+
   if (pattern.endsWith('/') && pattern !== '/')
     return path.startsWith(pattern) || `${path}/` === pattern
+
   return path === pattern || (pattern !== '/' && path === pattern.replace(/\/+$/, ''))
 }
 
@@ -172,15 +175,18 @@ export function pathMatchesExclude(path: string, pattern: string): boolean {
  */
 function longestRobotsMatch(path: string, rules: readonly string[]): number {
   let best = -1
+
   for (const rule of rules) {
     if (!rule)
       continue
+
     const anchored = rule.endsWith('$')
     const body = anchored ? rule.slice(0, -1) : rule
     const pattern = body.replace(/\*+/g, '*').split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
     if (new RegExp(`^${pattern}${anchored ? '$' : ''}`).test(path))
       best = Math.max(best, rule.length)
   }
+
   return best
 }
 
@@ -197,6 +203,7 @@ export function isDisallowedByRobots(path: string, group: { allow?: readonly str
 function sitemapOptions(seo?: SeoOptions): SeoSitemapOptions | undefined {
   if (seo?.sitemap === false)
     return undefined
+
   return seo?.sitemap ?? {}
 }
 
@@ -204,6 +211,7 @@ function sitemapOptions(seo?: SeoOptions): SeoSitemapOptions | undefined {
 function robotsOptions(seo?: SeoOptions): SeoRobotsOptions | undefined {
   if (seo?.robots === false)
     return undefined
+
   return seo?.robots ?? {}
 }
 
@@ -258,6 +266,7 @@ function toEntry(value: string | SeoSitemapEntry): SeoSitemapEntry {
 export function locPath(loc: string): string {
   if (!/^https?:\/\//i.test(loc))
     return loc.startsWith('/') ? loc : `/${loc}`
+
   try {
     return new URL(loc).pathname
   }
@@ -287,11 +296,13 @@ export function sitemapLocs(xml: string): string[] {
  */
 function viewFileFor(viewsDir: string, path: string): string | undefined {
   const rel = path === '/' ? 'index' : path.replace(/^\//, '')
+
   for (const candidate of [`${rel}.stx`, `${rel}/index.stx`]) {
     const file = join(viewsDir, candidate)
     if (existsSync(file))
       return file
   }
+
   return undefined
 }
 
@@ -323,6 +334,7 @@ export async function scanViewSitemapEntries(viewsDir: string, seo?: SeoOptions)
     const path = entry.loc
     if (seen.has(path))
       continue
+
     seen.add(path)
 
     const skip = (reason: SitemapSkipReason): void => {
@@ -333,18 +345,22 @@ export async function scanViewSitemapEntries(viewsDir: string, seo?: SeoOptions)
       skip('non-page')
       continue
     }
+
     if (isDynamicPath(path)) {
       skip('dynamic')
       continue
     }
+
     if (isErrorViewPath(path)) {
       skip('error-page')
       continue
     }
+
     if (exclude.some(pattern => pathMatchesExclude(path, pattern))) {
       skip('excluded')
       continue
     }
+
     if (robotsGroup && isDisallowedByRobots(path, robotsGroup)) {
       skip('disallowed')
       continue
@@ -352,10 +368,12 @@ export async function scanViewSitemapEntries(viewsDir: string, seo?: SeoOptions)
 
     const file = viewFileFor(viewsDir, path)
     const source = file ? readFileSync(file, 'utf8') : ''
+
     if (declaresNoindex(source)) {
       skip('noindex')
       continue
     }
+
     if (requiresAuth(source)) {
       skip('auth')
       continue
@@ -377,6 +395,7 @@ export async function scanViewSitemapEntries(viewsDir: string, seo?: SeoOptions)
  */
 async function blogEntries(root: string): Promise<SeoSitemapEntry[]> {
   const contentDir = join(root, 'content/blog')
+
   if (existsSync(contentDir)) {
     try {
       const { blogSitemapEntries } = await import('./blog')
@@ -390,6 +409,7 @@ async function blogEntries(root: string): Promise<SeoSitemapEntry[]> {
   }
 
   const built = join(root, 'dist/blog/sitemap.xml')
+
   if (existsSync(built)) {
     try {
       return sitemapLocs(readFileSync(built, 'utf8')).map(loc => ({ loc: locPath(loc), priority: 0.6 }))
@@ -421,6 +441,7 @@ export async function collectSitemapEntries(inputs: SitemapInputs): Promise<SeoS
 
   const views = await scanViewSitemapEntries(join(inputs.root, 'resources/views'), inputs.seo)
   const configured = [...(options.include ?? [])]
+
   if (options.entries && !inputs.skipDynamicEntries) {
     try {
       configured.push(...await options.entries())
@@ -445,11 +466,13 @@ export async function collectSitemapEntries(inputs: SitemapInputs): Promise<SeoS
   // or lastmod of its own.
   for (const entry of views.entries)
     byPath.set(entry.loc, entry)
+
   for (const entry of await blogEntries(inputs.root)) {
     const path = locPath(entry.loc)
     if (!byPath.has(path) && admits(path))
       byPath.set(path, entry)
   }
+
   for (const raw of configured) {
     const entry = toEntry(raw)
     const path = locPath(entry.loc)
@@ -470,10 +493,12 @@ function withAlternates(entries: SeoSitemapEntry[], options: SeoSitemapOptions):
   const hook = options.alternates
   if (!hook)
     return entries
+
   try {
     return entries.map((entry) => {
       if (entry.alternates)
         return entry
+
       const alternates = hook(locPath(entry.loc))
       return alternates?.length ? { ...entry, alternates } : entry
     })
@@ -523,11 +548,13 @@ type SeoFile = 'sitemap.xml' | 'robots.txt'
 export function seoFileFor(req: Request): SeoFile | undefined {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return undefined
+
   const { pathname } = new URL(req.url)
   if (pathname === '/sitemap.xml')
     return 'sitemap.xml'
   if (pathname === '/robots.txt')
     return 'robots.txt'
+
   return undefined
 }
 
@@ -564,12 +591,14 @@ export function createSiteSeoHandler(options: SiteSeoHandlerOptions = {}): (req:
       body = file === 'sitemap.xml'
         ? await buildSitemapXml({ root, seo, origin })
         : buildRobotsTxt({ seo, origin })
+
       if (ttl > 0) {
         if (cache.size >= 64) {
           const oldest = cache.keys().next().value
           if (oldest !== undefined)
             cache.delete(oldest)
         }
+
         cache.set(key, { at: Date.now(), body })
       }
     }
@@ -599,9 +628,11 @@ export async function describeSeoAtBoot(options: SiteSeoHandlerOptions = {}): Pr
 
   const notes: string[] = []
   const sitemapFile = join(root, 'public/sitemap.xml')
+
   if (sitemapOptions(seo) && existsSync(sitemapFile) && statSync(sitemapFile).isFile()) {
     const generated = await collectSitemapEntries({ root, seo, origin: '', skipDynamicEntries: true })
     const missing = pathsMissingFromSitemap(readFileSync(sitemapFile, 'utf8'), generated)
+
     if (missing.length > 0) {
       notes.push(
         `public/sitemap.xml is hand-written and does not list ${missing.length} page${missing.length === 1 ? '' : 's'} `
@@ -612,6 +643,7 @@ export async function describeSeoAtBoot(options: SiteSeoHandlerOptions = {}): Pr
   }
 
   const robotsFile = join(root, 'public/robots.txt')
+
   if (robotsOptions(seo) && existsSync(robotsFile) && statSync(robotsFile).isFile()) {
     if (!/^\s*sitemap\s*:/im.test(readFileSync(robotsFile, 'utf8')))
       notes.push('public/robots.txt is hand-written and names no Sitemap. Delete it to serve the generated /robots.txt, which does.')

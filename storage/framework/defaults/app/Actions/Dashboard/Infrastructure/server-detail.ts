@@ -37,6 +37,7 @@ export function resolveDashboardServer(
     definition.id === identifier
     || definition.key === identifier,
   )
+
   if (server) {
     return {
       kind: 'configuration',

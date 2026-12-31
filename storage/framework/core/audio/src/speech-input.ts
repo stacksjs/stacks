@@ -43,11 +43,13 @@ export async function prepareSpeechAudio(input: Uint8Array, options: SpeechAudio
   // ts-videos reads a string as a path or URL: an upload is only ever bytes.
   if (!(input instanceof Uint8Array)) throw new TypeError('Speech audio must be the uploaded bytes')
   if (!input.length || input.length > maxBytes) throw new Error('Audio size exceeds the upload limit or is empty')
+
   options.signal?.throwIfAborted()
   const limits: SpeechDecodeLimits = { maxBytes, maxDurationSeconds: maxDuration }
   const deadline = performance.now() + timeout
   const result = await decodeInWorker(input, limits, timeout, options.signal) ?? await decodeOnCallingThread(input, limits, deadline, options.signal)
   if (!result.ok) throw failureError(result.failure)
+
   return { audio: result.audio, mimeType: 'audio/wav', durationSeconds: result.durationSeconds }
 }
 
@@ -67,18 +69,22 @@ function failureError(failure: SpeechDecodeFailure): Error {
 function decodeInWorker(input: Uint8Array, limits: SpeechDecodeLimits, timeout: number, signal?: AbortSignal): Promise<SpeechDecodeResult | null> {
   return new Promise((resolve, reject) => {
     let worker: Worker
+
     try {
       if (typeof Worker !== 'function') throw new TypeError('This runtime has no Worker')
+
       worker = new Worker(new URL('./speech-decode-worker.ts', import.meta.url))
     }
     catch (error) {
       resolve(unavailable(error))
       return
     }
+
     let ready = false
     let settled = false
     const settle = (finish: () => void): void => {
       if (settled) return
+
       settled = true
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
@@ -98,6 +104,7 @@ function decodeInWorker(input: Uint8Array, limits: SpeechDecodeLimits, timeout: 
         worker.postMessage(job, [copy.buffer])
         return
       }
+
       settle(() => resolve(data))
     })
     worker.addEventListener('error', (event: ErrorEvent) => {
@@ -110,12 +117,14 @@ function decodeInWorker(input: Uint8Array, limits: SpeechDecodeLimits, timeout: 
 }
 
 let warnedUnavailable = false
+
 function unavailable(reason: unknown): null {
   if (!warnedUnavailable) {
     warnedUnavailable = true
     const detail = reason instanceof Error ? reason.message : String(reason)
     console.warn(`@stacksjs/audio: the speech decoding worker could not start (${detail}). Speech uploads are decoded on the calling thread, which holds the event loop while they decode.`)
   }
+
   return null
 }
 
@@ -126,6 +135,7 @@ async function decodeOnCallingThread(input: Uint8Array, limits: SpeechDecodeLimi
   catch (error) {
     if (signal?.aborted) throw signal.reason
     if (error instanceof Error && error.message === TIMED_OUT) throw error
+
     return { ok: false, failure: { kind: 'undecodable', detail: error instanceof Error ? error.message : String(error) } }
   }
 }

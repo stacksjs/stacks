@@ -36,6 +36,7 @@ function toDate(at: TimeLike): Date {
   const date = at instanceof Date ? new Date(at.getTime()) : new Date(at)
   if (Number.isNaN(date.getTime()))
     throw new TypeError(`Not a valid time: ${JSON.stringify(at)}`)
+
   return date
 }
 
@@ -66,6 +67,7 @@ function runWithClock<T>(target: Date, callback: TimeTravelCallback<T>): T {
       timeState.clockFrozen = false
       timeState.frozenAt = null
     }
+
     timeState.modifiedDuringTest = wasModifiedDuringTest
   }
 
@@ -74,6 +76,7 @@ function runWithClock<T>(target: Date, callback: TimeTravelCallback<T>): T {
     if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
       return Promise.resolve(result).finally(restore) as unknown as T
     }
+
     restore()
     return result
   }
@@ -92,9 +95,11 @@ function addMonths(base: Date, months: number): Date {
   const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate()
   result.setUTCDate(Math.min(day, lastDay))
   const fraction = months - whole
+
   if (fraction !== 0) {
     result.setTime(result.getTime() + Math.round(fraction * 30 * 24 * 60 * 60 * 1000))
   }
+
   return result
 }
 
@@ -118,6 +123,7 @@ export function freezeTime<T>(
   }
 
   const target = atOrCallback === undefined ? new Date() : toDate(atOrCallback)
+
   if (typeof callback === 'function') {
     return runWithClock(target, callback)
   }
@@ -131,12 +137,15 @@ export function freezeTime<T>(
  */
 export function freezeSecond(): Date
 export function freezeSecond<T>(callback: TimeTravelCallback<T>): T
+
 export function freezeSecond<T>(callback?: TimeTravelCallback<T>): Date | T {
   const now = new Date()
   now.setMilliseconds(0)
+
   if (typeof callback === 'function') {
     return runWithClock(now, callback)
   }
+
   return applyClock(now)
 }
 
@@ -146,11 +155,14 @@ export function freezeSecond<T>(callback?: TimeTravelCallback<T>): Date | T {
  */
 export function travelTo(at: TimeLike): Date
 export function travelTo<T>(at: TimeLike, callback: TimeTravelCallback<T>): T
+
 export function travelTo<T>(at: TimeLike, callback?: TimeTravelCallback<T>): Date | T {
   const target = toDate(at)
+
   if (typeof callback === 'function') {
     return runWithClock(target, callback)
   }
+
   return applyClock(target)
 }
 
@@ -165,6 +177,7 @@ export class TimeTravelBuilder {
   constructor(amount: number) {
     if (!Number.isFinite(amount))
       throw new TypeError(`travel() expects a finite number, got ${amount}`)
+
     this.amount = amount
   }
 
@@ -174,6 +187,7 @@ export class TimeTravelBuilder {
     const target = new Date(Date.now() + Math.round(ms))
     if (typeof callback === 'function')
       return runWithClock(target, callback)
+
     return applyClock(target)
   }
 
@@ -255,6 +269,7 @@ export class TimeTravelBuilder {
     const target = addMonths(new Date(), this.amount)
     if (typeof callback === 'function')
       return runWithClock(target, callback)
+
     return applyClock(target)
   }
 
@@ -270,6 +285,7 @@ export class TimeTravelBuilder {
     const target = addYears(new Date(), this.amount)
     if (typeof callback === 'function')
       return runWithClock(target, callback)
+
     return applyClock(target)
   }
 

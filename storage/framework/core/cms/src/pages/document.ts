@@ -135,6 +135,7 @@ async function collectTreeDescendants(
   for (const row of allSitePages) {
     if (row.parent_id == null || !row.path)
       continue
+
     const pid = Number(row.parent_id)
     const list = childrenByParent.get(pid) ?? []
     list.push({ id: Number(row.id), path: row.path })
@@ -146,9 +147,11 @@ async function collectTreeDescendants(
   const queue: number[] = [rootPageId]
   while (queue.length > 0) {
     const currentId = queue.shift()!
+
     for (const child of childrenByParent.get(currentId) ?? []) {
       if (visited.has(child.id))
         continue
+
       visited.add(child.id)
       descendants.push(child)
       queue.push(child.id)
@@ -198,6 +201,7 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
     .executeTakeFirst() as { id?: number } | undefined
 
   const id = Number(written?.id)
+
   if (!id) {
     // SQLite ignores RETURNING on some paths; re-select by unique (site, path).
     const row = await db
@@ -208,6 +212,7 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
       .executeTakeFirst() as { id: number } | undefined
     if (!row)
       throw new Error('Failed to create page')
+
     return { id: Number(row.id), path, blocks: validated.blocks }
   }
 
@@ -239,12 +244,15 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
 
     const isRoot = (input.slug ?? current.slug) === '/'
     const nextParentId = input.parentId !== undefined ? input.parentId : current.parent_id
+
     if (!isRoot && nextParentId != null) {
       let cursor: number | null = nextParentId
       const visited = new Set<number>([pageId])
+
       while (cursor != null) {
         if (visited.has(cursor))
           throw new PageDocumentError('A page cannot be its own ancestor')
+
         visited.add(cursor)
         const ancestor = await trx
           .selectFrom(cmsTableRef('pages'))
@@ -301,6 +309,7 @@ export async function updatePageDocument(siteId: number, pageId: number, input: 
       const prefix = current.path === '/' ? '/' : `${current.path}/`
 
       let descendants: Array<{ id: number, path: string }>
+
       if (current.path === '/') {
         descendants = (await collectTreeDescendants(trx, siteId, pageId))
           .filter(row => row.path.startsWith('/'))
@@ -372,6 +381,7 @@ function storedTimestamp(value: unknown): string | null {
     return null
   if (typeof value === 'string')
     return value
+
   const parsed = parseSqlDateTime(value)
   return parsed === null ? null : sqlDateTime(parsed)
 }

@@ -1,4 +1,5 @@
 import type { StacksBrowserConfig } from '../types/globals'
+
 const stacksConfig: StacksBrowserConfig = globalThis.__STACKS_CONFIG__ || {}
 export const publishableKey: string = stacksConfig.FRONTEND_STRIPE_PUBLIC_KEY || ''
 
@@ -27,6 +28,7 @@ let client: StripeClientLike | null = null
 // @stripe/stripe-js`) when you enable Stripe payments in your config.
 async function loadStripe(key: string): Promise<StripeClientLike | null> {
   let stripeJs: typeof import('@stripe/stripe-js')
+
   try {
     stripeJs = await import('@stripe/stripe-js')
   }
@@ -43,6 +45,7 @@ async function loadStripe(key: string): Promise<StripeClientLike | null> {
 function requireStripeClient(): StripeClientLike {
   if (!client)
     throw new Error('Stripe client has not been initialized. Call loadCardElement() or loadPaymentElement() first.')
+
   return client
 }
 

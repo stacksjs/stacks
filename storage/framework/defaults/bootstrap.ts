@@ -138,6 +138,7 @@ async function registerDefaultBundles(): Promise<void> {
     // transpiling, where an unresolvable literal would fail this module instead
     // of throwing where it can be caught.
     const ormRoutesPackage = '@stacksjs/orm/routes'
+
     try {
       await import(ormRoutesPackage)
     }
@@ -192,6 +193,7 @@ async function registerDefaultBundles(): Promise<void> {
   // Paddle.js. Mounted while the app pays through Paddle, as part of the
   // `payments` bundle when the app names its bundles.
   const paymentDriverName = (config as { payment?: { driver?: string } }).payment?.driver
+
   if (paymentDriverName === 'paddle' && (selection?.explicit ? selection.bundles.has('payments') : true)) {
     await route.register(frameworkPath('defaults/routes/paddle.ts'))
   }
@@ -204,6 +206,7 @@ async function registerDefaultBundles(): Promise<void> {
   const mountLicensing = selection?.explicit
     ? selection.bundles.has('licensing')
     : Boolean(process.env.LICENSE_SIGNING_KEY)
+
   if (mountLicensing) {
     await route.register(frameworkPath('defaults/routes/licensing.ts'))
   }
@@ -220,6 +223,7 @@ async function registerDefaultBundles(): Promise<void> {
   const mountSocial = selection?.explicit
     ? selection.bundles.has('social')
     : configuredSocialProviders().length > 0
+
   if (mountSocial) {
     await route.register(frameworkPath('defaults/routes/socials.ts'))
   }
@@ -239,6 +243,7 @@ async function publishesDesktopUpdates(): Promise<boolean> {
   const { projectPath } = await import('@stacksjs/path')
   const file = projectPath('config/desktop.ts')
   if (!existsSync(file)) return false
+
   try {
     const desktop = (await import(file) as { default?: { webview?: { updates?: unknown }, macos?: { updates?: unknown } } }).default
     return Boolean(desktop?.webview?.updates || desktop?.macos?.updates)
@@ -255,6 +260,7 @@ async function publishesDesktopUpdates(): Promise<boolean> {
 // read, nothing is withheld.
 const { frameworkRouteAdmission } = await import('@stacksjs/database')
 const withheld = await withRouteAdmission(await frameworkRouteAdmission(), registerDefaultBundles)
+
 if (withheld.length > 0) {
   const shown = withheld.slice(0, 5).map(r => `${r.method} ${r.path} -> ${r.handler} needs ${r.reason}`)
   const more = withheld.length > shown.length ? `\n  ... and ${withheld.length - shown.length} more` : ''

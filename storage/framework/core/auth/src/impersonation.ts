@@ -64,14 +64,17 @@ export function createImpersonationService(store: ImpersonationStore, authority:
   return {
     async start(subjectId: number, reason: string): Promise<ImpersonationGrant> {
       const actor = await authority.currentActor()
+
       if (!actor || actor.impersonating || !validId(actor.userId) || !actor.sessionId
         || !validId(subjectId) || actor.userId === subjectId)
         throw new Error('Impersonation is not authorized.')
+
       const normalizedReason = reason.trim()
       if (normalizedReason.length < 10 || normalizedReason.length > 500)
         throw new TypeError('Provide a reason between 10 and 500 characters.')
       if (!await authority.mayImpersonate(actor.userId, actor.sessionId, subjectId))
         throw new Error('Impersonation is not authorized.')
+
       const credential = `${PREFIX}${randomBytes(40).toString('hex')}`
       const session: ImpersonationSession = {
         id: crypto.randomUUID(), actorId: actor.userId, actorSessionId: actor.sessionId,
@@ -88,7 +91,9 @@ export function createImpersonationService(store: ImpersonationStore, authority:
       // Multiplexed application actions can distinguish GET from every other
       // verb. HEAD must not fall into their write branch during support viewing.
       if (access.method !== 'GET' || !/^\/(?!\/)[^?#\r\n]*$/.test(access.path)) return null
+
       const session = await store.find(credentialHash(credential))
+
       if (!session || !validId(session.actorId) || !validId(session.subjectId)
         || session.actorId === session.subjectId || session.endedAt !== null
         || !Number.isFinite(session.expiresAt) || session.expiresAt <= Date.now()) return null
@@ -99,16 +104,20 @@ export function createImpersonationService(store: ImpersonationStore, authority:
       if (workspaceId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(workspaceId))
         throw new TypeError('Invalid support-view workspace identifier.')
       if (!await store.acceptAccess(session.id, { method: access.method, path: access.path, ...(workspaceId === undefined ? {} : { workspaceId }) }, Date.now())) return null
+
       return session
     },
 
     async end(credential: string): Promise<void> {
       if (!CREDENTIAL.test(credential)) return
+
       const actor = await authority.currentActor()
       if (!actor || actor.impersonating) throw new Error('Impersonation is not authorized.')
+
       const session = await store.find(credentialHash(credential))
       if (!session || session.actorId !== actor.userId || session.actorSessionId !== actor.sessionId)
         throw new Error('Impersonation is not authorized.')
+
       await store.end(session.id, actor.userId, Date.now())
     },
   }

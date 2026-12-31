@@ -15,12 +15,14 @@ export function imageType(bytes: Uint8Array): string {
     return 'image/webp'
   if (String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0) === 'ftyp')
     return 'image/heic'
+
   return 'application/octet-stream'
 }
 
 export function imageResponse(bytes: Uint8Array | null): Response {
   if (!bytes || bytes.length === 0)
     return new Response('Not found', { status: 404 })
+
   return new Response(Uint8Array.from(bytes), { headers: { 'content-type': imageType(bytes) } })
 }
 
@@ -32,6 +34,7 @@ export function onHost(ref: string, hosts: string[]): boolean {
       return false
     if (url.port && url.port !== '443')
       return false
+
     const hostname = url.hostname.toLowerCase()
     return hosts.some((host) => {
       const normalized = host.toLowerCase()

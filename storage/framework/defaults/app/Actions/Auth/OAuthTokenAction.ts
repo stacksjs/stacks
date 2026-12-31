@@ -7,6 +7,7 @@ import { response } from '@stacksjs/router'
 
 const isSubjectEligible: OAuthSubjectEligibility = async (subject) => {
   if (subject.type !== 'users') return false
+
   return Boolean(await db.primary.selectFrom('users')
     .where('id', '=', subject.id)
     .select('id')

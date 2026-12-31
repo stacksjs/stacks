@@ -30,6 +30,7 @@ export default new Action({
     const resolved = await resolveWritableModel('user')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     const id = parseRowId(request.getParam('id'))
     const user = id === null ? null : await resolved.Model.find(id)
     if (!user || id === null)
@@ -41,14 +42,17 @@ export default new Action({
 
     const email = String(safeGet(user, 'email', '') ?? '')
     let result: Awaited<ReturnType<typeof disableUser>>
+
     try {
       result = await disableUser(id)
     }
     catch (error) {
       if (error instanceof DisabledAtMissingError)
         return response.json({ message: error.message }, 409)
+
       return dashboardOperationalError(error, 'The account could not be disabled. Nothing was changed; try again.', 'UserDisableAction.disable')
     }
+
     if (!result)
       return response.json({ message: 'This user was not found.' }, 404)
     if (!result.changed)

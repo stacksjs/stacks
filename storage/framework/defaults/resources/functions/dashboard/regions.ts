@@ -44,21 +44,26 @@ export function readDashboardRegions(declared: unknown): { regions: DashboardReg
   const problems: string[] = []
   if (declared === undefined || declared === null)
     return { regions, problems }
+
   if (typeof declared !== 'object' || Array.isArray(declared)) {
     problems.push('it is not an object of places and component names')
     return { regions, problems }
   }
+
   for (const [place, name] of Object.entries(declared as Record<string, unknown>)) {
     if (!(DASHBOARD_MODEL_REGIONS as readonly string[]).includes(place)) {
       problems.push(`'${place}' is not a place a component can be put: ${DASHBOARD_MODEL_REGIONS.join(', ')}`)
       continue
     }
+
     if (typeof name !== 'string' || !COMPONENT_NAME.test(name)) {
       problems.push(`'${place}' must name a component as its file is called, such as 'OrderTimeline'`)
       continue
     }
+
     regions[place as DashboardRegionName] = name
   }
+
   return { regions, problems }
 }
 
@@ -74,11 +79,13 @@ const warned = new Set<string>()
 export function dashboardModelRegions(slug: unknown, models: readonly DiscoveredModel[] = loadDiscoveredModels()): DashboardRegions {
   const model = typeof slug === 'string' ? models.find(candidate => candidate.id === slug) : undefined
   const { regions, problems } = readDashboardRegions(model?.dashboard?.regions)
+
   if (model && problems.length > 0 && !warned.has(model.name)) {
     warned.add(model.name)
     for (const problem of problems)
       console.warn(`[dashboard] ${model.name} dashboard.regions: ${problem}. It is left out.`)
   }
+
   return regions
 }
 
@@ -103,11 +110,14 @@ export interface DashboardRegionEntry {
 export function dashboardRegionEntries(place: unknown, models: readonly DiscoveredModel[] = loadDiscoveredModels()): DashboardRegionEntry[] {
   if (typeof place !== 'string' || !(DASHBOARD_MODEL_REGIONS as readonly string[]).includes(place))
     return []
+
   const entries: DashboardRegionEntry[] = []
+
   for (const model of models) {
     const component = dashboardModelRegions(model.id, models)[place as DashboardRegionName]
     if (component)
       entries.push({ model: model.id, component })
   }
+
   return entries.sort((a, b) => a.model.localeCompare(b.model))
 }

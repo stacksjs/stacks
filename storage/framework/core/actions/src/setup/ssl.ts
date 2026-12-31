@@ -14,6 +14,7 @@ const SSL_DIR = path.join(os.homedir(), '.stacks', 'ssl')
 
 function assertValidDomain(domain: string): string {
   const trimmed = domain.trim()
+
   if (
     !trimmed
     || trimmed.length > 253
@@ -22,6 +23,7 @@ function assertValidDomain(domain: string): string {
   ) {
     throw new Error(`Invalid domain name: ${domain}`)
   }
+
   return trimmed
 }
 
@@ -76,18 +78,23 @@ export interface SSLSetupOptions extends CliOptions {
 
 function hostsContainsDomain(hostsContent: string, safeDomain: string): boolean {
   const target = safeDomain.toLowerCase()
+
   for (const rawLine of hostsContent.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, '').trim()
     if (!line) continue
+
     const parts = line.split(/\s+/)
     if (parts.length < 2) continue
+
     const ip = parts[0]
     if (ip !== '127.0.0.1' && ip !== '::1') continue
+
     for (let i = 1; i < parts.length; i++) {
       if (parts[i]!.toLowerCase() === target)
         return true
     }
   }
+
   return false
 }
 
@@ -96,6 +103,7 @@ function hostsContainsDomain(hostsContent: string, safeDomain: string): boolean 
  */
 export function isDomainInHosts(domain: string): boolean {
   const safeDomain = assertValidDomain(domain)
+
   try {
     const hostsContent = fs.readFileSync(HOSTS_FILE, 'utf-8')
     return hostsContainsDomain(hostsContent, safeDomain)
@@ -104,6 +112,7 @@ export function isDomainInHosts(domain: string): boolean {
     // /etc/hosts may not be readable without sudo — pass password via stdin, never argv
     if (process.platform !== 'win32') {
       const sudoPassword = getSudoPassword()
+
       if (sudoPassword) {
         try {
           const result = execFileSync('sudo', ['-S', 'cat', HOSTS_FILE], {
@@ -119,6 +128,7 @@ export function isDomainInHosts(domain: string): boolean {
         }
       }
     }
+
     return false
   }
 }
@@ -128,6 +138,7 @@ export function isDomainInHosts(domain: string): boolean {
  */
 export async function addDomainToHosts(domain: string, verbose?: boolean): Promise<boolean> {
   const safeDomain = assertValidDomain(domain)
+
   if (isDomainInHosts(safeDomain)) {
     if (verbose)
       log.info(`${safeDomain} already in hosts file`)
@@ -151,6 +162,7 @@ export async function addDomainToHosts(domain: string, verbose?: boolean): Promi
       log.warn(`Cannot add ${safeDomain} to hosts file (non-interactive mode and no SUDO_PASSWORD set)`)
       log.info('Run `buddy setup:ssl` in a terminal or set SUDO_PASSWORD environment variable')
     }
+
     return false
   }
 
@@ -158,6 +170,7 @@ export async function addDomainToHosts(domain: string, verbose?: boolean): Promi
     ['sh', '-c', 'printf "%s" "$1" >> "$2"', '--', hostsEntry, HOSTS_FILE],
     getSudoPassword(),
   )
+
   if (ok) {
     if (verbose)
       log.success(`Added ${safeDomain} to hosts file`)
@@ -168,6 +181,7 @@ export async function addDomainToHosts(domain: string, verbose?: boolean): Promi
     log.error(`Failed to add ${safeDomain} to hosts file`)
     log.warn(`Manually add: 127.0.0.1 ${safeDomain}`)
   }
+
   return false
 }
 
@@ -188,10 +202,12 @@ export function sslCertificatesExist(domain: string): boolean {
  */
 export function isCertificateTrusted(domain: string): boolean {
   const safeDomain = assertValidDomain(domain)
+
   if (process.platform === 'linux') {
     const installedPath = `/usr/local/share/ca-certificates/stacks/${safeDomain}.ca.crt`
     return fs.existsSync(installedPath)
   }
+
   if (process.platform !== 'darwin')
     return false
 
@@ -251,6 +267,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
       log.warn('Cannot trust certificate (non-interactive mode and no SUDO_PASSWORD set)')
       log.info('Run `buddy setup:ssl` in a terminal or set SUDO_PASSWORD environment variable')
     }
+
     return false
   }
 
@@ -280,6 +297,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
       catch {
         // Ignore login keychain errors
       }
+
       return true
     }
 
@@ -287,6 +305,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
       log.warn('Could not trust certificate automatically')
       log.info(`  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "${caCertPath}"`)
     }
+
     return false
   }
   else if (process.platform === 'linux') {
@@ -305,6 +324,7 @@ export async function trustCertificate(domain: string, verbose?: boolean): Promi
       log.success('Certificate trusted')
       return true
     }
+
     log.warn('Could not trust certificate automatically')
     return false
   }
@@ -398,6 +418,7 @@ export async function generateCertificates(domain: string, verbose?: boolean): P
 export async function setupSSL(options: SSLSetupOptions = {}): Promise<boolean> {
   const rawUrl = options.domain || process.env.APP_URL || 'stacks.localhost'
   let domain = rawUrl
+
   try {
     domain = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`).hostname
   }
@@ -416,6 +437,7 @@ export async function setupSSL(options: SSLSetupOptions = {}): Promise<boolean> 
   // 1. Add to hosts file
   if (!options.skipHosts) {
     const hostsResult = await addDomainToHosts(domain, options.verbose)
+
     if (!hostsResult && options.verbose) {
       log.warn('Hosts file not updated - you may need to add the entry manually')
     }
@@ -426,6 +448,7 @@ export async function setupSSL(options: SSLSetupOptions = {}): Promise<boolean> 
     if (options.verbose)
       log.info('Generating SSL certificates...')
     const certResult = await generateCertificates(domain, options.verbose)
+
     if (!certResult) {
       log.error('Failed to generate SSL certificates')
       return false
@@ -435,6 +458,7 @@ export async function setupSSL(options: SSLSetupOptions = {}): Promise<boolean> 
   // 3. Trust certificates if needed
   if (!options.skipTrust && !isCertificateTrusted(domain)) {
     const trustResult = await trustCertificate(domain, options.verbose)
+
     if (!trustResult) {
       log.warn('Certificate not trusted - you may see browser warnings')
       success = false

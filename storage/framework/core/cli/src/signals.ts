@@ -44,12 +44,15 @@ function uninstallIfEmpty(): void {
 
 function installIfNeeded(): void {
   if (listeners.size > 0) return
+
   for (const sig of SIGNALS) {
     const listener = async () => {
       if (shuttingDown) return
+
       shuttingDown = true
       // Snapshot handlers so cleanups that dispose themselves don't mutate iteration
       const snapshot = [...handlers.entries()]
+
       try {
         // Run cleanups in registration order so dependencies (e.g. "stop
         // accepting requests" before "drain the queue") fire correctly.

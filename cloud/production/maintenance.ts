@@ -11,10 +11,12 @@ const maintenanceLock = '/run/lock/mail-host-maintenance.lock'
 export function verifyMailHostCapacity(highWater: number): void {
   if (!Number.isInteger(highWater) || highWater < 1 || highWater >= 100)
     throw new Error('High-water mark must be between 1 and 99')
+
   const usage = diskUsage('/')
   console.log(`Root disk usage: ${usage}%`)
   if (usage >= highWater)
     throw new Error('Disk remains above high-water. Investigate live data and capacity.')
+
   console.log('Capacity healthy. Data, backups, and releases are preserved.')
 }
 
@@ -31,26 +33,31 @@ async function retainDeploymentBackups(webRoot: string, apply: boolean): Promise
   const receipts = join(resticDirectory, 'app-backup-receipts')
   let archives: Record<string, ResticArchive> | undefined
   cleanupStaging('/var/cache/host-backup', processReferences(), apply)
+
   for (const [project, sites] of owners) {
     const shared = join(webRoot, `${project}-shared`)
     const directory = join(shared, 'backups')
     if (!lstatSync(shared, { throwIfNoEntry: false })?.isDirectory() || !lstatSync(directory, { throwIfNoEntry: false })?.isDirectory())
       continue
+
     const locked = await withSiteLocks(sites.map(entry => entry.site), async () => {
       const referenced = processReferences()
       cleanupRestoreChecks(directory, referenced, apply)
       const plan = deploymentBackups(directory, referenced)
       if (!plan.uploads.length || alreadyArchived(plan, join(receipts, `${project}.uploaded.json`)))
         return
+
       console.log(`${apply ? 'Archive' : 'Would archive'} ${project}: ${plan.removals.length} old local backups, ${plan.removals.reduce((sum, file) => sum + file.size, 0)} bytes`)
       if (!apply)
         return
+
       archives ??= {
         aws: new ResticArchive(join(resticDirectory, 'restic.env'), 'aws', true),
         hetzner: new ResticArchive(join(resticDirectory, 'hetzner.env'), 'hetzner', true),
       }
       await archiveDeploymentBackups(directory, project, plan, archives, receipts)
     })
+
     if (!locked)
       console.log(`Skip backup retention during deployment: ${project}`)
   }
@@ -62,10 +69,12 @@ function pruneMailBinaries(mailRoot: string, apply: boolean): void {
     .map(name => ({ path: join(mailRoot, name), order: Number(name.slice('mail-server.bak-'.length)) }))
     .filter(({ path }) => lstatSync(path, { throwIfNoEntry: false })?.isFile())
     .sort((a, b) => b.order - a.order)
+
   for (const { path } of candidates.slice(3)) {
     const stats = lstatSync(path, { throwIfNoEntry: false })
     if (!stats?.isFile() || Date.now() - stats.mtimeMs < 7 * day)
       continue
+
     console.log(`${apply ? 'Remove' : 'Would remove'} old mail binary: ${path}`)
     if (apply)
       unlinkSync(path)
@@ -74,20 +83,25 @@ function pruneMailBinaries(mailRoot: string, apply: boolean): void {
 
 async function pruneReleases(webRoot: string, apply: boolean, target: number): Promise<Set<string>> {
   const retiredSites = new Set<string>()
+
   for (const { site } of managedSites(webRoot)) {
     if (apply && diskUsage('/') <= target)
       return retiredSites
+
     const locked = await withSiteLocks([site], async () => {
       const plannedIds = new Set<string>()
+
       for (const path of releaseCandidates(site, processReferences())) {
         if (apply && diskUsage('/') <= target)
           break
+
         console.log(`${apply ? 'Remove' : 'Would remove'} inactive release: ${path}`)
         if (apply && releaseCandidates(site, processReferences()).includes(path))
           rmSync(path, { recursive: true })
         else if (!apply)
           plannedIds.add(basename(path))
       }
+
       const retired = await retireSupersededFailedReleaseUnits(site, {
         apply,
         ...(apply ? {} : { prunedReleaseIds: plannedIds }),
@@ -96,9 +110,11 @@ async function pruneReleases(webRoot: string, apply: boolean, target: number): P
         console.log(`${apply ? 'Retire' : 'Would retire'} superseded failed unit: ${unit}`)
       retiredSites.add(site)
     })
+
     if (!locked)
       console.log(`Skip busy or unmanaged site: ${site}`)
   }
+
   return retiredSites
 }
 
@@ -106,14 +122,17 @@ async function retireOrphanedReleaseUnits(webRoot: string, apply: boolean, alrea
   const failedUnits = await listFailedTemplatedUnits()
   if (failedUnits.length === 0)
     return
+
   for (const { site } of managedSites(webRoot)) {
     if (alreadySwept.has(site))
       continue
+
     const locked = await withSiteLocks([site], async () => {
       const retired = await retireSupersededFailedReleaseUnits(site, { apply, failedUnits })
       for (const unit of retired)
         console.log(`${apply ? 'Retire' : 'Would retire'} superseded failed unit: ${unit}`)
     })
+
     if (!locked)
       console.log(`Skip busy or unmanaged site: ${site}`)
   }
@@ -129,14 +148,17 @@ export async function maintainMailHost(options: MaintenanceOptions): Promise<voi
     throw new Error('Need 0 < target < high-water < 100')
 
   const releaseMaintenance = await tryFileLock(maintenanceLock, true)
+
   if (!releaseMaintenance) {
     console.log('Maintenance already running. Skipping.')
     return
   }
+
   try {
     console.log(`Root disk usage before: ${diskUsage('/')}%`)
     let backupFailure: unknown
     const releaseBackup = await tryFileLock(hostBackupLock, true)
+
     if (releaseBackup) {
       try {
         await retainDeploymentBackups(webRoot, apply)
@@ -152,6 +174,7 @@ export async function maintainMailHost(options: MaintenanceOptions): Promise<voi
     else {
       console.log('Backup or check running. Deferring archival until the next scan.')
     }
+
     pruneMailBinaries(mailRoot, apply)
     const sweptSites = diskUsage('/') >= highWater
       ? await pruneReleases(webRoot, apply, target)

@@ -24,6 +24,7 @@ export function authenticatedImpersonationService(actorId: number, actorSessionI
     async currentActor() {
       const request = getCurrentRequest()
       if (!request || request.headers.has(IMPERSONATION_HEADER)) return null
+
       return { userId: actorId, sessionId: actorSessionId, impersonating: false }
     },
     async mayImpersonate(expectedActor, expectedSession, subjectId) {
@@ -44,9 +45,11 @@ export function authenticatedImpersonationService(actorId: number, actorSessionI
 export async function resolveRequestImpersonation(actorId: number, actorSessionId: string): Promise<ImpersonationSession | null> {
   const request = getCurrentRequest()
   if (!request) return null
+
   clearRequestImpersonation()
   const credential = request.headers.get(IMPERSONATION_HEADER)
   if (!credential) return null
+
   const session = await authenticatedImpersonationService(actorId, actorSessionId).resolve(credential, {
     method: request.method, path: new URL(request.url).pathname,
   })

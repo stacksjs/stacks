@@ -24,6 +24,7 @@ export function bootLocal(process: 'api' | 'views' = 'api', config: DebugbarConf
   })
   if (!runtime)
     throw new Error('The debugbar did not boot in a local environment.')
+
   return runtime
 }
 
@@ -39,7 +40,9 @@ export async function recordOf(runtime: DebugbarRuntime, id: string): Promise<im
     const record = await runtime.store.read(id)
     if (record)
       return record
+
     await new Promise(resolve => setTimeout(resolve, 10))
   }
+
   throw new Error(`No record ${id} was written.`)
 }

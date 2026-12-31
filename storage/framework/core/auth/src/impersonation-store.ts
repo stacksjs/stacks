@@ -17,6 +17,7 @@ export async function recordPrivilegedAccess(actorId: number, action: string, su
   if (!Number.isSafeInteger(actorId) || actorId <= 0 || !/^[a-z][a-z0-9.:-]{1,63}$/.test(action)
     || (subjectId !== null && (!Number.isSafeInteger(subjectId) || subjectId <= 0)))
     throw new TypeError('Invalid privileged access audit.')
+
   await appendToAuditChain('auth_privileged_audits', {
     id: crypto.randomUUID(), session_id: null, actor_id: actorId, subject_id: subjectId, event: action, occurred_at: Date.now(), details: '{}',
   })
@@ -61,12 +62,14 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
       id: crypto.randomUUID(), session_id: session.id, actor_id: session.actorId, subject_id: session.subjectId, event, occurred_at: now, details: JSON.stringify(details),
     })
   }
+
   async function locked(tx: Connection, id: string): Promise<ImpersonationSession | null> {
     const helpers = sql()
     const rows = await tx.unsafe(`SELECT id, actor_id, actor_session_id, subject_id, reason, expires_at, ended_at
       FROM auth_impersonations WHERE id = ${helpers.param(1)}${helpers.isPostgres || helpers.isMysql ? ' FOR UPDATE' : ''}`, [id]) as Record<string, unknown>[]
     return rows[0] ? fromRow(rows[0]) : null
   }
+
   return {
     async create(session, credentialHash) {
       await db.transaction(async raw => {
@@ -91,6 +94,7 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
         const session = await locked(tx, id)
         const acceptedAt = Math.max(now, Date.now())
         if (!session || session.endedAt !== null || session.expiresAt <= acceptedAt) return false
+
         await audit(session, 'accessed', acceptedAt, access)
         return true
       })
@@ -102,6 +106,7 @@ export function createDatabaseImpersonationStore(): ImpersonationStore {
         const tx = raw as unknown as Connection
         const session = await locked(tx, id)
         if (!session || session.actorId !== actorId || session.endedAt !== null) return
+
         const values = sql().params(now, id)
         await tx.unsafe(`UPDATE auth_impersonations SET ended_at = ${sql().param(1)} WHERE id = ${sql().param(2)}`, values.values)
         await audit(session, 'ended', now, {})

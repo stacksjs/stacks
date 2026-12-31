@@ -9,22 +9,28 @@ export type SameOriginDecision
 
 function normalizeHost(raw: string): string {
   const lower = raw.trim().toLowerCase()
+
   if (lower.startsWith('[')) {
     const close = lower.indexOf(']')
+
     if (close !== -1) {
       const host = lower.slice(0, close + 1)
       const port = lower.slice(close + 1)
       if (port === ':80' || port === ':443' || port === '')
         return host
+
       return `${host}${port}`
     }
   }
+
   const idx = lower.lastIndexOf(':')
+
   if (idx > 0) {
     const port = lower.slice(idx + 1)
     if (port === '80' || port === '443')
       return lower.slice(0, idx)
   }
+
   return lower
 }
 
@@ -50,9 +56,11 @@ function parseConfiguredOrigin(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed)
     return null
+
   const candidate = /^https?:\/\//i.test(trimmed)
     ? trimmed
     : `${isLoopbackHost(trimmed.split('/')[0]!.split(':')[0]!) ? 'http' : 'https'}://${trimmed}`
+
   try {
     const parsed = new URL(candidate)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
@@ -61,23 +69,29 @@ function parseConfiguredOrigin(raw: string): string | null {
   catch {
     // Ignore malformed env URLs
   }
+
   return null
 }
 
 function trustedConfiguredOrigins(): { origins: Set<string>, httpsHosts: Set<string> } {
   const origins = new Set<string>()
   const httpsHosts = new Set<string>()
+
   for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL, process.env.APP_DOMAIN]) {
     if (!raw)
       continue
+
     const origin = parseConfiguredOrigin(raw)
     if (!origin)
       continue
+
     origins.add(origin)
+
     try {
       const parsed = new URL(origin)
       if (parsed.protocol === 'https:')
         httpsHosts.add(normalizeHost(parsed.host))
+
       if (!isLoopbackHost(parsed.hostname)) {
         const alt = new URL(parsed.toString())
         alt.hostname = parsed.hostname.startsWith('www.') ? parsed.hostname.slice(4) : `www.${parsed.hostname}`
@@ -91,6 +105,7 @@ function trustedConfiguredOrigins(): { origins: Set<string>, httpsHosts: Set<str
       // Already parsed by parseConfiguredOrigin
     }
   }
+
   return { origins, httpsHosts }
 }
 
@@ -103,8 +118,10 @@ function requestAllowedOrigins(request: Request): ReadonlySet<string> {
     return allowed
 
   let requestProtocol: 'http:' | 'https:' = 'https:'
+
   try {
     const url = new URL(request.url)
+
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       requestProtocol = url.protocol
       const host = normalizeHost(url.host)
@@ -116,12 +133,15 @@ function requestAllowedOrigins(request: Request): ReadonlySet<string> {
   catch {
     // Request URL may be relative in unit harnesses
   }
+
   const hostHeader = request.headers.get('host')
+
   if (hostHeader) {
     const normalizedHost = normalizeHost(hostHeader)
     if (!(requestProtocol === 'http:' && httpsHosts.has(normalizedHost)))
       allowed.add(`${requestProtocol}//${normalizedHost}`)
   }
+
   return allowed
 }
 
@@ -149,36 +169,45 @@ export function evaluateSameOriginRequest(request: Request): SameOriginDecision 
   const allowedOrigins = requestAllowedOrigins(request)
 
   const originHeader = request.headers.get('origin')?.trim()
+
   if (originHeader !== undefined) {
     if (originHeader === '' || originHeader.toLowerCase() === 'null')
       return { allowed: false, reason: 'null-origin' }
+
     let parsedOrigin: URL
+
     try {
       parsedOrigin = new URL(originHeader)
     }
     catch {
       return { allowed: false, reason: 'malformed-origin' }
     }
+
     if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:')
       return { allowed: false, reason: 'malformed-origin' }
     if (!allowedOrigins.has(normalizedOrigin(parsedOrigin)))
       return { allowed: false, reason: 'origin-mismatch' }
+
     return { allowed: true, reason: 'same-origin' }
   }
 
   const refererHeader = request.headers.get('referer')?.trim()
+
   if (refererHeader) {
     let parsedReferer: URL
+
     try {
       parsedReferer = new URL(refererHeader)
     }
     catch {
       return { allowed: false, reason: 'referer-mismatch' }
     }
+
     if (parsedReferer.protocol !== 'http:' && parsedReferer.protocol !== 'https:')
       return { allowed: false, reason: 'referer-mismatch' }
     if (!allowedOrigins.has(normalizedOrigin(parsedReferer)))
       return { allowed: false, reason: 'referer-mismatch' }
+
     return { allowed: true, reason: 'same-origin' }
   }
 

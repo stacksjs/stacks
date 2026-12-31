@@ -35,6 +35,7 @@ export function usePermission(
   navigator.permissions.query({ name: permissionName }).then((status) => {
     if (disposed)
       return
+
     permissionStatus = status
     state.value = status.state
 

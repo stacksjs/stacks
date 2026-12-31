@@ -22,6 +22,7 @@ export function dashboardPreferenceSeed(): DashboardPreferencesResponse | null |
 
 export function readPreferenceCache(storage: Storage): DashboardPreferences {
   const values: DashboardPreferences = {}
+
   for (const group of PREFERENCE_GROUPS) {
     try {
       const item = storage.getItem(groupKeys[group])
@@ -32,6 +33,7 @@ export function readPreferenceCache(storage: Storage): DashboardPreferences {
       // A browser can contain a value saved by an older dashboard.
     }
   }
+
   return values
 }
 
@@ -56,6 +58,7 @@ export function readPreferenceQueue(storage: Storage, scope: string): { preferen
   catch {
     // Treat a damaged queue as empty.
   }
+
   return { preferences: {}, initialize: false }
 }
 
@@ -70,6 +73,7 @@ export function writePendingPreferences(storage: Storage, scope: string, prefere
 
 export function acknowledgeDashboardPreferences(storage: Storage, scope: string, sent: DashboardPreferences): DashboardPreferences {
   const queued = readPreferenceQueue(storage, scope)
+
   for (const group of PREFERENCE_GROUPS) {
     if (JSON.stringify(queued.preferences[group]) === JSON.stringify(sent[group]))
       delete queued.preferences[group]
@@ -83,12 +87,14 @@ export function acknowledgeDashboardPreferences(storage: Storage, scope: string,
 /** Called synchronously from the theme bootstrap before either layout paints. */
 export function applyDashboardPreferenceSeed(storage: Storage, seed: DashboardPreferencesResponse | null): void {
   const previous = storage.getItem(PREFERENCE_SCOPE_KEY)
+
   if (!seed) {
     if (previous !== null) {
       writePreferenceCache(storage, {})
       storage.removeItem(PENDING_KEY)
       storage.removeItem(PREFERENCE_SCOPE_KEY)
     }
+
     return
   }
 

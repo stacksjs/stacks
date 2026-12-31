@@ -51,6 +51,7 @@ export default new Action({
         const created = await findRow('pages', id, trx)
         if (!created)
           throw new Error('Created page could not be loaded.')
+
         return created
       })
 

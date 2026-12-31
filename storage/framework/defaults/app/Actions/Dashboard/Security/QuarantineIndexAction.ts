@@ -31,6 +31,7 @@ export default new Action({
           return false
         if (verdict && verdict !== 'all' && record.verdict.toLowerCase() !== verdict)
           return false
+
         if (search) {
           const haystack = [
             record.id,
@@ -48,6 +49,7 @@ export default new Action({
           if (!haystack.includes(search))
             return false
         }
+
         return true
       })
 

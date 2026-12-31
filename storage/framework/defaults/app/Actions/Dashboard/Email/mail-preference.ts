@@ -45,6 +45,7 @@ export function normalizeStringList(value: string, field = 'list'): string {
     throw new TypeError(`${field} must be a JSON string array.`)
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(value)
   }
@@ -156,30 +157,38 @@ export function serializeMailPreference(record: { get: (key: MailPreferenceKey) 
     const value = record.get(key)
     if (typeof value !== 'string')
       throw new TypeError(`MailPreference.${key} must be a string.`)
+
     return value
   }
+
   const optionalString = (key: MailPreferenceKey): string => {
     const value = record.get(key)
     if (value === null || value === undefined)
       return ''
     if (typeof value !== 'string')
       throw new TypeError(`MailPreference.${key} must be a string or null.`)
+
     return value
   }
+
   const enumValue = <T extends string>(key: MailPreferenceKey, allowed: readonly T[]): T => {
     const value = requiredString(key)
     if (!allowed.includes(value as T))
       throw new TypeError(`MailPreference.${key} contains an unsupported value.`)
+
     return value as T
   }
+
   const booleanValue = (key: MailPreferenceKey): boolean => {
     const value = record.get(key)
     if (value === true || value === 1 || value === '1' || value === 'true')
       return true
     if (value === false || value === 0 || value === '0' || value === 'false')
       return false
+
     throw new TypeError(`MailPreference.${key} must be a boolean.`)
   }
+
   const id = Number(record.get('id'))
   if (!Number.isInteger(id) || id < 1)
     throw new TypeError('MailPreference.id must be a positive integer.')

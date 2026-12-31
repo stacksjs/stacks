@@ -24,6 +24,7 @@ export default new Action({
       return response.json({ message: 'Invalid team or invitation id.' }, 400)
 
     let invitation
+
     try {
       invitation = await db
         .selectFrom('team_invitations')
@@ -35,6 +36,7 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'Invitation could not be loaded.', 'TeamInvitationDestroyAction.lookup', 500)
     }
+
     if (!invitation)
       return response.json({ message: 'Invitation not found.' }, 404)
     if (invitation.status !== 'pending')

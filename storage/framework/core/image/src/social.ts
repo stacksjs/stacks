@@ -92,6 +92,7 @@ async function buildSocialCardTheme(images: ImagesConfig, root: string) {
 async function socialCardTheme(images: ImagesConfig, root: string) {
   const key = `${root}\0${JSON.stringify({ fonts: images.fonts, social: images.social })}`
   let pending = SOCIAL_CARD_THEME_CACHE.get(key)
+
   if (!pending) {
     if (SOCIAL_CARD_THEME_CACHE.size >= MAX_SOCIAL_THEME_CACHE)
       SOCIAL_CARD_THEME_CACHE.clear()
@@ -101,6 +102,7 @@ async function socialCardTheme(images: ImagesConfig, root: string) {
     })
     SOCIAL_CARD_THEME_CACHE.set(key, pending)
   }
+
   return await pending
 }
 
@@ -261,6 +263,7 @@ export async function renderOnDemandSocialCard(
   const preset = card.preset ?? presets[0]!
   if (!Object.hasOwn(PRESET_SIZES, preset))
     throw new TypeError(`Unknown social card preset: ${String(preset)}`)
+
   const { width, height } = PRESET_SIZES[preset]
   const format = shared.format
 

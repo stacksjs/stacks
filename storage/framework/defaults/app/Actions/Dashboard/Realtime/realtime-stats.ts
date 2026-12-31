@@ -13,6 +13,7 @@ function timestamp(event: WebsocketEventRow): number {
   const raw = Number(event.time || 0)
   if (raw > 0 && raw <= 8_640_000_000_000_000)
     return raw < 10_000_000_000 ? raw * 1000 : raw
+
   return parseSqlDateTime(event.createdAt)?.getTime() ?? Number.NEGATIVE_INFINITY
 }
 

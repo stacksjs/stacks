@@ -32,9 +32,11 @@ export function ownMailHost(
     return undefined
   if (email?.server?.enabled !== true)
     return undefined
+
   const domain = typeof email.domain === 'string' ? email.domain.trim().toLowerCase() : ''
   if (!domain || !domain.includes('.') || domain === 'example.com')
     return undefined
+
   const subdomain = typeof email.server.subdomain === 'string' && email.server.subdomain.trim() ? email.server.subdomain.trim() : 'mail'
   return `${subdomain}.${domain}`
 }
@@ -177,8 +179,10 @@ export class SMTPDriver extends BaseEmailDriver {
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
       let textContent: string | undefined
+
       if (message.template) {
         const templ = await templateByName(message.template, options)
+
         if (templ && 'html' in templ) {
           htmlContent = templ.html
           textContent = templ.text
@@ -260,6 +264,7 @@ export class SMTPDriver extends BaseEmailDriver {
         clearTimeout(idleTimer)
         if (settled)
           return
+
         idleTimer = setTimeout(() => abandon(`SMTP server did not respond for ${ms}ms`), ms)
       }
       expectActivityWithin(SMTPDriver.IDLE_TIMEOUT)
@@ -298,21 +303,26 @@ export class SMTPDriver extends BaseEmailDriver {
 
         // Check for error or unexpected SMTP status codes
         const code = parseInt(response.substring(0, 3), 10)
+
         if (!Number.isFinite(code) || code >= 400) {
           const error = new Error(`SMTP Error: ${response.trim()}`)
+
           if (commandQueue.length > 0) {
             const current = commandQueue.shift()
             current?.reject(error)
           }
+
           return
         }
 
         if (commandQueue.length > 0) {
           const current = commandQueue.shift()!
+
           if (current.expectedCodes && !current.expectedCodes.includes(code)) {
             current.reject(new Error(`SMTP Error: unexpected status ${code} for ${current.cmd} (expected ${current.expectedCodes.join('/')}): ${response.trim()}`))
             return
           }
+
           current.resolve(response)
         }
       }
@@ -325,6 +335,7 @@ export class SMTPDriver extends BaseEmailDriver {
             rej(new Error('SMTP socket is not connected'))
             return
           }
+
           commandQueue.push({ cmd: sensitive ? '[redacted authentication]' : cmd, expectedCodes, resolve: res, reject: rej })
           expectActivityWithin(SMTPDriver.IDLE_TIMEOUT)
           log.debug(`[SMTP] Client: ${sensitive ? '[redacted authentication]' : cmd}`)
@@ -336,9 +347,11 @@ export class SMTPDriver extends BaseEmailDriver {
       // write of a large message says nothing until all of it is gone.
       const sendMessage = async (text: string): Promise<void> => {
         const bytes = Buffer.from(text, 'utf8')
+
         for (let offset = 0; offset < bytes.length; offset += MESSAGE_CHUNK_BYTES) {
           if (!socket || closed)
             throw new Error('SMTP socket closed while the message was being sent')
+
           const target = socket
           await new Promise<void>((res, rej) => {
             const onClose = () => rej(new Error('SMTP socket closed while the message was being sent'))
@@ -374,6 +387,7 @@ export class SMTPDriver extends BaseEmailDriver {
           if (line.length >= 3) {
             // Check if this is the last line of a multi-line response
             const isLastLine = line.length === 3 || line[3] === ' '
+
             if (isLastLine) {
               processResponse(line)
             }
@@ -426,7 +440,9 @@ export class SMTPDriver extends BaseEmailDriver {
               tlsSocket.on('error', (err: Error) => {
                 if (completed)
                   return
+
                 log.error('[SMTP] TLS socket error:', err)
+
                 if (!settled) {
                   settled = true
                   rej(err)
@@ -441,6 +457,7 @@ export class SMTPDriver extends BaseEmailDriver {
                 log.debug(`[SMTP] TLS socket closed (hadError: ${hadError})`)
                 if (completed)
                   return
+
                 while (commandQueue.length > 0) {
                   const pending = commandQueue.shift()
                   pending?.reject(new Error('TLS connection closed unexpectedly'))
@@ -458,6 +475,7 @@ export class SMTPDriver extends BaseEmailDriver {
             if (!isEncrypted && !smtpConfig.allowInsecureAuth && !isLoopbackHost(smtpConfig.host)) {
               throw new Error('[SMTP] Refusing to send AUTH LOGIN credentials in cleartext. Enable STARTTLS/SSL or set allowInsecureAuth.')
             }
+
             await sendCommand('AUTH LOGIN', [334])
             await sendCommand(Buffer.from(smtpConfig.username).toString('base64'), [334], true)
             await sendCommand(Buffer.from(smtpConfig.password).toString('base64'), [235], true)
@@ -498,6 +516,7 @@ export class SMTPDriver extends BaseEmailDriver {
           completed = true
           const headerMessageId = content.match(/^Message-ID:\s*<?([^>\r\n]+)>?/im)?.[1]?.trim()
           const messageId = headerMessageId || `${Date.now()}.${Math.random().toString(36).substring(2)}@${smtpConfig.host}`
+
           try {
             socket?.write('QUIT\r\n')
           }
@@ -510,6 +529,7 @@ export class SMTPDriver extends BaseEmailDriver {
             socket?.end()
             return
           }
+
           socket?.end()
           reject(error)
         }
@@ -553,6 +573,7 @@ export class SMTPDriver extends BaseEmailDriver {
         // A reset/close after the message was accepted is expected — ignore it.
         if (completed)
           return
+
         log.error(`[SMTP] Connection error to ${smtpConfig.host}:${smtpConfig.port}:`, error)
         reject(error)
       })
@@ -580,6 +601,7 @@ export class SMTPDriver extends BaseEmailDriver {
     return addresses.map((addr) => {
       if (typeof addr === 'string')
         return addr
+
       return addr.address
     })
   }

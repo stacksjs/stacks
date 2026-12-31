@@ -8,6 +8,7 @@ const SAFE_REQUEST_ID_RE = /^[a-zA-Z0-9._-]{8,64}$/
 
 export function resolveSafeRequestId(headers?: Headers | Record<string, string | undefined> | null): string {
   let raw = ''
+
   if (headers) {
     if (typeof (headers as Headers).get === 'function') {
       raw = (headers as Headers).get('x-request-id') ?? (headers as Headers).get('x-correlation-id') ?? ''
@@ -18,6 +19,7 @@ export function resolveSafeRequestId(headers?: Headers | Record<string, string |
       raw = foundKey ? String(rec[foundKey] ?? '') : ''
     }
   }
+
   const clean = raw.trim()
   return SAFE_REQUEST_ID_RE.test(clean) ? clean : randomUUID()
 }
@@ -52,10 +54,12 @@ export interface TenantScopeMiddlewareOptions {
 
 function defaultNormalizeTenantId(raw: unknown): number | null {
   if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) return raw
+
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
     const n = Number(raw.trim())
     return Number.isSafeInteger(n) && n > 0 ? n : null
   }
+
   return null
 }
 
@@ -94,6 +98,7 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
 
   function assertAllowed(raw: unknown, allowedSet: Set<string>): void {
     const id = normalize(raw)
+
     if (id === null || !allowedSet.has(String(id))) {
       failForbidden('Requested tenant is outside authorized scope.')
     }
@@ -104,10 +109,12 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
     priority: options.priority ?? 2,
     async handle(request) {
       const allowed = await options.resolveAllowedTenantIds(request)
+
       if (allowed === null) {
         failUnauthorized()
         return
       }
+
       if (allowed.length === 0) {
         failForbidden('No authorized tenant scope found.')
         return
@@ -119,8 +126,10 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
       function trackAndAssert(raw: unknown): void {
         assertAllowed(raw, allowedSet)
         const id = normalize(raw)
+
         if (id !== null) {
           seenNormalized.add(String(id))
+
           if (seenNormalized.size > 1) {
             failForbidden('Conflicting tenant selectors across request.')
           }
@@ -128,6 +137,7 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
       }
 
       const url = typeof request.url === 'string' ? parseUrlSafely(request.url) : null
+
       if (url) {
         for (const key of queryKeys) {
           for (const v of url.searchParams.getAll(key)) {
@@ -145,10 +155,12 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
           const parsed: unknown = preParsed !== undefined
             ? preParsed
             : (typeof request.clone === 'function' ? await request.clone().json().catch(() => null) : null)
+
           if (Array.isArray(parsed)) {
             for (const item of parsed) {
               if (item && typeof item === 'object' && !Array.isArray(item)) {
                 const rec = item as Record<string, unknown>
+
                 for (const key of bodyKeys) {
                   if (key in rec && rec[key] !== undefined && rec[key] !== '') {
                     trackAndAssert(rec[key])
@@ -163,13 +175,16 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
         }
         else if (contentType.includes('application/x-www-form-urlencoded')) {
           const pre = typeof request.all === 'function' ? request.all() : request.formBody
+
           if (pre && typeof pre === 'object' && !Array.isArray(pre)) {
             body = pre as Record<string, unknown>
           }
           else if (typeof request.clone === 'function') {
             const rawText = await request.clone().text().catch(() => '')
+
             if (rawText) {
               const params = new URLSearchParams(rawText)
+
               for (const key of bodyKeys) {
                 for (const v of params.getAll(key)) {
                   if (v.trim() !== '') trackAndAssert(v)
@@ -180,11 +195,13 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
         }
         else if (contentType.includes('multipart/form-data')) {
           const pre = typeof request.all === 'function' ? request.all() : request.formBody
+
           if (pre && typeof pre === 'object' && !Array.isArray(pre)) {
             body = pre as Record<string, unknown>
           }
           else if (typeof request.clone === 'function') {
             const fd = await request.clone().formData().catch(() => null)
+
             if (fd) {
               for (const key of bodyKeys) {
                 for (const v of fd.getAll(key)) {
@@ -196,15 +213,18 @@ export function createTenantScopeMiddleware(options: TenantScopeMiddlewareOption
         }
         else {
           const all = typeof request.all === 'function' ? request.all() : request.formBody
+
           if (all && typeof all === 'object' && !Array.isArray(all)) {
             body = all as Record<string, unknown>
           }
           else if (typeof request.clone === 'function') {
             const rawText = await request.clone().text().catch(() => '')
             const trimmed = rawText.trim()
+
             if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
               try {
                 const parsed = JSON.parse(trimmed) as unknown
+
                 if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                   body = parsed as Record<string, unknown>
                 }

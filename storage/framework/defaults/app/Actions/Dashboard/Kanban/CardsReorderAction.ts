@@ -55,6 +55,7 @@ export default new Action({
     if (!Array.isArray(body.columns) || body.columns.length === 0) {
       return kanbanError('`columns` must be a non-empty array.', 400)
     }
+
     if (body.columns.length > 100) {
       return kanbanError('At most 100 columns can be reordered in one request.', 422)
     }
@@ -64,29 +65,37 @@ export default new Action({
     const reorders: ColumnReorder[] = []
     const seenColumns = new Set<number>()
     const allCardIds = new Set<number>()
+
     for (const raw of body.columns) {
       if (!raw || typeof raw !== 'object')
         return kanbanError('`columns[]` entry must be an object.', 400)
+
       const columnId = decimalInput(raw.columnId)
       if (!Number.isSafeInteger(columnId) || columnId <= 0)
         return kanbanError('`columns[].columnId` must be a positive integer.', 400)
       if (seenColumns.has(columnId))
         return kanbanError('Duplicate columnId in reorder request.', 400)
+
       seenColumns.add(columnId)
       if (!Array.isArray(raw.order))
         return kanbanError('`columns[].order` must be an array.', 400)
+
       const order: number[] = []
+
       for (const v of raw.order) {
         const n = decimalInput(v)
         if (!Number.isSafeInteger(n) || n <= 0)
           return kanbanError('`columns[].order` contains an invalid card id.', 400)
         if (allCardIds.has(n))
           return kanbanError('A card id appears in more than one column.', 400)
+
         allCardIds.add(n)
         if (allCardIds.size > 500)
           return kanbanError('At most 500 cards can be reordered in one request.', 422)
+
         order.push(n)
       }
+
       reorders.push({ columnId, order })
     }
 
@@ -111,9 +120,11 @@ export default new Action({
         ).execute() as Array<{ id: number, board_id: number }>
         if (colRows.length !== columnIds.length)
           return { error: 'One or more column ids do not exist.' }
+
         const boardIds = new Set(colRows.map(r => r.board_id))
         if (boardIds.size > 1)
           return { error: 'All columns in a reorder request must belong to the same board.' }
+
         const boardId = colRows[0]?.board_id
 
         // The dashboard sends every active card in each affected column,
@@ -142,6 +153,7 @@ export default new Action({
               colCases.push(`WHEN ${idP1} THEN ${colP}`)
             }
           }
+
           for (const { order } of reorders) {
             for (let i = 0; i < order.length; i++) {
               const cardId = order[i]!
@@ -152,11 +164,13 @@ export default new Action({
               posCases.push(`WHEN ${idP2} THEN ${posP}`)
             }
           }
+
           const inPlaceholders = updateIds.map((cardId) => {
             const p = param(params.length + 1)
             params.push(cardId)
             return p
           }).join(',')
+
           const boardParam = param(params.length + 1)
           params.push(boardId!)
 

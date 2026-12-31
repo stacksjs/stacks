@@ -12,17 +12,21 @@ export interface AuthClientArgs {
 
 function option(args: readonly string[], name: string, short?: string): string | undefined {
   const names = [`--${name}`, ...(short ? [`-${short}`] : [])]
+
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!
+
     for (const candidate of names) {
       if (argument.startsWith(`${candidate}=`))
         return argument.slice(candidate.length + 1)
+
       if (argument === candidate) {
         const value = args[index + 1]
         return value && !value.startsWith('-') ? value : undefined
       }
     }
   }
+
   return undefined
 }
 

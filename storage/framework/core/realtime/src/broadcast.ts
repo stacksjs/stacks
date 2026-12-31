@@ -25,12 +25,14 @@ function isProductionBroadcastEnv(): boolean {
 async function scanBroadcastFiles(appDir: string, forceRefresh = false): Promise<string[]> {
   const now = Date.now()
   const cached = broadcastFileCache.get(appDir)
+
   if (!forceRefresh && cached) {
     if (isProductionBroadcastEnv() || (now - cached.scannedAt) < BROADCAST_CACHE_DEV_TTL_MS)
       return cached.files
   }
 
   const bun = await import('bun')
+
   try {
     const glob = new bun.Glob('Broadcasts/**/*.ts')
     const files = [...glob.scanSync({ cwd: appDir, absolute: true })]
@@ -114,6 +116,7 @@ export class Broadcast {
 
     const baseChannel = channel.replace(/^(?:private|presence)-/, '')
     let channelName = channel
+
     if (type === 'private') {
       channelName = `private-${baseChannel}`
     }
@@ -123,6 +126,7 @@ export class Broadcast {
 
     try {
       const maybePromise = server.broadcast(channelName, event, data) as unknown
+
       if (maybePromise && typeof (maybePromise as Promise<unknown>).catch === 'function') {
         ;(maybePromise as Promise<unknown>).catch((err) => {
           log.error(`[Broadcast] Failed to broadcast event '${event}' to channel '${channelName}':`, err)
@@ -153,6 +157,7 @@ export async function runBroadcast<K extends keyof BroadcastRegistry & string>(
   ...rest: undefined extends BroadcastRegistry[K] ? [payload?: BroadcastRegistry[K]] : [payload: BroadcastRegistry[K]]
 ): Promise<void>
 export async function runBroadcast<TPayload = unknown>(name: BroadcastName, payload?: TPayload): Promise<void>
+
 export async function runBroadcast(name: string, payload?: unknown): Promise<void> {
   // Dynamically import path utilities to avoid build-time issues
   const { appPath } = await import('@stacksjs/path')
@@ -183,6 +188,7 @@ export async function runBroadcast(name: string, payload?: unknown): Promise<voi
     throw new Error(`Broadcast ${name} not found`)
 
   let broadcastModule: { default?: BroadcastInstance }
+
   try {
     broadcastModule = await import(broadcastFile) as { default?: BroadcastInstance }
   }
@@ -231,6 +237,7 @@ export async function broadcast<K extends keyof BroadcastRegistry & string>(
   ...rest: undefined extends BroadcastRegistry[K] ? [payload?: BroadcastRegistry[K]] : [payload: BroadcastRegistry[K]]
 ): Promise<void>
 export async function broadcast<TPayload = unknown>(name: BroadcastName, payload?: TPayload): Promise<void>
+
 export async function broadcast(name: string, payload?: unknown): Promise<void> {
   // Validate the event name eagerly — empty / non-string names go through
   // ts-broadcasting and surface as confusing wire-format errors deep
@@ -238,5 +245,6 @@ export async function broadcast(name: string, payload?: unknown): Promise<void> 
   if (typeof name !== 'string' || name.trim().length === 0) {
     throw new Error('[realtime] broadcast() requires a non-empty event name')
   }
+
   await runBroadcast(name, payload)
 }

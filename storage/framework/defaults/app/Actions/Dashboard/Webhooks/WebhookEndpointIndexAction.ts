@@ -32,6 +32,7 @@ export default new Action({
           builder = builder.where('status', '=', status)
         return builder
       }
+
       const [rows, counted] = await Promise.all([
         filteredEndpoints().select([...ENDPOINT_LIST_COLUMNS]).orderBy('created_at', 'desc').limit(perPage).offset((page - 1) * perPage).execute(),
         filteredEndpoints().select(sql`count(*) as total`).executeTakeFirst(),

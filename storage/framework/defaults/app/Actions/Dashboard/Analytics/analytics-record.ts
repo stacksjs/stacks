@@ -15,12 +15,14 @@ export function analyticsIdentifier(value: unknown, source: string, field = 'id'
     return String(value)
   if (typeof value === 'bigint')
     return String(value)
+
   throw fieldError(source, field, 'a non-empty string or integer')
 }
 
 export function analyticsString(value: unknown, source: string, field: string): string {
   if (typeof value !== 'string' || !value.trim())
     throw fieldError(source, field, 'a non-empty string')
+
   return value.trim()
 }
 
@@ -29,6 +31,7 @@ export function analyticsOptionalString(value: unknown, source: string, field: s
     return ''
   if (typeof value !== 'string')
     throw fieldError(source, field, 'a string or null')
+
   return value.trim()
 }
 
@@ -39,6 +42,7 @@ export function analyticsNumber(
   options: NumberFieldOptions = {},
 ): number {
   let normalized: number
+
   if (typeof value === 'number') {
     normalized = value
   }
@@ -57,6 +61,7 @@ export function analyticsNumber(
     throw fieldError(source, field, `at least ${options.min}`)
   if (options.max !== undefined && normalized > options.max)
     throw fieldError(source, field, `at most ${options.max}`)
+
   return normalized
 }
 
@@ -68,6 +73,7 @@ export function analyticsOptionalNumber(
 ): number | null {
   if (value === undefined || value === null || value === '')
     return null
+
   return analyticsNumber(value, source, field, options)
 }
 
@@ -75,6 +81,7 @@ export function analyticsCurrency(value: unknown, source: string, field = 'curre
   const currency = analyticsString(value, source, field).toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency))
     throw fieldError(source, field, 'a three-letter currency code')
+
   return currency
 }
 
@@ -85,6 +92,7 @@ export function analyticsTime(value: string): number {
   const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i.exec(raw)
   if (!match)
     return Number.NaN
+
   const [, day, time, offset] = match
   if (!day)
     return Number.NaN
@@ -92,6 +100,7 @@ export function analyticsTime(value: string): number {
     return Number.NaN
   if (!time)
     return Date.parse(day)
+
   const zone = offset?.length === 3 ? `${offset}:00` : offset || 'Z'
   return Date.parse(`${day}T${time}${zone}`)
 }
@@ -100,5 +109,6 @@ export function analyticsTimestamp(value: unknown, source: string, field = 'crea
   const time = value instanceof Date ? value.getTime() : typeof value === 'string' ? analyticsTime(value) : Number.NaN
   if (!Number.isFinite(time))
     throw fieldError(source, field, 'a valid timestamp')
+
   return new Date(time).toISOString()
 }

@@ -107,10 +107,12 @@ export function stagePackageMigrations(options: {
   roots: { package: string, dir: string }[]
   corpusDir: string
 }): StagedPackageMigration[] {
+
   const staged: StagedPackageMigration[] = []
 
   for (const root of options.roots) {
     let files: string[]
+
     try {
       files = readdirSync(root.dir).filter(f => f.endsWith('.sql')).sort()
     }
@@ -127,6 +129,7 @@ export function stagePackageMigrations(options: {
       // move its mtime on every migrate run for no reason, and the corpus is a
       // directory other things watch.
       let incoming: string
+
       try {
         incoming = readFileSync(source, 'utf8')
       }
@@ -135,6 +138,7 @@ export function stagePackageMigrations(options: {
       }
 
       let current: string | undefined
+
       try {
         current = readFileSync(target, 'utf8')
       }

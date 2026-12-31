@@ -518,6 +518,7 @@ const VALID_LEVELS: ReadonlySet<string> = new Set<LogLevel>(['debug', 'info', 's
 export function parseLogLevel<L extends LogLevel>(raw: L, fallback?: LogLevel): L
 export function parseLogLevel(raw: 'warn', fallback?: LogLevel): 'warning'
 export function parseLogLevel(raw: string | undefined, fallback?: LogLevel): LogLevel
+
 export function parseLogLevel(raw: string | undefined, fallback: LogLevel = 'info'): LogLevel {
   if (!raw) return fallback
 
@@ -568,6 +569,7 @@ export function currentLevel(): LogLevel {
 export function parseLogFormat(raw: 'json'): 'json'
 export function parseLogFormat(raw: 'text'): 'text'
 export function parseLogFormat(raw: string | undefined): LogFormat
+
 export function parseLogFormat(raw: string | undefined): LogFormat {
   if (raw === 'json' || raw === 'text') return raw
 

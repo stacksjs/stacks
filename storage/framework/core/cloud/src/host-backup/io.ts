@@ -14,8 +14,10 @@ export function readJson<T>(path: string): T {
 export function atomicWrite(path: string, content: string | Uint8Array, mode = 0o600): void {
   const scratch = mkdtempSync(join(dirname(path), '.write-'))
   const temporary = join(scratch, 'file')
+
   try {
     const descriptor = openSync(temporary, 'wx', mode)
+
     try {
       writeFileSync(descriptor, content)
       fsyncSync(descriptor)
@@ -23,6 +25,7 @@ export function atomicWrite(path: string, content: string | Uint8Array, mode = 0
     finally {
       closeSync(descriptor)
     }
+
     renameSync(temporary, path)
   }
   finally {
@@ -59,6 +62,7 @@ export async function digest(path: string): Promise<string> {
 
 export async function withScratch<T>(prefix: string, operation: (path: string) => Promise<T>): Promise<T> {
   const path = mkdtempSync(prefix)
+
   try {
     return await operation(path)
   }
@@ -109,6 +113,7 @@ async function tail(stream: ReadableStream<Uint8Array>): Promise<string> {
 
 function fileTail(path: string): string {
   const descriptor = openSync(path, 'r')
+
   try {
     const size = fstatSync(descriptor).size
     const length = Math.min(size, STDERR_TAIL_BYTES)
@@ -132,6 +137,7 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
   let deadline: ReturnType<typeof setTimeout> | undefined
   let escalation: ReturnType<typeof setTimeout> | undefined
   let timedOut = false
+
   try {
     const timeout = options.timeoutMs ?? 1_200_000
     const child = Bun.spawn(args, {
@@ -142,6 +148,7 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
       timeout: options.interruptOnTimeout ? 0 : timeout,
       killSignal: 'SIGKILL',
     })
+
     if (options.interruptOnTimeout && timeout > 0) {
       deadline = setTimeout(() => {
         timedOut = true
@@ -149,6 +156,7 @@ export async function command(args: string[], options: CommandOptions = {}): Pro
         escalation = setTimeout(() => child.kill('SIGKILL'), 30_000)
       }, timeout)
     }
+
     const [stdout, piped, code] = await Promise.all([
       child.stdout && typeof child.stdout !== 'number' ? new Response(child.stdout).text() : '',
       child.stderr && typeof child.stderr !== 'number' ? tail(child.stderr) : '',
@@ -194,16 +202,20 @@ export async function atomicDump(target: string, args: string[], validate?: (fil
     // runuser resets RLIMIT_FSIZE. Apply the limit after switching users.
     const position = args[0] === 'runuser' ? args.indexOf('--') + 1 : 0
     const bounded = [...args.slice(0, position), 'prlimit', `--fsize=${limit}:${limit}`, '--', ...args.slice(position)]
+
     try {
       await command(bounded, { output: partial, timeoutMs: DUMP_TIMEOUT_MS })
     }
     catch (error) {
       if (Bun.file(partial).size >= limit)
         throw new Error(`Insufficient snapshot/recovery space in ${dirname(target)} (the dump reached its limit of ${limit} bytes)`, { cause: error })
+
       throw error
     }
+
     if (Bun.file(partial).size === 0)
       throw new Error('Empty database dump')
+
     await validate?.(partial)
     renameSync(partial, target)
   })
@@ -214,6 +226,7 @@ export function validateSqlite(path: string): void {
   const result = db.query<{ quick_check: string }, []>('PRAGMA quick_check').all()
   if (result.length !== 1 || result[0]?.quick_check !== 'ok')
     throw new Error('SQLite recovery integrity check failed')
+
   db.query('SELECT count(*) FROM sqlite_schema').get()
 }
 
@@ -222,6 +235,7 @@ const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/
 export async function sqliteSnapshot(source: string, target: string): Promise<void> {
   if (CONTROL_CHARS_RE.test(source) || CONTROL_CHARS_RE.test(target))
     throw new Error('SQLite snapshot paths must not contain control characters')
+
   await withScratch(join(dirname(target), '.sqlite-'), async (scratch) => {
     // Use a fixed safe filename inside the scratch dir so untrusted basenames
     // can never inject sqlite3 dot-commands (e.g. newline + `.shell ...`).

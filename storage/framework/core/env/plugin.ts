@@ -13,6 +13,7 @@ const result = autoLoadEnv({ quiet: false })
 // Only dump the full per-key array when non-decryption errors occur or
 // explicit verbose env debugging is requested.
 const nonDecryptionErrors = result.errors.filter(err => !err.startsWith('Failed to decrypt '))
+
 if (nonDecryptionErrors.length > 0) {
   console.error('[env-plugin] Errors:', nonDecryptionErrors)
 }

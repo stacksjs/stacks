@@ -50,16 +50,20 @@ export async function dropPostgresTables(): Promise<void> {
   for (const table of tables) {
     if (!safeName.test(table))
       throw new Error(`[postgres] Refusing to drop table with unsafe name: ${table}`)
+
     await db.unsafe(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute()
   }
+
   await dropCommonTables()
 
   for (const userModel of userModelFiles) {
     const userModelPath = (await import(userModel)).default
     const pivotTables = await getPivotTables(userModelPath, userModel)
+
     for (const pivotTable of pivotTables) {
       if (!safeName.test(pivotTable.table))
         throw new Error(`[postgres] Refusing to drop pivot table with unsafe name: ${pivotTable.table}`)
+
       await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}" CASCADE`).execute()
     }
   }
@@ -216,6 +220,7 @@ async function createTableMigration(modelPath: string) {
         migrationContent += `.notNull()`
       if (fieldOptions.unique)
         migrationContent += `.unique()`
+
       if (fieldOptions.default !== undefined) {
         if (typeof fieldOptions.default === 'string')
           migrationContent += `.defaultTo('${fieldOptions.default.replace(/'/g, "\\'")}')`
@@ -224,6 +229,7 @@ async function createTableMigration(modelPath: string) {
         else
           migrationContent += `.defaultTo(${fieldOptions.default})`
       }
+
       migrationContent += ``
     }
 
@@ -248,6 +254,7 @@ async function createTableMigration(modelPath: string) {
   // Add likeable fields if useLikeable is enabled
   if (useLikeable) {
     const likeables = Array.isArray(model.traits?.likeable) ? model.traits.likeable : []
+
     for (const likeable of likeables) {
       migrationContent += `    .addColumn('${likeable}_count', 'integer', (col) => col.defaultTo(0))\n`
     }
@@ -285,6 +292,7 @@ async function createTableMigration(modelPath: string) {
   // Add upvote table if useLikeable is enabled
   if (useLikeable) {
     const upvoteTable = getUpvoteTableName(model, tableName)
+
     if (upvoteTable) {
       // Singular FK — must match the runtime trait default or like()
       // can't write to the generated table (see getLikeableForeignKey).
@@ -454,6 +462,7 @@ async function createAlterTableMigration(modelPath: string) {
         migrationContent += `.notNull()`
       if (options.unique)
         migrationContent += `.unique()`
+
       if (options.default !== undefined) {
         if (typeof options.default === 'string')
           migrationContent += `.defaultTo('${options.default}')`
@@ -462,6 +471,7 @@ async function createAlterTableMigration(modelPath: string) {
         else
           migrationContent += `.defaultTo(${options.default})`
       }
+
       migrationContent += ``
     }
 
@@ -472,6 +482,7 @@ async function createAlterTableMigration(modelPath: string) {
   for (const fieldName of fieldsToRemove) migrationContent += `    .dropColumn('${snakeCase(fieldName)}')\n`
 
   const fieldValidations = findDifferingKeys(lastFields, currentFields)
+
   for (const fieldValidation of fieldValidations) {
     hasChanged = true
     const fieldNameFormatted = snakeCase(fieldValidation.key)
@@ -514,6 +525,7 @@ export function generateIndexCreationSQL(
     const whereClause = index.where ? ` WHERE ${index.where}` : ''
     return `  await db.unsafe(\`CREATE ${unique}INDEX IF NOT EXISTS "${index.name}" ON "${tableName}" (${cols})${whereClause}\`).execute()\n`
   }
+
   const columnsStr = index.columns.map(col => `'${snakeCase(col)}'`).join(', ')
   return `  await db.schema.createIndex('${index.name}').on('${tableName}').columns([${columnsStr}]).execute()\n`
 }

@@ -122,6 +122,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
       expect(typeof grant.project.name).toBe('string')
       expect(() => new URL(grant.dashboardUrl)).not.toThrow()
       expect(isLicenseGrant(grant)).toBe(licensed)
+
       if (isLicenseGrant(grant)) {
         // A licence and nothing else: a CLI must not be handed keys it would store.
         expect(grant.licenseKey.length).toBeGreaterThan(0)
@@ -177,11 +178,13 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
     test('connecting the same app twice reuses its project', async () => {
       const { start, poll, service, user } = await boot()
       const grants: ConnectGrant[] = []
+
       for (let i = 0; i < 2; i++) {
         const { code } = await start('same-app')
         await service.approveConnect(code, user, await confirmationCode(code))
         grants.push((await poll(code)).body as unknown as ConnectGrant)
       }
+
       expect(grants[1]!.project.id).toBe(grants[0]!.project.id)
     })
 
@@ -189,6 +192,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
       const { service, licensed } = await boot()
       if (!licensed)
         return
+
       expect(service.routes.map(route => `${route.method} ${route.path}`).sort()).toEqual(['GET /api/cli/connect/{code}', 'POST /api/cli/connect'])
       expect(await service.handle(request('/api/v1/usage', { headers: { Authorization: 'Bearer anything' } }))).toBeNull()
       expect((await service.usage(request('/api/v1/usage'))).status).toBe(404)
@@ -198,6 +202,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
       const { service, start, poll, user, licensed } = await boot()
       if (licensed)
         return
+
       const { code } = await start()
       await service.approveConnect(code, user, await confirmationCode(code))
       const grant = (await poll(code)).body as unknown as ConnectGrant
@@ -210,6 +215,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
         // The ingest key ships in client bundles; it must never read.
         { Authorization: `Bearer ${grant.ingestKey}` },
       ]
+
       for (const headers of attempts) {
         const response = await service.handle(request('/api/v1/usage', { headers }))
         expect(response?.status).toBe(401)
@@ -220,6 +226,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
       const { service, start, poll, user, licensed } = await boot()
       if (licensed)
         return
+
       const { code } = await start()
       await service.approveConnect(code, user, await confirmationCode(code))
       const grant = (await poll(code)).body as unknown as ConnectGrant
@@ -229,6 +236,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
       const reports = await response!.json() as UsageReport[]
       expect(Array.isArray(reports)).toBe(true)
       expect(reports.length).toBeGreaterThan(0)
+
       for (const report of reports) {
         expect(Object.keys(report).sort()).toEqual(['limit', 'meter', 'period', 'state', 'upgradeUrl', 'used'])
         expect(report.meter).toMatch(/^[\w.:-]{1,64}$/)
@@ -238,6 +246,7 @@ export function hqServiceContract<User>(name: string, setup: () => HqContractHar
         expect(STATES).toContain(report.state)
         expect(() => new URL(report.upgradeUrl)).not.toThrow()
       }
+
       expect(new Set(reports.map(report => report.meter)).size).toBe(reports.length)
     })
 
@@ -279,6 +288,7 @@ export function createMemoryHqAdapter(options: MemoryHqAdapterOptions = {}): HqS
     async provision(user, { app }) {
       const key = `${user.id}/${app}`
       let project = projects.get(key)
+
       if (!project) {
         const id = crypto.randomUUID()
         project = {
@@ -292,6 +302,7 @@ export function createMemoryHqAdapter(options: MemoryHqAdapterOptions = {}): HqS
         }
         projects.set(key, project)
       }
+
       return project.grant
     },
     async authenticateReadKey(readKey): Promise<ReadPrincipal | null> {
@@ -299,6 +310,7 @@ export function createMemoryHqAdapter(options: MemoryHqAdapterOptions = {}): HqS
         if (grant.readKey === readKey)
           return { owner, project: grant.project.id }
       }
+
       return null
     },
     async usage() {

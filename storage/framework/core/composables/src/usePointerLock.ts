@@ -53,6 +53,7 @@ export function usePointerLock(
   async function lock(el?: HTMLElement): Promise<void> {
     if (!isSupported.value || typeof document === 'undefined')
       return
+
     const targetEl = el ?? resolveElementTarget(target)
     if (targetEl)
       await targetEl.requestPointerLock()
@@ -61,6 +62,7 @@ export function usePointerLock(
   function unlock(): void {
     if (!isSupported.value || typeof document === 'undefined')
       return
+
     if (document.pointerLockElement)
       document.exitPointerLock()
   }

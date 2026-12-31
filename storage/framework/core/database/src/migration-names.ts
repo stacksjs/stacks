@@ -77,6 +77,7 @@ export function retiredMigrationNames(dir: string, options: { timeoutMs?: number
     timeout: options.timeoutMs ?? 10_000,
     maxBuffer: 64 * 1024 * 1024,
   })
+
   try {
     const result = git(['log', '--no-renames', '--diff-filter=D', '--raw', '--no-abbrev', '-z', '--pretty=format:', '--', '.'])
     if (result.status !== 0 || typeof result.stdout !== 'string')
@@ -86,18 +87,24 @@ export function retiredMigrationNames(dir: string, options: { timeoutMs?: number
     // paths also avoid Git's quoting of spaces and non-ASCII filenames.
     const deletedObjects = new Map<string, Set<string>>()
     const records = result.stdout.split('\0')
+
     for (let index = 0; index < records.length; index++) {
       const deletion = /^:[0-7]{6} [0-7]{6} ([a-f0-9]{40}|[a-f0-9]{64}) 0+ D$/.exec(records[index]!.trim())
       if (!deletion) continue
+
       const path = records[++index]
       if (!path) continue
+
       const name = basename(path)
       if (!isMigrationFile(name)) continue
+
       const objects = deletedObjects.get(name) ?? new Set<string>()
       objects.add(deletion[1]!)
       deletedObjects.set(name, objects)
     }
+
     const names: string[] = []
+
     for (const [name, objects] of deletedObjects) {
       if (objects.size === 1) {
         try {
@@ -112,8 +119,10 @@ export function retiredMigrationNames(dir: string, options: { timeoutMs?: number
         }
         catch { /* Missing or unreadable current files keep the name reserved. */ }
       }
+
       names.push(name)
     }
+
     return names.sort()
   }
   catch {
@@ -140,31 +149,39 @@ export const TIMESTAMP_MIGRATION_ORDINAL = 1_000_000_000
  */
 export function nextMigrationOrdinal(diskFiles: readonly string[], claimed: readonly string[] = []): number {
   let max = 0
+
   for (const file of diskFiles) {
     if (isPackageMigration(file))
       continue
+
     const ordinal = migrationNameOrdinal(file)
     if (ordinal !== undefined)
       max = Math.max(max, ordinal)
   }
+
   const reserved = reservedMigrationOrdinals(claimed)
+
   for (const ordinal of reserved) {
     if (ordinal < TIMESTAMP_MIGRATION_ORDINAL)
       max = Math.max(max, ordinal)
   }
+
   return nextFreeMigrationOrdinal(max + 1, reserved)
 }
 
 /** The ordinals the claimed names use, minus the package band. */
 export function reservedMigrationOrdinals(claimed: readonly string[]): Set<number> {
   const reserved = new Set<number>()
+
   for (const name of claimed) {
     if (isPackageMigration(name))
       continue
+
     const ordinal = migrationNameOrdinal(name)
     if (ordinal !== undefined)
       reserved.add(ordinal)
   }
+
   return reserved
 }
 
@@ -194,17 +211,21 @@ export interface DuplicateMigrationOrdinal {
  */
 export function duplicateMigrationOrdinals(files: readonly string[]): DuplicateMigrationOrdinal[] {
   const byOrdinal = new Map<string, string[]>()
+
   for (const file of files) {
     if (!isMigrationFile(file))
       continue
+
     const ordinal = /^(\d+)[-_]/.exec(file)?.[1]
     if (ordinal === undefined)
       continue
+
     const key = String(Number.parseInt(ordinal, 10))
     if (!byOrdinal.has(key))
       byOrdinal.set(key, [])
     byOrdinal.get(key)!.push(file)
   }
+
   return [...byOrdinal.values()]
     .filter(group => group.length > 1)
     .map((group) => {
@@ -225,12 +246,14 @@ export function duplicateMigrationOrdinals(files: readonly string[]): DuplicateM
  */
 export function duplicateMigrationOrdinalsIn(dir: string): Array<DuplicateMigrationOrdinal & { generated: boolean }> {
   let files: string[]
+
   try {
     files = readdirSync(dir)
   }
   catch {
     return []
   }
+
   return duplicateMigrationOrdinals(files).map(group => ({
     ...group,
     generated: group.files.some((file) => {

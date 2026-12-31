@@ -26,9 +26,12 @@ export function parseBunAudit(json: string): Finding[] | null {
   try { data = JSON.parse(json) }
   catch { return null }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+
   const findings: Finding[] = []
+
   for (const [name, advisories] of Object.entries(data as Record<string, unknown>)) {
     if (!Array.isArray(advisories)) continue
+
     for (const advisory of advisories as BunAdvisory[]) {
       const severity = SEVERITY[String(advisory.severity ?? '').toLowerCase()] ?? 'medium'
       const range = advisory.vulnerable_versions ? ` (${advisory.vulnerable_versions})` : ''
@@ -44,6 +47,7 @@ export function parseBunAudit(json: string): Finding[] | null {
       })
     }
   }
+
   const rank = (severity: Severity) => ['critical', 'high', 'medium', 'low'].indexOf(severity)
   return findings.sort((a, b) => rank(a.severity) - rank(b.severity) || (a.package ?? '').localeCompare(b.package ?? ''))
 }
@@ -56,6 +60,7 @@ export function parseBunAudit(json: string): Finding[] | null {
 export async function auditDependencies(cwd: string, timeoutMs = 60_000): Promise<{ findings: Finding[] } | { skipped: ScanSkip }> {
   const skipped = (reason: string) => ({ skipped: { check: 'dependencies' as const, reason } })
   if (!existsSync(join(cwd, 'bun.lock')) && !existsSync(join(cwd, 'bun.lockb'))) return skipped('no bun.lock to audit')
+
   try {
     const proc = Bun.spawn([process.execPath, 'audit', '--json'], { cwd, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, NO_COLOR: '1' } })
     const timer = setTimeout(() => proc.kill(), timeoutMs)
@@ -64,6 +69,7 @@ export async function auditDependencies(cwd: string, timeoutMs = 60_000): Promis
     // `bun audit` exits 1 when it finds something, with the JSON on stdout.
     const findings = parseBunAudit(stdout.trim() || '{}')
     if (findings) return { findings }
+
     const why = (stderr || stdout).trim().split('\n').find(line => line.trim()) ?? `exited ${code}`
     return skipped(`bun audit gave no report (${why.slice(0, 160)})`)
   }

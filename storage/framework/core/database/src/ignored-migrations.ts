@@ -22,12 +22,14 @@ import { isGeneratedMigration } from './generated-migration-marker'
  */
 export function findIgnoredMigrations(migrationsDir: string = path.userMigrationsPath()): string[] {
   let files: string[]
+
   try {
     files = fs.readdirSync(migrationsDir).filter(file => file.endsWith('.sql'))
   }
   catch {
     return []
   }
+
   if (!files.length)
     return []
 
@@ -42,6 +44,7 @@ export function findIgnoredMigrations(migrationsDir: string = path.userMigration
     // failed — either way, not something to report.
     if (result.status !== 0 || typeof result.stdout !== 'string')
       return []
+
     return result.stdout.split('\0').filter(Boolean).map(file => basename(file)).sort()
   }
   catch {
@@ -60,15 +63,18 @@ export function trackIgnoredGeneratedMigrations(migrationsDir: string = path.use
   const files = findIgnoredMigrations(migrationsDir).filter(file => isGeneratedMigration(migrationsDir, file))
   if (!files.length)
     return []
+
   const result = spawnSync('git', ['add', '--intent-to-add', '--force', '--', ...files], {
     cwd: migrationsDir,
     encoding: 'utf8',
     timeout: 5000,
   })
+
   if (result.status !== 0) {
     const reason = result.error?.message || result.stderr.trim() || 'git add failed'
     throw new Error(`Could not make generated migrations visible to Git: ${reason}. Resolve the Git error and rerun buddy generate:migrations.`)
   }
+
   return files
 }
 
@@ -88,6 +94,7 @@ export function trackIgnoredSchemaDump(dumpPath: string): boolean {
     })
     if (check.status !== 0)
       return false
+
     const added = spawnSync('git', ['add', '--intent-to-add', '--force', '--', file], {
       cwd: dir,
       encoding: 'utf8',

@@ -44,6 +44,7 @@ export function tokenize(sql: string): Token[] {
     if (tokens.length > 20000)
       break
   }
+
   return tokens
 }
 
@@ -54,6 +55,7 @@ function literal(value: unknown): string {
     return String(value)
   if (typeof value === 'boolean')
     return value ? 'TRUE' : 'FALSE'
+
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   return `'${text.replace(/'/g, '\'\'')}'`
 }
@@ -62,10 +64,12 @@ function literal(value: unknown): string {
 export function interpolate(sql: string, params: unknown[] | undefined): string {
   if (!params || params.length === 0)
     return sql
+
   let next = 0
   return tokenize(sql).map((token) => {
     if (token.type !== 'param')
       return token.text
+
     const index = token.text === '?' ? next++ : Number(token.text.slice(1)) - 1
     return index >= 0 && index < params.length ? literal(params[index]) : token.text
   }).join('')
@@ -77,6 +81,7 @@ export function format(sql: string): string {
   let depth = 0
   let out = ''
   let previousWord = ''
+
   for (const token of tokens) {
     if (token.type === 'other') {
       if (token.text === '(')
@@ -84,6 +89,7 @@ export function format(sql: string): string {
       else if (token.text === ')')
         depth = Math.max(0, depth - 1)
     }
+
     if (token.type === 'word' && depth === 0) {
       const word = token.text.toLowerCase()
       const followsJoinPrefix = BREAK_INDENT.has(previousWord) && (word === 'join' || word === 'outer')
@@ -93,8 +99,10 @@ export function format(sql: string): string {
         out = `${out.trimEnd()}\n  `
       previousWord = word
     }
+
     out += token.text
   }
+
   return out
 }
 
@@ -109,6 +117,7 @@ const CLASS: Partial<Record<TokenType, string>> = {
 /** A `<code>` element holding the statement, coloured by token. */
 export function highlight(sql: string): HTMLElement {
   const code = h('code', { class: 'sql' })
+
   for (const token of tokenize(sql)) {
     const cls = token.type === 'word' && KEYWORDS.has(token.text.toLowerCase()) ? 'q-k' : CLASS[token.type]
     if (cls)
@@ -116,5 +125,6 @@ export function highlight(sql: string): HTMLElement {
     else
       code.appendChild(document.createTextNode(token.text))
   }
+
   return code
 }

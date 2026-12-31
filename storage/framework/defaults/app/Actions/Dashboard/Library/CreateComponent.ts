@@ -35,6 +35,7 @@ export default new Action({
       const created = componentSourceRows().find(component => component.name === name)
       if (!created)
         throw new Error(`Scaffolded component ${name} could not be found in resources/components.`)
+
       return response.json({ component: created }, 201)
     }
     catch (error) {

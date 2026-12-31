@@ -43,6 +43,7 @@ function parseFeatureTemplate(template: string): ParsedDirectiveNode[] {
   const currentTarget = (): ParsedDirectiveNode[] => {
     const top = stack[stack.length - 1]
     if (!top) return root
+
     return top.inElse ? top.alternate : top.consequent
   }
 
@@ -60,6 +61,7 @@ function parseFeatureTemplate(template: string): ParsedDirectiveNode[] {
     }
 
     const token = match[0]!
+
     if (token.startsWith('@feature')) {
       stack.push({
         flag: match[2]!,
@@ -71,6 +73,7 @@ function parseFeatureTemplate(template: string): ParsedDirectiveNode[] {
     }
     else if (token === '@else') {
       const top = stack[stack.length - 1]
+
       if (top && !top.inElse) {
         top.inElse = true
       }
@@ -81,6 +84,7 @@ function parseFeatureTemplate(template: string): ParsedDirectiveNode[] {
     }
     else if (token === '@endfeature') {
       const frame = stack.pop()
+
       if (frame) {
         currentTarget().push({
           type: 'feature',
@@ -145,15 +149,19 @@ function resolveScopeExpression(
   if (context && /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(trimmed)) {
     const parts = trimmed.split('.')
     let current: unknown = context
+
     for (const part of parts) {
       if (current === null || current === undefined || typeof current !== 'object') {
         return undefined
       }
+
       if (!Object.hasOwn(current as Record<string, unknown>, part)) {
         return undefined
       }
+
       current = (current as Record<string, unknown>)[part]
     }
+
     return current
   }
 
@@ -174,11 +182,13 @@ export function compileFeatureDirective(
 
   const emit = (list: ParsedDirectiveNode[]): string => {
     let out = ''
+
     for (const node of list) {
       if (node.type === 'text') {
         out += node.text ?? ''
         continue
       }
+
       const flagLiteral = JSON.stringify(node.flag)
       const call = node.scopeExpr
         ? `${awaitPrefix}${helper}(${flagLiteral}, ${node.scopeExpr})`
@@ -186,12 +196,15 @@ export function compileFeatureDirective(
 
       out += `@if(${call})`
       out += emit(node.consequent ?? [])
+
       if (node.alternate && node.alternate.length > 0) {
         out += '@else'
         out += emit(node.alternate)
       }
+
       out += '@endif'
     }
+
     return out
   }
 
@@ -215,6 +228,7 @@ export async function renderFeatureDirective(
   const collect = (list: ParsedDirectiveNode[]): void => {
     for (const node of list) {
       if (node.type !== 'feature' || !node.flag) continue
+
       const scope = resolveScopeExpression(node.scopeExpr, defaultScope, options.context)
       if (!Object.hasOwn(preloadMap, node.flag)) preloadMap[node.flag] = []
       preloadMap[node.flag]!.push(scope)
@@ -230,15 +244,18 @@ export async function renderFeatureDirective(
 
   const renderNodes = async (list: ParsedDirectiveNode[]): Promise<string> => {
     let out = ''
+
     for (const node of list) {
       if (node.type === 'text') {
         out += node.text ?? ''
         continue
       }
+
       const scope = resolveScopeExpression(node.scopeExpr, defaultScope, options.context)
       const isActive = await options.manager.active(node.flag!, scope)
       out += await renderNodes(isActive ? (node.consequent ?? []) : (node.alternate ?? []))
     }
+
     return out
   }
 

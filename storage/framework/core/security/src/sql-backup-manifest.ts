@@ -43,6 +43,7 @@ export function verifyBackupManifest(manifest: SignedBackupManifest): boolean {
     return false
   if (typeof manifest.manifestSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.manifestSha256))
     return false
+
   const { manifestSha256, ...rest } = manifest
   const recomputed = createHash('sha256').update(canonicalSecurityJson(rest)).digest('hex')
   const legacy = createHash('sha256').update(JSON.stringify(rest)).digest('hex')
@@ -74,6 +75,7 @@ export function planGfsBackupRetention(
     const dt = new Date(snap.createdAt)
     if (Number.isNaN(dt.getTime()))
       continue
+
     const dayKey = dt.toISOString().slice(0, 10)
     const monthKey = dt.toISOString().slice(0, 7)
     const weekStart = new Date(dt.getTime() - dt.getUTCDay() * 86_400_000).toISOString().slice(0, 10)

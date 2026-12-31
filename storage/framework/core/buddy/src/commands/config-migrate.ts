@@ -57,6 +57,7 @@ export async function runConfigMigrations(opts: {
   dryRun?: boolean
   only?: string
 }): Promise<{ changed: string[], skipped: string[] }> {
+
   const changed: string[] = []
   const skipped: string[] = []
 
@@ -71,22 +72,29 @@ export async function runConfigMigrations(opts: {
 
   for (const cm of codemods) {
     log.info(`Codemod ${italic(cm.id)} - ${cm.description}`)
+
     for (const rel of cm.files) {
       const full = projectPath(`config/${rel}`)
+
       if (!existsSync(full)) {
         skipped.push(`${full} (missing)`)
         continue
       }
+
       const before = readFileSync(full, 'utf-8')
+
       if (!cm.shouldApply(before)) {
         skipped.push(`${full} (no changes)`)
         continue
       }
+
       const after = cm.apply(before)
+
       if (after === before) {
         skipped.push(`${full} (no changes)`)
         continue
       }
+
       if (opts.dryRun) {
         log.info(`[dry-run] would update ${full}`)
         printDiff(before, after)
@@ -95,6 +103,7 @@ export async function runConfigMigrations(opts: {
         writeFileSync(full, after)
         log.success(`updated ${full}`)
       }
+
       changed.push(full)
     }
   }
@@ -109,13 +118,16 @@ function printDiff(before: string, after: string): void {
   const beforeLines = before.split('\n')
   const afterLines = after.split('\n')
   const max = Math.max(beforeLines.length, afterLines.length)
+
   for (let i = 0; i < max; i++) {
     const b = beforeLines[i]
     const a = afterLines[i]
     if (b === a) continue
+
     if (b !== undefined) process.stdout.write(`  - ${b}\n`)
     if (a !== undefined) process.stdout.write(`  + ${a}\n`)
   }
+
   process.stdout.write('\n')
 }
 
@@ -131,6 +143,7 @@ export function configMigrate(buddy: CLI): void {
         only: options.only?.length ? options.only : undefined,
       })
       log.info(`Changed: ${changed.length}, Skipped: ${skipped.length}`)
+
       if (skipped.length > 0) {
         for (const s of skipped) log.debug(`  skipped: ${s}`)
       }

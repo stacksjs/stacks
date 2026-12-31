@@ -141,6 +141,7 @@ const ASSET_PREFIXES = ['/_stx/', '/assets/']
 
 function sameSecret(given: string | null, expected: string): boolean {
   if (!given) return false
+
   const left = Buffer.from(given)
   const right = Buffer.from(expected)
   return left.length === right.length && timingSafeEqual(left, right)
@@ -183,14 +184,18 @@ const MAX_PENDING_LAUNCH_TOKENS = 256
 
 function hasMatchingSessionCookie(cookieHeader: string | null, cookieName: string, expectedSecret: string): boolean {
   if (!cookieHeader) return false
+
   for (const part of cookieHeader.split(';')) {
     const eqIdx = part.indexOf('=')
     if (eqIdx === -1) continue
+
     const name = part.slice(0, eqIdx).trim()
     if (name !== cookieName) continue
+
     const value = part.slice(eqIdx + 1).trim()
     if (sameSecret(value, expectedSecret)) return true
   }
+
   return false
 }
 
@@ -209,9 +214,11 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
     for (const [key, exp] of pending) {
       if (exp < now) pending.delete(key)
     }
+
     while (pending.size >= MAX_PENDING_LAUNCH_TOKENS) {
       const oldest = pending.keys().next().value
       if (oldest === undefined) break
+
       pending.delete(oldest)
     }
   }
@@ -233,6 +240,7 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
       if (url.pathname === INSTANCE_PATH) {
         if (request.method !== 'POST' || !options.instanceSecret || !sameSecret(request.headers.get(INSTANCE_HEADER), options.instanceSecret))
           return { response: new Response('Forbidden', { status: 403 }) }
+
         return { allow: 'instance' }
       }
 
@@ -245,6 +253,7 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
       // one it used before (a reload, going back), or the app's own parameter.
       if (offered !== null && !authorized && (request.method !== 'GET' || expires === undefined || expires < Date.now()))
         return { response: new Response(refusal, { status: 401 }) }
+
       if (request.method === 'GET' && expires !== undefined && expires >= Date.now()) {
         url.searchParams.delete('session')
         // Collapse leading slashes so `//evil.example` can never produce a protocol-relative redirect
@@ -260,6 +269,7 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
       if (authorized) return { allow: 'window' }
       if (options.publicPaths?.length && matchesPath(url.pathname, options.publicPaths)) return { allow: 'public' }
       if (request.method === 'GET' && matchesPath(url.pathname, ASSET_PREFIXES)) return { allow: 'asset' }
+
       return { response: new Response(refusal, { status: 401 }) }
     },
   }
@@ -284,17 +294,20 @@ export function portIsFree(port: number): boolean {
 export function pickAgentPort(options: { port?: number, portFile?: string } = {}): number {
   const wanted = options.port ?? rememberedPort(options.portFile)
   let port = wanted && portIsFree(wanted) ? wanted : 0
+
   if (!port) {
     const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
     port = probe.port
     probe.stop(true)
   }
+
   rememberPort(options.portFile, port)
   return port
 }
 
 function rememberPort(portFile: string | undefined, port: number): void {
   if (!portFile) return
+
   try {
     mkdirSync(dirname(portFile), { recursive: true })
     writeFileSync(portFile, String(port))
@@ -325,6 +338,7 @@ export function desktopAppPaths(appName: string, options: { platform?: string, h
   let dataDir: string
   let logFile: string
   const path = platform === 'win32' ? win32 : posix
+
   if (platform === 'darwin') {
     dataDir = path.join(home, 'Library', 'Application Support', appName)
     logFile = path.join(home, 'Library', 'Logs', `${appName}.log`)
@@ -337,6 +351,7 @@ export function desktopAppPaths(appName: string, options: { platform?: string, h
     dataDir = path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), slug)
     logFile = path.join(env.XDG_STATE_HOME || path.join(home, '.local', 'state'), slug, `${slug}.log`)
   }
+
   return {
     dataDir,
     portFile: path.join(dataDir, 'agent.port'),
@@ -387,6 +402,7 @@ export function widenedPath(options: { platform?: string, home?: string, env?: R
   const seen = new Set<string>()
   return [...userAdded, ...customCurrent, ...currentEntries, ...systemFallback].filter((entry) => {
     if (!entry || seen.has(entry)) return false
+
     seen.add(entry)
     return true
   }).join(delimiter)
@@ -403,6 +419,7 @@ function embeddedFileResponse(files: Record<string, string>, pathname: string): 
   let clean: string
   try { clean = decodeURIComponent(pathname).replace(/\/+$/, '') || '/index' }
   catch { return null }
+
   for (const candidate of clean === '/index' ? ['/index.html'] : [`${clean}.html`, `${clean}/index.html`, clean]) {
     const file = files[candidate]
     if (!file) continue
@@ -415,20 +432,25 @@ function embeddedFileResponse(files: Record<string, string>, pathname: string): 
     if (candidate.endsWith('.html')) headers['cache-control'] = 'no-store'
     return new Response(Bun.file(file), { headers })
   }
+
   return null
 }
 
 function acceptsGzip(header: string | null): boolean {
   let gzip: number | undefined
   let wildcard = 0
+
   for (const offer of header?.split(',') ?? []) {
     const [coding, weight] = offer.trim().toLowerCase().split(/\s*;\s*/, 2)
     if (coding !== 'gzip' && coding !== '*') continue
+
     const quality = weight === undefined ? 1 : Number(weight.match(/^q\s*=\s*([01](?:\.\d{0,3})?)$/)?.[1])
     if (quality < 0 || quality > 1 || Number.isNaN(quality)) continue
+
     if (coding === 'gzip') gzip = quality
     else wildcard = quality
   }
+
   return (gzip ?? wildcard) > 0
 }
 
@@ -450,6 +472,7 @@ async function staticViewResponse(request: Request, pathname: string, page: Resp
 async function readSecondInstance(request: Request): Promise<SecondInstanceLaunch | null> {
   const body = await request.json().catch(() => null) as Partial<SecondInstanceLaunch> | null
   if (!body || !Array.isArray(body.args) || !body.args.every(arg => typeof arg === 'string')) return null
+
   return { args: body.args, cwd: typeof body.cwd === 'string' ? body.cwd : '', ...(typeof body.url === 'string' ? { url: body.url } : {}) }
 }
 
@@ -476,18 +499,24 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
   /** Everything short of the views: a Response, or undefined for the views to answer. */
   async function before(request: Request): Promise<Response | undefined> {
     if (!initialized) return new Response('The desktop workspace is starting.', { status: 503, headers: { 'cache-control': 'no-store' } })
+
     const decision = gate.check(request)
     if ('response' in decision) return decision.response
+
     if (decision.allow === 'instance') {
       const launch = await readSecondInstance(request)
       if (!launch) return new Response('Bad request', { status: 400 })
+
       try { await options.onSecondInstance?.(launch) }
       catch (error) { console.error(`[agent] second instance: ${error instanceof Error ? error.message : String(error)}`) }
       return new Response(null, { status: 204 })
     }
+
     if (decision.allow === 'asset') return undefined
+
     if (decision.allow === 'window') markReady()
     if (!options.handler) return decision.allow === 'public' ? new Response('Not found', { status: 404 }) : undefined
+
     try {
       const answer = await options.handler(request, context())
       if (answer instanceof Response) return answer
@@ -509,6 +538,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
   }
 
   const views = options.views
+
   if (views.kind === 'stx') {
     port = pickAgentPort({ port: options.port, portFile: options.portFile })
     await initialize()
@@ -530,6 +560,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         stxServer = server
         const answered = await before(request)
         if (answered) return answered
+
         return resolveMovedRootAsset(request, views.root, serveModule.bundleBrowserAsset)
       },
     })).catch((err) => {
@@ -537,9 +568,11 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     })
     // serve() binds asynchronously: answer only once it does. A request with no cookie is refused by the gate, which is an answer.
     let bound = false
+
     for (let attempt = 0; attempt < 200; attempt++) {
       if (stxStartupError)
         throw stxStartupError instanceof Error ? stxStartupError : new Error(String(stxStartupError))
+
       try {
         await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual', signal: AbortSignal.timeout(2_000) })
         bound = true
@@ -549,22 +582,27 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         await Bun.sleep(25)
       }
     }
+
     if (stxStartupError)
       throw stxStartupError instanceof Error ? stxStartupError : new Error(String(stxStartupError))
     if (!bound)
       throw new Error(`Desktop STX view server failed to bind on 127.0.0.1:${port}`)
+
     return { port, origin: `http://127.0.0.1:${port}`, launchUrl, windowReady, stop: () => { stxServer?.stop(true) } }
   }
 
   const fetchHandler = async (request: Request, server: Server<unknown>): Promise<Response | undefined> => {
     if (options.websocket && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
       if (!initialized) return new Response('The desktop workspace is starting.', { status: 503, headers: { 'cache-control': 'no-store' } })
+
       const decision = gate.check(request)
       if ('response' in decision) return decision.response
       if (decision.allow === 'instance' || decision.allow === 'asset')
         return new Response('Forbidden', { status: 403 })
+
       if (decision.allow === 'window') markReady()
       let verdict: { data?: unknown } | boolean | null | undefined = true
+
       try {
         verdict = options.websocket.upgrade ? await options.websocket.upgrade(request, context()) : true
       }
@@ -573,13 +611,18 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         console.error(`[agent] WS ${new URL(request.url).pathname}: ${message}`)
         return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
       }
+
       if (!verdict) return new Response('Not found', { status: 404 })
+
       const data = typeof verdict === 'object' && verdict !== null && 'data' in verdict ? verdict.data : undefined
       if ((server as Server<unknown>).upgrade(request, { data })) return undefined
+
       return new Response('WebSocket upgrade failed', { status: 400 })
     }
+
     const answered = await before(request)
     if (answered) return answered
+
     const pathname = new URL(request.url).pathname
     const page = request.method !== 'GET' && request.method !== 'HEAD'
       ? null
@@ -588,6 +631,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         : views.kind === 'embedded' ? embeddedFileResponse(views.files, pathname) : null
     return page ? staticViewResponse(request, pathname, page) : new Response('Not found', { status: 404 })
   }
+
   const wsHandlers = options.websocket
     ? {
         ...(options.websocket.idleTimeout !== undefined ? { idleTimeout: options.websocket.idleTimeout } : {}),
@@ -623,15 +667,19 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
       })
   const wanted = options.port ?? rememberedPort(options.portFile)
   let server: ReturnType<typeof listen>
+
   try {
     server = listen(wanted)
   }
   catch (error) {
     // Taken since the last launch: any free port, at the cost of the origin changing once.
     if (wanted === 0) throw error
+
     server = listen(0)
   }
+
   port = server.port ?? 0
+
   try {
     await initialize()
   }
@@ -639,6 +687,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     server.stop(true)
     throw error
   }
+
   rememberPort(options.portFile, port)
   return { port, origin: `http://127.0.0.1:${port}`, launchUrl, windowReady, stop: () => { server.stop(true) } }
 }
@@ -682,6 +731,7 @@ function firstExistingDirectory(candidates: readonly string[]): string | undefin
       // Ignore inaccessible candidates.
     }
   }
+
   return undefined
 }
 
@@ -765,12 +815,14 @@ async function resolveMovedRootAsset(
     return undefined
 
   let decoded: string
+
   try {
     decoded = decodeURIComponent(pathname)
   }
   catch {
     return undefined
   }
+
   if (decoded.includes('\0') || decoded.includes('\\'))
     return undefined
 
@@ -789,6 +841,7 @@ async function resolveMovedRootAsset(
     const candidate = resolve(baseDir, relativeAsset)
     const inside = candidate === baseDir || candidate.startsWith(`${baseDir}${sep}`)
     if (!inside) continue
+
     try {
       if (!existsSync(candidate) || statSync(candidate).isDirectory())
         continue
@@ -801,8 +854,10 @@ async function resolveMovedRootAsset(
       const bundled = await bundleBrowserAsset(candidate, 'no-store')
       if (request.method === 'HEAD')
         return new Response(null, { status: bundled.status, headers: bundled.headers })
+
       return bundled
     }
+
     return new Response(request.method === 'HEAD' ? null : Bun.file(candidate), {
       headers: {
         'content-type': staticContentType(candidate),

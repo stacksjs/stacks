@@ -70,9 +70,11 @@
 
   function resolveActiveStepIndex(wrappedTime) {
     let activeStep = 0;
+
     for (let i = 0; i < meta.steps.length; i += 1) {
       if (wrappedTime >= meta.steps[i].at - 0.05) activeStep = i;
     }
+
     return activeStep;
   }
 
@@ -92,11 +94,13 @@
   function applyTime(time, shouldPlay) {
     const clamped = Math.max(0, Math.min(meta.duration, time));
     const ms = clamped * 1000;
+
     for (const anim of allAnims(activeSvg())) {
       anim.currentTime = ms;
       if (shouldPlay) anim.play();
       else anim.pause();
     }
+
     syncUi(clamped);
   }
 
@@ -105,6 +109,7 @@
       const first = allAnims(activeSvg())[0];
       if (first && Number.isFinite(first.currentTime)) syncUi(first.currentTime / 1000);
     }
+
     requestAnimationFrame(tick);
   }
 
@@ -119,19 +124,23 @@
 
   function setTheme(theme) {
     if (activeJob || !['light', 'dark'].includes(theme) || theme === currentTheme) return;
+
     currentTheme = theme;
     document.documentElement.dataset.theme = theme;
     for (const svg of themedSvgs) svg.dataset.theme = theme;
+
     if (!switchableSvg) {
       panes.light.classList.toggle('is-active', theme === 'light');
       panes.dark.classList.toggle('is-active', theme === 'dark');
       applyTime(currentTime, playing);
     }
+
     syncThemeButton();
   }
 
   function setPreset(preset) {
     if (activeJob || !meta.presets.includes(preset)) return;
+
     currentPreset = preset;
     document.documentElement.dataset.preset = preset;
     for (const svg of themedSvgs) svg.dataset.preset = preset;
@@ -139,6 +148,7 @@
     presetBtn.dataset.presetOption = preset;
     presetBtn.setAttribute('aria-label', aria);
     presetLabel.textContent = label;
+
     for (const option of presetOptions) {
       option.setAttribute('aria-checked', String(option.dataset.presetValue === preset));
     }
@@ -150,6 +160,7 @@
 
   function openMenu(control, focusLast = false) {
     if (activeJob || control.button.disabled) return;
+
     closeMenu();
     openControl = control;
     control.panel.classList.add('open');
@@ -161,6 +172,7 @@
 
   function closeMenu(restoreFocus = false) {
     if (!openControl) return;
+
     const { button, panel } = openControl;
     openControl = null;
     panel.classList.remove('open');
@@ -180,16 +192,20 @@
     wrap.addEventListener('keydown', (event) => {
       const { key } = event;
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+
       if (event.target === button && (key === 'ArrowDown' || key === 'ArrowUp')) {
         event.preventDefault();
         openMenu(control, key === 'ArrowUp');
         return;
       }
+
       if (openControl !== control || !control.panel.contains(event.target)) return;
+
       const options = availableOptions(control);
       const active = options.indexOf(document.activeElement);
       const count = options.length;
       const next = { ArrowDown: (active + 1) % count, ArrowUp: (active - 1 + count) % count, Home: 0, End: count - 1 };
+
       if (count && Object.hasOwn(next, key)) {
         event.preventDefault();
         options[next[key]].focus();
@@ -202,10 +218,12 @@
   function inspectDocumentCaptureSupport() {
     let allowLayer = typeof CSSLayerBlockRule !== 'undefined';
     const fonts = [];
+
     for (const sheet of document.styleSheets || []) {
       try {
         const rules = [...sheet.cssRules];
         if (rules.some((rule) => /\[\s*style\b/i.test(rule.cssText))) allowLayer = false;
+
         for (const rule of rules) {
           if (rule.type === CSSRule.FONT_FACE_RULE) fonts.push(rule.cssText);
         }
@@ -213,18 +231,22 @@
         allowLayer = false;
       }
     }
+
     return { allowLayer, fontCss: fonts.join('\n') };
   }
 
   function buildFrozenPropertyCss(src, baseCss) {
     const computed = getComputedStyle(src);
     let css = baseCss;
+
     for (const prop of ANIM_PROPS) {
       const raw = computed.getPropertyValue(prop);
       if (!raw) continue;
+
       const normalized = raw.replace(/url\(["']?[^)#]*#([^)'" ]+)["']?\)/g, 'url(#$1)');
       css += `${prop}:${normalized}!important;`;
     }
+
     return `${css}animation:none!important;transition:none!important;`;
   }
 
@@ -233,16 +255,20 @@
       dst.setAttribute('style', css);
       return;
     }
+
     let id = groups.get(css);
+
     if (id === undefined) {
       id = groups.size;
       groups.set(css, id);
     }
+
     for (const key of [...dst.style]) {
       if (ANIM_PROPS.includes(key) || key.startsWith('animation-') || key.startsWith('transition-')) {
         dst.style.removeProperty(key);
       }
     }
+
     dst.setAttribute('data-archify-capture', id);
   }
 
@@ -257,6 +283,7 @@
       const src = sources[i];
       const dst = copies[i];
       if (!src.getAnimations().length && !src.id && !src.hasAttribute('style')) continue;
+
       const baseCss = share ? '' : (dst.getAttribute('style') ? `${dst.getAttribute('style')};` : '');
       applyFrozenStyle(dst, buildFrozenPropertyCss(src, baseCss), share, groups);
     }
@@ -265,6 +292,7 @@
       ? `@layer{${[...groups].map(([css, id]) => `[data-archify-capture="${id}"]{${css}}`).join('')}}`
       : '';
     const styleText = [support.fontCss, layerRules].filter(Boolean).join('\n');
+
     if (styleText) {
       const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
       styleEl.textContent = styleText;
@@ -293,6 +321,7 @@
       const copy = freezeSvgClone(svg, support, drawW, drawH);
       const img = new Image();
       img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serializer.serializeToString(copy))}`;
+
       try {
         await img.decode();
         const ctx = targetCanvas.getContext('2d', { willReadFrequently: false });
@@ -311,6 +340,7 @@
     const wasPlaying = playing;
     playing = false;
     const canvas = makeCanvas(1);
+
     try {
       await createStageCapturer()(canvas, time, 0);
       abortCheck(signal);
@@ -326,15 +356,19 @@
   function validateVideoRequest({ start, seconds, fps, format }, writer) {
     const selected = Object.hasOwn(FORMATS, format) && FORMATS[format];
     if (!selected) throw Error('Choose MP4 or WebM.');
+
     if (!Number.isFinite(start) || !Number.isFinite(seconds) || start < 0 || seconds <= 0 || start + seconds > meta.duration + 0.001 || !Number.isFinite(fps) || fps < 1) {
       throw Error('Invalid video export range or frame rate.');
     }
+
     if (!writer && RESERVE_BYTES + (seconds * VIDEO_BITRATE) / 8 > MAX_BUFFERED_BYTES) {
       throw Error('Video exceeds the in-memory buffer budget; stream to a file or choose a shorter range.');
     }
+
     if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
       throw Error('Video export requires a browser with WebCodecs VideoEncoder.');
     }
+
     return { selected, frames: Math.max(1, Math.ceil(seconds * fps)) };
   }
 
@@ -348,17 +382,20 @@
       latencyMode: 'quality',
       ...(format === 'mp4' ? { avc: { format: 'avc' } } : {}),
     };
+
     if (!(await VideoEncoder.isConfigSupported(config)).supported) {
       throw Error(format === 'mp4'
         ? 'This browser cannot encode H.264 for MP4. Try Google Chrome/Edge or select WebM.'
         : 'This browser cannot encode VP9 for WebM.');
     }
+
     return config;
   }
 
   function createEncoderDrain(encoder, mux, check, isDone, setWake) {
     return async () => {
       check();
+
       while (encoder.encodeQueueSize >= 4) {
         await new Promise((resolve) => {
           const ready = () => {
@@ -372,6 +409,7 @@
         });
         check();
       }
+
       await mux.drain();
     };
   }
@@ -381,8 +419,10 @@
       check();
       await capture(target, start + (base + offset) / fps, offset * HEIGHT);
     }
+
     check();
     const pixels = target.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT * count).data;
+
     for (let index = base; index < base + count; index += 1) {
       check();
       const timestamp = Math.round((index * 1e6) / fps);
@@ -396,11 +436,13 @@
         duration: next - timestamp,
         colorSpace: { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'rgb', fullRange: true },
       });
+
       try {
         encoder.encode(frame, { keyFrame: index % (fps * 2) === 0 });
       } finally {
         frame.close();
       }
+
       await drain();
       onProgress({ fraction: ((index + 1) / frames) * 0.98, frame: index + 1, frames });
     }
@@ -441,6 +483,7 @@
       encoder = new VideoEncoder({
         output: (chunk, metadata) => {
           if (failure || signal?.aborted) return;
+
           try { mux.add('video', chunk, metadata); } catch (err) { failed(err); }
         },
         error: failed,
@@ -460,6 +503,7 @@
         const count = Math.min(FRAMES_PER_READ, frames - base);
         await encodeFrameBatch({ base, count, frames, start, fps, capture, target, encoder, drain, check, onProgress });
       }
+
       await encoder.flush();
       check();
       const result = await mux.finish();
@@ -495,6 +539,7 @@
 
   async function openOptionalSaveWriter(format, ext, filename) {
     if (typeof showSaveFilePicker !== 'function') return null;
+
     const mime = format === 'webm' ? 'video/webm' : 'video/mp4';
     const handle = await showSaveFilePicker({
       suggestedName: filename,
@@ -505,6 +550,7 @@
 
   async function withVideoExport(run, callerSignal) {
     if (activeJob) throw Error('A story export is already running.');
+
     const controller = new AbortController();
     activeJob = controller;
     closeMenu();
@@ -512,6 +558,7 @@
     const disabledStates = controls.map(control => control.disabled && !(control === pngBtn && savingPng));
     for (const control of controls) control.disabled = true;
     const abortFromCaller = () => controller.abort(callerSignal.reason);
+
     try {
       if (callerSignal?.aborted) abortFromCaller();
       else callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
@@ -533,6 +580,7 @@
     const filename = `story-${currentTheme}-1080p${ext}`;
     statusEl.textContent = labels.exporting;
     let writer = null;
+
     try {
       writer = await openOptionalSaveWriter(format, ext, filename);
       const res = await encodeVideo({
@@ -551,6 +599,7 @@
 
   async function runDownload(format) {
     if (activeJob) return;
+
     await withVideoExport(signal => saveVideo(format, signal));
     if (document.activeElement === document.body) exportBtn.focus();
   }
@@ -561,16 +610,19 @@
   playBtn.addEventListener('click', () => (playing ? pause() : play()));
   replayBtn.addEventListener('click', () => { playing = true; applyTime(0, true); });
   themeBtn.addEventListener('click', () => setTheme(currentTheme === 'dark' ? 'light' : 'dark'));
+
   if (presetControl) {
     setPreset(currentPreset);
     bindMenu(presetControl);
     presetMenu.addEventListener('click', (event) => {
       const option = event.target.closest('[data-preset-value]');
       if (!option || activeJob) return;
+
       setPreset(option.dataset.presetValue);
       closeMenu(true);
     });
   }
+
   bindMenu(exportControl);
   document.addEventListener('click', (event) => {
     if (openControl && !openControl.button.parentElement.contains(event.target)) closeMenu();
@@ -580,32 +632,40 @@
   stepButtons.forEach((btn) => btn.addEventListener('click', () => seek(Number(btn.dataset.stepAt))));
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+
     if (event.key === 'Escape' && openControl) {
       event.preventDefault();
       closeMenu(true);
       return;
     }
+
     if (event.key === 'Tab') closeMenu(true);
     const target = event.target instanceof Element ? event.target : document.activeElement;
     if (target?.isContentEditable || target?.closest('input,textarea,select')) return;
+
     const buttonFocused = target?.closest('button');
+
     if (!activeJob && !event.shiftKey && ['e', 'E'].includes(event.key)) {
       event.preventDefault();
       toggleMenu(exportControl);
       return;
     }
+
     if (!activeJob && ['t', 'T'].includes(event.key)) {
       event.preventDefault();
       closeMenu();
       setTheme(currentTheme === 'dark' ? 'light' : 'dark');
       return;
     }
+
     if (buttonFocused) return;
+
     if (!activeJob && presetBtn && !presetBtn.disabled && (event.key === 's' || event.key === 'S')) {
       event.preventDefault();
       const next = (meta.presets.indexOf(currentPreset) + 1) % meta.presets.length;
       setPreset(meta.presets[next]);
     }
+
     if (event.code === 'Space' && !playBtn.disabled) {
       event.preventDefault();
       playing ? pause() : play();
@@ -613,6 +673,7 @@
   });
   pngBtn.addEventListener('click', async () => {
     if (activeJob) return;
+
     closeMenu(true);
     savingPng = true;
     pngBtn.disabled = true;
@@ -623,6 +684,7 @@
       pngBtn.disabled = Boolean(activeJob);
     }
   });
+
   for (const button of [mp4Btn, webmBtn]) {
     button.addEventListener('click', () => {
       closeMenu(true);

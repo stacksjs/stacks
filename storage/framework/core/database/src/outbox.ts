@@ -85,6 +85,7 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -102,6 +103,7 @@ async function execQuery(handle: unknown, sql: string, params: unknown[] = []): 
   if (isBunSqliteHandle(handle)) {
     return handle.query(sql).all(...params) as Record<string, unknown>[]
   }
+
   const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
   const adapted = loadQueryBuilder().toDialectPlaceholders(sql, dialect)
@@ -113,6 +115,7 @@ async function execWrite(handle: unknown, sql: string, params: unknown[] = []): 
     const res = handle.run(sql, ...params)
     return mutationCount(res)
   }
+
   const target = (handle ?? db) as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }
   const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
   const adapted = loadQueryBuilder().toDialectPlaceholders(sql, dialect)
@@ -131,12 +134,14 @@ function toOutboxDate(value: Date | string | number): Date | null {
 function toIsoTimestamp(value?: Date | string): string {
   if (!value) return new Date().toISOString()
   if (value instanceof Date) return value.toISOString()
+
   const parsed = toOutboxDate(value)
   return parsed ? parsed.toISOString() : String(value)
 }
 
 function serializePayload(payload: unknown): string {
   if (typeof payload === 'string') return payload
+
   return JSON.stringify(payload ?? null)
 }
 
@@ -187,13 +192,17 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
       created_at VARCHAR(64) NOT NULL
     )`)
     const cols = await execQuery(dbHandle, `SHOW COLUMNS FROM outbox_messages LIKE 'locked_until'`)
+
     if (cols.length === 0) {
       await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until VARCHAR(64) NULL')
     }
+
     const idxs = await execQuery(dbHandle, `SHOW INDEX FROM outbox_messages WHERE Key_name = 'idx_outbox_messages_status_available'`)
+
     if (idxs.length === 0) {
       await execWrite(dbHandle, 'CREATE INDEX idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
     }
+
     return
   }
 
@@ -221,6 +230,7 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
     // SQLite: inspect table_info before ALTER TABLE so we never raise an error inside a transaction.
     const cols = await execQuery(dbHandle, 'PRAGMA table_info(outbox_messages)')
     const hasLockedUntil = cols.some(c => String(c.name ?? '').toLowerCase() === 'locked_until')
+
     if (!hasLockedUntil) {
       await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until TEXT')
     }
@@ -293,6 +303,7 @@ export const Outbox: OutboxService = {
         insertSql,
         [id, input.topic, serialized, idempotencyKey, maxAttempts, availableAt, createdAt],
       )
+
       if (inserted === 0) {
         const existing = await execQuery(
           tx,
@@ -395,6 +406,7 @@ export const Outbox: OutboxService = {
 
     let candidates: Record<string, unknown>[]
     let preClaimed = false
+
     if (dialect === 'postgres') {
       // Claim due rows atomically with FOR UPDATE SKIP LOCKED so concurrent
       // workers do not contend on the same batch of rows. An attempt is counted
@@ -442,6 +454,7 @@ export const Outbox: OutboxService = {
       const row = rawRow as unknown as OutboxRow
       let attemptNumber: number
       let rowLeaseUntil = leaseUntilIso
+
       if (preClaimed) {
         const priorAttempts = Number(row.attempts ?? 0)
         attemptNumber = priorAttempts + 1
@@ -466,6 +479,7 @@ export const Outbox: OutboxService = {
           [rowLeaseUntil, row.id],
         )
         if (claimedCount === 0) continue
+
         attemptNumber = Number(row.attempts ?? 0) + 1
       }
 

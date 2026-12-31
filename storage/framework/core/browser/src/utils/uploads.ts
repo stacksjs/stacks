@@ -87,6 +87,7 @@ const defaultTransport: UploadTransport = (path, init) => fetch(path, { credenti
 function storageOf(options: Pick<UploadInPartsOptions, 'storage'>): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
   if (options.storage !== undefined)
     return options.storage
+
   try {
     return typeof localStorage === 'undefined' ? null : localStorage
   }
@@ -162,41 +163,50 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   /** One request, tried again while the failure is the line's or the server's. */
   async function attempt(send: () => Promise<Response>, requestSignal = signal): Promise<Response> {
     let last: unknown
+
     for (let tried = 0; tried <= retries; tried++) {
       aborted(requestSignal)
       let wait = Math.min(15_000, delay * 2 ** tried)
+
       try {
         const response = await send()
         if (!transient(response.status))
           return response
+
         last = await refusal(response, 'The upload could not be sent. Try again.')
         wait = Math.max(wait, retryAfter(response))
       }
       catch (error) {
         if (isAbort(error) || requestSignal?.aborted)
           throw error
+
         last = error
       }
+
       aborted(requestSignal)
       if (tried < retries)
         await pause(wait + Math.random() * wait * 0.25, requestSignal)
     }
+
     throw last
   }
 
   // Continue the session this file had, when the server still has it and it is this file's.
   let session: UploadSession | null = null
   let remembered: string | null = null
+
   try {
     if (options.resumeKey) remembered = store?.getItem(options.resumeKey) ?? null
   }
   catch {
     // A blocked store only disables resuming.
   }
+
   if (remembered && /^[a-f0-9]{32}$/.test(remembered)) {
     const response = await attempt(() => transport(`${endpoint}/${remembered}`, { method: 'GET', signal }))
     if (!response.ok && response.status !== 404 && response.status !== 410)
       throw await refusal(response, 'The upload could not be resumed.')
+
     const found = response.ok ? await response.json() as { upload?: UploadSession } | null : null
     if (found?.upload?.id === remembered && found.upload.size === file.size)
       session = found.upload
@@ -214,6 +224,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     }))
     if (!response.ok)
       throw await refusal(response, 'The upload could not be started.')
+
     session = ((await response.json().catch(() => null)) as { upload?: UploadSession } | null)?.upload ?? null
   }
 
@@ -223,7 +234,9 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     || !Array.isArray(session.received)) {
     throw new UploadRefused('The upload server returned an invalid session.', 502, null)
   }
+
   const { id, partBytes, parts } = session
+
   if (options.resumeKey && id !== remembered) {
     try {
       store?.setItem(options.resumeKey, id)
@@ -232,14 +245,17 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
       // A full store must not strand an upload that already has a session.
     }
   }
+
   const have = new Set(session.received)
   const sizeOf = (index: number): number => Math.min(partBytes, file.size - index * partBytes)
   const flying = new Map<number, number>()
   let settled = 0
+
   for (const index of have) {
     if (Number.isInteger(index) && index >= 0 && index < parts)
       settled += sizeOf(index)
   }
+
   let reported = 0
   const report = (): void => {
     let loaded = settled
@@ -251,6 +267,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
   report()
 
   const queue: number[] = []
+
   for (let index = 0; index < parts; index++) {
     if (!have.has(index))
       queue.push(index)
@@ -278,15 +295,18 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
       flying.delete(index)
       throw error
     })
+
     aborted(partsController.signal)
     // Counted as arrived in the same step it stops being counted as on its way.
     flying.delete(index)
+
     if (!response.ok) {
       // The session is gone (expired, or removed): the next call starts a new one.
       if (response.status === 404)
         forgetSession(store, options.resumeKey, id)
       throw await refusal(response, 'The upload could not be sent. Try again.')
     }
+
     settled += sizeOf(index)
     report()
   }
@@ -295,6 +315,7 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     for (let index = queue.shift(); index !== undefined; index = queue.shift())
       await sendPart(index)
   })
+
   try {
     await Promise.all(workers)
     aborted(signal)
@@ -304,11 +325,13 @@ export async function uploadInParts(file: Blob, options: UploadInPartsOptions): 
     queue.length = 0
     partsController.abort()
     await Promise.allSettled(workers)
+
     if (isAbort(error) || signal?.aborted) {
       // Cancelled on purpose: the server need not keep the parts, and the next pick starts clean.
       forgetSession(store, options.resumeKey, id)
       void transport(`${endpoint}/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {})
     }
+
     throw error
   }
   finally {
@@ -369,6 +392,7 @@ function appendField(body: FormData, name: string, value: string | Blob, fallbac
     body.append(name, value)
     return
   }
+
   const given = (value as { name?: unknown }).name
   if (typeof given === 'string' && given) body.append(name, value)
   else body.append(name, value, fallbackName)
@@ -414,14 +438,17 @@ export async function sendUpload(path: string, file: unknown, options: SendUploa
   const resumeKey = uploadResumeKey({ name: picked.name ?? name, size: file.size, lastModified: picked.lastModified ?? 0 } as Blob & { name: string, lastModified: number }, options.purpose ?? path)
   const storage = (!picked.name || picked.lastModified === undefined) && options.storage !== null ? blobStorage(file) : options.storage
   let session: UploadSession
+
   try {
     session = await uploadInParts(file, { ...options, storage, transport, endpoint: options.endpoint ?? '/uploads', name, resumeKey })
   }
   catch (cause) {
     if (cause instanceof UploadRefused)
       return Response.json(cause.body && typeof cause.body === 'object' ? cause.body : { error: cause.message }, { status: cause.status })
+
     throw cause
   }
+
   const body = new FormData()
   body.append(options.sessionField ?? 'upload', session.id)
   for (const [key, value] of fields) appendField(body, key, value, `${key}.bin`)

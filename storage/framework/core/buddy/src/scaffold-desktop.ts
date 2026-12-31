@@ -83,19 +83,23 @@ route.get('/api/desktop/status', () => response.json({ app: ${name}, ok: true })
 /** Write the desktop files and scripts the app does not already have. Returns the paths written. */
 export function scaffoldDesktopApp(root: string, identity: AppIdentity): string[] {
   const written: string[] = []
+
   for (const [file, content] of Object.entries(desktopScaffoldFiles(identity))) {
     const target = join(root, file)
     if (existsSync(target)) continue
+
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, content)
     written.push(file)
   }
 
   const manifest = join(root, 'package.json')
+
   if (existsSync(manifest)) {
     const source = readFileSync(manifest, 'utf8')
     const pkg = JSON.parse(source) as { scripts?: Record<string, string> }
     const missing = Object.entries(DESKTOP_SCRIPTS).filter(([script]) => !pkg.scripts?.[script])
+
     if (missing.length) {
       pkg.scripts = { ...pkg.scripts, ...Object.fromEntries(missing) }
       const indent = /^\{\n(\s+)"/.exec(source)?.[1] ?? '  '
@@ -103,5 +107,6 @@ export function scaffoldDesktopApp(root: string, identity: AppIdentity): string[
       written.push('package.json')
     }
   }
+
   return written
 }

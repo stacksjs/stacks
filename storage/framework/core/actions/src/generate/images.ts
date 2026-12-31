@@ -10,6 +10,7 @@ import { projectPath } from '@stacksjs/path'
 async function loadOptionalProjectConfig<T>(filePath: string): Promise<T | undefined> {
   if (!existsSync(filePath))
     return undefined
+
   try {
     const mod = await import(`${pathToFileURL(filePath).href}?t=${Date.now()}`) as { default?: T }
     return mod.default

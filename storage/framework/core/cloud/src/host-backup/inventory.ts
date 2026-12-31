@@ -32,6 +32,7 @@ export const psql: string[] = [...postgresCommand, '/usr/local/bin/psql', '-v', 
 export function databaseName(name: string): string {
   if (!/^[a-z0-9_]+$/i.test(name) || !/[a-z0-9]/i.test(name))
     throw new Error('Invalid configured database name')
+
   return name
 }
 
@@ -65,7 +66,9 @@ function* sqliteFiles(directory: string, root = realpathSync(directory)): Genera
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (CONTROL_CHARS_RE.test(entry.name) || entry.isSymbolicLink())
       continue
+
     const path = join(directory, entry.name)
+
     if (entry.isDirectory()) {
       yield* sqliteFiles(path, root)
     }
@@ -79,45 +82,57 @@ function* sqliteFiles(directory: string, root = realpathSync(directory)): Genera
 
 export function discoverManagedProjects(webRoot: string, stateRoot = '/var/lib'): Record<string, BackupSelection> {
   const projects = new Map<string, { sqlite: Set<string>, files: Set<string> }>()
+
   for (const siteName of readdirSync(webRoot).sort()) {
     const site = join(webRoot, siteName)
     const owner = join(site, '.ts-cloud/owner')
     const current = join(site, 'current')
     if (!lstatSync(site).isDirectory() || !isFile(owner) || !lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink())
       continue
+
     const name = readFileSync(owner, 'utf8').trim()
     if (!/^[a-z0-9_-]+$/i.test(name))
       continue
+
     let project = projects.get(name)
+
     if (!project) {
       project = { sqlite: new Set(), files: new Set() }
       projects.set(name, project)
     }
+
     const shared = join(site, 'shared')
     const env = join(shared, '.env')
     const values = isFile(env) ? envValues(env) : {}
+
     for (const file of [env, join(shared, '.env.keys')]) {
       if (isRegularFile(file))
         project.files.add(realpathSync(file))
     }
+
     for (const dirName of ['public', 'stx-images', 'uploads', 'storage']) {
       const directory = join(shared, dirName)
       if (!isRealDirectory(directory))
         continue
+
       const persistentDirectory = realpathSync(directory)
       const sharedReal = realpathSync(shared)
       if (!isContainedWithin(persistentDirectory, sharedReal))
         continue
+
       project.files.add(persistentDirectory)
       for (const database of sqliteFiles(persistentDirectory, persistentDirectory))
         project.sqlite.add(database)
     }
+
     const sharedDatabase = join(webRoot, `${name}-shared/database`)
+
     if ((values.DB_CONNECTION ?? 'sqlite') === 'sqlite') {
       const configured = values.DB_DATABASE_PATH ?? values.DB_DATABASE
       const candidates = [sharedDatabase, join(stateRoot, name)]
       if (configured && !configured.startsWith('encrypted:'))
         candidates.push(...(isAbsolute(configured) ? [configured] : [join(current, configured), join(shared, configured)]))
+
       for (const candidate of candidates) {
         if (isSqlite(candidate) && isRegularFile(candidate))
           project.sqlite.add(realpathSync(candidate))
@@ -130,10 +145,12 @@ export function discoverManagedProjects(webRoot: string, stateRoot = '/var/lib')
         }
       }
     }
+
     const snapshots = join(sharedDatabase, 'snapshots')
     if (isRealDirectory(snapshots))
       project.files.add(realpathSync(snapshots))
   }
+
   return Object.fromEntries([...projects].map(([name, project]) => [name, {
     sqlite: [...project.sqlite].sort(),
     files: [...project.files].sort(),
@@ -154,10 +171,13 @@ export async function discoverPostgresDatabases(): Promise<Array<{ name: string,
 export function retireMissingDatabase(inventory: BackupInventory, name: string, liveNames: ReadonlySet<string>): void {
   if (liveNames.has(name))
     throw new Error('A live database cannot be retired from backup selection')
+
   const selection = Object.hasOwn(inventory.projects, name) ? inventory.projects[name] : undefined
+
   if (selection?.postgres?.length !== 1 || selection.postgres[0] !== name
     || selection.sqlite?.length || selection.files?.length || selection.mysql?.length)
     throw new Error('Only a missing database-only selection can be retired')
+
   const retired = inventory.retired_databases ??= []
   retired.push({ name, specification: selection, retired_at: Math.floor(Date.now() / 1000) })
   delete inventory.projects[name]

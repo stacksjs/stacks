@@ -13,6 +13,7 @@ export async function accountHolder(request: Pick<RequestInstance, 'user'>, what
     return response.unauthorized('Unauthenticated.')
   if (!await hasFullAccountAccess(request))
     return response.forbidden(`A scoped token cannot ${what}.`)
+
   return { id: Number(user.id), email: String(user.email ?? ''), name: user.name ? String(user.name) : null }
 }
 
@@ -27,6 +28,7 @@ export function requestCredential(request: Pick<RequestInstance, 'headers'>): st
     ?? authCookieToken(request as unknown as Request)
   if (cookie)
     return cookie
+
   const header = request.headers.get('authorization') ?? ''
   return header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
 }

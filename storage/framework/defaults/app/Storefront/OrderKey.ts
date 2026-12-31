@@ -15,9 +15,11 @@ export async function orderForKey(orderId: unknown, key: unknown): Promise<Recor
   const given = String(key ?? '')
   if (!Number.isSafeInteger(id) || id <= 0 || given.length < 16)
     return null
+
   const order = await db.selectFrom('orders').where('id', '=', id).selectAll().executeTakeFirst()
   if (!order?.tracking_token)
     return null
+
   return keysMatch(String(order.tracking_token), given) ? (order as Record<string, unknown>) : null
 }
 

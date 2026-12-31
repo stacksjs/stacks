@@ -111,12 +111,14 @@ export function findOutOfScopeRelations(user: ModelSource[], excluded: ModelSour
 
   for (const model of user) {
     let text = ''
+
     try {
       text = readFileSync(model.file, 'utf8')
     }
     catch {
       continue
     }
+
     for (const match of text.matchAll(RELATION_ARRAY)) {
       for (const [, related] of (match[1] ?? '').matchAll(/['"]([A-Za-z]\w*)['"]/g)) {
         if (related && !have.has(related) && left.has(related) && !found.some(f => f.model === model.name && f.related === related))
@@ -157,6 +159,7 @@ export function outOfScopeRelationMessage(relations: OutOfScopeRelation[]): stri
  */
 function assertPackageModelsAreUsable(packaged: ModelSource[], framework: ModelSource[]): void {
   const seen = new Map<string, ModelSource>()
+
   for (const model of packaged) {
     const clash = seen.get(model.name)
     if (clash) {
@@ -168,10 +171,12 @@ function assertPackageModelsAreUsable(packaged: ModelSource[], framework: ModelS
         + `Rename one, or have both depend on a shared package that owns the model.`,
       )
     }
+
     seen.set(model.name, model)
   }
 
   const frameworkNames = new Set(framework.map(model => model.name))
+
   for (const model of packaged) {
     if (!frameworkNames.has(model.name))
       continue
@@ -210,9 +215,11 @@ function stage(models: ModelSource[]): string {
   // Another migration may still be reading its inputs, even in another process.
   const dir = mkdtempSync(join(root, 'generation-'))
   stagedDirs.add(dir)
+
   try {
     for (const model of models) {
       const target = join(dir, `${model.name}.ts`)
+
       try {
         symlinkSync(model.file, target)
       }
@@ -278,6 +285,7 @@ export function excludedFrameworkModels(options: { userRoot?: string, frameworkR
   const user = collectModels(options.userRoot ?? path.userModelsPath(), 'user')
   if (frameworkDefaultsContribute(user.length, options.includeFrameworkDefaults))
     return []
+
   return collectModels(options.frameworkRoot ?? path.frameworkPath('defaults/app/Models'), 'framework')
 }
 
@@ -324,10 +332,12 @@ function selectIncluded(allModels: ModelSource[], include: readonly string[] | u
     return { models: allModels, left: [] }
   if (!Array.isArray(include) || include.length === 0 || include.some(name => typeof name !== 'string' || !name.trim()))
     throw new Error('database.models.include must name at least one model')
+
   const selected = new Set(include.map(name => name.trim().toLowerCase()))
   const known = new Set(allModels.map(model => model.name.toLowerCase()))
   const unknown = [...selected].filter(name => !known.has(name))
   if (unknown.length) throw new Error(`database.models.include names unknown models: ${unknown.join(', ')}`)
+
   return {
     models: allModels.filter(model => selected.has(model.name.toLowerCase())),
     left: allModels.filter(model => !selected.has(model.name.toLowerCase())),
@@ -467,6 +477,7 @@ export function cleanupModelStaging(dir?: string): void {
   for (const stagedDir of dir === undefined ? stagedDirs : [dir]) {
     if (!stagedDirs.has(stagedDir))
       continue
+
     try {
       rmSync(stagedDir, { recursive: true, force: true })
       stagedDirs.delete(stagedDir)
@@ -522,10 +533,12 @@ export function declaredModelTables(options: {
  */
 export async function appModelTables(root?: string, templateRoot?: string): Promise<Set<string>> {
   const tables = new Set<string>()
+
   for (const file of appModelFiles(root, templateRoot)) {
     const definition = (await import(file)).default
     if (typeof definition?.table === 'string')
       tables.add(definition.table.toLowerCase())
   }
+
   return tables
 }

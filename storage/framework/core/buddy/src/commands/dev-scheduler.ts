@@ -18,6 +18,7 @@ export function devSchedulerEnabled(input: { flag?: boolean, env?: string, hasSc
     return false
   if (input.env !== undefined && ['0', 'false', 'off', 'no'].includes(input.env.trim().toLowerCase()))
     return false
+
   return input.hasScheduledWork
 }
 
@@ -29,9 +30,11 @@ export function devSchedulerEnabled(input: { flag?: boolean, env?: string, hasSc
 export async function hasScheduledWork(root: string, defaultJobs: () => Promise<string[]> = neededDefaultJobs): Promise<boolean> {
   if (existsSync(join(root, 'app', 'Scheduler.ts')))
     return true
+
   const jobs = join(root, 'app', 'Jobs')
   if (existsSync(jobs) && readdirSync(jobs).some(file => file.endsWith('.ts')))
     return true
+
   return (await defaultJobs()).length > 0
 }
 

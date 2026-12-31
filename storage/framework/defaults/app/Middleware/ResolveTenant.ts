@@ -29,12 +29,15 @@ function readHeader(request: TenantMiddlewareRequest | null | undefined, name: s
 function normalizeTenantValue(raw: unknown): TenantId | null {
   if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0)
     return raw
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed || !SAFE_TENANT_ID_RE.test(trimmed))
       return null
+
     return trimmed
   }
+
   return null
 }
 
@@ -63,6 +66,7 @@ export function extractSubdomainTenant(request: TenantMiddlewareRequest | null |
   hostname = hostname.toLowerCase().trim()
   if (hostname.startsWith('['))
     return null
+
   const colonIdx = hostname.indexOf(':')
   if (colonIdx !== -1)
     hostname = hostname.slice(0, colonIdx)
@@ -100,15 +104,19 @@ function collectUserTenantIds(user: Record<string, unknown>): Set<string> {
     user.team_id,
     user.teamId,
   ]
+
   for (const raw of directFields) {
     const normalized = normalizeTenantValue(raw)
     if (normalized !== null)
       allowed.add(String(normalized))
   }
+
   const collections = [user.tenants, user.teams, user.tenantIds, user.teamIds]
+
   for (const list of collections) {
     if (!Array.isArray(list))
       continue
+
     for (const entry of list) {
       const candidate = entry && typeof entry === 'object'
         ? (entry as Record<string, unknown>).id ?? (entry as Record<string, unknown>).slug ?? (entry as Record<string, unknown>).tenant_id
@@ -118,6 +126,7 @@ function collectUserTenantIds(user: Record<string, unknown>): Set<string> {
         allowed.add(String(normalized))
     }
   }
+
   return allowed
 }
 
@@ -125,6 +134,7 @@ function isPlatformSuperadmin(user: Record<string, unknown>): boolean {
   const roleVal = user.role
   if (typeof roleVal === 'string' && SUPERADMIN_ROLES.has(roleVal.trim().toLowerCase()))
     return true
+
   if (Array.isArray(user.roles)) {
     for (const r of user.roles) {
       const name = typeof r === 'string' ? r : (r && typeof r === 'object' ? String((r as Record<string, unknown>).name ?? (r as Record<string, unknown>).slug ?? '') : '')
@@ -132,6 +142,7 @@ function isPlatformSuperadmin(user: Record<string, unknown>): boolean {
         return true
     }
   }
+
   return user.is_superadmin === true || user.isSuperadmin === true
 }
 
@@ -158,6 +169,7 @@ export async function resolveTenantId(request: TenantMiddlewareRequest | null | 
   // Resolve authenticated user first so client-supplied headers/subdomains
   // cannot override tenant isolation.
   let user: Record<string, unknown> | null = null
+
   if (request?._authenticatedUser && typeof request._authenticatedUser === 'object') {
     user = request._authenticatedUser as Record<string, unknown>
   }
@@ -181,20 +193,25 @@ export async function resolveTenantId(request: TenantMiddlewareRequest | null | 
   const belongsTo = async (tenant: TenantId): Promise<boolean | null> => {
     if (userTenants.has(String(tenant)))
       return true
+
     const teams = userId === null ? null : await tenantNamesForUser(userId)
     if (teams)
       return teams.has(String(tenant))
+
     return userTenants.size > 0 ? false : null
   }
 
   // 1. Explicit X-Tenant-ID header (verified against authenticated membership)
   const headerTenant = normalizeTenantValue(readHeader(request, 'x-tenant-id'))
+
   if (headerTenant !== null) {
     if (trustedHeader || superadmin)
       return headerTenant
+
     if (user) {
       if (await belongsTo(headerTenant))
         return headerTenant
+
       throw new HttpError(403, 'Forbidden: X-Tenant-ID does not match authenticated user tenant.')
     }
     // Unauthenticated callers cannot spoof arbitrary tenant IDs via X-Tenant-ID.
@@ -202,9 +219,11 @@ export async function resolveTenantId(request: TenantMiddlewareRequest | null | 
 
   // 2. Subdomain
   const subdomainTenant = extractSubdomainTenant(request)
+
   if (subdomainTenant !== null) {
     if (user && !superadmin && !trustedHeader && await belongsTo(subdomainTenant) === false)
       throw new HttpError(403, 'Forbidden: tenant subdomain does not match authenticated user tenant.')
+
     return subdomainTenant
   }
 
@@ -226,6 +245,7 @@ function isTenantRequired(request: TenantMiddlewareRequest | null | undefined): 
   const param = request?._middlewareParams?.tenant ?? request?._middlewareParams?.ResolveTenant
   if (typeof param !== 'string')
     return false
+
   return param.split(',').map(part => part.trim().toLowerCase()).includes('required')
 }
 
@@ -235,9 +255,11 @@ function isTenantRequired(request: TenantMiddlewareRequest | null | undefined): 
  */
 export async function withTenantContext<T>(request: TenantMiddlewareRequest, fn: () => T | Promise<T>): Promise<T> {
   const tenantId = await resolveTenantId(request)
+
   if (tenantId === null) {
     if (isTenantRequired(request))
       throw new HttpError(400, 'Tenant context is required.')
+
     return await fn()
   }
 
@@ -262,9 +284,11 @@ const resolveTenant = new Middleware({
 
   async handle(request) {
     const tenantId = await resolveTenantId(request)
+
     if (tenantId === null) {
       if (isTenantRequired(request))
         throw new HttpError(400, 'Tenant context is required.')
+
       return
     }
 
@@ -286,9 +310,11 @@ const resolveTenant = new Middleware({
   return async (req: EnhancedRequest, next) => {
     try {
       const tenantId = await resolveTenantId(req)
+
       if (tenantId === null) {
         if (isTenantRequired(req))
           throw new HttpError(400, 'Tenant context is required.')
+
         return await next()
       }
 
@@ -298,6 +324,7 @@ const resolveTenant = new Middleware({
     catch (thrown) {
       if (thrown instanceof Response)
         return thrown
+
       throw thrown
     }
   }

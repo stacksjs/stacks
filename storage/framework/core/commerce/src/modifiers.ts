@@ -83,10 +83,12 @@ export function indexCatalogItems<TItem extends CatalogItem>(
   catalog: { sections?: Array<CatalogSection<TItem>> } | null | undefined,
 ): Map<number, TItem> {
   const index = new Map<number, TItem>()
+
   for (const section of catalog?.sections ?? []) {
     for (const item of section.items)
       index.set(item.id, item)
   }
+
   return index
 }
 
@@ -111,6 +113,7 @@ export function toggleModifierChoice(
     return chosen.length <= group.min ? null : chosen.filter(id => id !== optionId)
   if (group.max === 1)
     return [optionId]
+
   return chosen.length >= group.max ? null : [...chosen, optionId]
 }
 
@@ -122,10 +125,12 @@ export function stepModifierChoice(
 ): number[] | null {
   if (!group.allowsQuantity || group.max <= 1)
     return toggleModifierChoice(group, chosen, optionId)
+
   if (step === -1) {
     const index = chosen.lastIndexOf(optionId)
     return index < 0 ? null : chosen.toSpliced(index, 1)
   }
+
   return chosen.length < group.max ? [...chosen, optionId] : null
 }
 
@@ -175,6 +180,7 @@ export function configuredLineCents(
   line: Pick<ConfiguredLine, 'unitCents' | 'modifierIds' | 'quantity'>,
 ): number {
   let cents = line.unitCents
+
   for (const group of item?.groups ?? []) {
     for (const optionId of line.modifierIds) {
       const option = group.options.find(candidate => candidate.id === optionId)
@@ -182,6 +188,7 @@ export function configuredLineCents(
         cents += option.priceDeltaCents
     }
   }
+
   return cents * line.quantity
 }
 
@@ -193,6 +200,7 @@ export function configuredSelectionCents(
     return 0
 
   let cents = config.item.priceCents
+
   for (const group of config.item.groups ?? []) {
     for (const optionId of config.choices[group.id] ?? []) {
       const option = group.options.find(candidate => candidate.id === optionId)
@@ -200,6 +208,7 @@ export function configuredSelectionCents(
         cents += option.priceDeltaCents
     }
   }
+
   return cents * config.quantity
 }
 
@@ -208,6 +217,7 @@ export function parseMoneyTextToCents(text: string): number | null {
   const amount = String(text).trim().replace(',', '.')
   if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(amount) || amount === '' || amount === '.')
     return null
+
   return Math.round(Number(amount) * 100)
 }
 
@@ -247,6 +257,7 @@ export function formatPopularPresetCount(count: number): string {
     return '20+ people'
   if (n >= 10)
     return '10+ people'
+
   return `${Math.max(1, n)} ${n === 1 ? 'person' : 'people'}`
 }
 
@@ -262,12 +273,14 @@ export function rankPopularModifierPresets(
     return []
 
   const optionById = new Map<number, { group: ModifierGroup, name: string }>()
+
   for (const group of groups) {
     for (const option of group.options)
       optionById.set(option.id, { group, name: option.name })
   }
 
   const buckets = new Map<string, { ids: number[], count: number }>()
+
   for (const entry of historicalModifierSets) {
     if (!entry.modifierIds?.length)
       continue
@@ -278,6 +291,7 @@ export function rankPopularModifierPresets(
       const group = optionById.get(id)?.group
       if (!group || (!group.allowsQuantity && id === ids[index - 1]))
         return false
+
       const total = (totals.get(group.id) ?? 0) + 1
       totals.set(group.id, total)
       return total <= group.max
@@ -303,15 +317,18 @@ export function rankPopularModifierPresets(
     for (const group of groups)
       choices[group.id] = []
     const counts = new Map<number, number>()
+
     for (const id of bucket.ids) {
       const { group } = optionById.get(id)!
       choices[group.id]!.push(id)
       counts.set(id, (counts.get(id) ?? 0) + 1)
     }
+
     const summary = [...counts].slice(0, 3).map(([id, count]) => {
       const { name } = optionById.get(id)!
       return count > 1 ? `${count}× ${name}` : name
     }).join(', ')
+
     return {
       rank: idx + 1,
       orderCount: bucket.count,
@@ -328,11 +345,13 @@ export function applyModifierPreset(
   preset: Pick<PopularModifierPreset, 'choices'>,
 ): Record<number, number[]> {
   const base = defaultModifierChoices(item)
+
   for (const group of item.groups ?? []) {
     const picked = preset.choices[group.id]
     if (Array.isArray(picked) && (picked.length > 0 || group.min === 0))
       base[group.id] = picked.slice(0, Math.max(1, group.max))
   }
+
   return base
 }
 
@@ -358,10 +377,13 @@ export function selectCrossSellGroups<TItem extends CatalogItem & { popular?: bo
 
   for (const section of sections) {
     const secName = String(section.name ?? '')
+
     for (const item of section.items) {
       if (used.has(item.id))
         continue
+
       const hay = `${secName} ${item.name}`
+
       if (dessertPattern.test(hay) && desserts.length < maxDesserts) {
         desserts.push(item)
         used.add(item.id)
@@ -377,6 +399,7 @@ export function selectCrossSellGroups<TItem extends CatalogItem & { popular?: bo
     for (const item of section.items) {
       if (used.has(item.id) || explore.length >= maxExplore)
         continue
+
       explore.push(item)
       used.add(item.id)
     }
@@ -430,6 +453,7 @@ export function evaluateMenuPhotoReward(input: {
   orderDelivered: boolean
   alreadySubmitted: boolean
 }): MenuPhotoRewardEvaluation {
+
   const rewardCents = Math.max(0, Math.round(Number(input.rewardCents) || 0))
   if (!input.enabled || rewardCents <= 0)
     return { eligible: false, rewardCents: 0, reason: 'disabled' }
@@ -437,5 +461,6 @@ export function evaluateMenuPhotoReward(input: {
     return { eligible: false, rewardCents: 0, reason: 'already_submitted' }
   if (!input.orderDelivered)
     return { eligible: false, rewardCents, reason: 'not_delivered' }
+
   return { eligible: true, rewardCents }
 }

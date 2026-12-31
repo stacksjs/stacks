@@ -36,12 +36,14 @@ function browserCommand(url: string): string[] {
     return ['open', url]
   if (process.platform === 'win32')
     return ['cmd', '/c', 'start', '', url]
+
   return ['xdg-open', url]
 }
 
 function openBrowser(url: string): void {
   if (!process.stdout.isTTY || process.env.CI)
     return
+
   Bun.spawn(browserCommand(url), { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).unref()
 }
 
@@ -49,11 +51,13 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted)
       return resolve()
+
     const done = (): void => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', done)
       resolve()
     }
+
     const timer = setTimeout(done, ms)
     signal?.addEventListener('abort', done, { once: true })
   })
@@ -93,8 +97,10 @@ function deps(signal?: AbortSignal, root?: string): HqCliDeps {
           project: grant.project?.id || undefined,
         })
       }
+
       if (service !== 'commshq' || !grant.ingestKey)
         return
+
       const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady.catch(() => {})
       const { setUpSendingDomainForApp } = await import('../commshq-domain-run')
@@ -139,6 +145,7 @@ function connectCommand(supportOnly = false) {
       // clapp hands a variadic argument over as one array.
       const requested = (args as unknown[]).flat().filter((value): value is string => typeof value === 'string')
       const resolved = resolveHqServices(supportOnly ? ['supporthq'] : requested)
+
       if ('error' in resolved) {
         console.error(resolved.error)
         process.exit(1)
@@ -147,16 +154,19 @@ function connectCommand(supportOnly = false) {
       const flags = options as { env?: string, open?: boolean, bundle?: boolean, verify?: boolean, timeout?: number | string, messenger?: boolean, layout?: string, sdkOnly?: boolean, 'sdk-only'?: boolean, sdkVersion?: string }
       const sdkOnly = supportOnly && (flags.sdkOnly || flags['sdk-only'])
       const sdkVersion = flags.sdkVersion
+
       if (sdkVersion !== undefined && !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/.test(sdkVersion)) {
         console.error('Use an exact published SDK version with --sdk-version, such as 0.75.701.')
         process.exitCode = 1
         return
       }
+
       if (sdkOnly && flags.messenger) {
         console.error('Use --sdk-only for the SDK alone, or --messenger to connect and mount the Messenger.')
         process.exitCode = 1
         return
       }
+
       const installSdk = async (directory: string, signal?: AbortSignal) => {
         const pantry = existsSync(join(directory, 'pantry.lock'))
           ? Bun.which(join(directory, 'pantry/.bin/pantry')) ?? Bun.which('pantry')
@@ -175,12 +185,15 @@ function connectCommand(supportOnly = false) {
           } : undefined,
         }, sdkVersion)
       }
+
       if (sdkOnly) {
         const { projectPath } = await import('@stacksjs/path')
         process.exitCode = await installSdk(projectPath()) ? 0 : 1
         return
       }
+
       const environment = typeof flags.env === 'string' && flags.env.trim() ? flags.env.trim() : undefined
+
       if (environment) {
         try {
           hqEnvFile(environment)
@@ -191,6 +204,7 @@ function connectCommand(supportOnly = false) {
           return
         }
       }
+
       const seconds = Number(flags.timeout)
       const { config, app } = await hqConfig()
       const { projectPath: appPath } = await import('@stacksjs/path')
@@ -212,13 +226,16 @@ function connectCommand(supportOnly = false) {
           routes: routeSyncInput,
         }, deps(controller.signal, appPath()))
         const supportConnected = result.outcomes.some(outcome => outcome.service === 'supporthq' && outcome.status === 'connected')
+
         if (supportConnected && !controller.signal.aborted) {
           const { projectPath } = await import('@stacksjs/path')
+
           if (!await installSdk(projectPath(), controller.signal)) {
             process.exitCode = controller.signal.aborted ? 130 : 1
             return
           }
         }
+
         if (result.ok && flags.messenger && supportConnected && !controller.signal.aborted) {
           const { projectPath, frameworkPath } = await import('@stacksjs/path')
           const { config: fullConfig, overridesReady } = await import('@stacksjs/config')
@@ -229,6 +246,7 @@ function connectCommand(supportOnly = false) {
           }, deps(controller.signal))
           if (!installed) { process.exitCode = 1; return }
         }
+
         process.exit(controller.signal.aborted ? 130 : result.ok && (!supportOnly || supportConnected) ? 0 : 1)
       }
       finally {
@@ -255,6 +273,7 @@ const sync = defineCommand({
   handle: async (options) => {
     const { config, app } = await hqConfig()
     const input = await routeSyncInput()
+
     if ((options as { dryRun?: boolean }).dryRun) {
       const { print } = deps()
       const { summarizeRouteManifest } = await import('@stacksjs/hq/route-manifest')
@@ -262,14 +281,17 @@ const sync = defineCommand({
       print(`${counts.total} route check(s) for ${input.baseUrl || 'an app with no APP_URL'}: ${counts.page} page(s), ${counts.public} public, ${counts.guard} behind auth, ${counts.validation} validated.`)
       for (const check of input.manifest.checks)
         print(`  ${check.kind.padEnd(10)} ${check.id}  expects ${check.expect.join(' or ')}`)
+
       if (input.manifest.skipped.length) {
         print(`${input.manifest.skipped.length} left out:`)
         for (const route of input.manifest.skipped)
           print(`  ${route.method} ${route.path}: ${route.reason}`)
       }
+
       print('Nothing was sent.')
       process.exit(0)
     }
+
     const ok = await runHqRouteSync(config, { name: app }, input, deps())
     process.exit(ok ? 0 : 1)
   },
@@ -389,11 +411,13 @@ const openDesktop = defineCommand({
         for (const p of synced)
           console.log(`  ${HQ_DESKTOP_APPS[p.service].appName.padEnd(12)} ${p.name} (${p.url})`)
       }
+
       if (!serviceArg)
         process.exit(0)
     }
 
     const requested = String(serviceArg || '').toLowerCase()
+
     if (!isHqDesktopService(requested)) {
       console.error(`Unknown desktop HQ service ${JSON.stringify(serviceArg)}. Available: ${HQ_DESKTOP_SERVICES.join(', ')}.`)
       process.exit(1)
@@ -411,6 +435,7 @@ const openDesktop = defineCommand({
 
     const deepLink = buildHqDeepLink(requested, profile)
     const installedApp = findInstalledDesktopApp(requested)
+
     if (installedApp && process.platform === 'darwin') {
       console.log(`Opening ${info.appName} desktop app (${installedApp})...`)
       Bun.spawn(['open', '-a', installedApp, deepLink], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).unref()

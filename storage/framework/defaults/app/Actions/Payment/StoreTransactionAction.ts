@@ -38,6 +38,7 @@ export default new Action({
 
       if (!transaction)
         return response.error('Could not confirm the transaction record.', 500)
+
       return response.json(transaction)
     }
     catch (error) {

@@ -57,6 +57,7 @@ async function defaultResolveUser(req: Request): Promise<Record<string, unknown>
   catch {
     // Auth module or DB unavailable for this render.
   }
+
   return null
 }
 
@@ -79,12 +80,14 @@ export async function buildStxRequestContext(
   // CSRF token: reuse existing double-submit cookie token, previously minted
   // token on the request, or mint a fresh one.
   let csrf = ''
+
   for (const name of CSRF_COOKIE_NAMES) {
     if (cookies[name]) {
       csrf = cookies[name]!
       break
     }
   }
+
   if (!csrf && typeof reqWithMeta._csrfToken === 'string' && reqWithMeta._csrfToken)
     csrf = reqWithMeta._csrfToken
   if (!csrf)
@@ -93,6 +96,7 @@ export async function buildStxRequestContext(
 
   // Flash errors & old input from signed form-flash cookie.
   let pathname = '/'
+
   try {
     pathname = new URL(req.url).pathname
   }
@@ -108,6 +112,7 @@ export async function buildStxRequestContext(
 
   // Authenticated user (fail-soft to guest).
   let user: Record<string, unknown> | null = null
+
   try {
     user = options.resolveUser
       ? await options.resolveUser(req)
@@ -178,6 +183,7 @@ async function loadDefaultScopes(): Promise<ResolvedScopes> {
             add: (key: string | Record<string, unknown>, value?: unknown) => unknown
           }
         }
+
         if (utilsMod.Context && typeof utilsMod.Context.scope === 'function') {
           const ctx = utilsMod.Context
           contextScope = fn => ctx.scope(fn)

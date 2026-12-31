@@ -108,12 +108,14 @@ export function modelActionFields(validations: unknown, asking: Record<string, F
       continue
     // A file rule carries no name at all.
     const kind = rule.name === null || rule.name === undefined ? 'file' : String(rule.name)
+
     if (UNASKABLE.has(kind)) {
       // Optional: left out of the form. Required: there is no asking for it.
       if (rule.isRequired === true)
         unaskable.push(name)
       continue
     }
+
     const said = asking[name]
     const derived = modelFieldType(name, { validation: { rule } })
     const type = said?.input && TEXT_KINDS.has(derived) ? said.input : derived
@@ -130,10 +132,12 @@ export function modelActionFields(validations: unknown, asking: Record<string, F
       ...(said?.help ? { help: said.help } : {}),
     })
   }
+
   for (const name of Object.keys(asking)) {
     if (!fields.some(field => field.name === name))
       ignored.push(`describes a field '${name}' that the action does not take`)
   }
+
   return { fields, unaskable, ignored }
 }
 
@@ -180,7 +184,9 @@ function conditions(when: unknown): ModelActionDefinition['when'] | null {
     return []
   if (typeof when !== 'object' || Array.isArray(when))
     return null
+
   const parsed: ModelActionDefinition['when'] = []
+
   for (const [name, wanted] of Object.entries(when as Record<string, unknown>)) {
     const negated = wanted !== null && typeof wanted === 'object' && !Array.isArray(wanted)
     // `{ not: ... }` and nothing else: an object with any other key is a
@@ -188,12 +194,15 @@ function conditions(when: unknown): ModelActionDefinition['when'] | null {
     // the very records it was meant to leave out.
     if (negated && Object.keys(wanted).join() !== 'not')
       return null
+
     const listed = negated ? (wanted as { not: unknown }).not : wanted
     const values = Array.isArray(listed) ? listed : [listed]
     if (!/^[A-Z_]\w*$/i.test(name) || values.length === 0 || !values.every(isValue))
       return null
+
     parsed.push(negated ? { column: column(name), values, not: true } : { column: column(name), values })
   }
+
   return parsed
 }
 
@@ -211,29 +220,37 @@ export function modelActionDefinitions(Model: DashboardModelLike | null | undefi
 
   const actions: ModelActionDefinition[] = []
   const problems: string[] = []
+
   for (const [index, entry] of declared.entries()) {
     const name = typeof entry?.name === 'string' ? entry.name.trim() : ''
     const called = name ? `'${name}'` : `actions[${index}]`
+
     if (!/^[a-z][a-z\d]*(?:-[a-z\d]+)*$/i.test(name)) {
       problems.push(name ? `${called} is not a usable name: letters and digits, in camelCase or kebab-case` : `${called} has no name`)
       continue
     }
+
     if (actions.some(action => action.name === name)) {
       problems.push(`${called} is declared twice`)
       continue
     }
+
     const handler = typeof entry.action === 'string' ? entry.action.trim().replace(/\.ts$/, '') : ''
+
     if (!/^Actions\/[\w/-]+$/.test(handler)) {
       problems.push(`${called} does not name an action to run: \`action\` is its path under app/, as in 'Actions/Orders/ShipOrderAction'`)
       continue
     }
+
     const when = conditions(entry.when)
+
     if (!when) {
       problems.push(`${called} has a \`when\` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not`)
       continue
     }
     // How the action's input is asked for, in the words `dashboard.fields` uses.
     const asking: Record<string, FieldAsking> = {}
+
     if (entry.fields !== undefined) {
       if (!entry.fields || typeof entry.fields !== 'object' || Array.isArray(entry.fields)) {
         problems.push(`${called} has \`fields\` that is not an object keyed by the input's name`)
@@ -247,12 +264,15 @@ export function modelActionDefinitions(Model: DashboardModelLike | null | undefi
         }
       }
     }
+
     const on: unknown[] = entry.on === undefined ? [...DEFAULT_PLACES] : Array.isArray(entry.on) ? entry.on : [entry.on]
     const places = PLACES.filter(place => on.includes(place))
+
     if (places.length === 0 || places.length !== on.length) {
       problems.push(`${called} lists a place under \`on\` that is not 'record', 'row' or 'bulk'`)
       continue
     }
+
     actions.push({
       name,
       label: typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : modelActionLabel(name),
@@ -266,6 +286,7 @@ export function modelActionDefinitions(Model: DashboardModelLike | null | undefi
       asking,
     })
   }
+
   return { actions, problems }
 }
 
@@ -274,6 +295,7 @@ function holds(stored: unknown, wanted: ModelActionValue): boolean {
     return stored === null || stored === undefined || stored === ''
   if (typeof wanted === 'boolean')
     return (stored === true || stored === 1 || stored === '1' || stored === 'true') === wanted
+
   return stored !== null && stored !== undefined && String(stored) === String(wanted)
 }
 
@@ -329,9 +351,11 @@ async function resolveWithRouter(handler: string): Promise<{ validations?: unkno
 export async function modelActions(Model: DashboardModelLike | null | undefined, modelName: string, resolve: ResolveHandler = resolveWithRouter): Promise<ModelActionDefinition[]> {
   const { actions, problems } = modelActionDefinitions(Model)
   const offered: ModelActionDefinition[] = []
+
   for (const action of actions) {
     const key = `${modelName}:${action.name}:${action.handler}`
     let checked = loadable.get(key)
+
     if (!checked) {
       checked = resolve(action.handler).then(
         resolved => ({ validations: (resolved as { validations?: unknown } | null | undefined)?.validations }),
@@ -339,7 +363,9 @@ export async function modelActions(Model: DashboardModelLike | null | undefined,
       )
       loadable.set(key, checked)
     }
+
     const loaded = await checked
+
     if ('failure' in loaded) {
       problems.push(`'${action.name}' names ${action.handler}, which could not be loaded (${loaded.failure})`)
       continue
@@ -347,6 +373,7 @@ export async function modelActions(Model: DashboardModelLike | null | undefined,
     // What the action takes, as a form. One that requires what no form can
     // give is a button that could only be refused.
     const { fields, unaskable, ignored } = modelActionFields(loaded.validations, action.asking)
+
     if (unaskable.length > 0) {
       problems.push(`'${action.name}' runs ${action.handler}, which requires ${describeUnaskable(unaskable)}: ${unaskable.length === 1 ? 'a value' : 'values'} a form cannot give (a list, a structure, a file or a password)`)
       continue
@@ -361,9 +388,11 @@ export async function modelActions(Model: DashboardModelLike | null | undefined,
     const key = `${modelName}:${problem}`
     if (warned.has(key))
       continue
+
     warned.add(key)
     console.warn(`[dashboard] ${modelName} dashboard.actions: ${problem}. It is left out.`)
   }
+
   return offered
 }
 
@@ -386,8 +415,10 @@ export async function modelActionOutcome(result: Response, label: string): Promi
   const text = await result.text().catch(() => '')
   let body: Record<string, unknown> = {}
   let json = false
+
   try {
     const parsed = text ? JSON.parse(text) as unknown : null
+
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       body = parsed as Record<string, unknown>
       json = true

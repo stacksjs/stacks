@@ -9,5 +9,6 @@ export function dashboardRequestValue(
   const value = request.get<unknown>(key, fallback)
   if (Array.isArray(value))
     return value.length > 0 ? String(value[0]).trim() : fallback
+
   return value == null ? fallback : String(value).trim()
 }

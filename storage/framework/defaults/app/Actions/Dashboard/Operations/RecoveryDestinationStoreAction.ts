@@ -54,11 +54,13 @@ export default new Action({
     try {
       let credentialRef: string | undefined
       let encryptionKeyRef: string | undefined
+
       if (accessKeyId || secretAccessKey) {
         credentialRef = `${secretRoot}/credentials`
         await runtime.secrets.put(credentialRef, JSON.stringify({ accessKeyId, secretAccessKey, ...(sessionToken ? { sessionToken } : {}) }))
         storedSecrets.push(credentialRef)
       }
+
       if (encryption !== 'provider') {
         encryptionKeyRef = `${secretRoot}/encryption-key`
         await runtime.secrets.put(encryptionKeyRef, encryptionKey)

@@ -37,15 +37,18 @@ export async function loadCampaignDeliveryContext(id: number): Promise<CampaignD
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
     ? (record as { get: (key: string) => unknown }).get.bind(record)
     : null
   const obj = record as Record<string, unknown>
+
   for (const key of keys) {
     const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -74,6 +77,7 @@ export function validateCampaignDelivery(
 
   if (!['draft', 'scheduled', 'paused', 'failed'].includes(status))
     return `Campaigns in ${status || 'unknown'} status cannot enter delivery.`
+
   const rawSegment = value(campaign, 'segment_definition', 'segmentDefinition')
   const hasRecoverySegment = typeof rawSegment === 'string'
     ? rawSegment.trim().length > 0 && rawSegment.trim() !== '{}' && rawSegment.trim() !== 'null'
@@ -84,12 +88,14 @@ export function validateCampaignDelivery(
     return 'Email campaigns require a subject.'
   if (!text(value(campaign, 'template')).trim())
     return 'Email campaigns require a template name or raw HTML.'
+
   if (!hasRecoverySegment) {
     if (listStatus !== 'active')
       return 'Campaign delivery requires an active email list.'
     if (activeMembers < 1)
       return 'The selected email list has no active subscribers.'
   }
+
   return ''
 }
 

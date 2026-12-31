@@ -50,14 +50,17 @@ export interface DiscoveredMailable {
 export function discoverMailables(): DiscoveredMailable[] {
   const dir = userMailPath()
   if (!existsSync(dir)) return []
+
   const entries = readdirSync(dir, { withFileTypes: true })
   const out: DiscoveredMailable[] = []
+
   for (const entry of entries) {
     if (!entry.isFile()) continue
     if (!entry.name.endsWith('.ts')) continue
     if (entry.name.endsWith('.d.ts')) continue
     if (entry.name.endsWith('.test.ts')) continue
     if (entry.name.endsWith('.spec.ts')) continue
+
     const base = entry.name.replace(/\.ts$/, '')
     out.push({
       name: base,
@@ -65,6 +68,7 @@ export function discoverMailables(): DiscoveredMailable[] {
       slug: kebabCase(base),
     })
   }
+
   out.sort((a, b) => a.name.localeCompare(b.name))
   return out
 }
@@ -82,6 +86,7 @@ export function discoverMailables(): DiscoveredMailable[] {
 export async function loadSampleProps(slug: string): Promise<Record<string, unknown> | null> {
   const samplePath = userEmailsPath(`_previews/${slug}.ts`)
   if (!existsSync(samplePath)) return null
+
   try {
     const mod = await import(samplePath)
     const props = mod.default ?? mod.props ?? null
@@ -129,6 +134,7 @@ export async function renderMailablePreview(mailable: DiscoveredMailable): Promi
     text: '',
     sampleProps: null,
   }
+
   try {
     const mod = await import(mailable.path) as Record<string, unknown>
     const Cls = pickMailableConstructor(mod)
@@ -182,14 +188,17 @@ export async function renderMailablePreview(mailable: DiscoveredMailable): Promi
 function pickMailableConstructor(mod: Record<string, unknown>): (new (props?: Record<string, unknown>) => Mailable) | null {
   const candidates: unknown[] = []
   if (mod.default) candidates.push(mod.default)
+
   for (const key of Object.keys(mod)) {
     if (key !== 'default') candidates.push(mod[key])
   }
+
   for (const candidate of candidates) {
     if (typeof candidate !== 'function') continue
     if (!(candidate.prototype instanceof Mailable)) continue
     // eslint-disable-next-line pickier/no-unused-vars -- `props` names the constructor arg for readability in the cast type.
     return candidate as new (props?: Record<string, unknown>) => Mailable
   }
+
   return null
 }

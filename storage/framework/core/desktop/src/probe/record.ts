@@ -34,11 +34,13 @@ export function browserFromUserAgent(userAgent: string): { name: string, version
     ['Safari', /Version\/([\d.]+).*Safari\//],
     ['WebKit', /AppleWebKit\/([\d.]+)/],
   ]
+
   for (const [name, pattern] of patterns) {
     const match = userAgent.match(pattern)
     if (match)
       return { name, version: match[1]! }
   }
+
   return { name: 'unknown', version: 'unknown' }
 }
 
@@ -54,6 +56,7 @@ function webgl2(payload: ProbePagePayload): ProbeResult {
   const gl = payload.webgl2
   if (!gl.ok)
     return { status: 'unavailable', note: `No WebGL2 context: ${gl.error ?? 'unknown reason'}.`, data: { ...gl } }
+
   const renderer = gl.unmaskedRenderer || gl.renderer
   return {
     status: 'available',
@@ -68,6 +71,7 @@ function webgpu(payload: ProbePagePayload): ProbeResult {
     return { status: 'unavailable', note: 'navigator.gpu is undefined.', data: { ...gpu } }
   if (!gpu.adapter || !gpu.device)
     return { status: 'unavailable', note: `navigator.gpu exists but ${gpu.adapter ? 'requestDevice()' : 'requestAdapter()'} failed: ${gpu.error ?? 'no reason given'}.`, data: { ...gpu } }
+
   const name = [...new Set([gpu.vendor, gpu.architecture].filter(Boolean))].join(' ') || 'unnamed adapter'
   return {
     status: 'available',
@@ -133,6 +137,7 @@ function inputLatency(payload: ProbePagePayload): ProbeResult {
 
   const kinds = { pointerdown: input.pointerdown, pointermove: input.pointermove, keydown: input.keydown } as const
   const total = Object.values(kinds).reduce((sum, list) => sum + list.length, 0)
+
   if (total === 0) {
     const window = payload.interaction.skipped ? 'The interactive window was skipped' : `No trusted input reached the page in the ${payload.interaction.windowMs / 1000} s window`
     return {
@@ -144,6 +149,7 @@ function inputLatency(payload: ProbePagePayload): ProbeResult {
 
   const summary: Record<string, unknown> = { ...context }
   const parts: string[] = []
+
   for (const [kind, list] of Object.entries(kinds)) {
     const toFrame = latency(list.map(sample => sample.toFrameMs))
     const toPostFrame = latency(list.map(sample => sample.toPostFrameMs))
@@ -151,7 +157,9 @@ function inputLatency(payload: ProbePagePayload): ProbeResult {
     if (toFrame)
       parts.push(`${kind} p50 ${toFrame.p50Ms} ms to next frame (${toFrame.samples} ${toFrame.samples === 1 ? 'sample' : 'samples'})`)
   }
+
   summary.eventTiming = latency(input.eventTimingDurations)
+
   if (total < MIN_INPUT_SAMPLES) {
     // A stray mouse movement is real input, but one sample is an anecdote,
     // not a percentile. Keep what was seen and say it was not enough.
@@ -161,6 +169,7 @@ function inputLatency(payload: ProbePagePayload): ProbeResult {
       data: summary,
     }
   }
+
   return {
     status: 'measured',
     note: `Event timestamp to the next rAF callback: ${parts.join('; ')}. Real input from the OS; no synthetic events.`,
@@ -189,6 +198,7 @@ function audio(payload: ProbePagePayload): ProbeResult {
       data,
     }
   }
+
   if (best.baseLatency === null && best.outputLatency === null)
     return { status: 'unavailable', note: `${unattended}, but neither baseLatency nor outputLatency is implemented.`, data }
 
@@ -203,6 +213,7 @@ function gamepad(payload: ProbePagePayload): ProbeResult {
   const g = payload.gamepad
   if (!g.present)
     return { status: 'unavailable', note: 'navigator.getGamepads is undefined.' }
+
   return {
     status: 'available',
     note: g.connected > 0
@@ -223,6 +234,7 @@ function fullscreen(payload: ProbePagePayload): ProbeResult {
     return { status: 'unavailable', note: `Element.requestFullscreen and webkitRequestFullscreen are both undefined, so the standard Fullscreen API engines call does nothing.${native}`, data }
 
   const ungestured = `Without a gesture: ${describeOutcome(f.ungestured)}.`
+
   switch (f.gestured.outcome) {
     case 'entered':
       return { status: 'available', note: `requestFullscreen() from a real click entered fullscreen. ${ungestured}${native}`, data }
@@ -241,6 +253,7 @@ function pointerLock(payload: ProbePagePayload): ProbeResult {
     return { status: 'unavailable', note: 'Element.requestPointerLock is undefined.', data }
 
   const ungestured = `Without a gesture: ${describeOutcome(p.ungestured)}.`
+
   switch (p.gestured.outcome) {
     case 'entered':
       return { status: 'available', note: `requestPointerLock() from a real click locked the pointer. ${ungestured}`, data }

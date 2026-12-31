@@ -99,6 +99,7 @@ export function databaseSessionLifetimeMs(override?: number): number {
   const lifetime = override ?? config.auth?.session?.lifetime ?? DEFAULT_DATABASE_SESSION_LIFETIME_MS
   if (!Number.isFinite(lifetime) || lifetime < 1000)
     throw new TypeError('[auth] Database browser-session lifetime must be at least one second in milliseconds.')
+
   const cap = sessionLifetimeMs()
   return cap > 0 ? Math.min(lifetime, cap) : lifetime
 }
@@ -196,6 +197,7 @@ export async function sessionLogin(
           if (!missingTable) throw err
         }
       }
+
       await db.insertInto('sessions')
         .values({
           id: sessionId,
@@ -209,10 +211,12 @@ export async function sessionLogin(
         .execute()
       const stored = await db.primary.selectFrom('sessions')
         .where('id', '=', sessionId).select(['user_id', 'expires_at']).executeTakeFirst()
+
       if (!stored || String(stored.user_id) !== String(user.id)
         || parseSqlDateTime(stored.expires_at)?.getTime() !== expiresAt.getTime()
         || (parseSqlDateTime(stored.expires_at)?.getTime() ?? 0) <= Date.now())
         throw new Error('Session insert did not persist a usable credential for the verified user.')
+
       await signedIn({ id: user.id!, email: user.email })
       return true
     })
@@ -235,6 +239,7 @@ export async function sessionLogin(
 export async function sessionLogout(sessionId: string): Promise<void> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return
+
   sessionId = identifier
   // A failed delete must reach the caller: otherwise a copied cookie remains
   // valid while the user is told they signed out (stacksjs/stacks#2599).
@@ -245,6 +250,7 @@ export async function sessionLogout(sessionId: string): Promise<void> {
     // Opaque credentials are byte-sensitive even with a case/accent-insensitive
     // database collation. A metadata identifier's Unicode alias is not a cookie.
     if (!current || String(current.id) !== sessionId) return
+
     await db.deleteFrom(sessionTable(sessionId)).where('id', '=', sessionId).execute()
     // A trigger can suppress a DELETE without throwing. Check the committed
     // outcome we promise, not merely whether the statement returned normally.
@@ -276,6 +282,7 @@ export async function sessionDestroyAll(userId: number, options: { exceptId?: st
     : options.exceptId
   if (options.exceptId?.startsWith('bs1_') && !exceptId)
     throw new TypeError('[auth] Invalid browser session credential to preserve.')
+
   await db.transaction(async () => {
     for (const table of ['sessions', 'auth_browser_sessions'] as const) {
       // `sessions` is the legacy store's name, and an application can own a
@@ -285,6 +292,7 @@ export async function sessionDestroyAll(userId: number, options: { exceptId?: st
       // nothing here to revoke. Asked of the catalog first: a DELETE that
       // fails on the missing column would roll the password change back.
       if (table === 'sessions' && !(await tableHasColumn('sessions', 'user_id'))) continue
+
       try {
         // A savepoint permits an absent legacy table without poisoning the
         // PostgreSQL transaction or skipping the other credential family.
@@ -380,6 +388,7 @@ function sessionIdleTimeoutExceeded(lastActivity: unknown): boolean {
   const seconds = Number(lastActivity)
   if (!Number.isFinite(seconds) || seconds <= 0)
     return true
+
   return Date.now() - seconds * 1000 > idleMs
 }
 
@@ -412,6 +421,7 @@ export function resolveSessionTouchIntervalMs(overrideMs?: number): number {
   if (overrideMs !== undefined) {
     if (!Number.isFinite(overrideMs) || overrideMs < 0)
       throw new TypeError('[auth] Session activity touch interval must be a non-negative number of milliseconds.')
+
     return overrideMs
   }
 
@@ -421,6 +431,7 @@ export function resolveSessionTouchIntervalMs(overrideMs?: number): number {
     return configured
 
   const envMs = process.env.AUTH_SESSION_TOUCH_INTERVAL_MS
+
   if (envMs !== undefined && envMs.trim() !== '') {
     const parsed = Number(envMs)
     if (Number.isFinite(parsed) && parsed >= 0)
@@ -428,6 +439,7 @@ export function resolveSessionTouchIntervalMs(overrideMs?: number): number {
   }
 
   const envSec = process.env.AUTH_SESSION_TOUCH_INTERVAL
+
   if (envSec !== undefined && envSec.trim() !== '') {
     const parsed = Number(envSec)
     if (Number.isFinite(parsed) && parsed >= 0)
@@ -456,6 +468,7 @@ async function touchSessionActivity(
 
   const nowSec = Math.floor(Date.now() / 1000)
   const lastSec = Number(lastActivity)
+
   if (effectiveIntervalMs > 0 && Number.isFinite(lastSec) && lastSec > 0) {
     const ageMs = (nowSec - lastSec) * 1000
     if (ageMs < effectiveIntervalMs)
@@ -467,6 +480,7 @@ async function touchSessionActivity(
     .where('id', '=', sessionId)
   touch = expiresAt == null ? touch.whereNull('expires_at') : touch.where('expires_at', '=', expiresAt)
   touch = lastActivity == null ? touch.whereNull('last_activity') : touch.where('last_activity', '=', lastActivity)
+
   try {
     await touch.execute()
   }
@@ -477,6 +491,7 @@ async function touchSessionActivity(
     log.warn(`[auth] Could not record activity on a session, which keeps its last recorded activity: ${errorText(error)}`)
     return false
   }
+
   return true
 }
 
@@ -487,7 +502,9 @@ export async function sessionUser(
 ): Promise<UserModel | undefined> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return undefined
+
   sessionId = identifier
+
   try {
     const query = db.primary.selectFrom(sessionTable(sessionId)).where('id', '=', sessionId)
     const session = config.auth?.session?.enforceFingerprint
@@ -498,6 +515,7 @@ export async function sessionUser(
       return undefined
 
     const expiresAt = parseSqlDateTime(session.expires_at)?.getTime() ?? 0
+
     if (Date.now() >= expiresAt) {
       // Delete only the expired version we read. A concurrent refresh may have
       // renewed this session before the cleanup reaches the database.
@@ -516,17 +534,21 @@ export async function sessionUser(
     }
 
     const userId = session.user_id as number
+
     if (!await sessionOwnerUsable(userId)) {
       await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return undefined
     }
+
     if (typeof User.find !== 'function')
       await ormReady
     const user = await User.find(userId)
+
     if (!user) {
       await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return undefined
     }
+
     await touchSessionActivity(sessionId, session.expires_at, session.last_activity, options?.touchIntervalMs)
     return user
   }
@@ -538,6 +560,7 @@ export async function sessionUser(
     // sent them to sign in). The caller decides what a failed check means.
     if (missingSessionTable(error) === sessionTable(sessionId))
       return undefined
+
     throw error
   }
 }
@@ -551,7 +574,9 @@ export async function sessionCheck(
 ): Promise<boolean> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return false
+
   sessionId = identifier
+
   try {
     const query = db.primary.selectFrom(sessionTable(sessionId)).where('id', '=', sessionId)
     const session = config.auth?.session?.enforceFingerprint
@@ -562,6 +587,7 @@ export async function sessionCheck(
       return false
 
     const expiresAt = parseSqlDateTime(session.expires_at)?.getTime() ?? 0
+
     if (Date.now() >= expiresAt) {
       await forgetRefusedSession(deleteObservedExpiredSession(sessionId, session.expires_at))
       return false
@@ -576,6 +602,7 @@ export async function sessionCheck(
       return false
 
     const userId = session.user_id as number
+
     if (!await sessionOwnerUsable(userId)) {
       await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return false
@@ -589,6 +616,7 @@ export async function sessionCheck(
     // As in `sessionUser`: only a missing sessions table means nobody.
     if (missingSessionTable(error) === sessionTable(sessionId))
       return false
+
     throw error
   }
 }
@@ -605,6 +633,7 @@ export async function sessionCheck(
 export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 * 60 * 1000): Promise<boolean> {
   const identifier = sessionCredentialIdentifier(sessionId)
   if (!identifier) return false
+
   sessionId = identifier
   if (!Number.isFinite(ttlMs) || ttlMs <= 0)
     return false
@@ -619,6 +648,7 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
       return false
 
     const expiresAt = parseSqlDateTime(session.expires_at)?.getTime() ?? 0
+
     if (Date.now() >= expiresAt) {
       await deleteObservedExpiredSession(sessionId, session.expires_at)
       return false
@@ -634,6 +664,7 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
 
     return await db.transaction(async () => {
       const mysql = getDatabaseDialect() === 'mysql'
+
       if (mysql) {
         // MySQL emulates RETURNING with reads. Lock the observed version first
         // so a repeatable-read snapshot cannot report a concurrently deleted
@@ -643,11 +674,14 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
           .select('id').lockForUpdate().executeTakeFirst()
         if (!current || String(current.id) !== sessionId) return false
       }
+
       const userId = session.user_id as number
+
       if (!await sessionOwnerUsable(userId, true)) {
         await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
         return false
       }
+
       const requestedExpiry = Date.now() + ttlMs
       const newExpiry = new Date(sessionLifetimeMs() > 0 ? Math.min(requestedExpiry, expiresAt) : requestedExpiry)
       // MySQL's whole-second TIMESTAMP must not round the promised deadline
@@ -656,6 +690,7 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
       if (mysql) newExpiry.setUTCMilliseconds(0)
       if (!Number.isFinite(newExpiry.getTime()) || newExpiry.getTime() <= Date.now())
         return false
+
       const lastActivity = Math.floor(Date.now() / 1000)
       const result = await db.updateTable(sessionTable(sessionId))
         .set({
@@ -684,6 +719,7 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
         .select(['id', 'user_id', 'expires_at', 'last_activity'])
       if (mysql) storedQuery = storedQuery.lockForUpdate()
       const stored = await storedQuery.executeTakeFirst()
+
       if (!stored || String(stored.id) !== sessionId || String(stored.user_id) !== String(session.user_id)
         || parseSqlDateTime(stored.expires_at)?.getTime() !== newExpiry.getTime()
         || Number(stored.last_activity) !== lastActivity
@@ -691,6 +727,7 @@ export async function sessionRefresh(sessionId: string, ttlMs: number = 24 * 60 
         throw new Error('[auth] Session renewal did not persist the requested credential.')
       if (!await sessionOwnerUsable(userId, true))
         throw new Error('[auth] Session owner disappeared or was disabled during renewal.')
+
       return true
     })
   }

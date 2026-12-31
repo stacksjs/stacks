@@ -41,17 +41,21 @@ const WARMUP = Math.max(10, Math.floor(ITERATIONS / 10))
 
 console.log(`zig-waf in process, ${files.length} rule file(s), ${ITERATIONS} requests each, Bun ${Bun.version} on ${process.platform}-${process.arch}`)
 console.log('scenario              p50 (us)   p99 (us)   mean (us)')
+
 for (const [name, request] of Object.entries(scenarios)) {
   for (let i = 0; i < WARMUP; i++) waf.inspect(request)
   const samples = new Float64Array(ITERATIONS)
+
   for (let i = 0; i < ITERATIONS; i++) {
     const start = Bun.nanoseconds()
     waf.inspect(request)
     samples[i] = (Bun.nanoseconds() - start) / 1000
   }
+
   samples.sort()
   const mean = samples.reduce((sum, value) => sum + value, 0) / ITERATIONS
   const at = (q: number) => samples[Math.min(ITERATIONS - 1, Math.floor(q * ITERATIONS))]!.toFixed(1)
   console.log(`${name.padEnd(22)}${at(0.5).padStart(8)}${at(0.99).padStart(11)}${mean.toFixed(1).padStart(12)}`)
 }
+
 waf.close()

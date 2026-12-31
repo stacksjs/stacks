@@ -52,11 +52,13 @@ export interface ReadConnectedHqUsageOptions {
 export function safeUpgradeUrl(raw: string | undefined): string | undefined {
   if (typeof raw !== 'string')
     return undefined
+
   const trimmed = raw.trim()
   if (!trimmed)
     return undefined
 
   let parsed: URL
+
   try {
     parsed = new URL(trimmed)
   }

@@ -18,9 +18,11 @@ export async function readCommerceCategories(run: CommerceSqlRunner = db): Promi
   const rows = sqlRows(await run.unsafe('SELECT * FROM categories ORDER BY display_order ASC, id ASC').execute())
   const records = rows.map(normalizeCommerceCategoryRecord)
   const ids = new Set(records.map(record => record.id))
+
   for (const record of records) {
     if (record.parentCategoryId && !ids.has(record.parentCategoryId))
       throw new TypeError(`Category ${record.id}.parent_category_id references missing Category ${record.parentCategoryId}.`)
   }
+
   return { records, summary: summarizeCommerceCategories(records) }
 }

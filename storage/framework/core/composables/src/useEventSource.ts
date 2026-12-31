@@ -70,11 +70,13 @@ export function useEventSource(
 
   function close(): void {
     const es = eventSourceRef.value
+
     if (es) {
       // Remove all custom listeners
       for (const { eventName, handler } of listeners) {
         es.removeEventListener(eventName, handler)
       }
+
       listeners = []
       es.close()
       eventSourceRef.value = null
@@ -100,6 +102,7 @@ export function useEventSource(
 
     es.onerror = (e: Event) => {
       error.value = e
+
       if (es.readyState === EventSource.CLOSED) {
         status.value = 'CLOSED'
       }

@@ -63,9 +63,11 @@ export function resetDashboardProviders(): void {
 function readSelection(section: unknown, domain: DashboardProviderDomain): DashboardProviderSelection {
   if (!section || typeof section !== 'object')
     return {}
+
   const providers = (section as { providers?: unknown }).providers
   if (!providers || typeof providers !== 'object')
     return {}
+
   const selection = (providers as Record<string, unknown>)[domain]
   return selection && typeof selection === 'object' ? selection as DashboardProviderSelection : {}
 }
@@ -107,6 +109,7 @@ export async function resolveDashboardDriver(domain: DashboardProviderDomain): P
     return cached
 
   let selection: DashboardProviderSelection = {}
+
   try {
     const { config, overridesReady } = await import('@stacksjs/config')
     // Rejection means boot could not read the application's config at all.
@@ -145,10 +148,12 @@ export async function readThroughProvider<T>(
 ): Promise<T> {
   try {
     const payload = await read()
+
     if (!isValid(payload)) {
       console.error(`[dashboard/api] the ${domain} provider answered with an unexpected shape`)
       return empty('This section could not be read from its provider.')
     }
+
     return payload
   }
   catch (error) {
@@ -182,6 +187,7 @@ export class DashboardProviderUnavailableError extends Error {
 export function hqUnavailableReason(result: HqUnavailable): string {
   const label = HQ_LABELS[result.service]
   const connect = `Run \`buddy hq:connect ${result.service}\``
+
   switch (result.reason) {
     case 'not_configured':
       return `${label} is not connected. ${connect} to connect it.`
@@ -210,6 +216,7 @@ export function hqUnavailableReason(result: HqUnavailable): string {
 export async function dashboardHqClient(domain: DashboardHqDomain, options: DashboardHqDriverOptions = {}): Promise<HqClient> {
   const service = HQ_DOMAIN_SERVICE[domain]
   let configured: HqServiceOptions | undefined
+
   try {
     const { config, overridesReady } = await import('@stacksjs/config')
     await overridesReady.catch(() => {})

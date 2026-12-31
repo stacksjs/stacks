@@ -90,12 +90,15 @@ class ImageTransformRejection extends Error {
 function canonicalizeTransformParams(params?: ImageTransformParams): string {
   if (!params)
     return ''
+
   const entries: string[] = []
+
   for (const key of CANONICAL_PARAM_KEYS) {
     const value = params[key]
     if (value !== undefined)
       entries.push(`${key}=${String(value)}`)
   }
+
   return entries.join('&')
 }
 
@@ -154,13 +157,16 @@ export function verifyImageTransformDetailed(
 ): VerifyImageTransformResult {
   if (!signature || !Number.isInteger(expires))
     return { valid: false, reason: 'missing' }
+
   const expected = Buffer.from(signImageTransform(path, expires, secret, options.params))
   const actual = Buffer.from(signature)
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
     return { valid: false, reason: 'invalid' }
+
   const now = options.now ?? Date.now()
   if (expires * 1000 <= now)
     return { valid: false, reason: 'expired' }
+
   return { valid: true }
 }
 
@@ -218,11 +224,13 @@ export function signedImageUrl(
   const sig = signImageTransform(normalizedPath, expires, secret, params)
   const query = new URLSearchParams()
   const order: readonly (keyof ImageTransformParams)[] = ['w', 'h', 'fit', 'format', 'q', 'dpr']
+
   for (const key of order) {
     const value = params[key]
     if (value !== undefined)
       query.set(key, String(value))
   }
+
   query.set('expires', String(expires))
   query.set('sig', sig)
 
@@ -241,9 +249,11 @@ function parseOptionalInt(raw: string | null, name: string, min: number, max: nu
     return undefined
   if (!/^\d+$/.test(raw))
     throw new TypeError(`Invalid ${name}`)
+
   const parsed = Number.parseInt(raw, 10)
   if (!Number.isInteger(parsed) || parsed < min || parsed > max)
     throw new TypeError(`${name} out of range`)
+
   return parsed
 }
 
@@ -252,9 +262,11 @@ function parseOptionalFloat(raw: string | null, name: string, min: number, max: 
     return undefined
   if (!/^\d+(?:\.\d+)?$/.test(raw))
     throw new TypeError(`Invalid ${name}`)
+
   const parsed = Number(raw)
   if (!Number.isFinite(parsed) || parsed <= min || parsed > max)
     throw new TypeError(`Invalid ${name}`)
+
   return parsed
 }
 
@@ -262,6 +274,7 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
   const cleanPrefix = `/${prefix.replace(/^\/+|\/+$/g, '')}/`
   if (!pathname.startsWith(cleanPrefix))
     return null
+
   const rawRelative = pathname.slice(cleanPrefix.length)
   // eslint-disable-next-line no-control-regex
   if (!rawRelative || rawRelative.includes('\\') || /[\u0000-\u001F\u007F]/.test(rawRelative))
@@ -269,16 +282,20 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
 
   const rawSegments = rawRelative.split('/')
   const decodedSegments: string[] = []
+
   for (const segment of rawSegments) {
     if (!segment)
       return null
+
     let decoded: string
+
     try {
       decoded = decodeURIComponent(segment)
     }
     catch {
       return null
     }
+
     if (
       !decoded
       || decoded === '.'
@@ -291,6 +308,7 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
     ) {
       return null
     }
+
     decodedSegments.push(decoded)
   }
 
@@ -303,6 +321,7 @@ async function defaultTransformPipeline(
   maxSourcePixels: number = DEFAULT_MAX_SOURCE_PIXELS,
 ): Promise<ImageTransformResult> {
   let metadata: { width: number, height: number, format?: string }
+
   try {
     metadata = await getMetadata(source)
   }
@@ -402,9 +421,11 @@ export function createImageTransformHandler(
     const rawExpires = search.get('expires')
     if (!sig || !rawExpires || !/^-?\d+$/.test(rawExpires))
       return errorResponse('Forbidden', 403)
+
     const expires = Number.parseInt(rawExpires, 10)
 
     let signedParams: ImageTransformParams
+
     try {
       const w = parseOptionalInt(search.get('w'), 'w', 1, 16_384)
       const h = parseOptionalInt(search.get('h'), 'h', 1, 16_384)
@@ -414,6 +435,7 @@ export function createImageTransformHandler(
       const fit = rawFit === null ? undefined : rawFit as ResizeFit
       if (fit !== undefined && !VALID_FITS.has(fit))
         throw new TypeError('Invalid fit')
+
       const rawFormat = search.get('format')
       const format = rawFormat === null ? undefined : rawFormat as ImageFormat
       if (format !== undefined && !VALID_FORMATS.has(format))
@@ -445,6 +467,7 @@ export function createImageTransformHandler(
     if (!verification.valid) {
       if (verification.reason === 'expired')
         return errorResponse('Transform URL expired', 410)
+
       return errorResponse('Invalid transform signature', 403)
     }
 
@@ -470,11 +493,13 @@ export function createImageTransformHandler(
       return errorResponse('Image not found', 404)
 
     let sourceBytes: Uint8Array
+
     if (typeof resolved === 'string') {
       try {
         const info = await stat(resolved)
         if (info.size > maxSourceBytes)
           return errorResponse('Source image exceeds maximum size', 413)
+
         sourceBytes = new Uint8Array(await readFile(resolved))
       }
       catch {
@@ -489,12 +514,14 @@ export function createImageTransformHandler(
       return errorResponse('Source image exceeds maximum size', 413)
 
     let result: ImageTransformResult
+
     try {
       result = await transformFn(sourceBytes, normalizedParams, request)
     }
     catch (err) {
       if (err instanceof ImageTransformRejection)
         return errorResponse(err.message, err.status)
+
       throw err
     }
 

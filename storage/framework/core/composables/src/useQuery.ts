@@ -19,18 +19,24 @@ function stableStringify(value: unknown): string {
   if (value === undefined) return '"__stx_undefined__"'
   if (value === null) return 'null'
   if (typeof value === 'bigint') return `"__stx_bigint__:${value.toString()}"`
+
   if (typeof value === 'number') {
     if (Number.isNaN(value)) return '"__stx_nan__"'
     if (!Number.isFinite(value)) return value > 0 ? '"__stx_inf__"' : '"__stx_ninf__"'
+
     return JSON.stringify(value)
   }
+
   if (typeof value !== 'object') return JSON.stringify(value)
+
   if (value instanceof Date) {
     const ms = value.getTime()
     return Number.isNaN(ms) ? '"__stx_date__:invalid"' : `"__stx_date__:${value.toISOString()}"`
   }
+
   if (value instanceof RegExp) return `"__stx_regexp__:${value.toString()}"`
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+
   const keys = Object.keys(value as Record<string, unknown>).sort()
   return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`).join(',')}}`
 }
@@ -155,10 +161,12 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
     const existing = gcTimers.get(hash)
     if (existing) clearTimeout(existing)
     if (!Number.isFinite(gcTime)) return
+
     if (gcTime <= 0) {
       removeIfCollectable(hash)
       return
     }
+
     const t = setTimeout(() => removeIfCollectable(hash), gcTime)
     ;(t as { unref?: () => void }).unref?.()
     gcTimers.set(hash, t)
@@ -172,6 +180,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
   function entry<T>(key: QueryKey): CacheEntry<T> {
     const hash = hashKey(key)
     let e = entries.get(hash) as CacheEntry<T> | undefined
+
     if (!e) {
       e = {
         key,
@@ -188,20 +197,24 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
       }
       entries.set(hash, e as CacheEntry)
     }
+
     return e
   }
 
   function notify(hash: string): void {
     const e = entries.get(hash)
     if (!e) return
+
     for (const fn of e.subscribers) fn()
   }
 
   function prefixMatches(prefix: QueryKey, candidate: QueryKey): boolean {
     if (prefix.length > candidate.length) return false
+
     for (let i = 0; i < prefix.length; i++) {
       if (stableStringify(prefix[i]) !== stableStringify(candidate[i])) return false
     }
+
     return true
   }
 
@@ -232,6 +245,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         ? (key: QueryKey) => prefixMatches(matcher as QueryKey, key)
         : (matcher as { predicate: (key: QueryKey) => boolean }).predicate
       const refetches: Promise<void>[] = []
+
       for (const e of entries.values()) {
         if (!matches(e.key)) continue
         // Remain stale even for staleTime: Infinity after a cancelled refetch.
@@ -251,13 +265,16 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
                 await e.inflight.catch(() => {})
                 return
               }
+
               if (e.invalidated && e.status !== 'fetching') {
                 const retryPromises: Promise<void>[] = []
+
                 for (const fn of e.subscribers) {
                   const res: unknown = fn()
                   if (res && typeof (res as { then?: unknown }).then === 'function')
                     retryPromises.push(res as Promise<void>)
                 }
+
                 if (retryPromises.length > 0)
                   await Promise.all(retryPromises)
               }
@@ -268,11 +285,13 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
 
         for (const fn of e.subscribers) {
           const result: unknown = fn()
+
           if (result && typeof (result as { then?: unknown }).then === 'function') {
             refetches.push(result as Promise<void>)
           }
         }
       }
+
       await Promise.all(refetches)
     },
 
@@ -303,11 +322,13 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         .then((result) => {
           if (controller.signal.aborted || e.controller !== controller)
             return result
+
           if (e.invalidationVersion !== startVersion) {
             // Invalidated mid-flight: do not write stale data or clear `invalidated`.
             e.status = e.data !== undefined ? 'success' : 'idle'
             return result
           }
+
           e.data = result
           e.error = null
           e.updatedAt = Date.now()
@@ -318,10 +339,12 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         .catch((err: unknown) => {
           if (controller.signal.aborted || e.controller !== controller)
             return undefined as T
+
           if (e.invalidationVersion !== startVersion) {
             e.status = e.data !== undefined ? 'success' : 'idle'
             return undefined as T
           }
+
           e.error = err instanceof Error ? err : new Error(String(err))
           e.status = 'error'
           e.invalidated = false
@@ -333,6 +356,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
             e.inflight = null
             notify(e.hash)
           }
+
           if (e.subscribers.size === 0 && e.inflight === null)
             scheduleGc(e.hash)
         })
@@ -341,6 +365,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         e.inflight = p
         notify(e.hash)
       }
+
       try { await p }
       catch { /* prefetch intentionally never throws */ }
     },
@@ -354,6 +379,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
 
       for (const e of entries.values()) {
         if (!matches(e.key)) continue
+
         if (e.controller) {
           const ctrl = e.controller
           e.controller = null
@@ -375,6 +401,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
           e.controller = null
         }
       }
+
       for (const t of gcTimers.values()) clearTimeout(t)
       gcTimers.clear()
       entries.clear()
@@ -382,6 +409,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
 
     gc(): number {
       let removed = 0
+
       for (const [hash, e] of entries) {
         if (collectable(e)) {
           entries.delete(hash)
@@ -389,6 +417,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
           removed++
         }
       }
+
       return removed
     },
 
@@ -482,6 +511,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
 
   function sync(): void {
     if (unsubscribed) return
+
     data.value = e.data
     error.value = e.error
     isFetching.value = e.status === 'fetching'
@@ -490,8 +520,10 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
 
   async function doFetch(force: boolean): Promise<void> {
     if (unsubscribed) return
+
     if (!force) {
       const fresh = e.data !== undefined && Date.now() - e.updatedAt < staleTime
+
       if (fresh) {
         sync()
         return
@@ -515,12 +547,14 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       .then((result) => {
         if (controller.signal.aborted || e.controller !== controller)
           return result
+
         if (e.invalidationVersion !== startVersion) {
           // Invalidated while in-flight: do not overwrite cache with stale data
           // and keep `invalidated = true` so `.finally()` triggers a fresh refetch.
           e.status = e.data !== undefined ? 'success' : 'idle'
           return result
         }
+
         e.data = result
         e.error = null
         e.updatedAt = Date.now()
@@ -531,10 +565,12 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       .catch((err: unknown) => {
         if (controller.signal.aborted || e.controller !== controller)
           return undefined as T
+
         if (e.invalidationVersion !== startVersion) {
           e.status = e.data !== undefined ? 'success' : 'idle'
           return undefined as T
         }
+
         e.error = err instanceof Error ? err : new Error(String(err))
         e.status = 'error'
         e.invalidated = false
@@ -546,6 +582,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
           e.inflight = null
           client._notify(e.hash)
         }
+
         if (e.subscribers.size === 0 && e.inflight === null)
           client._scheduleGc(e.hash)
       })
@@ -554,6 +591,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       e.inflight = p
       client._notify(e.hash)
     }
+
     try { await p }
     catch { /* surfaced via error ref */ }
     sync()
@@ -564,6 +602,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       // Return the Promise so `client.invalidate()` can await the refetch.
       return doFetch(true)
     }
+
     sync()
     return undefined
   })
@@ -571,6 +610,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
   const target: EventTarget | undefined = opts.window
     ?? (typeof window !== 'undefined' ? window : undefined)
   const winListeners: Array<[string, () => void]> = []
+
   if (target && enabled) {
     const onWake = (): void => { if (e.status !== 'fetching') void doFetch(false) }
     if (opts.refetchOnFocus) winListeners.push(['focus', onWake])
@@ -602,10 +642,12 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       return
     if (pollTimer !== null)
       return
+
     pollTimer = setInterval(() => {
       if (unsubscribed) return
       if (!allowBackground && docTarget && docTarget.visibilityState === 'hidden')
         return
+
       if (e.status !== 'fetching')
         void doFetch(true)
     }, intervalMs)
@@ -614,6 +656,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
   const onVisibilityChange = (): void => {
     if (unsubscribed || !enabled || intervalMs === false || allowBackground || !docTarget)
       return
+
     if (docTarget.visibilityState === 'hidden') {
       stopInterval()
     }
@@ -632,6 +675,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
 
   function unsubscribe(): void {
     if (unsubscribed) return
+
     unsubscribed = true
     isFetching.value = false
     isLoading.value = false
@@ -639,6 +683,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     if (!allowBackground && docTarget && intervalMs !== false)
       docTarget.removeEventListener('visibilitychange', onVisibilityChange)
     unsubscribeCache()
+
     if (target) {
       for (const [evt, fn] of winListeners) target.removeEventListener(evt, fn)
     }
@@ -706,6 +751,7 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
     let ctx: TCtx | undefined
     let result: TData | undefined
     let failure: Error | null = null
+
     try {
       try {
         if (opts.onMutate) ctx = await opts.onMutate(vars)
@@ -717,6 +763,7 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
         await opts.onError?.(failure, vars, ctx)
         throw failure
       }
+
       if (id === latest) data.value = result
       await opts.onSuccess?.(result, vars, ctx)
       return result

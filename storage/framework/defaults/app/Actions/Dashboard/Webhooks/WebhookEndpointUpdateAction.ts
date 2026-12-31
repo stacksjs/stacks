@@ -18,14 +18,17 @@ export default new Action({
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)
+
     const rawUrl = request.get<unknown>('url')
     const url = typeof rawUrl === 'string' ? rawUrl.trim() : undefined
     if (rawUrl !== undefined && !url)
       return response.json({ message: 'url must be non-empty text.' }, 422)
+
     const rawEvents = request.get<unknown>('events')
     const events = eventList(rawEvents)
     if (rawEvents !== undefined && !events?.length)
       return response.json({ message: 'Supply event names or * for all events.' }, 422)
+
     const rawStatus = request.get<unknown>('status')
     const status = typeof rawStatus === 'string' ? rawStatus.trim() : undefined
     if (rawStatus !== undefined && status !== 'active' && status !== 'disabled')
@@ -40,6 +43,7 @@ export default new Action({
         ? await updateWebhookEndpoint(id, { url, events })
         : await findWebhookEndpoint(id)
       const reason = dashboardRequestValue(request, 'reason')
+
       if (endpoint && status === 'active' && endpoint.status !== status) {
         await enableWebhookEndpoint(id)
         endpoint = await findWebhookEndpoint(id)
@@ -48,8 +52,10 @@ export default new Action({
         await disableWebhookEndpoint(id, reason || 'Disabled from the dashboard.')
         endpoint = await findWebhookEndpoint(id)
       }
+
       if (!endpoint)
         return response.json({ message: 'Webhook endpoint not found.' }, 404)
+
       return response.json({ endpoint: serializeWebhookEndpoint(endpoint) })
     }
     catch (error) {

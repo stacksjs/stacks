@@ -98,11 +98,13 @@ export function extractImports(file: string, contents: string): DocsImport[] {
       pending = null
       continue
     }
+
     if (!inside)
       continue
 
     if (pending) {
       pending.text += `\n${raw.trimEnd()}`
+
       if (specifierOf(pending.text)) {
         finish(pending)
         pending = null
@@ -133,6 +135,7 @@ function markdownFiles(dir: string): string[] {
     const full = join(dir, entry.name)
     if (entry.isDirectory())
       return markdownFiles(full)
+
     return entry.name.endsWith('.md') ? [full] : []
   })
 }
@@ -206,13 +209,16 @@ function compile(imports: DocsImport[]): SnippetFinding[] {
   // so nine findings looked new against a baseline that already contained them.
   // Two documents sharing a broken import are two broken documents anyway.
   const byName = new Map<string, DocsImport[]>()
+
   for (const entry of imports) {
     const name = `i${createHash('sha256').update(entry.text).digest('hex').slice(0, 16)}`
     const existing = byName.get(name)
+
     if (existing) {
       existing.push(entry)
       continue
     }
+
     byName.set(name, [entry])
     // `export {}` makes each file a module, so two samples importing the same
     // name do not collide as duplicate top-level identifiers.
@@ -234,11 +240,13 @@ function compile(imports: DocsImport[]): SnippetFinding[] {
     const match = line.match(/docs-imports\/(i[0-9a-f]+)\.ts.*?error (TS\d+): (.*)$/)
     if (!match)
       continue
+
     const occurrences = byName.get(match[1]!)
     if (!occurrences || occurrences.length === 0)
       continue
     if (!inScope(occurrences[0]!.specifier, match[2]!))
       continue
+
     for (const entry of occurrences) {
       findings.push({
         file: entry.file,

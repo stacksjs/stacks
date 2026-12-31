@@ -55,6 +55,7 @@ export function evaluatePunchCard(
   const canRedeem = hasReward && current >= target && eligibleOrder
 
   let discountCents = 0
+
   if (canRedeem) {
     if (rewardPercent > 0) {
       const rawPct = Math.round((safeSubtotal * rewardPercent) / 100)
@@ -176,9 +177,11 @@ export function evaluateReferralReward(input: ReferralRewardInput): ReferralRewa
   if (input.referrerCustomerId === input.refereeCustomerId) {
     return { eligible: false, reason: 'self_referral', referrerCreditCents: 0, refereeCreditCents: 0 }
   }
+
   if (input.refereePriorCompletedOrders > 0) {
     return { eligible: false, reason: 'already_ordered', referrerCreditCents: 0, refereeCreditCents: 0 }
   }
+
   const minFirstOrder = Math.max(0, Math.round(finiteOrZero(input.config.minimumFirstOrderCents)))
   if (!Number.isFinite(input.orderSubtotalCents) || input.orderSubtotalCents < minFirstOrder) {
     return { eligible: false, reason: 'below_minimum', referrerCreditCents: 0, refereeCreditCents: 0 }
@@ -230,6 +233,7 @@ export function evaluateMerchantReferral(input: MerchantReferralInput): Merchant
     return { qualified: false, reason: 'self_referral', referrerBonusCents: 0, refereeBonusCents: 0 }
   if (input.alreadyQualified)
     return { qualified: false, reason: 'already_qualified', referrerBonusCents: 0, refereeBonusCents: 0 }
+
   const minOrder = Math.max(0, Math.round(finiteOrZero(input.config.minimumFirstOrderCents)))
   if (!Number.isFinite(input.firstOrderSubtotalCents) || Math.round(input.firstOrderSubtotalCents) < minOrder)
     return { qualified: false, reason: 'below_minimum', referrerBonusCents: 0, refereeBonusCents: 0 }

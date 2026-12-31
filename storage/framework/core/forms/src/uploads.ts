@@ -181,8 +181,10 @@ function sniffMagicBytesMime(bytes: Uint8Array): string | null {
     const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!)
     if (brand === 'avif' || brand === 'avis')
       return 'image/avif'
+
     return 'video/mp4'
   }
+
   return null
 }
 
@@ -221,6 +223,7 @@ export function checkUpload(
 
   if (file.bytes instanceof Uint8Array && extension) {
     const expectedMimes = EXPECTED_MAGIC_BY_EXTENSION[extension]
+
     if (expectedMimes) {
       const detected = sniffMagicBytesMime(file.bytes)
       if (!detected || !expectedMimes.includes(detected)) {
@@ -260,5 +263,6 @@ export function malwareUploadRefusal(error: unknown, field: Pick<FormFieldDefini
     return { status: 422, message: `${field.label} could not be accepted.` }
   if (code === 'MALWARE_SCAN_FAILED')
     return { status: 503, message: `${field.label} could not be checked. Try again shortly.` }
+
   return null
 }

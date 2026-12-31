@@ -317,6 +317,7 @@ export function generateContainerFiles(options: GenerateContainerFilesOptions = 
 
   for (const item of planned) {
     const filePath = join(outputDir, item.filename)
+
     if (existsSync(filePath) && !options.force) {
       skipped.push(filePath)
       files.push({ filename: item.filename, path: filePath, status: 'skipped', content: item.content })

@@ -65,15 +65,18 @@ export interface CampaignSummary {
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
     ? (record as { get: (key: string) => unknown }).get.bind(record)
     : null
   const obj = record as Record<string, unknown>
+
   for (const key of keys) {
     const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -113,15 +116,18 @@ function campaignStatus(input: unknown): CampaignStatus {
 
 function groupedCounts(rows: readonly unknown[], idKey: string): Map<string, Record<string, number>> {
   const grouped = new Map<string, Record<string, number>>()
+
   for (const row of rows) {
     const id = text(value(row, idKey))
     const status = text(value(row, 'status')).toLowerCase()
     if (!id || !status)
       continue
+
     const current = grouped.get(id) || {}
     current[status] = (current[status] || 0) + number(value(row, 'count'))
     grouped.set(id, current)
   }
+
   return grouped
 }
 
@@ -276,6 +282,7 @@ export function validateCampaignWriteData(
 ): string {
   if (data.name.length < 3)
     return 'Campaign names must contain at least 3 characters.'
+
   const hasRecoverySegment = typeof data.segment_definition === 'string'
     && data.segment_definition.trim().length > 0
     && data.segment_definition.trim() !== '{}'
@@ -289,27 +296,32 @@ export function validateCampaignWriteData(
     return 'Email campaigns require a subject.'
   if (data.type === 'email' && !data.template)
     return 'Email campaigns require a template name or raw HTML.'
+
   if (data.status === 'scheduled') {
     if (!data.scheduled_at)
       return 'Scheduled campaigns require a schedule time.'
+
     const scheduledAt = new Date(data.scheduled_at.replace(' ', 'T')).getTime()
     if (!Number.isFinite(scheduledAt))
       return 'Enter a valid campaign schedule time.'
     if (scheduledAt <= now.getTime())
       return 'Campaign schedule time must be in the future.'
   }
+
   if (!/^[A-Z]{3}$/.test(data.currency))
     return 'Enter a three-letter currency code.'
   if (data.budget !== null && !isMinorAmount(data.budget))
     return 'Campaign budgets must be a whole number of minor units, for example 1999 for 19.99.'
   if (!isMinorAmount(data.spent))
     return 'Campaign spend must be a whole number of minor units, for example 1999 for 19.99.'
+
   if (data.start_date && data.end_date) {
     const startsAt = new Date(data.start_date.replace(' ', 'T')).getTime()
     const endsAt = new Date(data.end_date.replace(' ', 'T')).getTime()
     if (Number.isFinite(startsAt) && Number.isFinite(endsAt) && endsAt < startsAt)
       return 'Campaign end time must be after its start time.'
   }
+
   return ''
 }
 

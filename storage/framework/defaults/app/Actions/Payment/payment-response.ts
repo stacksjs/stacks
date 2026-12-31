@@ -19,6 +19,7 @@ export function paymentFailure(error: unknown): Response {
     return response.json({ message: error.message, driver: error.driver, code: error.code }, 502)
   if (error instanceof InputValidationError || error instanceof TypeError)
     return response.json({ message: error.message }, 422)
+
   throw error
 }
 
@@ -30,10 +31,12 @@ export function paymentFailure(error: unknown): Response {
 export function forBrowser<T>(value: T): T {
   if (Array.isArray(value))
     return value.map(entry => forBrowser(entry)) as T
+
   if (value && typeof value === 'object' && 'raw' in value) {
     const { raw: _raw, ...rest } = value as Record<string, unknown>
     return rest as T
   }
+
   return value
 }
 
@@ -45,6 +48,7 @@ export function forBrowser<T>(value: T): T {
 export function paymentMethodReference(value: unknown): number | string | null {
   if (typeof value === 'string' && /^pm_[a-zA-Z0-9_]+$/.test(value.trim()))
     return value.trim()
+
   return positiveIdOrNull(value)
 }
 
@@ -52,9 +56,11 @@ export function paymentMethodReference(value: unknown): number | string | null {
 export function allowsSubscriptionPrice(plan: string, type: string): boolean {
   if (!plan.trim() || !type.trim())
     return false
+
   const plans = saasPlans()
   if (!plans.length)
     return true
+
   const match = plans.find(entry => planKeyOf(entry) === plan || entry.productName === plan)
   return match?.pricing?.some(price => price.key === type && Boolean(price.interval)) ?? false
 }

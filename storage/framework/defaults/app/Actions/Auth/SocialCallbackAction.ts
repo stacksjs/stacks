@@ -160,6 +160,7 @@ export default new Action({
 function appleDisplayName(value: string): string {
   if (!value || value.length > 4096)
     return ''
+
   try {
     const name = (JSON.parse(value) as { name?: { firstName?: unknown, lastName?: unknown } })?.name
     return [name?.firstName, name?.lastName]
@@ -190,14 +191,17 @@ async function linkFromSettings(request: RequestInstance, provider: string, iden
   const user = await optionalRequestUser(request)
   if (!user?.id || Number(user.id) !== linkUserId)
     return land('social_error', 'Sign in to the account you want to connect, then try again.')
+
   try {
     await linkSocialAccount(linkUserId, provider, identity)
   }
   catch (error) {
     if (error instanceof SocialAccountError)
       return land('social_error', error.message)
+
     throw error
   }
+
   await logActivity({ type: 'account.social_linked', description: `Connected ${provider}`, subject: { type: 'User', id: linkUserId }, properties: { provider } })
   return land('social_linked', provider)
 }

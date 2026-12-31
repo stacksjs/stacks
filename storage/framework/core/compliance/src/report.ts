@@ -25,6 +25,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
     : COMPLIANCE_CHECKS
   const checks = activeChecks.map((check) => {
     let finding: ComplianceFinding
+
     try {
       finding = check.run(inputs, options.profile)
     }
@@ -36,6 +37,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
         fix: 'Verify the inputs for this check and rerun `buddy compliance:check`.',
       }
     }
+
     if (finding.status === 'pass') {
       return {
         id: check.id,
@@ -48,6 +50,7 @@ export function runComplianceChecks(inputs: ComplianceInputs, options: RunCompli
         fix: null,
       }
     }
+
     return {
       id: check.id,
       title: check.title,
@@ -97,6 +100,7 @@ export function formatComplianceReport(report: ComplianceReport): string {
   for (const check of report.checks) {
     const criteria = check[report.profile]
     lines.push(`  ${LABELS[check.status].padEnd(6)}  ${check.id.padEnd(width)}  ${check.title}${criteria.length ? ` [${criteria.join(', ')}]` : ''}`)
+
     if (check.status !== 'pass' || check.id === 'sensitive-fields') {
       const indent = ' '.repeat(12 + width)
       lines.push(`${indent}${check.detail}`)

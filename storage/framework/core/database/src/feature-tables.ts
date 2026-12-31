@@ -392,12 +392,15 @@ export interface MigrateFrameworkFeatureTablesResult {
 /** The columns a feature table's indexes are built on. */
 function indexedColumns(table: FrameworkFeatureTable): string[] {
   const columns = new Set<string>()
+
   for (const index of FEATURE_TABLE_INDEXES) {
     if (index.table !== table) continue
+
     const list = /\(([^)]*)\)\s*$/.exec(index.sql)?.[1] ?? ''
     for (const column of list.split(','))
       if (column.trim()) columns.add(column.trim())
   }
+
   return [...columns]
 }
 
@@ -412,10 +415,12 @@ function indexedColumns(table: FrameworkFeatureTable): string[] {
  */
 async function foreignColumns(table: FrameworkFeatureTable): Promise<string[]> {
   const missing: string[] = []
+
   for (const column of indexedColumns(table)) {
     if (!(await tableHasColumn(table, column)))
       missing.push(column)
   }
+
   return missing
 }
 
@@ -431,6 +436,7 @@ async function isFeatureTableEnabled(table: FrameworkFeatureTable): Promise<bool
   const owner = FEATURE_TABLE_OWNERS[table]
   if (!owner)
     return true
+
   try {
     const { feature, overridesReady } = await import('@stacksjs/config')
     await overridesReady.catch(() => {})
@@ -466,14 +472,17 @@ export async function migrateFrameworkFeatureTables(
       if (!builder) continue
       if (!explicitSelection && !(await isFeatureTableEnabled(table))) continue
       if (table === 'dashboard_preferences' && !(await tableExists('users'))) continue
+
       if (await tableExists(table)) {
         const missing = await foreignColumns(table)
+
         if (missing.length > 0) {
           conflicts.push(table)
           log.warn(`${table} already exists without the framework's ${missing.join(', ')} column (an application table of the same name, or an older copy of the framework's), so migrate left it as it is. The framework feature that uses ${table} cannot write to it until it is renamed or migrated.`)
           continue
         }
       }
+
       if (options.verbose) log.info(`Creating ${table} table...`)
       await db.unsafe(builder(sql)).execute()
       await addMissingColumns(table)
@@ -481,8 +490,10 @@ export async function migrateFrameworkFeatureTables(
     }
 
     const migratedSet = new Set<FrameworkFeatureTable>(migrated)
+
     for (const index of FEATURE_TABLE_INDEXES) {
       if (!migratedSet.has(index.table)) continue
+
       try {
         await db.unsafe(indexSqlForDialect(index.sql, dbDriver)).execute()
       }

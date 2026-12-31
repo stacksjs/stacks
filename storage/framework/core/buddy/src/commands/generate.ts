@@ -133,6 +133,7 @@ export function generate(buddy: CLI): void {
     .action(async (options: { dryRun?: boolean, framework?: boolean, dialect?: 'sqlite' | 'mysql' | 'postgres' }) => {
       if (options.dialect && !['sqlite', 'mysql', 'postgres'].includes(options.dialect))
         throw new Error('Database types require dialect sqlite, mysql, or postgres')
+
       const { buildDatabaseSchema } = await import('@stacksjs/orm')
 
       /*
@@ -377,6 +378,7 @@ export function generate(buddy: CLI): void {
     .option('--tasks <tasks>', 'Comma-separated generators to run: imports,migrations,types', { default: 'imports,migrations,types' })
     .action(async (options: { tasks: string }) => {
       const { generateProject } = await import('../project-generation')
+
       try {
         await generateProject(projectPath(), options.tasks)
       }
@@ -390,6 +392,7 @@ export function generate(buddy: CLI): void {
     .option('-p, --project [project]', descriptions.project, { default: false })
     .action(async () => {
       const { reviewGeneratedCommit } = await import('../generation-approval')
+
       try {
         const result = await reviewGeneratedCommit(projectPath(), async (diff) => {
           process.stdout.write(diff)
@@ -527,6 +530,7 @@ export function generate(buddy: CLI): void {
       }
 
       const perf = options.json ? undefined : await intro('buddy generate:docker')
+
       try {
         const result = generateContainerFiles({
           cwd: projectPath(),
@@ -625,6 +629,7 @@ async function regeneratePantryDeps(): Promise<number> {
     log.info('Run `pantry install` to install the updated dependencies.')
     return ExitCode.Success
   }
+
   log.error('No config/deps.ts found, so there is nothing to generate deps.yaml from.')
   return ExitCode.FatalError
 }

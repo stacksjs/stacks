@@ -53,6 +53,7 @@ export function exitWithParent(options: ExitWithParentOptions = {}): () => void 
   const stop = (): void => {
     if (stopped)
       return
+
     stopped = true
     if (timer)
       clearInterval(timer)
@@ -73,6 +74,7 @@ export function exitWithParent(options: ExitWithParentOptions = {}): () => void 
     // module's only import also keeps it cheap for the three dev entry
     // scripts that load it, one of which pulls in no logger at all.
     console.log(`  stacks ${reason} - stopping this dev process`)
+
     try {
       onExit?.()
     }

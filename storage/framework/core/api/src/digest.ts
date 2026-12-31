@@ -10,6 +10,7 @@ function digestChallenges(header: string): Challenge[] {
   let quoted = false
   let escaped = false
   let start = 0
+
   for (let index = 0; index < header.length; index++) {
     const char = header[index]
     if (escaped) { escaped = false; continue }
@@ -17,19 +18,25 @@ function digestChallenges(header: string): Challenge[] {
     if (char === '"') quoted = !quoted
     if (char === ',' && !quoted) { parts.push(header.slice(start, index)); start = index + 1 }
   }
+
   if (quoted || escaped) return []
+
   parts.push(header.slice(start))
   const challenges: Challenge[] = []
   let current: Challenge | undefined
+
   for (let part of parts) {
     part = part.trim()
     const scheme = /^([a-z][a-z0-9_-]*)[ \t]+(?=[^ \t=])/i.exec(part)
+
     if (scheme) {
       current = scheme[1]!.toLowerCase() === 'digest' ? Object.create(null) as Challenge : undefined
       if (current) challenges.push(current)
       part = part.slice(scheme[0].length)
     }
+
     if (!current) continue
+
     const parameter = /^([a-z][a-z0-9_-]*)\s*=\s*("(?:\\.|[^"\\])*"|[^\s]+)$/i.exec(part)
     if (!parameter) { current = undefined; challenges.pop(); continue }
     const key = parameter[1]!.toLowerCase()
@@ -37,6 +44,7 @@ function digestChallenges(header: string): Challenge[] {
     const raw = parameter[2]!
     current[key] = raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(.)/g, '$1') : raw
   }
+
   return challenges
 }
 
@@ -44,6 +52,7 @@ function digestChallenges(header: string): Challenge[] {
 export async function digestAuthorization(header: string, credentials: DigestCredentials, method: string, url: string, body: Uint8Array): Promise<string | null> {
   const candidates = digestChallenges(header).filter(challenge => /^(?:MD5|SHA-256)(?:-sess)?$/i.test(challenge.algorithm ?? 'MD5'))
     .sort((a, b) => Number(/^SHA-256/i.test(b.algorithm ?? '')) - Number(/^SHA-256/i.test(a.algorithm ?? '')))
+
   for (const challenge of candidates) {
     if (challenge.realm === undefined || !challenge.nonce) continue
     if (challenge.charset && challenge.charset.toUpperCase() !== 'UTF-8') continue
@@ -53,6 +62,7 @@ export async function digestAuthorization(header: string, credentials: DigestCre
     const offered = challenge.qop?.split(',').map(value => value.trim().toLowerCase())
     const qop = offered?.includes('auth') ? 'auth' : offered?.includes('auth-int') ? 'auth-int' : undefined
     if (offered && !qop) continue
+
     const algorithm = (challenge.algorithm ?? 'MD5').toUpperCase()
     const session = algorithm.endsWith('-SESS')
     const base = algorithm.startsWith('SHA-256') ? 'SHA-256' : 'MD5'
@@ -77,5 +87,6 @@ export async function digestAuthorization(header: string, credentials: DigestCre
     if (challenge.userhash?.toLowerCase() === 'true') fields.push('userhash=true')
     return `Digest ${fields.join(', ')}`
   }
+
   return null
 }

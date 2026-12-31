@@ -21,6 +21,7 @@ export interface ScanContext {
 export function shouldScan(option: StorageScanOption | undefined): boolean {
   if (option === false) return false
   if (option === undefined) return scanEnabled('storage')
+
   return true
 }
 
@@ -31,6 +32,7 @@ export function shouldScan(option: StorageScanOption | undefined): boolean {
  */
 export async function scanUploadBytes(input: ScanInput, option: StorageScanOption | undefined, context: ScanContext = {}): Promise<MalwareScanResult | undefined> {
   if (!shouldScan(option)) return undefined
+
   const extra = typeof option === 'object' ? option : {}
   return assertClean(input, {
     originalName: context.originalName,

@@ -44,6 +44,7 @@ export async function softDelete(id: number): Promise<boolean> {
     await db.updateTable('orders').set({ status: 'CANCELLED' }).where('id', '=', id).where('status', '=', 'CANCELED').execute()
     return true
   }
+
   return await update(id, { status: 'CANCELLED' }) !== undefined
 }
 
@@ -85,9 +86,11 @@ export async function bulkDestroy(ids: number[]): Promise<number> {
  */
 export async function bulkSoftDelete(ids: number[]): Promise<number> {
   let cancelled = 0
+
   for (const id of ids) {
     if (await softDelete(id))
       cancelled++
   }
+
   return cancelled
 }

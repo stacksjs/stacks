@@ -54,6 +54,7 @@
 
   function hasToken(el, token) {
     if (!el || !el.getAttribute) return false;
+
     var cls = el.getAttribute('class') || '';
     return (' ' + cls + ' ').indexOf(' ' + token + ' ') !== -1;
   }
@@ -61,6 +62,7 @@
   function isConnected(el) {
     try {
       if (typeof el.isConnected === 'boolean') return el.isConnected;
+
       return !!(el.ownerDocument && el.ownerDocument.documentElement.contains(el));
     } catch (e) {
       return false;
@@ -79,6 +81,7 @@
 
   function isSquarespaceForm(formEl) {
     if (!formEl || (formEl.tagName || '').toLowerCase() !== 'form') return false;
+
     return !!blockFor(formEl);
   }
 
@@ -86,9 +89,11 @@
   // visitor's answers): { formId, formName, ... }.
   function formIdentity(block) {
     var id = { formId: '', formName: '' };
+
     try {
       var script = block && block.querySelector('script.sqs-form-block-context');
       if (!script) return id;
+
       var parsed = JSON.parse(script.textContent || '{}');
       if (parsed && typeof parsed.formId === 'string') id.formId = parsed.formId;
       if (parsed && typeof parsed.formName === 'string') id.formName = parsed.formName;
@@ -104,8 +109,10 @@
     try {
       var hp = formEl.querySelector('#message-field');
       if (!hp) return false;
+
       var wrap = hp.closest && hp.closest('[aria-hidden="true"]');
       if (!wrap || !formEl.contains(wrap)) return false;
+
       return hp.value !== '';
     } catch (e) {
       return false;
@@ -136,6 +143,7 @@
     var n = (e && e.name) || '';
     var origin = pageOrigin();
     if (!origin || n.indexOf(origin + '/') !== 0) return false;
+
     return n.slice(origin.length).split(/[?#]/)[0] === SAVE_PATH;
   }
 
@@ -152,6 +160,7 @@
 
   function allSaveEntries() {
     var all = seenSaves.slice();
+
     try {
       if (window.performance && typeof window.performance.getEntriesByType === 'function') {
         var buffered = window.performance.getEntriesByType('resource');
@@ -166,9 +175,11 @@
   function saveEntriesSince(since) {
     var all = allSaveEntries();
     var out = [];
+
     for (var i = 0; i < all.length; i++) {
       if (all[i].startTime >= since && claimed.indexOf(all[i]) === -1) out.push(all[i]);
     }
+
     out.sort(function (x, y) { return x.startTime - y.startTime; });
     return out;
   }
@@ -183,23 +194,30 @@
     var other = false;
     var first = null;
     var submits = 0;
+
     for (var i = 0; i < submitLog.length; i++) {
       var s = submitLog[i];
       if (s.at > until || s.at < since - WATCH_MS) continue;
+
       if (s.at >= since) {
         if (s.form !== formEl) return true;
         continue;
       }
+
       if (s.form !== formEl) other = true;
       submits++;
       if (first === null || s.at < first) first = s.at;
     }
+
     if (!other) return false;
+
     var saves = allSaveEntries();
     var answered = 0;
+
     for (var j = 0; j < saves.length; j++) {
       if (saves[j].startTime >= first && saves[j].startTime < since) answered++;
     }
+
     return answered < submits;
   }
 
@@ -226,12 +244,14 @@
     for (var i = watchers.length - 1; i >= 0; i--) {
       var w = watchers[i];
       if (w.form === formEl) continue;
+
       if (!isConnected(w.form) || (block && w.block === block)) w.cleanup();
     }
   }
 
   function createWatcher(formEl, block) {
     var scope = (formEl.closest && formEl.closest('.form-wrapper')) || block;
+
     function markers() {
       var text = false;
       try { text = !!(scope && scope.querySelector('.form-submission-text')); } catch (e) {}
@@ -241,6 +261,7 @@
         text: text
       };
     }
+
     var w = {
       form: formEl,
       block: block,
@@ -264,10 +285,12 @@
       w.done = true;
       if (w.timer) { try { clearTimeout(w.timer); } catch (e) {} w.timer = null; }
       if (w.observer) { try { w.observer.disconnect(); } catch (e) {} w.observer = null; }
+
       if (w.pagehideArmed) {
         try { window.removeEventListener('pagehide', onPageHide, true); } catch (e) {}
         w.pagehideArmed = false;
       }
+
       removeWatcher(w);
     }
 
@@ -276,14 +299,17 @@
     // and the next confirmation tries again.
     function fire() {
       if (w.done) return false;
+
       var payload = { event: EVENT_NAME, form_id: w.identity.formId };
       if (w.identity.formName) payload.form_name = w.identity.formName;
+
       try {
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push(payload);
       } catch (e) {
         return false;
       }
+
       cleanup();
       firedForms.push(formEl);
       return true;
@@ -296,6 +322,7 @@
 
     function check() {
       if (w.done || !w.armed) return;
+
       if (!isConnected(formEl)) { cleanup(); return; }
       if (domConfirmsSuccess()) { fire(); return; }
       if (w.answered) return;
@@ -314,17 +341,20 @@
 
     function pageHideCheck() {
       if (w.done || !w.armed) return;
+
       if (!isConnected(formEl)) { cleanup(); return; }
       if (domConfirmsSuccess()) { fire(); return; }
       if (saveOwnershipAmbiguous(formEl, w.submitAt, now())) { cleanup(); return; }
       var entries = saveEntriesSince(w.submitAt);
       var last = entries[entries.length - 1];
       var status = statusOf(last);
+
       if (status !== null && status >= 200 && status < 300) {
         if (fire()) claimed.push(last);
         else cleanup();
         return;
       }
+
       cleanup();
     }
 
@@ -369,20 +399,27 @@
   function onResourceEntries(list) {
     var entries;
     try { entries = list.getEntries(); } catch (e) { return; }
+
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
       if (!e || !isSaveEntry(e)) continue;
+
       if (seenSaves.indexOf(e) === -1) { seenSaves.push(e); prune(); }
       var status = statusOf(e);
       if (status === null || claimed.indexOf(e) !== -1) continue;
+
       var candidates = [];
+
       for (var j = 0; j < watchers.length; j++) {
         var w = watchers[j];
         if (!w.done && w.armed && !w.answered && w.alive() && e.startTime >= w.submitAt) candidates.push(w);
       }
+
       if (candidates.length !== 1) continue;
+
       var c = candidates[0];
       if (saveOwnershipAmbiguous(c.form, c.submitAt, e.startTime)) continue;
+
       if (status >= 200 && status < 300) {
         if (c.fire()) claimed.push(e);
       } else {
@@ -397,19 +434,23 @@
     try {
       var formEl = event.target;
       if (!formEl || (formEl.tagName || '').toLowerCase() !== 'form') return;
+
       submitLog.push({ form: formEl, at: now() });
       prune();
       if (!isSquarespaceForm(formEl)) return;
+
       var block = blockFor(formEl);
       dropStaleWatchers(formEl, block);
       // Squarespace allows one success per page view.
       if (firedForms.indexOf(formEl) !== -1) return;
       if (hasToken(formEl, 'react-form-contents--submitted')) return;
+
       if (honeypotFilled(formEl)) {
         var old = findWatcher(formEl);
         if (old) old.cleanup();
         return;
       }
+
       var w = findWatcher(formEl) || createWatcher(formEl, block);
       w.refresh(now());
     } catch (e) {

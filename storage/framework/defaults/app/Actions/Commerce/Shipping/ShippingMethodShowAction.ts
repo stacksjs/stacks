@@ -11,6 +11,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Shipping method')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const model = await shippings.methods.fetchById(id)

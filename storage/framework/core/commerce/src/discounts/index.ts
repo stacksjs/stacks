@@ -64,6 +64,7 @@ async function rowsOrNone<Row>(read: () => Promise<Row[]>): Promise<Row[]> {
   catch (error) {
     if (isMissingTableError(error))
       return []
+
     throw error
   }
 }
@@ -98,6 +99,7 @@ export async function fetchByCode<Row extends { code?: string | null }>(table: '
   const typed = [...new Set(codes.map(code => String(code).trim()).filter(Boolean))]
   if (typed.length === 0)
     return []
+
   const wanted = new Set(typed.map(code => code.toUpperCase()))
   // SQLite's UPPER() leaves accented letters alone, so a code is also looked
   // for as it was typed and in capitals.
@@ -152,8 +154,10 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
 
       for (const { ruleId } of applied) {
         const key = String(ruleId)
+
         if (key.startsWith(DISCOUNT_PREFIX)) {
           const ok = await redeemDiscount(Number(key.slice(DISCOUNT_PREFIX.length)), trx)
+
           if (ok) {
             outcomes.push({ ruleId, ok: true })
           }
@@ -164,6 +168,7 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
         }
         else if (key.startsWith(COUPON_PREFIX)) {
           const result = await redeem(Number(key.slice(COUPON_PREFIX.length)), trx)
+
           if (result.ok) {
             outcomes.push({ ruleId, ok: true })
           }
@@ -187,6 +192,7 @@ export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'rul
   catch (err) {
     if (err instanceof AtomicRedeemRollback)
       return err.outcomes
+
     throw err
   }
 }
@@ -283,6 +289,7 @@ export async function store(input: NewDiscount): Promise<DiscountRow> {
   const row = await db.selectFrom('discounts').where('uuid', '=', uuid).selectAll().executeTakeFirst()
   if (!row)
     throw new Error('Discount insert could not be read back.')
+
   return row as unknown as DiscountRow
 }
 

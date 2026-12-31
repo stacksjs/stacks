@@ -25,6 +25,7 @@ type DeploymentPreviewConfig = TsCloudConfig
 function zoneRecordName(name: string | undefined, zone: string): string {
   if (!name || name === '@' || name === zone)
     return zone
+
   return name.endsWith(`.${zone}`) ? name : `${name}.${zone}`
 }
 
@@ -84,9 +85,11 @@ export function undeclaredEnvironmentProblem(config: DeploymentPreviewConfig | u
   const declared = Object.keys(config?.environments ?? {})
   if (environment === 'production' || domain || declared.length === 0 || declared.includes(environment))
     return undefined
+
   const domains = [...new Set(Object.values(config?.sites ?? {}).flatMap(site => strings(site?.domain)))]
   if (domains.length === 0)
     return undefined
+
   return `config/cloud.ts declares no '${environment}' environment (it has: ${declared.join(', ')}), so this would deploy to production's addresses: ${domains.join(', ')}. `
     + `Declare it under \`environments\`, for example ${environment}: { type: '${environment}', domainPrefix: '${environment}' }, or name an address with --domain.`
 }
@@ -94,6 +97,7 @@ export function undeclaredEnvironmentProblem(config: DeploymentPreviewConfig | u
 export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>(config: T, domain?: unknown): T {
   if (domain !== undefined && typeof domain !== 'string')
     throw new Error('Domain must be a valid DNS name.')
+
   const override = domain?.trim().toLowerCase()
   if (!override) return config
   if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(override))
@@ -111,6 +115,7 @@ export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>
     const normalized = value.toLowerCase()
     if (normalized === current) return override
     if (normalized.endsWith(`.${current}`)) return `${value.slice(0, -current.length)}${override}`
+
     return value.replace(new RegExp(`(https?://)((?:[a-z0-9-]+\\.)*)${current.replace(/[.]/g, '\\.')}(?=[:/?#]|$)`, 'gi'), (_match, scheme: string, prefix: string) => `${scheme}${prefix}${override}`)
   }
 
@@ -118,6 +123,7 @@ export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>
     ...config,
     sites: Object.fromEntries(entries.map(([name, site]) => {
       if (!site) return [name, site]
+
       const next = { ...site }
       if (typeof next.domain === 'string') next.domain = replaceHost(next.domain)
       else if (Array.isArray(next.domain)) next.domain = next.domain.map(value => typeof value === 'string' ? replaceHost(value) : value)
@@ -127,6 +133,7 @@ export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>
         if (typeof redirect.to === 'string') redirect.to = replaceHost(redirect.to)
         next.redirect = redirect
       }
+
       return [name, next]
     })),
   }
@@ -135,6 +142,7 @@ export function applyDeploymentDomainOverride<T extends DeploymentPreviewConfig>
 function strings(value: unknown): string[] {
   if (typeof value === 'string' && value.trim()) return [value.trim()]
   if (!Array.isArray(value)) return []
+
   return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
 }
 
@@ -160,6 +168,7 @@ export function enabledManagedServices(config: DeploymentPreviewConfig): string[
   const managed = (config.infrastructure?.compute as { managedServices?: unknown } | undefined)?.managedServices
   if (!managed || typeof managed !== 'object')
     return []
+
   return Object.entries(managed as Record<string, unknown>)
     .filter(([, value]) => value === true || (Boolean(value) && typeof value === 'object' && (value as { enabled?: unknown }).enabled !== false))
     .map(([name]) => name)
@@ -320,6 +329,7 @@ export function createDeploymentPreview(options: CreateDeploymentPreviewOptions)
   // tenant script carries passwords, and SSM would keep them (see
   // awsSameBoxMailMessage).
   const mailReconciled = isSshPipelineProvider(provider) || (boxDeploy && Boolean(options.mail?.attachTo))
+
   if (options.mail && mailReconciled && publishesDns && !publicationHeld) {
     const { domain, attachTo: mailOwner } = options.mail
     const target = mailOwner ? `the attached '${mailOwner}' server` : 'the deployment server'

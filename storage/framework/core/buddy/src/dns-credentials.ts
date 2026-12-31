@@ -54,14 +54,17 @@ export function envFileForEnvironment(environment = 'production', directory?: st
  */
 export function envFileKeys(content: string): Set<string> {
   const keys = new Set<string>()
+
   for (const line of content.split(/\r?\n/)) {
     const match = line.match(/^\s*(?:export\s+)?([A-Z_][\w.]*)\s*=\s*(.*)$/i)
     if (!match)
       continue
+
     const value = match[2]!.trim().replace(/^(["'])(.*)\1$/, '$2').trim()
     if (value)
       keys.add(match[1]!)
   }
+
   return keys
 }
 
@@ -86,6 +89,7 @@ export function dnsCredentialPresence(
   env: Record<string, string | undefined> = process.env,
 ): DnsCredentialPresence {
   const alternatives = DNS_PROVIDER_ENV_KEYS[provider]
+
   for (const source of ['file', 'environment'] as const) {
     const has = (key: string): boolean => source === 'file' ? fileKeys.has(key) : !!env[key]?.trim()
     if (alternatives.some(keys => keys.every(has)))
@@ -128,6 +132,7 @@ export async function resolveZoneNameservers(domain: string, timeoutMs = 1500): 
 
   for (let i = 0; i < labels.length - 1; i++) {
     const zone = labels.slice(i).join('.')
+
     try {
       const nameservers = await resolver.resolveNs(zone)
       if (nameservers.length > 0)

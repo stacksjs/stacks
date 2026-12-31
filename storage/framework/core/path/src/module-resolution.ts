@@ -9,9 +9,11 @@ export function resolveModulePath(specifier: string, importerDirectory: string):
   // Scoped names are unambiguously packages; a broken export must not silently
   // turn into a path beneath the generated registry.
   if (specifier.startsWith('@')) return Bun.resolveSync(specifier, importerDirectory)
+
   const local = resolve(importerDirectory, specifier)
   // Older registries may contain a bare filename rather than ./filename.
   if (existsSync(local)) return local
+
   return Bun.resolveSync(specifier, importerDirectory)
 }
 

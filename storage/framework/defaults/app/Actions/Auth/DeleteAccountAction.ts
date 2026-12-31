@@ -16,26 +16,34 @@ import { passkeyParty } from './passkey-config'
 
 async function ownsSharedTeam(userId: number): Promise<boolean> {
   if (!await tableExists('team_members')) return false
+
   const ownerships = await db.primary.selectFrom('team_members').where('user_id', '=', userId)
     .where('role', '=', TEAM_OWNER_ROLE).select('team_id').execute()
   const teamIds = ownerships.map(row => Number(row.team_id))
   if (!teamIds.length) return false
+
   await lockRows(db, 'teams', teamIds)
+
   for (const teamId of teamIds) {
     const members = await db.primary.selectFrom('team_members').where('team_id', '=', teamId)
       .select(['user_id', 'role', 'status']).execute()
     if (!members.some(member => Number(member.user_id) === userId && member.role === TEAM_OWNER_ROLE)) continue
+
     const others = members.filter(member => Number(member.user_id) !== userId)
     if (!others.length) continue
+
     const coOwners = others.filter(member => member.role === TEAM_OWNER_ROLE && member.status === 'active').map(member => Number(member.user_id))
+
     if (!coOwners.length || !await db.primary.selectFrom('users').where('id', 'in', coOwners)
       .where('disabled_at', 'is', null).select('id').executeTakeFirst()) return true
   }
+
   return false
 }
 
 async function holdsSubscription(userId: number): Promise<boolean> {
   if (!await tableExists('subscriptions')) return false
+
   let query = db.primary.selectFrom('subscriptions').where('user_id', '=', userId).select('provider_status')
   if (getDatabaseDialect() !== 'sqlite') query = query.lockForUpdate()
   const rows = await query.execute()
@@ -48,12 +56,14 @@ async function confirmPasswordlessAccount(userId: number, ceremony: unknown, cre
 
   const party = passkeyParty()
   if (!party || !credential || typeof credential !== 'object') return false
+
   try {
     await finishPasskeyConfirmation(userId, ceremony, credential as AuthenticationCredentialJSON, party)
     return true
   }
   catch (error) {
     if (error instanceof PasskeyError) return false
+
     throw error
   }
 }
@@ -80,9 +90,11 @@ export default new Action({
   async handle(request) {
     const user = await accountHolder(request, 'delete the account')
     if (user instanceof Response) return user
+
     const proof = request.jsonBody as { password?: unknown, code?: unknown, ceremony?: unknown, credential?: unknown } | undefined
 
     const { id } = user
+
     try {
       await db.transaction(async () => {
         const account = await lockRow(db, 'users', { id })
@@ -99,6 +111,7 @@ export default new Action({
           throw new HttpError(409, 'Transfer ownership or delete the team you own before deleting your account.')
         if (await holdsSubscription(id))
           throw new HttpError(409, 'Cancel your subscription before deleting your account.')
+
         await config.auth.beforeUserDelete?.(id)
 
         // The retained account row must never sign in by password, passkey, or
@@ -113,6 +126,7 @@ export default new Action({
         const subject = result.changes.find(change => change.model === GDPR_SUBJECT_MODEL)
         if (!subject || subject.action === 'keep')
           throw new HttpError(409, 'This account cannot be erased online. Contact the application operator.')
+
         const retained = await lockRow(db, 'users', { id })
         if (retained && !isDisabledAccount(retained))
           throw new Error('Erasure must preserve the disabled state of a retained account.')
@@ -121,6 +135,7 @@ export default new Action({
     catch (error) {
       if (error instanceof HttpError && error.status < 500)
         return Response.json({ message: error.message }, { status: error.status, headers: { 'Cache-Control': 'private, no-store' } })
+
       throw error
     }
 

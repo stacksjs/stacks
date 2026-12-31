@@ -143,11 +143,14 @@ export function redactSensitive(attributes: Record<string, unknown> | null | und
     return null
 
   const safe: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(attributes)) {
     if (SENSITIVE_FIELD_PATTERNS.some(pattern => pattern.test(key)))
       continue
+
     safe[key] = value
   }
+
   return safe
 }
 

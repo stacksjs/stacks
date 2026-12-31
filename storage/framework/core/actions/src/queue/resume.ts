@@ -5,6 +5,7 @@ import { resumeQueue } from '@stacksjs/queue'
 
 const options = queueActionOptions()
 const queue = options.queue
+
 if (!queue) {
   await log.error('Usage: buddy queue:resume --queue=<name>')
   process.exit(1)

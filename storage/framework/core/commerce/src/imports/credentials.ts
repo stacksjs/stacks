@@ -52,12 +52,14 @@ export function readAccountCredentials(source: string, env: Env): AccountCredent
     throw new MissingCredentialsError(`Customers and orders can be imported from ${Object.keys(ACCOUNT_CREDENTIAL_ENV).join(', ')}; got "${source}".`)
 
   const missing = names.filter(name => !read(env, name))
+
   if (missing.length > 0) {
     const what = missing.length === 1 ? `${missing[0]} is not set` : `${missing.join(' and ')} are not set`
     throw new MissingCredentialsError(`Importing customers or orders from ${key} needs Admin API credentials in the environment: ${what}. They are read from env (or .env) only, never from a flag, so they stay out of shell history. ${ACCOUNT_CREDENTIAL_HELP[key]}`)
   }
 
   const values = names.map(name => read(env, name)!)
+
   for (const [index, value] of values.entries()) {
     if (/\s/.test(value))
       throw new MissingCredentialsError(`${names[index]} contains whitespace; paste the credential exactly as issued. ${ACCOUNT_CREDENTIAL_HELP[key]}`)
@@ -71,6 +73,7 @@ export function readAccountCredentials(source: string, env: Env): AccountCredent
   // A sales channel key (SWSC) is the Store API's public key, not an integration.
   if (/^SWSC/i.test(values[0]!))
     throw new MissingCredentialsError(`SHOPWARE_CLIENT_ID looks like a sales channel access key (SWSC...), which only reads the public catalog. ${ACCOUNT_CREDENTIAL_HELP.shopware}`)
+
   return { source: 'shopware', clientId: values[0]!, clientSecret: values[1]! }
 }
 
@@ -86,9 +89,11 @@ export function credentialSecrets(credentials: AccountCredentials): string[] {
 /** `text` with every secret replaced, so an error never repeats a credential, even one a server echoed. */
 export function redactSecrets(text: string, secrets: string[]): string {
   let result = text
+
   for (const secret of secrets) {
     if (secret.length >= 4)
       result = result.split(secret).join('[redacted]')
   }
+
   return result
 }

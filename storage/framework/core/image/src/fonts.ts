@@ -113,6 +113,7 @@ export async function loadFonts(fonts: ImageFontConfig | undefined, root: string
   const title = loadDrawableFont(new Uint8Array(await readFile(titlePath)), titlePath, 'title')
 
   let body = title
+
   if (fonts.body) {
     const bodyPath = resolveFontPath(fonts.body, root)
     body = loadDrawableFont(new Uint8Array(await readFile(bodyPath)), bodyPath, 'body')

@@ -10,12 +10,15 @@ function parseStrictIpv4(value: string): [number, number, number, number] | null
     return null
 
   const octets: number[] = []
+
   for (const part of parts) {
     if (!STRICT_IPV4_PART.test(part))
       return null
+
     const num = Number(part)
     if (num < 0 || num > 255)
       return null
+
     octets.push(num)
   }
 
@@ -69,10 +72,12 @@ function expandIpv6Words(value: string): number[] | null {
   let normalized = value
   const lastColon = normalized.lastIndexOf(':')
   const tail = lastColon >= 0 ? normalized.slice(lastColon + 1) : ''
+
   if (tail.includes('.')) {
     const v4 = parseStrictIpv4(tail)
     if (!v4)
       return null
+
     const hi = ((v4[0] << 8) | v4[1]).toString(16)
     const lo = ((v4[2] << 8) | v4[3]).toString(16)
     normalized = `${normalized.slice(0, lastColon + 1)}${hi}:${lo}`
@@ -96,9 +101,11 @@ function expandIpv6Words(value: string): number[] | null {
     return null
 
   const words: number[] = []
+
   for (const group of groups) {
     if (!/^[0-9a-f]{1,4}$/.test(group))
       return null
+
     words.push(Number.parseInt(group, 16))
   }
 
@@ -183,6 +190,7 @@ export default defineValidator({
         continue
       if (!ALLOWED_FLAGS.has(flag))
         throw new Error(`[validation] IpAddress validator received unknown option "${rawArg}". Allowed options: v4, ipv4, v6, ipv6, public.`)
+
       if (flag === 'v4' || flag === 'ipv4')
         requireV4 = true
       else if (flag === 'v6' || flag === 'ipv6')
@@ -195,20 +203,24 @@ export default defineValidator({
       throw new Error('[validation] IpAddress validator cannot require both v4 and v6 simultaneously.')
 
     const v4 = parseStrictIpv4(value)
+
     if (v4) {
       if (requireV6)
         return `The ${field} must be a valid IPv6 address.`
       if (requirePublic && isPrivateIpv4Octets(v4[0], v4[1], v4[2], v4[3]))
         return `The ${field} must be a public IP address.`
+
       return true
     }
 
     const v6 = expandIpv6Words(value)
+
     if (v6) {
       if (requireV4)
         return `The ${field} must be a valid IPv4 address.`
       if (requirePublic && isPrivateIpv6Words(v6))
         return `The ${field} must be a public IP address.`
+
       return true
     }
 
@@ -216,6 +228,7 @@ export default defineValidator({
       return `The ${field} must be a valid IPv4 address.`
     if (requireV6)
       return `The ${field} must be a valid IPv6 address.`
+
     return `The ${field} must be a valid IP address.`
   },
 })

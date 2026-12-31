@@ -21,6 +21,7 @@ export default new Action({
       return response.json({ message: 'Recovery point not found.' }, 404)
     if (point.status !== 'available')
       return response.json({ message: 'Only available recovery points can be verified.' }, 409)
+
     const job = runtime.coordinator.enqueueVerification(point)
     await appendOperatorEvent(request, 'backup.verification_queued', { recoveryPointId: point.id, backupJobId: job.id }, point.resourceId)
     return response.json({ success: true, job, message: `Verification job ${job.id} was queued.` }, 202)

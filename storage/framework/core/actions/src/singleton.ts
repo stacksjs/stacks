@@ -9,6 +9,7 @@ export function processSingleton<T>(key: string, create: () => T): T {
 
   const symbol = Symbol.for(key)
   const globalStore = globalThis as Record<symbol, unknown>
+
   if (!Object.prototype.hasOwnProperty.call(globalStore, symbol)) {
     const value = create()
     Object.defineProperty(globalStore, symbol, {
@@ -18,5 +19,6 @@ export function processSingleton<T>(key: string, create: () => T): T {
       enumerable: false,
     })
   }
+
   return globalStore[symbol] as T
 }

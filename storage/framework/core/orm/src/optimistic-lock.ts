@@ -41,6 +41,7 @@ export function resolveOptimisticLockingConfig(
   const flag = traits?.optimisticLocking
   if (!flag) return null
   if (flag === true) return { column: 'version' }
+
   if (typeof flag === 'object') {
     const opts = flag as OptimisticLockingOptions
     const column = typeof opts.column === 'string' && opts.column.trim().length > 0
@@ -48,5 +49,6 @@ export function resolveOptimisticLockingConfig(
       : 'version'
     return { column }
   }
+
   return null
 }

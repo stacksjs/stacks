@@ -26,6 +26,7 @@ export function rateLimitScale(): number {
 export function scaledLimit(max: number): number {
   if (!Number.isFinite(max) || max <= 0)
     return 1
+
   return Math.max(1, Math.floor(max * rateLimitScale()))
 }
 
@@ -39,6 +40,7 @@ export function trustedProxies(): readonly string[] | undefined {
   const configured = (config.security as { trustedProxies?: unknown } | undefined)?.trustedProxies
   if (!Array.isArray(configured))
     return undefined
+
   return configured
     .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
     .flatMap(entry => entry.trim() === '*' ? ['0.0.0.0/0', '::/0'] : [entry.trim()])
@@ -53,6 +55,7 @@ export function trustedProxies(): readonly string[] | undefined {
 export function clientAddress(req: Request, options?: ClientAddressOptions): string | null {
   if (options)
     return resolveClientAddress(req, options)
+
   const proxies = trustedProxies()
   return resolveClientAddress(req, proxies ? { trustedProxies: proxies } : undefined)
 }
@@ -72,9 +75,11 @@ export function cacheRedisConnection(cache: CacheSettings | undefined = (config 
   const redis = cache?.drivers?.redis
   if (cache?.driver !== 'redis' || !redis)
     return null
+
   const prefix = cache.prefix ?? 'stacks'
   if (redis.url)
     return { url: redis.url, prefix }
+
   const protocol = redis.tls ? 'rediss' : 'redis'
   const credentials = redis.username
     ? `${encodeURIComponent(redis.username)}:${encodeURIComponent(redis.password ?? '')}@`
@@ -90,6 +95,7 @@ let warnedSharedStore = false
 function warnSharedStoreOnce(error: unknown): void {
   if (warnedSharedStore)
     return
+
   warnedSharedStore = true
   console.warn(`[router] rate limits fell back to this process's memory: the configured Redis cache is unreachable (${error instanceof Error ? error.message : String(error)}). Limits are per process until it recovers.`)
 }
@@ -109,6 +115,7 @@ export function fallbackStorage(shared: StorageProvider, local: StorageProvider)
       return secondary()
     }
   }
+
   return {
     increment: (key, windowMs) => attempt(() => shared.increment(key, windowMs), () => local.increment(key, windowMs)),
     reset: key => attempt(() => shared.reset(key), () => local.reset(key)),
@@ -175,11 +182,13 @@ export class CacheRateLimitStorage implements StorageProvider {
 
   private trackWindow(storageKey: string, windowMs: number): void {
     const normalized = Math.max(1, windowMs)
+
     if (!this.activeWindowMs.has(storageKey) && this.activeWindowMs.size >= 50_000) {
       const oldest = this.activeWindowMs.keys().next().value
       if (oldest !== undefined)
         this.activeWindowMs.delete(oldest)
     }
+
     this.activeWindowMs.set(storageKey, normalized)
   }
 
@@ -192,11 +201,13 @@ export class CacheRateLimitStorage implements StorageProvider {
     if (typeof this.store.increment === 'function') {
       const prevWindow = this.activeWindowMs.get(storageKey)
       this.trackWindow(storageKey, normalizedWindowMs)
+
       if (prevWindow !== normalizedWindowMs) {
         // Persist windowMs in the shared store so reset()/getCount() on other
         // workers know which bucket to address.
         await Promise.resolve(this.store.set(`${storageKey}:meta`, normalizedWindowMs, Math.max(ttlSeconds * 2, 3600))).catch(() => {})
       }
+
       const windowBucket = Math.floor(Date.now() / normalizedWindowMs)
       const bucketKey = `${storageKey}:w:${windowBucket}`
       const count = await this.store.increment(bucketKey, 1, ttlSeconds)
@@ -207,6 +218,7 @@ export class CacheRateLimitStorage implements StorageProvider {
       const now = Date.now()
       const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
       let existing: CacheRateLimitEntry | null = null
+
       if (typeof raw === 'string') {
         try {
           const parsed = JSON.parse(raw) as CacheRateLimitEntry
@@ -242,12 +254,14 @@ export class CacheRateLimitStorage implements StorageProvider {
 
     await delKey(storageKey)
     let windowMs = this.activeWindowMs.get(storageKey)
+
     if (windowMs === undefined) {
       const storedWindow = await Promise.resolve(this.store.get<number | string>(`${storageKey}:meta`)).catch(() => null)
       const parsed = Number(storedWindow)
       if (Number.isFinite(parsed) && parsed > 0)
         windowMs = parsed
     }
+
     if (windowMs !== undefined) {
       const currentBucket = Math.floor(Date.now() / windowMs)
       await delKey(`${storageKey}:w:${currentBucket}`)
@@ -260,32 +274,39 @@ export class CacheRateLimitStorage implements StorageProvider {
   async getCount(key: string): Promise<number> {
     const storageKey = this.fullKey(key)
     let windowMs = this.activeWindowMs.get(storageKey)
+
     if (typeof this.store.increment === 'function' && windowMs === undefined) {
       const storedWindow = await Promise.resolve(this.store.get<number | string>(`${storageKey}:meta`)).catch(() => null)
       const parsed = Number(storedWindow)
+
       if (Number.isFinite(parsed) && parsed > 0) {
         windowMs = parsed
         this.trackWindow(storageKey, windowMs)
       }
     }
+
     if (typeof this.store.increment === 'function' && windowMs !== undefined) {
       const bucket = Math.floor(Date.now() / windowMs)
       const bucketRaw = await this.store.get<number | string>(`${storageKey}:w:${bucket}`)
+
       if (bucketRaw !== null && bucketRaw !== undefined) {
         const parsed = Number(bucketRaw)
         return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
       }
+
       return 0
     }
 
     const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
     if (!raw)
       return 0
+
     const entry = typeof raw === 'string'
       ? (() => { try { return JSON.parse(raw) as CacheRateLimitEntry } catch { return null } })()
       : raw
     if (!entry || typeof entry.count !== 'number' || typeof entry.resetTime !== 'number')
       return 0
+
     return entry.resetTime > Date.now() ? entry.count : 0
   }
 }
@@ -305,6 +326,7 @@ export function sharedRateLimitStorage(): Promise<StorageProvider | null> {
     const pending = (async () => {
       const cacheCfg = (config as { cache?: CacheSettings }).cache
       const connection = cacheRedisConnection(cacheCfg)
+
       if (connection) {
         const [{ RedisClient }, { MemoryStorage, RedisStorage }] = await Promise.all([import('bun'), import('ts-rate-limiter')])
         const client = new RedisClient(connection.url)
@@ -329,6 +351,7 @@ export function sharedRateLimitStorage(): Promise<StorageProvider | null> {
       throw err
     })
   }
+
   return sharedStorage
 }
 

@@ -123,10 +123,13 @@ export async function signInAsUsers(runtime: DebugbarRuntime): Promise<DebugbarU
   const listed = await withoutCollection(async () => typeof resolver === 'function' ? await resolver() : await defaultUsers())
   if (!Array.isArray(listed))
     return []
+
   const users: DebugbarUser[] = []
+
   for (const entry of listed.slice(0, 500)) {
     if (!entry || (typeof entry.id !== 'number' && typeof entry.id !== 'string'))
       continue
+
     const text = (value: unknown): string | undefined => typeof value === 'string' && value ? value.slice(0, 200) : undefined
     users.push({
       id: entry.id,
@@ -136,6 +139,7 @@ export async function signInAsUsers(runtime: DebugbarRuntime): Promise<DebugbarU
       ...(text(entry.description) && { description: text(entry.description) }),
     })
   }
+
   return users
 }
 
@@ -144,6 +148,7 @@ function signInAsEnabled(runtime: DebugbarRuntime): boolean {
   // exposed remotely; remote impersonation requires explicit opt-in.
   if (runtime.config.allowRemote === true)
     return runtime.config.signInAs?.enabled === true
+
   return runtime.config.signInAs?.enabled !== false
 }
 
@@ -152,6 +157,7 @@ function authorizeMutation(request: Request, runtime: DebugbarRuntime, context: 
     return refused(403, 'Cross-origin requests are not accepted.')
   if (!tokensMatch(request.headers.get(DEBUGBAR_TOKEN_HEADER), debugbarToken(runtime)))
     return refused(403, 'Missing or invalid debugbar token. Reload the page.')
+
   return undefined
 }
 
@@ -163,17 +169,20 @@ function secureCookie(request: Request): boolean {
 async function signInAs(request: Request, runtime: DebugbarRuntime, context: EndpointContext): Promise<Response> {
   if (!signInAsEnabled(runtime))
     return refused(404, 'Sign in as is disabled.')
+
   const denied = authorizeMutation(request, runtime, context)
   if (denied)
     return denied
 
   let wanted: unknown
+
   try {
     wanted = ((await request.json()) as { id?: unknown })?.id
   }
   catch {
     return refused(400, 'Expected a JSON body with an id.')
   }
+
   if (typeof wanted !== 'number' && typeof wanted !== 'string')
     return refused(400, 'Expected a JSON body with an id.')
 
@@ -201,6 +210,7 @@ async function signOut(request: Request, runtime: DebugbarRuntime, context: Endp
   const denied = authorizeMutation(request, runtime, context)
   if (denied)
     return denied
+
   const auth = await loadAuth(context)
   forgetResolvedUsers()
   return json({ tokenStorageKey: runtime.config.signInAs?.tokenStorageKey }, 200, {
@@ -233,12 +243,14 @@ async function asset(request: Request): Promise<Response> {
   }
   if (request.headers.get('if-none-match') === etag)
     return new Response(null, { status: 304, headers })
+
   return new Response(bundle.body, { headers })
 }
 
 function parsePositiveInt(raw: string | null, fallback?: number): number | undefined {
   if (!raw)
     return fallback
+
   const n = Number(raw)
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
 }
@@ -256,6 +268,7 @@ function servePulseRoute(
   if (subPath === '') {
     if (method !== 'GET')
       return refused(405, 'Method not allowed.')
+
     const refreshParam = parsePositiveInt(url.searchParams.get('refresh'))
     const html = renderPulseDashboardHtml(recorder.snapshot(snapshotLimit), {
       refreshSeconds: refreshParam,
@@ -268,6 +281,7 @@ function servePulseRoute(
   if (subPath === 'snapshot') {
     if (method !== 'GET')
       return refused(405, 'Method not allowed.')
+
     return json(recorder.snapshot(snapshotLimit))
   }
 
@@ -334,27 +348,33 @@ export async function handlePulseRequest(
   options: HandlePulseRequestOptions = {},
 ): Promise<Response> {
   const isProd = isProductionEnvironment({ env: options.env, appEnv: options.appEnv })
+
   if (isProd) {
     if (typeof options.authorize !== 'function')
       return refused(403, 'Pulse requires an explicit authorize callback in production.')
+
     let allowed = false
+
     try {
       allowed = Boolean(await options.authorize(request))
     }
     catch {
       allowed = false
     }
+
     if (!allowed)
       return refused(403, 'Unauthorized.')
   }
   else if (typeof options.authorize === 'function') {
     let allowed = false
+
     try {
       allowed = Boolean(await options.authorize(request))
     }
     catch {
       allowed = false
     }
+
     if (!allowed)
       return refused(403, 'Unauthorized.')
   }
@@ -392,6 +412,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
     appUrl: runtime.appUrl,
     peer: context.peer,
   })
+
   if (!authorized) {
     return refused(
       403,
@@ -413,12 +434,14 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       if (subPath === '' || subPath === 'history') {
         if (method !== 'GET')
           return refused(405, 'Method not allowed.')
+
         return await serveTelescopeHtml(url, runtime.store.directory, TELESCOPE_PREFIX)
       }
 
       if (subPath === 'entries') {
         if (method !== 'GET')
           return refused(405, 'Method not allowed.')
+
         const typeParam = url.searchParams.get('type') as DebugbarEntryType | null
         const statusParam = url.searchParams.get('status') as DebugbarEntryStatus | null
         const tagParam = url.searchParams.get('tag') ?? undefined
@@ -440,9 +463,11 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       if (subPath === 'prune') {
         if (method !== 'POST')
           return refused(405, 'Method not allowed.')
+
         const denied = authorizeMutation(request, runtime, context)
         if (denied)
           return denied
+
         const body = await request.json().catch(() => ({})) as { maxAgeHours?: number, keepLatest?: number }
         const result = await pruneDebugbarEntries({
           storageDir: runtime.store.directory,
@@ -472,13 +497,16 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
     if (path === 'requests') {
       if (method === 'GET')
         return json({ requests: await runtime.store.list(Number(url.searchParams.get('limit')) || 50) })
+
       if (method === 'DELETE') {
         const denied = authorizeMutation(request, runtime, context)
         if (denied)
           return denied
+
         await runtime.store.clear()
         return json({ cleared: true })
       }
+
       return refused(405, 'Method not allowed.')
     }
 
@@ -521,6 +549,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       const denied = authorizeMutation(request, runtime, context)
       if (denied)
         return denied
+
       const body = await request.json().catch(() => ({})) as { maxAgeHours?: number, keepLatest?: number }
       const result = await pruneDebugbarEntries({
         storageDir: runtime.store.directory,

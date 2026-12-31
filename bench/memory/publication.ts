@@ -65,6 +65,7 @@ export function memoryPublicationIssues(profile: MemoryPublicationProfile): stri
     .filter(packageName => !profile.peerVersions[packageName] || profile.peerVersions[packageName] === 'unavailable')
   if (unidentifiedPeers.length > 0)
     issues.push(`peer framework version is unavailable for ${unidentifiedPeers.join(', ')}`)
+
   if (profile.targetIds.some(id => id.startsWith('stacks'))) {
     const unavailableDependencies = STACKS_RUNTIME_PACKAGES.filter((packageName) => {
       const dependency = profile.stacksRuntimeDependencies[packageName]
@@ -73,7 +74,9 @@ export function memoryPublicationIssues(profile: MemoryPublicationProfile): stri
     if (unavailableDependencies.length > 0)
       issues.push(`Stacks runtime dependency is unavailable for ${unavailableDependencies.join(', ')}`)
   }
+
   const expectedTargets = EQUAL_RATE_API_PROFILE.map(target => target.targetId)
+
   if (profile.targetIds.length !== expectedTargets.length
     || new Set(profile.targetIds).size !== expectedTargets.length
     || expectedTargets.some(target => !profile.targetIds.includes(target)))
@@ -104,14 +107,17 @@ export function memoryMeasurementPublicationIssues(
   parityChecks: MemoryParityCheck[],
 ): string[] {
   const issues: string[] = []
+
   for (const target of targets) {
     const profileTarget = EQUAL_RATE_API_PROFILE.find(candidate => candidate.targetId === target.id)
+
     if (!profileTarget) {
       issues.push(`${target.id} is not in the equal-rate API memory profile`)
     }
     else if (target.requestRate !== profileTarget.requestRate) {
       issues.push(`${target.id} requested ${target.requestRate} req/s, not the profile rate of ${profileTarget.requestRate} req/s`)
     }
+
     if (target.skipped) {
       issues.push(`${target.id} was skipped`)
       continue
@@ -128,6 +134,7 @@ export function memoryMeasurementPublicationIssues(
       const completeChecks = checks.length === expectedRuns
         && new Set(checks.map(check => check.run)).size === expectedRuns
         && checks.every(check => Number.isSafeInteger(check.run) && check.run >= 1 && check.run <= expectedRuns)
+
       if (!completeChecks) {
         issues.push(`${target.id} did not retain ${expectedRuns} required parity check(s)`)
       }
@@ -145,6 +152,7 @@ export function memoryMeasurementPublicationIssues(
       || !Number.isSafeInteger(row.requests) || row.requests <= 0
       || !Number.isSafeInteger(row.errors) || row.errors < 0
       || !Number.isSafeInteger(row.rawBytes) || row.rawBytes <= 0))
+
       issues.push(`${target.id} contains an invalid measurement`)
     if (rows.some(row => row.rawOutputFile !== `raw/${target.id}--run${row.run}.json`))
       issues.push(`${target.id} contains an invalid raw output path`)
@@ -162,5 +170,6 @@ export function memoryMeasurementPublicationIssues(
     if (rows.length === expectedRuns && relativeRange(rows.map(row => row.settledRssBytes)) > MAX_STABLE_RANGE)
       issues.push(`${target.id} settled RSS exceeded the 10% stability range`)
   }
+
   return issues
 }

@@ -52,19 +52,24 @@ export function parseStrictQuery(url: string | URL, allowedKeys: readonly string
     throw new StrictQueryError('MALFORMED_QUERY', '', 'Empty query string is not allowed')
 
   const allowed = new Set(allowedKeys)
+
   for (const part of rawQuery.split('&')) {
     if (part.length === 0)
       throw new StrictQueryError('MALFORMED_QUERY', '', 'Empty query segment is not allowed')
+
     const eqIndex = part.indexOf('=')
     if (eqIndex === -1)
       throw new StrictQueryError('MALFORMED_QUERY', part, `Query parameter "${part}" must include "="`)
+
     const key = decodeStrictQueryComponent(part.slice(0, eqIndex), 'key')
     if (!allowed.has(key))
       throw new StrictQueryError('UNKNOWN_PARAM', key, `Unexpected query parameter "${key}"`)
     if (Object.prototype.hasOwnProperty.call(values, key))
       throw new StrictQueryError('DUPLICATE_PARAM', key, `Duplicate query parameter "${key}"`)
+
     values[key] = decodeStrictQueryComponent(part.slice(eqIndex + 1), key)
   }
+
   return values
 }
 
@@ -75,15 +80,20 @@ export function parseStrictQuery(url: string | URL, allowedKeys: readonly string
  */
 export function parseStrictIntegerParam(raw: string | undefined, options: StrictIntegerParamOptions): number {
   const { name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER, fallback } = options
+
   if (raw === undefined) {
     if (fallback !== undefined)
       return fallback
+
     throw new StrictQueryError('INVALID_INTEGER', name, `Missing required integer parameter "${name}"`)
   }
+
   if (!/^(?:0|-?[1-9]\d*)$/.test(raw))
     throw new StrictQueryError('INVALID_INTEGER', name, `Invalid integer parameter "${name}"`)
+
   const value = Number(raw)
   if (!Number.isSafeInteger(value) || value < min || value > max)
     throw new StrictQueryError('INVALID_INTEGER', name, `Integer parameter "${name}" out of range`)
+
   return value
 }

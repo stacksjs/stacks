@@ -31,6 +31,7 @@ export default new Action({
       return response.json({ message: 'The text to preview must be text.' }, 422)
     if (text.length > MAX_MARKDOWN)
       return response.json({ message: 'That is too long to preview.' }, 422)
+
     try {
       return { html: renderMarkdownPreview(text) }
     }

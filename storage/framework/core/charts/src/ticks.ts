@@ -26,6 +26,7 @@ export function niceTicks(min: number, max: number, count: number = 8): NiceTick
   const [first, ...rest] = scale.ticks(safeCount)
   if (first === undefined)
     return [min, max]
+
   return [first, ...rest]
 }
 
@@ -39,10 +40,12 @@ const SI = format('~s')
 export function formatTick(value: number): string {
   if (!Number.isFinite(value))
     return ''
+
   const abs = Math.abs(value)
   if (abs >= 1000)
     return SI(value).replace('G', 'B').toUpperCase()
   if (Number.isInteger(value))
     return value.toString()
+
   return value.toFixed(2)
 }

@@ -17,10 +17,12 @@ export function billingReadFailures(reads: SettledBillingRead[]): string[] {
     .map((read) => {
       const reason = read.result.reason
       const raw = reason instanceof Error ? reason.message : String(reason || '')
+
       if (raw && SENSITIVE_BILLING_ERROR.test(raw)) {
         log.error(`[dashboard/billing] ${read.label} provider read failed`, reason)
         return `${read.label}: Provider unavailable`
       }
+
       const detail = raw.trim().slice(0, 180)
       return detail ? `${read.label}: ${detail}` : read.label
     })

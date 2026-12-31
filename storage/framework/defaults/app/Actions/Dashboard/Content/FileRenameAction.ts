@@ -13,6 +13,7 @@ export default new Action({
       const denied = await requireDashboardFileDiskAccess(request, disk)
       if (denied)
         return denied
+
       const renamed = await renameDashboardFile({
         disk,
         path: request.get('path'),

@@ -168,6 +168,7 @@ export async function markPainter(
     return undefined
 
   const file = projectFile(path, root)
+
   if (/\.svg$/i.test(file)) {
     const { render, aspect } = svgMark(await readFile(file, 'utf8'), options.colorScheme ?? 'light')
     return {

@@ -45,6 +45,7 @@ export function createBulkheadLimiter(options: BulkheadOptions): BulkheadLimiter
   function release(): void {
     active = Math.max(0, active - 1)
     const next = waitQueue.shift()
+
     if (next) {
       clearTimeout(next.timer)
       active += 1

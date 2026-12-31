@@ -89,6 +89,7 @@ function getObserverStore(): Map<string, ModelObserver<Record<string, unknown>>[
 function resolveObserverKey(modelOrDef: unknown): string | null {
   if (!modelOrDef) return null
   if (typeof modelOrDef === 'string') return modelOrDef
+
   if (typeof modelOrDef === 'object' || typeof modelOrDef === 'function') {
     const obj = modelOrDef as {
       getDefinition?: () => { name?: string, table?: string }
@@ -101,6 +102,7 @@ function resolveObserverKey(modelOrDef: unknown): string | null {
     const name = def?.name || def?.table
     if (typeof name === 'string' && name.length > 0) return name
   }
+
   return null
 }
 
@@ -109,9 +111,11 @@ function instantiateObserver<T>(observerOrClass: ModelObserverInput<T>): ModelOb
     const Ctor = observerOrClass as ModelObserverConstructor<T>
     return new Ctor()
   }
+
   if (observerOrClass && typeof observerOrClass === 'object') {
     return observerOrClass
   }
+
   throw new TypeError('[ORM] observe() requires an observer object or class constructor')
 }
 
@@ -152,6 +156,7 @@ export function observe<T = Record<string, unknown>>(
   return () => {
     const current = store.get(key)
     if (!current) return
+
     const idx = current.indexOf(instance)
     if (idx !== -1) current.splice(idx, 1)
     if (current.length === 0) store.delete(key)
@@ -161,21 +166,26 @@ export function observe<T = Record<string, unknown>>(
 /** Return registered observers for a model or definition. */
 export function getObservers<K extends keyof ModelFieldsRegistry & string>(modelOrDef: K): readonly ModelObserver<ModelFieldsRegistry[K]>[]
 export function getObservers(modelOrDef: unknown): readonly ModelObserver[]
+
 export function getObservers(modelOrDef: unknown): readonly ModelObserver[] {
   const key = resolveObserverKey(modelOrDef)
   if (!key) return []
+
   return getObserverStore().get(key) ?? []
 }
 
 /** Clear registered observers for a specific model, or for all models if omitted. */
 export function clearObservers(model?: (keyof ModelFieldsRegistry & string) | object): void
 export function clearObservers(model?: unknown): void
+
 export function clearObservers(model?: unknown): void {
   const store = getObserverStore()
+
   if (model === undefined) {
     store.clear()
     return
   }
+
   const key = resolveObserverKey(model)
   if (key) store.delete(key)
 }
@@ -193,6 +203,7 @@ export function runObserverHook(
   isSuppressed?: () => boolean,
 ): boolean | Promise<boolean> {
   if (isSuppressed?.()) return true
+
   const observers = getObservers(modelOrDef)
   if (observers.length === 0) return true
 
@@ -203,6 +214,7 @@ export function runObserverHook(
     for (const observer of snapshot) {
       const fn = observer[hook]
       if (typeof fn !== 'function') continue
+
       const result = yield* wait((fn as (m: unknown) => unknown).call(observer, instance))
       if (isBefore && result === false)
         return false

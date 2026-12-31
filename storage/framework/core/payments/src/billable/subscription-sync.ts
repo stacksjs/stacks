@@ -76,6 +76,7 @@ type Row = Record<string, unknown> & { id: number, provider_status?: string, pla
 function toDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === '')
     return null
+
   const text = String(value)
   const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
   return Number.isNaN(date.getTime()) ? null : date
@@ -97,6 +98,7 @@ export function subscriptionEndsAt(subscription: Stripe.Subscription): Date | nu
     return fromSeconds(subscription.cancel_at)
   if (subscription.cancel_at_period_end)
     return fromSeconds(subscriptionPeriodEnd(subscription))
+
   return null
 }
 
@@ -104,6 +106,7 @@ function customerOf(subscription: Stripe.Subscription): string | null {
   const customer = subscription.customer
   if (typeof customer === 'string')
     return customer
+
   return customer?.id ?? null
 }
 
@@ -131,11 +134,13 @@ function syncDb(): SubscriptionSyncDbLike {
 
 async function userIdFor(subscription: Stripe.Subscription): Promise<number | null> {
   const customer = customerOf(subscription)
+
   if (customer) {
     const user = await syncDb().selectFrom('users').where('stripe_id', '=', customer).select(['id']).executeTakeFirst() as { id: number } | undefined
     if (user)
       return Number(user.id)
   }
+
   const fromMetadata = Number(subscription.metadata?.user_id)
   return Number.isSafeInteger(fromMetadata) && fromMetadata > 0 ? fromMetadata : null
 }
@@ -155,11 +160,14 @@ export async function syncStripeSubscription(input: string | Stripe.Subscription
   const result = await serializeSync(id, () => persistSubscription(id, input, options.refetch))
   if (!result)
     return null
+
   const { synced, subscription } = result
+
   if (synced.changed) {
     for (const handler of [...syncedHandlers])
       await handler(synced, subscription)
   }
+
   return synced
 }
 
@@ -197,6 +205,7 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
 
   let rowId: number
   let created = false
+
   if (existing) {
     await syncDb().updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
     rowId = Number(existing.id)
@@ -211,6 +220,7 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
       }).executeTakeFirst() as { insertId?: unknown } | undefined
       rowId = Number(inserted?.insertId)
       created = true
+
       if (!Number.isFinite(rowId) || rowId <= 0) {
         const row = await syncDb().selectFrom('subscriptions').where('provider_id', '=', id).select(['id']).executeTakeFirst() as { id: number }
         rowId = Number(row.id)
@@ -220,9 +230,11 @@ async function persistSubscription(id: string, input: string | Stripe.Subscripti
       // Another process created the row. Compare against it before notifying handlers.
       if (!isUniqueViolation(error))
         throw error
+
       existing = await syncDb().selectFrom('subscriptions').where('provider_id', '=', id).selectAll().executeTakeFirst() as Row | undefined
       if (!existing)
         throw error
+
       await syncDb().updateTable('subscriptions').set(values).where('id', '=', existing.id).execute()
       rowId = Number(existing.id)
     }
@@ -272,11 +284,14 @@ export function subscriptionIdOfEvent(event: Stripe.Event): string | null {
     return null
   if (event.type.startsWith('customer.subscription.'))
     return typeof object.id === 'string' ? object.id : null
+
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     if (object.mode !== 'subscription')
       return null
+
     return typeof object.subscription === 'string' ? object.subscription : object.subscription?.id ?? null
   }
+
   if (event.type.startsWith('invoice.')) {
     // `invoice.subscription` until API 2025-03-31; `parent.subscription_details.subscription` since.
     const direct = object.subscription
@@ -284,6 +299,7 @@ export function subscriptionIdOfEvent(event: Stripe.Event): string | null {
     const value = direct ?? nested
     return typeof value === 'string' ? value : value?.id ?? null
   }
+
   return null
 }
 
@@ -328,8 +344,10 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
     const id = typeof input === 'string' ? input : input.id
     if (seen.has(id))
       return
+
     seen.add(id)
     result.checked++
+
     try {
       const synced = await syncStripeSubscription(input, { refetch: typeof input === 'string' })
       if (synced?.changed)
@@ -347,6 +365,7 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
   const pending: Stripe.Subscription[] = []
   const flushPending = async (): Promise<void> => {
     if (pending.length === 0) return
+
     const batch = pending.splice(0, pending.length)
     const ids = batch.map(sub => sub.id)
     const knownRows = await syncDb()
@@ -355,11 +374,13 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
       .select(['provider_id'])
       .execute() as Array<{ provider_id: string }>
     const knownIds = new Set(knownRows.map(r => String(r.provider_id)))
+
     for (const sub of batch) {
       if (!knownIds.has(sub.id))
         await sync(sub)
     }
   }
+
   for await (const subscription of stripe.subscriptions.list({ status: 'all', created: { gte: since }, limit: 100 })) {
     if (!seen.has(subscription.id)) {
       pending.push(subscription)
@@ -367,6 +388,7 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
         await flushPending()
     }
   }
+
   await flushPending()
   return result
 }

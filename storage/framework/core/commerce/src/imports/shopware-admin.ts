@@ -99,6 +99,7 @@ export function mapShopwareCustomer(raw: ShopwareCustomerPayload, context: { cur
   const externalId = optionalString(raw?.id) ?? ''
   const warnings: CatalogWarning[] = []
   const email = normalizeEmail(raw?.email)
+
   if (!externalId || !email) {
     warnings.push({ externalId: externalId || undefined, message: 'skipped: the customer has no valid email address, which Stacks customers are keyed by' })
     return { record: null, warnings }
@@ -108,12 +109,14 @@ export function mapShopwareCustomer(raw: ShopwareCustomerPayload, context: { cur
   // API does not repeat on the customer; --currency names it, else 2 decimals.
   const currency = currencyCode(context.currency)
   let totalSpentMinor: number | null = null
+
   try {
     totalSpentMinor = signedMinor(raw.orderTotalAmount ?? null, currencyExponent(currency))
   }
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `orderTotalAmount: ${error.message}; not imported` })
   }
 
@@ -164,19 +167,23 @@ export function shopwareOrderStatus(raw: Pick<ShopwareOrderPayload, 'stateMachin
     return result('CANCELLED')
   if (order === 'completed')
     return result('DELIVERED')
+
   if (order === 'open' || order === 'in_progress') {
     if (delivery === 'shipped')
       return result('SHIPPED')
     if (order === 'in_progress' || delivery === 'shipped_partially' || ['paid', 'paid_partially', 'authorized'].includes(payment))
       return result('PROCESSING')
+
     return result('PENDING')
   }
+
   return result('PENDING', false)
 }
 
 function addressOf(address: ShopwareAddressPayload | null | undefined): string | null {
   if (!address || !optionalString(address.street))
     return null
+
   return addressLine(
     personName(address.firstName, address.lastName),
     address.company,
@@ -207,36 +214,43 @@ export function shopwareLineLabel(label: string, options: unknown): string {
 export function mapShopwareOrder(raw: ShopwareOrderPayload, context: { currency?: string } = {}): MappedAccountRecord<AccountOrder> {
   const externalId = optionalString(raw?.id) ?? ''
   const warnings: CatalogWarning[] = []
+
   if (!externalId) {
     warnings.push({ message: 'skipped: a Shopware order has no id' })
     return { record: null, warnings }
   }
 
   const currency = currencyCode(raw.currency?.isoCode) ?? currencyCode(context.currency)
+
   if (!currency) {
     warnings.push({ externalId, message: 'skipped: the order names no currency; pass --currency' })
     return { record: null, warnings }
   }
+
   const exponent = currencyExponent(currency)
   const amount = (value: unknown, label: string) => amountOrZero(value, exponent, label, externalId, warnings)
 
   const lines: AccountOrderLine[] = []
   let discountMinor = 0
+
   for (const item of raw.lineItems ?? []) {
     // A nested line belongs to a container (a bundle) whose own line is priced.
     if (optionalString(item?.parentId))
       continue
+
     const lineId = optionalString(item?.id) ?? ''
     const name = cleanName(item?.label) || `Line ${lineId}`
     const type = (item?.type ?? '').toLowerCase()
 
     let total: number | null = null
+
     try {
       total = signedMinor(item?.totalPrice ?? null, exponent)
     }
     catch (error) {
       if (!(error instanceof PriceFormatError))
         throw error
+
       warnings.push({ externalId, message: `line "${name}": ${error.message}; left out` })
       continue
     }
@@ -248,6 +262,7 @@ export function mapShopwareOrder(raw: ShopwareOrderPayload, context: { currency?
     }
 
     const quantity = quantityOf(item?.quantity)
+
     if (!lineId || quantity === null) {
       warnings.push({ externalId, message: `line "${name}" has no id or quantity; left out` })
       continue
@@ -329,6 +344,7 @@ export function shopwareAdminBase(storeUrl: string, adminUrl?: string): string {
   const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname.endsWith('.localhost')
   if (protocol !== 'https:' && !loopback)
     throw new TypeError(`${base} is not HTTPS. The Shopware integration secret and bearer token must never travel in plain text.`)
+
   return base
 }
 
@@ -389,6 +405,7 @@ export async function shopwareAccessToken(base: string, clientId: string, client
   const token = typeof data?.access_token === 'string' ? data.access_token.trim() : ''
   if (!token)
     throw new CatalogFetchError(url, `${url} returned no access_token. ${HINT}`)
+
   return token
 }
 
@@ -416,6 +433,7 @@ async function* shopwareResource<Raw extends { id?: unknown }, Out>(
       headers: { authorization: `Bearer ${token}` },
       json: body,
     })
+
     try {
       return await call()
     }
@@ -423,6 +441,7 @@ async function* shopwareResource<Raw extends { id?: unknown }, Out>(
       // An expired token is a 401 on a request that worked a minute ago.
       if (!(error instanceof AdminCredentialError) || error.status !== 401)
         throw error
+
       token = await shopwareAccessToken(base, clientId, clientSecret, shared)
       return await call()
     }
@@ -447,15 +466,19 @@ async function* shopwareResource<Raw extends { id?: unknown }, Out>(
     const ids = raw.map(entry => String(entry?.id))
     if (page > 1 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${label} repeated ${entity}s from an earlier page; the store is not paginating.`)
+
     ids.forEach(id => seen.add(id))
 
     const items: Out[] = []
     const warnings: CatalogWarning[] = []
+
     for (const entry of raw) {
       if (limit && emitted >= limit)
         break
+
       const mapped = map(entry)
       warnings.push(...mapped.warnings)
+
       if (mapped.record) {
         items.push(mapped.record)
         emitted++
@@ -466,6 +489,7 @@ async function* shopwareResource<Raw extends { id?: unknown }, Out>(
 
     if (limit && emitted >= limit)
       return
+
     const total = typeof data.total === 'number' ? data.total : Number.NaN
     if (raw.length < pageSize || (Number.isInteger(total) && page * pageSize >= total))
       return

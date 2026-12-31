@@ -127,6 +127,7 @@ const MAX_OPENAI_INPUT = 4096
 async function loadConfig(config?: ConfiguredAIOptions): Promise<ConfiguredAIOptions> {
   if (config)
     return config
+
   try {
     const { ai } = await import('@stacksjs/config')
     return (ai ?? {}) as ConfiguredAIOptions
@@ -150,14 +151,17 @@ function resolveSpeechDriver(feature: string, config: ConfiguredAIOptions, overr
     throw new Error(`${feature} needs an AI driver. Pass { driver: '${SPEECH_DRIVERS[0]}' } or set \`default\` in config/ai.ts.`)
 
   let provider: AIProvider
+
   try {
     provider = resolveAIProvider({ default: requested })
   }
   catch {
     throw unsupported(feature, requested)
   }
+
   if (!SPEECH_DRIVERS.includes(provider))
     throw unsupported(feature, provider)
+
   return provider
 }
 
@@ -169,6 +173,7 @@ function openAICredentials(config: ConfiguredAIOptions): { apiKey: string, baseU
   // `getAIProviderConfiguration()` applies.
   if (!apiKey && !customBase)
     throw new Error('OpenAI API key not set. Set OPENAI_API_KEY or `drivers.openai.apiKey` in config/ai.ts.')
+
   return { apiKey, baseUrl: (customBase || OPENAI_BASE_URL).replace(/\/+$/, '') }
 }
 
@@ -182,6 +187,7 @@ export class SpeechRequestError extends Error {
 
 async function failure(provider: string, operation: string, response: Response): Promise<Error> {
   let body = ''
+
   try {
     body = (await response.text()).trim()
   }
@@ -297,11 +303,13 @@ export async function storeSpeech(
     throw new Error('storeSpeech() needs a destination path.')
 
   let disk: SpeechStorageDisk
+
   if (options.disk && typeof options.disk === 'object') {
     disk = options.disk
   }
   else {
     let storage: { Storage: { disk: (name?: string) => SpeechStorageDisk } }
+
     try {
       storage = await import('@stacksjs/storage') as unknown as typeof storage
     }
@@ -311,6 +319,7 @@ export async function storeSpeech(
         + 'Install it, or pass a storage adapter as { disk }.',
       )
     }
+
     disk = storage.Storage.disk(options.disk || undefined)
   }
 

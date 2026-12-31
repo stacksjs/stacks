@@ -3,6 +3,7 @@ const LOGOUT_MARKER = 'stacks:browser-logout'
 /** Remove credentials persisted by older Stacks browser clients, without reading them. */
 export function removeLegacyBrowserCredentials(): void {
   if (typeof window === 'undefined') return
+
   for (const name of ['localStorage', 'sessionStorage'] as const) {
     try {
       const storage = globalThis[name]
@@ -17,6 +18,7 @@ export function removeLegacyBrowserCredentials(): void {
 export function usesBrowserBearer(apiBase: string): boolean {
   const origin = typeof window === 'undefined' ? undefined : window.location?.origin
   if (!origin) return false
+
   try {
     return new URL(apiBase || '/', origin).origin !== origin
   }
@@ -35,6 +37,7 @@ export function broadcastBrowserLogout(): void {
 
 export function onBrowserLogout(listener: () => void): void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+
   window.addEventListener('storage', (event: StorageEvent) => {
     if (event.key === LOGOUT_MARKER && event.newValue !== null) listener()
   })

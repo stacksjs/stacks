@@ -16,6 +16,7 @@ export default new Action({
       return denied
 
     const body = request.all() as Record<string, unknown>
+
     try {
       const input = deploymentRollbackInput(body)
       const tracked = await trackOperatorOperation(request, 'dashboard.deployments.rollback', rollbackAuditPayload(input), () => executeDeploymentRollback(input, stringValue(body.revision), stringValue(body.confirmation)))
@@ -24,6 +25,7 @@ export default new Action({
     catch (error) {
       if (error instanceof DeploymentRollbackError)
         return response.json({ message: error.message }, 409)
+
       return dashboardOperationalError(error, 'Deployment rollback failed.', 'CreateDeploymentRollback')
     }
   },

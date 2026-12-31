@@ -93,6 +93,7 @@ export class GitHubProvider extends AbstractProvider implements ProviderInterfac
             ?? (err as { response?: { status?: number } })?.response?.status
           if (status === 403 || status === 404)
             return { status, data: [] as GitHubEmail[] }
+
           throw err
         }),
     ])
@@ -127,6 +128,7 @@ export class GitHubProvider extends AbstractProvider implements ProviderInterfac
    */
   protected pickEmail(emails: GitHubEmail[]): GitHubEmail | null {
     if (!Array.isArray(emails) || emails.length === 0) return null
+
     const primaryAndVerified = emails.find(e => e.primary && e.verified)
     const verified = emails.find(e => e.verified)
     return primaryAndVerified ?? verified ?? emails.find(e => e.primary) ?? emails[0] ?? null

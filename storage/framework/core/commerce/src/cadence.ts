@@ -82,17 +82,20 @@ export function nextCadenceDate(day: string, cadence: FulfillmentCadence): strin
 export function localMidnightUnixSeconds(date: string, timezone: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     return null
+
   const utcMidnight = Date.parse(`${date}T00:00:00Z`)
   if (!Number.isFinite(utcMidnight) || new Date(utcMidnight).toISOString().slice(0, 10) !== date)
     return null
 
   const offsetFormat = new Intl.DateTimeFormat('en', { timeZone: timezone, timeZoneName: 'longOffset' })
   let localMidnight = utcMidnight
+
   for (let attempt = 0; attempt < 2; attempt++) {
     const zone = offsetFormat.formatToParts(localMidnight).find(part => part.type === 'timeZoneName')?.value
     const offset = /^GMT([+-])(\d{2}):(\d{2})$/.exec(zone ?? '')
     const minutes = offset ? (Number(offset[2]) * 60 + Number(offset[3])) * (offset[1] === '-' ? -1 : 1) : 0
     localMidnight = utcMidnight - minutes * 60_000
   }
+
   return localMidnight / 1000
 }

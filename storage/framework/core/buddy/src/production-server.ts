@@ -95,11 +95,13 @@ export function handleProductionLiveness(req: Request): Response | null {
   const method = req.method.toUpperCase()
   if (method !== 'GET' && method !== 'HEAD')
     return null
+
   const pathname = new URL(req.url).pathname
   if (pathname !== '/up')
     return null
   if (method === 'HEAD')
     return new Response(null, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+
   return Response.json({ ok: true, status: 'up' }, { status: 200, headers: { 'cache-control': 'no-store' } })
 }
 
@@ -239,6 +241,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   // Undefined in production, where the package answers before it reads its
   // config, so nothing below mounts: no hook, no endpoint, no script tag.
   let debugbar: import('@stacksjs/debugbar').ViewsDebugbar | undefined
+
   try {
     debugbar = (await import('@stacksjs/debugbar')).createViewsDebugbar({
       clientAddress: (req, server) => server ? viewClientAddress(req, relay ? relay.wrap(server as ServeServer) : server as ServeServer) : null,
@@ -251,6 +254,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   // rather than throws, and leaves `storage/framework/types declarations` alone.
   try {
     const { autoImportsAreStale, generateAutoImportFiles } = await import('@stacksjs/server')
+
     if (autoImportsAreStale()) {
       log.info('[server] Installed packages moved since the auto-import barrel was written; rebuilding it.')
       await generateAutoImportFiles({ declarations: false })
@@ -281,6 +285,7 @@ export async function startProductionServer(options?: { port?: string | number, 
       // A stale checkout is now something you opt into, by path, and the
       // server says what it loaded either way.
       const serveSource = resolveStxSource({ value: process.env.BUN_PLUGIN_STX_SRC })
+
       if (serveSource.kind === 'missing') {
         // `log.exit`, not `log.error` + `process.exit`: the error write is
         // async and `process.exit` does not wait for it, so the one line
@@ -291,6 +296,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           ExitCode.FatalError,
         )
       }
+
       const selectedStx = serveSource.kind === 'override'
         ? await import(serveSource.path) as typeof import('bun-plugin-stx/serve')
         : await import('bun-plugin-stx/serve')
@@ -431,6 +437,7 @@ export async function startProductionServer(options?: { port?: string | number, 
       // page policy the framework writes allows its script and its beacon on
       // the paths that get it. Mirrors `buddy dev`.
       const analyticsConfig = (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics
+
       if (embeddableRules.csp && analyticsConfig?.injectHead) {
         const { analyticsCspSources, injectsAnalyticsHead } = await import('@stacksjs/analytics')
         embeddableRules = allowCspSources(embeddableRules, analyticsCspSources(analyticsConfig), {
@@ -438,6 +445,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           what: 'the analytics tag injectHead adds',
         })
       }
+
       const monitoringConfig = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
       const browserBugHqMod = monitoringConfig?.browser?.bughq
         ? await import('@stacksjs/error-handling/browser-bughq')
@@ -447,6 +455,7 @@ export async function startProductionServer(options?: { port?: string | number, 
         const { startServedSourceMapUploads } = await import('@stacksjs/error-handling/served-source-maps')
         sourceMapUploads = startServedSourceMapUploads(monitoringConfig, { log })
       }
+
       if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
         embeddableRules = allowCspSources(
           embeddableRules,
@@ -457,11 +466,13 @@ export async function startProductionServer(options?: { port?: string | number, 
           },
         )
       }
+
       if (embeddableRules.paths.length > 0 || embeddableRules.prefixes.length > 0)
         log.info(`Frameable by other origins: ${[...embeddableRules.paths, ...embeddableRules.prefixes].join(' ')}`)
 
       const timeouts = resolveServerTimeouts(config.server)
       let activeProductionServer: { stop?: () => unknown } | undefined
+
       if (!relay) {
         installProcessLifecycle({
           server: () => activeProductionServer,
@@ -479,6 +490,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           log.warn('Render cache prewarm could not reach this worker.')
           return
         }
+
         const { warmed, failed, total, ms } = result
         if (total > 0)
           log.info(`Render cache warmed: ${warmed} of ${total} sitemap pages in ${ms} ms${failed ? ` (${failed} left for their first visitor)` : ''}`)
@@ -582,6 +594,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             return liveness
 
           const warmupProbe = prewarm?.acceptProbe(req, server)
+
           if (warmupProbe) {
             passwordProtection()?.trust(req)
             return warmupProbe
@@ -661,6 +674,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             // for is the URL it gets — which for a sitemap or a feed is the
             // whole point of putting it at the root.
             const rewritten = resolveRewrite(url.pathname, rewriteRules)
+
             if (rewritten) {
               if (!apiBase) {
                 log.error(`No API target configured for ${url.pathname} (rewritten to ${rewritten}); refusing to proxy.`)
@@ -674,6 +688,7 @@ export async function startProductionServer(options?: { port?: string | number, 
               catch (error) {
                 if (req.signal.aborted)
                   return new Response(null, { status: 499 })
+
                 log.error(`Rewrite of ${url.pathname} to ${rewritten} failed: ${(error as Error).message}`)
                 return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
@@ -706,6 +721,7 @@ export async function startProductionServer(options?: { port?: string | number, 
               catch (error) {
                 if (req.signal.aborted)
                   return new Response(null, { status: 499 })
+
                 log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
                 return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
               }
@@ -806,6 +822,7 @@ export async function startProductionServer(options?: { port?: string | number, 
           const securityResponse = applyViewSecurityHeaders(req, current, embeddableRules)
           const secured = applyResponseHeaders(req, securityResponse ?? current, headerRules)
             ?? securityResponse ?? (current === response ? undefined : current)
+
           if (!safeMethod) {
             finishRequestCapture(req, secured ?? response)
             return inspect(secured)
@@ -926,6 +943,7 @@ export function isAuthenticatedRequest(request: Request): boolean {
 export function renderAdmissionOptions(render: ServerRenderOptions | undefined): Record<string, unknown> {
   if (!render)
     return {}
+
   const background = render.background
   const options: Record<string, unknown> = {
     renderConcurrency: render.concurrency,
@@ -1082,6 +1100,7 @@ type VendoredStxModule = typeof import('@stacksjs/stx')
 
 async function resolveVendoredStxModule(): Promise<VendoredStxModule | undefined> {
   const source = resolveStxSource({ value: process.env.STACKS_STX_SRC })
+
   if (source.kind === 'missing') {
     // See the BUN_PLUGIN_STX_SRC branch above: `log.error` then
     // `process.exit` prints nothing, because the write never lands.
@@ -1090,6 +1109,7 @@ async function resolveVendoredStxModule(): Promise<VendoredStxModule | undefined
       ExitCode.FatalError,
     )
   }
+
   if (source.kind === 'override') {
     log.warn(`Rendering through ${source.path} instead of the installed @stacksjs/stx.`)
     return await import(source.path) as VendoredStxModule
@@ -1125,6 +1145,7 @@ function fallbackI18nFromSite(site: StxSiteConfig & { i18n: StxSiteI18nConfig })
 async function resolveSiteI18n(site: StxSiteConfig & { i18n: StxSiteI18nConfig }): Promise<StxResolvedI18n> {
   try {
     const resolved = await resolveVendoredStxModule()
+
     if (typeof resolved?.resolveI18n === 'function') {
       const i18n = resolved.resolveI18n(site, process.cwd())
       if (i18n)
@@ -1147,6 +1168,7 @@ async function loadStxSiteConfig(): Promise<{ site?: StxSiteConfig, i18n?: StxRe
       return {}
     if (!site.i18n)
       return { site }
+
     const i18n = await resolveSiteI18n(site as StxSiteConfig & { i18n: StxSiteI18nConfig })
     return { site, i18n }
   }

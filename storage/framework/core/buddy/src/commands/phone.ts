@@ -10,6 +10,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Pro
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error(`Operation timed out after ${ms}ms`)), ms)
   })
+
   try {
     return await Promise.race([promise, timeoutPromise])
   } finally {
@@ -19,10 +20,13 @@ async function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Pro
 
 function loadAwsCredentials(): void {
   const envPath = '.env.production'
+
   if (existsSync(envPath)) {
     const content = readFileSync(envPath, 'utf-8')
+
     for (const line of content.split('\n')) {
       const eq = line.indexOf('=')
+
       if (eq > 0 && !line.startsWith('#')) {
         process.env[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
       }
@@ -83,8 +87,10 @@ export function phone(buddy: CLI): void {
           if (instance.Id) {
             try {
               const numbers = await withTimeout(connect.listPhoneNumbers({ InstanceId: instance.Id }))
+
               if (numbers.ListPhoneNumbersSummaryList && numbers.ListPhoneNumbersSummaryList.length > 0) {
                 console.log('\n  Phone Numbers:')
+
                 for (const num of numbers.ListPhoneNumbersSummaryList) {
                   console.log(`    📱 ${num.PhoneNumber} (${num.PhoneNumberType})`)
                 }
@@ -109,6 +115,7 @@ export function phone(buddy: CLI): void {
         console.error('Error checking status:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -146,13 +153,16 @@ export function phone(buddy: CLI): void {
         }
 
         console.log('Claimed Phone Numbers:\n')
+
         for (const num of numbers.ListPhoneNumbersSummaryList) {
           console.log(`  📱 ${num.PhoneNumber}`)
           console.log(`     Type: ${num.PhoneNumberType}`)
           console.log(`     Country: ${num.PhoneNumberCountryCode}`)
+
           if (num.PhoneNumberDescription) {
             console.log(`     Description: ${num.PhoneNumberDescription}`)
           }
+
           console.log('')
         }
       }
@@ -160,6 +170,7 @@ export function phone(buddy: CLI): void {
         console.error('Error listing numbers:', getErrorMessage(error))
         process.exit(1)
       }
+
       process.exit(0)
     })
 
@@ -206,6 +217,7 @@ export function phone(buddy: CLI): void {
         }
 
         console.log('Available Phone Numbers:\n')
+
         for (const num of available.AvailableNumbersList) {
           console.log(`  📱 ${num.PhoneNumber}`)
         }
@@ -228,8 +240,10 @@ export function phone(buddy: CLI): void {
         else {
           console.error('Error searching numbers:', getErrorMessage(error))
         }
+
         process.exit(1)
       }
+
       process.exit(0)
     })
 

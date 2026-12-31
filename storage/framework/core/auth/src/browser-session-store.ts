@@ -41,6 +41,7 @@ export async function startBrowserSession(
   const observed = await findToken(signInToken)
   if (!observed || observed.subjectType !== 'users' || observed.grantId || !observed.scopes.includes('*'))
     return null
+
   const userId = observed.subjectId
   userIdentifier(userId)
   const { Auth } = await import('./authentication')
@@ -56,6 +57,7 @@ export async function startBrowserSession(
     // Re-read after taking the credential owner's lock. A password change or
     // logout which won that lock must not be followed by fresh browser access.
     const current = await findToken(signInToken)
+
     if (!current || current.id !== observed.id || current.subjectId !== userId
       || current.subjectType !== 'users' || current.grantId || !current.scopes.includes('*')
       || !await Auth.validateToken(signInToken)) return null
@@ -68,6 +70,7 @@ export async function startBrowserSession(
     const expiresIn = Math.floor((expiresAt.getTime() - Date.now()) / 1000)
     if (!Number.isSafeInteger(expiresIn) || expiresIn < 1)
       throw new TypeError('[auth] Browser-session lifetime cannot be represented by this database and cookie.')
+
     const fingerprint = readRequestFingerprint(options.fingerprint)
     await db.insertInto('auth_browser_sessions').values({
       id: identifier,
@@ -80,13 +83,16 @@ export async function startBrowserSession(
     }).execute()
     const saved = await db.primary.selectFrom('auth_browser_sessions').where('id', '=', identifier)
       .select(['user_id', 'expires_at']).executeTakeFirst()
+
     if (!saved || Number(saved.user_id) !== userId
       || parseSqlDateTime(saved.expires_at)?.getTime() !== expiresAt.getTime()
       || expiresAt.getTime() <= Date.now())
       throw new HttpError(500, 'The browser session could not be persisted.')
+
     await revokeToken(signInToken)
     if (await findToken(signInToken))
       throw new HttpError(500, 'The sign-in credential could not be retired.')
+
     if (previousAccessToken && previousAccessToken !== signInToken) await revokeToken(previousAccessToken)
     if (previousSession) await sessionLogout(previousSession)
     Auth.clearState()
@@ -97,6 +103,7 @@ export async function startBrowserSession(
 export function browserSessionCookie(session: IssuedBrowserSession): string {
   if (browserSessionIdentifier(session.sessionId) !== session.identifier)
     throw new TypeError('[auth] Invalid issued browser session.')
+
   return authCookie(session.sessionId, { name: 'session_id', maxAge: session.expiresIn })
 }
 
@@ -128,6 +135,7 @@ export async function browserSessions(userId: number, currentCredential = ''): P
   const descriptions = rows.flatMap((row) => {
     const expires = parseSqlDateTime(row.expires_at)
     if (!expires || expires.getTime() <= Date.now()) return []
+
     let createdAt: string | null = null
     try { createdAt = JSON.parse(String(row.payload)).createdAt ?? null }
     catch { /* A legacy payload carries no creation timestamp. */ }
@@ -151,6 +159,7 @@ export async function browserSessions(userId: number, currentCredential = ''): P
     const expires = row.expires_at == null ? null : parseSqlDateTime(row.expires_at)
     const created = parseSqlDateTime(row.created_at)
     const seen = parseSqlDateTime(row.updated_at ?? row.created_at)
+
     if (!Number.isSafeInteger(id) || id <= 0 || !parseScopes(row.scopes).includes('*')
       || (row.expires_at != null && (!expires || expires.getTime() <= Date.now()))
       || (idle > 0 && seen && Date.now() - seen.getTime() > idle)) return []
@@ -170,9 +179,11 @@ export async function browserSessions(userId: number, currentCredential = ''): P
 export async function revokeBrowserSession(userId: number, identifier: string): Promise<void> {
   userIdentifier(userId)
   const legacyId = /^access:([1-9]\d*)$/.exec(identifier)
+
   if (legacyId) {
     const id = Number(legacyId[1])
     if (!Number.isSafeInteger(id)) return
+
     await db.transaction(async () => {
       let query = db.primary.selectFrom('oauth_access_tokens')
         .where('id', '=', id).where('tokenable_type', '=', 'users').where('tokenable_id', '=', userId)
@@ -181,9 +192,12 @@ export async function revokeBrowserSession(userId: number, identifier: string): 
       const token = await query.executeTakeFirst()
       if (token && parseScopes(token.scopes).includes('*')) await revokeTokenById(id)
     })
+
     return
   }
+
   if (!/^bs1:[a-f0-9]{64}$/.test(identifier)) return
+
   await db.transaction(async () => {
     await db.deleteFrom('auth_browser_sessions').where('user_id', '=', userId).where('id', '=', identifier).execute()
     if (await db.primary.selectFrom('auth_browser_sessions').where('user_id', '=', userId).where('id', '=', identifier).select('id').executeTakeFirst())

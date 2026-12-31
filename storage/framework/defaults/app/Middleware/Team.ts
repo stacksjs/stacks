@@ -46,11 +46,13 @@ export default new Middleware({
 
     // If a specific role is required (e.g., 'team:owner' or 'team:owner,admin')
     const rawRequired = request._middlewareParams?.team
+
     if (rawRequired) {
       const allowedRoles = rawRequired.split(',').map((r: string) => r.trim()).filter(Boolean)
       if (allowedRoles.length > 0 && (!teamRole || !allowedRoles.includes(teamRole))) {
         throw new HttpError(403, `This action requires the '${allowedRoles.join("' or '")}' team role.`)
       }
+
       if (allowedRoles.length > 0)
         return
     }

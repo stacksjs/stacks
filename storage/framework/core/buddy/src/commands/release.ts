@@ -110,15 +110,18 @@ function gitIgnores(root: string, path: string): boolean {
 async function syncConfiguredTesters(store: { api: AppStoreConnect, appId: string }, mobile: MobileReleaseSettings, options: { dryRun?: boolean } = {}): Promise<boolean> {
   const testers = mobile.ios?.testFlightTesters ?? []
   if (!Array.isArray(testers) || !testers.length) return true
+
   try {
     const results = await store.api.syncTesters(store.appId, mobile.ios?.testFlightGroups ?? [], testers, { dryRun: options.dryRun })
     let complete = true
+
     for (const [index, line] of describeTesterSync(results).entries()) {
       const settled = ['member', 'added', 'would-add'].includes(results[index]!.outcome)
       if (settled) log.info(line)
       else log.warn(line)
       complete &&= settled
     }
+
     return complete
   }
   catch (error) {
@@ -155,9 +158,11 @@ export function waitMinutes(value: IosReleaseOptions['wait']): number | null {
     return null
   if (value === true || value === '')
     return DEFAULT_WAIT_MINUTES
+
   const minutes = Number(value)
   if (!Number.isFinite(minutes) || minutes < 0)
     throw new Error(`--wait takes minutes, not ${String(value)}`)
+
   return minutes
 }
 
@@ -165,9 +170,11 @@ export function retainedBuildCount(value: number | string | undefined): number {
   if (value !== undefined && typeof value !== 'number' && typeof value !== 'string'
     || typeof value === 'string' && !/^(0|[1-9]\d*)$/.test(value.trim()))
     throw new Error('--keep-builds needs a nonnegative integer')
+
   const count = Number(value ?? 1)
   if (!Number.isSafeInteger(count) || count < 0)
     throw new Error('--keep-builds needs a nonnegative integer')
+
   return count
 }
 
@@ -176,6 +183,7 @@ function buildNumberOf(tag: string): { version: string, number: number } {
   const match = /^v(\d+\.\d+\.\d+)-build\.(\d+)$/.exec(tag)
   if (!match)
     throw new Error(`${tag} is not an iOS build tag (v<version>-build.<n>)`)
+
   return { version: match[1]!, number: Number(match[2]) }
 }
 
@@ -197,10 +205,12 @@ async function applyWhatToTest(store: { api: AppStoreConnect, appId: string }, t
       timeoutMs: minutes * 60_000,
       onWait: elapsed => log.debug(`TestFlight build ${number} not there yet (${Math.round(elapsed / 1000)}s)`),
     })
+
     if (!build) {
       log.warn(`TestFlight build ${number} is not in App Store Connect yet; once it is, run \`buddy release:notes ${tag} --testflight\`.`)
       return false
     }
+
     const text = fitNotes(notes, TESTFLIGHT_NOTES_LIMIT)
     await store.api.setWhatToTest(build.id, Object.fromEntries(locales.map(locale => [locale, text])))
     log.info(`Set What to Test on TestFlight build ${number} (${locales.join(', ')})`)
@@ -214,21 +224,25 @@ async function applyWhatToTest(store: { api: AppStoreConnect, appId: string }, t
 
 async function deliverTestFlight(store: { api: AppStoreConnect, appId: string }, tag: string, notes: string | undefined, locales: string[], minutes: number, groups: string[], keep: number): Promise<boolean> {
   const { version, number } = buildNumberOf(tag)
+
   try {
     const build = await store.api.deliverBuild(store.appId, version, number, {
       timeoutMs: minutes * 60_000, groups, keepBuilds: keep,
       notes: notes === undefined ? undefined : Object.fromEntries(locales.map(locale => [locale, fitNotes(notes, TESTFLIGHT_NOTES_LIMIT)])),
       onWait: elapsed => log.debug(`TestFlight build ${number} is not ready for its testers (${Math.round(elapsed / 1000)}s)`),
     })
+
     if (build) {
       log.info(`TestFlight build ${number} is IN_BETA_TESTING${groups.length ? ` for ${groups.join(', ')}` : ''}; older build retention is complete`)
       return true
     }
+
     log.warn(`TestFlight build ${number} is not available to its testers yet. Older builds remain available. Resume with \`buddy release:testflight ${tag} --wait\`.`)
   }
   catch (error) {
     log.warn(`TestFlight delivery is incomplete: ${error instanceof Error ? error.message : String(error)}. Resume with \`buddy release:testflight ${tag} --wait\`.`)
   }
+
   return false
 }
 
@@ -258,6 +272,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   if (existsSync(join(root, 'config/workflows.ts'))) {
     const { loadWorkflowConfig } = await import('../workflow-project')
     const config = await loadWorkflowConfig(root)
+
     if (config.release) {
       const { releaseWorkflowIos } = await import('../workflow-release-ios')
       return releaseWorkflowIos(root, config, options)
@@ -274,6 +289,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
     throw new Error(`releases are cut from main; this is ${branch}`)
   if (git('status', '--porcelain', '--untracked-files=no'))
     throw new Error('commit or stash your changes first, so the release is exactly what is on main')
+
   if (!options.dryRun) {
     git('pull', '--quiet', '--rebase', 'origin', 'main')
     git('fetch', '--quiet', '--tags', 'origin')
@@ -286,6 +302,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   const current = iosVersionIn(source)
   if (!current)
     throw new Error('config/mobile.ts declares no iOS `version`')
+
   const version = options.bump ? bumpedVersion(current, options.bump) : current
   const existingTags = git('tag', '--list', `v${version}-build.*`).split('\n').filter(Boolean)
   let tag = nextBuildTag(version, existingTags)
@@ -299,19 +316,24 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   const uploading = testFlightDelivery(mobile.ios?.testFlightDelivery) === 'upload'
   const wait = waitMinutes(options.wait) ?? (uploading ? DEFAULT_WAIT_MINUTES : null)
   const credentials = appStoreConnectCredentials()
+
   if (uploading) {
     const missing = missingForUpload({ platform: process.platform, xcode: process.platform === 'darwin' && hasXcode(), teamId: mobile.ios?.teamId, credentials })
     if (missing.length)
       throw new Error(`ios.testFlightDelivery 'upload' needs:\n${missing.map(item => `  - ${item}`).join('\n')}\nNothing was built, committed, tagged or pushed.`)
   }
+
   let store: { api: AppStoreConnect, appId: string } | null = null
   let numberedByXcodeCloud = false
+
   if (credentials) {
     const bundleId = mobile.ios?.bundleId
     if (!bundleId)
       throw new Error('config/mobile.ts declares no ios.bundleId')
+
     const api = await AppStoreConnect.connect(credentials)
     store = { api, appId: await api.appId(bundleId) }
+
     if (uploading) {
       // Nothing else numbers this build: it is one above what the store and
       // the tags have used for the version, and the project is built with it.
@@ -319,6 +341,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
     }
     else {
       const latestRun = await api.latestXcodeCloudRun(store.appId)
+
       if (latestRun !== null) {
         tag = nextBuildTag(version, existingTags, latestRun)
         numberedByXcodeCloud = true
@@ -334,9 +357,11 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   const groups = mobile.ios?.testFlightGroups ?? []
   if (!Array.isArray(groups)) throw new Error('ios.testFlightGroups must be an array of existing internal group names')
   if (groups.length && !store) throw new Error('ios.testFlightGroups requires an App Store Connect API key')
+
   const testers = mobile.ios?.testFlightTesters ?? []
   if (!Array.isArray(testers)) throw new Error('ios.testFlightTesters must be an array of email addresses')
   if (testers.length && !store) throw new Error('ios.testFlightTesters requires an App Store Connect API key')
+
   if (store) {
     // The tester sync may create the first group, so only the rest must exist
     // already; its own read-only pass checks the first and every address
@@ -371,22 +396,27 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
     log.info(uploading
       ? `What to Test (${origin}; set through App Store Connect for ${locales.join(', ')}):\n\n${fitNotes(notes.text, TESTFLIGHT_NOTES_LIMIT)}`
       : `What to Test (${origin}; ${locales.map(locale => `TestFlight/WhatToTest.${locale}.txt`).join(', ')}):\n\n${fitNotes(notes.text, XCODE_CLOUD_NOTES_LIMIT)}`)
+
     if (store) {
       await syncConfiguredTesters(store, mobile, { dryRun: true })
       const retiring = buildsToExpire(await store.api.builds(store.appId), keep)
       log.info(retiring.length ? `After the new build is available to its testers, would expire TestFlight builds ${retiring.map(b => b.number).join(', ')}` : 'No TestFlight builds to expire')
     }
+
     if (!options.skipGithubRelease) {
       const preview = await publishGitHubRelease({ cwd: root, tag, ref: 'HEAD', name: summary.name, summary: githubSummary(summary.body, githubNotes), dryRun: true })
       log.info(preview.draft ? `Would create the GitHub release ${tag} (${preview.draft.name}):\n\n${preview.draft.body}` : describeGitHubRelease(tag, preview))
     }
+
     return tag
   }
 
   const paths = projectIgnored ? ['config/mobile.ts'] : ['config/mobile.ts', IOS_PROJECT_DIR]
+
   if (version !== current) {
     writeFileSync(configPath, withIosVersion(source, version))
     const pkgPath = join(root, 'package.json')
+
     if (existsSync(pkgPath)) {
       const pkg = readFileSync(pkgPath, 'utf8')
       writeFileSync(pkgPath, pkg.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${version}"`))
@@ -411,6 +441,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
   // The artifact itself, whatever produced it: a release that would talk to
   // a laptop stops before anything is committed, tagged or pushed.
   const craftConfigPath = join(root, IOS_PROJECT_DIR, 'craft.config.json')
+
   if (existsSync(craftConfigPath)) {
     const problem = unreleasableSite(JSON.parse(readFileSync(craftConfigPath, 'utf8')) as { devServerURL?: unknown })
     if (problem)
@@ -494,6 +525,7 @@ async function releaseIos(options: IosReleaseOptions): Promise<string> {
     }
     else log.info(`Older TestFlight builds are retained. Complete tester delivery with \`buddy release:testflight ${tag} --wait\`.`)
   }
+
   return tag
 }
 
@@ -537,6 +569,7 @@ function notesForTag(root: string, tag: string, mobile: MobileReleaseSettings, o
   const notes = resolveNotes({ cwd: root, flags: options, config: releaseConfig, generate: () => handWritten ?? plainGenerated })
   if (notes.source !== 'generated' || handWritten)
     return { text: notes.text, plain: notes.text }
+
   return { text: options.markdown ? testerNotes(commits, { ...generateOptions, markdown: true }) || NO_VISIBLE_CHANGES : plainGenerated, plain: plainGenerated }
 }
 
@@ -547,15 +580,18 @@ async function releaseNotesCommand(tagArgument: string | undefined, options: Rel
   const tag = tagArgument || previousMobileTag(root, 'HEAD')
   if (!tag || !git('tag', '--list', tag))
     throw new Error(tagArgument ? `there is no tag ${tagArgument}` : 'there is no mobile release tag (v*-build.*) yet')
+
   const notes = notesForTag(root, tag, mobile, options)
 
   if (options.testflight) {
     const credentials = appStoreConnectCredentials()
     if (!credentials)
       throw new Error('--testflight needs an App Store Connect API key (APP_STORE_CONNECT_KEY_ID, _ISSUER_ID, _PRIVATE_KEY_PATH)')
+
     const bundleId = mobile.ios?.bundleId
     if (!bundleId)
       throw new Error('config/mobile.ts declares no ios.bundleId')
+
     const api = await AppStoreConnect.connect(credentials)
     const store = { api, appId: await api.appId(bundleId) }
     if (!await applyWhatToTest(store, tag, notes.plain, notesLocales(mobile), waitMinutes(options.wait) ?? 0))
@@ -573,9 +609,11 @@ async function releaseTestFlightCommand(tagArgument: string | undefined, options
   const mobile = await loadMobileConfig(join(root, 'config/mobile.ts'))
   const tag = tagArgument || previousMobileTag(root, 'HEAD')
   if (!tag || !git('tag', '--list', tag)) throw new Error('Select an existing mobile release tag')
+
   buildNumberOf(tag)
   const credentials = appStoreConnectCredentials()
   if (!credentials || !mobile.ios?.bundleId) throw new Error('TestFlight delivery needs an App Store Connect API key and ios.bundleId')
+
   const api = await AppStoreConnect.connect(credentials)
   const store = { api, appId: await api.appId(mobile.ios.bundleId) }
   const groups = mobile.ios.testFlightGroups ?? []
@@ -591,12 +629,14 @@ async function releaseTestFlightCommand(tagArgument: string | undefined, options
   const needsUpload = uploading && !existsSync(artifacts.receipt) && !await api.build(store.appId, version, number)
   if (needsUpload && !existsSync(artifacts.ipa))
     throw new Error(`App Store Connect has no build ${number} of ${version}, and its signed IPA (${artifacts.ipa}) is not on this machine. Cut a new build with \`buddy release:ios\`.`)
+
   if (options.dryRun) {
     if (needsUpload) log.info(`Would upload the retained ${artifacts.ipa} first.`)
     await syncConfiguredTesters(store, mobile, { dryRun: true })
     log.info(`Would deliver ${tag}${groups.length ? ` to ${groups.join(', ')}` : ' using its existing internal tester access'}, confirm IN_BETA_TESTING, then retain ${keep} older builds. Nothing was distributed or expired.`)
     return
   }
+
   if (needsUpload) await uploadRetainedIpa(root, tag, credentials)
   await syncConfiguredTesters(store, mobile)
   // Delivery resumes preserve the build's already approved localized notes.
@@ -637,10 +677,12 @@ async function releaseAppStoreCommand(tagArgument: string | undefined, options: 
   const configPath = join(root, 'config/mobile.ts')
   if (!existsSync(configPath))
     throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+
   const mobile = await loadMobileConfig(configPath)
   const tag = tagArgument || previousMobileTag(root, 'HEAD')
   if (!tag)
     throw new Error('Provide an iOS build tag (v<version>-build.<n>) or run in a repository with a mobile release tag')
+
   const { version, number } = buildNumberOf(tag)
   const bundleId = mobile.ios?.bundleId?.trim()
   const teamId = mobile.ios?.teamId?.trim()
@@ -654,14 +696,17 @@ async function releaseAppStoreCommand(tagArgument: string | undefined, options: 
   const receiptPath = options.receipt ?? join(artifacts.directory, `${tag}.delivery-receipt.json`)
 
   let appStore: DeliverIosAppStoreReleaseOptions['appStore']
+
   if (options.metadata) {
     if (!existsSync(options.metadata))
       throw new Error(`Metadata file not found: ${options.metadata}`)
+
     appStore = JSON.parse(readFileSync(options.metadata, 'utf8')) as DeliverIosAppStoreReleaseOptions['appStore']
   }
 
   const packages: Array<{ name: string, version: string }> = []
   const pkgPath = join(root, 'package.json')
+
   if (existsSync(pkgPath)) {
     try {
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string, version?: string }
@@ -733,6 +778,7 @@ function parseAndroidTag(tag: string): { versionName: string, versionCode: numbe
   const match = /^v(\d+\.\d+\.\d+)(?:-build\.(\d+)|\+(\d+))$/.exec(tag)
   if (!match)
     throw new Error(`${tag} is not an Android release tag (expected v<version>-build.<n> or v<version>+<versionCode>)`)
+
   return { versionName: match[1]!, versionCode: Number(match[2] ?? match[3]) }
 }
 
@@ -745,6 +791,7 @@ async function releaseAndroidCommand(tagArgument: string | undefined, options: A
   const configPath = join(root, 'config/mobile.ts')
   if (!existsSync(configPath))
     throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+
   const mobile = await loadMobileConfig(configPath)
   const packageName = mobile.android?.packageName?.trim()
   const credentials = googlePlayCredentials()
@@ -766,6 +813,7 @@ async function releaseAndroidCommand(tagArgument: string | undefined, options: A
   const receiptPath = options.receipt ?? artifacts.receipt
 
   const releaseNotes: Record<string, string> = {}
+
   if (options.notes || options.notesFile) {
     const resolved = resolveNotes({
       cwd: root,
@@ -781,6 +829,7 @@ async function releaseAndroidCommand(tagArgument: string | undefined, options: A
 
   const packages: Array<{ name: string, version: string }> = []
   const pkgPath = join(root, 'package.json')
+
   if (existsSync(pkgPath)) {
     try {
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string, version?: string }
@@ -838,12 +887,14 @@ async function releaseTestersCommand(options: { dryRun?: boolean, invite?: strin
   const configPath = join(root, 'config/mobile.ts')
   if (!existsSync(configPath))
     throw new Error('config/mobile.ts not found: run this in a Stacks app with a mobile config')
+
   const mobile = await loadMobileConfig(configPath)
   // A team invitation is its own act, for one named person, and never a side
   // effect of the sync below.
   if (options.invite !== undefined) {
     const credentials = appStoreConnectCredentials()
     if (!credentials || !mobile.ios?.bundleId) throw new Error('Inviting a tester needs an App Store Connect API key and ios.bundleId')
+
     const api = await AppStoreConnect.connect(credentials)
     const result = await api.inviteTeamTester(await api.appId(mobile.ios.bundleId), {
       email: String(options.invite), firstName: options.firstName ?? '', lastName: options.lastName ?? '', role: options.role, dryRun: options.dryRun,
@@ -852,18 +903,23 @@ async function releaseTestersCommand(options: { dryRun?: boolean, invite?: strin
     if (options.dryRun) await log.info('Dry run: nothing was sent.')
     return
   }
+
   const testers = mobile.ios?.testFlightTesters ?? []
+
   if (!Array.isArray(testers) || !testers.length) {
     log.info('config/mobile.ts lists no ios.testFlightTesters; there is nobody to add.')
     return
   }
+
   const credentials = appStoreConnectCredentials()
   if (!credentials || !mobile.ios?.bundleId) throw new Error('Syncing testers needs an App Store Connect API key and ios.bundleId')
+
   const api = await AppStoreConnect.connect(credentials)
   const store = { api, appId: await api.appId(mobile.ios.bundleId) }
   // Unlike a release, this command exists for the sync: what it could not do is its failure.
   const results = await api.syncTesters(store.appId, mobile.ios.testFlightGroups ?? [], testers, { dryRun: options.dryRun })
   let complete = true
+
   for (const [index, line] of describeTesterSync(results).entries()) {
     const settled = ['member', 'added', 'would-add'].includes(results[index]!.outcome)
     // Awaited: a failed sync sets the exit code right after, and a line still
@@ -872,6 +928,7 @@ async function releaseTestersCommand(options: { dryRun?: boolean, invite?: strin
     else await log.warn(line)
     complete &&= settled
   }
+
   if (options.dryRun) await log.info('Dry run: nothing was changed in App Store Connect.')
   else if (!complete) process.exitCode = ExitCode.FatalError
 }
@@ -926,6 +983,7 @@ export function release(buddy: CLI): void {
     .option('--dry-run', descriptions.dryRun, { default: false })
     .action(async (options: IosReleaseOptions) => {
       const startTime = await intro('buddy release:ios')
+
       try {
         const tag = await releaseIos(options)
         await outro(options.dryRun ? `Dry run complete: would release ${tag}` : process.exitCode ? `Published ${tag}; TestFlight delivery is incomplete` : `Released ${tag}`, { startTime, useSeconds: true })
@@ -1035,6 +1093,7 @@ export function release(buddy: CLI): void {
     .option('--dry-run', 'Print the release instead of creating it', { default: false })
     .action(async (tag: string | undefined, options: { dryRun?: boolean, assets?: string, binaries?: string }) => {
       const startTime = await intro('buddy release:github')
+
       try {
         if (!options.dryRun)
           await assertPublicationAllowed({ cwd: process.cwd(), channel: 'github-release' })
@@ -1046,22 +1105,27 @@ export function release(buddy: CLI): void {
           ? iosReleaseSummary(target, { numberedByXcodeCloud: appStoreConnectCredentials() !== null })
           : null
         let summary = ios?.body
+
         if (ios) {
           const configPath = join(process.cwd(), 'config/mobile.ts')
           const mobile = existsSync(configPath) ? await loadMobileConfig(configPath) : {}
           summary = githubSummary(ios.body, notesForTag(process.cwd(), target, mobile, { markdown: true }).text)
         }
+
         const result = await publishGitHubRelease({ cwd: process.cwd(), tag: target, name: ios?.name, summary, dryRun: options.dryRun })
         if (result.status === 'failed')
           throw new Error(describeGitHubRelease(target, result))
+
         if (options.assets && !options.dryRun) {
           const { attachGitHubReleaseAssets } = await import('@stacksjs/actions/github-release-assets')
           for (const link of await attachGitHubReleaseAssets({ cwd: process.cwd(), tag: target, files: options.assets.split(',') })) log.info(link)
         }
+
         if (options.binaries && !options.dryRun) {
           const { attachGitHubReleaseBinaries } = await import('@stacksjs/actions/github-release-assets')
           for (const link of await attachGitHubReleaseBinaries({ cwd: process.cwd(), tag: target, files: options.binaries.split(',') })) log.info(link)
         }
+
         log.info(options.dryRun && result.draft
           ? `Would create the GitHub release ${target} (${result.draft.name}):\n\n${result.draft.body}`
           : describeGitHubRelease(target, result))
@@ -1081,6 +1145,7 @@ export function release(buddy: CLI): void {
     .option('--dry-run', 'List what would be created without signing in or publishing', { default: false })
     .action(async (options: { package?: string, repository?: string, workflow: string, dryRun?: boolean }) => {
       const startTime = await intro('buddy release:bootstrap-npm')
+
       try {
         const { bootstrapNpmPackages, checkRegistryPresence, frameworkPackages, githubRepositoryFromRemote } = await import('@stacksjs/actions/release-registry-presence')
         const all = frameworkPackages(process.cwd())
@@ -1097,24 +1162,31 @@ export function release(buddy: CLI): void {
           : all
         const presence = await checkRegistryPresence(candidates)
         if (presence.unknown.length) throw new Error(`Could not reach npm for: ${presence.unknown.map(pkg => pkg.name).join(', ')}`)
+
         const missing = new Set(presence.missing.map(pkg => pkg.name))
         const missingOutside = outside.filter(name => missing.has(name))
         if (missingOutside.length) throw new Error(`Not a framework package and not on npm yet: ${missingOutside.join(', ')}. Publish it once from its own repository, then run this again to trust its workflow.`)
+
         const packages = requested
           ? candidates.map(pkg => ({ ...pkg, exists: !missing.has(pkg.name) }))
           : presence.missing
+
         if (!packages.length) {
           await outro('Every public framework package already exists on npm.', { startTime, useSeconds: true })
           return
         }
+
         const repository = options.repository ?? githubRepositoryFromRemote(git('remote', 'get-url', 'origin'))
         if (!repository) throw new Error('Could not read a GitHub repository from the origin remote; pass --repository owner/name')
+
         const steps = await bootstrapNpmPackages({ packages, repository, workflow: options.workflow, dryRun: options.dryRun })
+
         for (const step of steps) {
           if (step.action === 'already-trusted') log.info(`Already trusted: ${step.package} trusts ${repository}/${options.workflow}`)
           else if (step.action === 'revoke-moved') log.info(`${options.dryRun ? 'Would revoke' : 'Revoked'} ${step.package}'s trust in its repository's old name, which now redirects to ${repository}`)
           else log.info(`${options.dryRun ? 'Would run' : 'Ran'}: ${step.command.join(' ')}${step.action === 'publish-placeholder' ? ` (${step.package})` : ''}`)
         }
+
         await outro(options.dryRun
           ? `Dry run complete. ${packages.length} package(s) would be set up.`
           : `${packages.map(pkg => pkg.name).join(', ')} ${packages.length === 1 ? 'exists' : 'exist'} on npm and ${packages.length === 1 ? 'trusts' : 'trust'} ${repository}/${options.workflow}. Release again, or rerun the failed publish job.`, { startTime, useSeconds: true })
@@ -1130,11 +1202,13 @@ export function release(buddy: CLI): void {
     .option('--output <path>', 'Save the successful verification receipt as JSON')
     .action(async (planPath: string, options: { output?: string }) => {
       let temporary: string | undefined
+
       try {
         const plan: unknown = JSON.parse(readFileSync(planPath, 'utf8'))
         validateReleaseEvidencePlan(plan)
         const receipt = await verifyReleaseEvidence(plan, { cwd: process.cwd(), token: resolveGitHubToken() ?? undefined })
         const json = `${JSON.stringify(receipt, null, 2)}\n`
+
         if (options.output) {
           temporary = `${options.output}.${crypto.randomUUID()}.tmp`
           writeFileSync(temporary, json, { flag: 'wx', mode: 0o600 })
@@ -1205,19 +1279,23 @@ export function release(buddy: CLI): void {
           .split(',')
           .map(p => p.trim().toLowerCase())
           .filter(Boolean)
+
         for (const p of parsedPlatforms) {
           if (!isReleasePlatform(p))
             throw new Error(`Unsupported platform "${p}". Choose from: web, desktop, ios, android.`)
         }
+
         const platforms = parsedPlatforms as ReleasePlatform[]
 
         const artifactsByPlatform = new Map<ReleasePlatform, Array<{ kind: ReleaseArtifactKind, path: string }>>()
+
         if (options.artifact) {
           for (const spec of String(options.artifact).split(',').map(s => s.trim()).filter(Boolean)) {
             const [rawPlat, rawKind, ...rest] = spec.split(':')
             const filePath = rest.join(':')
             if (!rawPlat || !isReleasePlatform(rawPlat) || !rawKind || !filePath)
               throw new Error(`Invalid --artifact specification "${spec}". Expected platform:kind:path.`)
+
             const list = artifactsByPlatform.get(rawPlat) ?? []
             list.push({ kind: rawKind as ReleaseArtifactKind, path: filePath })
             artifactsByPlatform.set(rawPlat, list)
@@ -1230,6 +1308,7 @@ export function release(buddy: CLI): void {
         for (const platform of platforms) {
           runners[platform] = async (ctx) => {
             const { identity } = ctx
+
             if (platform === 'desktop' && options.desktopReceipt) {
               const raw = JSON.parse(readFileSync(options.desktopReceipt, 'utf8')) as DesktopDistributionReceipt
               const adapted = adaptDesktopDeliveryReceipt(raw, identity, { subReceiptPath: options.desktopReceipt })
@@ -1243,6 +1322,7 @@ export function release(buddy: CLI): void {
                 warnings: adapted.warnings,
               }
             }
+
             if (platform === 'ios' && options.iosReceipt) {
               const raw = JSON.parse(readFileSync(options.iosReceipt, 'utf8')) as IosAppStoreDeliveryReceipt
               const adapted = adaptIosDeliveryReceipt(raw, identity, { subReceiptPath: options.iosReceipt })
@@ -1256,6 +1336,7 @@ export function release(buddy: CLI): void {
                 warnings: adapted.warnings,
               }
             }
+
             if (platform === 'android' && options.androidReceipt) {
               const raw = JSON.parse(readFileSync(options.androidReceipt, 'utf8')) as AndroidPlayDeliveryReceipt
               const adapted = adaptAndroidDeliveryReceipt(raw, identity, { subReceiptPath: options.androidReceipt })
@@ -1273,6 +1354,7 @@ export function release(buddy: CLI): void {
             const boundArtifacts = (artifactsByPlatform.get(platform) ?? []).map(entry =>
               buildArtifactRecord(entry.path, entry.kind, { signed: true }),
             )
+
             if (ctx.mode === 'plan') {
               return {
                 outcome: 'planned',
@@ -1284,12 +1366,14 @@ export function release(buddy: CLI): void {
                 },
               }
             }
+
             if (boundArtifacts.length === 0) {
               return {
                 outcome: 'failed',
                 error: `No verified sub-receipt or signed artifact supplied for ${platform}. Pass --${platform}-receipt or --artifact ${platform}:<kind>:<path>.`,
               }
             }
+
             return {
               outcome: 'succeeded',
               artifacts: boundArtifacts,

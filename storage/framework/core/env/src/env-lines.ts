@@ -14,11 +14,13 @@
 export function splitEnvLines(content: string): string[] {
   const lines = content.split('\n')
   const entries: string[] = []
+
   for (let i = 0; i < lines.length; i++) {
     const end = endOfValue(lines, i)
     entries.push(lines.slice(i, end + 1).join('\n'))
     i = end
   }
+
   return entries
 }
 
@@ -27,14 +29,17 @@ function endOfValue(lines: string[], start: number): number {
   const opening = lines[start]!.match(/^\s*(?:export\s+)?[\w.-]+\s*=\s*(["'])(.*)$/s)
   if (!opening)
     return start
+
   const quote = opening[1]!
   if (closingQuote(opening[2]!, quote) >= 0)
     return start
+
   for (let i = start + 1; i < lines.length; i++) {
     const close = closingQuote(lines[i]!, quote)
     if (close >= 0)
       return /^\s*(?:#.*)?$/.test(lines[i]!.slice(close + 1)) ? i : start
   }
+
   return start
 }
 
@@ -45,5 +50,6 @@ function closingQuote(text: string, quote: string): number {
     else if (text[i] === quote)
       return i
   }
+
   return -1
 }

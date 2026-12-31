@@ -31,6 +31,7 @@ export default new Action({
       return response.json({ message: 'Unauthenticated.' }, 401)
 
     let membership
+
     try {
       membership = await membershipInTeam(user.id, teamId)
     }

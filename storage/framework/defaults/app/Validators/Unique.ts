@@ -3,15 +3,18 @@ import { defineValidator, Rule } from '@stacksjs/validation'
 async function resolveCurrentUserId(request: unknown): Promise<string | number | undefined> {
   if (!request || typeof request !== 'object')
     return undefined
+
   const rawUser = (request as { user?: unknown }).user
   const resolved = typeof rawUser === 'function'
     ? await (rawUser as () => unknown).call(request)
     : rawUser
+
   if (resolved && typeof resolved === 'object' && 'id' in resolved) {
     const id = (resolved as { id?: unknown }).id
     if (typeof id === 'string' || typeof id === 'number')
       return id
   }
+
   return undefined
 }
 
@@ -42,8 +45,10 @@ export default defineValidator<string, false>({
 
     const ignoreArg = args[2]?.trim()
     const idColumn = args[3]?.trim() || 'id'
+
     if (ignoreArg) {
       let ignoreId: unknown
+
       if (ignoreArg === 'self' || ignoreArg === 'auth') {
         ignoreId = await resolveCurrentUserId(request)
       }
@@ -60,10 +65,12 @@ export default defineValidator<string, false>({
     }
 
     const result = await rule.validateAsync(value, column)
+
     if (!result.valid) {
       const first = Array.isArray(result.errors) ? result.errors[0]?.message : undefined
       return first || `The ${column} has already been taken.`
     }
+
     return true
   },
 })

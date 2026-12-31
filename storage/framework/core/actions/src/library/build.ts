@@ -198,6 +198,7 @@ async function buildComponentPackage(pkg: ResolvedLibraryPackage, config: Librar
   if (hosted) {
     if (result.components.some(component => typeof component.styles !== 'string'))
       throw new LibraryConfigError(`Package "${pkg.name}": the installed stx compiler does not expose component style metadata. Upgrade the STX package cohort together.`)
+
     await validateHostedBrowser(hosted)
   }
 
@@ -235,6 +236,7 @@ function runPrebuild(pkg: ResolvedLibraryPackage): void {
 async function copyAssets(pkg: ResolvedLibraryPackage): Promise<Array<{ path: string, packagePath: string }>> {
   const outputs: Array<{ path: string, packagePath: string }> = []
   const distRoot = resolve(pkg.dir, 'dist')
+
   for (const asset of pkg.assets) {
     const source = projectPath(asset.source)
     const destination = resolve(distRoot, asset.dest)
@@ -265,6 +267,7 @@ async function copyAssets(pkg: ResolvedLibraryPackage): Promise<Array<{ path: st
       return true
     } })
   }
+
   return outputs.sort((a, b) => a.packagePath.localeCompare(b.packagePath))
 }
 

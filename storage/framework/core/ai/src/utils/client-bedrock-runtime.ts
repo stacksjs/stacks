@@ -36,17 +36,20 @@ interface BedrockRuntimeAwsModule {
 // the JS bundle, and an eager top-level import takes the whole API
 // server down at boot). One client per region.
 const clients = new Map<string, BedrockRuntimeClientLike>()
+
 async function getClient(region?: string): Promise<BedrockRuntimeClientLike> {
   const resolved = bedrockRegion(region)
   const cached = clients.get(resolved)
   if (cached)
     return cached
+
   const mod = await import('@stacksjs/ts-cloud/aws') as BedrockRuntimeAwsModule
   if (!mod?.BedrockRuntimeClient) {
     throw new Error(
       '@stacksjs/ts-cloud/aws does not export BedrockRuntimeClient - rebuild ts-cloud or remove the AI dependency.',
     )
   }
+
   const client = new mod.BedrockRuntimeClient(resolved)
   clients.set(resolved, client)
   return client
@@ -69,6 +72,7 @@ export async function converseStream(params: ConverseCommandInput, region?: stri
   const c = await getClient(region)
   if (typeof c.converseStream !== 'function')
     throw new Error('This @stacksjs/ts-cloud cannot stream the Converse API: upgrade it to 0.16.44 or newer.')
+
   return c.converseStream(params)
 }
 

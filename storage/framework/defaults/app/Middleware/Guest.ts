@@ -12,6 +12,7 @@ import { applySecurityHeaders, isApiRequest, Middleware, parseBearerToken } from
 
 function rejectAuthenticated(request: { method?: string, headers?: Headers, url?: string }): never {
   const method = typeof request?.method === 'string' ? request.method.toUpperCase() : 'GET'
+
   if (method === 'GET' && request?.headers && !isApiRequest(request as Parameters<typeof isApiRequest>[0])) {
     const headers = new Headers({
       'Location': '/',
@@ -20,6 +21,7 @@ function rejectAuthenticated(request: { method?: string, headers?: Headers, url?
     applySecurityHeaders(headers)
     throw new Response(null, { status: 302, headers })
   }
+
   throw new HttpError(403, 'You are already authenticated.')
 }
 
@@ -50,24 +52,29 @@ export default new Middleware({
       = (typeof request.header === 'function' && request.header('authorization'))
         || request.headers?.get?.('authorization')
     const bearer = parseBearerToken(typeof header === 'string' ? header : null)
+
     if (bearer && await Auth.getUserFromToken(bearer).catch(() => null)) {
       rejectAuthenticated(request)
     }
 
     const cookieToken = request.cookie?.(authCookieName())
+
     if (cookieToken && await Auth.getUserFromToken(cookieToken).catch(() => null)) {
       rejectAuthenticated(request)
     }
 
     const sessionId = request.cookie?.('session_id')
+
     if (sessionId && await sessionUser(sessionId).catch(() => null)) {
       rejectAuthenticated(request)
     }
 
     const rawRememberCookie = request.cookie?.(REMEMBER_COOKIE_NAME)
       ?? extractRememberCookie(request as unknown as Request)
+
     if (rawRememberCookie) {
       const verified = await verifyRememberCookie(rawRememberCookie, getDefaultRememberTokenStore(), { rotate: false, ownerType: 'users' }).catch(() => null)
+
       if (verified?.valid && verified.userId !== undefined) {
         rejectAuthenticated(request)
       }

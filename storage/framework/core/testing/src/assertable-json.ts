@@ -25,10 +25,12 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
       return false
+
     for (let i = 0; i < a.length; i++) {
       if (!deepEqual(a[i], b[i]))
         return false
     }
+
     return true
   }
 
@@ -38,12 +40,14 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   const keysB = Object.keys(objB)
   if (keysA.length !== keysB.length)
     return false
+
   for (const key of keysA) {
     if (!Object.prototype.hasOwnProperty.call(objB, key))
       return false
     if (!deepEqual(objA[key], objB[key]))
       return false
   }
+
   return true
 }
 
@@ -70,9 +74,11 @@ export function resolveJsonPath(root: unknown, path: string): { exists: boolean,
     if (Array.isArray(current)) {
       if (!/^\d+$/.test(segment))
         return { exists: false, value: undefined }
+
       const idx = Number(segment)
       if (idx < 0 || idx >= current.length)
         return { exists: false, value: undefined }
+
       current = current[idx]
       continue
     }
@@ -80,6 +86,7 @@ export function resolveJsonPath(root: unknown, path: string): { exists: boolean,
     const record = current as Record<string, unknown>
     if (!Object.prototype.hasOwnProperty.call(record, segment))
       return { exists: false, value: undefined }
+
     current = record[segment]
   }
 
@@ -108,10 +115,12 @@ export function isJsonSubset(actual: unknown, subset: unknown): boolean {
   if (Array.isArray(subset)) {
     if (!Array.isArray(actual) || actual.length !== subset.length)
       return false
+
     for (let i = 0; i < subset.length; i++) {
       if (!isJsonSubset(actual[i], subset[i]))
         return false
     }
+
     return true
   }
 
@@ -120,12 +129,14 @@ export function isJsonSubset(actual: unknown, subset: unknown): boolean {
 
   const actualObj = actual as Record<string, unknown>
   const subsetObj = subset as Record<string, unknown>
+
   for (const [key, expectedVal] of Object.entries(subsetObj)) {
     if (!Object.prototype.hasOwnProperty.call(actualObj, key))
       return false
     if (!isJsonSubset(actualObj[key], expectedVal))
       return false
   }
+
   return true
 }
 
@@ -171,7 +182,9 @@ export function assertJsonMatchesStructure(
     if (actual === null || typeof actual !== 'object' || Array.isArray(actual)) {
       throw new Error(`Expected JSON object at "${prefix || '<root>'}" to match structure, got ${describeType(actual)}.`)
     }
+
     const obj = actual as Record<string, unknown>
+
     for (const item of structure) {
       if (typeof item === 'string') {
         if (!Object.prototype.hasOwnProperty.call(obj, item)) {
@@ -182,6 +195,7 @@ export function assertJsonMatchesStructure(
         assertJsonMatchesStructure(obj, item, prefix)
       }
     }
+
     return
   }
 
@@ -191,6 +205,7 @@ export function assertJsonMatchesStructure(
       if (!Array.isArray(actual)) {
         throw new Error(`Expected JSON array at "${prefix || '<root>'}" for wildcard "*", got ${describeType(actual)}.`)
       }
+
       for (let i = 0; i < actual.length; i++) {
         assertJsonMatchesStructure(actual[i], subStructure, describe(String(i)))
       }
@@ -200,10 +215,12 @@ export function assertJsonMatchesStructure(
     if (actual === null || typeof actual !== 'object' || Array.isArray(actual)) {
       throw new Error(`Expected JSON object at "${prefix || '<root>'}" containing "${key}", got ${describeType(actual)}.`)
     }
+
     const obj = actual as Record<string, unknown>
     if (!Object.prototype.hasOwnProperty.call(obj, key)) {
       throw new Error(`Expected JSON structure to contain key "${describe(key)}", but it was missing.`)
     }
+
     assertJsonMatchesStructure(obj[key], subStructure, describe(key))
   }
 }
@@ -215,6 +232,7 @@ function describeType(value: unknown): string {
     return 'array'
   if (typeof value === 'number')
     return Number.isInteger(value) ? 'integer' : 'double'
+
   return typeof value
 }
 
@@ -247,6 +265,7 @@ function countOf(value: unknown): number | null {
     return value.length
   if (value !== null && typeof value === 'object')
     return Object.keys(value as Record<string, unknown>).length
+
   return null
 }
 
@@ -276,18 +295,21 @@ export class AssertableJson {
   private fullPath(path: string): string {
     if (!this.pathPrefix)
       return path
+
     return path ? `${this.pathPrefix}.${path}` : this.pathPrefix
   }
 
   private markInteracted(path: string): void {
     if (!path)
       return
+
     if (this.data !== null && typeof this.data === 'object' && !Array.isArray(this.data)) {
       if (Object.prototype.hasOwnProperty.call(this.data, path)) {
         this.interactedKeys.add(path)
         return
       }
     }
+
     const topKey = path.split('.')[0]!
     this.interactedKeys.add(topKey)
   }
@@ -303,6 +325,7 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(path)}" does not exist.`)
     }
+
     this.markInteracted(path)
 
     if (typeof expectedOrPredicate === 'function') {
@@ -312,6 +335,7 @@ export class AssertableJson {
           `Property "${this.fullPath(path)}" with value ${JSON.stringify(resolved.value)} did not satisfy predicate.`,
         )
       }
+
       return this
     }
 
@@ -331,6 +355,7 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(path)}" does not exist.`)
     }
+
     this.markInteracted(path)
 
     if (deepEqual(resolved.value, unexpected)) {
@@ -348,6 +373,7 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(path)}" does not exist.`)
     }
+
     this.markInteracted(path)
 
     const allowed = Array.isArray(expectedType) ? expectedType : [expectedType]
@@ -366,6 +392,7 @@ export class AssertableJson {
     for (const [path, expected] of Object.entries(map)) {
       this.where(path, expected)
     }
+
     return this
   }
 
@@ -374,6 +401,7 @@ export class AssertableJson {
     for (const [path, type] of Object.entries(map)) {
       this.whereType(path, type)
     }
+
     return this
   }
 
@@ -383,10 +411,12 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(path)}" does not exist.`)
     }
+
     this.markInteracted(path)
 
     const target = resolved.value
     let found = false
+
     if (Array.isArray(target)) {
       found = target.some(item => deepEqual(item, value))
     }
@@ -428,9 +458,11 @@ export class AssertableJson {
   ): this {
     if (typeof pathOrCount === 'number') {
       this.count(pathOrCount)
+
       if (typeof countOrCallback === 'function') {
         this.first(countOrCallback)
       }
+
       return this
     }
 
@@ -439,6 +471,7 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(path)}" does not exist.`)
     }
+
     this.markInteracted(path)
 
     if (typeof countOrCallback === 'number') {
@@ -448,15 +481,18 @@ export class AssertableJson {
           `Property "${this.fullPath(path)}" is not countable (got ${describeType(resolved.value)}).`,
         )
       }
+
       if (actualCount !== countOrCallback) {
         throw new Error(
           `Property "${this.fullPath(path)}" has count ${actualCount}, expected ${countOrCallback}.`,
         )
       }
+
       if (typeof secondCallback === 'function') {
         const scoped = new AssertableJson(resolved.value, this.fullPath(path))
         scoped.first(secondCallback)
       }
+
       return this
     }
 
@@ -474,23 +510,27 @@ export class AssertableJson {
     for (const key of keys) {
       this.has(key)
     }
+
     return this
   }
 
   /** Assert that at least one key in `keys` exists. */
   hasAny(keys: readonly string[]): this {
     let matched = false
+
     for (const key of keys) {
       if (hasJsonPath(this.data, key)) {
         matched = true
         this.markInteracted(key)
       }
     }
+
     if (!matched) {
       throw new Error(
         `Expected at least one of [${keys.map(k => `"${this.fullPath(k)}"`).join(', ')}] to exist, but none did.`,
       )
     }
+
     return this
   }
 
@@ -499,6 +539,7 @@ export class AssertableJson {
     if (hasJsonPath(this.data, path)) {
       throw new Error(`Property "${this.fullPath(path)}" was unexpectedly present.`)
     }
+
     return this
   }
 
@@ -507,6 +548,7 @@ export class AssertableJson {
     for (const key of keys) {
       this.missing(key)
     }
+
     return this
   }
 
@@ -524,11 +566,13 @@ export class AssertableJson {
           `Value at "${this.pathPrefix || '<root>'}" is not countable (got ${describeType(this.data)}).`,
         )
       }
+
       if (actual !== pathOrExpected) {
         throw new Error(
           `Expected "${this.pathPrefix || '<root>'}" to have count ${pathOrExpected}, got ${actual}.`,
         )
       }
+
       return this
     }
 
@@ -538,6 +582,7 @@ export class AssertableJson {
     if (!resolved.exists) {
       throw new Error(`Property "${this.fullPath(targetPath)}" does not exist.`)
     }
+
     this.markInteracted(targetPath)
 
     const actual = countOf(resolved.value)
@@ -546,11 +591,13 @@ export class AssertableJson {
         `Property "${this.fullPath(targetPath)}" is not countable (got ${describeType(resolved.value)}).`,
       )
     }
+
     if (actual !== targetCount) {
       throw new Error(
         `Expected "${this.fullPath(targetPath)}" to have count ${targetCount}, got ${actual}.`,
       )
     }
+
     return this
   }
 
@@ -560,6 +607,7 @@ export class AssertableJson {
       if (this.data.length === 0) {
         throw new Error(`Cannot call first() on empty array at "${this.pathPrefix || '<root>'}".`)
       }
+
       this.interactedKeys.add('0')
       const child = new AssertableJson(this.data[0], this.fullPath('0'))
       callback(child)
@@ -573,6 +621,7 @@ export class AssertableJson {
       if (keys.length === 0) {
         throw new Error(`Cannot call first() on empty object at "${this.pathPrefix || '<root>'}".`)
       }
+
       const firstKey = keys[0]!
       this.interactedKeys.add(firstKey)
       const child = new AssertableJson((this.data as Record<string, unknown>)[firstKey], this.fullPath(firstKey))
@@ -595,6 +644,7 @@ export class AssertableJson {
         callback(child, key)
         child.interacted()
       }
+
       return this
     }
 
@@ -605,6 +655,7 @@ export class AssertableJson {
         callback(child, key)
         child.interacted()
       }
+
       return this
     }
 
@@ -627,22 +678,26 @@ export class AssertableJson {
 
     if (Array.isArray(this.data)) {
       const remaining: string[] = []
+
       for (let i = 0; i < this.data.length; i++) {
         if (!this.interactedKeys.has(String(i)))
           remaining.push(String(i))
       }
+
       if (remaining.length > 0) {
         throw new Error(
           `Unexpected items were found on "${this.pathPrefix || 'root'}" level: [${remaining.join(', ')}]. `
           + 'Call .etc() to ignore unexpected items.',
         )
       }
+
       return this
     }
 
     if (this.data !== null && typeof this.data === 'object') {
       const remaining = Object.keys(this.data as Record<string, unknown>)
         .filter(key => !this.interactedKeys.has(key))
+
       if (remaining.length > 0) {
         throw new Error(
           `Unexpected properties were found on "${this.pathPrefix || 'root'}" level: [${remaining.join(', ')}]. `

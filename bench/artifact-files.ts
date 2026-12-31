@@ -23,20 +23,24 @@ export function artifactRelativeFile(root: string, path: unknown, expected: stri
   const fromRoot = relative(root, file)
   if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot))
     throw new Error(`${kind} path escapes its artifact root: ${path}`)
+
   return file
 }
 
 export function regularArtifactFileSize(file: string, kind: string): number {
   let stat
+
   try {
     stat = lstatSync(file)
   }
   catch {
     throw new Error(`${kind} file is missing: ${file}`)
   }
+
   if (!stat.isFile())
     throw new Error(`${kind} path is not a regular file: ${file}`)
   if (stat.size <= 0)
     throw new Error(`${kind} file is empty: ${file}`)
+
   return stat.size
 }

@@ -54,6 +54,7 @@ import type { ReadPolicyConfig, ReplicaConfig } from './driver-config'
 
 const DATABASE_ROUTING_DISPATCHER_KEY = Symbol.for('stacks.database.routingDispatcher')
 let cachedCreateHash: typeof import('node:crypto').createHash | undefined
+
 function getCreateHash(): typeof import('node:crypto').createHash {
   return cachedCreateHash ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).createHash
 }
@@ -164,6 +165,7 @@ export function shouldRouteToReplica(options: {
   policy?: ReadPolicyConfig
   replicas?: ReplicaConfig[]
 }): boolean {
+
   const { policy, replicas } = options
 
   if (!replicas?.length)
@@ -228,11 +230,13 @@ export function selectReplica(
       return replicas[roundRobinCursor++ % replicas.length]
 
     let ticket = random() * total
+
     for (let i = 0; i < replicas.length; i++) {
       ticket -= weights[i] as number
       if (ticket < 0)
         return replicas[i]
     }
+
     return replicas[replicas.length - 1]
   }
 

@@ -22,6 +22,7 @@ export function browserSessionRemembered(value: unknown): boolean {
     return true
   if (typeof value !== 'string')
     return false
+
   return REMEMBERED_INPUTS.has(value.trim().toLowerCase())
 }
 
@@ -29,6 +30,7 @@ function validLifetime(value: unknown, setting: string): number {
   const milliseconds = Number(value)
   if (!Number.isFinite(milliseconds) || milliseconds <= 0)
     throw new TypeError(`[auth] config.auth.${setting} must be a positive lifetime in milliseconds.`)
+
   return milliseconds
 }
 
@@ -74,6 +76,7 @@ export function authCookieForBrowserSession(token: string, expiresIn: number | u
   const seconds = Number(expiresIn)
   if (!Number.isInteger(seconds) || seconds <= 0)
     throw new TypeError('[auth] The issued token lifetime must be a positive integer number of seconds.')
+
   return authCookie(token, { maxAge: seconds })
 }
 
@@ -95,6 +98,7 @@ function mediaPreference(accept: string, mediaType: string): MediaPreference {
     const type = rawType.trim()
     if (type !== requested && type !== `${requestedType}/*` && type !== '*/*')
       continue
+
     const qualityParameter = parameters.find(parameter => parameter.trim().startsWith('q='))
     const quality = qualityParameter === undefined
       ? 1
@@ -111,6 +115,7 @@ function mediaPreference(accept: string, mediaType: string): MediaPreference {
 function prefersHtml(accept: string | null): boolean {
   if (!accept)
     return false
+
   const html = mediaPreference(accept, 'text/html')
   const json = mediaPreference(accept, 'application/json')
   return html.quality > 0 && (
@@ -130,6 +135,7 @@ export function browserSessionLogoutRedirect(
   const configured = auth.browserSession?.logoutRedirect
   if (typeof configured !== 'string')
     return undefined
+
   const candidate = configured.trim()
   if (!candidate.startsWith('/') || candidate.startsWith('//'))
     return undefined
@@ -139,9 +145,11 @@ export function browserSessionLogoutRedirect(
     const resolved = new URL(candidate, base)
     if (resolved.origin !== base.origin)
       return undefined
+
     const target = `${resolved.pathname}${resolved.search}${resolved.hash}`
     if (!target.startsWith('/') || target.startsWith('//'))
       return undefined
+
     return target
   }
   catch {

@@ -133,9 +133,11 @@ function norm(value: unknown): string {
 function matchesLocation(rowValue: unknown, wanted: string): boolean {
   if (!wanted)
     return true
+
   const rv = norm(rowValue)
   if (!rv || rv === '*')
     return true
+
   return rv === wanted
 }
 
@@ -145,17 +147,21 @@ function matchesPostalPrefix(rowPrefix: unknown, buyerPostal: string): boolean {
     return true
   if (!buyerPostal)
     return false
+
   return buyerPostal.startsWith(prefix)
 }
 
 function matchesTaxClass(rowClass: unknown, wantedClass: string): boolean {
   const rc = norm(rowClass)
+
   if (!wantedClass) {
     // When caller didn't specify a class, match rates with no class or 'standard'.
     return !rc || rc === '*' || rc === 'standard'
   }
+
   if (!rc || rc === '*')
     return true
+
   return rc === wantedClass
 }
 
@@ -184,6 +190,7 @@ export function matchTaxRates<T extends TaxRateRow>(
       return false
     if (!matchesTaxClass(row.taxClass ?? row.tax_class, wantedClass))
       return false
+
     return true
   })
 
@@ -199,10 +206,12 @@ export function matchTaxRates<T extends TaxRateRow>(
       const bComp = b.row.compound ? 1 : 0
       if (aComp !== bComp)
         return aComp - bComp
+
       const aPrio = typeof a.row.priority === 'number' ? a.row.priority : 0
       const bPrio = typeof b.row.priority === 'number' ? b.row.priority : 0
       if (aPrio !== bPrio)
         return aPrio - bPrio
+
       return a.index - b.index
     })
     .map(entry => entry.row)
@@ -229,6 +238,7 @@ export function breakdownFor(
   const isComponentCompound = (row: TaxRateRow, index: number): boolean => {
     if (anyRowCompound)
       return Boolean(row.compound)
+
     return Boolean(options.compound && index > 0)
   }
 
@@ -253,6 +263,7 @@ export function breakdownFor(
       const lifted = Boolean(options.exempt && row.exemptible)
       if (lifted)
         continue
+
       if (comp)
         activeCompoundRates.push(rate)
       else
@@ -306,25 +317,31 @@ export function breakdownFor(
     // Reconcile any rounding difference onto active positive-rate components
     // so the itemised lines always sum to `gross - net` (`net + tax === gross`).
     let roundingDelta = targetTax - runningTax
+
     while (roundingDelta !== 0) {
       let targetIdx = -1
+
       for (let i = 0; i < components.length; i++) {
         const c = components[i]!
         if (c.exempted || c.rate <= 0)
           continue
         if (roundingDelta < 0 && c.amount <= 0)
           continue
+
         if (targetIdx === -1 || c.amount > components[targetIdx]!.amount)
           targetIdx = i
       }
+
       if (targetIdx === -1)
         break
+
       const step = roundingDelta > 0
         ? roundingDelta
         : -Math.min(components[targetIdx]!.amount, -roundingDelta)
       components[targetIdx]!.amount += step
       roundingDelta -= step
     }
+
     runningTax = components.reduce((sum, c) => sum + c.amount, 0)
 
     return {

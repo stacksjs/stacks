@@ -78,12 +78,14 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
   // one answered, and no answer at all is refused.
   const peerOf = (request: Request, server: unknown): string | null => {
     let resolved: string | null | undefined
+
     try {
       resolved = options.clientAddress?.(request, server)
     }
     catch { /* fall through to the socket */ }
     if (resolved)
       return resolved
+
     try {
       return (server as PeerServer | undefined)?.requestIP?.(request)?.address || null
     }
@@ -97,17 +99,21 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
 
     onRequest(request, server) {
       let path: string
+
       try {
         path = new URL(request.url).pathname
       }
       catch {
         return undefined
       }
+
       if (isDebugbarPath(path))
         return handleDebugbarRequest(request, runtime, { peer: peerOf(request, server) })
       if (!shouldCollect(runtime, path))
         return undefined
+
       const peer = peerOf(request, server)
+
       if (!isLocalRequest(request, {
         allowRemote: runtime.config.allowRemote,
         allowedIps: runtime.config.allowedIps,
@@ -139,6 +145,7 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
       const collection = collections.get(request)
       if (!collection)
         return undefined
+
       collections.delete(request)
 
       const authCheck = remoteAuthorizations.get(request)
@@ -193,14 +200,17 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
               version: clientVersion(),
               client,
             })
+
             if (injected instanceof Promise) {
               return injected.then(finalize, () => {
                 collection.finished = true
                 return response
               })
             }
+
             return finalize(injected ?? response)
           }
+
           return finalize(response)
         }
         catch {
@@ -215,6 +225,7 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
             collection.finished = true
             return response
           }
+
           return applyResponse() ?? response
         }, () => {
           collection.finished = true

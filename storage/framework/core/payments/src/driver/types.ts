@@ -472,11 +472,14 @@ export class WebhookSignatureError extends Error {
 export function headerOf(headers: WebhookRequest['headers'], name: string): string | null {
   if (typeof (headers as Headers).get === 'function')
     return (headers as Headers).get(name)
+
   const wanted = name.toLowerCase()
+
   for (const [key, value] of Object.entries(headers as Record<string, string | undefined>)) {
     if (key.toLowerCase() === wanted)
       return value ?? null
   }
+
   return null
 }
 

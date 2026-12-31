@@ -21,6 +21,7 @@ export function setDefaultOutboxRelayHandler(handler: OutboxRelayHandler | null)
 
 async function defaultOutboxHandler(message: OutboxMessage): Promise<void> {
   const handler = registered[RELAY_HANDLER]
+
   if (handler) {
     await handler(message)
     return
@@ -71,6 +72,7 @@ export default new Job({
           `[outbox] relay claimed=${result.claimed} published=${result.published} retried=${result.retried} failed=${result.failed}`,
         )
       }
+
       return result
     }
     catch (err) {
@@ -78,6 +80,7 @@ export default new Job({
         log.debug('[outbox] RelayOutboxJob skipped: outbox_messages table not migrated yet')
         return { claimed: 0, published: 0, retried: 0, failed: 0, errors: [], skipped: true }
       }
+
       throw err
     }
   },

@@ -22,6 +22,7 @@ export default new Action({
     const removedBy = await resolveTeamEventActorId(request)
     let result: Response | null
     let removed: { userId: number, role: string } | null = null
+
     try {
       result = await db.transaction(async (trx) => {
         const member = await trx
@@ -34,6 +35,7 @@ export default new Action({
           return response.json({ message: 'Team member not found.' }, 404)
         if (member.role === 'owner')
           return response.json({ message: 'Transfer team ownership before removing the owner.' }, 409)
+
         removed = { userId: Number(member.user_id), role: String(member.role) }
 
         const deleted = await trx
@@ -60,6 +62,7 @@ export default new Action({
     catch (error) {
       if (error instanceof TeamStateConflictError)
         return response.json({ message: error.message }, 409)
+
       return teamOperationalError(error, 'The team member could not be removed.', 'TeamMemberDestroyAction', 500)
     }
 

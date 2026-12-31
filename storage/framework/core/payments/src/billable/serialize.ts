@@ -8,6 +8,7 @@ export function serializeById(): <T>(id: string, run: () => Promise<T>) => Promi
     const previous = pending.get(id)
     const { promise, resolve } = Promise.withResolvers<void>()
     pending.set(id, promise)
+
     try {
       if (previous)
         await previous

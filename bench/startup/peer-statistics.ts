@@ -35,11 +35,13 @@ export function percentile(values: readonly number[], fraction: number): number 
     throw new Error(`Percentile fraction must be between 0 and 1, received ${fraction}`)
   if (values.some(value => !Number.isFinite(value)))
     throw new Error('Cannot calculate a percentile from non-finite values')
+
   const sorted = [...values].sort((left, right) => left - right)
   const position = (sorted.length - 1) * fraction
   const lower = Math.floor(position)
   const upper = Math.ceil(position)
   if (lower === upper) return sorted[lower]!
+
   return sorted[lower]! + (sorted[upper]! - sorted[lower]!) * (position - lower)
 }
 
@@ -50,22 +52,26 @@ export function validatePeerStartupSamples(
 ): void {
   if (samples.length !== runs * targetIds.length)
     throw new Error(`Expected ${runs * targetIds.length} peer startup samples, received ${samples.length}`)
+
   for (let run = 0; run < runs; run++) {
     const rows = samples.filter(sample => sample.run === run)
     if (rows.length !== targetIds.length || new Set(rows.map(row => row.targetId)).size !== targetIds.length)
       throw new Error(`Peer startup run ${run} is incomplete`)
     if (rows.some(row => !targetIds.includes(row.targetId)))
       throw new Error(`Peer startup run ${run} contains an unknown target`)
+
     const orders = rows.map(row => row.order)
     if (new Set(orders).size !== targetIds.length || orders.some(order => !Number.isSafeInteger(order) || order < 0 || order >= targetIds.length))
       throw new Error(`Peer startup run ${run} has malformed process order`)
   }
+
   for (const targetId of targetIds) {
     const positionCounts = Array.from({ length: targetIds.length }, (_, order) =>
       samples.filter(sample => sample.targetId === targetId && sample.order === order).length)
     if (Math.max(...positionCounts) - Math.min(...positionCounts) > 1)
       throw new Error(`Peer startup target ${targetId} has unbalanced process positions`)
   }
+
   for (const sample of samples) {
     if (!Number.isFinite(sample.listenMs) || sample.listenMs <= 0)
       throw new Error(`${sample.targetId} run ${sample.run} has an invalid listen time`)
@@ -76,6 +82,7 @@ export function validatePeerStartupSamples(
     if (sample.response.status !== 200 || sample.response.mediaType !== 'application/json' || !/^[a-f\d]{64}$/.test(sample.response.bodySha256))
       throw new Error(`${sample.targetId} run ${sample.run} has invalid response evidence`)
   }
+
   if (new Set(samples.map(sample => JSON.stringify(sample.response))).size !== 1)
     throw new Error('Peer startup responses are inconsistent')
 }
@@ -90,6 +97,7 @@ export function summarizePeerStartupMetric(
   const baseline = samples.filter(sample => sample.targetId === 'bun-raw')
   if (baseline.length !== runs)
     throw new Error('Peer startup samples require one bun-raw baseline per run')
+
   const baselineMedian = median(baseline.map(sample => sample[metric]))
 
   return targetIds.map((targetId) => {

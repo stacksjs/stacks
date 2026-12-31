@@ -52,6 +52,7 @@ export default new Action({
         .get()
       const deliveries = records.map((record) => {
         let metadata: Record<string, unknown> = {}
+
         try {
           metadata = parseDeliveryMetadata(
             record.get('metadata'),
@@ -61,6 +62,7 @@ export default new Action({
         catch (error) {
           console.warn(`[dashboard/notifications] Corrupt metadata on delivery ${record.get('id')}:`, error)
         }
+
         return {
           id: Number(record.get('id')),
           user_id: record.get('user_id') ? Number(record.get('user_id')) : null,

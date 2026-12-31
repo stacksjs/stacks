@@ -114,6 +114,7 @@ export function trustSummary(input: {
   trusted: boolean
   mobileconfigPath?: string | null
 }): TrustSummary {
+
   return {
     host: input.host,
     caPath: input.caPath,

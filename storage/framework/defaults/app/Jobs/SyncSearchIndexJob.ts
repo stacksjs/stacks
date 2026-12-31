@@ -49,6 +49,7 @@ export default new Job({
       if (!payload.doc) {
         throw new Error('[SyncSearchIndex] upsert requires payload.doc')
       }
+
       if (payload.schema)
         await engine.createIndex(payload.index, { schema: payload.schema })
       await engine.addDocument(payload.index, payload.doc)
@@ -60,6 +61,7 @@ export default new Job({
       if (payload.id == null) {
         throw new Error('[SyncSearchIndex] delete requires payload.id')
       }
+
       await engine.deleteDocument(payload.index, payload.id as Parameters<typeof engine.deleteDocument>[1])
       log.debug(`[SyncSearchIndex] deleted ${payload.id} from ${payload.index}`)
       return { ok: true, op: 'delete', index: payload.index, id: payload.id }

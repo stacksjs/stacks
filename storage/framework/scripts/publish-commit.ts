@@ -14,9 +14,11 @@ interface PreviewManifest {
 function readPreviewPackages(core: string) {
   return readdirSync(core, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
     if (!entry.isDirectory()) return []
+
     const directory = join(core, entry.name)
     const path = join(directory, 'package.json')
     if (!existsSync(path)) return []
+
     const original = readFileSync(path, 'utf8')
     const manifest = JSON.parse(original) as PreviewManifest
     return manifest.private ? [] : [{ directory, path, original, manifest }]
@@ -26,6 +28,7 @@ function readPreviewPackages(core: string) {
 export function withCommitPreviewManifests<T>(packages: ReturnType<typeof readPreviewPackages>, publish: () => T): T {
   const published = new Set(packages.map(pkg => pkg.manifest.name))
   const changed = new Map<string, string>()
+
   try {
     for (const { path, original, manifest } of packages) {
       const peers = Object.entries(manifest.peerDependencies ?? {}).filter(([peer, version]) =>
@@ -39,6 +42,7 @@ export function withCommitPreviewManifests<T>(packages: ReturnType<typeof readPr
       const dependencies = { ...manifest.dependencies, ...Object.fromEntries(peers) }
       writeFileSync(path, JSON.stringify({ ...manifest, dependencies }, null, 2) + '\n')
     }
+
     return publish()
   }
   finally {

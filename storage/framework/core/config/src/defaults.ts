@@ -36,11 +36,13 @@ export interface DerivedProjectDefaults {
 function extractPublicHostname(rawUrl: string | undefined): string | null {
   const trimmed = rawUrl?.trim()
   if (!trimmed) return null
+
   try {
     const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
     if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+(?:\.\d+){3}$/.test(host))
       return null
+
     return host.includes('.') ? host : null
   }
   catch {

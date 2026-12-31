@@ -52,6 +52,7 @@ export async function makePolicy(options: MakePolicyOptions): Promise<boolean> {
     await writeScaffold(filePath, content, { force: options.force })
     if (isDryRunActive())
       return true
+
     log.success(`Created policy: ${filePath}`)
 
     // Register in Gates.ts if requested

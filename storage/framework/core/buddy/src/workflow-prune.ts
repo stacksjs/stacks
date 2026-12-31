@@ -93,6 +93,7 @@ function jobStarts(lines: string[]): { name: string, at: number }[] {
       inJobs = true
       continue
     }
+
     if (!inJobs)
       continue
     // Any other top-level key ends the jobs block.
@@ -115,6 +116,7 @@ function blockEnd(lines: string[], from: number, indent: number): number {
     const line = lines[at]!
     if (line.trim() === '')
       continue
+
     const leading = line.length - line.trimStart().length
     if (leading < indent)
       return at
@@ -150,6 +152,7 @@ function isSetupStep(step: string[]): boolean {
 /** The comment block immediately above `at`, which belongs to it. */
 function withLeadingComments(lines: string[], at: number): number {
   let start = at
+
   while (start - 1 >= 0) {
     const previous = lines[start - 1]!.trim()
     if (previous.startsWith('#') || previous === '')
@@ -180,9 +183,11 @@ export function pruneVendoredCoreFromWorkflow(source: string): { yaml: string, r
     const body = lines.slice(job.at, end)
 
     const steps: { at: number, end: number, core: boolean, setup: boolean }[] = []
+
     for (const [offset, line] of body.entries()) {
       if (!/^ {6}- /.test(line))
         continue
+
       const at = job.at + offset
       const stepEnd = blockEnd(lines, at, 6)
       const step = lines.slice(at, stepEnd)
@@ -203,6 +208,7 @@ export function pruneVendoredCoreFromWorkflow(source: string): { yaml: string, r
     for (const step of [...steps].reverse()) {
       if (!step.core)
         continue
+
       const from = withLeadingComments(lines, step.at)
       lines.splice(from, step.end - from)
       removedSteps++
@@ -212,6 +218,7 @@ export function pruneVendoredCoreFromWorkflow(source: string): { yaml: string, r
   if (removedJobs.length > 0) {
     lines = lines.map((line) => {
       const inline = line.match(/^(\s*needs:\s*)\[([^\]]*)\]\s*$/)
+
       if (inline) {
         const kept = inline[2]!.split(',').map(name => name.trim()).filter(name => name && !removedJobs.includes(name))
         return kept.length > 0 ? `${inline[1]}[${kept.join(', ')}]` : ''
@@ -244,6 +251,7 @@ export async function pruneVendoredCoreFromWorkflows(cwd: string): Promise<Workf
   const pruned: WorkflowPrune[] = []
 
   let entries: string[]
+
   try {
     entries = await readdir(dir)
   }
@@ -256,6 +264,7 @@ export async function pruneVendoredCoreFromWorkflows(cwd: string): Promise<Workf
       continue
 
     const file = join(dir, entry)
+
     try {
       const source = await readFile(file, 'utf-8')
       const result = pruneVendoredCoreFromWorkflow(source)

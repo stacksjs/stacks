@@ -19,6 +19,7 @@ export interface HistoryHost {
 
 function historyHost(): HistoryHost | undefined {
   if (typeof window === 'undefined') return undefined
+
   return window as unknown as HistoryHost
 }
 
@@ -32,6 +33,7 @@ export function canGoBack(host: HistoryHost | undefined = historyHost()): boolea
   const state = host?.history?.state
   if (state === null || state === undefined) return false
   if (typeof state !== 'object') return true
+
   const entry = state as Record<string, unknown>
   if (PUSHED_MARK in entry) return entry[PUSHED_MARK] === true
   // A scroll token alone is the router stamping the entry the app opened
@@ -45,6 +47,7 @@ export function canGoBack(host: HistoryHost | undefined = historyHost()): boolea
  */
 export function goBack(host: HistoryHost | undefined = historyHost()): boolean {
   if (!canGoBack(host)) return false
+
   host!.history!.back()
   return true
 }
@@ -88,6 +91,7 @@ export function backLabelFor(previous: NavTrailEntry | null, fallback: string, m
 /** The trail for this window: it outlives each screen, not a full reload. */
 export function navTrail(): NavTrailEntry[] {
   if (typeof window === 'undefined') return []
+
   const host = window as unknown as { __stacksNavTrail?: NavTrailEntry[] }
   return (host.__stacksNavTrail ??= [])
 }
@@ -119,13 +123,17 @@ function pathOf(url: string): string {
  */
 export function previousScreenPath(): string | null | undefined {
   if (typeof window === 'undefined') return undefined
+
   const router = (window as unknown as { stxRouter?: { screens?: () => RouterScreen[] } }).stxRouter
   if (typeof router?.screens !== 'function') return undefined
+
   const screens = router.screens()
   const active = screens.find(screen => screen.active)
   if (!active) return undefined
+
   const below = screens.filter(screen => screen.tab === active.tab && screen.depth < active.depth)
   if (!below.length) return null
+
   return pathOf(below.reduce((nearest, screen) => (screen.depth > nearest.depth ? screen : nearest)).url)
 }
 
@@ -150,11 +158,14 @@ export interface TabRootHost {
 export function goBackToTabRoot(host: TabRootHost | undefined = typeof window === 'undefined' ? undefined : window as unknown as TabRootHost): boolean {
   const router = host?.stxRouter
   if (typeof router?.screens !== 'function' || typeof host?.history?.go !== 'function') return false
+
   const screens = router.screens()
   const active = screens.find(screen => screen.active)
   if (!active) return false
+
   const below = screens.filter(screen => screen.tab === active.tab && screen.depth < active.depth)
   if (!below.length) return false
+
   const root = below.reduce((first, screen) => (screen.depth < first.depth ? screen : first))
   host.history.go(root.depth - active.depth)
   return true
@@ -165,6 +176,7 @@ export function trailEntryFor(trail: NavTrailEntry[], path: string): NavTrailEnt
   for (let index = trail.length - 1; index >= 0; index--) {
     if (trail[index]!.path === path) return trail[index]!
   }
+
   return null
 }
 
@@ -210,18 +222,22 @@ const UNSAFE_DEEP_LINK_PROTOCOLS: readonly string[] = [
 
 function containsDecodedPathTraversal(rawPath: string): boolean {
   let current = rawPath
+
   for (let pass = 0; pass < 2; pass++) {
     if (/(?:^|[/\\])\.\.(?:[/\\]|$)/.test(current) || current.includes('\0') || current.includes('\\'))
       return true
+
     try {
       const decoded = decodeURIComponent(current)
       if (decoded === current) break
+
       current = decoded
     }
     catch {
       return true
     }
   }
+
   return /(?:^|[/\\])\.\.(?:[/\\]|$)/.test(current) || current.includes('\0') || current.includes('\\')
 }
 
@@ -237,31 +253,40 @@ export function deepLinkPath(
   const afterScheme = withoutFragmentOrQuery.replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, '')
   if (containsDecodedPathTraversal(afterScheme))
     return null
+
   let url: URL
+
   try {
     url = new URL(link)
   }
   catch {
     return null
   }
+
   const protocol = url.protocol.toLowerCase()
   if (UNSAFE_DEEP_LINK_PROTOCOLS.includes(protocol))
     return null
   if (url.username !== '' || url.password !== '')
     return null
+
   const rest = `${url.search}${url.hash}`
+
   if (protocol === 'http:' || protocol === 'https:') {
     if (!origin || url.origin !== origin) return null
+
     const safePath = `/${(url.pathname || '/').replace(/\\/g, '/').replace(/^\/+/, '')}`
     if (containsDecodedPathTraversal(safePath))
       return null
+
     return `${safePath}${rest}`
   }
+
   if (allowedSchemes !== undefined) {
     const schemeName = protocol.replace(/:$/, '')
     if (!allowedSchemes.some(s => s.toLowerCase().replace(/:$/, '') === schemeName))
       return null
   }
+
   const combined = [url.host, url.pathname.replace(/^\/+/, '')]
     .filter(Boolean)
     .join('/')
@@ -270,11 +295,13 @@ export function deepLinkPath(
   const resultPath = `/${combined}`
   if (containsDecodedPathTraversal(resultPath))
     return null
+
   return `${resultPath}${rest}`
 }
 
 function currentOrigin(): string | undefined {
   if (typeof window === 'undefined') return undefined
+
   return (window as unknown as { location?: { origin?: string } }).location?.origin
 }
 
@@ -292,29 +319,35 @@ export function followDeepLinks(go: (path: string) => void, links: DeepLinksApi)
   let receivedNewerLink = false
   const unsubscribe = links.onLink((link, detail) => {
     if (disposed || detail?.initial) return
+
     const path = deepLinkPath(link)
     if (!path) return
+
     receivedNewerLink = true
     go(path)
   })
 
   void links.getInitialURL().then((link) => {
     if (!link || (disposed && !receivedNewerLink)) return
+
     const path = deepLinkPath(link)
     if (!path) return
     // A newer link supersedes the launch destination, including across a reload.
     try {
       if (sessionStorage.getItem(HANDLED_KEY) === link) return
+
       sessionStorage.setItem(HANDLED_KEY, link)
     }
     catch {
       // No session storage: open it; a reload may open it again.
     }
+
     if (!disposed && !receivedNewerLink) go(path)
   }).catch(() => {})
 
   return () => {
     if (disposed) return
+
     disposed = true
     unsubscribe()
   }

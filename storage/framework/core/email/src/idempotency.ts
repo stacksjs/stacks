@@ -47,6 +47,7 @@ let warnedAboutMissingEmailIdempotencyTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingEmailIdempotencyTable) return
+
   warnedAboutMissingEmailIdempotencyTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -92,13 +93,16 @@ export async function findEmailByIdempotencyKey(key: string): Promise<EmailResul
       .selectAll()
       .executeTakeFirst()
     if (!row) return null
+
     const provider = String(row.provider ?? 'cache')
     if (provider === PENDING_PROVIDER) return null
+
     const message = `Idempotent replay - original send recorded ${row.created_at}`
     // Only accepted sends are recorded, but the column is read back rather than
     // assumed, and a result is either sent or failed, never a bare boolean.
     if (!row.success)
       return { success: false, message, provider } satisfies EmailResult
+
     return {
       success: true,
       message,
@@ -114,6 +118,7 @@ export async function findEmailByIdempotencyKey(key: string): Promise<EmailResul
       warnOnceAboutMissingTable()
       return null
     }
+
     throw err
   }
 }
@@ -146,8 +151,10 @@ export async function claimEmailIdempotency(
       warnOnceAboutMissingTable()
       return 'unenforced'
     }
+
     if (isDuplicateSuppressionError(err))
       return await takeOverStaleClaim(key) ? 'claimed' : 'duplicate'
+
     throw err
   }
 }
@@ -173,6 +180,7 @@ async function takeOverStaleClaim(key: string): Promise<boolean> {
  */
 export async function completeEmailIdempotency(key: string, result: EmailResult): Promise<void> {
   if (!result.success) return
+
   try {
     await db
       .updateTable('email_idempotency')
@@ -189,6 +197,7 @@ export async function completeEmailIdempotency(key: string, result: EmailResult)
       warnOnceAboutMissingTable()
       return
     }
+
     throw err
   }
 }
@@ -207,6 +216,7 @@ export async function releaseEmailIdempotency(key: string): Promise<void> {
   catch (err) {
     if (isMissingTableError(err))
       return
+
     throw err
   }
 }
@@ -257,6 +267,7 @@ export async function recordEmailIdempotency(
     // Concurrent retry won the race — the cached row from the other
     // attempt is already correct, so this is a no-op success.
     if (isDuplicateSuppressionError(err)) return
+
     throw err
   }
 }

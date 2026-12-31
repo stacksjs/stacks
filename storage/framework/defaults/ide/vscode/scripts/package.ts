@@ -22,6 +22,7 @@ function run(command: string[], cwd = ROOT, capture = false): string {
   const result = Bun.spawnSync(command, { cwd, stdout: capture ? 'pipe' : 'inherit', stderr: 'inherit', env: process.env })
   if (result.exitCode !== 0)
     throw new Error(`${command.join(' ')} exited with ${result.exitCode}`)
+
   return capture ? String(result.stdout ?? '') : ''
 }
 
@@ -36,6 +37,7 @@ export function packageExtension(out: string): string {
   // A staging tree whose layout is the VSIX's, so zip records the paths VS
   // Code extracts: extension/node_modules/<package>/...
   const stage = mkdtempSync(join(tmpdir(), 'stacks-vsix-'))
+
   try {
     writeTsPluginForwarder(join(stage, 'extension'), name, manifest.version)
     run(['zip', '-q', '-r', '-X', '-D', out, `extension/${tsPluginModuleDir(name)}`], stage)
@@ -45,6 +47,7 @@ export function packageExtension(out: string): string {
   }
 
   const listing = run(['unzip', '-Z1', out], ROOT, true).split('\n')
+
   for (const file of [`extension/${tsPluginModuleDir(name)}/index.js`, `extension/${TS_PLUGIN_DIST}/index.js`, `extension/${TS_PLUGIN_DIST}/typescript-stx-plugin.js`]) {
     if (!listing.includes(file))
       throw new Error(`${out} is missing ${file}`)
@@ -65,6 +68,7 @@ if (import.meta.main) {
   if (args.includes('--publish')) {
     if (!existsSync(out))
       throw new Error(`${out} was not written`)
+
     run(['bun', 'x', '--bun', 'vsce', 'publish', '--packagePath', out])
     console.log(`Published ${manifest.publisher}.${manifest.name}@${manifest.version}`)
   }

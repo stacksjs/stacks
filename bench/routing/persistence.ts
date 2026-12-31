@@ -13,8 +13,10 @@ export async function verifyLoadPersistence(file: string, driver: Driver, result
       reason: `${driver.name} does not guarantee completed counts for in-flight requests; use oha for exact query-log count verification`,
     }
   }
+
   if (result.errors || warmupResult?.errors || result.requests === 0)
     throw new Error('Cannot verify Stacks database logging for a load run with failed or missing requests')
+
   const persistedQueries = await assertFixtureQueryCount(file, counts.warmupRequests + counts.measuredRequests)
   return { ...counts, status: 'verified' as const, persistedQueries }
 }

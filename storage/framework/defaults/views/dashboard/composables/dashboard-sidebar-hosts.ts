@@ -17,6 +17,7 @@ export function dashboardSidebarHosts(root: ParentNode = document): {
 export function escapeCssSelectorValue(value: string): string {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
     return CSS.escape(value)
+
   return value.replace(/["\\]/g, '\\$&')
 }
 
@@ -32,6 +33,7 @@ export function escapeCssSelectorValue(value: string): string {
 export function expandSidebarRow(row: HTMLElement): void {
   if (row.dataset.expanded !== 'false')
     return
+
   const holdLink = (event: Event) => event.preventDefault()
   row.addEventListener('click', holdLink)
   row.querySelector<HTMLElement>('[data-sidebar-disclosure]')?.click()

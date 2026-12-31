@@ -20,6 +20,7 @@ export default defineValidator({
 
   validate(value, { field, args }) {
     const versionArg = args[0]?.trim()
+
     if (versionArg) {
       if (!/^[1-8]$/.test(versionArg))
         throw new Error(`[validation] Uuid validator version must be an integer between 1 and 8, got "${versionArg}".`)

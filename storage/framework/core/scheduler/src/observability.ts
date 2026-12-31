@@ -102,6 +102,7 @@ let debugbarPromise: Promise<DebugbarModule | null> | null = null
 function ensureScopeModulesSync(): void {
   if (resolvedScopes)
     return
+
   resolvedScopes = true
   contextModSync = tryRequireSync<ContextModule>('@stacksjs/utils')
   cacheModSync = tryRequireSync<CacheModule>('@stacksjs/cache')
@@ -115,6 +116,7 @@ async function loadHealth(): Promise<HealthModule | null> {
       .then(mod => mod as HealthModule)
       .catch(() => null)
   }
+
   return healthPromise
 }
 
@@ -125,6 +127,7 @@ async function loadDebugbar(): Promise<DebugbarModule | null> {
       .then(mod => mod as DebugbarModule)
       .catch(() => null)
   }
+
   return debugbarPromise
 }
 
@@ -209,6 +212,7 @@ export async function recordScheduledTaskObservability(
   // Telescope records full scheduled task entries when debugbar is active/enabled.
   try {
     const active = Boolean(debugbar.debugbarRuntime?.()) || Boolean(debugbar.debugbarEnabled?.())
+
     if (active && typeof debugbar.recordScheduledTask === 'function') {
       await debugbar.recordScheduledTask({
         name: input.name,

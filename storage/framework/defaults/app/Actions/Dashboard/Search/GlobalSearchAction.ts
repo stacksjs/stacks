@@ -89,6 +89,7 @@ function kebabCase(value: string): string {
 function pluralize(word: string): string {
   if (word.endsWith('y') && !/[aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
   if (/(?:s|x|ch|sh)$/.test(word)) return `${word}es`
+
   return `${word}s`
 }
 
@@ -130,11 +131,13 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
   const sources = dashboardModelSources()
 
   const models: SearchableModel[] = []
+
   for (const { name: fallbackName, file } of sources) {
     try {
       const module = await import(file)
       const definition = await resolveDashboardModelDefinition(fallbackName, module.default ?? module, sources)
       if (!definition) continue
+
       const name = String(definition.name || fallbackName)
       const search = definition.traits?.useSearch
       const declared: unknown[] | null = search && typeof search === 'object' && Array.isArray(search.searchable) ? search.searchable : null
@@ -179,6 +182,7 @@ function catalog(): Promise<SearchableModel[]> {
     modelCatalog.promise = null
     throw error
   })
+
   modelCatalog.promise = loading
   return loading
 }
@@ -186,16 +190,19 @@ function catalog(): Promise<SearchableModel[]> {
 function rowValue(row: Record<string, unknown>, field: string): string {
   const value = row[field]
   if (value === null || value === undefined) return ''
+
   return typeof value === 'string' ? value : String(value)
 }
 
 function resultTitle(model: SearchableModel, row: Record<string, unknown>): string {
   const person = [rowValue(row, 'first_name'), rowValue(row, 'last_name')].map(part => part.trim()).filter(Boolean).join(' ')
   if (person) return person
+
   for (const field of ['name', 'title', 'subject', 'version', 'code', 'email', ...model.fields]) {
     const value = rowValue(row, field).trim()
     if (value) return value
   }
+
   return `${model.name} #${rowValue(row, 'id') || 'record'}`
 }
 
@@ -204,6 +211,7 @@ function resultSubtitle(model: SearchableModel, row: Record<string, unknown>, ti
     const value = rowValue(row, field).trim()
     if (value && value !== title) return value
   }
+
   return undefined
 }
 
@@ -212,6 +220,7 @@ export async function searchModelRows(Model: { query: () => SearchModelQuery }, 
   if (!isSafeIdentifier(primaryKey) || fields.some(field => !isSafeIdentifier(field)))
     throw new TypeError('Search columns must be model identifiers.')
   if (fields.length === 0) return []
+
   const dialect = sqlHelpers(getDatabaseDialect())
   const quote = (column: string) => dialect.isMysql ? `\`${column}\`` : `"${column}"`
   const pattern = containsPattern(term)
@@ -222,6 +231,7 @@ export async function searchModelRows(Model: { query: () => SearchModelQuery }, 
         const match = `LOWER(CAST(${quote(column)} AS ${dialect.isMysql ? 'CHAR' : 'TEXT'})) LIKE ? ESCAPE '!'`
         group = index === 0 ? group.whereRaw(match, pattern) : group.orWhereRaw(match, pattern)
       }
+
       return group
     })
     .orderBy(primaryKey, 'asc')
@@ -231,6 +241,7 @@ export async function searchModelRows(Model: { query: () => SearchModelQuery }, 
     const candidate = row as SearchRowLike
     if (typeof candidate.toJSON === 'function')
       return candidate.toJSON()
+
     return candidate.attributes ?? (row as Record<string, unknown>)
   })
 }
@@ -248,6 +259,7 @@ export default new Action({
     try {
       const models = await catalog()
       if (models.length === 0) return { results: {}, unavailable: [] }
+
       const results: Record<string, SearchResult[]> = {}
       const unavailable: SearchUnavailable[] = []
       const deadline = Date.now() + 5_000
@@ -256,6 +268,7 @@ export default new Action({
       for (let i = 0; i < models.length; i += BATCH_SIZE) {
         if (Object.keys(results).length >= MAX_GROUPS || Date.now() > deadline)
           break
+
         const batch = models.slice(i, i + BATCH_SIZE)
         const allowed = await Promise.all(batch.map(model => canAccessDashboardModel(model.model)))
         const settled = await Promise.all(batch.filter((_, index) => allowed[index]).map(async (model) => {
@@ -274,8 +287,10 @@ export default new Action({
             dashboardOperationalIssue(error, 'Could not search model.', `GlobalSearchAction.${model.name}`)
             continue
           }
+
           if (rows.length === 0 || Object.keys(results).length >= MAX_GROUPS)
             continue
+
           results[model.label] = rows.map((row) => {
             const title = resultTitle(model, row)
             return {

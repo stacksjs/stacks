@@ -13,6 +13,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product unit')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const deleted = await products.units.destroy(id)

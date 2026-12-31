@@ -23,17 +23,21 @@ const PANEL_NAME = 'Stacks Admin Panel'
  */
 export function installBrandTheme(settings: { brand?: unknown } | undefined = config.dashboard): string {
   const theme = settings?.brand && typeof settings.brand === 'object' ? (settings.brand as { theme?: unknown }).theme : undefined
+
   if (theme === undefined) {
     Reflect.deleteProperty(globalThis, '__stacksDashboardTheme')
     return ''
   }
+
   let parsed
+
   try {
     parsed = parseDashboardTheme(theme)
   }
   catch (error) {
     throw new TypeError(`config/dashboard.ts brand.theme: ${error instanceof Error ? error.message : String(error)}`)
   }
+
   Object.assign(globalThis, { __stacksDashboardTheme: parsed })
   return `globalThis.__stacksDashboardTheme=${JSON.stringify(parsed)};`
 }

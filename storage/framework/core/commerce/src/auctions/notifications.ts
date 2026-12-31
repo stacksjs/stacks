@@ -41,6 +41,7 @@ function money(minor: number, currency = 'USD'): string {
 function closeTimeText(value: string | Date | null | undefined): string | null {
   if (value == null || value === '')
     return null
+
   const when = parseAuctionTimestamp(value)
   return Number.isNaN(when.getTime()) ? null : when.toLocaleString()
 }

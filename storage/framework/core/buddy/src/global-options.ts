@@ -42,15 +42,18 @@ export function normalizeShortOptionEquals(argv: readonly string[], shortFlags: 
       normalized.push(token)
       continue
     }
+
     if (token === '--') {
       afterDoubleDash = true
       normalized.push(token)
       continue
     }
+
     if (token.length >= 3 && token[0] === '-' && token[1] !== '-' && token[2] === '=' && flagSet.has(token[1]!)) {
       normalized.push(`-${token[1]}`, token.slice(3))
       continue
     }
+
     normalized.push(token)
   }
 

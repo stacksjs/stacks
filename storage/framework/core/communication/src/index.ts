@@ -140,10 +140,12 @@ function parseTimeMinutes(hhmm: string): number {
   const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
   if (!match)
     throw new TypeError(`Invalid quiet hours time "${hhmm}"; expected HH:MM`)
+
   const hours = Number.parseInt(match[1]!, 10)
   const minutes = Number.parseInt(match[2]!, 10)
   if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
     throw new RangeError(`Quiet hours time "${hhmm}" is out of range`)
+
   return hours * 60 + minutes
 }
 
@@ -182,6 +184,7 @@ function inWindow(currentMinutes: number, quietHours: QuietHoursConfig): boolean
     return false
   if (startMinutes < endMinutes)
     return currentMinutes >= startMinutes && currentMinutes < endMinutes
+
   return currentMinutes >= startMinutes || currentMinutes < endMinutes
 }
 
@@ -206,12 +209,14 @@ export function calculateQuietHoursEnd(quietHours: QuietHoursConfig, at: Date = 
   // An offset change can skip the end minute entirely or repeat part of the
   // window. Only on transition days, walk real minutes to the first opening.
   const active = inWindow(currentMinutes, quietHours)
+
   for (let minute = 1; minute <= 48 * 60; minute++) {
     const instant = new Date(baseMs + minute * 60_000)
     const local = getLocalClockMinutes(instant, clock)
     if (local === endMinutes || (active && !inWindow(local, quietHours)))
       return instant
   }
+
   throw new RangeError('Unable to find the end of quiet hours')
 }
 
@@ -234,6 +239,7 @@ async function mapWithConcurrency<T, R>(
         const index = cursor++
         if (index >= items.length)
           break
+
         results[index] = await worker(items[index]!, index)
       }
     }),
@@ -322,9 +328,11 @@ export class SmsSDK {
     return template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, rawKey: string) => {
       if (Object.hasOwn(data, rawKey))
         return String(data[rawKey])
+
       const trimmedKey = rawKey.trim()
       if (Object.hasOwn(data, trimmedKey))
         return String(data[trimmedKey])
+
       return match
     })
   }
@@ -438,6 +446,7 @@ export class Communication {
         return Boolean(user.email)
       if (channel === 'push')
         return Boolean(tokens?.length)
+
       return Boolean(user.phone)
     })
     if (!channels.length)
@@ -446,12 +455,14 @@ export class Communication {
     // Check quiet hours (IANA timezone aware + drop/defer policy)
     if (user.preferences?.quietHours && options.priority !== 'high') {
       const now = options.now ?? new Date()
+
       if (isWithinQuietHours(user.preferences.quietHours, now)) {
         if (options.onQuietHours === 'defer') {
           const deliverAt = calculateQuietHoursEnd(user.preferences.quietHours, now)
           const deferred = snapshotDeferred({ user, options: { ...options, channels }, deliverAt })
           // A retry must evaluate quiet hours at delivery time.
           delete deferred.options.now
+
           if (options.onDefer) {
             await options.onDefer(deferred)
           }
@@ -460,6 +471,7 @@ export class Communication {
               this.deferredQueue.shift()
             this.deferredQueue.push(deferred)
           }
+
           return {
             success: true,
             deferred: true,
@@ -467,6 +479,7 @@ export class Communication {
             results: [{ channel: 'all', success: true, status: 'deferred', deliverAt }],
           }
         }
+
         return {
           success: false,
           deferred: false,

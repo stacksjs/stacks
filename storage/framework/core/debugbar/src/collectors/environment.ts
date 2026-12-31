@@ -18,8 +18,10 @@ export function readGitHead(root: string): { branch?: string, sha?: string } {
       const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(gitDir, 'utf8'))
       if (!pointer)
         return {}
+
       gitDir = resolve(root, pointer[1]!.trim())
     }
+
     const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim()
     const ref = /^ref:\s*(.+)$/.exec(head)
     if (!ref)
@@ -29,17 +31,21 @@ export function readGitHead(root: string): { branch?: string, sha?: string } {
     // Refs live in the common directory, which for a worktree is elsewhere.
     const commonFile = join(gitDir, 'commondir')
     const commonDir = existsSync(commonFile) ? resolve(gitDir, readFileSync(commonFile, 'utf8').trim()) : gitDir
+
     for (const dir of [gitDir, commonDir]) {
       const loose = join(dir, ref[1]!)
       if (existsSync(loose))
         return { branch, sha: readFileSync(loose, 'utf8').trim().slice(0, 12) }
     }
+
     const packed = join(commonDir, 'packed-refs')
+
     if (existsSync(packed)) {
       const line = readFileSync(packed, 'utf8').split('\n').find(entry => entry.endsWith(` ${ref[1]}`))
       if (line)
         return { branch, sha: line.slice(0, 12) }
     }
+
     return { branch }
   }
   catch {

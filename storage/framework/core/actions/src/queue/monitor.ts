@@ -109,6 +109,7 @@ try {
   // Refresh loop
   while (isRunning) {
     await new Promise(resolve => setTimeout(resolve, refreshInterval))
+
     if (isRunning) {
       await displayStats()
     }

@@ -43,6 +43,7 @@ export { personalTeamName } from './personal-team'
 function duplicateEmailError(): HttpError {
   if (config.auth?.registration?.preventEnumeration === false)
     return new HttpError(409, 'Email already exists')
+
   return new HttpError(422, 'Registration could not be completed. Please check your details and try again.')
 }
 
@@ -99,6 +100,7 @@ export async function register(
   // refused as too short, which is what the form says of an empty field.
   if (typeof password !== 'string')
     throw new PasswordPolicyError({ rule: 'min-length', message: passwordRuleMessage('min-length') })
+
   const problem = await passwordProblem(password)
   if (problem)
     throw new PasswordPolicyError(problem)
@@ -110,10 +112,12 @@ export async function register(
   // at all is left alone; there is nothing in it to print. So is a very
   // short one: the floor is `RegisterAction`'s validation, as it always was.
   let name = credentials.name
+
   if (name !== undefined && name !== null) {
     const problem = displayNameProblem(name)
     if (problem && problem !== 'too_short')
       throw new HttpError(422, displayNameMessage(problem))
+
     name = normalizeDisplayName(name)
   }
 
@@ -154,6 +158,7 @@ export async function register(
     catch (err) {
       if (isUniqueViolation(err))
         throw duplicateEmailError()
+
       throw err
     }
 
@@ -191,6 +196,7 @@ export async function register(
   // the user can ask for another link (POST /email/verification-notification).
   if (config.auth?.emailVerification?.sendOnRegister === true) {
     const { sendVerificationEmail } = await import('./email-verification')
+
     try {
       await sendVerificationEmail({ id: userId, email, name: typeof name === 'string' ? name : undefined })
     }

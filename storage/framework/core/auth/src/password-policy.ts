@@ -70,12 +70,14 @@ function breachedService(value: unknown, profile: ComplianceProfile): BreachedPa
     return value ? fallback : false
   if (typeof value !== 'object' || Array.isArray(value))
     throw misread('.breached', 'true, false or { endpoint, timeout }', value)
+
   const extra = Object.keys(value).filter(key => key !== 'endpoint' && key !== 'timeout')
   if (extra.length > 0)
     throw misread('.breached', 'true, false or { endpoint, timeout }', value)
 
   const { endpoint, timeout } = value as { endpoint?: unknown, timeout?: unknown }
   let base = fallback.endpoint
+
   if (endpoint !== undefined) {
     let url: URL | undefined
     try { url = typeof endpoint === 'string' ? new URL(endpoint) : undefined }
@@ -85,10 +87,13 @@ function breachedService(value: unknown, profile: ComplianceProfile): BreachedPa
     // Plain HTTP would let anyone on the path answer "never breached".
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocalHost(url.hostname)))
       throw misread('.breached.endpoint', 'an https:// URL, or http:// on this machine', endpoint)
+
     base = url.href.endsWith('/') ? url.href : `${url.href}/`
   }
+
   if (timeout !== undefined && !wholeNumber(timeout, 1, MAX_BREACH_TIMEOUT_MS))
     throw misread('.breached.timeout', `a whole number of milliseconds from 1 to ${MAX_BREACH_TIMEOUT_MS}`, timeout)
+
   return { endpoint: base, timeoutMs: timeout === undefined ? DEFAULT_BREACH_TIMEOUT_MS : timeout }
 }
 
@@ -105,6 +110,7 @@ export function passwordPolicy(auth: PasswordPolicySettings | undefined = config
   const raw = auth?.passwordPolicy
   if (raw !== undefined && raw !== null && (typeof raw !== 'object' || Array.isArray(raw)))
     throw misread('', `an object with ${SETTINGS.join(', ')}`, raw)
+
   const settings = (raw ?? {}) as Record<string, unknown>
   const unknown = Object.keys(settings).filter(key => !(SETTINGS as readonly string[]).includes(key))
   if (unknown.length > 0)
@@ -114,6 +120,7 @@ export function passwordPolicy(auth: PasswordPolicySettings | undefined = config
   const setMinLength = minLength === undefined || minLength === null ? undefined : minLength
   if (setMinLength !== undefined && !wholeNumber(setMinLength, PASSWORD_MIN_LENGTH_FLOOR, PASSWORD_MAX_LENGTH))
     throw misread('.minLength', `a whole number from ${PASSWORD_MIN_LENGTH_FLOOR} to ${PASSWORD_MAX_LENGTH}`, setMinLength)
+
   const setHistory = history === undefined || history === null ? undefined : history
   if (setHistory !== undefined && !wholeNumber(setHistory, 0, PASSWORD_HISTORY_LIMIT))
     throw misread('.history', `a whole number from 0 to ${PASSWORD_HISTORY_LIMIT}`, setHistory)

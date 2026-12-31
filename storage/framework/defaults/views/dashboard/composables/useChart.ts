@@ -68,6 +68,7 @@ export function useChart(opts: UseChartOptions): ChartHandle {
     return inertHandle()
 
   const el = document.getElementById(opts.id)
+
   if (!el) {
     // Canvas not in the DOM yet (or wrong id). Returning a no-op handle
     // is friendlier than throwing — pages stay rendered, devs see the
@@ -98,6 +99,7 @@ export function useChart(opts: UseChartOptions): ChartHandle {
         firstObservation = false
         return
       }
+
       const resizable = instance as ChartLike & { resize?: () => void }
       if (typeof resizable.resize === 'function')
         resizable.resize()
@@ -126,6 +128,7 @@ export function useChart(opts: UseChartOptions): ChartHandle {
     destroy: () => {
       if (destroyed)
         return
+
       destroyed = true
       for (const cleanup of cleanups)
         cleanup()
@@ -146,6 +149,7 @@ export function useChart(opts: UseChartOptions): ChartHandle {
  */
 export function useCharts(specs: UseChartOptions[]): { handles: ChartHandle[], destroyAll: () => void, updateAll: () => void } {
   const handles: ChartHandle[] = []
+
   try {
     for (const spec of specs)
       handles.push(useChart(spec))
@@ -155,8 +159,10 @@ export function useCharts(specs: UseChartOptions[]): { handles: ChartHandle[], d
       try { handle.destroy() }
       catch {}
     }
+
     throw error
   }
+
   return {
     handles,
     destroyAll: () => handles.forEach(h => h.destroy()),
@@ -195,6 +201,7 @@ export function useLazyCharts(loadSpecs: () => Promise<UseChartOptions[]>): Lazy
         return
 
       const nextHandles: ChartHandle[] = []
+
       try {
         for (const spec of specs)
           nextHandles.push(useChart(spec))
@@ -204,8 +211,10 @@ export function useLazyCharts(loadSpecs: () => Promise<UseChartOptions[]>): Lazy
           try { handle.destroy() }
           catch {}
         }
+
         throw err
       }
+
       handles = nextHandles
     }
     catch (error) {

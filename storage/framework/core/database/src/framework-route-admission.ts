@@ -57,10 +57,12 @@ export async function migratedTables(connection: string, from?: string): Promise
     + `|\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${name}\\s+RENAME\\s+TO\\s+${name}`,
     'gi',
   )
+
   for (const file of readdirSync(directory).filter(entry => entry.endsWith('.sql')).sort()) {
     const sql = extractUpSql(readFileSync(join(directory, file), 'utf8'))
       .replace(/--[^\n]*/g, ' ')
       .replace(/\/\*[\s\S]*?\*\//g, ' ')
+
     for (const [, created, dropped, renamed, to] of sql.matchAll(statement)) {
       if (created) {
         tables.add(created.toLowerCase())
@@ -74,6 +76,7 @@ export async function migratedTables(connection: string, from?: string): Promise
       }
     }
   }
+
   return tables
 }
 
@@ -151,11 +154,13 @@ export async function frameworkRouteAdmission(options: {
       return undefined
 
     let code: string
+
     try {
       // The router prefers a registered action to the vendored defaults file.
       const registered = resolveRegisteredAction?.(`Actions/${actionName}`)
       if (registered && isAppAction(registered))
         return undefined
+
       const file = registered ?? `${frameworkActionsRoot}/${actionName}.ts`
       code = transpiler.transformSync(readFileSync(file, 'utf8'))
     }
@@ -188,6 +193,7 @@ function namesModel(code: string, name: string): boolean {
 /** Names an action imports from `@stacksjs/orm` or one of its subpaths. */
 function ormImports(code: string): Set<string> {
   const names = new Set<string>()
+
   for (const match of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@stacksjs\/orm(?:\/[^"']*)?["']/g)) {
     for (const specifier of (match[1] ?? '').split(',')) {
       const name = specifier.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]?.trim()
@@ -195,6 +201,7 @@ function ormImports(code: string): Set<string> {
         names.add(name)
     }
   }
+
   return names
 }
 

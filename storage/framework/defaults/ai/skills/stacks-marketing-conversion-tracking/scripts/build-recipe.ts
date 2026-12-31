@@ -34,6 +34,7 @@ const formats: Record<string, RegExp> = {
 function validate(value: string | undefined, kind: string, flag: string): string {
   if (!value || !formats[kind]?.test(value) || /[\x00-\x1F\x7F]/.test(value))
     throw new Error(`Invalid or missing ${flag} (${kind}).`)
+
   return value
 }
 
@@ -45,18 +46,21 @@ function escapeHtmlScript(value: string): string {
 function substitute(node: unknown, tokens: Record<string, string>, inHtml = false): unknown {
   if (Array.isArray(node))
     return node.map(value => substitute(value, tokens, inHtml))
+
   if (node && typeof node === 'object') {
     const object = node as Record<string, unknown>
     return Object.fromEntries(Object.entries(object).map(([key, value]) => [
       key, substitute(value, tokens, inHtml || (object.key === 'html' && key === 'value')),
     ]))
   }
+
   if (typeof node === 'string') {
     let text = node
     for (const [token, value] of Object.entries(tokens))
       text = text.replaceAll(token, inHtml ? escapeHtmlScript(value) : value)
     return text
   }
+
   return node
 }
 
@@ -66,11 +70,13 @@ export function buildRecipe(options: Record<string, string | undefined>): Contai
   const tool = options.tool ? events[options.tool] : undefined
   if (!tool || !Object.hasOwn(events, options.tool!))
     throw new Error('Choose a --tool from assets/gtm-recipes/event-map.json.')
+
   const tokens: Record<string, string> = {
     __RECIPE_LABEL__: tool.label,
     __DETECTION_EVENT__: tool.event,
   }
   const eventName = (fallback: string, kind = 'event_name'): string => validate(options['event-name'] ?? fallback, kind, '--event-name')
+
   switch (options.send) {
     case 'google-ads':
       tokens.__GOOGLE_ADS_CONVERSION_ID__ = validate(options['conversion-id']?.trim().replace(/^AW-/i, ''), 'google_ads_id', '--conversion-id')
@@ -99,27 +105,33 @@ export function buildRecipe(options: Record<string, string | undefined>): Contai
     default:
       throw new Error('Choose --send google-ads, ga4, meta, tiktok, linkedin or microsoft.')
   }
+
   const detect = JSON.parse(readFileSync(join(assets, `detect/detect-${options.tool}.json`), 'utf8')) as Container
   const send = JSON.parse(readFileSync(join(assets, `send/${options.send}.json`), 'utf8')) as Container
   const target = detect.containerVersion
   const trigger = target.trigger.find(item => ['CUSTOM_EVENT', 'customEvent'].includes(item.type))
   if (!trigger)
     throw new Error('The detection recipe has no custom-event trigger.')
+
   const sendIds = new Set(send.containerVersion.trigger.map(item => item.triggerId))
   let nextId = 1000
+
   for (const tag of send.containerVersion.tag) {
     tag.tagId = String(nextId++)
     tag.firingTriggerId = tag.firingTriggerId?.map(id => sendIds.has(id) ? trigger.triggerId : id)
     target.tag.push(tag)
   }
+
   for (const variable of send.containerVersion.variable ?? []) {
     variable.variableId = String(nextId++)
     ;(target.variable ??= []).push(variable)
   }
+
   target.container.name = `Conversion Tracking - ${tool.label} to ${options.send}`
   const result = substitute(detect, tokens) as Container
   if (/__[A-Z0-9]+(?:_[A-Z0-9]+)*__/.test(JSON.stringify(result)))
     throw new Error('Unreplaced placeholder tokens remain in the recipe.')
+
   return result
 }
 

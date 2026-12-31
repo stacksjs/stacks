@@ -130,36 +130,45 @@ async function sha256Hex(input: string | Uint8Array): Promise<string> {
 
 async function contentsToUint8Array(contents: FileContents, signal?: AbortSignal): Promise<Uint8Array> {
   signal?.throwIfAborted()
+
   if (typeof contents === 'string') {
     return new TextEncoder().encode(contents)
   }
+
   if (contents instanceof Uint8Array) {
     return new Uint8Array(contents)
   }
+
   const stream = contents as unknown as { getReader?: ReadableStream['getReader'] }
   if (typeof stream.getReader !== 'function') {
     throw new TypeError('[storage/gcs] contents must be a string, Uint8Array, Buffer, or web ReadableStream')
   }
+
   const reader = (contents as ReadableStream<Uint8Array>).getReader()
   const chunks: Uint8Array[] = []
+
   try {
     while (true) {
       signal?.throwIfAborted()
       const { done, value } = await reader.read()
       if (done) break
+
       if (value) chunks.push(new Uint8Array(value))
     }
   }
   finally {
     reader.releaseLock()
   }
+
   const total = chunks.reduce((sum, c) => sum + c.length, 0)
   const out = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     out.set(chunk, offset)
     offset += chunk.length
   }
+
   return out
 }
 
@@ -184,6 +193,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (!config.bucket) {
       throw new Error('[storage/gcs] bucket is required')
     }
+
     this.bucket = config.bucket
     this.prefix = (config.prefix || '').replace(/^\/+/, '').replace(/\/+$/, '')
     this.credentials = config.credentials
@@ -198,15 +208,18 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (path.includes('\0') || path.includes('\\') || /[\x01-\x1F\x7F]/.test(path)) {
       throw new Error(`[storage/gcs] Invalid path: ${path}`)
     }
+
     if (path.split('/').includes('..')) {
       throw new Error(`[storage/gcs] Path traversal ("..") is not permitted: ${path}`)
     }
+
     return path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\/+/g, '/')
   }
 
   private toObjectName(path: string): string {
     const clean = this.normalizePath(path)
     if (!this.prefix) return clean
+
     return clean ? `${this.prefix}/${clean}` : this.prefix
   }
 
@@ -214,9 +227,11 @@ export class GcsStorageAdapter implements StorageAdapter {
     const clean = this.normalizePath(objectName)
     if (!this.prefix) return clean
     if (clean === this.prefix) return ''
+
     if (clean.startsWith(`${this.prefix}/`)) {
       return clean.slice(this.prefix.length + 1)
     }
+
     return clean
   }
 
@@ -227,6 +242,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (!this.credentials?.privateKey) {
       throw new Error('[storage/gcs] Service account privateKey is required for RS256 signing')
     }
+
     if (!this.importedKeyPromise) {
       this.importedKeyPromise = Promise.resolve().then(() => {
         const keyData = pemToArrayBuffer(this.credentials!.privateKey)
@@ -336,6 +352,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     const onExternalAbort = (): void => {
       controller.abort(externalSignal?.reason)
     }
+
     if (externalSignal) {
       if (externalSignal.aborted) {
         clearTimeout(timer)
@@ -345,6 +362,7 @@ export class GcsStorageAdapter implements StorageAdapter {
         externalSignal.addEventListener('abort', onExternalAbort, { once: true })
       }
     }
+
     try {
       return await this.fetchImpl(url, { ...init, signal: controller.signal })
     }
@@ -370,6 +388,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     const encodedObject = encodeURIComponent(objectName)
     const base = `${this.endpoint}/storage/v1/b/${encodedBucket}/o/${encodedObject}`
     if (!query || Object.keys(query).length === 0) return base
+
     const qs = new URLSearchParams(query).toString()
     return `${base}?${qs}`
   }
@@ -418,6 +437,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (res.status === 404) {
       throw new Error(`File not found: ${path}`)
     }
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to read '${path}' (${res.status}): ${errText}`)
@@ -446,13 +466,16 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (res.status === 404) {
       throw new Error(`File not found: ${path}`)
     }
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to stream '${path}' (${res.status}): ${errText}`)
     }
+
     if (res.body) {
       return res.body as ReadableStream<Uint8Array>
     }
+
     const bytes = new Uint8Array(await res.arrayBuffer())
     return new ReadableStream<Uint8Array>({
       start(controller) {
@@ -471,6 +494,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     })
     if (res.status === 404)
       throw new Error(`File not found: ${path}`)
+
     return rangeResponseBody(res, path, start, end)
   }
 
@@ -510,6 +534,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     const objectName = this.toObjectName(path)
     const res = await this.gcsRequest(this.objectApiUrl(objectName), { method: 'DELETE' })
     if (res.status === 404) return
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to delete '${path}' (${res.status}): ${errText}`)
@@ -518,6 +543,7 @@ export class GcsStorageAdapter implements StorageAdapter {
 
   async deleteDirectory(path: string): Promise<void> {
     const filePaths: string[] = []
+
     for await (const entry of this.list(path, { deep: true })) {
       if (entry.type === 'file') {
         filePaths.push(entry.path)
@@ -525,14 +551,17 @@ export class GcsStorageAdapter implements StorageAdapter {
     }
     // Delete files with bounded concurrency instead of sequential N+1 round-trips
     const DELETE_CONCURRENCY = 16
+
     for (let i = 0; i < filePaths.length; i += DELETE_CONCURRENCY) {
       await Promise.all(filePaths.slice(i, i + DELETE_CONCURRENCY).map(p => this.deleteFile(p)))
     }
     // Also attempt removing a folder marker object if present
     const normalized = this.normalizePath(path)
+
     if (normalized) {
       const markerName = `${this.toObjectName(normalized)}/`
       const res = await this.gcsRequest(this.objectApiUrl(markerName), { method: 'DELETE' })
+
       if (!res.ok && res.status !== 404) {
         const errText = await res.text().catch(() => '')
         throw new Error(`[storage/gcs] Failed to delete directory marker '${path}' (${res.status}): ${errText}`)
@@ -543,6 +572,7 @@ export class GcsStorageAdapter implements StorageAdapter {
   async createDirectory(path: string): Promise<void> {
     const normalized = this.normalizePath(path)
     if (!normalized) return
+
     const markerName = `${this.toObjectName(normalized)}/`
     const uploadUrl = `${this.endpoint}/upload/storage/v1/b/${encodeURIComponent(this.bucket)}/o?uploadType=media&name=${encodeURIComponent(markerName)}`
     const res = await this.gcsRequest(uploadUrl, {
@@ -553,6 +583,7 @@ export class GcsStorageAdapter implements StorageAdapter {
       },
       body: new Uint8Array(0),
     })
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to create directory '${path}' (${res.status}): ${errText}`)
@@ -569,6 +600,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (res.status === 404) {
       throw new Error(`Source file not found: ${from}`)
     }
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to copy '${from}' to '${to}' (${res.status}): ${errText}`)
@@ -579,6 +611,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     const srcName = this.toObjectName(from)
     const dstName = this.toObjectName(to)
     if (srcName === dstName) return
+
     await this.copyFile(from, to)
     await this.deleteFile(from)
   }
@@ -587,10 +620,12 @@ export class GcsStorageAdapter implements StorageAdapter {
     const objectName = this.toObjectName(path)
     const res = await this.gcsRequest(this.objectApiUrl(objectName), { method: 'GET' })
     if (res.status === 404) return null
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to stat '${path}' (${res.status}): ${errText}`)
     }
+
     return await res.json() as GcsObjectMetadata
   }
 
@@ -600,6 +635,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (!meta) {
       throw new Error(`File not found: ${path}`)
     }
+
     return {
       path: normalized,
       type: meta.name.endsWith('/') ? 'directory' : 'file',
@@ -628,6 +664,7 @@ export class GcsStorageAdapter implements StorageAdapter {
 
     const url = `${this.endpoint}/storage/v1/b/${encodeURIComponent(this.bucket)}/o?${params.toString()}`
     const res = await this.gcsRequest(url, { method: 'GET' })
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to list '${path}' (${res.status}): ${errText}`)
@@ -640,8 +677,10 @@ export class GcsStorageAdapter implements StorageAdapter {
       const rel = this.fromObjectName(dirPrefix)
       if (rel) entries.push({ path: rel, type: 'directory' })
     }
+
     for (const item of body.items ?? []) {
       if (item.name === queryPrefix || item.name.endsWith('/')) continue
+
       const rel = this.fromObjectName(item.name)
       if (rel) entries.push({ path: rel, type: 'file' })
     }
@@ -659,8 +698,10 @@ export class GcsStorageAdapter implements StorageAdapter {
     const queryPrefix = fullPrefix ? `${fullPrefix}/` : ''
 
     const self = this
+
     async function* iterate(): AsyncGenerator<DirectoryEntry> {
       let pageToken: string | undefined
+
       do {
         const params = new URLSearchParams()
         if (queryPrefix) params.set('prefix', queryPrefix)
@@ -669,21 +710,26 @@ export class GcsStorageAdapter implements StorageAdapter {
 
         const url = `${self.endpoint}/storage/v1/b/${encodeURIComponent(self.bucket)}/o?${params.toString()}`
         const res = await self.gcsRequest(url, { method: 'GET' })
+
         if (!res.ok) {
           const errText = await res.text().catch(() => '')
           throw new Error(`[storage/gcs] Failed to list '${path}' (${res.status}): ${errText}`)
         }
 
         const body = await res.json() as GcsListResponse
+
         for (const dirPrefix of body.prefixes ?? []) {
           const rel = self.fromObjectName(dirPrefix)
           if (rel) yield { path: rel, type: 'directory' }
         }
+
         for (const item of body.items ?? []) {
           if (item.name === queryPrefix || item.name.endsWith('/')) continue
+
           const rel = self.fromObjectName(item.name)
           if (rel) yield { path: rel, type: 'file' }
         }
+
         pageToken = body.nextPageToken
       } while (pageToken)
     }
@@ -696,12 +742,14 @@ export class GcsStorageAdapter implements StorageAdapter {
   async changeVisibility(path: string, visibility: Visibility): Promise<void> {
     const objectName = this.toObjectName(path)
     const aclBase = `${this.endpoint}/storage/v1/b/${encodeURIComponent(this.bucket)}/o/${encodeURIComponent(objectName)}/acl`
+
     if (visibility === Visibility.PUBLIC) {
       const res = await this.gcsRequest(aclBase, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entity: 'allUsers', role: 'READER' }),
       })
+
       if (!res.ok) {
         const errText = await res.text().catch(() => '')
         throw new Error(`[storage/gcs] Failed to make '${path}' public (${res.status}): ${errText}`)
@@ -709,6 +757,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     }
     else {
       const res = await this.gcsRequest(`${aclBase}/allUsers`, { method: 'DELETE' })
+
       if (!res.ok && res.status !== 404) {
         const errText = await res.text().catch(() => '')
         throw new Error(`[storage/gcs] Failed to make '${path}' private (${res.status}): ${errText}`)
@@ -721,10 +770,12 @@ export class GcsStorageAdapter implements StorageAdapter {
     const aclUrl = `${this.endpoint}/storage/v1/b/${encodeURIComponent(this.bucket)}/o/${encodeURIComponent(objectName)}/acl/allUsers`
     const res = await this.gcsRequest(aclUrl, { method: 'GET' })
     if (res.status === 404) return Visibility.PRIVATE
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
       throw new Error(`[storage/gcs] Failed to check visibility for '${path}' (${res.status}): ${errText}`)
     }
+
     return Visibility.PUBLIC
   }
 
@@ -736,8 +787,10 @@ export class GcsStorageAdapter implements StorageAdapter {
   async directoryExists(path: string): Promise<boolean> {
     const normalized = this.normalizePath(path)
     if (!normalized) return true
+
     const page = await this.listPage(normalized, { limit: 1 })
     if (page.entries.length > 0) return true
+
     const markerName = `${this.toObjectName(normalized)}/`
     const res = await this.gcsRequest(this.objectApiUrl(markerName), { method: 'GET' })
     return res.ok
@@ -746,13 +799,16 @@ export class GcsStorageAdapter implements StorageAdapter {
   async publicUrl(path: string, options?: PublicUrlOptions): Promise<string> {
     const objectName = this.toObjectName(path)
     const encodedPath = encodeObjectPathPreservingSlashes(objectName)
+
     if (options?.domain) {
       const base = options.domain.replace(/\/+$/, '')
       return `${base}/${encodedPath}`
     }
+
     if (this.publicBaseUrl) {
       return `${this.publicBaseUrl}/${encodedPath}`
     }
+
     return `${this.endpoint}/${encodeURIComponent(this.bucket)}/${encodedPath}`
   }
 
@@ -766,6 +822,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     contentType?: string
     now?: Date
   }): Promise<string> {
+
     if (!this.credentials?.clientEmail || !this.credentials?.privateKey) {
       throw new Error('[storage/gcs] Service account credentials are required to generate V4 signed URLs')
     }
@@ -781,14 +838,18 @@ export class GcsStorageAdapter implements StorageAdapter {
     const canonicalUri = `/${encodeURIComponent(this.bucket)}/${encodeObjectPathPreservingSlashes(options.objectName)}`
 
     const headerMap: Record<string, string> = { host }
+
     if (options.contentType !== undefined) {
       if (/[\r\n\0]/.test(options.contentType))
         throw new Error('[storage/gcs] signed URL contentType must not contain CR, LF, or null bytes')
+
       const normalizedType = options.contentType.trim().replace(/[ \t]+/g, ' ')
       if (!normalizedType)
         throw new Error('[storage/gcs] signed URL contentType must not be empty')
+
       headerMap['content-type'] = normalizedType
     }
+
     const sortedHeaderKeys = Object.keys(headerMap).sort()
     const signedHeaders = sortedHeaderKeys.join(';')
     const canonicalHeaders = sortedHeaderKeys.map(k => `${k}:${headerMap[k]}\n`).join('')
@@ -872,16 +933,19 @@ export class GcsStorageAdapter implements StorageAdapter {
     const stream = await this.getStream(path)
     const hasher = createHash(algo)
     const reader = stream.getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (value) hasher.update(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     return hasher.digest('hex')
   }
 
@@ -889,6 +953,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     if (options?.useExtension) {
       return mimeFromExtension(path)
     }
+
     const stats = await this.stat(path)
     return stats.mimeType || mimeFromExtension(path)
   }

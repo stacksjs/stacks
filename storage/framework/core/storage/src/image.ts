@@ -27,10 +27,13 @@ class Pipeline implements NativeImagePipeline {
     if (width !== undefined && (!Number.isInteger(width) || width <= 0)) throw new TypeError('Image width must be positive')
     if (height !== undefined && (!Number.isInteger(height) || height <= 0)) throw new TypeError('Image height must be positive')
     if (width === undefined && height === undefined) throw new TypeError('Image resize requires a width or height')
+
     this.operations.push((image) => {
       if (options.withoutEnlargement !== false && (width === undefined || width >= image.width) && (height === undefined || height >= image.height)) return image
+
       return applyResize(image, { width, height, fit: options.fit ?? 'inside' })
     })
+
     return this
   }
 
@@ -41,12 +44,14 @@ class Pipeline implements NativeImagePipeline {
 
   rotate(degrees = 90): NativeImagePipeline {
     if (!Number.isFinite(degrees)) throw new TypeError('Image rotation must be finite')
+
     this.operations.push(image => applyRotate(image, degrees))
     return this
   }
 
   blur(sigma = 1): NativeImagePipeline {
     if (!Number.isFinite(sigma) || sigma <= 0) throw new TypeError('Image blur sigma must be positive')
+
     this.operations.push(image => applyBlur(image, sigma))
     return this
   }
@@ -64,6 +69,7 @@ class Pipeline implements NativeImagePipeline {
   private output(format: NativeImageFormat, options: NativeEncodeOptions): NativeImagePipeline {
     const quality = options.quality ?? 80
     if (!Number.isFinite(quality) || quality < 1 || quality > 100) throw new TypeError('Image quality must be between 1 and 100')
+
     this.format = format
     this.options = { ...options, quality }
     return this

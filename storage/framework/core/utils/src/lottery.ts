@@ -17,6 +17,7 @@ export class Lottery<TWin = boolean, TLose = boolean> {
     if (!Number.isFinite(chances) || chances < 0) {
       throw new RangeError(`Lottery chances must be a non-negative finite number, got ${chances}.`)
     }
+
     if (outOf !== undefined) {
       if (!Number.isFinite(outOf) || outOf <= 0) {
         throw new RangeError(`Lottery outOf must be a positive finite number, got ${outOf}.`)
@@ -48,9 +49,11 @@ export class Lottery<TWin = boolean, TLose = boolean> {
       if (index < sequence.length) {
         return Boolean(sequence[index++])
       }
+
       if (whenMissing) {
         return Boolean(whenMissing())
       }
+
       return Lottery.defaultResult(chances, outOf)
     }
   }
@@ -71,6 +74,7 @@ export class Lottery<TWin = boolean, TLose = boolean> {
           forcedResultFactory = previous
         }) as unknown as T
       }
+
       forcedResultFactory = previous
       return result
     }
@@ -96,6 +100,7 @@ export class Lottery<TWin = boolean, TLose = boolean> {
           forcedResultFactory = previous
         }) as unknown as T
       }
+
       forcedResultFactory = previous
       return result
     }
@@ -121,6 +126,7 @@ export class Lottery<TWin = boolean, TLose = boolean> {
         return false
       if (chances >= 1)
         return true
+
       return Math.random() < chances
     }
 
@@ -149,6 +155,7 @@ export class Lottery<TWin = boolean, TLose = boolean> {
   private wins(): boolean {
     if (forcedResultFactory)
       return Boolean(forcedResultFactory(this.chances, this.outOf))
+
     return Lottery.defaultResult(this.chances, this.outOf)
   }
 
@@ -169,11 +176,14 @@ export class Lottery<TWin = boolean, TLose = boolean> {
     if (!Number.isFinite(times)) {
       throw new RangeError(`Lottery choose times must be a finite number, got ${times}.`)
     }
+
     const count = Math.max(0, Math.floor(times))
     const results: Array<TWin | TLose> = []
+
     for (let i = 0; i < count; i++) {
       results.push(this.runOnce())
     }
+
     return results
   }
 }

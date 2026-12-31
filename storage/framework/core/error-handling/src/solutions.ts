@@ -22,6 +22,7 @@ const BUILTIN_SOLUTION_MATCHERS: readonly ErrorSolutionMatcher[] = [
     const text = `${error.name} ${error.message}`
     if (!/\bAPP_KEY\b/i.test(text))
       return null
+
     return {
       title: 'Generate an application encryption key',
       description: 'Your APP_KEY environment variable is missing, empty, or too short. Generate a fresh key so encryption, sessions, and signed URLs work properly.',
@@ -40,6 +41,7 @@ const BUILTIN_SOLUTION_MATCHERS: readonly ErrorSolutionMatcher[] = [
       ?? text.match(/Table\s+'([^']+)'\s+doesn't exist/i)
     if (!match)
       return null
+
     const tableName = match[1]
     return {
       title: tableName
@@ -59,6 +61,7 @@ const BUILTIN_SOLUTION_MATCHERS: readonly ErrorSolutionMatcher[] = [
     const text = `${code ?? ''} ${error.message}`
     if (!/EADDRINUSE|address already in use|port.*already in use/i.test(text))
       return null
+
     const portMatch = text.match(/:(\d{2,5})\b/) ?? text.match(/port\s+(\d{2,5})\b/i)
     const port = portMatch?.[1] ?? '3000'
     return {
@@ -78,6 +81,7 @@ const BUILTIN_SOLUTION_MATCHERS: readonly ErrorSolutionMatcher[] = [
       return null
     if (!/ENOENT|no such file|not found|missing|cannot find/i.test(text))
       return null
+
     return {
       title: 'Missing .env configuration file',
       description: 'No .env file was found in the project root. Copy the example environment file and generate an application key.',
@@ -118,7 +122,9 @@ export function resolveErrorSolutions(error: Error): ErrorSolution[] {
 
   const append = (result: ErrorSolution | readonly ErrorSolution[] | null | undefined) => {
     if (!result) return
+
     const list: readonly ErrorSolution[] = Array.isArray(result) ? result : [result]
+
     for (const item of list) {
       if (item && item.title && !seenTitles.has(item.title)) {
         seenTitles.add(item.title)

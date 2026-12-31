@@ -161,6 +161,7 @@ export function openTwoFactorSecret(stored: string): Promise<string> {
 async function resealIfPlaintext(stored: string): Promise<string | undefined> {
   if (isSealed(stored))
     return undefined
+
   try {
     return await seal(stored)
   }
@@ -238,6 +239,7 @@ export async function consumePendingTwoFactorSecret(userId: number): Promise<str
     .execute()
 
   if (mutationCount(claimed) !== 1) return null
+
   const expiresAt = parseSqlDateTime(row.expires_at)?.getTime() ?? 0
   if (Date.now() >= expiresAt) return null
 
@@ -278,6 +280,7 @@ export async function revokeTwoFactorRecoveryCodes(userId: number): Promise<void
   catch (error) {
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?two_factor_recovery_codes|relation "two_factor_recovery_codes" does not exist|Table '(?:[^'.]+\.)?two_factor_recovery_codes' doesn't exist)$/i.test(message)) return
+
     throw error
   }
 }
@@ -298,6 +301,7 @@ async function persistTwoFactorState(userId: number, secret: string | null, enab
     if (!stored) return false
     if (stored.two_factor_secret !== value || Boolean(stored.two_factor_enabled) !== enabled)
       throw new Error('[auth] Two-factor state could not be stored.')
+
     return true
   }, sqliteWriteOptions())
 }
@@ -320,6 +324,7 @@ async function checkTwoFactorCode(userId: number, code: string, stored: string, 
   const lastStep = await getLastUsedTwoFactorStep(userId)
   if ((lastStep !== null && step <= lastStep) || !await claimTwoFactorStep(userId, stored, step, lastStep, await resealIfPlaintext(stored)))
     return 'replayed'
+
   return 'accepted'
 }
 
@@ -351,6 +356,7 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   }
 
   let outcome: 'accepted' | 'replayed' | 'wrong'
+
   try {
     outcome = await checkTwoFactorCode(userId, code, stored, secret)
   }
@@ -425,6 +431,7 @@ export async function consumeTwoFactorChallenge(challengeToken: string): Promise
     .execute()
 
   if (mutationCount(claimed) !== 1) return null
+
   const expiresAt = parseSqlDateTime(row.expires_at)?.getTime() ?? 0
   if (Date.now() >= expiresAt) return null
 
@@ -443,6 +450,7 @@ export async function withTwoFactorChallenge<T>(
   const pending = await db.primary.selectFrom('two_factor_challenges')
     .where('id', '=', challengeToken).select('user_id').executeTakeFirst()
   if (!pending) return null
+
   const userId = Number(pending.user_id)
 
   const outcome = await db.transaction(async () => {
@@ -452,6 +460,7 @@ export async function withTwoFactorChallenge<T>(
     // Re-read and claim AFTER the lock: recovery may have removed the row
     // while we waited. DELETE's affected count also rejects stale snapshots.
     if (await consumeTwoFactorChallenge(challengeToken) !== userId) return { value: null }
+
     try {
       // Roll back incomplete issuance without reviving the single-use grant.
       // The outer transaction commits consumption even when verification or
@@ -461,6 +470,7 @@ export async function withTwoFactorChallenge<T>(
     catch (error) { return { error } }
   }, sqliteWriteOptions())
   if ('error' in outcome) throw outcome.error
+
   return outcome.value
 }
 
@@ -484,6 +494,7 @@ export async function revokeTwoFactorChallenges(userId: number): Promise<void> {
     // hide a failed DELETE caused by a missing trigger dependency instead.
     if (/^(?:no such table: (?:main\.)?two_factor_challenges|relation "two_factor_challenges" does not exist|Table '(?:[^'.]+\.)?two_factor_challenges' doesn't exist)$/i.test(message))
       return
+
     throw error
   }
 }

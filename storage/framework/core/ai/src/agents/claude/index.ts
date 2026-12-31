@@ -126,9 +126,11 @@ export function createClaudeEC2Agent(config: ClaudeAgentConfig): AIDriver {
       if (!ec2Host) {
         throw new Error('BUDDY_EC2_HOST environment variable not set. Set it to your EC2 instance IP/hostname.')
       }
+
       if (!/^[a-z0-9._-]+$/i.test(ec2User) || ec2User.startsWith('-')) {
         throw new Error('Invalid BUDDY_EC2_USER value')
       }
+
       if (!/^[a-z0-9.:_-]+$/i.test(ec2Host) || ec2Host.startsWith('-')) {
         throw new Error('Invalid BUDDY_EC2_HOST value')
       }
@@ -156,9 +158,11 @@ export function createClaudeEC2Agent(config: ClaudeAgentConfig): AIDriver {
           new Response(proc.stderr).text(),
           proc.exited,
         ])
+
         if (exitCode !== 0) {
           throw new Error(stderr.trim() || `ssh exited with status ${exitCode}`)
         }
+
         return stdout.trim()
       }
       catch (error) {
@@ -211,6 +215,7 @@ export async function processCommandStreaming(
         let lastSentText = ''
 
         let result = await reader.read()
+
         while (!result.done) {
           buffer += decoder.decode(result.value, { stream: true })
 
@@ -261,6 +266,7 @@ export async function processCommandStreaming(
                 fullResponse = event.result
                 // Only send result if we haven't already sent equivalent content
                 const resultPrefix = event.result.substring(0, Math.min(50, event.result.length))
+
                 if (!lastSentText.includes(resultPrefix)) {
                   textContent = event.result
                 }
@@ -297,6 +303,7 @@ export async function processCommandStreaming(
         if (buffer.trim()) {
           try {
             const event = JSON.parse(buffer) as ClaudeStreamEvent
+
             if (event.result && !fullResponse) {
               fullResponse = event.result
             }

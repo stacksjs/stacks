@@ -12,12 +12,15 @@ export function encodeGeohash(latitude: number, longitude: number, precision: nu
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
     throw new RangeError(`Geohash latitude must be finite and within [-90, 90] (got ${latitude})`)
   }
+
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
     throw new RangeError(`Geohash longitude must be finite and within [-180, 180] (got ${longitude})`)
   }
+
   if (!Number.isFinite(precision)) {
     throw new RangeError(`Geohash precision must be finite (got ${precision})`)
   }
+
   const safePrec = Math.max(1, Math.min(12, Math.floor(precision)))
   let minLat = -90
   let maxLat = 90
@@ -31,6 +34,7 @@ export function encodeGeohash(latitude: number, longitude: number, precision: nu
   while (hash.length < safePrec) {
     if (isLon) {
       const mid = (minLon + maxLon) / 2
+
       if (longitude >= mid) {
         ch = (ch << 1) | 1
         minLon = mid
@@ -42,6 +46,7 @@ export function encodeGeohash(latitude: number, longitude: number, precision: nu
     }
     else {
       const mid = (minLat + maxLat) / 2
+
       if (latitude >= mid) {
         ch = (ch << 1) | 1
         minLat = mid
@@ -51,14 +56,17 @@ export function encodeGeohash(latitude: number, longitude: number, precision: nu
         maxLat = mid
       }
     }
+
     isLon = !isLon
     bit += 1
+
     if (bit === 5) {
       hash += BASE32[ch]!
       bit = 0
       ch = 0
     }
   }
+
   return hash
 }
 
@@ -87,6 +95,7 @@ export function decodeGeohash(hash: string): {
     if (idx === -1) {
       throw new RangeError(`Invalid geohash character "${char}"`)
     }
+
     for (let mask = 16; mask > 0; mask >>= 1) {
       if (isLon) {
         const mid = (minLon + maxLon) / 2
@@ -102,6 +111,7 @@ export function decodeGeohash(hash: string): {
         else
           maxLat = mid
       }
+
       isLon = !isLon
     }
   }
@@ -118,10 +128,12 @@ export function geohashNeighbors(hash: string): string[] {
   const clean = hash.trim().toLowerCase()
   if (!clean)
     return []
+
   const { latitude, longitude, latError, lonError } = decodeGeohash(clean)
   const stepLat = latError * 2
   const stepLon = lonError * 2
   const cells = new Set<string>()
+
   for (const dLat of [-stepLat, 0, stepLat]) {
     for (const dLon of [-stepLon, 0, stepLon]) {
       const lat = Math.max(-89.9999, Math.min(89.9999, latitude + dLat))
@@ -133,5 +145,6 @@ export function geohashNeighbors(hash: string): string[] {
       cells.add(encodeGeohash(lat, lon, clean.length))
     }
   }
+
   return [...cells]
 }

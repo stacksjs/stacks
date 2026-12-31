@@ -30,6 +30,7 @@ try {
   console.log('┌─────┬──────────────────────────────────┬──────────────────┬──────────┬──────────────────────────┐')
   console.log('│ ID  │ Queue                            │ Reason           │ Failures │ Dead-Lettered At         │')
   console.log('├─────┼──────────────────────────────────┼──────────────────┼──────────┼──────────────────────────┤')
+
   for (const row of rows) {
     const id = String(row.id).padEnd(3)
     const q = (row.queue || 'default').substring(0, 32).padEnd(32)
@@ -38,6 +39,7 @@ try {
     const dt = (row.dead_lettered_at || 'N/A').substring(0, 24).padEnd(24)
     console.log(`│ ${id} │ ${q} │ ${r} │ ${f} │ ${dt} │`)
   }
+
   console.log('└─────┴──────────────────────────────────┴──────────────────┴──────────┴──────────────────────────┘')
   console.log(`\nShowing ${rows.length} dead-letter job(s)`)
   process.exit(0)
@@ -48,6 +50,7 @@ catch (error) {
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)
   }
+
   await log.error('Failed to fetch dead-letter jobs', error)
   process.exit(1)
 }
@@ -56,8 +59,10 @@ catch (error) {
 function parseSinceDuration(input: string): number | null {
   const m = /^(\d+)([smhd])$/.exec(input.trim())
   if (!m) return null
+
   const n = Number(m[1])
   if (!Number.isFinite(n) || n <= 0) return null
+
   const mult = m[2] === 's'
     ? 1_000
     : m[2] === 'm'

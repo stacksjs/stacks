@@ -39,18 +39,24 @@ export function flatten<T>(array?: Nullable<NestedArray<T>>): FlattenElement<T>[
   const stack = [{ items: root, index: 0 }]
   // Only ancestors are circular. Shared subarrays contribute once per occurrence.
   const active = new Set([root])
+
   while (stack.length) {
     const frame = stack[stack.length - 1]!
+
     if (frame.index >= frame.items.length) {
       active.delete(frame.items)
       stack.pop()
       continue
     }
+
     const index = frame.index++
     if (!(index in frame.items)) continue
+
     const item = frame.items[index]
+
     if (Array.isArray(item)) {
       if (active.has(item)) throw new RangeError('Cannot flatten a circular array')
+
       active.add(item)
       stack.push({ items: item, index: 0 })
     }
@@ -58,6 +64,7 @@ export function flatten<T>(array?: Nullable<NestedArray<T>>): FlattenElement<T>[
       out.push(item as FlattenElement<T>)
     }
   }
+
   return out
 }
 
@@ -123,6 +130,7 @@ export function partition<T>(
   _f5: PartitionFilter<T>,
   _f6: PartitionFilter<T>,
 ): [T[], T[], T[], T[], T[], T[], T[]]
+
 export function partition<T>(array: readonly T[], ...filters: PartitionFilter<T>[]): T[][] {
   const result: T[][] = Array.from({ length: filters.length + 1 })
     .fill(null)
@@ -130,13 +138,16 @@ export function partition<T>(array: readonly T[], ...filters: PartitionFilter<T>
 
   array.forEach((e, idx, arr) => {
     let i = 0
+
     for (const filter of filters) {
       if (filter(e, idx, arr)) {
         ;(result[i] as T[]).push(e)
         return
       }
+
       i += 1
     }
+
     ;(result[i] as T[]).push(e)
   })
   return result
@@ -198,6 +209,7 @@ export function uniqueBy<T>(array: readonly T[], equalFn: (a: T, b: T) => boolea
 export function last(array: readonly []): undefined
 export function last<T extends readonly [...unknown[], unknown]>(array: T): T extends readonly [...unknown[], infer L] ? L : never
 export function last<T>(array: readonly T[]): T | undefined
+
 export function last<T>(array: readonly T[]): T | undefined {
   return at(array, -1)
 }
@@ -224,6 +236,7 @@ export function remove<T>(array: T[], value: T): boolean {
   const index = Number.isNaN(value)
     ? array.findIndex(item => Number.isNaN(item))
     : array.indexOf(value)
+
   if (index >= 0) {
     array.splice(index, 1)
     return true
@@ -246,6 +259,7 @@ export function remove<T>(array: T[], value: T): boolean {
  */
 export function at(array: readonly [], index: number): undefined
 export function at<T>(array: readonly T[], index: number): T | undefined
+
 export function at<T>(array: readonly T[] | [], index: number): T | undefined {
   const len = array.length
   if (!len)
@@ -287,6 +301,7 @@ export function move<T>(array: T[], from: number, to: number): T[] {
 
   if (from < 0 || from >= len || to < 0 || to > len)
     throw new RangeError('move index is out of bounds')
+
   const item = array.splice(from, 1)[0]
   array.splice(to, 0, item as T)
   return array
@@ -316,6 +331,7 @@ function clamp(n: number, min: number, max: number): number {
 export function clampArrayRange(arr: readonly unknown[], n: number): number {
   if (arr.length === 0)
     return 0
+
   return clamp(n, 0, arr.length - 1)
 }
 
@@ -331,6 +347,7 @@ export function clampArrayRange(arr: readonly unknown[], n: number): number {
 export function sample<T>(arr: readonly T[], count: number): T[] {
   if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('sample count must be a non-negative safe integer')
   if (arr.length === 0) return []
+
   return Array.from({ length: count }, () => arr[Math.floor(Math.random() * arr.length)]!)
 }
 
@@ -348,5 +365,6 @@ export function shuffle<T>(array: T[]): T[] {
     const j = Math.floor(Math.random() * (i + 1))
     ;[array[i] as T, array[j] as T] = [array[j] as T, array[i] as T]
   }
+
   return array
 }

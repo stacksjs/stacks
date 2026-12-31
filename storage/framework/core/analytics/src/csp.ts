@@ -56,6 +56,7 @@ const GOOGLE_ANALYTICS_CONNECT: readonly string[] = [
 function originOf(url: string | undefined): string | undefined {
   if (!url || !/^https?:\/\//i.test(url))
     return undefined
+
   try {
     return new URL(url).origin
   }
@@ -85,6 +86,7 @@ export function analyticsCspSources(config: AnalyticsConfig | undefined): Analyt
     return {}
 
   let tags: ReturnType<typeof getAnalyticsHead>
+
   try {
     tags = getAnalyticsHead(config)
   }
@@ -92,16 +94,20 @@ export function analyticsCspSources(config: AnalyticsConfig | undefined): Analyt
     // A misconfigured driver injects nothing, so there is nothing to allow.
     return {}
   }
+
   if (tags.length === 0)
     return {}
 
   const scripts = new Set<string>()
   const connects = new Set<string>()
+
   for (const [tag, attributes] of tags) {
     if (tag.toLowerCase() !== 'script')
       continue
+
     if (attributes.src) {
       const origin = originOf(attributes.src)
+
       if (origin) {
         scripts.add(origin)
         connects.add(origin)
@@ -113,11 +119,13 @@ export function analyticsCspSources(config: AnalyticsConfig | undefined): Analyt
   }
 
   const driver = config.driver ?? 'analyticshq'
+
   if (driver === 'self-hosted') {
     const api = originOf(config.drivers?.selfHosted?.apiEndpoint)
     if (api)
       connects.add(api)
   }
+
   if (driver === 'google-analytics') {
     for (const host of GOOGLE_ANALYTICS_CONNECT)
       connects.add(host)

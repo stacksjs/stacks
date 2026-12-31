@@ -278,9 +278,11 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
     const normalizedMediaType = (input.mediaType || '').split(';')[0]!.trim().toLowerCase()
     if (!ALLOWED_BASE64_IMAGE_TYPES.has(normalizedMediaType))
       throw new Error(`Unsupported base64 image media type: ${input.mediaType}`)
+
     const decoded = Buffer.from(input.data, 'base64')
     if (decoded.byteLength > maxBytes)
       throw new Error(`Image payload exceeds maximum allowed size of ${maxBytes} bytes`)
+
     await assertClean(new Uint8Array(decoded), { surface: 'ai', originalName: 'image' })
     return { data: input.data, mediaType: normalizedMediaType }
   }
@@ -292,9 +294,11 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
       maxBytes,
     })
     if (!response.ok) throw new Error(`Failed to fetch image from URL: ${input.url}`)
+
     const contentType = (response.headers.get('content-type') || '').split(';')[0]!.trim().toLowerCase()
     if (!contentType.startsWith('image/'))
       throw new Error(`Refusing image URL that returned ${contentType || 'no content type'}: ${input.url}`)
+
     const buffer = await response.arrayBuffer()
     // Scan before the bytes reach a model (stacksjs/stacks#3333). A detection
     // throws MalwareDetectedError; nothing is encoded or sent.
@@ -308,6 +312,7 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
     const info = await stat(path)
     if (info.size > maxBytes)
       throw new Error(`Image file exceeds maximum allowed size of ${maxBytes} bytes`)
+
     const buffer = await readFile(path)
     await assertClean(new Uint8Array(buffer), { surface: 'ai', originalName: path.split('/').pop() })
     const base64 = buffer.toString('base64')
@@ -331,13 +336,16 @@ async function resolveImageToBase64(input: ImageInput, options: VisionOptions = 
  */
 export async function resolveAllowedImagePath(path: string, roots: string[]): Promise<string> {
   const real = await realpath(resolve(path))
+
   for (const root of roots) {
     const realRoot = await realpath(resolve(root)).catch(() => null)
     if (!realRoot) continue
+
     const rel = relative(realRoot, real)
     if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel))
       return real
   }
+
   throw new Error(`Refusing image file outside the allowed directories: ${path}`)
 }
 
@@ -535,6 +543,7 @@ export async function analyzeImages(
         source: { type: 'base64', media_type: mediaType, data },
       })
     }
+
     contentBlocks.push({ type: 'text', text: prompt })
 
     const response = await fetchWithDeadline('https://api.anthropic.com/v1/messages', {
@@ -589,6 +598,7 @@ export async function analyzeImages(
         image_url: { url: `data:${mediaType};base64,${data}`, detail },
       })
     }
+
     contentBlocks.push({ type: 'text', text: prompt })
 
     const response = await fetchWithDeadline('https://api.openai.com/v1/chat/completions', {

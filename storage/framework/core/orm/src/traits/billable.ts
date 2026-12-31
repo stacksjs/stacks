@@ -282,6 +282,7 @@ export function createBillableMethods(_tableName: string) {
       const col = options.accountColumn || 'stripe_account_id'
       const accountId = (model._attributes ?? model)[col] as string | undefined
       if (!accountId) return null
+
       const stripe = await getStripe()
       try { return await stripe.accounts.retrieve(accountId) } catch { return null }
     },
@@ -303,6 +304,7 @@ export function createBillableMethods(_tableName: string) {
       let accountId = attrs[col] as string | undefined
 
       const stripe = await getStripe()
+
       if (!accountId) {
         // Idempotency-key the Connect account create (stacksjs/stacks#1876 X-1).
         // Without this, a retry after a successful Stripe call but
@@ -323,6 +325,7 @@ export function createBillableMethods(_tableName: string) {
         }, {
           idempotencyKey: stacksIdempotencyKey('connect.account.create', tableName, String(attrs.id ?? model.id)),
         })
+
         accountId = account.id
         await db.updateTable(tableName)
           .set({ [col]: accountId })
@@ -409,6 +412,7 @@ export function createBillableMethods(_tableName: string) {
         automatic_payment_methods: { enabled: true },
         metadata: options.metadata,
       }
+
       if (destination) {
         params.transfer_data = { destination }
         if (options.platformFeeCents)
@@ -516,7 +520,9 @@ export function isBillable<TModel extends object>(model: TModel): model is TMode
 function getStripe(): Stripe {
   const secret = (globalThis as { process?: { env?: { STRIPE_SECRET_KEY?: string } } }).process?.env?.STRIPE_SECRET_KEY
   if (!secret) throw new Error('Stripe Connect: STRIPE_SECRET_KEY not configured')
+
   let StripeCtor: StripeConstructor
+
   try {
     StripeCtor = require('stripe') as StripeConstructor
   }

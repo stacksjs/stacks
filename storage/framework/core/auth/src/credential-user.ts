@@ -25,6 +25,7 @@ export async function isUserDisabled(userId: number | string): Promise<boolean> 
   const id = Number(userId)
   if (!Number.isSafeInteger(id) || id <= 0)
     return false
+
   const row = await db.primary.selectFrom('users').where('id', '=', id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   return isDisabledAccount(row)
 }

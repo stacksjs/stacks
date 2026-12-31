@@ -111,7 +111,9 @@ export function parseTokenTime(value: unknown): number | null {
     const parsed = Date.parse(normalized)
     return Number.isNaN(parsed) ? null : parsed
   }
+
   if (typeof value === 'number') return value
+
   return null
 }
 

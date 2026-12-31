@@ -29,11 +29,14 @@ function transparent(color: string): boolean {
 export function pageBackground(doc: Document): string | null {
   const view = doc.defaultView
   if (!view?.getComputedStyle) return null
+
   for (const element of [doc.body, doc.documentElement]) {
     if (!element) continue
+
     const color = view.getComputedStyle(element).backgroundColor
     if (color && !transparent(color)) return color
   }
+
   return null
 }
 
@@ -41,6 +44,7 @@ export function pageBackground(doc: Document): string | null {
 export function pageIsDark(doc: Document): boolean {
   if (doc.documentElement.classList.contains('dark')) return true
   if (doc.documentElement.classList.contains('light')) return false
+
   return Boolean(doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches)
 }
 
@@ -64,12 +68,14 @@ export function installNativeChrome(doc: Document, options: NativeChromeOptions 
   let lastStyle = ''
   const sync = (): void => {
     const color = pageBackground(doc)
+
     if (color && color !== lastColor) {
       lastColor = color
       void chrome.setUnderPageColor(color)
     }
     // Light text on a dark page, dark text on a light one.
     const style = pageIsDark(doc) ? 'light' : 'dark'
+
     if (style !== lastStyle) {
       lastStyle = style
       void statusBar.setStyle(style)

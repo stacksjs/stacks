@@ -6,6 +6,7 @@ import { REPO_ROOT, serverCommand, serverEnvironment } from './runtime'
 export function startProfileWorker(target: Target, scenario: Scenario, output: string, timeoutMs = 60_000) {
   if (target.server !== 'stacks.ts')
     throw new Error('CPU profiling currently supports the Stacks fixture only')
+
   const signals = {
     ready: Promise.withResolvers<void>(),
     started: Promise.withResolvers<void>(),
@@ -26,8 +27,10 @@ export function startProfileWorker(target: Target, scenario: Scenario, output: s
   const stdout = new Response(proc.stdout).text()
   const stderr = new Response(proc.stderr).text()
   const exited = proc.exited.then(async code => new Error(`CPU profiling worker exited ${code}: ${(await stderr).trim()}`))
+
   async function waitFor(signal: keyof typeof signals): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
+
     try {
       const deadline = Promise.withResolvers<never>()
       timer = setTimeout(() => deadline.reject(new Error(`CPU profiling worker did not signal ${signal} within ${timeoutMs}ms`)), timeoutMs)
@@ -43,6 +46,7 @@ export function startProfileWorker(target: Target, scenario: Scenario, output: s
       clearTimeout(timer)
     }
   }
+
   return {
     pid: proc.pid,
     ready: () => waitFor('ready'),

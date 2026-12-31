@@ -15,10 +15,12 @@ export default new Action({
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'The offer id must be a positive whole number.' }, 422)
+
     try {
       const result = await saveUpsellOffer(id, request.all() as Record<string, unknown>)
       if (!result.ok)
         return response.json({ message: result.message, errors: asFieldErrors(result.errors) }, result.status)
+
       return response.json(result.record)
     }
     catch (error) {

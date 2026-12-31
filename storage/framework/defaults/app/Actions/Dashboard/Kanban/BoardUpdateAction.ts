@@ -45,11 +45,14 @@ export default new Action({
       if (!name || name.length > 120) {
         return kanbanError('Name must be 1-120 characters.', 400)
       }
+
       set.name = name
     }
+
     if (typeof body.description === 'string' || body.description === null) {
       set.description = typeof body.description === 'string' ? body.description.trim() : null
     }
+
     if (typeof body.icon === 'string' && body.icon)
       set.icon = body.icon
     if (typeof body.color === 'string' && body.color)
@@ -65,6 +68,7 @@ export default new Action({
       const board = await Board.find(id)
       if (!board)
         return kanbanError('Board not found', 404)
+
       const updated = await refreshModel(await board.update(set))
 
       return {

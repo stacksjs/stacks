@@ -16,15 +16,18 @@ function parseNumericScalar(raw: unknown): number | null {
   if (typeof raw === 'number') {
     return Number.isFinite(raw) ? raw : null
   }
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed) return null
     // Decimal only: Number() also reads 0x10, 0b101 and 0o17, which no form
     // field means. input.ts's parsers refuse them the same way.
     if (!DECIMAL_RE.test(trimmed)) return null
+
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? parsed : null
   }
+
   return null
 }
 
@@ -47,13 +50,16 @@ export function coerceFiniteNumber(
   bounds?: NumericBounds,
 ): number {
   const safeFallback = clampToBounds(Number.isFinite(fallback) ? fallback : 0, bounds)
+
   if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
     return safeFallback
   }
+
   const parsed = parseNumericScalar(raw)
   if (parsed === null) {
     return safeFallback
   }
+
   return clampToBounds(parsed, bounds)
 }
 
@@ -68,6 +74,7 @@ export function parseStrictFiniteNumber(
     return null
   if (bounds?.max !== undefined && parsed > bounds.max)
     return null
+
   return parsed
 }
 
@@ -80,15 +87,18 @@ export function parseEnumValue<T extends string>(
     return fallback ?? null
   if (typeof raw !== 'string')
     return null
+
   const str = raw.trim()
   if ((allowed as readonly string[]).includes(str))
     return str as T
+
   return null
 }
 
 export function clampArray<T>(raw: unknown, maxLength: number): T[] {
   if (!Array.isArray(raw))
     return []
+
   const cap = Number.isFinite(maxLength) ? Math.max(0, Math.floor(maxLength)) : 0
   return raw.slice(0, cap) as T[]
 }
@@ -96,9 +106,11 @@ export function clampArray<T>(raw: unknown, maxLength: number): T[] {
 export function isValidIsoTimestamp(raw: unknown): boolean {
   if (typeof raw !== 'string')
     return false
+
   const trimmed = raw.trim()
   if (!STRICT_ISO_TIMESTAMP_RE.test(trimmed))
     return false
+
   const [datePart, timeAndTz] = trimmed.split(/[T ]/)
   const [yStr, mStr, dStr] = datePart!.split('-')
   const year = Number(yStr)
@@ -106,15 +118,18 @@ export function isValidIsoTimestamp(raw: unknown): boolean {
   const day = Number(dStr)
   if (month < 1 || month > 12 || day < 1 || day > 31)
     return false
+
   if (timeAndTz) {
     const timeMatch = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|([+-])(\d{2}):?(\d{2}))?$/.exec(timeAndTz)
     if (!timeMatch)
       return false
+
     const hh = Number(timeMatch[1])
     const mm = Number(timeMatch[2])
     const ss = timeMatch[3] !== undefined ? Number(timeMatch[3]) : 0
     if (hh > 23 || mm > 59 || ss > 59)
       return false
+
     if (timeMatch[5] !== undefined && timeMatch[6] !== undefined) {
       const tzH = Number(timeMatch[5])
       const tzM = Number(timeMatch[6])
@@ -122,6 +137,7 @@ export function isValidIsoTimestamp(raw: unknown): boolean {
         return false
     }
   }
+
   const parsed = Date.parse(trimmed)
   if (!Number.isFinite(parsed))
     return false

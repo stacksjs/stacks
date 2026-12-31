@@ -89,6 +89,7 @@ export function stripSqlNoise(sql: string): string {
 
     // Line comment.
     const line = rest.match(/^--[^\n]*/)
+
     if (line) {
       out += blank(line[0])
       i += line[0].length
@@ -108,6 +109,7 @@ export function stripSqlNoise(sql: string): string {
     // ("" and ''), and blanking the closing quote makes a doubled pair read
     // as two adjacent empty runs, which is harmless for marker matching.
     const quote = rest[0]
+
     if (quote === '"' || quote === '\'' || quote === '`') {
       let j = 1
       while (j < rest.length && rest[j] !== quote) j++
@@ -173,12 +175,14 @@ export function auditMigrationCorpus(options: {
    */
   only?: readonly string[]
 }): MigrationCorpusAudit {
+
   const { dir, target } = options
 
   if (!existsSync(dir))
     return { total: 0, inferred: null, incompatible: [], empty: true }
 
   let files: string[]
+
   try {
     files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
   }
@@ -192,14 +196,17 @@ export function auditMigrationCorpus(options: {
   }
 
   const all: DialectMarker[] = []
+
   for (const file of files) {
     let sql: string
+
     try {
       sql = readFileSync(join(dir, file), 'utf8')
     }
     catch {
       continue
     }
+
     all.push(...classifyMigrationSql(sql, file))
   }
 

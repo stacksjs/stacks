@@ -51,6 +51,7 @@ export function refuse(message: string, options: RefuseOptions = {}): RefusalRes
   const status = options.status ?? 422
   if (!Number.isInteger(status) || status < 400 || status > 599)
     throw new RangeError(`refuse() needs a 4xx or 5xx status, not ${status}`)
+
   const body: Record<string, unknown> = { error: message }
   if (options.field)
     body.errors = { [options.field]: [message] }
@@ -67,6 +68,7 @@ export function refuse(message: string, options: RefuseOptions = {}): RefusalRes
 export function formRefusalOf(value: unknown): FormRefusal | undefined {
   if (value === null || typeof value !== 'object')
     return undefined
+
   const refusal = (value as Record<symbol, unknown>)[FORM_REFUSAL] as FormRefusal | undefined
   return refusal && typeof refusal.message === 'string' && typeof refusal.status === 'number' ? refusal : undefined
 }

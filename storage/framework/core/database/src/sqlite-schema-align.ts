@@ -48,6 +48,7 @@ function constantDefault(value: string | null): boolean {
 function schemaVersion(db: SqliteDatabase): number {
   const row = db.query<{ schema_version: number }, []>('PRAGMA schema_version').get()
   if (!row) throw new Error('Could not read the SQLite schema version.')
+
   return row.schema_version
 }
 
@@ -55,6 +56,7 @@ function assertIntegrity(db: SqliteDatabase): void {
   const checks = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').all()
   if (checks.length !== 1 || checks[0]?.integrity_check !== 'ok')
     throw new Error(`SQLite integrity check refused alignment: ${JSON.stringify(checks)}`)
+
   const violations = db.query<Record<string, unknown>, []>('PRAGMA foreign_key_check').all()
   if (violations.length > 0)
     throw new Error(`SQLite foreign-key check refused alignment: ${JSON.stringify(violations)}`)
@@ -69,18 +71,22 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
   const plan: AlignmentPlan = { actions: [], reports: [], refused: [] }
   const liveTables = tables(target)
   const modeledTables = new Set(generated.plan.tables.map(table => table.table))
+
   for (const table of liveTables) {
     const modeled = desired.query<{ name: string }, [string]>('SELECT name FROM sqlite_schema WHERE type = \'table\' AND name = ? COLLATE NOCASE').get(table)?.name
     if (!modeled || !modeledTables.has(modeled))
       plan.reports.push({ kind: 'unchecked', table, detail: `${table} is outside the selected model registry; preserved and not compared.` })
   }
+
   for (const table of generated.plan.tables) {
     const name = table.table
     const liveTable = target.query<{ name: string }, [string]>('SELECT name FROM sqlite_schema WHERE type = \'table\' AND name = ? COLLATE NOCASE').get(name)?.name
+
     if (!liveTable) {
       plan.reports.push({ kind: 'missing-table', table: name, detail: `${name} is missing; SQLite alignment does not create tables.` })
       continue
     }
+
     const desiredCreate = desired.query<{ sql: string }, [string]>('SELECT sql FROM sqlite_schema WHERE type = \'table\' AND name = ?').get(name)?.sql ?? ''
     const definitions = columnDefinitionsOf(desiredCreate)
     const wanted = columns(desired, name)
@@ -94,18 +100,22 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
     const wantedIndexes = indexes(desired, name)
     const uniqueColumns = new Set(table.columns.filter(column => column.isUnique).map(column => column.name))
     let unknownUniqueExpression = false
+
     for (const index of wantedIndexes.filter(index => index.unique)) {
       // index_xinfo exposes key expressions, but not which columns a partial
       // predicate depends on. Refuse ambiguity instead of dropping that rule.
       if (index.partial) unknownUniqueExpression = true
       const members = desired.query<{ name: string | null, key: number }, []>(`PRAGMA index_xinfo(${quote(index.name)})`).all().filter(row => row.key)
+
       for (const member of members) {
         if (member.name === null) unknownUniqueExpression = true
         else uniqueColumns.add(member.name)
       }
     }
+
     for (const column of wanted) {
       const existing = columnNamed(target, name, column.name)
+
       if (existing) {
         if (typeOf(existing) !== typeOf(column)) plan.reports.push({ kind: 'type', table: name, name: column.name, detail: `${name}.${column.name} has type ${existing.type}, the model emits ${column.type}; left unchanged.` })
         if (existing.notnull !== column.notnull) plan.reports.push({ kind: 'nullability', table: name, name: column.name, detail: `${name}.${column.name} nullability differs; left unchanged.` })
@@ -114,6 +124,7 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
           plan.reports.push({ kind: 'unchecked', table: name, name: column.name, detail: `${name}.${column.name} definition text or primary/generated metadata differs; other constraints and formatting are not rewritten by missing-column alignment.` })
         continue
       }
+
       const definition = definitions.get(column.name.toLowerCase())
       const reference = wantedKeys.find(key => sameName(desired, key.from, column.name))
       let reason: string | undefined
@@ -123,10 +134,12 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
       else if (!constantDefault(column.dflt_value)) reason = 'ADD COLUMN does not support the generated nonconstant default'
       else if (column.notnull && (column.dflt_value === null || /^NULL$/i.test(column.dflt_value.trim()))) reason = 'a required column has no non-NULL constant default'
       else if (reference && column.dflt_value !== null && !/^NULL$/i.test(column.dflt_value.trim())) reason = 'a referenced column must have a NULL default with foreign keys enabled'
+
       if (!reason && definition) {
         // A table-level constraint must not disappear when its column is added
         // alone. Ask SQLite to parse the exact standalone definition first.
         const probe = new SqliteDatabase(':memory:')
+
         try {
           probe.exec(`CREATE TABLE "alignment_column" (${definition})`)
           const standalone = foreignKeys(probe, 'alignment_column').filter(key => key.from === column.name).map(keyOf).sort()
@@ -136,22 +149,29 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
         catch (error) { reason = `the standalone definition cannot be added safely: ${error instanceof Error ? error.message : String(error)}` }
         finally { probe.close() }
       }
+
       if (reason) {
         plan.reports.push({ kind: 'missing-column', table: name, name: column.name, detail: `${name}.${column.name} is missing: ${reason}; left unchanged.` })
         continue
       }
+
       plan.actions.push({ kind: 'add-column', table: name, name: column.name, detail: `Add missing model column ${name}.${column.name}`, sql: `ALTER TABLE ${quote(name)} ADD COLUMN ${definition}` })
     }
+
     for (const column of live) {
       if (!columnNamed(desired, name, column.name)) plan.reports.push({ kind: 'extra-column', table: name, name: column.name, detail: `${name}.${column.name} is not declared by the models; preserved.` })
     }
+
     for (const key of wantedKeys) {
       if (columnNamed(target, name, key.from) && !actualKeys.some(actual => sameForeignKey(target, key, actual))) plan.reports.push({ kind: 'foreign-key', table: name, name: key.from, detail: `${name}.${key.from} is missing its model foreign key; existing constraints are not modified.` })
     }
+
     for (const key of actualKeys) {
       if (!wantedKeys.some(wanted => sameForeignKey(target, key, wanted))) plan.reports.push({ kind: 'foreign-key', table: name, name: key.from, detail: `${name}.${key.from} has a foreign key absent from the model; preserved.` })
     }
+
     const actualIndexes = indexes(target, name)
+
     for (const index of wantedIndexes.filter(index => !index.name.startsWith('sqlite_autoindex_'))) {
       const existing = actualIndexes.find(actual => sameName(target, actual.name, index.name))
       const shape = (db: SqliteDatabase, item: Index) => {
@@ -163,6 +183,7 @@ function planMissingColumns(target: SqliteDatabase, desired: SqliteDatabase, gen
       if (!expectedShape || !actualShape || actualShape !== expectedShape) plan.reports.push({ kind: 'index-definition', table: name, name: index.name, detail: `${name} index ${index.name} is missing, differs or cannot be compared; indexes are not modified.` })
     }
   }
+
   return plan
 }
 
@@ -183,21 +204,27 @@ export function alignmentOpenOptions(apply: boolean): { readonly: boolean, readw
 
 export async function alignSqliteSchema(options: { apply?: boolean, only?: readonly AlignAction['kind'][], run?: unknown } = {}): Promise<AlignResult> {
   if (options.run !== undefined) throw new Error('SQLite alignment cannot use a SQL runner without ownership of one transaction connection.')
+
   const { ensureDatabaseConfigLoaded, resolvedDatabaseConfig } = await import('./utils')
   await ensureDatabaseConfigLoaded()
   const configuration = resolvedDatabaseConfig()
   if (configuration.driver !== 'sqlite')
     throw new Error(`SQLite alignment refuses configured provider "${configuration.driver}"; it will not open an unused SQLite connection.`)
+
   const configured = configuration.connections.sqlite.database
   if (!configured || configured === ':memory:' || configured.startsWith('file:'))
     throw new Error('SQLite alignment requires an existing local database file, not an in-memory or URI database.')
+
   const file = resolve(configured)
   if (!existsSync(file)) throw new Error(`SQLite alignment will not create a missing database: ${file}`)
+
   const { generateFullModelMigration } = await import('./migrations')
   const generated = await generateFullModelMigration({ dialect: 'sqlite' })
   if (!generated.isOk) throw generated.error
+
   const desired = new SqliteDatabase(':memory:')
   let target: SqliteDatabase | undefined
+
   try {
     const connected = new SqliteDatabase(file, alignmentOpenOptions(options.apply === true))
     target = connected
@@ -207,17 +234,21 @@ export async function alignSqliteSchema(options: { apply?: boolean, only?: reado
     connected.exec('PRAGMA foreign_keys = ON')
     if (connected.query<{ foreign_keys: number }, []>('PRAGMA foreign_keys').get()?.foreign_keys !== 1)
       throw new Error('SQLite alignment requires foreign-key enforcement on its owned connection.')
+
     const version = schemaVersion(connected)
     const plan = planMissingColumns(connected, desired, generated.value)
     if (options.only) plan.actions = plan.actions.filter(action => options.only!.includes(action.kind))
     if (!options.apply) return { supported: true, dialect: 'sqlite', plan, applied: [] }
+
     const apply = connected.transaction(() => {
       if (schemaVersion(connected) !== version) throw new Error('SQLite schema changed during alignment planning; nothing was applied. Plan again.')
+
       assertIntegrity(connected)
       for (const action of plan.actions) connected.exec(action.sql)
       if (plan.actions.length > 0) assertIntegrity(connected)
       return plan.actions.map(action => action.sql)
     })
+
     const applied = apply.immediate()
     return { supported: true, dialect: 'sqlite', plan, applied }
   }

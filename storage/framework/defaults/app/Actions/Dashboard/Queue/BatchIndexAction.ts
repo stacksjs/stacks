@@ -24,6 +24,7 @@ function batchStatus(record: Pick<BatchRow, 'cancelled_at' | 'finished_at' | 'fa
     return record.failed_jobs > 0 ? 'failed' : 'completed'
   if (record.pending_jobs < record.total_jobs)
     return 'processing'
+
   return 'pending'
 }
 
@@ -72,6 +73,7 @@ export default new Action({
       let data: ReturnType<typeof serializeBatch>[] = []
 
       const usesRedis = batchStore() === 'redis'
+
       if (!usesRedis && await tableExists('job_batches')) {
         const [countRow, rows] = await Promise.all([
           db.selectFrom('job_batches').select(db.fn.count('id').as('total')).executeTakeFirst() as Promise<{ total?: unknown } | undefined>,

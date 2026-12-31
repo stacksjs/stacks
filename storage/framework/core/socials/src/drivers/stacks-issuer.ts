@@ -85,6 +85,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
     if (!this.settings.userInfoUrl) throw new ConfigException('Stacks issuer userinfo URL not provided')
 
     const urlOpts = { allowLoopbackHttp: this.settings.allowLocalHttp === true }
+
     try {
       assertSafePublicHttpsUrl(this.settings.issuer, 'Stacks issuer URL', urlOpts)
       assertSafePublicHttpsUrl(this.endpoint('authorize'), 'Stacks authorize URL', urlOpts)
@@ -133,6 +134,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
       allowLoopbackHttp: this.settings.allowLocalHttp === true,
     })
     let body: Record<string, unknown> = {}
+
     try {
       const parsed = text ? JSON.parse(text) : {}
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -141,13 +143,16 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
     catch {
       body = {}
     }
+
     if (!response.ok) throw new StacksIssuerError(typeof body.error === 'string' ? body.error : 'server_error', response.status)
+
     return body
   }
 
   private tokens(body: Record<string, unknown>): StacksIssuerTokens {
     if (typeof body.access_token !== 'string' || !body.access_token)
       throw new StacksIssuerError('invalid_token_response', 502)
+
     return {
       accessToken: body.access_token,
       refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : null,
@@ -194,7 +199,9 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
       resolve: this.settings.resolve,
       allowLoopbackHttp: this.settings.allowLocalHttp === true,
     })
+
     let body: Record<string, unknown> = {}
+
     try {
       const parsed = text ? JSON.parse(text) : {}
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -203,8 +210,10 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
     catch {
       body = {}
     }
+
     if (!response.ok) throw new StacksIssuerError(typeof body.error === 'string' ? body.error : 'invalid_token', response.status)
     if (typeof body.sub !== 'string' || !body.sub) throw new StacksIssuerError('invalid_userinfo', 502)
+
     return body
   }
 

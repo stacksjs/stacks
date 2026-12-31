@@ -47,6 +47,7 @@ const ISO_DATE_REGEX = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]
 
 function matchesRedactKey(key: string, patterns: readonly (string | RegExp)[]): boolean {
   const lower = key.toLowerCase()
+
   for (const pattern of patterns) {
     if (typeof pattern === 'string') {
       if (lower === pattern.toLowerCase()) return true
@@ -55,15 +56,18 @@ function matchesRedactKey(key: string, patterns: readonly (string | RegExp)[]): 
       return true
     }
   }
+
   return false
 }
 
 function matchesIdKey(key: string, maskIds: boolean | readonly string[]): boolean {
   if (!maskIds) return false
+
   if (Array.isArray(maskIds)) {
     const lower = key.toLowerCase()
     return maskIds.some(candidate => candidate.toLowerCase() === lower)
   }
+
   return key === 'id' || key.endsWith('_id') || (key.length > 2 && key.endsWith('Id'))
 }
 
@@ -77,12 +81,15 @@ function normalizeString(
   },
 ): string {
   let result = raw
+
   if (opts.maskUuids) {
     result = result.replace(UUID_REGEX, opts.uuidPlaceholder)
   }
+
   if (opts.maskIsoDates) {
     result = result.replace(ISO_DATE_REGEX, opts.isoDatePlaceholder)
   }
+
   return result
 }
 
@@ -110,6 +117,7 @@ export function normalizeSnapshot(value: unknown, options: NormalizeSnapshotOpti
     }
 
     let val = current
+
     for (const replacer of customReplacers) {
       val = replacer(key, val, path)
     }
@@ -121,21 +129,26 @@ export function normalizeSnapshot(value: unknown, options: NormalizeSnapshotOpti
     if (val === null || val === undefined) return val
     if (typeof val === 'boolean' || typeof val === 'number') return val
     if (typeof val === 'bigint') return val.toString()
+
     if (typeof val === 'string') {
       return normalizeString(val, { maskUuids, maskIsoDates, uuidPlaceholder, isoDatePlaceholder })
     }
+
     if (val instanceof Date) {
       return maskIsoDates ? isoDatePlaceholder : val.toISOString()
     }
+
     if (val instanceof RegExp) {
       return val.toString()
     }
+
     if (val instanceof Error) {
       return {
         message: normalizeString(val.message, { maskUuids, maskIsoDates, uuidPlaceholder, isoDatePlaceholder }),
         name: val.name,
       }
     }
+
     if (typeof val !== 'object') {
       return String(val)
     }
@@ -145,6 +158,7 @@ export function normalizeSnapshot(value: unknown, options: NormalizeSnapshotOpti
     }
 
     ancestors.add(val)
+
     try {
       if (Array.isArray(val)) {
         return val.map((item, idx) => walk(item, '', `${path}[${idx}]`))
@@ -157,29 +171,36 @@ export function normalizeSnapshot(value: unknown, options: NormalizeSnapshotOpti
       if (val instanceof Map) {
         const mapObj: Record<string, unknown> = {}
         const entries = [...val.entries()].map(([k, v]) => [String(k), v] as const)
+
         if (sortKeys) {
           entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
         }
+
         for (const [entryKey, entryVal] of entries) {
           const childPath = path ? `${path}.${entryKey}` : entryKey
           mapObj[entryKey] = walk(entryVal, entryKey, childPath)
         }
+
         return mapObj
       }
 
       const record = val as Record<string, unknown>
       const keys = Object.keys(record)
+
       if (sortKeys) {
         keys.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
       }
 
       const out: Record<string, unknown> = {}
+
       for (const propKey of keys) {
         const propVal = record[propKey]
         if (propVal === undefined) continue
+
         const childPath = path ? `${path}.${propKey}` : propKey
         out[propKey] = walk(propVal, propKey, childPath)
       }
+
       return out
     }
     finally {
@@ -193,6 +214,7 @@ export function normalizeSnapshot(value: unknown, options: NormalizeSnapshotOpti
 function sanitizeSnapshotName(name: string): string {
   const trimmed = name.trim()
   if (!trimmed) throw new Error('Snapshot name must be a non-empty string.')
+
   const cleaned = trimmed
     .replaceAll('\\', '/')
     .split('/')
@@ -201,6 +223,7 @@ function sanitizeSnapshotName(name: string): string {
     .filter(Boolean)
     .join('/')
   if (!cleaned) throw new Error(`Snapshot name "${name}" produced an empty file name.`)
+
   return cleaned.endsWith('.snap.json') ? cleaned : `${cleaned}.snap.json`
 }
 
@@ -213,6 +236,7 @@ function formatLineDiff(expectedText: string, actualText: string): string {
   for (let i = 0; i < maxLines; i++) {
     const exp = expectedLines[i]
     const act = actualLines[i]
+
     if (exp === act) {
       diff.push(`  ${exp ?? ''}`)
     }
@@ -227,6 +251,7 @@ function formatLineDiff(expectedText: string, actualText: string): string {
 
 function shouldUpdateSnapshots(explicit?: boolean): boolean {
   if (explicit !== undefined) return explicit
+
   const flag = (process.env.UPDATE_SNAPSHOTS ?? '').trim().toLowerCase()
   return flag === '1' || flag === 'true' || flag === 'yes'
 }
@@ -264,6 +289,7 @@ export function assertMatchesSnapshot(
 
   const rawExpected = readFileSync(snapshotPath, 'utf8')
   let normalizedExpected = rawExpected
+
   try {
     normalizedExpected = `${JSON.stringify(JSON.parse(rawExpected), null, 2)}\n`
   }

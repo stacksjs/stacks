@@ -18,11 +18,13 @@ import { type ModelCreateField, modelColumnLabel, modelCreateFields } from './mo
 /** The records a model points at that the dashboard can list, and so name and pick. */
 export async function reachableRelations(Model: DashboardModelLike | null | undefined): Promise<ModelRelation[]> {
   const reachable: ModelRelation[] = []
+
   for (const relation of belongsToRelations(Model)) {
     const related = await resolveDashboardModel(relation.model).catch(() => null)
     if (related && typeof related.where === 'function')
       reachable.push(relation)
   }
+
   return reachable
 }
 
@@ -31,6 +33,7 @@ export function modelFormFields(Model: DashboardModelLike | null | undefined, re
   return modelCreateFields(Model).map((field) => {
     if (field.type !== 'relation' || reachable.has(field.relation?.model ?? ''))
       return field
+
     const { relation: _unreachable, ...plain } = field
     return { ...plain, type: 'number', label: modelColumnLabel(Model, field.name) }
   })

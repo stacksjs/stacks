@@ -119,6 +119,7 @@ export class Job<T = unknown> {
           testingModule = undefined
           throw error
         }))
+
     if (isFaked()) {
       getFakeQueue()?.dispatch(this.name || 'UnknownJob', payload, {
         queue: this.queue,
@@ -140,11 +141,13 @@ export class Job<T = unknown> {
             // The caller is gone, so nobody else can tell the batch that this
             // member never reached the queue. Uncounted, it would wait forever.
             const batchId = batchMembershipId(data)
+
             if (batchId) {
               const { recordBatchJobFailure } = await import('./batch')
               await recordBatchJobFailure(batchId, `${batchId}:${(data as { _batchIndex?: number })._batchIndex}`, error as Error)
                 .catch(cause => log.warn(`[Batch] Could not record an unqueued job in batch ${batchId}:`, cause))
             }
+
             throw error
           }
         })
@@ -291,9 +294,11 @@ export class Job<T = unknown> {
 
     // Build and serialize synchronously before awaiting databaseModule (unless encrypted)
     let envelope = this.buildPlainEnvelope(payload)
+
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
+
     const payloadJson = serializeEnvelope(envelope)
 
     const { db } = await (databaseModule ??= import('@stacksjs/database/runtime').catch((error) => {
@@ -320,9 +325,11 @@ export class Job<T = unknown> {
       ? `inline:${jobName}:${crypto.randomUUID()}`
       : undefined
     let envelope = this.buildPlainEnvelope(payload, inlineJobKey)
+
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
+
     const payloadJson = serializeEnvelope(envelope)
     const { getMemoryQueue } = await import('./drivers/memory')
     getMemoryQueue(this.queue || 'default').push(payloadJson, {
@@ -351,9 +358,11 @@ export class Job<T = unknown> {
 
   private async dispatchToSqs(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     let envelope = this.buildPlainEnvelope(payload)
+
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
+
     const payloadJson = serializeEnvelope(envelope)
     const { getConfiguredSqsQueue } = await import('./drivers/sqs')
     const sqs = await getConfiguredSqsQueue(this.queue || 'default')
@@ -365,9 +374,11 @@ export class Job<T = unknown> {
 
   private async dispatchToRedis(payload?: unknown, opts?: { delay?: number }): Promise<void> {
     let envelope = this.buildPlainEnvelope(payload)
+
     if (this.encrypted) {
       envelope = await encryptEnvelopePayload(envelope)
     }
+
     assertEnvelopeSerializable(envelope)
 
     const { sharedRedisQueue } = await import('./drivers/redis')

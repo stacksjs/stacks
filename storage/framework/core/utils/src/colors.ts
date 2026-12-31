@@ -65,6 +65,7 @@ export type ColorFn = (_text: string | number) => string
 function createColorFn(code: string, endCode: string = colors.reset): ColorFn {
   return (text: string | number): string => {
     if (!isColorSupported) return String(text)
+
     return `${code}${text}${endCode}`
   }
 }

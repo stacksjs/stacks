@@ -17,6 +17,7 @@ const PREVIEW_NAME = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/
 export function assertPreviewName(name: string): string {
   if (!PREVIEW_NAME.test(name))
     throw new TypeError(`"${name}" is not a usable preview name: lowercase letters, digits and dashes, at most 30 characters, starting and ending with a letter or digit (e.g. pr-123).`)
+
   return name
 }
 
@@ -43,6 +44,7 @@ export function previewDomain(config: TsCloudConfig | undefined, env: Record<str
     throw new TypeError('Previews need a domain to live under: set cloud.previews.domain in config/cloud.ts, or PREVIEW_DOMAIN.')
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain))
     throw new TypeError(`"${domain}" is not a domain previews can live under.`)
+
   return domain.toLowerCase()
 }
 
@@ -50,14 +52,18 @@ export function previewDomain(config: TsCloudConfig | undefined, env: Record<str
 export function previewSite(config: TsCloudConfig | undefined): string {
   const sites: Record<string, TsCloudSite | null | undefined> = config?.sites ?? {}
   const named = config?.cloud?.previews?.site
+
   if (named) {
     if (!sites[named])
       throw new TypeError(`cloud.previews.site names "${named}", which config/cloud.ts does not declare.`)
+
     return named
   }
+
   const serverApp = Object.entries(sites).find(([, site]) => site && (site.start || site.port !== undefined) && !site.redirect && !site.bucket)
   if (!serverApp)
     throw new TypeError('No site in config/cloud.ts runs a server, so there is nothing to preview. Name one with cloud.previews.site.')
+
   return serverApp[0]
 }
 
@@ -70,9 +76,11 @@ function createPreviewTarget(config: TsCloudConfig | undefined, name: string, do
   const appSlug = config?.project?.slug
   if (!appSlug)
     throw new TypeError('config/cloud.ts declares no project.slug, which a preview\'s slug is made from.')
+
   const slug = `${appSlug}-${name}`
   if (slug.length > 63)
     throw new TypeError(`The preview slug "${slug}" is longer than 63 characters; use a shorter preview name.`)
+
   const site = selectedSite ?? previewSite(config)
   // The preview's units and directories are named `<slug>-<site>`. One of the
   // app's own sites must never share that prefix, or removing the preview
@@ -81,6 +89,7 @@ function createPreviewTarget(config: TsCloudConfig | undefined, name: string, do
     if (`${appSlug}-${appSite}`.startsWith(`${slug}-`))
       throw new TypeError(`The preview "${name}" would share unit names with the app's site "${appSite}"; pick another preview name.`)
   }
+
   const host = `${name}.${domain}`
   return {
     slug,
@@ -103,6 +112,7 @@ export function derivePreviewConfig<T extends TsCloudConfig>(config: T, target: 
   const site = derived.sites?.[target.site]
   if (!site)
     throw new TypeError(`config/cloud.ts declares no site "${target.site}".`)
+
   const appHost: string | undefined = typeof site.domain === 'string' ? site.domain : undefined
 
   derived.project = { ...derived.project, slug: target.slug }
@@ -114,12 +124,14 @@ export function derivePreviewConfig<T extends TsCloudConfig>(config: T, target: 
   delete derived.environments
 
   const env: Record<string, string> = { ...site.env }
+
   if (appHost) {
     for (const [key, value] of Object.entries(env)) {
       if (typeof value === 'string')
         env[key] = value.split(`//${appHost}`).join(`//${target.host}`)
     }
   }
+
   env.APP_URL = target.url
 
   derived.sites = {
@@ -146,10 +158,12 @@ export function previewPort(owners: ReadonlyMap<number, string>, slug: string, p
     if (owner === slug)
       return port
   }
+
   for (let candidate = Math.max(preferred, range.start); candidate <= range.end; candidate++) {
     if (!owners.has(candidate))
       return candidate
   }
+
   throw new Error(`No free port between ${range.start} and ${range.end} on the box for a preview.`)
 }
 
@@ -165,6 +179,7 @@ export function previewPort(owners: ReadonlyMap<number, string>, slug: string, p
 export function buildPreviewTeardownScript(slug: string, site: string): string {
   if (!/^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(slug) || !/^[a-z0-9][a-z0-9_-]*$/i.test(site))
     throw new TypeError(`Refusing to build a teardown for "${slug}" / "${site}".`)
+
   const unit = `${slug}-${site}`
   // ts-cloud's units for one site: the app and its template instances, its
   // liveness probe, its scheduler, and its queue and daemon workers.
@@ -219,25 +234,33 @@ export function isPreviewRelativePath(value: unknown): value is string {
 /** Read-only: even a dangling symlink is not a preview-owned relative path. */
 export function previewHasSymlinkPaths(config: TsCloudConfig | undefined, projectRoot: string): boolean {
   const paths = ['storage/logs', 'storage/app', config?.stateDir]
+
   for (const site of Object.values(config?.sites ?? {})) {
     if (!site) continue
+
     const root = isPreviewRelativePath(site.root) ? site.root : '.'
     paths.push(root, join(root, 'database/stacks.sqlite'))
+
     for (const entry of Array.isArray(site.sharedPaths) ? site.sharedPaths : []) {
       const path = typeof entry === 'string' ? entry : entry?.path
       if (isPreviewRelativePath(path)) paths.push(join(root, path))
     }
+
     for (const [key, value] of Object.entries(site.env ?? {})) {
       if (/(?:_ROOT|_PATH|_DIR)$/.test(key) || key === 'DB_DATABASE') {
         if (isPreviewRelativePath(value)) paths.push(join(root, value))
       }
     }
   }
+
   for (const path of paths) {
     if (!isPreviewRelativePath(path)) continue
+
     let current = projectRoot
+
     for (const part of path.split('/').filter(part => part && part !== '.')) {
       current = join(current, part)
+
       try {
         if (lstatSync(current).isSymbolicLink()) return true
       }
@@ -248,6 +271,7 @@ export function previewHasSymlinkPaths(config: TsCloudConfig | undefined, projec
       }
     }
   }
+
   return false
 }
 
@@ -316,13 +340,16 @@ function previewPreflight(config: TsCloudConfig | undefined, context: PreviewPre
     const has = (key: string): boolean => present(env[key])
     if (has('API_URL') || has('PORT_API'))
       refuse('API dependencies are unsupported for single-runtime previews; a production or loopback upstream must never be inherited.')
+
     if (String(env.DB_CONNECTION ?? 'sqlite').trim().toLowerCase() !== 'sqlite'
       || ['DB_HOST', 'DB_USERNAME', 'DB_PASSWORD', 'DB_PORT', 'DATABASE_URL', 'POSTGRES_URL', 'MYSQL_URL', 'TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN', 'DB_READ_HOSTS'].some(has))
       refuse('Only relative local SQLite is supported; external database connections and credentials are unsupported for previews.')
+
     for (const key of ['DB_DATABASE_PATH', 'DB_DATABASE']) {
       if (has(key) && (!isPreviewRelativePath(env[key]) || (key === 'DB_DATABASE' && !/\.(?:sqlite3?|db)$/i.test(String(env[key])))))
         refuse('SQLite preview database paths must be relative files without traversal.')
     }
+
     if (Object.keys(env).some(key => /^(?:REDIS_|VALKEY_)/.test(key) && has(key)))
       refuse('Redis-backed state and credentials require an explicit ACL/namespace policy; previews do not support them yet.')
     const drivers: Record<string, string[]> = {
@@ -339,6 +366,7 @@ function previewPreflight(config: TsCloudConfig | undefined, context: PreviewPre
     if (has('TS_CLOUD_STATE_DIR'))
       refuse('A state-directory environment override is unsupported for previews.')
   }
+
   return { problems: [...problems], site }
 }
 
@@ -366,6 +394,7 @@ export async function runPreviewDeploy(input: PreviewDeployInput, effects: Previ
   const { problems, site } = previewPreflight(input.config, input.context)
   if (problems.length || !site)
     throw new TypeError(`Preview preflight refused: ${problems.join(' ')}`)
+
   const target = createPreviewTarget(input.config, input.name, input.domain, site)
   const owners = await effects.discoverPorts(target)
   const port = previewPort(owners, target.slug, Number(input.config.sites?.[target.site]?.port) || 3000)

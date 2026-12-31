@@ -19,11 +19,15 @@ export function sanitizeLogRecord<T>(value: T, maxStringLength = 512, maxDepth =
     if (node == null || typeof node !== 'object') return node
     if (depth >= maxDepth) return '[MAX_DEPTH]'
     if (Array.isArray(node)) return node.slice(0, 100).map(item => walk(item, depth + 1))
+
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
       out[sanitizeLogLine(k, 64)] = walk(v, depth + 1)
     }
+
     return out
   }
+
   return walk(value, 0) as T
 }

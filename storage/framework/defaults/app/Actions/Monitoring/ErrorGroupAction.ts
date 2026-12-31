@@ -12,6 +12,7 @@ export default new Action({
     const group = errorGroupKey(request)
     if (group instanceof Response)
       return group
+
     const { type, message } = group
 
     const rawPage = Number(request.get('page') ?? 1)

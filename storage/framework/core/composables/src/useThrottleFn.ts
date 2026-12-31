@@ -24,10 +24,12 @@ export function useThrottleFn<T extends (...args: never[]) => unknown>(
     if (elapsed >= ms) {
       // Enough time has passed, execute immediately
       lastExec = now
+
       if (timeoutId !== null) {
         clearTimeout(timeoutId)
         timeoutId = null
       }
+
       fn.apply(this, args)
     }
     else {
@@ -39,6 +41,7 @@ export function useThrottleFn<T extends (...args: never[]) => unknown>(
         timeoutId = setTimeout(() => {
           lastExec = Date.now()
           timeoutId = null
+
           if (lastArgs !== null) {
             fn.apply(lastThis, lastArgs)
             lastArgs = null
@@ -54,6 +57,7 @@ export function useThrottleFn<T extends (...args: never[]) => unknown>(
       clearTimeout(timeoutId)
       timeoutId = null
     }
+
     lastArgs = null
     lastThis = null
   }

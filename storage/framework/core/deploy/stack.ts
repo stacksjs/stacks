@@ -22,6 +22,7 @@ async function withRetry<T>(
 ): Promise<T> {
   const { maxRetries = 3, baseDelayMs = 500, maxDelayMs = 10000, label = 'operation' } = options
   let lastError: Error | undefined
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn()
@@ -55,9 +56,11 @@ async function withRetry<T>(
         'MalformedPolicyDocument',
         'LimitExceeded',
       ]
+
       if (NON_TRANSIENT.some(needle => message.includes(needle) || code.includes(needle))) {
         throw error
       }
+
       if (attempt < maxRetries) {
         const delay = Math.min(baseDelayMs * 2 ** attempt + Math.random() * baseDelayMs, maxDelayMs)
         console.log(`   ⟳ Retrying ${label} (attempt ${attempt + 2}/${maxRetries + 1}) in ${Math.round(delay)}ms...`)
@@ -65,6 +68,7 @@ async function withRetry<T>(
       }
     }
   }
+
   throw lastError
 }
 
@@ -119,6 +123,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
   // stack, which can only create buckets in its own region. Create them first:
   // S3 rejects the stack's replication rule without a versioned destination.
   const failoverReplicas = storageFailoverReplicasFromTemplate(template)
+
   if (failoverReplicas.length > 0) {
     console.log(`   Ensuring ${failoverReplicas.length} failover replica bucket(s)...`)
     await ensureFailoverReplicaBuckets(failoverReplicas, message => console.log(`   ${message}`))
@@ -135,6 +140,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
 
   // Check if stack exists
   let stackExists = false
+
   try {
     const stacks = await withRetry(
       () => cfn.describeStacks({ stackName: finalStackName }),
@@ -177,12 +183,14 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
       try {
         const refreshed = await cfn.describeStacks({ stackName: finalStackName })
         currentStatus = refreshed.Stacks?.[0]?.StackStatus || ''
+
         if (!refreshed.Stacks?.length || currentStatus === 'DELETE_COMPLETE') {
           stackExists = false
         }
       }
       catch (err: unknown) {
         const msg = getErrorMessage(err)
+
         if (msg.includes('does not exist') || msg.includes('not found')) {
           stackExists = false
           currentStatus = 'DELETE_COMPLETE'
@@ -278,16 +286,19 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
 
     if (failoverReplicas.length > 0) {
       const outputs: Record<string, string> = {}
+
       for (const output of stack?.Outputs || []) {
         if (output.OutputKey && output.OutputValue)
           outputs[output.OutputKey] = output.OutputValue
       }
+
       await grantFailoverReplicaAccess(failoverReplicas, outputs, message => console.log(`   ${message}`))
       await seedFailoverReplicas(failoverReplicas, message => console.log(`   ${message}`))
     }
 
     if (stack?.Outputs && stack.Outputs.length > 0) {
       console.log('\n📋 Stack Outputs:')
+
       for (const output of stack.Outputs) {
         console.log(`   ${output.OutputKey}: ${output.OutputValue}`)
       }
@@ -373,6 +384,7 @@ export async function deleteStack(options: {
   region: string
   waitForCompletion?: boolean
 }): Promise<void> {
+
   const { stackName, region, waitForCompletion = true } = options
 
   console.log('🗑️  Deleting infrastructure stack...')
@@ -428,6 +440,7 @@ async function waitForStackDelete(
         console.log('   ✅ Stack deleted')
         return
       }
+
       throw error
     }
 
@@ -446,6 +459,7 @@ export async function getStackInfo(options: {
   stackName: string
   region: string
 }): Promise<void> {
+
   const { stackName, region } = options
 
   console.log('📊 Stack Information\n')
@@ -462,12 +476,14 @@ export async function getStackInfo(options: {
   console.log(`   Name: ${stack.StackName}`)
   console.log(`   Status: ${stack.StackStatus}`)
   console.log(`   Created: ${stack.CreationTime}`)
+
   if (stack.LastUpdatedTime) {
     console.log(`   Updated: ${stack.LastUpdatedTime}`)
   }
 
   if (stack.Outputs && stack.Outputs.length > 0) {
     console.log('\n   Outputs:')
+
     for (const output of stack.Outputs) {
       console.log(`   - ${output.OutputKey}: ${output.OutputValue}`)
     }
@@ -475,6 +491,7 @@ export async function getStackInfo(options: {
 
   if (stack.Parameters && stack.Parameters.length > 0) {
     console.log('\n   Parameters:')
+
     for (const param of stack.Parameters) {
       console.log(`   - ${param.ParameterKey}: ${param.ParameterValue}`)
     }
@@ -533,8 +550,10 @@ async function cleanupOrphanedRoute53Records(
     // for any reason other than stack-not-found, abort cleanup so we NEVER
     // accidentally treat managed production DNS records as orphaned.
     const managedResources = new Set<string>()
+
     try {
       let nextToken: string | undefined
+
       do {
         const stackResources = await (cfn as unknown as {
           listStackResources: (name: string, nextToken?: string) => Promise<{
@@ -543,14 +562,17 @@ async function cleanupOrphanedRoute53Records(
           }>
         }).listStackResources(stackName, nextToken)
         const summaries = stackResources.StackResourceSummaries || []
+
         for (const r of summaries) {
           if (r.LogicalResourceId)
             managedResources.add(r.LogicalResourceId)
         }
+
         nextToken = stackResources.NextToken
       } while (nextToken)
     } catch (err: unknown) {
       const msg = getErrorMessage(err)
+
       if (!msg.includes('does not exist') && !msg.includes('not found')) {
         console.warn(`   ⚠ Aborting Route53 orphan cleanup because stack resources could not be listed: ${msg}`)
         return
@@ -627,6 +649,7 @@ async function cleanupSesSuppressionList(
     const addresses = [...new Set(mailboxes)]
 
     const ses = new SESClient(region)
+
     for (const address of addresses) {
       try {
         const suppressed = await ses.getSuppressedDestination(address)

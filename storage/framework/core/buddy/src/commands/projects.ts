@@ -53,6 +53,7 @@ function printProjects(options: ListOptions): void {
   }
 
   const width = Math.max(...projects.map(project => project.name.length))
+
   for (const project of projects) {
     const dashboard = readProjectService(project.path, 'dashboard')
     const state = !isProjectRoot(project.path)

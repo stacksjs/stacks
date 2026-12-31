@@ -63,6 +63,7 @@ export async function createForm(siteId: number | null, input: CreateFormInput):
   const dialect = getDatabaseDialect()
   if (isInTransaction() && dialect === 'mysql')
     throw new Error('createForm must run outside an enclosing MySQL transaction')
+
   if (isInTransaction() && dialect === 'postgres') {
     const rows = await db.unsafe('SHOW transaction_isolation').execute()
     const isolation = rows[0]?.transaction_isolation
@@ -79,10 +80,12 @@ export async function createForm(siteId: number | null, input: CreateFormInput):
     const siteLock = `stacks_forms_site_${siteId ?? 'global'}`
     if (dialect === 'postgres')
       await tx.unsafe('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [siteLock])
+
     if (dialect === 'mysql') {
       const [lock] = await tx.unsafe('SELECT GET_LOCK(?, 10) AS acquired', [siteLock])
       if (Number(lock?.acquired) !== 1) throw new Error('Could not acquire form provisioning lock')
     }
+
     try {
       const existing = await lockRow(tx, 'forms', { site_id: siteId, handle: input.handle })
 
@@ -120,6 +123,7 @@ export async function createForm(siteId: number | null, input: CreateFormInput):
           .execute()
 
         if (!row) throw new Error('Created form could not be read')
+
         formId = Number(row.id)
         created = true
       }
@@ -127,6 +131,7 @@ export async function createForm(siteId: number | null, input: CreateFormInput):
       await tx.deleteFrom('form_fields').where('form_id', '=', formId).execute()
 
       let position = 0
+
       for (const field of input.fields) {
         await tx
           .insertInto('form_fields')

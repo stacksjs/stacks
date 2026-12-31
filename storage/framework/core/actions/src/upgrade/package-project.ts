@@ -71,6 +71,7 @@ export function usesPackagedFrameworkTsconfig(projectRoot: string): boolean {
   const tsconfigPath = join(projectRoot, 'tsconfig.json')
   if (!existsSync(tsconfigPath))
     return false
+
   try {
     const raw = readFileSync(tsconfigPath, 'utf8')
     const config = Bun.JSONC.parse(raw) as { extends?: string | string[] }
@@ -136,6 +137,7 @@ function copyDirectoryIfChanged(
   for (const entry of readdirSync(source)) {
     if (skip.has(entry) || LOCAL_DEFAULT_IGNORES.has(entry))
       continue
+
     const sourcePath = join(source, entry)
     const targetPath = join(target, entry)
     if (lstatSync(sourcePath).isDirectory())
@@ -176,6 +178,7 @@ function copyFileIfChanged(
       if (!options.dryRun)
         chmodSync(target, 0o755)
     }
+
     return
   }
 
@@ -277,6 +280,7 @@ export function syncPackageProjectFiles(
   for (const file of SUPPORT_FILES) {
     if (packagedFramework && file.legacyFrameworkCopyOnly)
       continue
+
     const source = join(defaultsPackageRoot, file.source)
     if (!existsSync(source))
       continue
@@ -292,6 +296,7 @@ export function syncPackageProjectFiles(
   }
 
   const typesSource = join(defaultsPackageRoot, FRAMEWORK_TYPES_SUPPORT_DIRECTORY.source)
+
   if (!packagedFramework && existsSync(typesSource)) {
     copyDirectoryIfChanged(
       typesSource,
@@ -342,10 +347,12 @@ function shippedBunVersion(defaultsPackageRoot: string): string | null {
 function olderVersion(candidate: string, than: string): boolean {
   const left = candidate.split('.').map(Number)
   const right = than.split('.').map(Number)
+
   for (let i = 0; i < 3; i++) {
     if (left[i] !== right[i])
       return (left[i] ?? 0) < (right[i] ?? 0)
   }
+
   return false
 }
 
@@ -372,20 +379,24 @@ export function raiseBunPins(text: string, version: string): string {
 function bunPinFiles(projectRoot: string): string[] {
   const files: string[] = []
   const workflows = join(projectRoot, '.github/workflows')
+
   if (existsSync(workflows)) {
     for (const entry of readdirSync(workflows)) {
       if (/\.ya?ml$/.test(entry))
         files.push(join(workflows, entry))
     }
   }
+
   for (const entry of readdirSync(projectRoot)) {
     if (/^Dockerfile/.test(entry))
       files.push(join(projectRoot, entry))
   }
+
   for (const path of ['storage/framework/Dockerfile', 'storage/framework/server/Dockerfile']) {
     if (existsSync(join(projectRoot, path)))
       files.push(join(projectRoot, path))
   }
+
   return files.filter(file => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
 
@@ -409,10 +420,12 @@ export function alignBunPins(
     const next = raiseBunPins(text, version)
     if (next === text)
       continue
+
     changes.push({ path: relative(projectRoot, file), action: 'update' })
     if (!options.dryRun)
       writeFileSync(file, next)
   }
+
   return changes
 }
 
@@ -480,6 +493,7 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
   const setScript = (name: string, value: string): void => {
     if (scripts[name] === value)
       return
+
     scripts[name] = value
     changes.push({ path: `package.json#scripts.${name}`, action: 'update' })
   }
@@ -489,12 +503,14 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
   const typeBuild = scripts['build:framework-types']
   const obsoleteTypeBuild = !typeBuild || typeBuild === 'bun --filter core run build'
   const appCheck = 'bun x --bun tsc --noEmit -p tsconfig.json --pretty false'
+
   for (const [name, replacement] of Object.entries({
     'typecheck': appCheck,
     'typecheck:app': appCheck,
     'types:check': 'bun run typecheck',
   })) {
     const current = scripts[name]
+
     if (!current) {
       setScript(name, replacement)
       continue
@@ -504,18 +520,22 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
     const steps = current.match(/(?:[^&"'`]|"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*')+/g)
     if (!steps || steps.join('&&') !== current || /[;|`$()<>#\\\n]/.test(current))
       continue
+
     let changed = false
     const migrated = steps.flatMap((step) => {
       const command = step.trim()
+
       if (obsoleteTypeBuild && /^(?:bun|npm|pnpm) run build:framework-types$/.test(command)) {
         changed = true
         return []
       }
+
       if (/^(?:(?:bun(?: x|x)?(?: --bun)?|npx) )?(?:tsc|tsgo)\b/.test(command)
         && /storage\/framework\/(?:core(?:\/|['"\s]|$)|tsconfig\.(?:framework|defaults|type-tests)\.json)/.test(command)) {
         changed = true
         return [appCheck]
       }
+
       return [command]
     })
     if (changed)
@@ -523,6 +543,7 @@ export function migratePackageProjectManifest(pkg: ProjectPackageJson): ProjectS
   }
 
   const legacyReset = /^rm -rf node_modules(?: pantry\.lock)? && (?:pantry|bun) install(?: && \.\/buddy generate:types && \.\/buddy lint:fix)? && cd storage\/framework && bun run build && cd \.\.\/\.\.\/?$/
+
   if (legacyReset.test(scripts['build:reset'] ?? '')
     || scripts['build:reset'] === 'rm -rf node_modules pantry.lock && bun install && ./buddy generate:types && ./buddy lint:fix') {
     setScript(
@@ -549,12 +570,15 @@ function filterWorkspaces(pkg: ProjectPackageJson, keep: (path: string) => boole
   const workspaces = pkg.workspaces
   if (!workspaces)
     return []
+
   const paths = Array.isArray(workspaces) ? workspaces : workspaces.packages
   if (!Array.isArray(paths))
     return []
+
   const next = paths.filter(path => keep(path.replace(/^\.\//, '').replace(/\/$/, '')))
   if (next.length === paths.length)
     return []
+
   if (Array.isArray(workspaces))
     pkg.workspaces = next
   else
@@ -584,6 +608,7 @@ export function dropMissingFrameworkWorkspaces(projectRoot: string, pkg: Project
       return true
     if (/[*?[\]{}!]/.test(path))
       return true
+
     return existsSync(join(projectRoot, path, 'package.json'))
   })
 }
@@ -686,6 +711,7 @@ function inheritsOnlyAppAliases(projectRoot: string, config: AppTsconfig): boole
   // Not synced yet: what arrives is the package layout's.
   if (!existsSync(base))
     return true
+
   const inherited = parseTsconfig(readFileSync(base, 'utf8'))?.compilerOptions?.paths ?? {}
   return Object.keys(inherited).every(alias => alias in APP_PATH_ALIASES)
 }

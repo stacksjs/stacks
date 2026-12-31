@@ -64,13 +64,16 @@ function classifyValue(value: unknown): { level: DataClassificationLevel, reason
     if (/-----BEGIN [A-Z ]+PRIVATE KEY-----/.test(value)) {
       return { level: 'critical_infra', reason: 'detected PEM private key material' }
     }
+
     if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(value)) {
       return { level: 'restricted_pii', reason: 'detected IBAN value' }
     }
+
     if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(value)) {
       return { level: 'restricted_pii', reason: 'detected email address value' }
     }
   }
+
   return null
 }
 
@@ -80,6 +83,7 @@ function classifyFieldName(key: string, value: unknown, rules: ClassificationRul
       return { level: rule.level, reason: rule.reason }
     }
   }
+
   return classifyValue(value)
 }
 
@@ -95,28 +99,37 @@ function walkClassify(
   counter: { nodes: number },
 ): void {
   if (node == null) return
+
   counter.nodes += 1
+
   if (depth > MAX_DLP_DEPTH || counter.nodes > MAX_DLP_NODES) {
     findings.push({ path: prefix || '$', level: 'critical_infra', reason: 'payload depth or size limit exceeded' })
     return
   }
+
   if (typeof node !== 'object') {
     const valMatch = classifyValue(node)
+
     if (valMatch) {
       findings.push({ path: prefix || '$', level: valMatch.level, reason: valMatch.reason })
     }
+
     return
   }
+
   if (Array.isArray(node)) {
     node.forEach((item, index) => walkClassify(item, `${prefix}[${index}]`, rules, findings, depth + 1, counter))
     return
   }
+
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     const path = prefix ? `${prefix}.${key}` : key
     const match = classifyFieldName(key, value, rules)
+
     if (match) {
       findings.push({ path, level: match.level, reason: match.reason })
     }
+
     if (value && typeof value === 'object') {
       walkClassify(value, path, rules, findings, depth + 1, counter)
     }
@@ -128,9 +141,11 @@ export function classifyPayload(payload: unknown, customRules: ClassificationRul
   const findings: ClassificationFinding[] = []
   walkClassify(payload, '', rules, findings, 0, { nodes: 0 })
   let highestLevel: DataClassificationLevel = 'public'
+
   for (const f of findings) {
     highestLevel = higherLevel(highestLevel, f.level)
   }
+
   return { highestLevel, findings }
 }
 
@@ -145,21 +160,29 @@ export function redactForClearance(
 
   function transform(node: unknown, depth: number): unknown {
     if (node == null) return node
+
     counter.nodes += 1
+
     if (depth > MAX_DLP_DEPTH || counter.nodes > MAX_DLP_NODES) {
       return '[REDACTED:depth_limit]'
     }
+
     if (typeof node !== 'object') {
       const valMatch = classifyValue(node)
       if (valMatch && resolveRank(valMatch.level) > maxRank) {
         return `[REDACTED:${valMatch.level}]`
       }
+
       return node
     }
+
     if (Array.isArray(node)) return node.map(item => transform(item, depth + 1))
+
     const out: Record<string, unknown> = {}
+
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
       const match = classifyFieldName(key, value, rules)
+
       if (match && resolveRank(match.level) > maxRank) {
         out[key] = `[REDACTED:${match.level}]`
       }
@@ -167,6 +190,7 @@ export function redactForClearance(
         out[key] = transform(value, depth + 1)
       }
     }
+
     return out
   }
 

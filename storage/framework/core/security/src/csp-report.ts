@@ -30,11 +30,13 @@ export interface CspViolationSummaryBucket {
 function sanitizeUri(raw: unknown): string {
   if (typeof raw !== 'string')
     return ''
+
   const trimmed = raw.trim().slice(0, 300)
   if (!trimmed)
     return ''
   if (/^(?:inline|eval|data|blob|about|wasm-eval|self)$/i.test(trimmed))
     return trimmed.toLowerCase()
+
   try {
     const u = new URL(trimmed)
     return `${u.origin}${u.pathname}`.slice(0, 200)
@@ -47,6 +49,7 @@ function sanitizeUri(raw: unknown): string {
 function cleanDirective(raw: unknown): string {
   if (typeof raw !== 'string')
     return 'unknown'
+
   const clean = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48)
   return clean || 'unknown'
 }
@@ -92,9 +95,11 @@ export function parseCspViolationReports(
     for (const item of payload.slice(0, 25)) {
       if (!item || typeof item !== 'object')
         continue
+
       const rec = item as Record<string, unknown>
       if (rec.type && rec.type !== 'csp-violation')
         continue
+
       const body = (rec.body && typeof rec.body === 'object' ? rec.body : rec) as Record<string, unknown>
       const parsed = extractOne(body)
       if (parsed)
@@ -116,9 +121,11 @@ export function parseCspViolationReports(
 
 export function aggregateCspViolations(reports: NormalizedCspViolation[]): CspViolationSummaryBucket[] {
   const buckets = new Map<string, CspViolationSummaryBucket>()
+
   for (const r of reports) {
     const key = `${r.effectiveDirective}::${r.blockedUri}`
     const existing = buckets.get(key)
+
     if (existing) {
       existing.count += 1
       if (r.receivedAt > existing.lastSeenAt)
@@ -133,5 +140,6 @@ export function aggregateCspViolations(reports: NormalizedCspViolation[]): CspVi
       })
     }
   }
+
   return [...buckets.values()].sort((a, b) => b.count - a.count)
 }

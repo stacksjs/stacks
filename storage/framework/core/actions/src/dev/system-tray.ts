@@ -34,11 +34,13 @@ async function forbidden(request: Request): Promise<Response | null> {
   const noStore = { 'cache-control': 'no-store' }
   if (!isAllowedDashboardHost(request, allowedOrigins))
     return Response.json({ ok: false, error: 'Host is not allowed' }, { status: 403, headers: noStore })
+
   const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase()
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
     return Response.json({ ok: false, error: 'Cross-site tray requests are not allowed' }, { status: 403, headers: noStore })
   if (!isTrustedTrayRequest(request, allowedOrigins))
     return Response.json({ ok: false, error: 'This request did not come from the system tray' }, { status: 403, headers: noStore })
+
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     try {
       await validateDevCsrfRequest(request)
@@ -47,6 +49,7 @@ async function forbidden(request: Request): Promise<Response | null> {
       return Response.json({ ok: false, error: 'Invalid or missing CSRF token', code: 'CSRF_MISMATCH' }, { status: 403, headers: noStore })
     }
   }
+
   return null
 }
 
@@ -62,6 +65,7 @@ async function forbidden(request: Request): Promise<Response | null> {
 async function discoverProjects(refresh = false): Promise<string[]> {
   if (refresh) {
     const neverUsed = new Date(0)
+
     for (const found of await findStacksProjects(undefined, { quiet: true }).catch(() => [])) {
       if (!isTransientCheckout(found))
         registerProject(found, neverUsed)
@@ -119,6 +123,7 @@ function localIpAddress(): string {
         return address.address
     }
   }
+
   return '127.0.0.1'
 }
 
@@ -210,12 +215,15 @@ const serverPromise = serve({
     '/api/tray/action': async (request: Request) => {
       if (request.method !== 'POST')
         return Response.json({ ok: false, error: 'Method not allowed' }, { status: 405 })
+
       const denied = await forbidden(request)
       if (denied)
         return denied
+
       const payload = await request.json().catch(() => null)
       if (!payload || typeof payload !== 'object' || Array.isArray(payload))
         return Response.json({ ok: false, error: 'Invalid JSON request body' }, { status: 400 })
+
       return handleAction(payload as TrayActionRequest)
     },
   },
@@ -227,6 +235,7 @@ serverPromise.catch((error: Error) => {
 })
 
 let proxyStarted = false
+
 if (trayDomain && !process.env.STACKS_PROXY_MANAGED) {
   try {
     const { startProxies } = await import('@stacksjs/rpx')
@@ -243,10 +252,12 @@ if (trayDomain && !process.env.STACKS_PROXY_MANAGED) {
 }
 
 const serverReady = await waitForServer(port, 2_000)
+
 if (!serverReady) {
   console.error(`System tray server failed to listen on port ${port}`)
   process.exit(1)
 }
+
 const url = trayDomain && proxyStarted ? `https://${trayDomain}` : localUrl
 console.log()
 console.log(`  ${bold(cyan('stacks tray'))}`)

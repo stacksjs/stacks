@@ -126,18 +126,22 @@ export function clearSigningKeyCache(): void {
 
 function setCachedKeys(jwksUrl: string, keys: SigningKey[], fetchedAt: number): void {
   keyCache.delete(jwksUrl)
+
   if (keyCache.size >= MAX_KEY_CACHE_ENTRIES) {
     for (const [key, entry] of keyCache) {
       if (fetchedAt - entry.fetchedAt >= CACHE_TTL_MS)
         keyCache.delete(key)
     }
+
     while (keyCache.size >= MAX_KEY_CACHE_ENTRIES) {
       const oldest = keyCache.keys().next().value
       if (oldest === undefined)
         break
+
       keyCache.delete(oldest)
     }
   }
+
   keyCache.set(jwksUrl, { keys, fetchedAt })
 }
 
@@ -152,12 +156,14 @@ async function fetchSigningKeys(jwksUrl: string, now: number, resolve?: SocialsD
     throw new Error(`id_token verification failed: could not fetch signing keys from ${jwksUrl} (HTTP ${response.status})`)
 
   let body: { keys?: SigningKey[] }
+
   try {
     body = JSON.parse(text) as { keys?: SigningKey[] }
   }
   catch {
     throw new Error(`id_token verification failed: invalid JWKS JSON from ${jwksUrl}`)
   }
+
   const keys = Array.isArray(body?.keys) ? body.keys.slice(0, MAX_JWKS_KEYS) : []
   setCachedKeys(jwksUrl, keys, now)
   return keys
@@ -178,6 +184,7 @@ async function resolveSigningKey(
 ): Promise<SigningKey> {
   const cached = keyCache.get(jwksUrl)
   const fresh = cached !== undefined && now - cached.fetchedAt < CACHE_TTL_MS
+
   if (fresh) {
     // Refresh LRU recency on hit
     keyCache.delete(jwksUrl)
@@ -210,6 +217,7 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
     const parsed: unknown = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'))
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       throw new Error('not an object')
+
     return parsed as Record<string, unknown>
   }
   catch {
@@ -219,9 +227,11 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
 
 async function importVerificationKey(key: SigningKey, alg: SupportedIdTokenAlgorithm): Promise<CryptoKey> {
   const spec = ALGORITHM_SPECS[alg]
+
   if (spec.kty === 'RSA') {
     if (typeof key.n !== 'string' || typeof key.e !== 'string')
       throw new Error(`id_token verification failed: RSA signing key is missing n/e parameters`)
+
     return await crypto.subtle.importKey(
       'jwk',
       { kty: 'RSA', n: key.n, e: key.e, alg, ext: true },

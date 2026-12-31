@@ -29,9 +29,11 @@ export default new Action({
       return response.unauthorized('Unauthorized')
     if (!await hasFullAccountAccess(request))
       return response.forbidden('A scoped token cannot change recovery codes.')
+
     const codes = await regenerateTwoFactorRecoveryCodes(Number(user.id), String(request.get('code')))
     if (!codes)
       return response.json({ error: 'That code is not right, or two-factor authentication is off.' }, { status: 422, headers: { 'Cache-Control': 'private, no-store' } })
+
     await logActivity({ type: 'account.recovery_codes_regenerated', description: 'Made new two-factor recovery codes', subject: { type: 'User', id: Number(user.id) } })
     dispatch('user:recovery-codes-regenerated', { id: Number(user.id), email: String(user.email) })
     return response.json({ recoveryCodes: codes }, { headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' } })

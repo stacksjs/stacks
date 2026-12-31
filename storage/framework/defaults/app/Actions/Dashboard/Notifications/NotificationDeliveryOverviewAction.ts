@@ -25,6 +25,7 @@ function numericCount(value: number | string | undefined): number {
   const count = Number(value || 0)
   if (!Number.isSafeInteger(count) || count < 0)
     throw new TypeError('Notification delivery count must be a non-negative integer.')
+
   return count
 }
 

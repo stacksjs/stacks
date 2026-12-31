@@ -160,6 +160,7 @@ function randomHex(bytes = 32): string {
 function sameDigest(a: string, b: string): boolean {
   if (a.length !== b.length)
     return false
+
   return timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'))
 }
 
@@ -208,6 +209,7 @@ export async function issueOAuthFlow(options: IssueOAuthFlowOptions): Promise<Is
   const expiresAt = new Date(now.getTime() + ttlMs)
 
   const store = activeStore()
+
   try {
     await store.prune(now)
   }
@@ -282,12 +284,15 @@ export async function consumeOAuthFlow(state: unknown, options: ConsumeOAuthFlow
 export function readOAuthFlowCookie(cookieHeader: string | null | undefined, state: string): string {
   if (!cookieHeader || !state)
     return ''
+
   const name = oauthFlowCookieName(state)
+
   for (const part of cookieHeader.split(';')) {
     const trimmed = part.trim()
     if (trimmed.startsWith(`${name}=`))
       return trimmed.slice(name.length + 1)
   }
+
   return ''
 }
 
@@ -352,7 +357,9 @@ export function databaseOAuthFlowStore(): OAuthFlowStore {
         .executeTakeFirst() as Record<string, unknown> | undefined
       if (!row)
         return undefined
+
       let data: Record<string, unknown> | null = null
+
       if (typeof row.data === 'string' && row.data) {
         try {
           const parsed = JSON.parse(row.data)
@@ -362,6 +369,7 @@ export function databaseOAuthFlowStore(): OAuthFlowStore {
           data = null
         }
       }
+
       return {
         stateDigest: String(row.state_digest),
         purpose: String(row.purpose),

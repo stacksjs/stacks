@@ -17,6 +17,7 @@ export class SendGridDriver extends BaseEmailDriver {
     if (!this.apiKey) {
       this.apiKey = config.services.sendgrid?.apiKey ?? ''
     }
+
     return this.apiKey
   }
 
@@ -35,8 +36,10 @@ export class SendGridDriver extends BaseEmailDriver {
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
       let textContent: string | undefined
+
       if (message.template) {
         const templ = await templateByName(message.template, options)
+
         if (templ && 'html' in templ) {
           htmlContent = templ.html
           textContent = templ.text
@@ -131,6 +134,7 @@ export class SendGridDriver extends BaseEmailDriver {
     return addresses.map((addr) => {
       if (typeof addr === 'string')
         return { email: addr }
+
       return { email: addr.address, ...(addr.name && { name: addr.name }) }
     })
   }
@@ -147,6 +151,7 @@ export class SendGridDriver extends BaseEmailDriver {
       const first = value[0]
       if (first === undefined) return undefined
       if (typeof first === 'string') return { email: first }
+
       return { email: first.address, ...(first.name && { name: first.name }) }
     }
     // Single EmailAddress
@@ -185,6 +190,7 @@ export class SendGridDriver extends BaseEmailDriver {
         await new Promise(resolve => setTimeout(resolve, retryTimeout))
         return this.sendWithRetry(payload, attempt + 1)
       }
+
       throw error
     }
   }

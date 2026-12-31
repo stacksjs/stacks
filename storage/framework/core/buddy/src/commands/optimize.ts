@@ -110,10 +110,12 @@ export async function runOptimizeClear(options: OptimizeClearOptions = {}): Prom
 
   if (existsSync(viewCacheDir)) {
     const entries = readdirSync(viewCacheDir)
+
     for (const entry of entries) {
       rmSync(join(viewCacheDir, entry), { recursive: true, force: true })
       entriesRemoved++
     }
+
     viewsCleared = entriesRemoved > 0
   }
 
@@ -147,6 +149,7 @@ export function optimize(buddy: CLI): void {
 
         process.stdout.write(`${bold('Cached framework artifacts:')}\n`)
         process.stdout.write(`  ${green('✓')} Config  ${dim(`${result.config.sections} section(s), ${result.config.bytes} bytes`)}  ${cyan(result.config.path)}\n`)
+
         if (result.routes.cached) {
           process.stdout.write(`  ${green('✓')} Routes  ${dim(`${result.routes.routeCount} route(s)`)}  ${cyan(result.routes.path ?? '')}\n`)
         }

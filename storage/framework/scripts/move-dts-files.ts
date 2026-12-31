@@ -27,6 +27,7 @@ for (const file of files) {
 
   await storage.move(file, path, { overwrite: true })
 }
+
 log.success('Moved d.ts files')
 
 log.info('Deleting dist/src folders')

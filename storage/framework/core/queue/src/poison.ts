@@ -36,6 +36,7 @@ let warnedAboutMissingTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable) return
+
   warnedAboutMissingTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -47,6 +48,7 @@ function warnOnceAboutMissingTable(): void {
 async function hasPoisonTable(): Promise<boolean> {
   if (!warnedAboutMissingTable) return true
   if (!await tableExists('job_quarantine')) return false
+
   warnedAboutMissingTable = false
   return true
 }
@@ -76,23 +78,28 @@ function sqlDateTime(date: Date = new Date()): string {
 function canonicalJson(value: unknown, depth: number = 0, seen: WeakSet<object> = new WeakSet()): unknown {
   if (depth >= MAX_CANONICAL_DEPTH)
     return '[MAX_DEPTH]'
+
   if (Array.isArray(value)) {
     if (seen.has(value))
       return '[CIRCULAR]'
+
     seen.add(value)
     const out = value.map(item => canonicalJson(item, depth + 1, seen))
     seen.delete(value)
     return out
   }
+
   if (value && typeof value === 'object') {
     if (seen.has(value))
       return '[CIRCULAR]'
+
     seen.add(value)
     const record = value as Record<string, unknown>
     const out = Object.fromEntries(Object.keys(record).sort().map(key => [key, canonicalJson(record[key], depth + 1, seen)]))
     seen.delete(value)
     return out
   }
+
   return value
 }
 
@@ -102,10 +109,12 @@ function payloadKeys(payload: unknown): { current: string, legacy: string } {
   const serialized = serializePayload(payload)
   const legacy = hash('sha256', serialized, 'hex').slice(0, 32)
   let value: unknown = serialized
+
   if (typeof payload !== 'string') {
     try { value = JSON.parse(serialized) }
     catch { /* Legacy non-JSON fallback remains a distinct representation. */ }
   }
+
   return { current: `v2:${hash('sha256', JSON.stringify([typeof payload, canonicalJson(value)]), 'hex').slice(0, 32)}`, legacy }
 }
 
@@ -119,8 +128,10 @@ async function payloadState(tx: QueueTransaction, jobName: string, keys: { curre
   const current = await lockRow(tx, 'job_quarantine', { job_name: jobName, payload_hash: keys.current })
   if (!current) throw new Error('Poison state disappeared while locked')
   if (keys.legacy === keys.current) return current
+
   const legacy = await lockRow(tx, 'job_quarantine', { job_name: jobName, payload_hash: keys.legacy })
   if (!legacy) return current
+
   const cutoff = Date.now() - windowMs
   const active = [current, legacy].filter(row => (parseSqlDateTime(row.window_start)?.getTime() ?? 0) >= cutoff)
   const first = active.map(row => parseSqlDateTime(row.window_start)!.getTime())
@@ -155,9 +166,11 @@ export async function recordFailureForPoison(
 
   try {
     if (!await hasPoisonTable()) return false
+
     return await db.transaction(async (tx) => {
       const row = await payloadState(tx, jobName, keys, nowStr, windowMinutes * 60_000)
       if (row.quarantined_at) return true
+
       const start = parseSqlDateTime(row.window_start)?.getTime()
       const reset = start === undefined || now.getTime() - start >= windowMinutes * 60_000
       const count = (reset ? 0 : Number(row.failure_count)) + 1
@@ -175,6 +188,7 @@ export async function recordFailureForPoison(
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -186,6 +200,7 @@ export async function recordFailureForPoison(
  */
 export async function isQuarantined(jobName: string, payload: unknown): Promise<boolean> {
   const keys = payloadKeys(payload)
+
   try {
     // Match either this exact payload hash OR the class-wide wildcard `*`
     // that `quarantineJob(name)` writes when called without a payload —
@@ -198,9 +213,11 @@ export async function isQuarantined(jobName: string, payload: unknown): Promise<
       .whereNotNull('quarantined_at')
       .select(['id', 'payload_hash'])
       .executeTakeFirst()
+
     if (row?.payload_hash === keys.legacy) {
       await db.transaction(tx => payloadState(tx, jobName, keys, sqlDateTime(), 60 * 60_000), sqliteWriteOptions())
     }
+
     return Boolean(row)
   }
   catch (err) {
@@ -208,6 +225,7 @@ export async function isQuarantined(jobName: string, payload: unknown): Promise<
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -225,8 +243,10 @@ export async function isQuarantined(jobName: string, payload: unknown): Promise<
 export async function quarantineJob(jobName: string, payload?: unknown): Promise<void> {
   const keys = payload === undefined ? { current: '*', legacy: '*' } : payloadKeys(payload)
   const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ')
+
   try {
     if (!await hasPoisonTable()) return
+
     await db.transaction(async (tx) => {
       const row = await payloadState(tx, jobName, keys, nowStr, 60 * 60_000)
       await tx.updateTable('job_quarantine').set({ quarantined_at: nowStr }).where('id', '=', Number(row.id)).execute()
@@ -237,6 +257,7 @@ export async function quarantineJob(jobName: string, payload?: unknown): Promise
       warnOnceAboutMissingTable()
       return
     }
+
     throw err
   }
 }
@@ -258,6 +279,7 @@ export async function unquarantineJob(jobName: string): Promise<void> {
       warnOnceAboutMissingTable()
       return
     }
+
     throw err
   }
 }
@@ -292,6 +314,7 @@ export async function listQuarantined(): Promise<Array<{
       warnOnceAboutMissingTable()
       return []
     }
+
     throw err
   }
 }

@@ -52,6 +52,7 @@ function mimeMatchesList(mime: string, allowed: readonly string[]): boolean {
   return allowed.some((pattern) => {
     if (pattern.endsWith('/*'))
       return mime.startsWith(`${pattern.slice(0, -2)}/`)
+
     return mime === pattern
   })
 }
@@ -202,6 +203,7 @@ export class UploadedFile {
   async scan(): Promise<MalwareScanResult> {
     const remembered = rememberedVerdict(this)
     if (remembered) return remembered
+
     const result = await malwareScan(this._file)
     rememberVerdict(this, result)
     return result
@@ -225,6 +227,7 @@ export class UploadedFile {
       return ''
     if (CONTROL_CHAR_RE.test(path) || path.includes('..') || path.includes('\\') || path.startsWith('/'))
       throw new Error('Invalid upload directory: path traversal or absolute path detected')
+
     return path
   }
 
@@ -251,9 +254,11 @@ export class UploadedFile {
    */
   async storeAs(path: string, name: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
     const safeDir = this.sanitizeDirectory(path)
+
     if (!name || name === '.' || name === '..' || CONTROL_CHAR_RE.test(name) || name.includes('..') || name.includes('/') || name.includes('\\')) {
       throw new Error('Invalid filename: path traversal, control characters, or directory separator detected')
     }
+
     const sanitizedName = basename(name)
     const fullPath = safeDir ? join(safeDir, sanitizedName) : sanitizedName
     await this.writeTo(disk, fullPath, options)
@@ -289,6 +294,7 @@ export class UploadedFile {
     if (!safePath || safePath === '.' || safePath.endsWith('/')) {
       throw new Error('Invalid destination path')
     }
+
     await this.writeTo(disk, safePath, options)
     return safePath
   }
@@ -316,10 +322,12 @@ export class UploadedFile {
     const units = ['KB', 'MB', 'GB'] as const
     let value = bytes / 1024
     let unit = 0
+
     while (unit < units.length - 1 && Number(value.toFixed(2)) >= 1024) {
       value /= 1024
       unit++
     }
+
     return `${value.toFixed(2)} ${units[unit]}`
   }
 
@@ -330,6 +338,7 @@ export class UploadedFile {
         const category = type.slice(0, -2)
         return this._file.type.startsWith(`${category}/`)
       }
+
       return this._file.type === type
     })
   }

@@ -73,14 +73,17 @@ export function stripeFormEncode(params: Record<string, FormValue>): string {
   const pairs: string[] = []
   const add = (key: string, value: FormValue): void => {
     if (value === null || value === undefined) return
+
     if (Array.isArray(value)) {
       value.forEach((item, index) => add(`${key}[${index}]`, item))
       return
     }
+
     if (typeof value === 'object') {
       for (const [child, inner] of Object.entries(value)) add(`${key}[${child}]`, inner)
       return
     }
+
     pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
   }
   for (const [key, value] of Object.entries(params)) add(key, value)
@@ -113,16 +116,19 @@ export function stripeRest(options: StripeRestOptions): StripeRest {
       if (options.stripeAccount) headers['Stripe-Account'] = options.stripeAccount
       if (requestOptions.idempotencyKey) headers['Idempotency-Key'] = requestOptions.idempotencyKey
       let res: Response
+
       try {
         res = await doFetch(url, { method, headers, body: method === 'POST' ? body : undefined, signal: AbortSignal.timeout(options.timeoutMs ?? 30_000) })
       }
       catch (error) {
         throw new StripeApiError(`Could not reach Stripe: ${error instanceof Error ? error.message : String(error)}`, 0)
       }
+
       const text = await res.text()
       let json: unknown = null
       try { json = text ? JSON.parse(text) : null }
       catch { json = null }
+
       if (!res.ok) {
         const record = json && typeof json === 'object' ? json as { error?: unknown } : undefined
         const error = record?.error && typeof record.error === 'object'
@@ -130,6 +136,7 @@ export function stripeRest(options: StripeRestOptions): StripeRest {
           : {}
         throw new StripeApiError(typeof error.message === 'string' && error.message ? error.message : `Stripe answered ${res.status}`, res.status, error)
       }
+
       return json as never
     },
   }
@@ -320,15 +327,18 @@ export function terminalChargeState(paymentIntent: { id?: string, status?: strin
   if (status === 'succeeded') return { state: 'succeeded', failureCode: null, failureMessage: null }
   if (status === 'requires_capture') return { state: 'requires_capture', failureCode: null, failureMessage: null }
   if (status === 'canceled') return { state: 'canceled', failureCode: null, failureMessage: null }
+
   const action = reader?.action
   const forThis = !!action && action.type === 'process_payment_intent'
     && (!paymentIntent?.id || action.process_payment_intent?.payment_intent === paymentIntent.id)
   if (forThis && action!.status === 'failed')
     return { state: 'failed', failureCode: action!.failure_code || 'reader_action_failed', failureMessage: action!.failure_message || null }
   if (forThis && action!.status === 'in_progress') return { state: 'waiting', failureCode: null, failureMessage: null }
+
   const error = paymentIntent?.last_payment_error
   if (status === 'requires_payment_method' && error)
     return { state: 'failed', failureCode: error.decline_code || error.code || 'card_declined', failureMessage: error.message || null }
+
   return { state: 'waiting', failureCode: null, failureMessage: null }
 }
 
@@ -352,6 +362,7 @@ export interface CardPresentDetails {
 export function cardPresentDetails(chargeOrIntent: unknown): CardPresentDetails | null {
   const input = chargeOrIntent && typeof chargeOrIntent === 'object' ? chargeOrIntent as Record<string, unknown> : null
   if (!input) return null
+
   const legacyCharges = (input.charges as { data?: unknown[] } | undefined)?.data
   const charge = (input.object === 'payment_intent'
     ? (input.latest_charge && typeof input.latest_charge === 'object' ? input.latest_charge : legacyCharges?.[0])
@@ -361,6 +372,7 @@ export function cardPresentDetails(chargeOrIntent: unknown): CardPresentDetails 
     : undefined
   const card = (pmd?.card_present ?? pmd?.interac_present) as Record<string, unknown> | undefined
   if (!card || typeof card !== 'object') return null
+
   const receipt = (card.receipt && typeof card.receipt === 'object' ? card.receipt : {}) as Record<string, unknown>
   const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
   return {
@@ -381,10 +393,12 @@ export function cardPresentDetails(chargeOrIntent: unknown): CardPresentDetails 
 export function latestChargeId(paymentIntent: unknown): string | null {
   const pi = paymentIntent && typeof paymentIntent === 'object' ? paymentIntent as Record<string, unknown> : null
   if (!pi) return null
+
   const charge = pi.latest_charge
   if (typeof charge === 'string' && charge) return charge
   if (charge && typeof charge === 'object' && typeof (charge as { id?: unknown }).id === 'string')
     return (charge as { id: string }).id
+
   const legacy = (pi.charges as { data?: Array<{ id?: unknown }> } | undefined)?.data?.[0]?.id
   return typeof legacy === 'string' ? legacy : null
 }

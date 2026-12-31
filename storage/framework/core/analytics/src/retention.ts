@@ -41,6 +41,7 @@ export async function pruneAnalyticsEvents(
   const now = options.now ?? new Date()
   if (!Number.isFinite(now.getTime()))
     throw new RangeError('[analytics] now must be a valid Date')
+
   const cutoffDate = new Date(now.getTime() - olderThanDays * MS_PER_DAY)
   const cutoff = sqlDateTime(cutoffDate)
   const targetDb = options.db ?? db
@@ -89,22 +90,27 @@ export interface DailyAnalyticsRollup {
 function normalizeUtcDay(date?: Date | string): string {
   if (!date)
     return new Date().toISOString().slice(0, 10)
+
   if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
     const trimmed = date.trim()
     const check = new Date(`${trimmed}T00:00:00.000Z`)
     if (!Number.isFinite(check.getTime()) || check.toISOString().slice(0, 10) !== trimmed)
       throw new RangeError('[analytics] date must be a valid Date or YYYY-MM-DD string')
+
     return trimmed
   }
+
   const parsed = date instanceof Date ? date : new Date(date)
   if (!Number.isFinite(parsed.getTime()))
     throw new RangeError('[analytics] date must be a valid Date or YYYY-MM-DD string')
+
   return parsed.toISOString().slice(0, 10)
 }
 
 function parseProperties(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw))
     return raw as Record<string, unknown>
+
   if (typeof raw === 'string' && raw.trim()) {
     try {
       const parsed = JSON.parse(raw)
@@ -115,6 +121,7 @@ function parseProperties(raw: unknown): Record<string, unknown> {
       return {}
     }
   }
+
   return {}
 }
 
@@ -123,20 +130,25 @@ const OTHER_BUCKET = '(other)'
 function incrementBounded(map: Map<string, number>, key: string | null | undefined, maxKeys: number): void {
   if (!key)
     return
+
   const existing = map.get(key)
+
   if (existing !== undefined) {
     map.set(key, existing + 1)
     return
   }
+
   if (map.size >= maxKeys) {
     map.set(OTHER_BUCKET, (map.get(OTHER_BUCKET) ?? 0) + 1)
     return
   }
+
   map.set(key, 1)
 }
 
 function mapToNullSafeRecord(map: Map<string, number>): Record<string, number> {
   const out: Record<string, number> = {}
+
   for (const [key, value] of map) {
     Object.defineProperty(out, key, {
       value,
@@ -145,6 +157,7 @@ function mapToNullSafeRecord(map: Map<string, number>): Record<string, number> {
       configurable: true,
     })
   }
+
   return out
 }
 
@@ -168,6 +181,7 @@ class RollupCursor {
       this.numeric = typeof id === 'string' && typeof prev === 'string' ? BigInt(id) > BigInt(prev) : id > prev
     if (!this.lexical && !this.numeric)
       throw new Error('[analytics] Rollup cursor did not advance')
+
     this.lastId = id
   }
 }
@@ -198,16 +212,19 @@ export async function rollupDailyAnalytics(
   const rawBatchSize = options.batchSize ?? DEFAULT_ROLLUP_BATCH_SIZE
   if (typeof rawBatchSize !== 'number' || !Number.isFinite(rawBatchSize) || rawBatchSize < 1)
     throw new RangeError('[analytics] batchSize must be a finite number >= 1')
+
   const batchSize = Math.floor(rawBatchSize)
 
   const rawMaxCardinality = options.maxCardinality ?? DEFAULT_MAX_CARDINALITY
   if (typeof rawMaxCardinality !== 'number' || !Number.isFinite(rawMaxCardinality) || rawMaxCardinality < 1)
     throw new RangeError('[analytics] maxCardinality must be a finite number >= 1')
+
   const maxCardinality = Math.floor(rawMaxCardinality)
 
   const rawMaxVisitors = options.maxUniqueVisitors ?? DEFAULT_MAX_UNIQUE_VISITORS
   if (typeof rawMaxVisitors !== 'number' || !Number.isFinite(rawMaxVisitors) || rawMaxVisitors < 1)
     throw new RangeError('[analytics] maxUniqueVisitors must be a finite number >= 1')
+
   const maxUniqueVisitors = Math.floor(rawMaxVisitors)
 
   let totalEvents = 0
@@ -223,6 +240,7 @@ export async function rollupDailyAnalytics(
   const utmCampaignsMap = new Map<string, number>()
 
   const cursor = new RollupCursor()
+
   while (true) {
     interface PaginatedQuery {
       where?: (col: string, op: string, val: unknown) => PaginatedQuery
@@ -253,6 +271,7 @@ export async function rollupDailyAnalytics(
 
     if (typeof cursorQuery?.orderBy === 'function') {
       const afterOrder = cursorQuery.orderBy('id', 'asc')
+
       if (typeof afterOrder?.limit === 'function') {
         paginated = true
         batch = await afterOrder.limit(batchSize).execute() as typeof batch
@@ -289,6 +308,7 @@ export async function rollupDailyAnalytics(
         if (visitor && (visitors.has(visitor) || visitors.size < maxUniqueVisitors))
           visitors.add(visitor)
       }
+
       if (typeof props.referrer === 'string' && props.referrer.trim())
         incrementBounded(referrerCounts, props.referrer.trim(), maxCardinality)
       if (typeof props.device === 'string' && props.device.trim())

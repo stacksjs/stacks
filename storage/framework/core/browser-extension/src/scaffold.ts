@@ -96,10 +96,12 @@ export async function scaffoldExtensionProject(options: ExtensionProjectScaffold
 
   const write = async (relative: string, content: string): Promise<void> => {
     const absolute = join(cwd, relative)
+
     if (existsSync(absolute) && !options.force) {
       skipped.push(relative)
       return
     }
+
     await mkdir(dirname(absolute), { recursive: true })
     await Bun.write(absolute, content)
     written.push(relative)

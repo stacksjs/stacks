@@ -313,12 +313,14 @@ function networkConnectionString(
   url.username = encodeURIComponent(username)
   url.password = encodeURIComponent(password)
   url.pathname = `/${encodeURIComponent(database)}`
+
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== '')
         url.searchParams.set(key, value)
     }
   }
+
   return url.href
 }
 
@@ -383,6 +385,7 @@ export function getConnectionString(driver: StacksDialect, config: DatabaseConne
  */
 export function validateDriverConfig(driver: StacksDialect, config: DatabaseConnections[keyof DatabaseConnections]): { valid: boolean, errors: string[] } {
   const errors: string[] = []
+
   if (!config || typeof config !== 'object') {
     return { valid: false, errors: [`Missing configuration object for driver: ${driver}`] }
   }

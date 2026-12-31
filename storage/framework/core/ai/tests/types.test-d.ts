@@ -31,6 +31,7 @@ void [claude, openai, bedrock, local, _cost, _role, _choice, _finish, _limitType
 
 // Discriminated AIProviderConfiguration
 declare const providerCfg: AIProviderConfiguration
+
 if (providerCfg.configured) {
   type _ConfiguredSource = Expect<Equal<typeof providerCfg.source, AIConfiguredSource>>
   const _src: AIConfiguredSource = providerCfg.source
@@ -44,6 +45,7 @@ else {
 
 // Discriminated SemanticCacheHit
 declare const cacheHit: SemanticCacheHit<string>
+
 if (cacheHit.hitType === 'exact') {
   type _ExactSim = Expect<Equal<typeof cacheHit.similarity, 1>>
   const _one: 1 = cacheHit.similarity
@@ -54,6 +56,7 @@ if (cacheHit.hitType === 'exact') {
 
 export async function checkEmbed(driver: AIDriver): Promise<void> {
   if (!driver.embed) return
+
   const single: number[] = await driver.embed('hello')
   const batch: number[][] = await driver.embed(['hello', 'world'] as const)
   void [single, batch]
@@ -147,5 +150,6 @@ type SampleInferred = InferJsonSchema<{
   }
   readonly required: readonly ['kind', 'total']
 }>
+
 const sample: SampleInferred = { kind: 'invoice', total: 42 }
 void sample

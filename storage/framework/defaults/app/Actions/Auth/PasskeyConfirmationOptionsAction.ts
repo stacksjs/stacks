@@ -15,11 +15,13 @@ export default new Action({
   async handle(request) {
     const party = passkeyParty()
     if (!party) return new Response(null, { status: 404 })
+
     try {
       const user = await request.user()
       if (!user) return new Response(null, { status: 401 })
       if (!await hasFullAccountAccess(request))
         return Response.json({ error: 'A scoped token cannot confirm with a passkey.' }, { status: 403 })
+
       return passkeyJSON(await beginPasskeyConfirmation(Number(user.id), party))
     }
     catch (error) { return passkeyFailure(error) }

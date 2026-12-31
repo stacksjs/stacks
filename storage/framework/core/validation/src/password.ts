@@ -25,6 +25,7 @@ async function sha1HexUpper(input: string): Promise<string> {
   if (typeof Bun !== 'undefined' && typeof Bun.CryptoHasher === 'function') {
     return new Bun.CryptoHasher('sha1').update(input).digest('hex').toUpperCase()
   }
+
   const data = new TextEncoder().encode(input)
   const digest = await crypto.subtle.digest('SHA-1', data)
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
@@ -38,11 +39,14 @@ async function defaultHibpRangeFetcher(prefix: string): Promise<string> {
   })
 
   const interceptor = (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL] as SharedHttpInterceptor | undefined
+
   if (interceptor && typeof interceptor.isActive === 'function' && interceptor.isActive()) {
     const intercepted = await interceptor.handle(request)
+
     if (intercepted) {
       if (!intercepted.ok)
         throw new Error(`HIBP range request failed with status ${intercepted.status}`)
+
       return await intercepted.text()
     }
   }
@@ -50,6 +54,7 @@ async function defaultHibpRangeFetcher(prefix: string): Promise<string> {
   const response = await fetch(request, { signal: AbortSignal.timeout(10_000) })
   if (!response.ok)
     throw new Error(`HIBP range request failed with status ${response.status}`)
+
   return await response.text()
 }
 
@@ -65,27 +70,34 @@ export async function checkHibpUncompromised(
 ): Promise<boolean> {
   if (!Number.isInteger(threshold) || threshold < 0)
     throw new RangeError('Password uncompromised threshold must be a non-negative integer')
+
   const fullHash = await sha1HexUpper(password)
   const prefix = fullHash.slice(0, 5)
   const suffix = fullHash.slice(5)
 
   const body = await rangeFetcher(prefix)
   const lines = body.split(/\r?\n/)
+
   for (const line of lines) {
     const trimmed = line.trim()
     if (!trimmed)
       continue
+
     const colon = trimmed.indexOf(':')
     if (colon === -1)
       continue
+
     const lineSuffix = trimmed.slice(0, colon).toUpperCase()
+
     if (lineSuffix === suffix) {
       const count = Number.parseInt(trimmed.slice(colon + 1), 10)
       if (Number.isFinite(count) && count > threshold)
         return false
+
       return true
     }
   }
+
   return true
 }
 
@@ -159,6 +171,7 @@ export class Password implements Validator<string> {
   min(length: number): this {
     if (!Number.isInteger(length) || length < 0)
       throw new RangeError('Password min length must be a non-negative integer')
+
     this._minLength = length
     return this
   }
@@ -166,6 +179,7 @@ export class Password implements Validator<string> {
   max(length: number): this {
     if (!Number.isInteger(length) || length < 0)
       throw new RangeError('Password max length must be a non-negative integer')
+
     this._maxLength = length
     return this
   }
@@ -200,6 +214,7 @@ export class Password implements Validator<string> {
   uncompromised(threshold = 0, options: { strict?: boolean } = {}): this {
     if (!Number.isInteger(threshold) || threshold < 0)
       throw new RangeError('Password uncompromised threshold must be a non-negative integer')
+
     this._uncompromised = true
     this._uncompromisedThreshold = threshold
     this._uncompromisedStrict = options.strict === true
@@ -251,6 +266,7 @@ export class Password implements Validator<string> {
     const errors: Array<{ message: string, rule: string }> = []
 
     const charLength = [...value].length
+
     if (this._minLength !== undefined && charLength < this._minLength) {
       errors.push({
         message: this._customMessages.min ?? `The password must be at least ${this._minLength} characters.`,
@@ -307,6 +323,7 @@ export class Password implements Validator<string> {
       return { valid: true, errors: [] }
 
     let isSafe: boolean
+
     try {
       isSafe = customVerifier
         ? await customVerifier(value, this._uncompromisedThreshold)
@@ -316,6 +333,7 @@ export class Password implements Validator<string> {
       // An app's own verifier decides for itself what a failure means.
       if (this._uncompromisedStrict || customVerifier)
         throw error
+
       console.warn(`[validation] The breached-password check failed (${error instanceof Error ? error.message : String(error)}). The password was accepted without it.`)
       return { valid: true, errors: [] }
     }

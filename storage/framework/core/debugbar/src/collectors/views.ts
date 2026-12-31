@@ -22,10 +22,12 @@ export function setViewsRoot(root: string): void {
 export function conventionalTemplate(path: string): string | undefined {
   if (resolved.has(path))
     return resolved.get(path)
+
   const root = viewsRoot ?? join(process.cwd(), 'resources/views')
   const clean = path.replace(/\/+$/, '').replace(/^\/+/, '')
   const candidates = clean ? [`${clean}.stx`, `${clean}/index.stx`] : ['index.stx']
   let found: string | undefined
+
   if (!clean.split('/').includes('..')) {
     for (const candidate of candidates) {
       if (existsSync(join(root, candidate))) {
@@ -34,6 +36,7 @@ export function conventionalTemplate(path: string): string | undefined {
       }
     }
   }
+
   if (resolved.size > 500)
     resolved.clear()
   resolved.set(path, found)
@@ -46,6 +49,7 @@ export const viewsCollector: Collector = {
   collect(collection, response) {
     if (collection.process !== 'views')
       return undefined
+
     return {
       template: conventionalTemplate(collection.url.pathname),
       layout: response.headers.get('x-stx-layout') ?? undefined,

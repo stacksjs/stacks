@@ -8,6 +8,7 @@ export function jobDate(value: Date | number | string | undefined): Date | undef
   const date = value instanceof Date ? value : new Date(value)
   if (!Number.isFinite(date.getTime()) || (typeof value === 'string' && value !== date.toISOString()))
     throw new RangeError('Invalid job timestamp')
+
   return date
 }
 
@@ -17,6 +18,7 @@ export function missingJobTable(error: unknown, ...tables: string[]): boolean {
   const message = String(e?.message ?? error ?? '').toLowerCase()
   const named = /no such table:\s*([\w.]+)/.exec(message)
     ?? /(?:relation|table) ['"]([\w.]+)['"] (?:does not|doesn't) exist/.exec(message)
+
   if (named?.[1]) {
     const name = named[1].split('.').at(-1)
     return tables.some(table => table.toLowerCase() === name)
@@ -33,10 +35,12 @@ export function missingJobTable(error: unknown, ...tables: string[]): boolean {
  */
 export async function jobTablesExist(...tables: string[]): Promise<boolean> {
   const { tableExists } = await import('@stacksjs/database/runtime')
+
   for (const table of tables) {
     if (!await tableExists(table))
       return false
   }
+
   return true
 }
 
@@ -51,6 +55,7 @@ export async function jobConfig<T>(section: string, unknown: string): Promise<T 
   const failure = configSource()?.failed.find(file => file.name === section)
   if (failure)
     throw new Error(`config/${section}.ts did not load, so ${unknown} is unknown: ${failure.error}`)
+
   return config[section] as T | undefined
 }
 
@@ -60,6 +65,7 @@ export async function deliverJobEvent(topic: string, payload: unknown): Promise<
   const results = await dispatchAndCollect(topic as never, payload as never)
   if (results.length === 0)
     throw new Error(`No listener registered for topic '${topic}'`)
+
   for (const result of results) {
     if (!result.ok)
       throw result.error

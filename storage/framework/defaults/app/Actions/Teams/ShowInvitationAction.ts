@@ -16,6 +16,7 @@ export default new Action({
       return response.json({ message: 'Invitation not found.' }, 404)
 
     let invitation
+
     try {
       invitation = await db
         .selectFrom('team_invitations')
@@ -43,6 +44,7 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'Invitation details could not be loaded.', 'ShowInvitationAction')
     }
+
     if (!invitation)
       return response.json({ message: 'Invitation not found.' }, 404)
 

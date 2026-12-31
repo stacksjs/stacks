@@ -133,12 +133,15 @@ export default new Action({
       ])
 
       const labelsByCard = new Map<number, Array<{ id: number, name: string, color: string }>>()
+
       for (const r of cardLabelRows ?? []) {
         const list = labelsByCard.get(r.card_id) ?? []
         list.push({ id: r.id, name: r.name, color: r.color })
         labelsByCard.set(r.card_id, list)
       }
+
       const assigneesByCard = new Map<number, Array<{ userId: number, name: string | null, email: string | null }>>()
+
       for (const r of cardAssigneeRows ?? []) {
         const list = assigneesByCard.get(r.card_id) ?? []
         list.push({ userId: r.user_id, name: r.name, email: r.email })
@@ -149,6 +152,7 @@ export default new Action({
       // from `columns[].cards` without doing the grouping client-side.
       // Empty columns get an empty array, not undefined.
       const cardsByColumn = new Map<number, CardRow[]>()
+
       for (const c of cards ?? []) {
         const list = cardsByColumn.get(c.column_id) ?? []
         list.push(c)

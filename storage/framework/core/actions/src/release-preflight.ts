@@ -65,6 +65,7 @@ export function readPinnedChecks(cwd: string): string[] {
     const names = pinnedCheckScripts(scripts)
     if (existsSync(join(cwd, 'storage/framework/core/buddy')))
       return names
+
     return names.filter(name => !runsFrameworkDocsTool(scripts[name]))
   }
   catch {
@@ -132,6 +133,7 @@ export async function runPinnedChecks(options: {
       killTree()
     }, timeoutMs)
     timer.unref?.()
+
     try {
       const [stdout, stderr, exitCode] = await Promise.all([
         new Response(proc.stdout).text(),
@@ -169,6 +171,7 @@ export async function runPinnedChecks(options: {
     while (true) {
       const pos = nextPos++
       if (pos >= parallelIndices.length) break
+
       await runOne(parallelIndices[pos]!)
     }
   }

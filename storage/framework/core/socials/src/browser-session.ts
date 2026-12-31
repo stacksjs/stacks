@@ -28,6 +28,7 @@ export function assertValidBrowserProfileName(name: string): string {
       `Invalid browser-session profile name "${String(name)}". Use 1-64 characters of letters, digits, ".", "_", or "-" without "..".`,
     )
   }
+
   return name
 }
 
@@ -198,6 +199,7 @@ export interface SocialBrowserSessionDriver {
 export function isBrowserSessionDriver(driver: unknown): driver is SocialBrowserSessionDriver {
   if (!driver || typeof driver !== 'object')
     return false
+
   const candidate = driver as Partial<SocialBrowserSessionDriver>
   return candidate.authMode === 'browser-session'
     && typeof candidate.checkSession === 'function'

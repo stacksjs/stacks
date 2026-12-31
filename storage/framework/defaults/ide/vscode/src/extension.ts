@@ -106,11 +106,14 @@ function spawnBun(bun: string, script: string, cwd: string): PickierProcess {
   const exit = () => {
     if (exited)
       return
+
     exited = true
+
     if (forceKillTimer) {
       clearTimeout(forceKillTimer)
       forceKillTimer = undefined
     }
+
     lines.close()
     for (const listener of exitListeners)
       listener()
@@ -130,6 +133,7 @@ function spawnBun(bun: string, script: string, cwd: string): PickierProcess {
     kill: () => {
       if (exited)
         return
+
       child.kill('SIGTERM')
       forceKillTimer = setTimeout(() => {
         if (!exited) {

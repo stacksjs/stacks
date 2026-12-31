@@ -100,6 +100,7 @@ function createMiddlewareContext(init: {
   maxTries?: number
   queue?: string
 }): JobMiddlewareContext {
+
   let released = false
   let releaseDelay = 0
   let failed = false
@@ -179,6 +180,7 @@ export async function runJobMiddleware(
         handlerError = error
         throw error
       }
+
       return
     }
 
@@ -228,14 +230,17 @@ const MAX_MIDDLEWARE_MAP_ENTRIES = 10_000
 function evictExpiredAndBound<T>(map: Map<string, T>, now: number, isExpired: (entry: T, now: number) => boolean): void {
   if (map.size < MAX_MIDDLEWARE_MAP_ENTRIES)
     return
+
   for (const [k, v] of map) {
     if (isExpired(v, now))
       map.delete(k)
   }
+
   while (map.size >= MAX_MIDDLEWARE_MAP_ENTRIES) {
     const oldest = map.keys().next()
     if (oldest.done)
       break
+
     map.delete(oldest.value)
   }
 }
@@ -272,6 +277,7 @@ let warnedAboutLocalCounters = false
 function countLocally(error: unknown): void {
   if (warnedAboutLocalCounters)
     return
+
   warnedAboutLocalCounters = true
   log.warn('[queue/middleware] The cache is unavailable, so job rate limits are counted per process until it is back:', error)
 }
@@ -313,6 +319,7 @@ class WindowCounter {
       const openedAt = await cache.get<string>(key)
       if (openedAt === undefined)
         return undefined
+
       return { count: Number(await cache.get<number>(this.counterKey(key, openedAt)) ?? 0), resetAt: this.resetAt(openedAt, seconds) }
     }
     catch (error) {
@@ -340,11 +347,13 @@ class WindowCounter {
       const now = Date.now()
       const counters = getFallbackCounters()
       let entry = this.localWindow(key, now)
+
       if (!entry) {
         evictExpiredAndBound(counters, now, (e, ts) => e.resetAt <= ts)
         entry = { count: 0, resetAt: now + seconds * 1000 }
         counters.set(key, entry)
       }
+
       entry.count += 1
       return entry
     }
@@ -425,6 +434,7 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
         ctx.skip()
         return
       }
+
       ctx.release(this._releaseAfter)
       return
     }
@@ -460,6 +470,7 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
 
       const acquired = await lock.acquire()
       if (!acquired) return null
+
       return { release: async () => { await lock.release() }, renew: async () => { await lock.refresh() } }
     }
     catch {
@@ -470,6 +481,7 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
       if (existing && existing.expiresAt > now) {
         return null
       }
+
       if (!existing)
         evictExpiredAndBound(locks, now, (entry, ts) => entry.expiresAt <= ts)
       locks.set(lockKey, { owner, expiresAt: now + this._expireAfter * 1000 })
@@ -558,6 +570,7 @@ export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
         ctx.skip()
         return
       }
+
       ctx.release(this._releaseAfter ?? secondsUntil(window.resetAt))
       return
     }
@@ -646,6 +659,7 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
       }
 
       const window = await this.counter.hit(bucketKey, this.decaySeconds)
+
       if (window.count >= this.maxAttempts) {
         ctx.release(secondsUntil(window.resetAt))
         return
@@ -744,6 +758,7 @@ export class FailOnExceptionMiddlewareImpl implements JobMiddlewareObject {
         catch {
           // Not a constructor; invoke as predicate
         }
+
         try {
           if ((matcher as (err: unknown) => boolean)(error))
             return true
@@ -753,6 +768,7 @@ export class FailOnExceptionMiddlewareImpl implements JobMiddlewareObject {
         }
       }
     }
+
     return false
   }
 
@@ -765,6 +781,7 @@ export class FailOnExceptionMiddlewareImpl implements JobMiddlewareObject {
         ctx.fail(error instanceof Error ? error : new Error(String(error)))
         return
       }
+
       throw error
     }
   }

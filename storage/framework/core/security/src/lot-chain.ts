@@ -55,6 +55,7 @@ export function createLotTraceabilityChain(
       const normalizedLot = lotCode.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 64)
       if (!normalizedLot)
         throw new Error('Invalid lotCode')
+
       const key = storageKey(tenantId, normalizedLot)
       const list = kv.get<LotTraceEvent<TPayload>[]>(namespace, key, nowMs) ?? []
       const prev = list[list.length - 1]
@@ -93,6 +94,7 @@ export function createLotTraceabilityChain(
           return { valid: false, steps: list.length, brokenAtStep: item.step, tipHash: null }
         if (item.previousHash !== (tipHash ?? 'GENESIS'))
           return { valid: false, steps: list.length, brokenAtStep: item.step, tipHash: null }
+
         tipHash = eventHash
       }
       return {
@@ -110,6 +112,7 @@ export function createLotTraceabilityChain(
           const last = item.value.at(-1)
           if (!last)
             return []
+
           return {
             lotCode: last.lotCode,
             steps: item.value.length,

@@ -32,6 +32,7 @@ let version = 'unknown'
 try {
   const entry = Bun.resolveSync('pickier', root)
   pickier = await import(entry) as PickierModule
+
   try {
     version = (await import(Bun.resolveSync('pickier/package.json', root))).version ?? version
   }
@@ -51,6 +52,7 @@ function ignored(file: string): boolean {
   const rel = relative(root, file)
   if (rel.startsWith('..'))
     return true
+
   return pickier.shouldIgnorePath?.(file, config.ignores ?? []) ?? false
 }
 
@@ -58,6 +60,7 @@ async function handle(request: PickierRequest): Promise<PickierResult> {
   if (request.op === 'lint') {
     if (ignored(request.file))
       return { op: 'lint', issues: [] }
+
     const issues = await pickier.lintText(request.text, config, request.file)
     return { op: 'lint', issues: issues.map(({ line, column, ruleId, message, severity, help }) => ({ line, column, ruleId, message, severity, help })) }
   }
@@ -76,6 +79,7 @@ for await (const line of console) {
     continue
 
   let request: PickierRequest
+
   try {
     request = JSON.parse(line)
   }

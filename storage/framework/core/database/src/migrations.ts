@@ -81,6 +81,7 @@ import {
   withoutProtectedTableDropSql,
   withoutRuntimeOwnedTableSql,
 } from './migration-sql-transforms'
+
 export {
   guardPostgresEnumTypes,
   idempotentSql,
@@ -203,6 +204,7 @@ function getDialect(): 'sqlite' | 'mysql' | 'vitess' | 'postgres' {
   // use the real 'singlestore' dialect so bun-query-builder's SingleStore
   // driver drops foreign keys (which SingleStore rejects). See getQbDialect.
   if (driver === 'singlestore') return 'mysql'
+
   if (driver === 'dynamodb') {
     throw new Error(
       '[database] DB_CONNECTION=dynamodb is not compatible with the SQL migration runner. '
@@ -210,6 +212,7 @@ function getDialect(): 'sqlite' | 'mysql' | 'vitess' | 'postgres' {
       + 'API from @stacksjs/database directly. To run SQL migrations, set DB_CONNECTION to one of: sqlite, turso, mysql, singlestore, vitess, postgres.',
     )
   }
+
   throw new Error(
     `[database] Unknown DB_CONNECTION "${driver}". Allowed values: sqlite, turso, mysql, singlestore, vitess, postgres, dynamodb.`,
   )
@@ -264,8 +267,10 @@ function stageRunCorpus(dialect: string): { committed: string, staged: string } 
 function releaseRunCorpus(run: { staged: string } | undefined): void {
   if (!run)
     return
+
   if (runCorpus?.staged === run.staged)
     runCorpus = undefined
+
   try {
     rmSync(run.staged, { recursive: true, force: true })
   }
@@ -458,8 +463,10 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
    */
   try {
     const staleFiles = options.columnFiles ? [] : readdirSync(migrationsDir).filter(f => f.endsWith('.sql.unsupported'))
+
     for (const stale of staleFiles) {
       const original = join(migrationsDir, stale.slice(0, -'.unsupported'.length))
+
       try {
         if (!existsSync(original))
           renameSync(join(migrationsDir, stale), original)
@@ -472,6 +479,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
   catch { /* directory does not exist yet; handled below */ }
 
   let files: string[]
+
   try {
     const selected = options.columnFiles && new Set(options.columnFiles)
     files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql') && (!selected || selected.has(f)))
@@ -516,12 +524,14 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     feature: string,
   ): 'skipped' | 'quarantined' | 'runnable' => {
     const unsupported = statements.filter(s => pattern.test(s))
+
     if (unsupported.length === statements.length) {
       skipMigration(file, `SQLite does not support ${feature}`)
       return 'skipped'
     }
 
     const hiddenPath = `${filePath}.unsupported`
+
     try {
       renameSync(filePath, hiddenPath)
     }
@@ -597,9 +607,11 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
   // a duplicate from buddy regenerating migrations for an already-modeled
   // table — drop those instead of cluttering the directory.
   const createTableEarliest = new Map<string, string>()
+
   for (const file of files) {
     const m = file.match(/^\d+-create-(\w+)-table\.sql$/)
     if (!m || !m[1]) continue
+
     const tableName = m[1]
     const existing = createTableEarliest.get(tableName)
     if (!existing || file < existing) createTableEarliest.set(tableName, file)
@@ -629,6 +641,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
   const sqliteDbPath = sqliteDatabasePath()
   const borrowedSchema = options.schema !== undefined
   let sqliteDb: import('bun:sqlite').Database | null = borrowedSchema ? options.schema ?? null : null
+
   if (!borrowedSchema && existsSync(sqliteDbPath)) {
     try {
       const { Database } = require('bun:sqlite')
@@ -678,6 +691,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     // later migration removed is gone on purpose, and replaying it would fail
     // the whole batch instead of repairing anything.
     const declaredUniques = uniqueIndexFiles.get(file)
+
     if (sqliteDb && declaredUniques) {
       const liveDb = sqliteDb
       const missing = declaredUniques.filter(index =>
@@ -685,6 +699,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
         && !hasIndex(liveDb, `${index.table}_${index.name}`)
         && uniqueIndexIsRestorable(liveDb, index),
       )
+
       if (missing.length > 0) {
         log.info(`Re-queueing unique-index migration (index missing from database): ${file}`)
         replayMigrations.push(file)
@@ -707,6 +722,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     // MySQL/Postgres replay either. Safe to delete.
     const firstStatement = statements[0]
     const createTableMatch = firstStatement ? firstStatement.match(createTablePattern) : null
+
     if (createTableMatch && createTableMatch[1]) {
       const tableName = createTableMatch[1]
       const earliest = createTableEarliest.get(tableName)
@@ -829,12 +845,14 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     // Filter out DROP COLUMN statements for non-existent columns. Keep all other
     // statements unchanged.
     const hasDropColumn = statements.some(s => dropColumnPattern.test(s))
+
     if (hasDropColumn) {
       let modified = false
       const filteredStatements: string[] = []
 
       for (const stmt of statements) {
         const dropColMatch = stmt.match(dropColumnPattern)
+
         if (dropColMatch && dropColMatch[1] && dropColMatch[2]) {
           const tableName = dropColMatch[1]
           const columnName = dropColMatch[2]
@@ -857,6 +875,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
             // Sanitize table name to prevent SQL injection (only allow alphanumeric and underscores)
             const safeTableName = tableName.replace(/[^a-zA-Z0-9_]/g, '')
             const columns = (sqliteDb).prepare(`PRAGMA table_info("${safeTableName}")`).all() as Array<{ name: string }>
+
             if (columns.length === 0) {
               // The table may be pending in an earlier migration. Preserve the
               // drop when that create file still defines the legacy column.
@@ -869,7 +888,9 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
               modified = true
               continue
             }
+
             const columnExists = columns.some((col: { name: string }) => col.name === columnName)
+
             if (!columnExists) {
               log.info(`Skipping DROP COLUMN "${columnName}" from "${tableName}" - column does not exist: ${file}`)
               modified = true
@@ -887,6 +908,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
             continue
           }
         }
+
         filteredStatements.push(stmt)
       }
 
@@ -936,6 +958,7 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
       mkdirSync(dirname(dbPath), { recursive: true })
       const { Database } = require('bun:sqlite')
       const writeDb = new Database(dbPath)
+
       try {
         writeDb.exec(`CREATE TABLE IF NOT EXISTS migrations (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1111,11 +1134,13 @@ export function resetDatabaseBootstrapCache(): void {
  */
 export async function featureGatedMigrationFiles(dir: string = migrationDirectory()): Promise<Array<{ file: string, feature: string, table: string | null }>> {
   const gated: Array<{ file: string, feature: string, table: string | null }> = []
+
   try {
     if (!existsSync(dir)) return gated
 
     const gatedTables = await featureGatedTables(dir)
     if (gatedTables.length === 0) return gated
+
     const owners = new Map(gatedTables.map(entry => [entry.table, entry.feature]))
     const disabledFeatures = new Set(gatedTables.map(entry => entry.feature))
     const { migrationFeature, migrationSqlTables, migrationTable } = await import('@stacksjs/features')
@@ -1123,14 +1148,17 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
     for (const file of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
       const table = migrationTable(file)
       const owner = table ? owners.get(table) : undefined
+
       if (owner) {
         gated.push({ file, feature: owner, table })
         continue
       }
+
       if (!table) {
         const sql = readFileSync(join(dir, file), 'utf8')
         const touched = migrationSqlTables(sql)
         const feature = migrationFeature(file) ?? migrationFeature(file, sql)
+
         if (feature && disabledFeatures.has(feature)) {
           if (touched.length === 0 || touched.every(name => owners.has(name)))
             gated.push({ file, feature, table: null })
@@ -1146,6 +1174,7 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
   catch {
     // See hideDisabledFeatureMigrations: the gate is best-effort.
   }
+
   return gated
 }
 
@@ -1163,21 +1192,26 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
     const disabled = FEATURE_NAMES.filter(name => !isFeatureEnabled(name))
     const cmsPartialDisabled = isFeatureEnabled('cms') ? cmsDisabledTables(cmsSubsystems()) : []
     if (disabled.length === 0 && cmsPartialDisabled.length === 0) return []
+
     const cmsPrefix = cmsTablePrefix()
     const prefixedCmsTables = cmsPrefix
       ? new Set([...FEATURE_TABLES.cms, 'post_revisions'].map(table => `${cmsPrefix}${table}`))
       : null
     const appTables = await appModelTables()
     const appCreated = new Set<string>()
+
     if (existsSync(dir)) {
       const schemaDialect = getDialect() === 'postgres' ? 'postgres' : getDialect() === 'mysql' ? 'mysql' : 'sqlite'
+
       for (const file of readdirSync(dir).filter(f => isMigrationFile(f))) {
         const fileTable = migrationTable(file)
         if (migrationFeature(file) || (fileTable && prefixedCmsTables?.has(fileTable))) continue
+
         const sql = isTypeScriptMigrationFile(file)
           ? (await compileTypeScriptMigrationSql(join(dir, file), schemaDialect)).join(';\n')
           : readFileSync(join(dir, file), 'utf8')
         if (migrationFeature(file, sql)) continue
+
         for (const table of createdTablesOf(sqlStatementsOf(sql)))
           appCreated.add(table)
       }
@@ -1188,6 +1222,7 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
     const addGated = (table: string, feature: string, ignoreAppCreated = false): void => {
       if (seen.has(table) || appTables.has(table) || (!ignoreAppCreated && appCreated.has(table)))
         return
+
       seen.add(table)
       gated.push({ table, feature })
     }
@@ -1198,6 +1233,7 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
         if (feature === 'cms' && cmsPrefix)
           addGated(`${cmsPrefix}${table}`, 'cms', true)
       }
+
       if (feature === 'cms' && cmsPrefix)
         addGated(`${cmsPrefix}post_revisions`, 'cms', true)
     }
@@ -1260,6 +1296,7 @@ async function hideDisabledFeatureMigrations(
     if (gatedTables.size === 0) return hidden
 
     const files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
+
     for (const { file, feature } of gated) {
       const original = join(migrationsDir, file)
       const hiddenPath = `${original}.disabled`
@@ -1274,9 +1311,11 @@ async function hideDisabledFeatureMigrations(
     for (const file of files) {
       const filePath = join(migrationsDir, file)
       if (!existsSync(filePath)) continue
+
       const sql = readFileSync(filePath, 'utf8')
       const filtered = withoutGatedStatements(sql, gatedTables)
       if (filtered === sql) continue
+
       const backup = `${filePath}.ungated`
       await fs.rename(filePath, backup)
       writeFileSync(filePath, filtered)
@@ -1323,6 +1362,7 @@ async function hideDisabledFeatureMigrations(
 
 async function restoreHiddenMigrations(hidden: Array<{ original: string, hidden: string, feature: string }>): Promise<void> {
   const fs = await import('node:fs/promises')
+
   for (const { original, hidden: h } of hidden) {
     try {
       // A filtered file was written in place of the original, so it has to go
@@ -1364,6 +1404,7 @@ export async function countAppliedMigrations(): Promise<number> {
   // carry over. Reading 0 there skipped the repair, and the next `migrate`
   // re-ran the whole regenerated corpus.
   await ensureDatabaseConfigLoaded()
+
   try {
     // Plain SQL on purpose. This was a Kysely-style `select(eb => eb.fn.count())`,
     // which bun-query-builder rejects ("unsupported column"), and the catch below
@@ -1372,6 +1413,7 @@ export async function countAppliedMigrations(): Promise<number> {
     const rows = await db.unsafe('SELECT COUNT(*) AS n FROM migrations').execute() as unknown
     const row = (Array.isArray(rows) ? rows[0] : undefined) as { n?: unknown, N?: unknown } | undefined
     if (!row) return 0
+
     const n = Number(row.n ?? row.N ?? 0)
     return Number.isFinite(n) ? n : 0
   }
@@ -1434,15 +1476,18 @@ function makeMigrationsIdempotent(): void {
   const rewritten: string[] = []
   const migrationsDir = migrationDirectory('postgres')
   let files: string[]
+
   try {
     files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
   }
   catch {
     return
   }
+
   for (const f of files) {
     const p = join(migrationsDir, f)
     let sql: string
+
     try {
       sql = readFileSync(p, 'utf8')
     }
@@ -1457,6 +1502,7 @@ function makeMigrationsIdempotent(): void {
     // migrate` dead on the first enum, with an error naming a type that was
     // already exactly right.
     const next = normalizePostgresMigrationSql(sql)
+
     if (next !== sql) {
       try {
         writeFileSync(p, next)
@@ -1492,6 +1538,7 @@ async function loadLibsqlSchemaMirror(): Promise<import('bun:sqlite').Database> 
   mirror.exec('PRAGMA foreign_keys = OFF')
 
   const objects = await db.unsafe(`SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid`).execute() as unknown as SqliteMasterRow[]
+
   for (const object of objects) {
     try {
       mirror.exec(object.sql as string)
@@ -1506,6 +1553,7 @@ async function loadLibsqlSchemaMirror(): Promise<import('bun:sqlite').Database> 
   if (objects.some(object => object.type === 'table' && object.name === 'migrations')) {
     const recorded = await db.unsafe('SELECT migration FROM migrations').execute() as unknown as Array<{ migration: string }>
     const insert = mirror.prepare('INSERT OR IGNORE INTO migrations (migration) VALUES (?)')
+
     for (const row of recorded) {
       try {
         insert.run(row.migration)
@@ -1524,6 +1572,7 @@ async function loadLibsqlSchemaMirror(): Promise<import('bun:sqlite').Database> 
 async function recordLibsqlMigrations(record: string[], replay: string[]): Promise<void> {
   if (record.length === 0 && replay.length === 0)
     return
+
   try {
     await db.unsafe(`CREATE TABLE IF NOT EXISTS migrations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1544,6 +1593,7 @@ async function recordLibsqlMigrations(record: string[], replay: string[]): Promi
 async function preprocessLibsqlMigrations(options: Pick<PreprocessSqliteOptions, 'columnFiles' | 'typeScriptFiles'>): Promise<Array<{ original: string, hidden: string, feature: string }>> {
   const mirror = await loadLibsqlSchemaMirror()
   let ledger: { record: string[], replay: string[] } = { record: [], replay: [] }
+
   try {
     const quarantined = preprocessSqliteMigrations({
       ...options,
@@ -1566,17 +1616,20 @@ async function normalizeDoublePrefixedIndexesInDb(): Promise<void> {
   if (usesLibsql()) {
     const mirror = await loadLibsqlSchemaMirror()
     let renames: ReturnType<typeof doublePrefixedIndexRenames>
+
     try {
       renames = doublePrefixedIndexRenames(mirror)
     }
     finally {
       mirror.close()
     }
+
     for (const rename of renames) {
       await db.unsafe(rename.dropSql).execute()
       if (rename.createSql)
         await db.unsafe(rename.createSql).execute()
     }
+
     return
   }
 
@@ -1586,6 +1639,7 @@ async function normalizeDoublePrefixedIndexesInDb(): Promise<void> {
 
   const { Database } = require('bun:sqlite') as typeof import('bun:sqlite')
   const liveDb = new Database(dbPath)
+
   try {
     liveDb.exec('PRAGMA busy_timeout = 5000')
     normalizeDoublePrefixedIndexes(liveDb)
@@ -1604,12 +1658,14 @@ async function restoreUniqueIndexesAfterBatch(corpusDir: string): Promise<void> 
     await normalizeDoublePrefixedIndexesInDb()
     const mirror = await loadLibsqlSchemaMirror()
     let missing: ReturnType<typeof restorableMissingUniqueIndexes>
+
     try {
       missing = restorableMissingUniqueIndexes(mirror, corpusDir)
     }
     finally {
       mirror.close()
     }
+
     for (const index of missing) {
       try {
         await db.unsafe(index.statement).execute()
@@ -1618,8 +1674,10 @@ async function restoreUniqueIndexesAfterBatch(corpusDir: string): Promise<void> 
         const detail = error instanceof Error ? error.message : String(error)
         throw new Error(`Could not restore unique index "${index.name}" on "${index.table}" (declared in ${index.file}), which a later table rebuild dropped: ${detail}`)
       }
+
       log.info(`Restored unique index ${index.name} on ${index.table} (declared in ${index.file}, dropped by a later table rebuild)`)
     }
+
     return
   }
 
@@ -1629,6 +1687,7 @@ async function restoreUniqueIndexesAfterBatch(corpusDir: string): Promise<void> 
 
   const { Database } = require('bun:sqlite') as typeof import('bun:sqlite')
   const liveDb = new Database(dbPath)
+
   try {
     liveDb.exec('PRAGMA busy_timeout = 5000')
     for (const index of restoreDroppedUniqueIndexes(liveDb, corpusDir))
@@ -1656,6 +1715,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const pending = await pendingMigrationFiles()
     const dir = migrationDirectory(getDialect())
     const schemaDialect = normalizeSchemaDialect(getDialect())
+
     for (const file of pending) {
       try {
         const sql = isTypeScriptMigrationFile(file)
@@ -1687,6 +1747,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // the target DB to exist before we can connect to it for the
   // advisory lock). SQLite is fine to lock immediately.
   let lockHandle: { release: () => Promise<void> } | null = null
+
   try {
     // Step-progress logs stay at debug. On a no-op run (the common case
     // when the user re-issues `buddy migrate` against a clean DB) we
@@ -1710,6 +1771,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     // (auto-released on disconnect) and file-based on SQLite (with a
     // 60s staleness fallback so a crashed holder doesn't block forever).
     const dialect = getDialect()
+
     if (usesLibsql()) {
       // A Turso database is shared by every host that migrates it, so the
       // lock has to live in it rather than in a local file.
@@ -1739,6 +1801,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
         roots: packageMigrationRoots(),
         corpusDir: migrationDirectory(dialect),
       })
+
       if (staged.length > 0) {
         const packages = [...new Set(staged.map(s => s.package))].join(', ')
         log.info(`Staged ${staged.length} migration(s) from ${packages}`)
@@ -1753,6 +1816,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
 
     // A fresh database loads the schema dump first (supports `.ts` and `.sql`), as in Laravel, so preprocessing sees its tables.
     const schemaDump = findSchemaDumpPath(dialect)
+
     if (dialect === 'sqlite' && schemaDump && await countAppliedMigrations() === 0) {
       await loadSchemaDump(schemaDump)
       log.info(`Loaded the schema dump ${relative(process.cwd(), schemaDump)}`)
@@ -1799,6 +1863,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
      */
     const migrationsDir = migrationDirectory()
     let migrationSql = ''
+
     try {
       migrationSql = readdirSync(migrationsDir)
         .filter(file => file.endsWith('.sql'))
@@ -1819,6 +1884,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
         await db.unsafe(statement).execute()
 
       const preflight = notificationTablePreflight(migrationSql)
+
       if (preflight.length > 0) {
         const prepared = await migrateNotificationTables({ tables: preflight })
         if (!prepared.success)
@@ -1897,6 +1963,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
         ].sort((a, b) => a.file.localeCompare(b.file))
 
         const chunks: Array<{ kind: 'sql', files: string[] } | { kind: 'ts', file: string }> = []
+
         for (const item of ordered) {
           if (item.kind === 'ts') {
             chunks.push({ kind: 'ts', file: item.file })
@@ -1916,6 +1983,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
 
         for (let i = 0; i < chunks.length; i++) {
           const chunk = chunks[i]!
+
           if (chunk.kind === 'sql') {
             if (dialect === 'sqlite' && i > 0) {
               if (usesLibsql())
@@ -1923,12 +1991,14 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
               else
                 preprocessSqliteMigrations({ columnFiles: chunk.files })
             }
+
             if (sqlChunkCount === 1) {
               await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
             }
             else {
               const chunkDir = join(run.staged, `__chunk_${i}`)
               mkdirSync(chunkDir, { recursive: true })
+
               try {
                 for (const file of chunk.files)
                   writeFileSync(join(chunkDir, file), readFileSync(join(corpusDir, file)))
@@ -1959,8 +2029,10 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       catch (stampError) {
         log.warn(`[migration] Could not record the batch of the migrations that applied before the failure: ${stampError instanceof Error ? stampError.message : String(stampError)}`)
       }
+
       throw error
     }
+
     await stampNewlyApplied()
 
     const appliedAfter = await countAppliedMigrations()
@@ -2039,6 +2111,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     // Read without a fallback: an unreadable ledger proves nothing either way,
     // and treating it as empty would fail a migrate that worked.
     let ledgerRows: string[] | null = null
+
     try {
       const rows = await db.unsafe('SELECT migration FROM migrations').execute() as unknown
       ledgerRows = (Array.isArray(rows) ? rows : []).map(row => String((row as { migration?: unknown }).migration ?? ''))
@@ -2052,6 +2125,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       else
         log.warn(`[migration] Could not read the migrations table to confirm every file was applied: ${message}`)
     }
+
     const expectedCorpusFiles = [...listCorpusFiles(corpusDir), ...committedTsFiles]
     const stillPending = ledgerRows ? unrecordedMigrationFiles(expectedCorpusFiles, ledgerRows) : []
     if (stillPending.length > 0 && process.env.STACKS_ALLOW_PENDING_MIGRATIONS !== '1') {
@@ -2117,6 +2191,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
         + 'statements against the same rows and fails the same way. Clear or de-duplicate the '
         + 'offending rows first.',
       )
+
       if (viaIndex) {
         log.info(
           '[migration] The error names an index rather than a column, which SQLite only does for an '
@@ -2152,6 +2227,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
         // the original failure with a release error.
       }
     }
+
     await restoreHiddenMigrations(hidden)
     releaseRunCorpus(run)
   }
@@ -2209,6 +2285,7 @@ export async function pendingMigrationFiles(): Promise<string[]> {
   const gated = new Set((await featureGatedMigrationFiles(dir)).map(entry => entry.file))
 
   let ledger: string[] = []
+
   try {
     const rows = await db.unsafe('SELECT migration FROM migrations').execute() as unknown
     ledger = (Array.isArray(rows) ? rows : []).map(row => String((row as { migration?: unknown }).migration ?? ''))
@@ -2218,6 +2295,7 @@ export async function pendingMigrationFiles(): Promise<string[]> {
     if (!/no such table|does not exist|doesn't exist/i.test(message))
       throw error
   }
+
   const schemaDump = findSchemaDumpPath('sqlite')
   if (ledger.length === 0 && getDialect() === 'sqlite' && schemaDump)
     ledger = schemaDumpMigrations(readFileSync(schemaDump, 'utf8'))
@@ -2253,18 +2331,23 @@ export async function missingRecordedTables(): Promise<string[]> {
     return []
 
   const renamed = new Map<string, string>()
+
   for (const rename of frameworkRenamesForThisApp()) {
     for (const table of rename.tables)
       renamed.set(table.from.toLowerCase(), table.to.toLowerCase())
   }
+
   return missing.filter((table) => {
     // Follow the chain: a table renamed twice is present under its last name.
     const seen = new Set<string>([table])
+
     for (let current = renamed.get(table); current && !seen.has(current); current = renamed.get(current)) {
       if (live.has(current))
         return false
+
       seen.add(current)
     }
+
     return true
   })
 }
@@ -2403,7 +2486,9 @@ async function dropOrphanedEnumTypes(): Promise<void> {
     for (const name of names) {
       if (name.includes('\0'))
         continue
+
       const quoted = `"${name.replaceAll('"', '""')}"`
+
       try {
         await db.unsafe(`DROP TYPE IF EXISTS ${quoted} CASCADE`).execute()
         log.debug(`Dropped orphaned enum type: ${name}`)
@@ -2449,6 +2534,7 @@ async function dropFrameworkTables(dialect: 'sqlite' | 'mysql' | 'vitess' | 'pos
     try {
       // SQLite uses double quotes or no quotes, MySQL uses backticks, Postgres uses double quotes with CASCADE
       let dropSql: string
+
       if (dialect === 'postgres') {
         dropSql = `DROP TABLE IF EXISTS "${tableName}" CASCADE`
       }
@@ -2549,6 +2635,7 @@ export function catchUpSnapshotFrameworkRenames(options: { persist: boolean, gua
   else {
     log.debug(`[migration] Previewing against the snapshot with framework renames applied: ${changes.join(', ')}`)
   }
+
   return { changes, plan }
 }
 
@@ -2685,6 +2772,7 @@ export async function pendingMigrationOperations(options: GenerateMigrationsOpti
     throw new Error(`Unknown migration dialect "${options.dialect}". Use one of: ${MIGRATION_DIALECTS.join(', ')}.`)
   if (resolveGenerateOptions(options).fromDb)
     throw new Error(`--from-db diffs against the attached ${attachedDriver()} database, so it cannot inspect ${options.dialect} migrations.`)
+
   return withGenerationDialect(options.dialect, () => pendingMigrationOperationsForDialect(options))
 }
 
@@ -2694,6 +2782,7 @@ async function pendingMigrationOperationsForDialect(options: GenerateMigrationsO
   const { modelsDir, skip, protectedTables } = prepareMigrationModelsDir()
   if (skip)
     return []
+
   const { applyRenames, fromDb } = resolveGenerateOptions(options)
   const qbDialect = getQbDialect()
   const result = await generateFromMigrationModels(modelsDir, {
@@ -2735,6 +2824,7 @@ async function relevantMigrationOperations(source: MigrationOperation[], protect
   // gate, or migrate never shows "nothing to migrate" (stacksjs/stacks#2075).
   if (!operations.some((op: MigrationOperation) => op.kind === 'drop_column'))
     return operations
+
   return withoutManagedColumnDrops(operations, await frameworkManagedColumns())
 }
 
@@ -2776,6 +2866,7 @@ function readStoredMigrationPlan(dialect: string): MigrationPlan | undefined {
     return undefined
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(readFileSync(snapshotPath, 'utf8'))
   }
@@ -2789,6 +2880,7 @@ function readStoredMigrationPlan(dialect: string): MigrationPlan | undefined {
   const candidate = parsed && typeof parsed === 'object' && 'plan' in parsed
     ? (parsed as { plan?: unknown }).plan
     : parsed
+
   if (!candidate || typeof candidate !== 'object' || !Array.isArray((candidate as { tables?: unknown }).tables)) {
     throw new TypeError(
       `The migration snapshot has an invalid structure: ${snapshotPath}. Repair or regenerate it before creating migrations.`,
@@ -2809,6 +2901,7 @@ export function preserveMigrationPlanTableOrder(
   ): T[] => {
     if (!previousValues)
       return [...values]
+
     const previousOrder = new Map(previousValues.map((value, index) => [keyFor(value), index]))
     const nextOrder = new Map(values.map((value, index) => [keyFor(value), index]))
     const previousCount = previousValues.length
@@ -2836,6 +2929,7 @@ export function preserveMigrationPlanTableOrder(
           ) {
             return column
           }
+
           const portableColumn = { ...column }
           delete portableColumn.enumTypeName
           return portableColumn
@@ -2865,20 +2959,24 @@ export function preserveMigrationPlanTableOrder(
 function detectSnapshotDialectMismatch(dialect: string): string | null {
   const qbDir = resolveSnapshotDir()
   let files: string[]
+
   try {
     files = readdirSync(qbDir)
   }
   catch {
     return null // no snapshot dir yet — first-ever generate, nothing to clobber
   }
+
   const snapshotFor = (d: string): string => `model-snapshot.${d}.json`
   if (files.includes(snapshotFor(dialect)))
     return null // resolved dialect already has a snapshot — normal incremental generate
+
   for (const f of files) {
     const m = /^model-snapshot\.(\w+)\.json$/.exec(f)
     if (m?.[1] && m[1] !== dialect)
       return m[1]
   }
+
   return null // no snapshots at all for any dialect — nothing to conflict with
 }
 
@@ -2889,6 +2987,7 @@ export async function generateMigrations(options: GenerateMigrationsOptions = {}
   // Manual commands, dev and the machine watcher all share the corpus and
   // snapshots, even when no database server is reachable.
   let lock: Awaited<ReturnType<typeof acquireMigrationLock>>
+
   try {
     const runtime = path.frameworkRuntimePath()
     mkdirSync(runtime, { recursive: true })
@@ -2897,6 +2996,7 @@ export async function generateMigrations(options: GenerateMigrationsOptions = {}
   catch (error) {
     return err(handleError(`Could not lock migration generation: ${error instanceof Error ? error.message : String(error)}`, error))
   }
+
   try {
     if (!options.dialect || options.dialect === attachedDriver())
       return await generateMigrationsForDialect(options)
@@ -2917,6 +3017,7 @@ export async function generateMigrations(options: GenerateMigrationsOptions = {}
 function withAttachedDialect<T>(work: () => T): T {
   const previous = generationDialect
   generationDialect = undefined
+
   try {
     return work()
   }
@@ -2929,6 +3030,7 @@ function withAttachedDialect<T>(work: () => T): T {
 async function withGenerationDialect<T>(dialect: GenerationDialect, work: () => Promise<T>): Promise<T> {
   const previous = generationDialect
   generationDialect = dialect
+
   try {
     return await work()
   }
@@ -2946,12 +3048,14 @@ export async function siblingMigrationDialects(): Promise<GenerationDialect[]> {
   await ensureDatabaseConfigLoaded()
   configureQueryBuilder()
   let files: string[]
+
   try {
     files = readdirSync(resolveSnapshotDir())
   }
   catch {
     return []
   }
+
   return MIGRATION_DIALECTS.filter(dialect => dialect !== attachedDriver() && files.includes(`model-snapshot.${dialect}.json`))
 }
 
@@ -2965,18 +3069,21 @@ export async function siblingMigrationDialects(): Promise<GenerationDialect[]> {
  */
 export async function dialectsBehindModels(): Promise<GenerationDialect[]> {
   const behind: GenerationDialect[] = []
+
   for (const dialect of await siblingMigrationDialects()) {
     const changed = await withGenerationDialect(dialect, async () => {
       configureQueryBuilder()
       const { modelsDir, skip } = prepareMigrationModelsDir()
       if (skip)
         return false
+
       const result = await generateFromMigrationModels(modelsDir, { dialect: getQbDialect(), dryRun: true })
       return Boolean(result.hasChanges)
     }).catch(() => false)
     if (changed)
       behind.push(dialect)
   }
+
   return behind
 }
 
@@ -3006,6 +3113,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // Another dialect's run must have a corpus of its own. Sharing the attached
     // dialect's directory would put two dialects' SQL in one corpus.
     const otherDialect = generationDialect !== undefined && generationDialect !== attachedDriver()
+
     if (otherDialect) {
       const attachedDir = withAttachedDialect(() => migrationDirectory())
       if (migrationDirectory(dialect) === attachedDir) {
@@ -3018,6 +3126,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
 
     const mismatch = detectSnapshotDialectMismatch(dialect)
     const flatMigrationDir = join(process.cwd(), 'database', 'migrations')
+
     if (mismatch && migrationDirectory(dialect) === flatMigrationDir) {
       const snapshotDir = snapshotDirLabel()
       return err(new Error(
@@ -3036,6 +3145,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     const storedPlan = readStoredMigrationPlan(getQbDialect())
 
     const { modelsDir, sources, excludedTables, protectedTables } = prepareMigrationModelsDir()
+
     if (!sources) {
       if (options.trackIgnored !== false)
         trackIgnoredGeneratedMigrations(migrationDirectory())
@@ -3081,9 +3191,11 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     if (options.allowDestructive === false || isDestructiveCommandsProhibited()) {
       const operations = await relevantMigrationOperations(result.operations ?? [], protectedTables)
       const destructive = operations.find(operation => operation.destructive)
+
       if (destructive) {
         if (isDestructiveCommandsProhibited())
           return err(new DestructiveCommandProhibitedError(`generateMigrations (${destructive.table})`) as Error)
+
         return err(new Error(`Potentially destructive change to ${destructive.table}. Review it with buddy generate:migrations.`))
       }
     }
@@ -3102,6 +3214,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
         log.debug(`[migration] Left out ${runtimeOwned.removed.length} generated statement(s) for tables the framework creates itself`)
       sqlStatements = runtimeOwned.statements
     }
+
     if (result.hasChanges && sqlStatements.length > 0) {
       const filtered = withoutManagedColumnDropSql(sqlStatements, await frameworkManagedColumns(), result.operations ?? [])
       if (filtered.removed.length > 0)
@@ -3116,6 +3229,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // sees its table count fall by sixty, and should know why nothing dropped.
     if (result.hasChanges && sqlStatements.length > 0 && protectedTables.length > 0) {
       const filtered = withoutProtectedTableDropSql(sqlStatements, protectedTables, result.operations ?? [])
+
       if (filtered.removed.length > 0) {
         log.info(
           `[migration] Left ${filtered.removed.length} framework-owned table(s) in place rather than dropping them. `
@@ -3123,6 +3237,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
           + `Set database.models.includeFrameworkDefaults to keep generating them (stacksjs/stacks#2220).`,
         )
       }
+
       sqlStatements = filtered.statements
     }
 
@@ -3134,6 +3249,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // leaves the column as it is, which is what it already was.
     if (result.hasChanges && sqlStatements.length > 0) {
       const dangling = findDanglingTypeReferences(sqlStatements)
+
       if (dangling.length > 0) {
         // Create the type rather than dropping the statement that needs it.
         // The values are in the plan - the model declared them - so the enum
@@ -3141,6 +3257,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
         // statement left the column as whatever it already was, which meant a
         // model change silently did not happen.
         const created = createMissingEnumTypes(dangling, result.plan)
+
         if (created.statements.length > 0) {
           sqlStatements = [...created.statements, ...sqlStatements]
           log.debug(`[migration] Created ${created.statements.length} enum type(s) an ALTER needed: ${created.defined.join(', ')}`)
@@ -3151,6 +3268,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
         // migration at that file. Those are still dropped, and still said out
         // loud, because the column keeps whatever it already was.
         const unresolved = dangling.filter(name => !created.defined.includes(name))
+
         if (unresolved.length > 0) {
           const before = sqlStatements.length
           sqlStatements = sqlStatements.filter((statement: string) => !referencesUndefinedType(statement, unresolved))
@@ -3179,11 +3297,13 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // goes ahead. They stay in the snapshot (below), so the next run proposes
     // them again. See `held-back-changes.ts`.
     let heldBack: MigrationOperation[] = []
+
     if (holdsBackDestructive(options) && result.hasChanges && sqlStatements.length > 0) {
       const relevant = await relevantMigrationOperations(result.operations ?? [], protectedTables)
       const split = holdBackDestructiveChanges(sqlStatements, relevant)
       sqlStatements = split.statements
       heldBack = split.held
+
       if (heldBack.length > 0) {
         log.warn(`[migration] Held back ${heldBack.length} change${heldBack.length === 1 ? '' : 's'} that would delete data. Everything else was generated:`)
         for (const operation of heldBack)
@@ -3195,8 +3315,10 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     if (result.hasChanges || extensionStatements.length > 0) {
       const dir = migrationDirectory()
       const tsCommittedSql: string[] = []
+
       try {
         const schemaDialect = getDialect() === 'postgres' ? 'postgres' : getDialect() === 'mysql' ? 'mysql' : 'sqlite'
+
         for (const f of readdirSync(dir).filter(f => isTypeScriptMigrationFile(f)).sort()) {
           const compiled = await compileTypeScriptMigrationSql(join(dir, f), schemaDialect)
           if (compiled.length > 0)
@@ -3300,10 +3422,13 @@ function splitTopLevelSqlList(body: string): string[] {
   let depth = 0
   let inSingleQuote = false
   let current = ''
+
   for (let i = 0; i < body.length; i++) {
     const ch = body[i]!
+
     if (ch === '\'') {
       current += ch
+
       if (inSingleQuote && body[i + 1] === '\'') {
         current += '\''
         i++
@@ -3313,6 +3438,7 @@ function splitTopLevelSqlList(body: string): string[] {
       }
       continue
     }
+
     if (!inSingleQuote) {
       if (ch === '(')
         depth++
@@ -3324,8 +3450,10 @@ function splitTopLevelSqlList(body: string): string[] {
         continue
       }
     }
+
     current += ch
   }
+
   parts.push(current)
   return parts
 }
@@ -3354,11 +3482,13 @@ export function enumTypesReferencedBy(statements: readonly string[]): Set<string
       record(match[1])
 
     const createBody = statement.match(/^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["'`]?\w+["'`]?\.)?["'`]?\w+["'`]?\s*\(([\s\S]*)\)\s*;?\s*$/i)?.[1]
+
     if (createBody) {
       for (const rawPart of splitTopLevelSqlList(createBody)) {
         const part = rawPart.trim()
         if (!part || TABLE_CONSTRAINT_HEAD_RE.test(part))
           continue
+
         const colType = part.match(/^"[^"]+"\s+(?:"[^"]+"\.)?"([^"]+)"/)
         if (colType?.[1])
           record(colType[1])
@@ -3386,6 +3516,7 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
   availableTypeStatements: ReadonlyMap<string, string>
   plan?: MigrationPlanLike
 }): string[] {
+
   const prependedTypes: string[] = []
   const timeline: Array<
     | { kind: 'staying', name: string, definedTypes: ReadonlySet<string> }
@@ -3396,6 +3527,7 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
   ].sort((a, b) => a.name.localeCompare(b.name))
 
   const definedBefore = new Set<string>()
+
   for (const entry of timeline) {
     if (entry.kind === 'staying') {
       for (const typeName of entry.definedTypes)
@@ -3405,9 +3537,11 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
 
     const ownBeforeUse = new Set<string>()
     const missingForFile: string[] = []
+
     for (const stmt of entry.group.statements) {
       for (const created of enumTypesCreatedBy([stmt]))
         ownBeforeUse.add(created.toLowerCase())
+
       for (const used of enumTypesReferencedBy([stmt])) {
         if (!definedBefore.has(used) && !ownBeforeUse.has(used) && !missingForFile.includes(used))
           missingForFile.push(used)
@@ -3416,8 +3550,10 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
 
     if (missingForFile.length > 0) {
       const toPrepend: string[] = []
+
       for (const typeName of missingForFile) {
         const direct = input.availableTypeStatements.get(typeName)
+
         if (direct) {
           toPrepend.push(direct)
           definedBefore.add(typeName)
@@ -3425,6 +3561,7 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
         }
         else {
           const fallback = createMissingEnumTypes([typeName], input.plan)
+
           if (fallback.statements.length > 0) {
             toPrepend.push(...fallback.statements)
             definedBefore.add(typeName)
@@ -3432,6 +3569,7 @@ export function ensurePostgresEnumTypesBeforeUse(input: {
           }
         }
       }
+
       if (toPrepend.length > 0)
         entry.group.statements = [...toPrepend, ...entry.group.statements]
     }
@@ -3495,9 +3633,11 @@ export function createMissingEnumTypes(
   for (const table of plan?.tables ?? []) {
     if (!table.table)
       continue
+
     for (const column of table.columns ?? []) {
       if (!column.name || !column.enumValues?.length)
         continue
+
       values.set(`${table.table}_${column.name}_type`, column.enumValues)
     }
   }
@@ -3550,10 +3690,12 @@ export function inlineSqliteAddedColumnReferences(
   for (const table of plan?.tables ?? []) {
     if (!table.table)
       continue
+
     for (const column of table.columns ?? []) {
       const reference = column.references
       if (!column.name || !reference?.table || !reference.column)
         continue
+
       references.set(`${table.table}.${column.name}`, {
         table: reference.table,
         column: reference.column,
@@ -3609,6 +3751,7 @@ export function tablesOperatedOn(sql: string): string[] {
   for (const statement of sqlStatementsOf(sql)) {
     const stmt = statement.trim()
     const direct = stmt.match(/^(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|TRUNCATE\s+TABLE)\s+["'`]?(\w+)["'`]?/i)
+
     if (direct?.[1]) {
       tables.add(direct[1].toLowerCase())
       continue
@@ -3697,6 +3840,7 @@ export function describeMigrationContent(sql: string): MigrationContent {
       return
 
     const guarded = guardedBlockStatements(stmt)
+
     if (guarded) {
       for (const inner of guarded)
         visit(inner)
@@ -3705,36 +3849,42 @@ export function describeMigrationContent(sql: string): MigrationContent {
 
     let m = MIG_CREATE_TYPE_ENUM_RE.exec(stmt)
       ?? MIG_ALTER_TYPE_ADD_VALUE_RE.exec(stmt)
+
     if (m) {
       add(content.types, m[1])
       return
     }
 
     m = MIG_DROP_TYPE_RE.exec(stmt)
+
     if (m) {
       add(content.droppedTypes, m[1])
       return
     }
 
     m = MIG_DROP_INDEX_RE.exec(stmt)
+
     if (m) {
       add(content.droppedIndexes, m[1])
       return
     }
 
     m = MIG_DML_TABLE_RE.exec(stmt)
+
     if (m) {
       add(content.dataTables, m[1])
       return
     }
 
     m = MIG_COPY_FROM_RE.exec(stmt)
+
     if (m) {
       add(content.seedTables, m[1])
       return
     }
 
     m = MIG_INSERT_INTO_RE.exec(stmt)
+
     if (m) {
       // `INSERT ... SELECT ... FROM other` moves rows that already exist - a
       // SQLite table rebuild is the common case - so it is not reference data.
@@ -3748,6 +3898,7 @@ export function describeMigrationContent(sql: string): MigrationContent {
     }
 
     const shape = indexShape(stmt)
+
     if (shape) {
       add(content.createdIndexes, shape.name)
       content.other = true
@@ -3822,13 +3973,16 @@ export function columnsDefinedByCreate(statement: string): string[] {
       depth++
     if (char === ')')
       depth--
+
     if (char === ',' && depth === 0) {
       parts.push(current)
       current = ''
       continue
     }
+
     current += char
   }
+
   parts.push(current)
 
   const constraint = /^\s*(?:PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|CONSTRAINT|KEY|INDEX)\b/i
@@ -3852,6 +4006,7 @@ export function columnsProducedByMigrations(dir: string, files: readonly string[
 
   for (const file of [...files].sort()) {
     let content: string
+
     try {
       content = readFileSync(join(dir, file), 'utf8')
     }
@@ -3863,6 +4018,7 @@ export function columnsProducedByMigrations(dir: string, files: readonly string[
       const stmt = statement.trim()
 
       const create = stmt.match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?(\w+)["'`]?/i)
+
       if (create?.[1]?.toLowerCase() === target) {
         for (const column of columnsDefinedByCreate(stmt))
           columns.add(column.toLowerCase())
@@ -3880,10 +4036,12 @@ export function columnsProducedByMigrations(dir: string, files: readonly string[
       // A SQLite rebuild replaces the table wholesale: whatever the temp table
       // defines is what the real one ends up with.
       const rebuilt = stmt.match(/^ALTER\s+TABLE\s+["'`]?_qb_tmp_(\w+)["'`]?\s+RENAME\s+TO\s+["'`]?(\w+)["'`]?/i)
+
       if (rebuilt?.[2]?.toLowerCase() === target) {
         const temp = sqlStatementsOf(content).find(s =>
           new RegExp(`^CREATE\\s+TABLE\\s+["'\`]?_qb_tmp_${rebuilt[1]}["'\`]?`, 'i').test(s.trim()),
         )
+
         if (temp) {
           columns.clear()
           for (const column of columnsDefinedByCreate(temp))
@@ -3936,26 +4094,32 @@ export function rootedTableCatchUpStatements(
       depth++
     if (char === ')')
       depth--
+
     if (char === ',' && depth === 0) {
       parts.push(current)
       current = ''
       continue
     }
+
     current += char
   }
+
   parts.push(current)
 
   const constraint = /^\s*(?:PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|CONSTRAINT|KEY|INDEX)\b/i
+
   for (const raw of parts) {
     const part = raw.trim()
     if (!part || constraint.test(part))
       continue
+
     const name = part.match(/^["'`]?(\w+)["'`]?/)?.[1]
     if (name)
       definitions.set(name.toLowerCase(), part)
   }
 
   const statements: string[] = []
+
   for (const [name, definition] of definitions) {
     if (existingColumns.has(name))
       continue
@@ -3991,11 +4155,13 @@ export function rootedTableCatchUpStatements(
 /** The tables a set of generated statements creates, lowercased. */
 export function createdTablesOf(statements: readonly string[]): string[] {
   const tables = new Set<string>()
+
   for (const statement of statements) {
     const match = statement.trim().match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?(\w+)["'`]?/i)
     if (match?.[1])
       tables.add(match[1].toLowerCase())
   }
+
   return [...tables]
 }
 
@@ -4117,6 +4283,7 @@ export function migrationsOutsideCorpus(
 
   return files.filter((file) => {
     let contents: string
+
     try {
       contents = readFileSync(join(dir, file), 'utf8')
     }
@@ -4166,6 +4333,7 @@ export async function generateFullModelMigration(options: {
   try {
     const dialect = options.dialect ?? getQbDialect()
     let requestedVitessSharded: boolean | undefined
+
     if (dialect === 'vitess') {
       try {
         const { config, overridesReady } = await import('@stacksjs/config')
@@ -4196,6 +4364,7 @@ export async function generateFullModelMigration(options: {
       forceStage: true,
       ...(options.onlyExistingTables ? { includeFrameworkDefaults: true } : {}),
     })
+
     if (!sources) {
       return err(new Error(
         'No models found. Define models in app/Models, or ensure the framework defaults at '
@@ -4236,6 +4405,7 @@ export async function generateFullModelMigration(options: {
     const snapshotPath = join(resolveSnapshotDir(), `model-snapshot.${dialect}.json`)
     const parkedSnapshot = `${snapshotPath}.regenerating`
     let snapshotParked = false
+
     if (existsSync(snapshotPath)) {
       try {
         renameSync(snapshotPath, parkedSnapshot)
@@ -4245,6 +4415,7 @@ export async function generateFullModelMigration(options: {
     }
 
     let result: Awaited<ReturnType<typeof qbGenerateMigration>>
+
     try {
       result = await qbGenerateMigration(sources.dir, {
         dialect: dialect as 'sqlite' | 'mysql' | 'singlestore' | 'vitess' | 'postgres',
@@ -4424,12 +4595,14 @@ export async function regenerateMigrationCorpus(options: {
     const generated = await generateFullModelMigration({ dialect: options.dialect, onlyExistingTables: options.onlyExistingTables })
     if (!generated.isOk)
       return err(generated.error)
+
     const { dialect, statements, plan, sources } = generated.value
     const dir = options.dir ?? migrationDirectory(dialect)
 
     let groups = groupGeneratedStatements(statements)
 
     let existing: string[] = []
+
     try {
       existing = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
     }
@@ -4442,6 +4615,7 @@ export async function regenerateMigrationCorpus(options: {
     // so nothing is out of scope and nothing is deleted for describing a table
     // the emit does not cover.
     let unrebuildable: string[] = []
+
     if (options.onlyExistingTables) {
       const corpusTables = new Set(tablesDefinedByCorpus(dir, existing))
       if (corpusTables.size === 0) {
@@ -4468,10 +4642,12 @@ export async function regenerateMigrationCorpus(options: {
           statements: group.statements.filter((statement) => {
             if (group.label === 'create-database-extensions')
               return dialect === 'postgres'
+
             if (group.label === 'create-database-types' || group.label === 'add-enum-values') {
               const declared = describeMigrationContent(statement).types
               return declared.some(typeName => neededEnumTypes.has(typeName))
             }
+
             const table = statementTable(statement)
             return table ? corpusTables.has(table.toLowerCase()) : false
           }),
@@ -4512,6 +4688,7 @@ export async function regenerateMigrationCorpus(options: {
     const contents = new Map<string, MigrationContent>()
     const contentOf = (file: string): MigrationContent => {
       let content = contents.get(file)
+
       if (!content) {
         try {
           content = describeMigrationContent(readFileSync(join(dir, file), 'utf8'))
@@ -4520,8 +4697,10 @@ export async function regenerateMigrationCorpus(options: {
           // Unreadable: cannot prove anything about it, so treat it as opaque.
           content = { types: [], droppedTypes: [], droppedIndexes: [], createdIndexes: [], dataTables: [], seedTables: [], createdTables: [], other: true }
         }
+
         contents.set(file, content)
       }
+
       return content
     }
     const namesNoTable = new Set(existing.filter((file) => {
@@ -4564,6 +4743,7 @@ export async function regenerateMigrationCorpus(options: {
     const emittedTypes = enumTypesCreatedBy(groups.flatMap(group => group.statements))
     const keptIndexes = new Set(certainlyKept.flatMap(file => contentOf(file).createdIndexes))
     const obsolete = new Map<string, 'types' | 'drop-index' | 'data'>()
+
     for (const file of namesNoTable) {
       // Only rows a kept file inserted EARLIER could be what a data fix was
       // written to clear.
@@ -4602,6 +4782,7 @@ export async function regenerateMigrationCorpus(options: {
     // it could. The gap is emitted as ADD COLUMN instead, which leaves the root
     // and the backfills exactly where they are.
     const catchUp: string[] = []
+
     for (const table of rootedTables) {
       const create = groups
         .flatMap(group => group.statements)
@@ -4642,6 +4823,7 @@ export async function regenerateMigrationCorpus(options: {
     // ledger reconciler matches a renumbered file by, so a database that
     // already ran it does not run it again.
     const writtenTables = new Set(createdTablesOf(writableGroups.flatMap(group => group.statements)))
+
     if (typeScriptFiles.length && writtenTables.size) {
       // Inspect forward declarations without executing application code. A
       // second CREATE could silently mask drift behind IF NOT EXISTS.
@@ -4650,19 +4832,23 @@ export async function regenerateMigrationCorpus(options: {
       // (stacksjs/stacks#3763).
       const modelVerifyModule = `${['.', 'model'].join('/')}-verify${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`
       const { applySchemaTables } = await import(new URL(modelVerifyModule, import.meta.url).href) as typeof import('./model-verify')
+
       for (const file of typeScriptFiles) {
         const tables = new Set<string>()
         applySchemaTables(readFileSync(join(dir, file), 'utf8'), tables)
+
         for (const table of tables) {
           if (writtenTables.has(table))
             return err(new Error(`Cannot regenerate ${table} as SQL because ${file} already creates it. Use buddy generate:migrations for incremental changes.`))
         }
       }
     }
+
     const relocating = preservedData.filter((file) => {
       const content = contentOf(file)
       return content.seedTables.some(table => writtenTables.has(table) && !content.createdTables.includes(table))
     })
+
     const staying = preserved.filter(file => !relocating.includes(file))
 
     const historicalBoundary = existing
@@ -4691,16 +4877,19 @@ export async function regenerateMigrationCorpus(options: {
     // its enum types defined beforehand.
     if (dialect === 'postgres') {
       const availableTypeStatements = new Map<string, string>()
+
       for (const stmt of statements) {
         for (const created of enumTypesCreatedBy([stmt])) {
           if (!availableTypeStatements.has(created))
             availableTypeStatements.set(created, stmt)
         }
       }
+
       const stayingFiles = staying
         .filter(file => file.endsWith('.sql'))
         .map((file) => {
           let definedTypes = new Set<string>()
+
           try {
             definedTypes = enumTypesCreatedBy(sqlStatementsOf(readFileSync(join(dir, file), 'utf8')))
           }
@@ -4814,13 +5003,16 @@ export interface CommittedMigrationIndex {
 export function indexCommittedMigrations(fileContents: readonly string[]): CommittedMigrationIndex {
   const createdTables = new Set<string>()
   const indexes = new Map<string, string>()
+
   for (const contents of fileContents) {
     for (const statement of sqlStatementsOf(contents)) {
       const table = createdTableName(statement)
+
       if (table) {
         createdTables.add(table)
         continue
       }
+
       const shape = indexShape(statement)
       // `IF NOT EXISTS` on a name already taken builds nothing.
       if (shape) {
@@ -4828,11 +5020,13 @@ export function indexCommittedMigrations(fileContents: readonly string[]): Commi
           indexes.set(shape.name, shape.key)
         continue
       }
+
       const dropped = droppedIndexName(statement)
       if (dropped)
         indexes.delete(dropped)
     }
   }
+
   return { sql: normalizeSqlForComparison(fileContents.join('\n')), createdTables, indexShapes: new Set(indexes.values()) }
 }
 
@@ -4847,6 +5041,7 @@ function sqliteCreateSignature(statement: string): string | null {
   const body = SQLITE_TABLE_BODY.exec(statement)?.[2]
   if (!body)
     return null
+
   return statementSignature(body)
 }
 
@@ -4864,22 +5059,27 @@ function assertSqliteSnapshotCreates(
 ): void {
   const knownTables = new Set(previousPlan.tables.map(table => table.table.toLowerCase()))
   const pending = new Map<string, string | null>()
+
   for (const statement of statements) {
     const table = createdTableName(statement)
     if (table && !knownTables.has(table) && index.createdTables.has(table))
       pending.set(table, sqliteCreateSignature(statement))
   }
+
   if (pending.size === 0)
     return
 
   const definitions = new Map<string, string | null>()
+
   for (const content of committed) {
     for (const statement of sqlStatementsOf(content)) {
       const created = createdTableName(statement)
+
       if (created && pending.has(created) && !definitions.has(created)) {
         definitions.set(created, sqliteCreateSignature(statement))
         continue
       }
+
       const mutated = SQLITE_MUTATED_TABLE.exec(statement)?.[1]?.toLowerCase()
       if (mutated && pending.has(mutated))
         definitions.set(mutated, null)
@@ -4888,6 +5088,7 @@ function assertSqliteSnapshotCreates(
         definitions.set(renamed, null)
     }
   }
+
   const unresolved = [...pending].filter(([table, desired]) => desired === null || definitions.get(table) !== desired).map(([table]) => table)
   if (unresolved.length > 0) {
     throw new Error(
@@ -4999,16 +5200,19 @@ async function ledgerNamesForNumbering(timeoutMs = 5000): Promise<string[] | nul
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     const query = Promise.resolve(db.unsafe('SELECT migration FROM migrations').execute() as unknown)
     const timeout = new Promise<'timeout'>((done) => {
       timer = setTimeout(() => done('timeout'), timeoutMs)
     })
     const rows = await Promise.race([query, timeout])
+
     if (rows === 'timeout') {
       query.catch(() => {})
       return null
     }
+
     return (Array.isArray(rows) ? rows : [])
       .map(row => String((row as { migration?: unknown }).migration ?? ''))
       .filter(name => name.length > 0)
@@ -5036,18 +5240,23 @@ async function compileCreateCandidates(plan: MigrationPlan, statements: string[]
   const dialect = plan.dialect
   if (dialect !== 'sqlite' && dialect !== 'postgres' && dialect !== 'mysql')
     return candidates
+
   const creates = new Set(statements.map(createdTableName).filter(Boolean))
   if (!creates.size)
     return candidates
+
   const dir = mkdtempSync(join(path.frameworkRuntimePath(), 'preview-migrations-'))
+
   try {
     for (const [index, table] of plan.tables.entries()) {
       const name = table.table.toLowerCase()
       if (!creates.has(name))
         continue
+
       const source = emitTypeScriptCreateTableMigration(table, dialect)
       const file = join(dir, `${index}.ts`)
       writeFileSync(file, source)
+
       try {
         const compiled = await compileTypeScriptMigrationSql(file, dialect)
         candidates.set(name, { source, signatures: compiled.map(statementSignature) })
@@ -5060,6 +5269,7 @@ async function compileCreateCandidates(plan: MigrationPlan, statements: string[]
   finally {
     rmSync(dir, { recursive: true, force: true })
   }
+
   return candidates
 }
 
@@ -5084,10 +5294,12 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
   // The qb diff will sometimes restate things after the snapshot gets rewritten,
   // and we'd rather no-op than create a duplicate file.
   const committed: string[] = []
+
   try {
     // In the order the runner applies them, so a later DROP INDEX counts.
     for (const f of readdirSync(migrationsDir).filter(f => f.endsWith('.sql')).sort())
       committed.push(readFileSync(join(migrationsDir, f), 'utf8'))
+
     if (extraCommittedSql && extraCommittedSql.length > 0) {
       committed.push(...extraCommittedSql)
     }
@@ -5097,6 +5309,7 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
       for (const f of readdirSync(migrationsDir).filter(f => isTypeScriptMigrationFile(f)).sort()) {
         const src = readFileSync(join(migrationsDir, f), 'utf8')
         const createMatches = src.matchAll(/\bSchema\.(?:create|createIfNotExists)\s*\(\s*['"`]([A-Za-z_]\w*)['"`]/g)
+
         for (const m of createMatches) {
           if (m[1])
             committed.push(`CREATE TABLE "${m[1]}" ();`)
@@ -5207,12 +5420,14 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
       continue
 
     const create = statement.match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)["`]?/i)
+
     if (create?.[1]) {
       creates.push({ statement, table: create[1] })
       continue
     }
 
     const constraint = statement.match(/^ALTER\s+TABLE\s+["`]?(\w+)["`]?\s+ADD\s+CONSTRAINT\s+([\s\S]+?);?$/i)
+
     if (constraint?.[1] && constraint[2]) {
       const references = [...constraint[2].matchAll(/REFERENCES\s+["`]?(\w+)["`]?/gi)]
         .flatMap(match => match[1] ? [match[1]] : [])
@@ -5241,6 +5456,7 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
   const sortTables = (ignoredEdges = new Set<string>()): string[] => {
     const remaining = new Set(createdTables)
     const sorted: string[] = []
+
     while (remaining.size > 0) {
       const ready = [...remaining]
         .filter(table => [...(dependencies.get(table) ?? [])].every((dependency) => {
@@ -5249,11 +5465,13 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
         .sort((a, b) => (createOrder.get(a) ?? 0) - (createOrder.get(b) ?? 0))
       if (ready.length === 0)
         break
+
       for (const table of ready) {
         remaining.delete(table)
         sorted.push(table)
       }
     }
+
     return sorted
   }
 
@@ -5276,6 +5494,7 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
     const closing = create.statement.lastIndexOf(')')
     if (closing < 0)
       return create.statement
+
     const before = create.statement.slice(0, closing).trimEnd()
     const after = create.statement.slice(closing)
     return `${before},\n  ${inline.map(constraint => constraint.body).join(',\n  ')}\n${after}`
@@ -5436,6 +5655,7 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
       // made a failure in a later rebuild replay already-committed changes.
       const rename = /^ALTER\s+TABLE\s+["`]?_qb_tmp_\w+["`]?\s+RENAME\s+TO\s+["`]?(\w+)["`]?$/i
       const table = sqlStatementsOf(stmt).map(statement => rename.exec(statement)?.[1]).find(Boolean)
+
       if (table) {
         push(`rebuild-${table}`, stmt)
         continue
@@ -5474,6 +5694,7 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
 
     const alter = stmt.match(/^\s*ALTER\s+TABLE\s+["`]?(\w+)["`]?\s+(?:ADD\s+COLUMN\s+["`]?(\w+)["`]?|DROP\s+COLUMN\s+["`]?(\w+)["`]?|ADD\s+CONSTRAINT)/i)
     const alterTable = alter?.[1]
+
     if (alter && alterTable) {
       // One migration per TABLE, not per column. Ten new attributes on a model
       // is one edit and one schema change; it used to become ten numbered
@@ -5496,6 +5717,7 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
     const idx = stmt.match(/^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)["`]?\s+ON\s+["`]?(\w+)["`]?/i)
     const idxName = idx?.[1]
     const idxTable = idx?.[2]
+
     if (idxName && idxTable) {
       push(createdTables.has(idxTable) ? `create-${idxTable}-table` : `create-${idxName}-index-in-${idxTable}`, stmt)
       continue
@@ -5565,6 +5787,7 @@ export function withTableDropsLast(groups: GeneratedGroup[], previousPlan?: Migr
   // references, so dependents are dropped before what they depend on.
   const drops = [...movable].reverse()
   const references = new Map<string, Set<string>>()
+
   for (const table of previousPlan?.tables ?? []) {
     references.set(table.table, new Set(table.columns.flatMap(column =>
       column.references?.table && column.references.table !== table.table ? [column.references.table] : [])))
@@ -5575,12 +5798,14 @@ export function withTableDropsLast(groups: GeneratedGroup[], previousPlan?: Migr
   const visit = (group: GeneratedGroup): void => {
     if (sorted.includes(group) || visiting.has(group))
       return
+
     visiting.add(group)
     // Anything dropped here that references this table must go before it.
     for (const other of drops) {
       if (other !== group && references.get(dropOf(other)!)?.has(dropOf(group)!))
         visit(other)
     }
+
     visiting.delete(group)
     sorted.push(group)
   }
@@ -5605,6 +5830,7 @@ export async function generateMigrations2(): Promise<Result<string, Error>> {
 
     const dialect = getDialect()
     const { modelsDir, skip } = prepareMigrationModelsDir()
+
     if (skip) {
       log.info('No app/Models directory found; using committed framework migrations')
       return ok('Migrations generated')

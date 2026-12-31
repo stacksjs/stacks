@@ -149,6 +149,7 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
     if (typeof price === 'string') {
       if (!price.startsWith('price_'))
         throw new Error(`[payments/connect] a catalog price id starts with "price_", got "${price}"`)
+
       return { price, quantity }
     }
 
@@ -156,6 +157,7 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
       throw new Error('[payments/connect] a recurring price needs a positive amount in minor units')
     if (!INTERVALS.includes(price.interval))
       throw new Error(`[payments/connect] interval must be one of ${INTERVALS.join(', ')}, got ${price.interval}`)
+
     const intervalCount = price.intervalCount ?? 1
     if (!Number.isInteger(intervalCount) || intervalCount < 1)
       throw new Error(`[payments/connect] intervalCount must be a positive whole number, got ${intervalCount}`)
@@ -214,6 +216,7 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
   function destinationOf(subscription: { transfer_data?: { destination?: string | { id?: string } | null } | null }): string | null {
     const destination = subscription.transfer_data?.destination
     if (!destination) return null
+
     const id = typeof destination === 'string' ? destination : destination.id
     return id || null
   }

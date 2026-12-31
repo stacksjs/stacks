@@ -74,6 +74,7 @@ export async function fetchErrorGroupPage(query: URLSearchParams): Promise<Error
     throw new Error(unavailable)
   if (!data || !Array.isArray(data.groups))
     throw new TypeError('Error groups were not returned in the expected shape.')
+
   return {
     groups: data.groups,
     total: Number(data.total || 0),
@@ -115,6 +116,7 @@ async function fetchErrorGroup(type: string, message: string): Promise<ErrorReco
  */
 async function fetchErrorStats(): Promise<ErrorStats | null> {
   const current = ++statsRequest
+
   try {
     const res = await dashboardApi<{ data?: ErrorStats }>(`${baseURL}/errors/stats`)
     if (current === statsRequest && res?.data)
@@ -132,6 +134,7 @@ async function fetchErrorStats(): Promise<ErrorStats | null> {
  */
 async function fetchErrorTimeline(): Promise<ErrorTimelinePoint[]> {
   const current = ++timelineRequest
+
   try {
     const res = await dashboardApi<{ data?: ErrorTimelinePoint[] }>(`${baseURL}/errors/timeline`)
     const data = res?.data ?? []

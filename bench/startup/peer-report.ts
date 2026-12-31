@@ -71,6 +71,7 @@ function validateVersions(result: PeerStartupResult, targetIds: readonly string[
   const packageNames = selectedPeerPackages(targetIds)
   if (!same(Object.keys(result.peerVersions).sort(), [...packageNames].sort()))
     throw new Error('Peer startup result has inconsistent peer version keys')
+
   for (const packageName of packageNames) {
     const version = result.peerVersions[packageName]
     if (!version || version === 'unavailable' || !/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(version))
@@ -93,6 +94,7 @@ export function validatePeerStartupResult(result: PeerStartupResult): void {
     throw new Error('Peer startup result requires at least 15 complete runs')
   if (!Array.isArray(result.targets) || result.targets.length < 2)
     throw new Error('Peer startup result requires at least two targets')
+
   const targetIds = result.targets.map(target => target.id)
   if (targetIds.some(id => !id) || new Set(targetIds).size !== targetIds.length || !targetIds.includes('bun-raw'))
     throw new Error('Peer startup result requires unique target IDs including bun-raw')
@@ -100,11 +102,13 @@ export function validatePeerStartupResult(result: PeerStartupResult): void {
     throw new Error('Peer startup result contains an incomplete target definition')
   if (!result.runtime?.version || result.runtime.requirement?.matches !== true || !result.runtime.requirement.range)
     throw new Error('Peer startup result has invalid runtime provenance')
+
   if (result.source?.changedDuringRun !== false
     || !result.source.before?.revision
     || result.source.before.revision !== result.source.after?.revision
     || result.source.before.fingerprint !== result.source.after?.fingerprint)
     throw new Error('Peer startup source changed during measurement')
+
   if (result.scenario?.id !== 'static-json'
     || result.scenario.method !== 'GET'
     || result.scenario.path !== '/bench/json'
@@ -114,6 +118,7 @@ export function validatePeerStartupResult(result: PeerStartupResult): void {
     throw new Error('Peer startup result has invalid scenario evidence')
   if (!result.frameworkPackages?.frameworkRouter?.version || !result.frameworkPackages?.bunRouter?.version)
     throw new Error('Peer startup result is missing framework package provenance')
+
   if (!result.stacksSourceModules || Object.keys(result.stacksSourceModules).length === 0
     || !result.stacksRuntimeDependencies || Object.keys(result.stacksRuntimeDependencies).length === 0)
     throw new Error('Peer startup result is missing Stacks source provenance')
@@ -121,10 +126,12 @@ export function validatePeerStartupResult(result: PeerStartupResult): void {
   validateVersions(result, targetIds)
   validatePeerStartupSamples(result.samples, result.runs, targetIds)
   const response = result.samples[0]!.response
+
   if (response.status !== result.scenario.expectedStatus
     || response.mediaType !== result.scenario.expectedMediaType
     || response.bodySha256 !== result.scenario.expectedBodySha256)
     throw new Error('Peer startup response evidence does not match the scenario')
+
   for (const metric of METRICS)
     validateMetric(result, targetIds, metric)
 }
@@ -158,6 +165,7 @@ function processPositionExposure(result: PeerStartupResult): { maximum: number, 
 function targetVersion(result: PeerStartupResult, target: Target): string {
   if (target.id.startsWith('stacks')) return result.frameworkPackages.frameworkRouter.version
   if (target.id === 'bun-raw') return result.runtime.version
+
   return result.peerVersions[target.id] ?? 'unknown'
 }
 
@@ -214,14 +222,18 @@ ${metricRows(result, 'rssBytes')}
 
 export function parsePeerStartupReportOptions(args: readonly string[]): PeerStartupReportOptions {
   const values: Record<string, string> = {}
+
   for (const argument of args) {
     const match = argument.match(/^--(input|output)=(.+)$/)
     if (!match) throw new Error(`Unknown or incomplete peer startup report option: ${argument}`)
+
     values[match[1]!] = match[2]!
   }
+
   for (const name of ['input', 'output']) {
     if (!values[name]) throw new Error(`Missing --${name}=... peer startup report option`)
   }
+
   return { input: values.input!, output: values.output! }
 }
 

@@ -42,6 +42,7 @@ export default new Job({
 
   async handle(payload?: DispatchAbandonedCartRecoveryJobPayload) {
     const secret = payload?.secret ?? process.env.CART_RECOVERY_SECRET ?? process.env.APP_KEY ?? ''
+
     if (!secret) {
       log.debug('[commerce] DispatchAbandonedCartRecoveryJob skipped: no CART_RECOVERY_SECRET or APP_KEY configured')
       return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
@@ -53,6 +54,7 @@ export default new Job({
     }
 
     let result: AbandonedCartDispatchResult
+
     try {
       result = await dispatchAbandonedCartRecovery({
         olderThanMinutes: payload?.olderThanMinutes,
@@ -68,6 +70,7 @@ export default new Job({
     catch (error) {
       if (!(error instanceof CartRecoveryNotMigratedError))
         throw error
+
       log.warn(`[commerce] abandoned carts are not announced: ${error.message}`)
       return { scanned: 0, dispatched: 0, failed: 0, results: [], skipped: true }
     }

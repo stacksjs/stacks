@@ -112,6 +112,7 @@ export function isValidOAuthRedirectUri(value: string): boolean {
     return false
 
   let url: URL
+
   try {
     url = new URL(value)
   }
@@ -155,6 +156,7 @@ function requestedAudiences(
 ): string[] {
   if (value == null)
     return []
+
   const resources = typeof value === 'string' ? [value] : [...value]
   if (resources.some(resource => !resource))
     reject('invalid_target', 'OAuth resources must not be empty.', redirectUri, state)
@@ -168,20 +170,25 @@ export function assertOAuthAuthorizationProviderPolicy(
 ): void {
   if (!provider.clientTypes.includes(request.clientType))
     reject('unauthorized_client', 'OAuth client type is no longer enabled by this provider.', request.redirectUri, request.state)
+
   for (const scope of request.scopes) {
     if (!provider.scopes[scope])
       reject('invalid_scope', `OAuth scope is no longer registered by this provider: ${scope}`, request.redirectUri, request.state)
   }
+
   if (request.resources.length !== request.audiences.length)
     reject('invalid_target', 'OAuth resource bindings are invalid.', request.redirectUri, request.state)
+
   for (const [index, resource] of request.resources.entries()) {
     if (provider.resources[resource]?.audience !== request.audiences[index])
       reject('invalid_target', `OAuth resource is no longer registered by this provider: ${resource}`, request.redirectUri, request.state)
   }
+
   for (const scope of request.scopes) {
     const allowedResources = provider.scopes[scope]?.resources
     if (!allowedResources?.length)
       continue
+
     if (!request.resources.length || request.resources.some(resource => !allowedResources.includes(resource)))
       reject('invalid_target', `OAuth scope is not valid for the requested resource: ${scope}`, request.redirectUri, request.state)
   }
@@ -225,6 +232,7 @@ export function validateOAuthAuthorizationRequest(
     reject('invalid_request', 'OAuth authorization request has an invalid S256 code challenge.', redirectUri, state)
 
   const scopes = requestedScopes(input.scope, redirectUri, state)
+
   for (const scope of scopes) {
     if (!client.scopes.includes(scope))
       reject('invalid_scope', `OAuth scope is not registered for this client: ${scope}`, redirectUri, state)
@@ -232,6 +240,7 @@ export function validateOAuthAuthorizationRequest(
 
   const audiences = requestedAudiences(input.resource, redirectUri, state)
   const resources: string[] = []
+
   for (const audience of audiences) {
     const matchingResources = Object.entries(provider.resources)
       .filter(([, resource]) => resource.audience === audience)

@@ -65,6 +65,7 @@ async function collectRoutes(strict: boolean): Promise<CollectedRoutes> {
   catch (error) {
     if (strict)
       throw error
+
     log.debug('[generate:types] Could not load routes for named-route types', { error })
     return { named: {}, redirects: [] }
   }
@@ -124,11 +125,13 @@ export const routeRedirects = {${redirectEntries ? `${redirectEntries}\n` : ''}}
 `
 
   const file = p.storagePath('framework/auto-imports/routes.ts')
+
   if (await Bun.file(file).text().catch(() => undefined) !== contents) {
     mkdirSync(dirname(file), { recursive: true })
     options.guard?.beforeWrite(file)
     writeFileSync(file, contents)
     options.guard?.afterWrite(file)
   }
+
   log.debug(`[generate:types] Wrote ${Object.keys(namedRoutes).length} named routes`)
 }

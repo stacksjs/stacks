@@ -20,8 +20,10 @@ export function wasRefusedByProvider(error: unknown, options: { repeated?: boole
   // Adyen: "request already processed or in progress".
   if (e?.driver === 'adyen' && String(e.code) === '704')
     return false
+
   const status = Number(e?.status ?? e?.statusCode)
   if (options.repeated && (status === 401 || status === 403 || status === 429))
     return false
+
   return status >= 400 && status < 500 && status !== 408 && status !== 409
 }

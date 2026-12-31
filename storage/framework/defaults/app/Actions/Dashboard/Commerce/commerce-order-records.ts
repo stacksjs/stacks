@@ -187,6 +187,7 @@ export function addOrderItemQuantity(
   )
   if (!orderIds.has(orderId))
     throw new TypeError(`${source}.order_id references missing Order ${orderId}.`)
+
   const quantity = commerceNumber(commerceValue(item, 'quantity'), source, 'quantity', {
     min: 1,
     integer: true,

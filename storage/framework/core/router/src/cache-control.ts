@@ -91,6 +91,7 @@ function seconds(name: string, value: number | undefined): number | undefined {
     return undefined
   if (!Number.isFinite(value) || value < 0)
     throw new RangeError(`[router] Cache policy ${name} must be a non-negative number of seconds, got ${String(value)}`)
+
   return Math.floor(value)
 }
 
@@ -105,6 +106,7 @@ export function validateCachePolicy(policy: CachePolicy): CachePolicy {
 export function isSharedCachePolicy(policy: CachePolicy): boolean {
   if (policy.noStore || policy.private)
     return false
+
   return policy.public === true || policy.sMaxAge !== undefined || policy.cdnMaxAge !== undefined
 }
 
@@ -112,6 +114,7 @@ export function isSharedCachePolicy(policy: CachePolicy): boolean {
 export function cacheControlValue(policy: CachePolicy, shared: boolean = isSharedCachePolicy(policy)): string {
   if (policy.noStore)
     return 'no-store'
+
   const parts: string[] = [shared ? 'public' : 'private']
   if (policy.noCache)
     parts.push('no-cache')
@@ -139,6 +142,7 @@ export function cdnCacheControlValue(policy: CachePolicy): string | undefined {
   const maxAge = seconds('cdnMaxAge', policy.cdnMaxAge) ?? seconds('sMaxAge', policy.sMaxAge)
   if (!isSharedCachePolicy(policy) || maxAge === undefined)
     return undefined
+
   const parts = ['public', `max-age=${maxAge}`]
   const swr = seconds('staleWhileRevalidate', policy.staleWhileRevalidate)
   if (swr !== undefined)
@@ -158,11 +162,13 @@ export function normalizeCacheQuery(url: string | URL, options: CacheQueryOption
   const parsed = new URL(String(url))
   const keep = options.params ? new Set(options.params.map(name => (options.lowercaseNames ? name.toLowerCase() : name))) : undefined
   const entries: Array<[string, string]> = []
+
   for (const [rawName, value] of parsed.searchParams) {
     const name = options.lowercaseNames ? rawName.toLowerCase() : rawName
     if (!keep || keep.has(name))
       entries.push([name, value])
   }
+
   entries.sort(([a, av], [b, bv]) => (a === b ? (av < bv ? -1 : av > bv ? 1 : 0) : a < b ? -1 : 1))
   const query = new URLSearchParams(entries).toString()
   return `${parsed.pathname}${query ? `?${query}` : ''}`
@@ -175,6 +181,7 @@ export function normalizeCacheQuery(url: string | URL, options: CacheQueryOption
 export function canonicalQueryRedirect(request: Request, options: CacheQueryOptions): Response | undefined {
   if (request.method !== 'GET' && request.method !== 'HEAD')
     return undefined
+
   const url = new URL(request.url)
   const rawCanonical = normalizeCacheQuery(url, options)
   // Collapse leading `//` or `/\` so a double-slashed pathname like `//evil.com?b=1&a=2`
@@ -184,22 +191,27 @@ export function canonicalQueryRedirect(request: Request, options: CacheQueryOpti
     : rawCanonical
   if (`${url.pathname}${url.search}` === canonical)
     return undefined
+
   return new Response(null, { status: 308, headers: { 'location': canonical, 'cache-control': 'public, max-age=86400' } })
 }
 
 function mergeVary(headers: Headers, names: readonly string[]): void {
   if (names.length === 0)
     return
+
   const current = (headers.get('vary') ?? '').split(',').map(name => name.trim()).filter(Boolean)
   if (current.includes('*'))
     return
+
   const seen = new Set(current.map(name => name.toLowerCase()))
+
   for (const name of names) {
     if (!seen.has(name.toLowerCase())) {
       current.push(name)
       seen.add(name.toLowerCase())
     }
   }
+
   headers.set('vary', current.join(', '))
 }
 
@@ -212,30 +224,37 @@ function splitEtagList(header: string): string[] {
   let current = ''
   let inQuotes = false
   let escaped = false
+
   for (let i = 0; i < header.length; i++) {
     const ch = header[i]!
+
     if (escaped) {
       current += ch
       escaped = false
       continue
     }
+
     if (ch === '\\' && inQuotes) {
       current += ch
       escaped = true
       continue
     }
+
     if (ch === '"') {
       inQuotes = !inQuotes
       current += ch
       continue
     }
+
     if (ch === ',' && !inQuotes) {
       tags.push(current)
       current = ''
       continue
     }
+
     current += ch
   }
+
   tags.push(current)
   return tags
 }
@@ -244,10 +263,12 @@ function splitEtagList(header: string): string[] {
 export function ifNoneMatchMatches(header: string | null, etag: string): boolean {
   if (!header)
     return false
+
   const opaque = (tag: string) => tag.trim().replace(/^W\//, '')
   const target = opaque(etag)
   if (!target)
     return false
+
   return splitEtagList(header).some(tag => tag.trim() === '*' || opaque(tag) === target)
 }
 
@@ -273,11 +294,13 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   const headers = new Headers(response.headers)
   headers.set('cache-control', cacheControlValue(policy, shared))
   const cdn = shared ? cdnCacheControlValue(policy) : undefined
+
   if (cdn) {
     headers.set('cdn-cache-control', cdn)
     if (policy.cloudflare)
       headers.set('cloudflare-cdn-cache-control', cdn)
   }
+
   if (shared && policy.tags?.length)
     headers.set('cache-tag', policy.tags.map(tag => tag.trim()).filter(Boolean).join(','))
   mergeVary(headers, [
@@ -288,6 +311,7 @@ export async function applyCachePolicy(request: Request, response: Response, pol
 
   let body: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array> | null = response.body
   const existingEtag = headers.get('etag')
+
   if (existingEtag && ifNoneMatchMatches(request.headers.get('if-none-match'), existingEtag)) {
     if (body)
       body.cancel().catch(() => {})
@@ -304,22 +328,28 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
   const MAX_AUTO_ETAG_BYTES = 2 * 1024 * 1024
   const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_ETAG_BYTES
+
   if (!existingEtag && policy.etag !== false && !policy.noStore && body && !isStreamOrBinary && !tooLargeForEtag) {
     const reader = body.getReader()
     const chunks: Uint8Array[] = []
     let total = 0
     let exceeded = false
+
     try {
       while (true) {
         const { done, value } = await reader.read()
+
         if (done) {
           reader.releaseLock()
           break
         }
+
         if (!value || value.byteLength === 0)
           continue
+
         chunks.push(value)
         total += value.byteLength
+
         if (total > MAX_AUTO_ETAG_BYTES) {
           exceeded = true
           break
@@ -340,7 +370,9 @@ export async function applyCachePolicy(request: Request, response: Response, pol
             controller.enqueue(chunks[chunkIdx++]!)
             return
           }
+
           const next = await reader.read()
+
           if (next.done) {
             reader.releaseLock()
             controller.close()
@@ -360,16 +392,19 @@ export async function applyCachePolicy(request: Request, response: Response, pol
     else {
       const merged = new Uint8Array(total)
       let offset = 0
+
       for (const chunk of chunks) {
         merged.set(chunk, offset)
         offset += chunk.byteLength
       }
+
       body = merged
       headers.set('etag', weakEtag(merged.buffer))
     }
   }
 
   const etag = headers.get('etag')
+
   if (etag && ifNoneMatchMatches(request.headers.get('if-none-match'), etag)) {
     if (body instanceof ReadableStream)
       body.cancel().catch(() => {})

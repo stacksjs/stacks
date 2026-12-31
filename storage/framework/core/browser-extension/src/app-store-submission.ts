@@ -175,6 +175,7 @@ async function updateAppInfo(client: AppStoreConnectClient, appId: string, confi
   const localization = localizations.data.find(item => item.attributes.locale === locale)
   if (!localization)
     throw new Error(`[browser-extension] App Store Connect app information is missing the ${locale} localization`)
+
   await client.request(`/appInfoLocalizations/${localization.id}`, {
     method: 'PATCH',
     body: JSON.stringify({
@@ -206,12 +207,14 @@ async function ensurePrice(client: AppStoreConnectClient, appId: string, config:
   const existing = await client.request<ListResponse<Record<string, unknown>>>(`/appPriceSchedules/${appId}/manualPrices?limit=200`)
   if (existing.data.length)
     return
+
   const baseTerritory = config.baseTerritory ?? 'USA'
   const pricePoints = await client.request<ListResponse<{ customerPrice: string }>>(`/apps/${appId}/appPricePoints?filter[territory]=${encodeURIComponent(baseTerritory)}&limit=200`)
   const requestedPrice = Number(config.price)
   const pricePoint = pricePoints.data.find(item => Number(item.attributes.customerPrice) === requestedPrice)
   if (!pricePoint)
     throw new Error(`[browser-extension] App Store price ${config.price} is unavailable in ${baseTerritory}`)
+
   const localId = '${price}'
   await client.request('/appPriceSchedules', {
     method: 'POST',
@@ -284,6 +287,7 @@ async function ensureVersionLocalization(
   const locale = config.locale ?? 'en-US'
   const localizations = await client.request<ListResponse<LocalizationAttributes>>(`/appStoreVersions/${versionId}/appStoreVersionLocalizations?limit=200`)
   let localization = localizations.data.find(item => item.attributes.locale === locale)
+
   if (!localization) {
     const created = await client.request<ResourceResponse<LocalizationAttributes>>('/appStoreVersionLocalizations', {
       method: 'POST',
@@ -328,6 +332,7 @@ async function ensureReviewDetail(client: AppStoreConnectClient, versionId: stri
     demoAccountRequired: false,
     ...(config.reviewContact.notes ? { notes: config.reviewContact.notes } : {}),
   }
+
   if (response.data) {
     await client.request(`/appStoreReviewDetails/${response.data.id}`, {
       method: 'PATCH',
@@ -335,6 +340,7 @@ async function ensureReviewDetail(client: AppStoreConnectClient, versionId: stri
     })
     return
   }
+
   await client.request('/appStoreReviewDetails', {
     method: 'POST',
     body: JSON.stringify({
@@ -352,6 +358,7 @@ async function ensureScreenshotSet(client: AppStoreConnectClient, localizationId
   const existing = response.data.find(item => item.attributes.screenshotDisplayType === displayType)
   if (existing)
     return existing.id
+
   const created = await client.request<ResourceResponse<ScreenshotSetAttributes>>('/appScreenshotSets', {
     method: 'POST',
     body: JSON.stringify({
@@ -374,17 +381,21 @@ async function waitForScreenshot(
   pollIntervalMs: number,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
+
   while (true) {
     const response = await client.request<ResourceResponse<ScreenshotAttributes>>(`/appScreenshots/${id}`)
     const state = response.data.attributes.assetDeliveryState?.state
     if (state === 'COMPLETE')
       return
+
     if (state === 'FAILED') {
       const detail = response.data.attributes.assetDeliveryState?.errors?.map(error => error.message).filter(Boolean).join('; ')
       throw new Error(`[browser-extension] App Store screenshot processing failed${detail ? `: ${detail}` : ''}`)
     }
+
     if (Date.now() >= deadline)
       throw new Error(`[browser-extension] timed out waiting for App Store screenshot ${response.data.attributes.fileName}`)
+
     await Bun.sleep(pollIntervalMs)
   }
 }
@@ -409,6 +420,7 @@ async function uploadScreenshot(
       },
     }),
   })
+
   for (const operation of reserved.data.attributes.uploadOperations ?? []) {
     const body = bytes.subarray(operation.offset, operation.offset + operation.length)
     await client.upload(operation.url, {
@@ -417,6 +429,7 @@ async function uploadScreenshot(
       body,
     })
   }
+
   await client.request(`/appScreenshots/${reserved.data.id}`, {
     method: 'PATCH',
     body: JSON.stringify({
@@ -441,19 +454,24 @@ async function syncScreenshotSet(
 ): Promise<void> {
   if (paths.length > 10)
     throw new Error('[browser-extension] App Store screenshot sets accept at most 10 images')
+
   const files = await Promise.all(paths.map(async (path) => {
     const absolute = resolve(cwd, path)
     await stat(absolute)
     const bytes = await readFile(absolute)
     return { absolute, name: basename(absolute), checksum: createHash('md5').update(bytes).digest('hex') }
   }))
+
   const existing = await client.request<ListResponse<ScreenshotAttributes>>(`/appScreenshotSets/${setId}/appScreenshots?limit=200`)
+
   for (const screenshot of existing.data) {
     const desired = files.find(file => file.name === screenshot.attributes.fileName)
+
     if (!desired || desired.checksum !== screenshot.attributes.sourceFileChecksum) {
       await client.request(`/appScreenshots/${screenshot.id}`, { method: 'DELETE' })
     }
   }
+
   for (const file of files) {
     const current = existing.data.find(screenshot => screenshot.attributes.fileName === file.name && screenshot.attributes.sourceFileChecksum === file.checksum)
     if (!current)
@@ -476,9 +494,11 @@ async function updateVersion(client: AppStoreConnectClient, version: SafariStore
       },
     }),
   })
+
   if (version.buildId) {
     const encryption = config.usesNonExemptEncryption ?? false
     const build = await client.request<ResourceResponse<{ usesNonExemptEncryption?: boolean }>>(`/builds/${version.buildId}?fields[builds]=usesNonExemptEncryption`)
+
     if (build.data.attributes.usesNonExemptEncryption === undefined || build.data.attributes.usesNonExemptEncryption === null) {
       await client.request(`/builds/${version.buildId}`, {
         method: 'PATCH',
@@ -497,24 +517,31 @@ async function updateVersion(client: AppStoreConnectClient, version: SafariStore
 async function submitVersions(client: AppStoreConnectClient, appId: string, versions: SafariStoreVersion[]): Promise<string[]> {
   const existing = await client.request<ListResponse<ReviewSubmissionAttributes>>(`/apps/${appId}/reviewSubmissions?limit=200`)
   const ids: string[] = []
+
   for (const version of versions) {
     const platform = applePlatform(version.platform)
     const platformSubmissions = existing.data.filter(item => item.attributes.platform === platform)
     let submission: Resource<ReviewSubmissionAttributes> | undefined
+
     for (const candidate of platformSubmissions) {
       const items = await client.request<ListResponse<Record<string, unknown>>>(`/reviewSubmissions/${candidate.id}/items?include=appStoreVersion&limit=200`)
       const alreadyAdded = (items.included ?? []).some(item => item.type === 'appStoreVersions' && item.id === version.id)
       if (!alreadyAdded)
         continue
+
       submission = candidate
+
       if (candidate.attributes.state !== 'READY_FOR_REVIEW') {
         ids.push(candidate.id)
         break
       }
     }
+
     if (submission && submission.attributes.state !== 'READY_FOR_REVIEW')
       continue
+
     submission ??= platformSubmissions.find(item => item.attributes.state === 'READY_FOR_REVIEW')
+
     if (!submission) {
       submission = (await client.request<ResourceResponse<ReviewSubmissionAttributes>>('/reviewSubmissions', {
         method: 'POST',
@@ -527,8 +554,10 @@ async function submitVersions(client: AppStoreConnectClient, appId: string, vers
         }),
       })).data
     }
+
     const items = await client.request<ListResponse<Record<string, unknown>>>(`/reviewSubmissions/${submission.id}/items?include=appStoreVersion&limit=200`)
     const alreadyAdded = (items.included ?? []).some(item => item.type === 'appStoreVersions' && item.id === version.id)
+
     if (!alreadyAdded) {
       await client.request('/reviewSubmissionItems', {
         method: 'POST',
@@ -543,6 +572,7 @@ async function submitVersions(client: AppStoreConnectClient, appId: string, vers
         }),
       })
     }
+
     await client.request(`/reviewSubmissions/${submission.id}`, {
       method: 'PATCH',
       body: JSON.stringify({
@@ -551,6 +581,7 @@ async function submitVersions(client: AppStoreConnectClient, appId: string, vers
     })
     ids.push(submission.id)
   }
+
   return ids
 }
 
@@ -565,6 +596,7 @@ export async function prepareSafariAppStoreSubmission(
   const store = config.safariAppStore
   if (!store)
     throw new Error('[browser-extension] Safari App Store automation needs safariAppStore in config/extension.ts')
+
   const cwd = options.cwd ?? process.cwd()
   const timeoutMs = options.screenshotTimeoutMs ?? 10 * 60_000
   const pollIntervalMs = options.screenshotPollIntervalMs ?? 5_000
@@ -574,17 +606,21 @@ export async function prepareSafariAppStoreSubmission(
   await ensureAvailability(client, appId, store.availableInNewTerritories ?? true)
 
   const results: SafariStoreSubmissionResult['versions'] = []
+
   for (const version of versions) {
     await updateVersion(client, version, store)
     const localizationId = await ensureVersionLocalization(client, version.id, store)
     await ensureReviewDetail(client, version.id, store)
+
     for (const displayType of displayTypesForPlatform(version.platform)) {
       const paths = store.screenshots[displayType] ?? []
       if (!paths.length)
         continue
+
       const setId = await ensureScreenshotSet(client, localizationId, displayType)
       await syncScreenshotSet(client, setId, paths, cwd, timeoutMs, pollIntervalMs)
     }
+
     results.push({ platform: version.platform, versionId: version.id, localizationId })
   }
 
@@ -603,23 +639,29 @@ export async function submitSafariAppStore(
 ): Promise<SafariStoreSubmissionResult> {
   if (!config.safariBundleId)
     throw new Error('[browser-extension] Safari App Store submission needs safariBundleId in config/extension.ts')
+
   const client = new AppStoreConnectClient(options)
   const app = await client.findApp(config.safariBundleId)
   if (!app)
     throw new Error('[browser-extension] the App Store Connect app record is missing')
+
   const selectedPlatforms = options.platforms ?? config.safariPlatforms ?? ['macos']
   const availableVersions = await client.listAppStoreVersions(app.id)
   const versions: SafariStoreVersion[] = []
   const versionStates: string[] = []
+
   for (const platform of selectedPlatforms) {
     const match = availableVersions.find(item => item.attributes.platform === applePlatform(platform) && item.attributes.versionString === options.version)
     if (!match)
       throw new Error(`[browser-extension] Safari ${platform} App Store version ${options.version} does not exist`)
+
     const build = await client.request<{ data: Resource<Record<string, unknown>> | null }>(`/appStoreVersions/${match.id}/build`)
     versions.push({ platform, id: match.id, buildId: build.data?.id })
     versionStates.push(match.attributes.appStoreState)
   }
+
   const shouldSubmit = options.submit ?? config.safariAppStore?.submitForReview ?? false
+
   if (shouldSubmit && versionStates.every(state => !editableVersionStates.has(state))) {
     const preparedVersions = await Promise.all(versions.map(async (version) => {
       const localizations = await client.request<ListResponse<LocalizationAttributes>>(`/appStoreVersions/${version.id}/appStoreVersionLocalizations?limit=200`)
@@ -631,5 +673,6 @@ export async function submitSafariAppStore(
       reviewSubmissionIds: await submitVersions(client, app.id, versions),
     }
   }
+
   return await prepareSafariAppStoreSubmission(client, config, app.id, versions, options)
 }

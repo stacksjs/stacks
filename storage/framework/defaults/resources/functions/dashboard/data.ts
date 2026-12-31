@@ -180,14 +180,17 @@ export function clearDashboardModelCache(): void {
 export async function recentRows<T = Record<string, unknown>>(Model: DashboardRowSource | null | undefined, limit = 10_000): Promise<T[]> {
   if (!Model)
     return []
+
   if (typeof Model.orderByDesc === 'function') {
     const rows = await Model.orderByDesc('id').limit(limit).get()
     return Array.isArray(rows) ? rows as T[] : []
   }
+
   if (typeof Model.limit === 'function') {
     const rows = await Model.limit(limit).get()
     return Array.isArray(rows) ? rows as T[] : []
   }
+
   const rows = typeof Model.all === 'function' ? await Model.all() : []
   return Array.isArray(rows) ? (rows.slice(0, limit) as T[]) : []
 }
@@ -214,9 +217,11 @@ async function discoverModelPaths(): Promise<Map<string, string[]>> {
         continue
 
       const glob = new Bun.Glob('**/*.ts')
+
       for await (const relativePath of glob.scan({ cwd: modelsRoot, onlyFiles: true })) {
         if (relativePath.endsWith('.test.ts') || relativePath.endsWith('.d.ts'))
           continue
+
         const name = basename(relativePath, '.ts')
         const candidates = paths.get(name) ?? []
         candidates.push(resolve(modelsRoot, relativePath))
@@ -259,18 +264,22 @@ async function importModel(name: string): Promise<DashboardDynamicModel | null> 
 
   for (const abs of candidates) {
     if (!existsSync(abs)) continue
+
     try {
       const mod = await import(abs) as { default?: DashboardDynamicModel } & DashboardDynamicModel
       const M = mod?.default ?? mod
+
       if (M) {
         modelCache.set(name, M)
         return M
       }
+
       throw new DashboardModelLoadError(name, `${abs} did not export a model`)
     }
     catch (error) {
       if (error instanceof DashboardModelLoadError)
         throw error
+
       throw new DashboardModelLoadError(name, `${abs}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
@@ -287,6 +296,7 @@ export async function loadModel(name: string): Promise<DashboardDynamicModel> {
   const Model = await importModel(name)
   if (!Model)
     throw new DashboardModelLoadError(name, 'no matching model file exists')
+
   return Model
 }
 
@@ -320,6 +330,7 @@ export async function allRows(Model: DashboardRowSource | null | undefined): Pro
     throw new TypeError('A model is required to read dashboard rows.')
 
   let rows: unknown
+
   if (typeof Model.all === 'function') {
     rows = await Model.all()
   }
@@ -332,6 +343,7 @@ export async function allRows(Model: DashboardRowSource | null | undefined): Pro
 
   if (!Array.isArray(rows))
     throw new TypeError('The dashboard model row query did not return an array.')
+
   return rows as Record<string, unknown>[]
 }
 
@@ -347,6 +359,7 @@ export async function countRows(Model: DashboardRowSource | null | undefined): P
     const count = Number(await Model.count())
     if (!Number.isFinite(count))
       throw new TypeError('The dashboard model count query did not return a finite number.')
+
     return count
   }
 
@@ -360,10 +373,12 @@ export async function countRows(Model: DashboardRowSource | null | undefined): P
  */
 export function safeGet(row: unknown, key: string, fallback: unknown = ''): unknown {
   if (!row || typeof row !== 'object') return fallback
+
   if ('get' in row && typeof (row as { get?: unknown }).get === 'function') {
     const value = (row as { get: (k: string) => unknown }).get(key)
     if (value !== undefined && value !== null) return value
   }
+
   const direct = (row as Record<string, unknown>)[key]
   return direct !== undefined && direct !== null ? direct : fallback
 }
@@ -371,21 +386,25 @@ export function safeGet(row: unknown, key: string, fallback: unknown = ''): unkn
 /** Group rows by the value of a column. */
 export function countBy(rows: readonly unknown[], key: string): Record<string, number> {
   const out: Record<string, number> = {}
+
   for (const r of rows) {
     const raw = safeGet(r, key, null)
     const v = raw === null || raw === undefined || raw === '' ? 'unknown' : String(raw)
     out[v] = (out[v] || 0) + 1
   }
+
   return out
 }
 
 /** Sum a numeric column across rows. */
 export function sumBy(rows: readonly unknown[], key: string): number {
   let total = 0
+
   for (const r of rows) {
     const v = Number(safeGet(r, key, 0)) || 0
     total += v
   }
+
   return total
 }
 
@@ -401,12 +420,15 @@ export function topN(rows: readonly unknown[], key: string, n = 5): Array<{ valu
 function parseUtcDate(raw: unknown): Date | null {
   if (raw instanceof Date)
     return Number.isNaN(raw.getTime()) ? null : raw
+
   if (typeof raw === 'number') {
     const d = new Date(raw)
     return Number.isNaN(d.getTime()) ? null : d
   }
+
   if (typeof raw !== 'string')
     return null
+
   const trimmed = raw.trim()
   if (!trimmed)
     return null
@@ -423,10 +445,12 @@ function utcDayBuckets(days: number): Record<string, number> {
   const now = new Date()
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   const count = Math.max(1, Math.trunc(days) || 30)
+
   for (let i = count - 1; i >= 0; i--) {
     const d = new Date(todayUtc - i * 86_400_000)
     buckets[d.toISOString().slice(0, 10)] = 0
   }
+
   return buckets
 }
 
@@ -444,8 +468,10 @@ export function groupByDay(
   for (const r of rows) {
     const raw = safeGet(r, key, null)
     if (!raw) continue
+
     const d = parseUtcDate(raw)
     if (!d) continue
+
     const k = d.toISOString().slice(0, 10)
     if (k in buckets) buckets[k] = (buckets[k] ?? 0) + 1
   }
@@ -466,10 +492,13 @@ export function sumByDay(
   for (const r of rows) {
     const raw = safeGet(r, dateKey, null)
     if (!raw) continue
+
     const d = parseUtcDate(raw)
     if (!d) continue
+
     const k = d.toISOString().slice(0, 10)
     if (!(k in buckets)) continue
+
     buckets[k] = (buckets[k] ?? 0) + (Number(safeGet(r, valueKey, 0)) || 0)
   }
   return Object.entries(buckets).map(([date, total]) => ({ date, total }))
@@ -478,19 +507,26 @@ export function sumByDay(
 /** "5m ago" / "2h ago" / "3d ago" style relative time. Stable on server. */
 export function formatRelative(input: unknown): string {
   if (!input) return ''
+
   const d = parseUtcDate(input)
   if (!d) return String(input)
+
   const diff = Math.max(0, Date.now() - d.getTime())
   const sec = Math.floor(diff / 1000)
   if (sec < 60) return 'just now'
+
   const min = Math.floor(sec / 60)
   if (min < 60) return `${min}m ago`
+
   const hr = Math.floor(min / 60)
   if (hr < 24) return `${hr}h ago`
+
   const day = Math.floor(hr / 24)
   if (day < 30) return `${day}d ago`
+
   const mo = Math.floor(day / 30)
   if (mo < 12) return `${mo}mo ago`
+
   const yr = Math.floor(mo / 12)
   return `${yr}y ago`
 }

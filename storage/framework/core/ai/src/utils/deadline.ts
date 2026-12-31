@@ -24,6 +24,7 @@ export interface DeadlineOptions {
 function makeTimeoutError(message: string): Error {
   if (typeof DOMException === 'function')
     return new DOMException(message, 'TimeoutError')
+
   const err = new Error(message)
   err.name = 'TimeoutError'
   return err
@@ -32,19 +33,23 @@ function makeTimeoutError(message: string): Error {
 function combineSignals(a: AbortSignal, b: AbortSignal): { signal: AbortSignal, cleanup: () => void } {
   if (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as { any?: unknown }).any === 'function')
     return { signal: AbortSignal.any([a, b]), cleanup: () => {} }
+
   const merged = new AbortController()
   const onAbort = (src: AbortSignal): void => {
     if (!merged.signal.aborted)
       merged.abort(src.reason)
   }
+
   if (a.aborted) {
     onAbort(a)
     return { signal: merged.signal, cleanup: () => {} }
   }
+
   if (b.aborted) {
     onAbort(b)
     return { signal: merged.signal, cleanup: () => {} }
   }
+
   const onA = () => onAbort(a)
   const onB = () => onAbort(b)
   a.addEventListener('abort', onA, { once: true })
@@ -70,6 +75,7 @@ export async function fetchWithDeadline(input: RequestInfo | URL, init: RequestI
     const timer = setTimeout(() => controller.abort(makeTimeoutError(`The model did not respond within ${limit} ms.`)), limit)
     timer.unref?.()
     const combined = caller ? combineSignals(caller, controller.signal) : { signal: controller.signal, cleanup: () => {} }
+
     try {
       return await fetch(input, { ...init, signal: combined.signal })
     }
@@ -85,6 +91,7 @@ export async function fetchWithDeadline(input: RequestInfo | URL, init: RequestI
   const within = async <T>(ms: number, work: () => Promise<T>): Promise<T> => {
     const timer = setTimeout(() => controller.abort(makeTimeoutError(`The model sent nothing for ${ms} ms.`)), ms)
     timer.unref?.()
+
     try {
       return await work()
     }
@@ -98,6 +105,7 @@ export async function fetchWithDeadline(input: RequestInfo | URL, init: RequestI
     ...init,
     signal: combined.signal,
   }))
+
   if (!response.ok || !response.body) {
     combined.cleanup()
     return response
@@ -108,6 +116,7 @@ export async function fetchWithDeadline(input: RequestInfo | URL, init: RequestI
     async pull(stream) {
       try {
         const { done, value } = await within(idle, () => reader.read())
+
         if (done) {
           combined.cleanup()
           stream.close()

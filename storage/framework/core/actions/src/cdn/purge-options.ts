@@ -9,6 +9,7 @@ import type { CdnPurgeRequest } from '@stacksjs/cloud'
 export function parseCdnPurgeArgs(args: readonly string[]): CdnPurgeRequest {
   const values = (name: string): string[] => {
     const found: string[] = []
+
     for (let index = 0; index < args.length; index++) {
       const argument = args[index]!
       let value: string | undefined
@@ -19,6 +20,7 @@ export function parseCdnPurgeArgs(args: readonly string[]): CdnPurgeRequest {
       if (value)
         found.push(...value.split(',').map(item => item.trim()).filter(Boolean))
     }
+
     return found
   }
   const everything = args.some(argument => argument === '--all' || argument === '--all=true')
@@ -30,9 +32,11 @@ export function parseCdnPurgeArgs(args: readonly string[]): CdnPurgeRequest {
     return { everything: true }
   if (named === 0)
     throw new Error('Name what to purge: --url <url>, --tag <tag>, --prefix <path>, or --all.')
+
   for (const url of request.urls!) {
     if (!/^https?:\/\//.test(url))
       throw new Error(`--url takes full URLs (https://...): ${url}`)
   }
+
   return request
 }

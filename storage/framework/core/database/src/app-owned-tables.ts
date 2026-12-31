@@ -82,20 +82,25 @@ function reexportsFrameworkModel(source: string): boolean {
  */
 export function appOwnedAuthTables(options: { userRoot?: string } = {}): Map<string, string> {
   const owned = new Map<string, string>()
+
   for (const [table, markers] of Object.entries(APP_CLAIMABLE_AUTH_TABLES)) {
     for (const model of appModelsForTable(table, options)) {
       let source = ''
+
       try {
         source = readFileSync(model.file, 'utf8')
       }
       catch {
         continue
       }
+
       if (markers.every(marker => declaresAttribute(source, marker)) || /\bextendModel\s*\(/.test(source) || reexportsFrameworkModel(source))
         continue
+
       owned.set(table, model.file)
       break
     }
   }
+
   return owned
 }

@@ -163,6 +163,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
   function provision(owner: string, app: string): ConnectGrant {
     const key = `${owner}/${app}`
     let project = projects.get(key)
+
     if (!project) {
       const id = crypto.randomUUID()
       project = {
@@ -176,6 +177,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
       }
       projects.set(key, project)
     }
+
     return project.grant
   }
 
@@ -183,6 +185,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
   function license(owner: string, app: string): LicenseGrant {
     const key = `${owner}/${app}`
     let entry = licensed.get(key)
+
     if (!entry) {
       const id = crypto.randomUUID()
       entry = {
@@ -195,6 +198,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
       }
       licensed.set(key, entry)
     }
+
     return entry.grant
   }
 
@@ -213,6 +217,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
               if (grant.readKey === readKey)
                 return { owner, project: grant.project.id }
             }
+
             return null
           },
           usage: async () => meters.map(reading => ({ ...reading })),
@@ -267,6 +272,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
       const project = projectByIngestKey(header ?? (typeof body.key === 'string' ? body.key : null))
       if (!project)
         return json({ error: 'invalid ingest key' }, 401)
+
       const at = now().toISOString()
 
       if (path === '/logs') {
@@ -274,6 +280,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
         const usable = entries.filter(entry => entry && entry.message != null)
         if (!usable.length)
           return json({ error: 'no log entries' }, 400)
+
         if (options.storeIngest !== false) {
           for (const entry of usable) {
             logs.push({
@@ -285,15 +292,19 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
             })
           }
         }
+
         return json({ ok: true, stored: options.storeIngest === false ? 0 : usable.length, dropped: 0, skipped: entries.length - usable.length }, 201)
       }
 
       if (!body.message)
         return json({ error: 'missing message' }, 400)
+
       const type = String(body.type ?? 'Error')
       const title = `${type}: ${String(body.message).split('\n')[0]}`
+
       if (options.storeIngest !== false) {
         const existing = issues.find(issue => issue.project === project.grant.project.id && issue.title === title)
+
         if (existing) {
           existing.count += 1
           existing.last_seen = at
@@ -322,13 +333,16 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
     }
 
     const analyticsReader = /^\/api\/v1\/sites\/([^/]+)\/summary$/.exec(path)
+
     if (method === 'GET' && analyticsReader) {
       const id = decodeURIComponent(analyticsReader[1]!)
       if (!readable(request, id))
         return json({ error: 'not found' }, 404)
+
       const summary = analyticsSummaries.get(id)
       if (!summary)
         return json({ error: 'not found' }, 404)
+
       return json(summary)
     }
 
@@ -337,6 +351,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
         return json({ error: 'unauthorized' }, 401)
       if (seededMonitors === null)
         return json({ error: 'not found' }, 404)
+
       return json({ monitors: seededMonitors })
     }
 
@@ -345,14 +360,17 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
         return json({ error: 'unauthorized' }, 401)
       if (seededCommsSummary === null)
         return json({ error: 'not found' }, 404)
+
       return json(seededCommsSummary)
     }
 
     const supportReader = /^\/api\/v1\/projects\/([^/]+)\/conversations$/.exec(path)
+
     if (method === 'GET' && supportReader) {
       const id = decodeURIComponent(supportReader[1]!)
       if (!readable(request, id))
         return json({ error: 'not found' }, 404)
+
       const status = url.searchParams.get('status')
       const cursor = url.searchParams.get('cursor') ?? url.searchParams.get('before')
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 100))
@@ -371,6 +389,7 @@ export function createFakeHqService(options: FakeHqServiceOptions = {}): FakeHqS
     }
 
     const reader = /^\/api\/projects\/([^/]+)\/(logs|issues)$/.exec(path)
+
     if (method === 'GET' && reader) {
       const id = decodeURIComponent(reader[1]!)
       if (!readable(request, id))
@@ -440,6 +459,7 @@ export function fakeHqFetch(...services: FakeHqService[]): (input: string | URL 
     const target = services.find(candidate => candidate.origin === url.origin)
     if (!target)
       throw new TypeError(`fetch failed: nothing answers ${url.origin}`)
+
     return target.fetch(input, init)
   }
 }

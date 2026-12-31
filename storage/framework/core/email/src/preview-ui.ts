@@ -22,9 +22,11 @@ function escape(s: unknown): string {
 /** Render the recipient line (To/Cc/Bcc) — accepts both string[] and EmailAddress[]. */
 function fmtAddresses(addresses: Array<string | { name?: string, address: string }>): string {
   if (!addresses?.length) return '-'
+
   return addresses.map((a) => {
     if (typeof a === 'string') return escape(a)
     if (a.name) return `${escape(a.name)} &lt;${escape(a.address)}&gt;`
+
     return escape(a.address)
   }).join(', ')
 }

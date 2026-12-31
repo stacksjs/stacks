@@ -36,15 +36,19 @@ async function encryptedTargets(): Promise<Target[]> {
   })
 
   const targets = new Map(BUILTIN_TARGETS.map(target => [`${target.table}.${target.column}`, target]))
+
   for (const definition of Object.values(models)) {
     const table = definition.table
     if (typeof table !== 'string') continue
+
     const primaryKey = typeof definition.primaryKey === 'string' ? snakeCase(definition.primaryKey) : 'id'
+
     for (const attribute of collectEncryptedAttributes(definition)) {
       const column = snakeCase(attribute)
       targets.set(`${table}.${column}`, { table, column, primaryKey, format: 'attribute' })
     }
   }
+
   return [...targets.values()]
 }
 
@@ -55,6 +59,7 @@ async function rewriteValue(stored: string, format: Format, primary: string, pre
     return
 
   const envelope = format === 'sealed' ? stored.slice(SEALED_PREFIX.length) : stored
+
   try {
     await decrypt(envelope, primary)
     return
@@ -62,6 +67,7 @@ async function rewriteValue(stored: string, format: Format, primary: string, pre
   catch (error) {
     const [first, ...rest] = previous
     if (!first) throw error
+
     const plaintext = await decrypt(envelope, { key: first, previousKeys: rest })
     const rewritten = await encrypt(plaintext, primary)
     return format === 'sealed' ? SEALED_PREFIX + rewritten : rewritten
@@ -73,17 +79,20 @@ export async function reencryptAppData(dryRun: boolean): Promise<ReencryptionCou
   const primary = process.env.APP_KEY || config.app.key
   if (!primary)
     throw new Error('APP_KEY is not configured.')
+
   const previous = [...new Set(getPreviousAppKeys())].filter(key => key !== primary)
   const targets = await encryptedTargets()
   await ensureDatabaseConfigLoaded()
 
   const totals: ReencryptionCount[] = []
+
   for (const { table, column, primaryKey, format } of targets) {
     if (!await tableHasColumn(table, column, db.primary)) continue
 
     const summary = { target: `${table}.${column}`, rewritten: 0, remaining: 0 }
     totals.push(summary)
     let cursor: unknown
+
     for (;;) {
       let query = db.primary.selectFrom(table).select([primaryKey, column]).whereNotNull(column)
         .orderBy(primaryKey, 'asc').limit(PAGE_SIZE)
@@ -95,6 +104,7 @@ export async function reencryptAppData(dryRun: boolean): Promise<ReencryptionCou
       for (const row of rows) {
         const stored = row[column]
         if (typeof stored !== 'string' || stored === '') continue
+
         let rewritten: string | undefined
         try { rewritten = await rewriteValue(stored, format, primary, previous) }
         catch {
@@ -102,22 +112,27 @@ export async function reencryptAppData(dryRun: boolean): Promise<ReencryptionCou
           summary.remaining++
           continue
         }
+
         if (rewritten === undefined) continue
+
         if (dryRun) {
           summary.rewritten++
           summary.remaining++
           continue
         }
+
         const result = await db.updateTable(table).set({ [column]: rewritten })
           .where(primaryKey, '=', row[primaryKey]).where(column, '=', stored).execute()
         const changed = mutationCount(result)
         summary.rewritten += changed
         if (changed === 0) summary.remaining++
       }
+
       cursor = rows.at(-1)?.[primaryKey]
       if (cursor === undefined)
         throw new Error(`Could not determine the primary key of ${table}.`)
     }
   }
+
   return totals
 }

@@ -44,6 +44,7 @@ export function renderReport(report: MigrationReport): string {
   lines.push('')
 
   const groups = groupEntriesByStatus(report.entries)
+
   for (const [status, label] of [
     ['translated', 'Translated'],
     ['copied', 'Copied verbatim'],
@@ -52,13 +53,16 @@ export function renderReport(report: MigrationReport): string {
   ] as const) {
     const group = groups[status] ?? []
     if (group.length === 0) continue
+
     lines.push(`## ${label} (${group.length})`)
     lines.push('')
+
     for (const e of group) {
       const arrow = e.target ? ` → \`${e.target}\`` : ''
       const note = e.note ? ` - ${e.note}` : ''
       lines.push(`- \`${e.source}\`${arrow}${note}`)
     }
+
     lines.push('')
   }
 
@@ -70,10 +74,12 @@ export function renderReport(report: MigrationReport): string {
 
 function groupEntriesByStatus(entries: MigrationReport['entries']) {
   const out: Partial<Record<MigrationReport['entries'][number]['status'], MigrationReport['entries']>> = {}
+
   for (const e of entries) {
     if (!out[e.status]) out[e.status] = []
     out[e.status]!.push(e)
   }
+
   return out
 }
 

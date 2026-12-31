@@ -84,14 +84,18 @@ export function createMemoryClusterBroker(): MemoryClusterBroker {
         async connect(): Promise<void> {},
         async publish(topic: string, message: string): Promise<number> {
           if (closed) throw new Error('[realtime/cluster] Transport is closed')
+
           published++
           const listeners = subscribers.get(topic)
           if (!listeners || listeners.size === 0) return 0
+
           let delivered = 0
+
           for (const handler of [...listeners]) {
             delivered++
             handler(message, topic)
           }
+
           return delivered
         },
         async subscribe(topic: string, onMessage: (message: string, topic: string) => void): Promise<void> {
@@ -113,19 +117,24 @@ export function createMemoryClusterBroker(): MemoryClusterBroker {
         async unsubscribe(topic: string): Promise<void> {
           const localSet = localHandlers.get(topic)
           const globalSet = subscribers.get(topic)
+
           if (localSet && globalSet) {
             for (const fn of localSet) globalSet.delete(fn)
           }
+
           localHandlers.delete(topic)
         },
         async close(): Promise<void> {
           closed = true
+
           for (const [topic, localSet] of localHandlers.entries()) {
             const globalSet = subscribers.get(topic)
+
             if (globalSet) {
               for (const fn of localSet) globalSet.delete(fn)
             }
           }
+
           localHandlers.clear()
         },
       }
@@ -149,6 +158,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   if (!supportsBunRedisPubSub()) {
     throw new Error('[realtime/cluster] Bun native RedisClient Pub/Sub is unavailable in this runtime')
   }
+
   const Client = globalThis.Bun.RedisClient
   const publisher: RedisClient = new Client(redisUrl)
   const subscriber: RedisClient = new Client(redisUrl)
@@ -163,12 +173,14 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   const scheduleReconnect = (): void => {
     if (closed || reconnectTimer !== null || activeSubscriptions.size === 0)
       return
+
     const delayMs = Math.min(15_000, 500 * (2 ** Math.min(reconnectAttempt, 5)))
     reconnectAttempt++
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
       if (closed || activeSubscriptions.size === 0)
         return
+
       void ensureConnected().catch(() => {
         if (!closed && activeSubscriptions.size > 0)
           scheduleReconnect()
@@ -189,6 +201,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
     if (!closed && activeSubscriptions.size > 0)
       scheduleReconnect()
   }
+
   if ('onclose' in subscriber || typeof subWithLifecycle.onclose === 'undefined') {
     const prevOnClose = typeof subWithLifecycle.onclose === 'function' ? subWithLifecycle.onclose : null
     subWithLifecycle.onclose = (err?: unknown) => {
@@ -196,6 +209,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       handleSubscriberClose()
     }
   }
+
   if (typeof subWithLifecycle.on === 'function') {
     subWithLifecycle.on('close', handleSubscriberClose)
   }
@@ -203,7 +217,9 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   async function subscribeTopicOnce(topic: string): Promise<void> {
     if (subscribedTopics.has(topic))
       return
+
     subscribedTopics.add(topic)
+
     try {
       await subscriber.subscribe(topic, (msg: string, ch: string) => {
         const handler = activeSubscriptions.get(topic)
@@ -219,10 +235,12 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   async function ensureConnected(): Promise<void> {
     if (closed) throw new Error('[realtime/cluster] Redis cluster transport is closed')
     if (connected && publisher.connected && subscriber.connected) return
+
     if (connectingPromise) {
       await connectingPromise
       return
     }
+
     connectingPromise = (async () => {
       if (!subscriber.connected)
         subscribedTopics.clear()
@@ -232,6 +250,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       ])
       connected = true
       reconnectAttempt = 0
+
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer)
         reconnectTimer = null
@@ -243,6 +262,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
     })().finally(() => {
       connectingPromise = null
     })
+
     await connectingPromise
   }
 
@@ -263,16 +283,20 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       activeSubscriptions.delete(topic)
       const wasSubscribed = subscribedTopics.delete(topic)
       if (closed || !subscriber.connected || !wasSubscribed) return
+
       await subscriber.unsubscribe(topic)
     },
     async close(): Promise<void> {
       if (closed) return
+
       closed = true
       connected = false
+
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer)
         reconnectTimer = null
       }
+
       activeSubscriptions.clear()
       subscribedTopics.clear()
       publisher.close()
@@ -283,6 +307,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
 
 function isValidEnvelope(value: unknown): value is ClusterEnvelope {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+
   const obj = value as Record<string, unknown>
   return (
     obj.v === 1
@@ -318,6 +343,7 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
     })())
 
   const remoteListeners = new Set<(envelope: ClusterEnvelope) => void>()
+
   if (options.onDeliver) {
     remoteListeners.add(options.onDeliver)
   }
@@ -329,23 +355,28 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
 
   function rememberId(id: string): boolean {
     if (seenIds.has(id)) return false
+
     if (seenIds.size >= maxSeenIds) {
       const oldest = seenIds.values().next().value
       if (oldest !== undefined) seenIds.delete(oldest)
     }
+
     seenIds.add(id)
     return true
   }
 
   function handleIncoming(rawMessage: string): void {
     if (closed) return
+
     let parsed: unknown
+
     try {
       parsed = JSON.parse(rawMessage)
     }
     catch {
       return
     }
+
     if (!isValidEnvelope(parsed)) return
 
     // Deduplicate: never re-deliver our own broadcast locally
@@ -381,8 +412,10 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
       starting ??= (async () => {
         await transport.connect?.()
         if (closed) throw new Error('[realtime/cluster] Fan-out instance has been closed')
+
         await transport.subscribe(topic, handleIncoming)
         if (closed) throw new Error('[realtime/cluster] Fan-out instance has been closed')
+
         started = true
       })().finally(() => { starting = undefined })
       await starting
@@ -394,6 +427,7 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
       exclude?: string | string[],
     ): Promise<ClusterEnvelope> {
       if (closed) throw new Error('[realtime/cluster] Fan-out instance has been closed')
+
       const envelope: ClusterEnvelope = {
         v: 1,
         id: randomUUID(),
@@ -424,10 +458,12 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
     },
     async close(): Promise<void> {
       if (closed) return
+
       closed = true
       started = false
       remoteListeners.clear()
       seenIds.clear()
+
       try {
         await transport.unsubscribe?.(topic)
       }

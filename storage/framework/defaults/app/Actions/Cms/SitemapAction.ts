@@ -25,6 +25,7 @@ function formatLastMod(value: unknown): string {
   const parsed = value ? new Date(String(value)) : new Date()
   if (Number.isNaN(parsed.getTime()))
     return new Date().toISOString().split('T')[0]!
+
   return parsed.toISOString().split('T')[0]!
 }
 
@@ -48,6 +49,7 @@ export default new Action({
     for (const post of allPosts) {
       if (entries.length >= MAX_SITEMAP_URLS)
         break
+
       const slugOrId = encodeURIComponent(String(post.slug || post.id))
       entries.push(`  <url>\n    <loc>${escapeXml(`${siteUrl}/blog/${slugOrId}`)}</loc>\n    <lastmod>${formatLastMod(post.updated_at)}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`)
     }
@@ -55,6 +57,7 @@ export default new Action({
     for (const category of allCategories) {
       if (entries.length >= MAX_SITEMAP_URLS)
         break
+
       const slugOrId = encodeURIComponent(String(category.slug || category.id))
       entries.push(`  <url>\n    <loc>${escapeXml(`${siteUrl}/blog/category/${slugOrId}`)}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.6</priority>\n  </url>`)
     }
@@ -64,6 +67,7 @@ export default new Action({
         break
       if (!page.path || page.path === '/')
         continue
+
       const normalizedPath = page.path.startsWith('/') ? page.path : `/${page.path}`
       entries.push(`  <url>\n    <loc>${escapeXml(`${siteUrl}${normalizedPath}`)}</loc>\n    <lastmod>${formatLastMod(page.updated_at)}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>`)
     }

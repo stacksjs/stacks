@@ -5,6 +5,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { insertedId } from '../utils/inserted-id'
+
 type OrderJsonResponse = ModelRow<typeof Order>
 type NewOrder = NewModelData<typeof Order>
 

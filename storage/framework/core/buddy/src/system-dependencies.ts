@@ -17,6 +17,7 @@ export function describeSystemDependencies(depsSource: string): { status: 'pass'
 
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]
+
     if (token === '{') {
       dependencyBlocks.push(dependencyBlocks.at(-1) === true
         || (tokens[index - 1] === ':' && tokenValue(tokens[index - 2]) === 'dependencies'))

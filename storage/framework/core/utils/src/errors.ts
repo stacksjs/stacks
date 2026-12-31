@@ -36,6 +36,7 @@ export function getErrorMessage(e: unknown): string {
   const message = errorProperty(e, 'message')
   if (typeof message === 'string') return message
   if (e == null) return 'Unknown error'
+
   try { return String(e) }
   catch { return 'Unknown error' }
 }
@@ -43,6 +44,7 @@ export function getErrorMessage(e: unknown): string {
 /** An unknown thrown value may be a proxy or carry accessors that throw. */
 function errorProperty(value: unknown, key: PropertyKey): unknown {
   if (!value || (typeof value !== 'object' && typeof value !== 'function')) return undefined
+
   try { return Reflect.get(value, key) }
   catch { return undefined }
 }
@@ -80,6 +82,7 @@ export function getErrorStatusCode(e: unknown): number | undefined {
     const status = errorProperty(e, key)
     if (typeof status === 'number' && Number.isFinite(status)) return status
   }
+
   return undefined
 }
 
@@ -104,10 +107,12 @@ function resolveError(errorOrFactory?: ErrorInput, fallbackMessage = 'Assertion 
   if (errorOrFactory === undefined) {
     return new Error(fallbackMessage)
   }
+
   const resolved = typeof errorOrFactory === 'function' ? errorOrFactory() : errorOrFactory
   if (resolved instanceof Error) {
     return resolved
   }
+
   return new Error(resolved)
 }
 

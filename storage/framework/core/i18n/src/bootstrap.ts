@@ -17,6 +17,7 @@ export async function ensureLocalesLoaded(): Promise<void> {
     return
 
   const directory = projectPath('locales')
+
   if (existsSync(directory)) {
     await loadFromDirectory({
       directory,
@@ -78,6 +79,7 @@ export function resolveRequestLocale(request?: Request): string {
     return pick(match[1])
 
   const accept = request.headers.get('accept-language') ?? ''
+
   if (accept) {
     const weighted = accept
       .split(',')
@@ -85,13 +87,16 @@ export function resolveRequestLocale(request?: Request): string {
         const segments = part.split(';').map(s => s.trim())
         const tag = segments[0] ?? ''
         let q = 1
+
         for (const param of segments.slice(1)) {
           const qMatch = /^q\s*=\s*([0-9.]+)$/i.exec(param)
+
           if (qMatch?.[1]) {
             const parsed = Number(qMatch[1])
             q = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0
           }
         }
+
         return { tag, q, index }
       })
       .filter(entry => entry.tag && entry.q > 0)

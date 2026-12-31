@@ -13,6 +13,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'License key')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const deleted = await shippings.licenses.destroy(id)

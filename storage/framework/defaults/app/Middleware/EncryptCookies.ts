@@ -34,18 +34,22 @@ function resolveEncryptCookiesOptions(param?: string): EncryptCookiesMiddlewareO
 
 function parseCookieHeader(header: string): Array<{ name: string, value: string }> {
   const result: Array<{ name: string, value: string }> = []
+
   for (const part of header.split(';')) {
     const trimmed = part.trim()
     if (!trimmed)
       continue
+
     const eqIdx = trimmed.indexOf('=')
     if (eqIdx <= 0)
       continue
+
     const name = trimmed.slice(0, eqIdx).trim()
     const value = trimmed.slice(eqIdx + 1).trim()
     if (name)
       result.push({ name, value })
   }
+
   return result
 }
 
@@ -56,10 +60,12 @@ function splitSetCookie(header: string): { name: string, value: string, attribut
   const eqIdx = pair.indexOf('=')
   if (eqIdx <= 0)
     return null
+
   const name = pair.slice(0, eqIdx).trim()
   const value = pair.slice(eqIdx + 1).trim()
   if (!name)
     return null
+
   return { name, value, attributes }
 }
 
@@ -97,6 +103,7 @@ export async function decryptRequestCookies(
       decrypted[name] = value
       continue
     }
+
     const plain = mode === 'sign'
       ? await verifySignedCookie(name, value, options)
       : await decryptCookie(name, value, options)
@@ -125,6 +132,7 @@ export async function encryptResponseCookies(
 
   for (const rawSetCookie of setCookies) {
     const parsed = splitSetCookie(rawSetCookie)
+
     if (!parsed) {
       newHeaders.append('set-cookie', rawSetCookie)
       continue

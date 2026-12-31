@@ -22,11 +22,13 @@ export interface ResolvedAuthI18n {
 function normalizeLocale(value: unknown): string {
   if (typeof value !== 'string')
     return ''
+
   return value.trim().toLowerCase()
 }
 
 export async function resolveAuthI18n(explicitLocale?: unknown): Promise<ResolvedAuthI18n> {
   const preloadedLocale = normalizeLocale(getLocale())
+
   try {
     await ensureLocalesLoaded()
   }
@@ -37,6 +39,7 @@ export async function resolveAuthI18n(explicitLocale?: unknown): Promise<Resolve
   const appConfig = (config as { app?: { locale?: string } }).app
   const defaultLocale = normalizeLocale(appConfig?.locale) || 'en'
   let requestLocale = ''
+
   try {
     const event = useRequestEvent()
     if (event.url || event.path || (event.locale && normalizeLocale(event.locale) !== defaultLocale))
@@ -55,12 +58,15 @@ export async function resolveAuthI18n(explicitLocale?: unknown): Promise<Resolve
   const localePrefix = shortLocale && shortLocale !== defaultShort ? `/${activeLocale}` : ''
 
   const messages = {} as Record<string, Record<string, string>>
+
   for (const section of Object.keys(AUTH_DEFAULT_MESSAGES) as AuthSection[]) {
     const defaults = AUTH_DEFAULT_MESSAGES[section] as Record<string, string>
     const resolved: Record<string, string> = {}
+
     for (const [field, fallback] of Object.entries(defaults)) {
       const fullKey = `auth.${section}.${field}`
       let value = fallback
+
       if (hasTranslation(fullKey, activeLocale)) {
         const translated = t(fullKey, undefined, activeLocale)
         if (translated && translated !== fullKey)
@@ -71,8 +77,10 @@ export async function resolveAuthI18n(explicitLocale?: unknown): Promise<Resolve
         if (translated && translated !== fullKey)
           value = translated
       }
+
       resolved[field] = value
     }
+
     messages[section] = resolved
   }
 

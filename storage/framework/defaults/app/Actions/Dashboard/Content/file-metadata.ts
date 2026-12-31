@@ -187,9 +187,11 @@ export function normalizeTags(tags: readonly unknown[]): string[] {
   for (const raw of tags) {
     if (typeof raw !== 'string')
       continue
+
     const tag = raw.trim()
     if (!tag)
       continue
+
     const key = tag.toLowerCase()
     if (!seen.has(key))
       seen.set(key, tag)
@@ -208,6 +210,7 @@ export function normalizeTags(tags: readonly unknown[]): string[] {
 export function isUnderPrefix(path: string, prefix: string): boolean {
   if (!prefix)
     return true
+
   return path === prefix || path.startsWith(`${prefix}/`)
 }
 
@@ -222,6 +225,7 @@ export function repathUnderPrefix(path: string, from: string, to: string): strin
     return to
   if (!isUnderPrefix(path, from))
     return path
+
   return to ? `${to}/${path.slice(from.length + 1)}` : path.slice(from.length + 1)
 }
 
@@ -299,6 +303,7 @@ export async function followRename(
 ): Promise<number> {
   if (from === to)
     return 0
+
   return await store.move(disk, from, to)
 }
 
@@ -331,6 +336,7 @@ export async function followCopy(
   const source = metadataFor(await store.under(disk, from), from)
   if (isEmptyMetadata(source))
     return
+
   await store.write(disk, to, source)
 }
 
@@ -351,6 +357,7 @@ export async function sweepMetadata(
 ): Promise<number> {
   if (options.truncated)
     return 0
+
   return await store.sweep(disk, prefix, seen)
 }
 
@@ -379,6 +386,7 @@ export function aggregateTaskState(tasks: readonly StorageItemTask[]): StorageTa
     return 'running'
   if (applied.some(task => task.state === 'queued'))
     return 'queued'
+
   return 'done'
 }
 
@@ -406,6 +414,7 @@ export function tasksForContentType(contentType: string | undefined): StorageTas
     // it through a decoder is a parser attack surface for no benefit.
     if (mime === 'image/svg+xml')
       return []
+
     return ['optimize', 'tag']
   }
 
@@ -440,6 +449,7 @@ export async function dispatchTasks(
 
   for (const kind of kinds) {
     const reason = skip(kind)
+
     if (reason !== undefined) {
       const skipped: StorageItemTask = { kind, state: 'skipped', attempts: 0, error: reason, finishedAt: new Date().toISOString() }
       await store.writeTask(disk, path, skipped)
@@ -563,14 +573,17 @@ export function createMemoryMetadataStore(): StorageMetadataStore {
 
   function scan<T>(source: Map<string, T>, disk: string, prefix: string): Array<[string, T]> {
     const found: Array<[string, T]> = []
+
     for (const [composite, value] of source) {
       const separator = composite.indexOf('\u0000')
       if (composite.slice(0, separator) !== disk)
         continue
+
       const path = composite.slice(separator + 1)
       if (isUnderPrefix(path, prefix))
         found.push([path, value])
     }
+
     return found
   }
 
@@ -592,6 +605,7 @@ export function createMemoryMetadataStore(): StorageMetadataStore {
 
     async move(disk, from, to) {
       const moving = entries(disk, from)
+
       for (const [path, metadata] of moving) {
         rows.delete(key(disk, path))
         rows.set(key(disk, repathUnderPrefix(path, from, to)), metadata)
@@ -640,9 +654,11 @@ export function createMemoryMetadataStore(): StorageMetadataStore {
 export function ancestorsOf(path: string): string[] {
   const ancestors: string[] = []
   let current = posix.dirname(path)
+
   while (current && current !== '.' && current !== '/') {
     ancestors.push(current)
     current = posix.dirname(current)
   }
+
   return ancestors
 }

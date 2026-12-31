@@ -13,6 +13,7 @@ export function parseBearerToken(header: string | null | undefined): string | nu
   const token = parseRawBearerToken(header)
   if (!token || !SAFE_BEARER_TOKEN_RE.test(token))
     return null
+
   return token
 }
 
@@ -125,6 +126,7 @@ export function defineMiddleware<const T extends MiddlewareAliases>(aliases: T):
 function handleMiddlewareError(thrown: unknown): Response | never {
   if (thrown instanceof Response)
     return thrown
+
   throw thrown
 }
 

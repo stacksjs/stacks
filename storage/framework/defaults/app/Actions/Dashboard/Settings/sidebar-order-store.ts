@@ -20,8 +20,10 @@ export const sidebarOrderScope = (options: SidebarOrderLocation = {}): string =>
 
 export async function readSidebarOrder(options: SidebarOrderLocation = {}): Promise<{ order: SidebarOrder, warning?: string }> {
   const path = sidebarOrderPath(options)
+
   try {
     if ((await stat(path)).size > 256 * 1024) throw new SyntaxError('Oversized sidebar preferences')
+
     const source = await readFile(path, 'utf8')
     try { return { order: parseSidebarOrder(JSON.parse(source)) } }
     catch { return { order: emptySidebarOrder(), warning: 'Saved sidebar order is invalid. Team defaults are shown; reset order to replace it.' } }
@@ -29,6 +31,7 @@ export async function readSidebarOrder(options: SidebarOrderLocation = {}): Prom
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { order: emptySidebarOrder() }
     if (error instanceof SyntaxError) return { order: emptySidebarOrder(), warning: 'Saved sidebar order is invalid. Team defaults are shown; reset order to replace it.' }
+
     throw error
   }
 }
@@ -40,6 +43,7 @@ export async function writeSidebarOrder(value: unknown, options: SidebarOrderLoc
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
   // Resolve before writing so a missing project is never mistaken for another project.
   await realpath(options.projectRoot ?? process.cwd())
+
   try {
     await writeFile(temporary, `${JSON.stringify(order, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
     await rename(temporary, path)

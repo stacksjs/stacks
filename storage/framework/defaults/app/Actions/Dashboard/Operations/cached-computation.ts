@@ -43,6 +43,7 @@ export function cachedComputation<T>(options: CachedComputationOptions<T>): Cach
 
     const pending = options.compute()
     inFlight = pending
+
     try {
       const value = await pending
       // A newer read or invalidation may have superseded this plan.
@@ -72,6 +73,7 @@ export function cachedComputation<T>(options: CachedComputationOptions<T>): Cach
         const age = now() - cached.computedAt
         if (age >= 0 && age < options.ttlMs)
           return cached.value
+
         cached = null
       }
 

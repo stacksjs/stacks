@@ -71,6 +71,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
 
   async getMany(pairs: readonly FeatureLookupPair[]): Promise<FeatureLookupResult[]> {
     if (pairs.length === 0) return []
+
     await this.ready
 
     const uniqueNames = [...new Set(pairs.map(pair => pair.name))]
@@ -90,6 +91,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
           .execute()) as FeatureFlagRow[]
 
     const lookup = new Map<string, FeatureValue>()
+
     for (const row of rows) {
       lookup.set(JSON.stringify([row.name, row.scope]), deserialize(row))
     }
@@ -139,7 +141,9 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
   async add(name: string, scopeKey: string, value: FeatureValue): Promise<FeatureValue> {
     const stored = await this.get(name, scopeKey)
     if (stored !== undefined) return stored
+
     const now = this.timestamp()
+
     try {
       await this.database
         .insertInto(this.table)
@@ -150,8 +154,10 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
     catch (error) {
       // Another process stored this scope's value first; that one stands.
       if (!isUniqueViolation(error)) throw error
+
       const winner = await this.get(name, scopeKey)
       if (winner === undefined) throw error
+
       return winner
     }
   }
@@ -187,10 +193,12 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
 
   async deleteForAllScopes(names?: readonly string[]): Promise<void> {
     await this.ready
+
     if (!names) {
       await this.clear()
       return
     }
+
     for (const name of new Set(names)) {
       await this.database
         .deleteFrom(this.table)
@@ -212,6 +220,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
       .select(['name', 'scope', 'value'])
       .execute() as FeatureFlagRow[]
     const result: Record<string, FeatureValue> = {}
+
     for (const row of rows) {
       Object.defineProperty(result, row.scope, {
         value: deserialize(row),
@@ -220,6 +229,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
         writable: true,
       })
     }
+
     return result
   }
 
@@ -231,6 +241,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
       .select(['name', 'value'])
       .execute() as FeatureFlagRow[]
     const result: Record<string, FeatureValue> = {}
+
     for (const row of rows) {
       Object.defineProperty(result, row.name, {
         value: deserialize(row),
@@ -239,6 +250,7 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
         writable: true,
       })
     }
+
     return result
   }
 }

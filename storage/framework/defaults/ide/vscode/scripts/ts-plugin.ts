@@ -35,6 +35,7 @@ export function tsPluginName(root: string): string {
   const [plugin] = libraryContributes(root).typescriptServerPlugins
   if (!plugin)
     throw new Error('@stacksjs/stx-vscode contributes no TypeScript server plugin')
+
   return plugin.name
 }
 

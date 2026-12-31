@@ -132,6 +132,7 @@ export function claimedContentType(path: string, reported?: string): string {
   const mime = bareMime(reported)
   if (mime && mime !== 'application/octet-stream')
     return mime
+
   return bareMime(Bun.file(posix.basename(path)).type) || 'application/octet-stream'
 }
 
@@ -300,6 +301,7 @@ async function readHead(adapter: StorageAdapter, path: string, limit: number): P
       const { done, value } = await reader.read()
       if (done || !value)
         break
+
       chunks.push(value)
       length += value.byteLength
     }
@@ -310,6 +312,7 @@ async function readHead(adapter: StorageAdapter, path: string, limit: number): P
 
   const head = new Uint8Array(Math.min(length, limit))
   let offset = 0
+
   for (const chunk of chunks) {
     const take = Math.min(chunk.byteLength, head.byteLength - offset)
     head.set(chunk.subarray(0, take), offset)
@@ -317,6 +320,7 @@ async function readHead(adapter: StorageAdapter, path: string, limit: number): P
     if (offset >= head.byteLength)
       break
   }
+
   return head
 }
 
@@ -399,6 +403,7 @@ export function readWavFormat(bytes: Uint8Array): PcmFormat {
     else if (id === 'data') {
       if (!format)
         throw new Error('The WAV data chunk comes before its format chunk.')
+
       return { ...format, dataOffset: body, dataLength: Math.min(size, bytes.byteLength - body) }
     }
 
@@ -447,6 +452,7 @@ export function wavPeaks(bytes: Uint8Array, format: PcmFormat, columns: number):
   for (let frame = 0; frame < frames; frame++) {
     const column = Math.min(columns - 1, Math.floor(frame * columns / frames))
     const base = format.dataOffset + frame * frameSize
+
     for (let channel = 0; channel < format.channels; channel++) {
       const sample = Math.abs(read(base + channel * bytesPerSample))
       if (Number.isFinite(sample) && sample > peaks[column]!)
@@ -488,6 +494,7 @@ function assertTrueType(bytes: Uint8Array): void {
     throw new StorageTaskSkipped('This is a compressed WOFF font; only uncompressed TrueType can be drawn here.')
   if (signature === 'ttcf')
     throw new StorageTaskSkipped('This is a TrueType collection; only single fonts are drawn here.')
+
   const truetype = bytes.byteLength >= 4
     && ((bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0) || signature === 'true')
   if (!truetype)

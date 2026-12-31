@@ -15,12 +15,15 @@ export async function loadModelsFrom(dir: string): Promise<Array<{ filePath: str
   if (!fs.existsSync(dir)) return out
 
   const entries = fs.readdirSync(dir, { withFileTypes: true })
+
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name)
+
     if (entry.isDirectory()) {
       out.push(...(await loadModelsFrom(fullPath)))
       continue
     }
+
     if (!entry.name.endsWith('.ts')) continue
     if (entry.name.startsWith('_') || entry.name.startsWith('index')) continue
 
@@ -33,5 +36,6 @@ export async function loadModelsFrom(dir: string): Promise<Array<{ filePath: str
       // Per-file failure is non-fatal — same tolerance as the schema codegen.
     }
   }
+
   return out
 }

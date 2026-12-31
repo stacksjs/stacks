@@ -121,10 +121,12 @@ function isFile(file: string): boolean {
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength)
     return false
+
   for (let i = 0; i < a.byteLength; i++) {
     if (a[i] !== b[i])
       return false
   }
+
   return true
 }
 
@@ -215,6 +217,7 @@ export interface WarnShadowedSecurityDefaultsOptions {
 export function warnShadowedSecurityDefaults(options: WarnShadowedSecurityDefaultsOptions = {}): ShadowedSecurityDefault[] {
   if (warned && !options.force)
     return []
+
   warned = true
 
   if (String(process.env[SHADOWED_DEFAULTS_ENV] ?? '').toLowerCase() === 'false')

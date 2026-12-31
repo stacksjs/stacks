@@ -32,6 +32,7 @@ try {
     : await db.selectFrom('jobs').selectAll().execute()
 
   const nowSec = Math.floor(Date.now() / 1000)
+
   if (statusFilter === 'pending') {
     jobs = jobs.filter(j => !j.reserved_at && (j.available_at ?? 0) <= nowSec)
   }
@@ -82,12 +83,14 @@ catch (error) {
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)
   }
+
   await log.error('Failed to list queued jobs', error)
   process.exit(1)
 }
 
 function extractJobName(payload: unknown): string {
   if (typeof payload !== 'string') return 'unknown'
+
   try {
     const parsed = JSON.parse(payload) as { jobName?: string, name?: string }
     return parsed.jobName ?? parsed.name ?? 'unknown'
@@ -99,5 +102,6 @@ function extractJobName(payload: unknown): string {
 
 function formatUnixTime(seconds: unknown): string {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return 'N/A'
+
   return new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')
 }

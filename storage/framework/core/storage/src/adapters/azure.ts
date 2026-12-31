@@ -123,6 +123,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
       throw new Error('[storage/azure] a storage account name is required')
     if (!config.container)
       throw new Error('[storage/azure] a container name is required')
+
     if (!config.accountKey && !config.sasToken) {
       throw new Error(
         '[storage/azure] one of `accountKey` or `sasToken` is required - '
@@ -146,10 +147,12 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
   private blobName(path: string): string {
     if (path.includes('\0') || path.includes('\\') || /[\x00-\x1F\x7F]/.test(path))
       throw new Error(`[storage/azure] invalid blob path: ${JSON.stringify(path)}`)
+
     const clean = path.replace(/^\/+/, '')
     const segments = clean.split('/').filter(Boolean)
     if (segments.some(seg => seg === '.' || seg === '..'))
       throw new Error(`[storage/azure] path traversal is not allowed: ${path}`)
+
     const normalized = segments.join('/')
     return this.prefix ? (normalized ? `${this.prefix}/${normalized}` : this.prefix) : normalized
   }
@@ -157,6 +160,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
   private stripPrefix(blob: string): string {
     if (!this.prefix)
       return blob
+
     const withSlash = `${this.prefix}/`
     return blob.startsWith(withSlash) ? blob.slice(withSlash.length) : blob
   }
@@ -175,6 +179,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const url = new URL(`${this.endpoint}/${this.container}${segments ? `/${segments}` : ''}`)
     if (url.pathname !== expectedRoot && !url.pathname.startsWith(`${expectedRoot}/`))
       throw new Error(`[storage/azure] resolved URL escaped container root: ${url.pathname}`)
+
     for (const [name, value] of Object.entries(query))
       url.searchParams.set(name, value)
     return url
@@ -359,6 +364,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const signal = options?.signal
       ? AbortSignal.any([options.signal, connectController.signal])
       : connectController.signal
+
     try {
       return await fetch(url, { method: 'GET', headers, signal })
     }
@@ -391,6 +397,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const flush = async (): Promise<void> => {
       if (pendingBytes === 0)
         return
+
       if (blockIds.length >= MAX_BLOCKS) {
         throw new RangeError(
           `[storage/azure] a block blob holds at most ${MAX_BLOCKS} blocks; `
@@ -427,6 +434,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
         if (pendingBytes >= blockSize)
           await flush()
       }
+
       await flush()
     }
     catch (err) {
@@ -469,11 +477,14 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    */
   async deleteDirectory(path: string): Promise<void> {
     const paths: string[] = []
+
     for await (const entry of this.list(path, { deep: true })) {
       if (entry.type === 'file')
         paths.push(entry.path)
     }
+
     const DELETE_CONCURRENCY = 16
+
     for (let i = 0; i < paths.length; i += DELETE_CONCURRENCY) {
       await Promise.all(paths.slice(i, i + DELETE_CONCURRENCY).map(p => this.deleteFile(p)))
     }
@@ -491,6 +502,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     if (this.blobName(from) === this.blobName(to)) {
       return
     }
+
     await this.copyFile(from, to)
     await this.deleteFile(from)
   }
@@ -505,10 +517,12 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    */
   async copyFile(from: string, to: string): Promise<void> {
     const source = this.blobUrl(this.blobName(from))
+
     if (!this.accountKey && this.sasToken) {
       for (const [name, value] of new URLSearchParams(this.sasToken))
         source.searchParams.set(name, value)
     }
+
     const response = await this.request('PUT', this.blobUrl(this.blobName(to)), {
       headers: { 'x-ms-copy-source': source.toString() },
       expect: [202],
@@ -524,6 +538,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     // Blob-scoped SAS tokens do not grant container ACL permission (`restype=container&comp=acl`),
     // so degrade gracefully to 'private' when container ACL lookup returns 403/401.
     let vis: Visibility
+
     try {
       vis = await this.visibility(path)
     }
@@ -573,9 +588,11 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
       const parsed = parser.parse(new TextDecoder().decode(response.body)) as EnumerationResult
 
       const blobs = parsed?.EnumerationResults?.Blobs
+
       for (const blob of asArray(blobs?.Blob)) {
         if (!blob?.Name)
           continue
+
         yield {
           path: this.stripPrefix(blob.Name),
           type: 'file',
@@ -585,6 +602,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
       for (const folder of asArray(blobs?.BlobPrefix)) {
         if (!folder?.Name)
           continue
+
         yield {
           path: this.stripPrefix(folder.Name.replace(/\/+$/, '')),
           type: 'directory',
@@ -756,16 +774,19 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const stream = await this.getStream(path)
     const hash = createHash(options.algorithm || 'sha256')
     const reader = stream.getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (value) hash.update(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     return hash.digest('hex')
   }
 
@@ -803,6 +824,7 @@ interface EnumerationResult {
 function asArray<T>(value: T | T[] | undefined): T[] {
   if (value === undefined || value === null)
     return []
+
   return Array.isArray(value) ? value : [value]
 }
 
@@ -816,13 +838,16 @@ function lastModifiedFrom(headers: Headers): number {
 async function collect(stream: ReadableStream<Uint8Array>): Promise<Buffer[]> {
   const reader = stream.getReader()
   const chunks: Buffer[] = []
+
   while (true) {
     const { done, value } = await reader.read()
     if (done)
       break
+
     if (value)
       chunks.push(Buffer.from(value))
   }
+
   return chunks
 }
 

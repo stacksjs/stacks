@@ -6,6 +6,7 @@ export function resolvePruneQueryLogsSchedule(pruneFrequency?: unknown): string 
   const hours = Number(pruneFrequency)
   if (!Number.isFinite(hours) || hours <= 0 || hours >= 24)
     return '0 0 * * *' // Daily at midnight (standard 5-field cron rejects */24)
+
   const clamped = Math.max(1, Math.min(23, Math.floor(hours)))
   return `0 */${clamped} * * *`
 }

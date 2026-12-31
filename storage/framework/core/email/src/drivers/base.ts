@@ -58,6 +58,7 @@ export abstract class BaseEmailDriver implements EmailDriver {
 
     const checkAddresses = (value: unknown, role: string): void => {
       if (value === undefined || value === null) return
+
       if (Array.isArray(value)) {
         for (const item of value) checkAddresses(item, role)
       }
@@ -114,6 +115,7 @@ export abstract class BaseEmailDriver implements EmailDriver {
       if (typeof _addr === 'string')
         return _addr
       if (!_addr.name) return _addr.address
+
       const needsQuoting = /[",()<>[\]:;@\\]/.test(_addr.name)
       const safeName = needsQuoting
         ? `"${_addr.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`

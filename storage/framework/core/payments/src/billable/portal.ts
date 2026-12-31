@@ -75,6 +75,7 @@ function subscriptionUpdateMatches(
     return false
   if (!desired.enabled)
     return true
+
   const products = live.products ?? []
   const allowedProducts = desired.products || []
   return live.proration_behavior === desired.proration_behavior
@@ -113,10 +114,12 @@ export function portalConfigurationMatches(live: Stripe.BillingPortal.Configurat
 /** This app's portal configuration, if `stripe:setup` has made one. */
 export async function findManagedPortalConfiguration(appName?: string, client: Pick<Stripe, 'billingPortal'> = stripe): Promise<Stripe.BillingPortal.Configuration | undefined> {
   const tag = managedPortalTag(appName)
+
   for await (const configuration of client.billingPortal.configurations.list({ active: true, limit: 100 })) {
     if (configuration.metadata?.managed_by === tag.managed_by && configuration.metadata?.stacks_app === tag.stacks_app)
       return configuration
   }
+
   return undefined
 }
 

@@ -39,6 +39,7 @@ const requestedTargets = (process.env.STACKS_SERVER_TARGETS || '')
 const targets = requestedTargets
 
 const externalArgs: string[] = []
+
 for (const ext of frameworkExternal()) {
   externalArgs.push('--external', ext)
 }
@@ -73,6 +74,7 @@ for (const target of targets) {
   // Cross-compile asset not published for this Bun version — log and skip
   // the target rather than failing the whole framework build.
   const combined = `${stdout}\n${stderr}`
+
   if (/Target platform .* is not available for download/i.test(combined)) {
     console.warn(`[server/build] ${target} cross-compile unavailable for this Bun version; skipping`)
     failures.push(`${target} (cross-compile asset unavailable)`)
@@ -92,6 +94,7 @@ if (targets.length > 0 && successes.length === 0) {
 }
 
 console.log(`✓ Server compiled for: ${successes.join(', ')}`)
+
 if (failures.length > 0) {
   console.log(`  (skipped: ${failures.join(', ')})`)
 }

@@ -51,6 +51,7 @@ export function createSignedReceipt(input: {
   receiptId?: string
   issuedAt?: string
 }): SignedActionReceipt {
+
   const payloadSha256 = createHash('sha256').update(input.payload).digest('hex')
   const base: Omit<SignedActionReceipt, 'signatureHex'> = {
     version: '1.0',

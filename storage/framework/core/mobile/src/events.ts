@@ -18,6 +18,7 @@ export interface NativeAppearance {
 
 function matches(query: string): boolean {
   const host = craftHost() as unknown as { matchMedia?: (query: string) => { matches: boolean } } | undefined
+
   try {
     return Boolean(host?.matchMedia?.(query).matches)
   }

@@ -99,22 +99,26 @@ function basicCredentials(header: string): { clientId: number, clientSecret: str
 
   const encoded = match[1]!
   let bytes: Buffer
+
   try {
     bytes = Buffer.from(encoded, 'base64')
   }
   catch {
     return reject('invalid_client', 'OAuth client credentials are malformed.')
   }
+
   if (bytes.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, ''))
     reject('invalid_client', 'OAuth client credentials are malformed.')
 
   let decoded: string
+
   try {
     decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   }
   catch {
     return reject('invalid_client', 'OAuth client credentials are not valid UTF-8.')
   }
+
   const separator = decoded.indexOf(':')
   if (separator < 1)
     reject('invalid_client', 'OAuth client credentials are malformed.')
@@ -128,11 +132,13 @@ function basicCredentials(header: string): { clientId: number, clientSecret: str
 function clientCredentials(params: URLSearchParams, authorization?: string | null): OAuthClientCredentials {
   const bodyClientId = single(params, 'client_id')
   const bodyClientSecret = single(params, 'client_secret')
+
   if (authorization) {
     if (bodyClientId !== undefined || bodyClientSecret !== undefined)
       reject('invalid_request', 'OAuth client authentication methods must not be combined.')
     return basicCredentials(authorization)
   }
+
   if (bodyClientSecret !== undefined)
     reject('invalid_request', 'OAuth client secrets must use Basic authentication.')
   return { clientId: clientIdentifier(bodyClientId ?? '') }
@@ -149,6 +155,7 @@ function requestedScopes(params: URLSearchParams): string[] | undefined {
   const value = single(params, 'scope')
   if (value === undefined)
     return undefined
+
   const scopes = value.split(' ')
   if (scopes.some(scope => !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(scope)) || new Set(scopes).size !== scopes.length)
     reject('invalid_request', 'OAuth scope must contain unique scope tokens.')
@@ -160,6 +167,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
   if (body.length > 16_384)
     reject('invalid_request', 'OAuth token request is too large.')
   const params = new URLSearchParams(body)
+
   for (const name of [
     'grant_type',
     'client_id',
@@ -173,6 +181,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
 
   const credentials = clientCredentials(params, authorization)
   const audiences = params.getAll('resource')
+
   if (audiences.length > 10 || new Set(audiences).size !== audiences.length || audiences.some(value => {
     try { const url = new URL(value); return !!(url.username || url.password || url.hash) }
     catch { return true }
@@ -180,6 +189,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
   if (audiences.length) credentials.audiences = audiences
 
   const grantType = single(params, 'grant_type', true)
+
   if (grantType === 'authorization_code') {
     const codeVerifier = single(params, 'code_verifier', true)!
     if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(codeVerifier))
@@ -195,6 +205,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
       codeVerifier,
     }
   }
+
   if (grantType === 'refresh_token') {
     const scopes = requestedScopes(params)
     return {
@@ -204,6 +215,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
       ...(scopes ? { scopes } : {}),
     }
   }
+
   if (grantType === 'client_credentials') {
     if (!authorization || !credentials.clientSecret)
       reject('invalid_client', 'The client_credentials grant requires Basic client authentication.')
@@ -214,6 +226,7 @@ export function parseOAuthTokenRequest(body: string, authorization?: string | nu
       ...(scopes ? { scopes } : {}),
     }
   }
+
   return reject('unsupported_grant_type', 'OAuth grant type is not supported.')
 }
 

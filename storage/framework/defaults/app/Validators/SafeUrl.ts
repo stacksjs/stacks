@@ -13,6 +13,7 @@ function parseIpv4Octets(value: string): [number, number, number, number] | null
     return null
 
   const octets: number[] = []
+
   for (const part of parts) {
     if (!STRICT_IPV4_PART.test(part))
       return null
@@ -74,6 +75,7 @@ function expandIpv6Words(value: string): number[] | null {
   let normalized = value
   const lastColon = normalized.lastIndexOf(':')
   const tail = lastColon >= 0 ? normalized.slice(lastColon + 1) : ''
+
   if (tail.includes('.')) {
     const v4 = parseIpv4Octets(tail)
     if (!v4)
@@ -102,6 +104,7 @@ function expandIpv6Words(value: string): number[] | null {
     return null
 
   const words: number[] = []
+
   for (const group of groups) {
     if (!/^[0-9a-f]{1,4}$/.test(group))
       return null
@@ -206,6 +209,7 @@ export default defineValidator({
 
   validate(value, { field, args }) {
     const flags = new Set<string>()
+
     for (const rawArg of args) {
       const flag = rawArg.trim().toLowerCase()
       if (!flag)
@@ -221,6 +225,7 @@ export default defineValidator({
       return `The ${field} must be a valid URL.`
 
     let parsed: URL
+
     try {
       parsed = new URL(value)
     }
@@ -229,6 +234,7 @@ export default defineValidator({
     }
 
     const requireHttps = flags.has('https')
+
     if (requireHttps) {
       if (parsed.protocol !== 'https:')
         return `The ${field} must use the https protocol.`

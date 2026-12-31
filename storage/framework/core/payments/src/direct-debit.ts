@@ -67,11 +67,13 @@ export function isDelayedPaymentMethod(type: unknown): type is DelayedPaymentMet
 export function parsePaymentMethods(value: unknown): PaymentMethodType[] {
   const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []
   const types: PaymentMethodType[] = []
+
   for (const item of items) {
     const type = typeof item === 'string' ? item.trim().toLowerCase() : item
     if (isPaymentMethodType(type) && !types.includes(type))
       types.push(type)
   }
+
   return types.length ? types : ['card']
 }
 
@@ -122,11 +124,14 @@ const COUNTRY_CURRENCIES: Readonly<Record<string, string>> = {
 /** The region of a BCP 47 language tag, upper case: 'de-AT' is 'AT', plain 'de' is null. */
 export function regionOfLocale(tag: unknown): string | null {
   if (typeof tag !== 'string') return null
+
   const parts = tag.trim().replace(/_/g, '-').split('-')
+
   for (const part of parts.slice(1)) {
     if (/^[a-z]{2}$/i.test(part)) return part.toUpperCase()
     if (/^\d{3}$/.test(part)) return null
   }
+
   return null
 }
 
@@ -159,6 +164,7 @@ function ymdOf(value: unknown): string | null {
     return new Date(value * 1000).toISOString().slice(0, 10)
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value))
     return value.slice(0, 10)
+
   return null
 }
 
@@ -175,6 +181,7 @@ export function debitDetailsOf(source: unknown): DebitDetails | null {
     : record) as Record<string, unknown> | null
   const type = details?.type
   if (!isDelayedPaymentMethod(type)) return null
+
   const block = (details?.[type] && typeof details[type] === 'object'
     ? details[type]
     : {}) as Record<string, unknown>
@@ -204,8 +211,10 @@ export interface MandateReference {
 /** What a Stripe Mandate says about itself: its reference, page and status. */
 export function mandateReferenceOf(mandate: unknown): MandateReference | null {
   if (!mandate || typeof mandate !== 'object') return null
+
   const m = mandate as Record<string, unknown>
   if (!m.id) return null
+
   const pmd = m.payment_method_details && typeof m.payment_method_details === 'object'
     ? m.payment_method_details as Record<string, unknown>
     : undefined
@@ -228,6 +237,7 @@ export async function retrieveDebitMandate(
   mandateId: string,
 ): Promise<MandateReference | null> {
   if (!mandateId) return null
+
   return mandateReferenceOf(await stripe.mandates.retrieve(mandateId))
 }
 
@@ -258,10 +268,12 @@ export interface DebitEvent {
 
 const idOf = (value: unknown): string | null => {
   if (!value) return null
+
   if (typeof value === 'object') {
     const id = (value as { id?: unknown }).id
     return id ? String(id) : null
   }
+
   return String(value)
 }
 
@@ -308,12 +320,14 @@ export function debitEventOf(event: { type?: string, data?: { object?: unknown }
       return base('succeeded', session)
     if (type === 'checkout.session.async_payment_failed')
       return base('failed', session)
+
     return null
   }
 
   if (type === 'charge.pending' || type === 'charge.succeeded' || type === 'charge.failed') {
     const details = debitDetailsOf(object)
     if (!details) return null
+
     const outcome: DebitOutcome = type === 'charge.pending' ? 'processing' : type === 'charge.succeeded' ? 'succeeded' : 'failed'
     return base(outcome, {
       method: details.type,
@@ -335,6 +349,7 @@ export function debitEventOf(event: { type?: string, data?: { object?: unknown }
     const method = pmd?.type
     // A card dispute can be fought; it is not a debit's return.
     if (method === 'card') return null
+
     return base('returned', {
       method: isDelayedPaymentMethod(method) ? method : null,
       paymentIntentId: idOf(object.payment_intent),
@@ -347,6 +362,7 @@ export function debitEventOf(event: { type?: string, data?: { object?: unknown }
 
   if (type === 'mandate.updated') {
     if (object.status !== 'inactive') return null
+
     const pmd = object.payment_method_details && typeof object.payment_method_details === 'object'
       ? object.payment_method_details as Record<string, unknown>
       : undefined
@@ -400,6 +416,7 @@ export function isDebitNoticeDue(input: { debitDate: string, today: string, lead
   const debit = ymdOf(input.debitDate)
   const today = ymdOf(input.today)
   if (!debit || !today) return false
+
   const minimum = input.method ? PAYMENT_METHODS[input.method].noticeDays ?? 0 : 0
   const opens = addDays(debit, -Math.max(minimum, Math.floor(input.leadDays)))
   return today >= opens && today < debit
@@ -410,5 +427,6 @@ export function isDebitNoticeTimely(input: { sentOn: string, debitDate: string, 
   const sent = ymdOf(input.sentOn)
   const debit = ymdOf(input.debitDate)
   if (!sent || !debit) return false
+
   return sent <= addDays(debit, -(PAYMENT_METHODS[input.method].noticeDays ?? 0))
 }

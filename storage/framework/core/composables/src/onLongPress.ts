@@ -46,6 +46,7 @@ export function onLongPress(
 
   const onMove = (e: PointerEvent): void => {
     if (timer === null) return
+
     const dx = Math.abs(e.clientX - startX)
     const dy = Math.abs(e.clientY - startY)
     if (dx > distanceThreshold || dy > distanceThreshold)

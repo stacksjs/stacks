@@ -70,14 +70,17 @@ let warnedBadTimezone = false
 // timezone strings cannot grow the cache without limit.
 const MAX_TZ_FORMATTER_CACHE = 500
 const tzFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
 function tzFormatter(timeZone: string): Intl.DateTimeFormat {
   let f = tzFormatterCache.get(timeZone)
+
   if (f) {
     // Refresh LRU position on hit.
     tzFormatterCache.delete(timeZone)
     tzFormatterCache.set(timeZone, f)
     return f
   }
+
   f = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour12: false,
@@ -87,10 +90,12 @@ function tzFormatter(timeZone: string): Intl.DateTimeFormat {
     minute: 'numeric',
     weekday: 'short',
   })
+
   if (tzFormatterCache.size >= MAX_TZ_FORMATTER_CACHE) {
     const oldest = tzFormatterCache.keys().next().value
     if (oldest !== undefined) tzFormatterCache.delete(oldest)
   }
+
   tzFormatterCache.set(timeZone, f)
   return f
 }
@@ -127,6 +132,7 @@ export function getCronParts(date: Date, timeZone?: string): CronParts {
       }
     }
   }
+
   return {
     minute: date.getMinutes(),
     hour: date.getHours(),
@@ -145,6 +151,7 @@ function cronTimeZone(timeZone?: string): string {
   const system = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (!timeZone || timeZone === 'local' || timeZone === 'system')
     return system
+
   try {
     new Intl.DateTimeFormat('en-US', { timeZone })
     return timeZone
@@ -154,6 +161,7 @@ function cronTimeZone(timeZone?: string): string {
       warnedBadTimezone = true
       log.warn(`[scheduler] Invalid timezone "${timeZone}"; falling back to system local time.`)
     }
+
     return system
   }
 }
@@ -181,9 +189,11 @@ function nextCronMinute(cronExpression: string, from: Date, timeZone?: string): 
         const oldest = warnedInvalidCron.values().next().value
         if (oldest !== undefined) warnedInvalidCron.delete(oldest)
       }
+
       warnedInvalidCron.add(cronExpression)
       log.warn(`Invalid cron expression: ${cronExpression} (${error instanceof Error ? error.message : String(error)})`)
     }
+
     return null
   }
 }
@@ -224,6 +234,7 @@ function parseScheduleString(schedule: string): string | null {
 
   // Check for "Every" expressions
   const everyMatch = schedule.match(/^Every\.(\w+)$/i)
+
   if (everyMatch && everyMatch[1] !== undefined) {
     const interval = everyMatch[1].toLowerCase()
     const everyMap: Record<string, string> = {
@@ -327,6 +338,7 @@ export async function startScheduler(config: Partial<SchedulerConfig> = {}): Pro
     schedulerSigintHandler = () => { void stopScheduler() }
     process.on('SIGINT', schedulerSigintHandler)
   }
+
   if (!schedulerSigtermHandler) {
     schedulerSigtermHandler = () => { void stopScheduler() }
     process.on('SIGTERM', schedulerSigtermHandler)
@@ -343,6 +355,7 @@ export async function startScheduler(config: Partial<SchedulerConfig> = {}): Pro
   const scheduleNextTick = (): void => {
     if (schedulerState.isShuttingDown)
       return
+
     const interval = schedulerState.config.checkInterval
     const delay = interval - (Date.now() % interval)
     schedulerState.checkInterval = setTimeout(() => {
@@ -352,6 +365,7 @@ export async function startScheduler(config: Partial<SchedulerConfig> = {}): Pro
           .catch(err => log.error('Scheduler check failed:', err))
           .finally(() => { isChecking = false })
       }
+
       scheduleNextTick()
     }, delay)
     // Without .unref(), this timer keeps the event loop alive — every CLI
@@ -390,6 +404,7 @@ async function checkScheduledJobs(): Promise<void> {
       //
       // Only asked when a guard is on, so the default path adds no query.
       const overlapGuarded = schedulerState.config.preventOverlapping || state.job.config.withoutOverlapping
+
       if (overlapGuarded && await hasUnfinishedRun(name, state.job.config.queue || 'default')) {
         log.debug(`Skipping ${name}: previous execution still running`)
         continue
@@ -451,6 +466,7 @@ export async function stopScheduler(): Promise<void> {
     process.off('SIGINT', schedulerSigintHandler)
     schedulerSigintHandler = null
   }
+
   if (schedulerSigtermHandler) {
     process.off('SIGTERM', schedulerSigtermHandler)
     schedulerSigtermHandler = null

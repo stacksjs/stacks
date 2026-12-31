@@ -46,14 +46,17 @@ function validateRawSummary(measurement: MemoryMeasurement, raw: MemoryRawRun): 
   const settledSamples = raw.samples.filter(sample => sample.phase === 'idle' && sample.elapsedMs >= raw.settledAfterMs)
   if (loadSamples.length === 0 || settledSamples.length === 0)
     throw new Error(`Memory artifact ${identity} cannot reconstruct its load and settled windows`)
+
   if (Math.max(...loadSamples.map(sample => sample.rssBytes)) !== measurement.peakLoadRssBytes
     || median(settledSamples.map(sample => sample.rssBytes)) !== measurement.settledRssBytes)
     throw new Error(`Memory artifact ${identity} RSS summary does not match its raw samples`)
+
   if (!isRecord(raw.load)
     || raw.load.rpsMean !== measurement.rpsMean
     || raw.load.requests !== measurement.requests
     || raw.load.errors !== measurement.errors)
     throw new Error(`Memory artifact ${identity} load summary does not match its raw output`)
+
   return raw.samples.length
 }
 
@@ -72,6 +75,7 @@ export function verifyMemoryArtifactDirectory(directory: string): MemoryArtifact
   const targetIds = parsed.targets.map((value) => {
     if (!isRecord(value) || typeof value.id !== 'string' || !/^[a-z\d][a-z\d-]*$/.test(value.id))
       throw new Error('Memory artifact contains an invalid target ID')
+
     return value.id
   })
   if (new Set(targetIds).size !== targetIds.length)
@@ -83,6 +87,7 @@ export function verifyMemoryArtifactDirectory(directory: string): MemoryArtifact
     ? artifact.workload.scenario.probes.map(probe => probe.id)
     : []
   let sampleCount = 0
+
   for (const measurement of artifact.measurements) {
     if (!isRecord(measurement)
       || typeof measurement.targetId !== 'string'
@@ -90,9 +95,11 @@ export function verifyMemoryArtifactDirectory(directory: string): MemoryArtifact
       || !Number.isSafeInteger(measurement.run)
       || measurement.run < 1)
       throw new Error('Memory artifact contains a malformed measurement identity')
+
     const identity = `${measurement.targetId}:${measurement.run}`
     if (identities.has(identity))
       throw new Error(`Memory artifact contains duplicate measurement identity ${identity}`)
+
     identities.add(identity)
     if (!Number.isSafeInteger(measurement.rawBytes) || measurement.rawBytes <= 0)
       throw new Error(`Memory artifact ${identity} has an invalid raw byte count`)
@@ -102,17 +109,20 @@ export function verifyMemoryArtifactDirectory(directory: string): MemoryArtifact
     const rawSize = regularArtifactFileSize(rawFile, 'Memory artifact raw output')
     if (rawSize !== measurement.rawBytes)
       throw new Error(`Memory artifact ${identity} raw byte count is ${measurement.rawBytes}, but its file has ${rawSize}`)
+
     const raw = JSON.parse(readFileSync(rawFile, 'utf8')) as MemoryRawRun
     sampleCount += validateRawSummary(measurement, raw)
 
     const parity = artifact.workload.parityChecks.filter(check => check.targetId === measurement.targetId && check.run === measurement.run)
     if (parity.length !== 1 || !isRecord(raw.parity) || !same(raw.parity, { before: parity[0]!.before, after: parity[0]!.after }))
       throw new Error(`Memory artifact ${identity} parity evidence does not match its raw output`)
+
     if (!isValidParityEvidence(parity[0]!.before, probeIds)
       || !isValidParityEvidence(parity[0]!.after, probeIds)
       || !same(parity[0]!.before, parity[0]!.after))
       throw new Error(`Memory artifact ${identity} contains invalid or changing parity evidence`)
   }
+
   if (artifact.workload.parityChecks.length !== identities.size)
     throw new Error('Memory artifact contains unmatched parity evidence')
 
@@ -126,6 +136,7 @@ export function verifyMemoryArtifactDirectory(directory: string): MemoryArtifact
 function parseDirectory(args: readonly string[]): string {
   if (args.length !== 1 || !args[0]!.startsWith('--directory=') || args[0]!.length === '--directory='.length)
     throw new Error('Usage: bun bench/memory/verify-artifact.ts --directory=<artifact-directory>')
+
   return args[0]!.slice('--directory='.length)
 }
 

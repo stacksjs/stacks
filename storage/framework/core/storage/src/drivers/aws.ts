@@ -53,6 +53,7 @@ async function getAdapter(): Promise<StorageAdapter> {
   if (!_adapterPromise) {
     _adapterPromise = loadConfig()
   }
+
   return _adapterPromise
 }
 

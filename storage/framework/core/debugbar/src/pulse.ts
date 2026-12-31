@@ -243,13 +243,16 @@ class RingBuffer<T> {
   toArray(): T[] {
     if (this.count === 0)
       return []
+
     const out: T[] = []
     const start = (this.head - this.count + this.cap) % this.cap
+
     for (let i = 0; i < this.count; i++) {
       const item = this.items[(start + i) % this.cap]
       if (item !== undefined)
         out.push(item)
     }
+
     return out
   }
 
@@ -257,6 +260,7 @@ class RingBuffer<T> {
     const nextCap = Math.max(1, Math.floor(newCapacity))
     if (nextCap === this.cap)
       return
+
     const current = this.toArray().slice(-nextCap)
     this.cap = nextCap
     this.items = Array.from({ length: this.cap })
@@ -298,7 +302,9 @@ export function sanitizePulsePath(path: string): string {
     const pathname = redactString(parsed.pathname).replace(EMAIL_RE, REDACTED)
     if (!parsed.search)
       return pathname
+
     const parts: string[] = []
+
     for (const [key, value] of parsed.searchParams) {
       const safeVal = isSensitiveName(key) || looksLikeSecret(value) || EMAIL_RE.test(value)
         ? REDACTED
@@ -306,6 +312,7 @@ export function sanitizePulsePath(path: string): string {
       EMAIL_RE.lastIndex = 0
       parts.push(`${encodeURIComponent(key)}=${safeVal === REDACTED ? REDACTED : encodeURIComponent(safeVal)}`)
     }
+
     return `${pathname}?${parts.join('&')}`
   }
   catch {
@@ -321,6 +328,7 @@ export function sanitizePulseUrl(rawUrl: string): { url: string, host: string } 
     const base = `${parsed.protocol}//${parsed.host}${redactString(parsed.pathname).replace(EMAIL_RE, REDACTED)}`
     if (!parsed.search)
       return { url: base, host }
+
     const keys = [...new Set(parsed.searchParams.keys())]
     const qs = keys.map(k => `${encodeURIComponent(k)}=${REDACTED}`).join('&')
     return { url: `${base}?${qs}`, host }
@@ -344,6 +352,7 @@ function sanitizeUserId(userId: string | number): string {
     return ''
   if (looksLikeSecret(raw))
     return REDACTED
+
   return redactString(raw).replace(EMAIL_RE, REDACTED).slice(0, 128)
 }
 
@@ -355,6 +364,7 @@ function round(value: number, decimals = 2): number {
 function clampLimit(limit: number | undefined, fallback = 50): number {
   if (limit === undefined || !Number.isFinite(limit))
     return fallback
+
   return Math.max(1, Math.min(1000, Math.floor(limit)))
 }
 
@@ -413,6 +423,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       const oldestKey = map.keys().next().value
       if (oldestKey === undefined)
         break
+
       map.delete(oldestKey)
     }
   }
@@ -437,6 +448,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       clearTimeout(flushTimer)
       flushTimer = null
     }
+
     if (!db || (pendingRows.length === 0 && pendingExceptions.size === 0))
       return
 
@@ -445,6 +457,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     pendingExceptions.clear()
 
     const database = db
+
     try {
       const insertRow = database.query('INSERT INTO pulse_events (bucket, payload, created_at) VALUES (?, ?, ?)')
       const upsertException = database.query(`
@@ -459,6 +472,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         for (const [sig, item] of exBatch)
           upsertException.run(sig, item.payload, item.createdAt)
         dbWrites += rowsBatch.length + exBatch.length
+
         if (dbWrites >= 50) {
           dbWrites = 0
           pruneAllBuckets(database)
@@ -474,10 +488,12 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
   function scheduleFlush(): void {
     if (!db || flushTimer !== null)
       return
+
     flushTimer = setTimeout(() => {
       flushTimer = null
       flushNow()
     }, flushIntervalMs)
+
     ;(flushTimer as { unref?: () => void }).unref?.()
   }
 
@@ -497,16 +513,19 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         );
         CREATE INDEX IF NOT EXISTS idx_pulse_events_bucket_id ON pulse_events (bucket, id);
       `)
+
       try {
         db.exec('ALTER TABLE pulse_events ADD COLUMN signature TEXT;')
       }
       catch {
         // Column already exists on newer schemas.
       }
+
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_pulse_events_bucket_sig ON pulse_events (bucket, signature) WHERE signature IS NOT NULL;')
 
       // Hydrate recent persisted slow events from SQLite
       const rows = db.query('SELECT bucket, payload FROM pulse_events ORDER BY id ASC').all() as Array<{ bucket: string, payload: string }>
+
       for (const row of rows) {
         try {
           const parsed = JSON.parse(row.payload)
@@ -538,8 +557,10 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
   function persistEvent(bucket: string, payload: unknown, signature?: string): void {
     if (!db)
       return
+
     const now = Date.now()
     const serialized = JSON.stringify(payload)
+
     if (bucket === 'exception' && signature) {
       pendingExceptions.set(signature, { payload: serialized, createdAt: now })
     }
@@ -550,6 +571,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       if (pendingRows.length > maxPending)
         pendingRows.splice(0, pendingRows.length - Math.floor(maxPending / 2))
     }
+
     scheduleFlush()
   }
 
@@ -560,8 +582,10 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     const id = sanitizeUserId(userId)
     if (!id)
       return
+
     const now = new Date().toISOString()
     const existing = userMap.get(id)
+
     if (existing) {
       existing.requests++
       existing.lastSeenAt = now
@@ -570,6 +594,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       userMap.set(id, existing)
       return
     }
+
     evictIfNeeded(userMap)
     userMap.set(id, { requests: 1, lastSeenAt: now })
   }
@@ -590,6 +615,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         slowJobMs = positiveThreshold(next.slowJobMs, slowJobMs)
       if (next.flushIntervalMs !== undefined)
         flushIntervalMs = positiveCap(next.flushIntervalMs, flushIntervalMs)
+
       if (next.maxEntriesPerBucket !== undefined) {
         maxEntriesPerBucket = positiveCap(next.maxEntriesPerBucket, maxEntriesPerBucket)
         slowReqBuf.resize(maxEntriesPerBucket)
@@ -600,15 +626,19 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         trimMapToCap(cacheKeyMap, maxEntriesPerBucket)
         trimMapToCap(userMap, maxEntriesPerBucket)
       }
+
       if (next.enabled !== undefined)
         enabled = Boolean(next.enabled)
+
       if (next.sqlitePath) {
         flushNow()
+
         if (db) {
           try { db.close() }
           catch { /* ignore */ }
           db = null
         }
+
         initSqlite(next.sqlitePath)
       }
     },
@@ -616,6 +646,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordRequest(input: PulseRequestInput): void {
       if (!enabled)
         return
+
       totalRequests++
       const durationMs = Math.max(0, Number.isFinite(input.durationMs) ? input.durationMs : 0)
       const safeUserId = input.userId !== undefined && input.userId !== null
@@ -625,6 +656,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         recordUserRequestInternal(safeUserId)
       if (durationMs < slowRequestMs)
         return
+
       const entry: PulseSlowRequest = {
         method: String(input.method || 'GET').toUpperCase().slice(0, 16),
         path: sanitizePulsePath(input.path || '/'),
@@ -640,10 +672,12 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordQuery(input: PulseQueryInput): void {
       if (!enabled)
         return
+
       totalQueries++
       const durationMs = Math.max(0, Number.isFinite(input.durationMs) ? input.durationMs : 0)
       if (durationMs < slowQueryMs)
         return
+
       const entry: PulseSlowQuery = {
         sql: sanitizePulseSql(input.sql || ''),
         durationMs: round(durationMs),
@@ -658,10 +692,12 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordOutboundHttp(input: PulseOutboundHttpInput): void {
       if (!enabled)
         return
+
       totalOutbound++
       const durationMs = Math.max(0, Number.isFinite(input.durationMs) ? input.durationMs : 0)
       if (durationMs < slowOutboundMs)
         return
+
       const { url, host } = sanitizePulseUrl(input.url || '')
       const entry: PulseSlowOutboundHttp = {
         method: String(input.method || 'GET').toUpperCase().slice(0, 16),
@@ -678,6 +714,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordJob(input: PulseJobInput): void {
       if (!enabled)
         return
+
       const durationMs = Math.max(0, Number.isFinite(input.durationMs) ? input.durationMs : 0)
       if (input.status === 'processed')
         jobsProcessed++
@@ -689,6 +726,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
 
       if (durationMs < slowJobMs)
         return
+
       const entry: PulseSlowJob = {
         name: String(input.name || 'AnonymousJob').slice(0, 200),
         queue: String(input.queue || 'default').slice(0, 100),
@@ -704,6 +742,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordCache(input: PulseCacheInput): void {
       if (!enabled)
         return
+
       if (input.hit)
         cacheHits++
       else
@@ -711,7 +750,9 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       const key = sanitizeCacheKey(input.key || '')
       if (!key)
         return
+
       const existing = cacheKeyMap.get(key)
+
       if (existing) {
         if (input.hit)
           existing.hits++
@@ -721,6 +762,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         cacheKeyMap.set(key, existing)
         return
       }
+
       evictIfNeeded(cacheKeyMap)
       cacheKeyMap.set(key, { hits: input.hit ? 1 : 0, misses: input.hit ? 0 : 1 })
     },
@@ -728,6 +770,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordException(input: PulseExceptionInput): void {
       if (!enabled)
         return
+
       const rawCount = input.count
       const increment = typeof rawCount === 'number' && Number.isFinite(rawCount)
         ? Math.max(1, Math.floor(rawCount))
@@ -741,6 +784,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       const now = new Date().toISOString()
 
       const existing = exceptionMap.get(key)
+
       if (existing) {
         existing.count += increment
         existing.lastSeenAt = now
@@ -749,6 +793,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         persistEvent('exception', existing, key)
         return
       }
+
       evictIfNeeded(exceptionMap)
       const created: PulseExceptionRecord = {
         name,
@@ -766,6 +811,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     recordUserRequest(userId: string | number): void {
       if (!enabled)
         return
+
       recordUserRequestInternal(userId)
     },
 
@@ -897,6 +943,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         clearTimeout(flushTimer)
         flushTimer = null
       }
+
       pendingRows.length = 0
       pendingExceptions.clear()
       dbWrites = 0
@@ -917,6 +964,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       jobsFailed = 0
       jobsReleased = 0
       jobsTotalDurationMs = 0
+
       if (db) {
         try {
           db.exec('DELETE FROM pulse_events;')
@@ -927,6 +975,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
 
     close(): void {
       flushNow()
+
       if (db) {
         try {
           db.close()

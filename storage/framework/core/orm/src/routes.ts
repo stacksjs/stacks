@@ -112,12 +112,14 @@ interface DynamicDb {
 ensureQueryBuilderBootstrapped()
 const qbConfigPath = projectPath('config/qb.ts')
 let projectQbConfig: QueryBuilderOptions | undefined
+
 try {
   projectQbConfig = (await import(qbConfigPath)).default
 }
 catch {
   log.debug('[orm] No config/qb.ts override found - using the connection from config/database.ts')
 }
+
 if (projectQbConfig) {
   const { behaviour, conflicts } = splitProjectQueryBuilderConfig(projectQbConfig, queryBuilderConfig)
   if (conflicts.length)
@@ -148,6 +150,7 @@ function dynamicDb(): DynamicDb {
 function shouldExposeErrorDetail(): boolean {
   if (process.env.APP_DEBUG === 'true')
     return true
+
   return process.env.APP_ENV !== 'production' && process.env.NODE_ENV !== 'production'
 }
 
@@ -163,11 +166,14 @@ function encryptedKeysForModel(model: RegisteredModelDefinition): string[] {
   const attrs = collectEncryptedAttributes(model)
   if (!attrs.length)
     return []
+
   const keys = new Set<string>()
+
   for (const attr of attrs) {
     keys.add(attr)
     keys.add(toSnakeCase(attr))
   }
+
   return [...keys]
 }
 
@@ -208,10 +214,12 @@ async function deleteThroughModel(
 ): Promise<void> {
   const now = writeTimestamp()
   const lifecycle = model.__lifecycle
+
   if (!lifecycle) {
     await write(conn, now)
     return
   }
+
   await lifecycle.remove(lifecycle.hydrate(rows), { mark, at: now }, () => write(conn, now))
 }
 
@@ -241,6 +249,7 @@ async function updateThroughModel(
 ): Promise<boolean> {
   if (!model.__lifecycle)
     return await write(await encrypt(changes)) !== null
+
   return model.__lifecycle.update(stored, changes, write)
 }
 
@@ -274,6 +283,7 @@ const routeShapeIndex = indexRouteShapes<RegisteredRouteLike>(route.routes)
 function routeClaimed(method: string, path: string): boolean {
   const key = routeShapeKey(method, path)
   const existing = routeShapeIndex.get(key)
+
   if (!existing) {
     routeShapeIndex.set(key, { method, path })
     return false
@@ -296,6 +306,7 @@ async function selectedSensitiveFields(url: URL, req: EnhancedRequest, allowed: 
   const fields = url.searchParams.get('fields')
   if (!fields || !allowed.size)
     return new Set()
+
   const requested = fields.split(',')
     .map(field => field.trim())
     .filter(field => /^[a-z_][a-z0-9_]*$/i.test(field))
@@ -311,6 +322,7 @@ async function selectedSensitiveFields(url: URL, req: EnhancedRequest, allowed: 
 function pluralize(s: string): string {
   if (s.endsWith('y') && !/[aeiou]y$/i.test(s)) return `${s.slice(0, -1)}ies`
   if (/(?:s|x|z|ch|sh)$/i.test(s)) return `${s}es`
+
   return `${s}s`
 }
 
@@ -326,6 +338,7 @@ function pluralize(s: string): string {
  */
 function addAuditedRows(audits: Map<string, unknown[]>, modelName: string, ids: unknown[]): void {
   if (ids.length === 0) return
+
   const existing = audits.get(modelName)
   if (existing) existing.push(...ids)
   else audits.set(modelName, ids)
@@ -348,6 +361,7 @@ async function applyIncludes(
   audits: Map<string, unknown[]>,
 ): Promise<Array<Record<string, unknown>>> {
   if (!rows.length) return rows
+
   const requested = includeParam.split(',').map(s => s.trim()).filter(Boolean)
   if (!requested.length) return rows
 
@@ -371,12 +385,14 @@ async function applyIncludes(
   for (const include of requested) {
     const meta = allowed.get(include)
     if (!meta) continue // silently drop unknown includes — same shape as filter handling
+
     const related = modelsRegistry[meta.modelName]
     if (!related) continue
 
     // Enforce related model policy + ownership so ?include= cannot bypass
     // authorization or leak cross-tenant rows.
     const refused = await policyRefusal(meta.modelName, 'viewAny', req)
+
     if (refused) {
       for (const r of rows) r[include] = meta.kind === 'hasMany' ? [] : null
       continue
@@ -386,6 +402,7 @@ async function applyIncludes(
     const relOwn = relRowScoped
       ? await resolveOwnership(related, await getAuthedUser(), req)
       : { enforced: false, value: null as unknown, field: '', bypass: false }
+
     if (relOwn.enforced && !relOwn.bypass && (relOwn.value == null || (Array.isArray(relOwn.value) && relOwn.value.length === 0))) {
       for (const r of rows) r[include] = meta.kind === 'hasMany' ? [] : null
       continue
@@ -405,18 +422,22 @@ async function applyIncludes(
     if (meta.kind === 'belongsTo') {
       const fkOnParent = meta.foreignKey ?? `${toSnakeCase(meta.modelName)}_id`
       const ids = [...new Set(rows.map(r => r[fkOnParent]).filter(v => v != null))]
+
       if (!ids.length) {
         for (const r of rows) r[include] = null
         continue
       }
+
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn('id', ids)
       if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
+
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
           ? relQuery.where(relOwn.field, 'in', relOwn.value)
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
+
       const childRows = await relQuery.get()
       const byId = new Map<string, Record<string, unknown>>()
       for (const cr of childRows ?? []) byId.set(String(cr.id), await relatedAttrs(cr))
@@ -427,25 +448,31 @@ async function applyIncludes(
       const parentName = String(model.name ?? '')
       const fkOnChild = meta.foreignKey ?? `${toSnakeCase(parentName)}_id`
       const parentIds = [...new Set(rows.map(r => r.id).filter(v => v != null))]
+
       if (!parentIds.length) {
         for (const r of rows) r[include] = null
         continue
       }
+
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
       if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
+
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
           ? relQuery.where(relOwn.field, 'in', relOwn.value)
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
+
       const childRows = await relQuery.get()
       const byParent = new Map<string, Record<string, unknown>>()
+
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         if (!byParent.has(key))
           byParent.set(key, await relatedAttrs(cr))
       }
+
       for (const r of rows) r[include] = byParent.get(String(r.id)) ?? null
     }
     else {
@@ -453,29 +480,36 @@ async function applyIncludes(
       const parentName = String(model.name ?? '')
       const fkOnChild = meta.foreignKey ?? `${toSnakeCase(parentName)}_id`
       const parentIds = [...new Set(rows.map(r => r.id).filter(v => v != null))]
+
       if (!parentIds.length) {
         for (const r of rows) r[include] = []
         continue
       }
+
       let relQuery = dynamicDb().selectFrom(relatedTable).whereIn(fkOnChild, parentIds)
       if (modelUsesSoftDeletes(related))
         relQuery = relQuery.whereNull('deleted_at')
+
       if (relOwn.enforced && !relOwn.bypass && relOwn.value != null) {
         relQuery = Array.isArray(relOwn.value)
           ? relQuery.where(relOwn.field, 'in', relOwn.value)
           : relQuery.where(relOwn.field, '=', relOwn.value)
       }
+
       const childRows = await relQuery.get()
       const grouped = new Map<string, Array<Record<string, unknown>>>()
+
       for (const cr of childRows ?? []) {
         const key = String(cr[fkOnChild])
         const arr = grouped.get(key) ?? []
         arr.push(await relatedAttrs(cr))
         grouped.set(key, arr)
       }
+
       for (const r of rows) r[include] = grouped.get(String(r.id)) ?? []
     }
   }
+
   return rows
 }
 
@@ -486,14 +520,19 @@ async function applyIncludes(
 async function applyDefinedSetters(data: Record<string, unknown>, model: RegisteredModelDefinition): Promise<Record<string, unknown>> {
   const setters = model?.set
   if (!setters || typeof setters !== 'object') return data
+
   const out: Record<string, unknown> = { ...data }
+
   for (const [key, fn] of Object.entries(setters)) {
     if (typeof fn !== 'function') continue
+
     const snakeKey = toSnakeCase(key)
     const targetKey = key in out ? key : (snakeKey in out ? snakeKey : null)
     if (!targetKey) continue
+
     out[targetKey] = await fn(out)
   }
+
   return out
 }
 
@@ -547,6 +586,7 @@ async function getRequestBody(req: EnhancedRequest): Promise<Record<string, unkn
   if (req.jsonBody && typeof req.jsonBody === 'object') {
     return req.jsonBody as Record<string, unknown>
   }
+
   if (req.formBody && typeof req.formBody === 'object') {
     return req.formBody as Record<string, unknown>
   }
@@ -556,11 +596,13 @@ async function getRequestBody(req: EnhancedRequest): Promise<Record<string, unkn
     if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES)
       throw new HttpError(413, `Request body exceeds ${MAX_BODY_BYTES}-byte limit`)
     if (!text) return {}
+
     const parsed = JSON.parse(text)
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
   }
   catch (err) {
     if (err instanceof HttpError) throw err
+
     throw new HttpError(400, `Invalid JSON body: ${(err as Error).message}`)
   }
 }
@@ -572,15 +614,19 @@ async function getRequestBody(req: EnhancedRequest): Promise<Record<string, unkn
 function coerceId(raw: unknown): number | string | null {
   if (raw == null) return null
   if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed) return null
+
     if (/^\d+$/.test(trimmed)) {
       const n = Number(trimmed)
       return Number.isFinite(n) && n > 0 ? n : null
     }
+
     return trimmed
   }
+
   return null
 }
 
@@ -588,10 +634,12 @@ function coerceId(raw: unknown): number | string | null {
 // when the enhanced request hasn't attached a `bearerToken()` method.
 function bearerOf(req: EnhancedRequest): string | null {
   const fn = req.bearerToken
+
   if (typeof fn === 'function') {
     const t = fn.call(req)
     if (t) return t
   }
+
   return parseBearerToken(req.headers?.get?.('authorization') ?? null)
 }
 
@@ -601,8 +649,10 @@ function bearerOf(req: EnhancedRequest): string | null {
 async function authedUserFromRequest(req: EnhancedRequest): Promise<OwnershipUser | null> {
   const stored = req._authenticatedUser
   if (stored) return stored
+
   const token = bearerOf(req)
   if (!token) return null
+
   try {
     const { Auth } = await import('@stacksjs/auth')
     const user = await (Auth).getUserFromToken(token)
@@ -707,6 +757,7 @@ function ownsRow(rowField: unknown, ownerValue: unknown): boolean {
   if (rowField == null || ownerValue == null) return false
   if (Array.isArray(ownerValue))
     return ownerValue.some(v => String(v) === String(rowField))
+
   return String(rowField) === String(ownerValue)
 }
 
@@ -755,6 +806,7 @@ async function verifyBelongsToOwnership(
     const submittedKey = Object.keys(data).find(k => toSnakeCase(k) === fkSnake)
     if (!submittedKey)
       continue
+
     const fkVal = data[submittedKey]
     if (fkVal === null || fkVal === undefined || fkVal === '')
       continue
@@ -773,10 +825,12 @@ async function verifyBelongsToOwnership(
       .selectFrom(parentTable)
       .where(parentPk, '=', fkVal)
       .executeTakeFirst() as Record<string, unknown> | undefined
+
     if (!parentRow || !ownsRow(parentRow[parentOwn.field], parentOwn.value)) {
       return jsonResponse({ error: `${rel.model} not found` }, 404)
     }
   }
+
   return null
 }
 
@@ -790,6 +844,7 @@ async function resolveAuthedFill(
 ): Promise<Record<string, unknown>> {
   const cfg = model?.authedFill?.[hook]
   if (!cfg) return {}
+
   if (typeof cfg === 'function') {
     try {
       const result = await cfg(user, req)
@@ -799,16 +854,20 @@ async function resolveAuthedFill(
       return {}
     }
   }
+
   if (typeof cfg === 'object') {
     const out: Record<string, unknown> = {}
+
     for (const [field, getter] of Object.entries(cfg)) {
       try {
         out[field] = typeof getter === 'function' ? await (getter as (u: OwnershipUser | null | undefined, r: EnhancedRequest) => unknown)(user, req) : getter
       }
       catch { /* ignore individual getter errors */ }
     }
+
     return out
   }
+
   return {}
 }
 
@@ -1025,9 +1084,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   // quietly on the read side's list (stacksjs/stacks#2883).
   const applyMiddleware = <T extends { middleware?(name: MiddlewareReference): T }>(chain: T, names: string[]): T => {
     let r = chain
+
     for (const name of names) {
       if (r && typeof r.middleware === 'function') r = r.middleware(name as MiddlewareReference)
     }
+
     return r
   }
 
@@ -1056,10 +1117,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // is a SQL keyword), and hidden columns can't be equality-probed.
         const RESERVED = new Set(['page', 'per_page', 'sort', 'fields', 'search', 'include', 'limit', 'offset', 'with_count', 'withTrashed', 'onlyTrashed'])
         const activeFilters: Array<[string, string]> = []
+
         for (const [key, value] of url.searchParams.entries()) {
           if (RESERVED.has(key) || !value) continue
           if (!/^[a-z_][a-z0-9_]*$/i.test(key)) continue
+
           const col = readColumns.get(key)
+
           if (col) {
             activeFilters.push([col, value])
             query = query.where(col, '=', value)
@@ -1075,8 +1139,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           .filter((field) => {
             const snake = toSnakeCase(field)
             if (hiddenSet.has(field) || hiddenSet.has(snake)) return false
+
             const attr = model.attributes?.[field]
             if (attr?.encrypted === true) return false
+
             return true
           })
           .slice(0, 5)
@@ -1091,11 +1157,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // takes no bindings and threw, so every ?search= answered 500.
         const searchClause = (qb: DynamicQuery, col: string): DynamicQuery =>
           qb.orWhere({ sql: `${searchColumn(col)} LIKE ? ESCAPE '!'`, parameters: [likePattern] })
+
         if (searchTerm && searchableFields.length > 0) {
           query = query.where((qb: DynamicQuery) => {
             for (const field of searchableFields) {
               qb = searchClause(qb, toSnakeCase(field))
             }
+
             return qb
           })
         }
@@ -1106,9 +1174,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const allowedSelectableFields = new Set<string>(['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'])
         for (const attrName of Object.keys(model.attributes || {}))
           allowedSelectableFields.add(toSnakeCase(attrName))
+
         for (const rel of belongsToEntries(model.belongsTo)) {
           if (rel.foreignKey) allowedSelectableFields.add(toSnakeCase(rel.foreignKey))
         }
+
         const tenancyCfgIndex = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
         if (tenancyCfgIndex) allowedSelectableFields.add(tenancyCfgIndex.column)
         const optLockCfgIndex = resolveOptimisticLockingConfig(model.traits as Record<string, unknown> | undefined)
@@ -1121,12 +1191,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const responseHiddenFields = hiddenFields.filter(name => !exposedSensitive.has(toSnakeCase(name)))
         const hiddenSensitive = sensitiveNames.filter(name => !exposedSensitive.has(toSnakeCase(name)))
         let auditOnlyColumn = false
+
         if (fieldsParam) {
           const selectedFields = fieldsParam.split(',')
             .map(f => f.trim())
             .filter(f => /^[a-z_][a-z0-9_]*$/i.test(f))
             .map(f => toSnakeCase(f))
             .filter(f => allowedSelectableFields.has(f) && (!sensitiveColumns.has(f) || exposedSensitive.has(f)))
+
           if (selectedFields.length > 0) {
             auditOnlyColumn = auditReads && !selectedFields.includes(auditKey)
             query = query.select(auditOnlyColumn ? [...selectedFields, auditKey] : selectedFields)
@@ -1149,12 +1221,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const allowTrashed = Boolean(own.bypass || ((apiConfig as { allowTrashedQueries?: boolean }).allowTrashedQueries && authedForIndex))
         const withTrashed = allowTrashed && url.searchParams.get('withTrashed') === 'true'
         const onlyTrashed = allowTrashed && url.searchParams.get('onlyTrashed') === 'true'
+
         if (usesSoftDeletes && !withTrashed) {
           query = onlyTrashed ? query.whereNotNull('deleted_at') : query.whereNull('deleted_at')
         }
 
         // Active multi-tenancy scoping (belongsToTenant)
         const activeTenantIdIndex = tenancyCfgIndex && !Tenancy.isSuspended() ? Tenancy.current() : null
+
         if (tenancyCfgIndex && !Tenancy.isSuspended()) {
           if (activeTenantIdIndex !== null) {
             query = query.where(tenancyCfgIndex.column, '=', activeTenantIdIndex)
@@ -1163,6 +1237,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             return jsonResponse({ error: 'Tenant context required' }, 403)
           }
         }
+
         if (own.enforced && !own.bypass) {
           if (own.value == null || (Array.isArray(own.value) && own.value.length === 0)) {
             // Authed but owns nothing (e.g. no active team membership) — an
@@ -1174,6 +1249,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
               ...emptyPaginator,
             }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', Vary: 'Authorization' } })
           }
+
           query = Array.isArray(own.value)
             ? query.where(own.field, 'in', own.value)
             : query.where(own.field, '=', own.value)
@@ -1208,6 +1284,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // "load more" anyway and doesn't need a precise total.
         const wantCount = url.searchParams.get('with_count') === 'true'
         let total: number | undefined
+
         if (wantCount) {
           try {
             // bun-query-builder's count() resolves to a number directly —
@@ -1221,25 +1298,31 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             let countQuery = dynamicDb().selectFrom(table)
             for (const [col, value] of activeFilters)
               countQuery = countQuery.where(col, '=', value)
+
             if (searchTerm && searchableFields.length > 0) {
               countQuery = countQuery.where((qb: DynamicQuery) => {
                 for (const field of searchableFields) {
                   qb = searchClause(qb, toSnakeCase(field))
                 }
+
                 return qb
               })
             }
+
             if (usesSoftDeletes && !withTrashed) {
               countQuery = onlyTrashed ? countQuery.whereNotNull('deleted_at') : countQuery.whereNull('deleted_at')
             }
+
             if (tenancyCfgIndex && !Tenancy.isSuspended() && activeTenantIdIndex !== null) {
               countQuery = countQuery.where(tenancyCfgIndex.column, '=', activeTenantIdIndex)
             }
+
             if (own.enforced && !own.bypass && own.value != null) {
               countQuery = Array.isArray(own.value)
                 ? countQuery.where(own.field, 'in', own.value)
                 : countQuery.where(own.field, '=', own.value)
             }
+
             const raw = await countQuery.count()
             const n = typeof raw === 'number' ? raw : Number(raw?.count ?? raw)
             if (Number.isFinite(n)) total = n
@@ -1274,6 +1357,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
+
         return serverErrorResponse(`Failed to fetch ${uri}`, err)
       }
     }), indexMiddleware)
@@ -1314,11 +1398,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         const showTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+
         if (showTenancyCfg && !Tenancy.isSuspended()) {
           const activeTenant = Tenancy.current()
           if (activeTenant !== null && String((result as Record<string, unknown>)[showTenancyCfg.column]) !== String(activeTenant)) {
             return jsonResponse({ error: `${modelName} not found` }, 404)
           }
+
           if (activeTenant === null && showTenancyCfg.required) {
             return jsonResponse({ error: 'Tenant context required' }, 403)
           }
@@ -1336,10 +1422,12 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (refusedView) return refusedView
 
         const audits = new Map<string, unknown[]>()
+
         if (auditsModelReads(model)) {
           const auditKey = toSnakeCase(model.primaryKey ?? 'id')
           addAuditedRows(audits, modelName, [(result as Record<string, unknown>)[auditKey]])
         }
+
         const modelEncryptedKeys = encryptedKeysForModel(model)
         const exposedSensitive = await selectedSensitiveFields(url, req, configuredSensitive)
         const responseHiddenFields = hiddenFields.filter(name => !exposedSensitive.has(toSnakeCase(name)))
@@ -1350,6 +1438,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // ?include=user,host_profile,car_photos hydrates declared relations.
         // Hidden fields are recursively stripped from each loaded relation.
         const includeParam = url.searchParams.get('include')
+
         if (includeParam) {
           const [withRel] = await applyIncludes([payload], model, includeParam, models, req, audits)
           if (withRel) payload = withRel
@@ -1369,6 +1458,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           ? `W/"${(payload).id}-${String(lastWrite)}${variantSuffix}"`
           : undefined
         const ifNoneMatch = req.headers?.get?.('if-none-match')
+
         if (etag && ifNoneMatch && ifNoneMatch === etag) {
           return new Response(null, {
             status: 304,
@@ -1394,6 +1484,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
+
         return serverErrorResponse(`Failed to fetch ${modelName}`, err)
       }
     }), showMiddleware)
@@ -1415,28 +1506,35 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         //   authedFill: { creating: { host_profile_id: async (u) => ... } }
         // and never have to ship a custom Store action just to attach FKs.
         const authedUser = await authedUserFromRequest(req)
+
         if (authedUser) {
           const stamped = await resolveAuthedFill(model, 'creating', authedUser, req)
+
           for (const [k, v] of Object.entries(stamped)) {
             if (v !== undefined && v !== null) {
               const snakeK = toSnakeCase(k)
+
               for (const existingKey of Object.keys(data)) {
                 if (toSnakeCase(existingKey) === snakeK && existingKey !== k)
                   delete data[existingKey]
               }
+
               data[k] = v
             }
           }
         }
 
         const storeTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+
         if (storeTenancyCfg && !Tenancy.isSuspended()) {
           const activeTenant = Tenancy.current()
+
           if (activeTenant !== null) {
             for (const existingKey of Object.keys(data)) {
               if (toSnakeCase(existingKey) === storeTenancyCfg.column)
                 delete data[existingKey]
             }
+
             data[storeTenancyCfg.column] = activeTenant
           }
           else if (storeTenancyCfg.required) {
@@ -1453,10 +1551,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Every row-scoped create is stamped from the authenticated ownership
         // resolver. Client input can never assign a record to another team.
         const own = await resolveOwnership(model, authedUser, req)
+
         if (own.enforced && !own.bypass) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
+
           const stamped = stampOwnership(data, own.field, own.value)
           if (stamped.error) return jsonResponse({ error: stamped.error }, 403)
+
           data = stamped.data
         }
 
@@ -1523,6 +1624,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             : null
           if (lastId == null)
             return writeData
+
           return await readBack(lastId) ?? { ...writeData, id: lastId }
         })
         let created = touched && stored.id != null ? await readBack(stored.id) ?? stored : stored
@@ -1553,6 +1655,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (id == null) {
           return jsonResponse({ error: 'Invalid ID parameter' }, 400)
         }
+
         const body = await getRequestBody(req)
         const safeBody = dropHiddenInputs(body, writableHiddenFields)
         const data = filterFillable(safeBody, fillableFields)
@@ -1560,15 +1663,19 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Apply authedFill.updating stamps authoritatively so clients cannot
         // override server-stamped ownership or actor columns.
         const authedUser = await authedUserFromRequest(req)
+
         if (authedUser) {
           const stamped = await resolveAuthedFill(model, 'updating', authedUser, req)
+
           for (const [k, v] of Object.entries(stamped)) {
             if (v !== undefined && v !== null) {
               const snakeK = toSnakeCase(k)
+
               for (const existingKey of Object.keys(data)) {
                 if (toSnakeCase(existingKey) === snakeK && existingKey !== k)
                   delete data[existingKey]
               }
+
               data[k] = v
             }
           }
@@ -1603,13 +1710,16 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         const own = await resolveOwnership(model, authedUser, req)
+
         if (own.enforced && !own.bypass) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
+
           const rowOwner = (existing as Record<string, unknown>)[own.field]
           if (!ownsRow(rowOwner, own.value)) {
             // Return 404 (matching show) so callers cannot probe foreign record IDs
             return jsonResponse({ error: `${modelName} not found` }, 404)
           }
+
           const submittedOwnerKey = Object.keys(data).find(k => toSnakeCase(k) === toSnakeCase(own.field))
           if (submittedOwnerKey !== undefined && !ownsRow(data[submittedOwnerKey], own.value)) {
             return jsonResponse({ error: `Cannot reassign ${modelName} ownership` }, 403)
@@ -1640,14 +1750,17 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         // Enforce optimistic locking version check when declared
         let expectedVersion: number | undefined
+
         if (updateOptLockCfg) {
           const vCol = updateOptLockCfg.column
           const clientVer = body[vCol] ?? body[vCol.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())]
           const currentVer = Number((existing as Record<string, unknown>)[vCol] ?? 1)
           expectedVersion = clientVer !== undefined && clientVer !== null ? Number(clientVer) : currentVer
+
           if (!Number.isFinite(expectedVersion) || expectedVersion !== currentVer) {
             return jsonResponse({ error: `${modelName} was modified concurrently; please reload and retry.` }, 409)
           }
+
           stamps[vCol] = currentVer + 1
         }
 
@@ -1665,11 +1778,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
               q = q.whereNull('deleted_at')
             if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null)
               q = q.where(updateTenancyCfg.column, '=', activeUpdateTenant)
+
             if (own.enforced && !own.bypass && own.value != null) {
               q = Array.isArray(own.value)
                 ? q.where(own.field, 'in', own.value)
                 : q.where(own.field, '=', own.value)
             }
+
             return q
           }
           let updateQuery = scoped(dynamicDb().updateTable(table).set(written))
@@ -1686,12 +1801,14 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             && await scoped(dynamicDb().selectFrom(table)).executeTakeFirst()
           return unchanged ? written : null
         })
+
         if (!updatedRow) {
           return jsonResponse({ error: updateOptLockCfg ? `${modelName} was modified concurrently; please reload and retry.` : `${modelName} not found` }, updateOptLockCfg ? 409 : 404)
         }
 
         // Return the full updated record
         let updated: Record<string, unknown> = { ...existing, ...written }
+
         try {
           const fetched = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
           if (fetched) updated = fetched
@@ -1715,6 +1832,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
     if (!routeClaimed('PUT', `${basePath}/{id}`)) {
       applyMiddleware(route.put(`${basePath}/{id}`, updateHandler), abilities.update)
     }
+
     if (!routeClaimed('PATCH', `${basePath}/{id}`)) {
       applyMiddleware(route.patch(`${basePath}/{id}`, updateHandler), abilities.update)
     }
@@ -1722,6 +1840,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
   // DELETE /api/{uri}/{id} — delete record (or soft-delete if model has useSoftDeletes/softDeletable).
   const usesSoftDeletes = modelUsesSoftDeletes(model)
+
   if (!skipMutatingRoutes && enabledRoutes.includes('destroy') && !routeClaimed('DELETE', `${basePath}/{id}`)) {
     applyMiddleware(route.delete(`${basePath}/{id}`, async (req: EnhancedRequest) => {
       try {
@@ -1747,8 +1866,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         const authedUser = await authedUserFromRequest(req)
         const own = await resolveOwnership(model, authedUser, req)
+
         if (own.enforced && !own.bypass) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
+
           const rowOwner = (existing as Record<string, unknown>)[own.field]
           if (!ownsRow(rowOwner, own.value)) {
             // Return 404 (matching show/update) to avoid cross-tenant ID enumeration
@@ -1767,24 +1888,29 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             let delQ = conn.deleteFrom(table).where({ id })
             if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
               delQ = delQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+
             if (own.enforced && !own.bypass && own.value != null) {
               delQ = Array.isArray(own.value)
                 ? delQ.where(own.field, 'in', own.value)
                 : delQ.where(own.field, '=', own.value)
             }
+
             return delQ.execute()
           }
+
           let softDelQ = conn.updateTable(table)
             .set({ deleted_at: now, updated_at: now })
             .where({ id })
             .whereNull('deleted_at')
           if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
             softDelQ = softDelQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+
           if (own.enforced && !own.bypass && own.value != null) {
             softDelQ = Array.isArray(own.value)
               ? softDelQ.where(own.field, 'in', own.value)
               : softDelQ.where(own.field, '=', own.value)
           }
+
           return softDelQ.execute()
         })
 
@@ -1793,11 +1919,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
       catch (err) {
         if (isCancelledWrite(err))
           return jsonResponse({ error: `${modelName} was not deleted: a listener cancelled the delete` }, 409)
+
         if (err instanceof HttpError) {
           const body: Record<string, unknown> = { error: err.message }
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
+
         return serverErrorResponse(`Failed to delete ${modelName}`, err)
       }
     }), abilities.destroy)
@@ -1825,11 +1953,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // to a SQL syntax error after partial deletes had already committed.
         const validIds: Array<number | string> = []
         const invalidIds: unknown[] = []
+
         for (const raw of ids) {
           const coerced = coerceId(raw)
           if (coerced != null) validIds.push(coerced)
           else invalidIds.push(raw)
         }
+
         if (invalidIds.length > 0) {
           return jsonResponse({ error: 'Invalid IDs in batch', invalid: invalidIds }, 422)
         }
@@ -1844,6 +1974,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         const needPolicies = await hasPolicyFor(modelName)
+
         if (own.enforced && !own.bypass) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
           if (own.value == null) return jsonResponse({ error: 'Caller has no ownership identity' }, 403)
@@ -1875,12 +2006,15 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           for (const row of fetchedRows)
             byId.set(String(row.id), row)
           const refusedRows: Array<string | number> = []
+
           for (const id of validIds) {
             const row = byId.get(String(id))
             if (!row) continue
+
             if (await policyRefusal(modelName, 'delete', req, row))
               refusedRows.push(id)
           }
+
           if (refusedRows.length > 0)
             return jsonResponse({ error: `Cannot delete ${modelName} this policy refuses`, ids: refusedRows }, 403)
         }
@@ -1893,15 +2027,18 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             mut = mut.whereNull('deleted_at')
           if (bulkTenancyCfg && activeBulkTenant !== null)
             mut = mut.where(bulkTenancyCfg.column, '=', activeBulkTenant)
+
           if (own.enforced && !own.bypass) {
             mut = Array.isArray(own.value)
               ? mut.where(own.field, 'in', own.value)
               : mut.where(own.field, '=', own.value)
           }
+
           return mut.execute()
         }
 
         const dbConn = dynamicDb() as DynamicDb & { transaction?: <T>(fn: (tx: DynamicDb) => Promise<T>) => Promise<T> }
+
         if (fetchedRows.length > 0) {
           if (typeof dbConn.transaction === 'function')
             await dbConn.transaction(async tx => deleteThroughModel(model, tx, fetchedRows, usesSoftDeletes, applyDelete))
@@ -1914,11 +2051,13 @@ for (const [modelName, model] of Object.entries(apiModels)) {
       catch (err) {
         if (isCancelledWrite(err))
           return jsonResponse({ error: `No ${uri} were deleted: a listener cancelled the delete` }, 409)
+
         if (err instanceof HttpError) {
           const body: Record<string, unknown> = { error: err.message }
           if (err.details !== undefined) body.details = err.details
           return jsonResponse(body, err.status || 400)
         }
+
         return serverErrorResponse(`Failed to bulk delete ${uri}`, err)
       }
     // Bulk delete is a destroy: one request, many rows, same ability.

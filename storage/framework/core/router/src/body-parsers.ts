@@ -26,8 +26,10 @@ export function addFormValue(body: Record<string, unknown>, key: string, value: 
 
 export async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uint8Array> {
   const declaredLength = request.headers.get('content-length')
+
   if (declaredLength) {
     const parsedLength = Number(declaredLength)
+
     if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
       const { HttpError } = await loadHttpError()
       throw new HttpError(413, 'Payload Too Large')
@@ -35,29 +37,36 @@ export async function readBoundedBytes(request: Request, maxBytes: number): Prom
   }
 
   const stream = request.body
+
   if (!stream || typeof stream.getReader !== 'function') {
     const buf = new Uint8Array(await request.arrayBuffer())
+
     if (buf.byteLength > maxBytes) {
       const { HttpError } = await loadHttpError()
       throw new HttpError(413, 'Payload Too Large')
     }
+
     return buf
   }
 
   const reader = stream.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value) continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
         const { HttpError } = await loadHttpError()
         throw new HttpError(413, 'Payload Too Large')
       }
+
       chunks.push(value)
     }
   }
@@ -67,18 +76,22 @@ export async function readBoundedBytes(request: Request, maxBytes: number): Prom
 
   if (chunks.length === 0) return new Uint8Array(0)
   if (chunks.length === 1) return chunks[0]!
+
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return merged
 }
 
 export async function readBoundedTextBody(request: Request, maxBytes: number): Promise<string> {
   const bytes = await readBoundedBytes(request, maxBytes)
   if (bytes.byteLength === 0) return ''
+
   return UTF8_DECODER.decode(bytes)
 }
 
@@ -95,6 +108,7 @@ export async function parseUrlEncodedBody(req: EnhancedRequest, maxBytes: number
 export async function parseMultipartBody(req: EnhancedRequest, maxBytes: number): Promise<void> {
   const bytes = await readBoundedBytes(req as unknown as Request, maxBytes)
   let formData: FormData
+
   try {
     const boundedReq = new Request(req.url, {
       method: req.method,
@@ -108,6 +122,7 @@ export async function parseMultipartBody(req: EnhancedRequest, maxBytes: number)
     const { HttpError } = await loadHttpError()
     throw new HttpError(400, `Invalid multipart body: ${message}`)
   }
+
   const formBody: Record<string, unknown> = Object.create(null)
   const files: Record<string, File | File[]> = Object.create(null)
   const MAX_MULTIPART_PARTS = 1000
@@ -117,6 +132,7 @@ export async function parseMultipartBody(req: EnhancedRequest, maxBytes: number)
     partCount++
     if (partCount > MAX_MULTIPART_PARTS)
       return
+
     if (value instanceof Blob) {
       const blob: Blob = value
       const file = blob instanceof File ? blob : new File([blob], '', { type: blob.type })
@@ -125,6 +141,7 @@ export async function parseMultipartBody(req: EnhancedRequest, maxBytes: number)
       // false and `request.file(key)` is null (matching Laravel).
       if (file.size === 0 && !file.name)
         return
+
       if (Object.hasOwn(files, key) && files[key]) {
         if (Array.isArray(files[key])) {
           (files[key] as File[]).push(file)

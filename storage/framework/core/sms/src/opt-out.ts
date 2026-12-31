@@ -58,6 +58,7 @@ export function normalizePhone(raw: string, defaultCountryCode?: string): string
   // Explicit default country code (strip optional single leading trunk '0')
   if (defaultCountryCode) {
     const cc = defaultCountryCode.replace(/^\+/, '').replace(/\D/g, '')
+
     if (cc) {
       // Italian numbers keep their leading 0 after +39.
       const local = cc !== '39' && digits.startsWith('0') && digits.length > 6 ? digits.slice(1) : digits
@@ -93,6 +94,7 @@ async function optOutKey(phone: string): Promise<string> {
   // `normalizePhone` reads with and without its leading 1.
   if (code === '1' || (digits.startsWith(code) && digits.length >= code.length + 9))
     return normalizePhone(phone)
+
   return normalizePhone(phone, code)
 }
 
@@ -175,6 +177,7 @@ export async function handleInboundSms(input: HandleInboundSmsInput, options: Ha
   const { kind, locale } = matchSmsKeyword(input.body)
   if (kind === 'message')
     return { kind: 'message' }
+
   if (kind === 'stop')
     await optOutPhone(input.from)
   if (kind === 'start')

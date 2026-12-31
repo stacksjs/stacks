@@ -10,5 +10,6 @@ import { isRef } from './_shared'
 export function resolveRef<T>(value: MaybeRef<T>): Ref<T> {
   if (isRef(value))
     return value as Ref<T>
+
   return ref(value) as Ref<T>
 }

@@ -18,11 +18,13 @@ export async function runPeerStartupBenchmark(args = process.argv.slice(2)): Pro
   const runtimeRequirement = await readRuntimeRequirement(REPO_ROOT)
   if (!runtimeRequirement?.matches)
     throw new Error(`Bun ${Bun.version} does not satisfy the benchmark runtime requirement ${runtimeRequirement?.range ?? '(missing)'}`)
+
   const sourceBefore = await readSourceSnapshot(REPO_ROOT)
   const targetIds = options.targets.map(target => target.id)
   const peerVersions = await resolvePeerVersions(targetIds)
   if (Object.values(peerVersions).some(version => version === 'unavailable'))
     throw new Error('Every selected peer framework must resolve to an exact installed version')
+
   const samples: PeerStartupSample[] = []
   const scenario = SCENARIOS.find(candidate => candidate.id === 'static-json')!
 
@@ -46,6 +48,7 @@ export async function runPeerStartupBenchmark(args = process.argv.slice(2)): Pro
       ...measurement,
     })
   }
+
   validatePeerStartupSamples(samples, options.runs, targetIds)
   const sourceAfter = await readSourceSnapshot(REPO_ROOT)
   if (sourceBefore.revision !== sourceAfter.revision || sourceBefore.fingerprint !== sourceAfter.fingerprint)

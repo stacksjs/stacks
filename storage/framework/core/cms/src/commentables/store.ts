@@ -79,6 +79,7 @@ function resolveParentId(data: { parentId?: number | null, parent_id?: number | 
     return null
   if (!Number.isSafeInteger(raw) || raw <= 0)
     throw new RangeError(`Invalid parent_id: ${String(raw)}`)
+
   return raw
 }
 
@@ -187,6 +188,7 @@ export async function updateComment(
     updates.title = input.title
   if (input.body !== undefined)
     updates.body = input.body
+
   if (input.status !== undefined) {
     const status = assertValidCommentStatus(input.status)
     Object.assign(updates, { status, ...moderationDates(status) })
@@ -267,6 +269,7 @@ export async function store(
   options: CommentHookOptions = {},
 ): Promise<CommentablesTable> {
   const db = await getDb()
+
   try {
     if (!data.title || data.title.trim() === '') {
       throw new Error('Comment title is required')
@@ -285,6 +288,7 @@ export async function store(
       : undefined
 
     const parentId = resolveParentId(data)
+
     if (parentId !== null) {
       await assertParentBelongsToTarget(db, parentId, data.commentables_id, data.commentables_type)
     }
@@ -371,16 +375,20 @@ export function buildCommentTree<T extends CommentTreeInput>(comments: ReadonlyA
   const createsCycle = (childId: number, parentId: number): boolean => {
     let cursor: number | null | undefined = parentId
     const seen = new Set<number>([childId])
+
     while (cursor !== null && cursor !== undefined) {
       if (seen.has(cursor))
         return true
+
       seen.add(cursor)
       cursor = parentOf.get(cursor)
     }
+
     return false
   }
 
   const roots: CommentTreeNode<T>[] = []
+
   for (const comment of comments) {
     const id = Number(comment.id)
     const node = nodes.get(id)!

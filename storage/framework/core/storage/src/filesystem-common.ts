@@ -19,6 +19,7 @@ import process from 'node:process'
 export function resolveStoragePath(root: string, path: string): string {
   if (path.includes('\0'))
     throw new Error(`Invalid storage path: '${path}' contains a null byte`)
+
   const base = resolve(root)
   const target = join(base, path)
   const rel = relative(base, target)
@@ -26,17 +27,21 @@ export function resolveStoragePath(root: string, path: string): string {
     throw new Error(`Path traversal detected: '${path}' resolves outside storage root`)
 
   let current = base
+
   for (const segment of rel.split(sep).filter(Boolean)) {
     current = join(current, segment)
+
     try {
       if (lstatSync(current).isSymbolicLink())
         throw new Error(`Storage path '${path}' contains a symlink`)
     }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') break
+
       throw error
     }
   }
+
   return rel ? target : base
 }
 
@@ -47,6 +52,7 @@ async function existingEntry(path: string): Promise<BigIntStats | undefined> {
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       throw error
+
     return undefined
   }
 }
@@ -57,12 +63,14 @@ export async function removeDirectory(path: string): Promise<void> {
     return
   if (!entry.isDirectory())
     throw new Error(`Not a directory: ${path}`)
+
   await rm(path, { recursive: true, force: true })
 }
 
 export async function moveRegularFile(from: string, to: string): Promise<void> {
   if (!(await lstat(from)).isFile())
     throw new Error(`Not a regular file: ${from}`)
+
   await mkdir(dirname(to), { recursive: true })
   await rename(from, to)
 }
@@ -72,9 +80,11 @@ export async function copyAtomically(from: string, to: string): Promise<void> {
   const source = await lstat(from, { bigint: true })
   if (!source.isFile())
     throw new Error(`Not a regular file: ${from}`)
+
   const destination = await existingEntry(to)
   if (destination && source.dev === destination.dev && source.ino === destination.ino)
     return
+
   await writeAtomically(to, temporary => copyFile(from, temporary, constants.COPYFILE_EXCL))
 }
 
@@ -95,8 +105,10 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
   await mkdir(dirname(fullPath), { recursive: true })
   // The destination basename may already occupy the filesystem's full name limit.
   const temporary = join(dirname(fullPath), `.stacks-${randomBytes(16).toString('hex')}.tmp`)
+
   try {
     await write(temporary)
+
     if (options.exclusivePath !== undefined) {
       // Linking a complete sibling file publishes it without replacing any
       // entry another writer installed during the upload.
@@ -106,8 +118,10 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
       catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'EEXIST')
           throw new Error(`File already exists: ${options.exclusivePath}`, { cause: error })
+
         throw error
       }
+
       await rm(temporary)
       return
     }
@@ -116,6 +130,7 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
     const previous = await existingEntry(fullPath)
     if (previous?.isSymbolicLink())
       throw new Error(`Refusing to overwrite symlink at storage path '${fullPath}'`)
+
     if (previous)
       await chmod(temporary, Number(previous.mode) & 0o777)
     await rename(temporary, fullPath)
@@ -155,14 +170,17 @@ export async function writeStreamToFile(path: string, stream: ReadableStream<Uin
   }
   signal?.addEventListener('abort', onAbort, { once: true })
   let handle: Awaited<ReturnType<typeof open>> | undefined
+
   try {
     handle = await open(path, 'wx')
+
     for (;;) {
       const next = await reader.read()
       if (signal?.aborted)
         throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
       if (next.done)
         break
+
       for (let offset = 0; offset < next.value.length;)
         offset += (await handle.write(next.value, offset)).bytesWritten
     }
@@ -218,5 +236,6 @@ export function signedUrlBase(baseUrl?: string): string {
 function withScheme(base: string): string {
   if (base === '' || base.startsWith('/') || /^[a-z][a-z0-9+.-]*:\/\//i.test(base))
     return base
+
   return `https://${base}`
 }

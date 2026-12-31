@@ -29,6 +29,7 @@ export interface KeysetPage<Row> {
   has_more: boolean
   next_cursor: string | null
 }
+
 export class InvalidCursorError extends Error {
   readonly status = 422
   constructor() {
@@ -40,9 +41,12 @@ export class InvalidCursorError extends Error {
 function value(input: unknown): KeysetValue {
   if (input instanceof Date) {
     if (!Number.isFinite(input.getTime())) throw new InvalidCursorError()
+
     return input.toISOString()
   }
+
   if (input === null || typeof input === 'string' || typeof input === 'boolean' || typeof input === 'number' && Number.isFinite(input)) return input
+
   throw new InvalidCursorError()
 }
 
@@ -82,9 +86,11 @@ export async function keysetPage<Row extends Record<string, unknown>, TColumn ex
   cursor?: unknown
   scope: string
 }): Promise<KeysetPage<Row>> {
+
   const { order, perPage, scope } = options
   if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 500) throw new RangeError('perPage must be between 1 and 500')
   if (!order.length || order.length > 8 || typeof scope !== 'string' || !scope) throw new TypeError('A scope and unique ordered tuple are required')
+
   for (const part of order) {
     if (
       typeof part.column !== 'string'
@@ -94,30 +100,39 @@ export async function keysetPage<Row extends Record<string, unknown>, TColumn ex
       || (part.direction !== undefined && !['asc', 'desc'].includes(part.direction))
     ) throw new TypeError('Invalid keyset ordering')
   }
+
   const keys = order.map(part => part.key ?? part.column.split('.').at(-1)!)
   if (new Set(keys).size !== keys.length) throw new TypeError('Keyset columns need distinct selected keys')
+
   const contract = JSON.stringify([scope, order.map((part, index) => [part.column, keys[index], part.direction ?? 'desc'])])
   const cursorValue = (input: unknown, index: number): KeysetValue => {
     if (input === null && !isOrderPartNullable(order[index]!, index, order.length)) throw new InvalidCursorError()
+
     return value(input)
   }
   let position: KeysetValue[] | undefined
+
   if (options.cursor !== undefined && options.cursor !== null && options.cursor !== '') {
     try {
       if (typeof options.cursor !== 'string' || options.cursor.length > MAX_CURSOR_LENGTH || !/^[\w-]+$/.test(options.cursor)) throw new InvalidCursorError()
+
       const parsed = JSON.parse(Buffer.from(options.cursor, 'base64url').toString())
       if (!Array.isArray(parsed) || parsed.length !== 3 || parsed[0] !== 1 || parsed[1] !== contract || !Array.isArray(parsed[2]) || parsed[2].length !== order.length) throw new InvalidCursorError()
+
       position = parsed[2].map(cursorValue)
     }
     catch { throw new InvalidCursorError() }
   }
+
   const dialect = activeKeysetDialect()
+
   if (position) {
     const parameters: KeysetValue[] = []
     const terms = order.map((part, index) => {
       const conditions = order.slice(0, index).map((previous, prefix) => {
         const qPrev = quoteKeysetColumn(previous.column, dialect)
         if (position![prefix] === null) return `${qPrev} IS NULL`
+
         parameters.push(position![prefix]!)
         return `${qPrev} = ?`
       })
@@ -130,15 +145,18 @@ export async function keysetPage<Row extends Record<string, unknown>, TColumn ex
         const op = (part.direction ?? 'desc') === 'desc' ? '<' : '>'
         conditions.push(partNullable ? `(${qCol} ${op} ? OR ${qCol} IS NULL)` : `${qCol} ${op} ?`)
       }
+
       return `(${conditions.join(' AND ')})`
     })
     query = query.where({ sql: `(${terms.join(' OR ')})`, parameters })
   }
+
   for (let i = 0; i < order.length; i++) {
     const part = order[i]!
     const qCol = quoteKeysetColumn(part.column, dialect)
     const dir = part.direction ?? 'desc'
     const partNullable = isOrderPartNullable(part, i, order.length)
+
     if (partNullable) {
       if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
         query = query.orderByRaw(raw(`CASE WHEN ${qCol} IS NULL THEN 1 ELSE 0 END ASC`))
@@ -153,6 +171,7 @@ export async function keysetPage<Row extends Record<string, unknown>, TColumn ex
       query = query.orderBy(part.column, dir)
     }
   }
+
   const rows = await query.limit(perPage + 1).execute()
   const hasMore = rows.length > perPage
   const data = rows.slice(0, perPage)
@@ -160,5 +179,6 @@ export async function keysetPage<Row extends Record<string, unknown>, TColumn ex
   const next = hasMore && last ? keys.map((key, index) => cursorValue(last[key], index)) : null
   const cursor = next ? Buffer.from(JSON.stringify([1, contract, next])).toString('base64url') : null
   if (cursor && cursor.length > MAX_CURSOR_LENGTH) throw new RangeError('Pagination cursor exceeds the maximum length')
+
   return { data, has_more: hasMore, next_cursor: cursor }
 }

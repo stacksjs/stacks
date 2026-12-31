@@ -12,10 +12,12 @@ export function shallowCopy<T>(obj: T): T {
   if (typeof obj === 'object' && obj !== null) {
     const copy: Record<string, unknown> = {}
     const source = obj as Record<string, unknown>
+
     for (const key in source) {
       if (Object.prototype.hasOwnProperty.call(source, key))
         copy[key] = shallowCopy(source[key])
     }
+
     return copy as T
   }
 

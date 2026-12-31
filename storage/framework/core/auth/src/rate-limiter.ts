@@ -24,13 +24,16 @@ function recordFailure(current: RateLimitEntry | undefined, now: number): RateLi
   // A locked key keeps the lockout it has: the caller is refused, not counted.
   if (current && current.lockedUntil > now)
     return null
+
   const expired = current && current.lockedUntil > 0 && current.lockedUntil <= now
   const entry = current && !expired ? current : { attempts: 0, lockedUntil: 0 }
   entry.attempts++
+
   if (entry.attempts >= maxFailedAttempts()) {
     entry.lockedUntil = now + LOCKOUT_DURATION
     entry.attempts = 0
   }
+
   return entry
 }
 
@@ -40,6 +43,7 @@ function releaseFailure(current: RateLimitEntry | undefined, now: number): RateL
     return null
   if (current.lockedUntil > now)
     return { attempts: maxFailedAttempts() - 1, lockedUntil: 0 }
+
   return current.lockedUntil === 0 && current.attempts > 0 ? { attempts: current.attempts - 1, lockedUntil: 0 } : null
 }
 
@@ -92,6 +96,7 @@ class MemoryStore implements RateLimiterStore {
       return
 
     this.lastEviction = now
+
     for (const [key, value] of this.store) {
       if (value.expiresAt <= now)
         this.store.delete(key)
@@ -103,12 +108,15 @@ class MemoryStore implements RateLimiterStore {
       for (const [key, value] of this.store) {
         if (this.store.size < MAX_ENTRIES)
           break
+
         if (value.entry.lockedUntil <= now)
           this.store.delete(key)
       }
+
       while (this.store.size >= MAX_ENTRIES) {
         const oldest = this.store.keys().next().value
         if (oldest === undefined) break
+
         this.store.delete(oldest)
       }
     }
@@ -125,6 +133,7 @@ class MemoryStore implements RateLimiterStore {
       this.store.delete(key)
       return undefined
     }
+
     return value?.entry
   }
 
@@ -212,9 +221,11 @@ return 1
 function redisUrl(options: RedisRateLimiterStoreOptions, configured: Parameters<typeof cacheRedisConnection>[0]): { url: string, prefix: string } {
   if (options.url)
     return { url: options.url, prefix: options.prefix ?? configured?.prefix ?? 'stacks' }
+
   const connection = cacheRedisConnection(configured)
   if (!connection)
     throw new Error('Shared auth rate limiting requires the Redis cache driver or an explicit Redis URL.')
+
   return { url: connection.url, prefix: options.prefix ?? connection.prefix }
 }
 
@@ -250,11 +261,14 @@ export class RedisRateLimiterStore implements RateLimiterStore {
     const raw = await resolved.client.get(resolved.key)
     if (raw == null)
       return undefined
+
     try {
       const entry = JSON.parse(raw) as Partial<RateLimitEntry>
+
       if (!Number.isSafeInteger(entry.attempts) || entry.attempts! < 0
         || !Number.isSafeInteger(entry.lockedUntil) || entry.lockedUntil! < 0)
         return undefined
+
       return { attempts: entry.attempts!, lockedUntil: entry.lockedUntil! }
     }
     catch {
@@ -300,6 +314,7 @@ export class RedisRateLimiterStore implements RateLimiterStore {
   async close(): Promise<void> {
     if (!this.clientPromise)
       return
+
     const { client } = await this.clientPromise
     client.close()
     this.clientPromise = undefined
@@ -327,6 +342,7 @@ export class FallbackRateLimiterStore implements RateLimiterStore {
         this.warned = true
         console.warn(`[auth] login lockouts fell back to this process's memory: the shared store is unreachable (${error instanceof Error ? error.message : String(error)}).`)
       }
+
       return secondary()
     }
   }
@@ -365,6 +381,7 @@ function replaceStore(next: RateLimiterStore | undefined): void {
 async function configuredStore(): Promise<RateLimiterStore> {
   if (store)
     return store
+
   const { cache } = await import('@stacksjs/config')
   store ??= cache.driver === 'redis' ? new FallbackRateLimiterStore(new RedisRateLimiterStore()) : new MemoryStore()
   return store

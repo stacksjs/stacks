@@ -44,19 +44,23 @@ const PLACEHOLDER = /example|placeholder|changeme|change-me|your[_-]|<[^>]+>|xxx
 /** Shannon entropy in bits per character. */
 export function entropy(value: string): number {
   if (!value) return 0
+
   const counts = new Map<string, number>()
   for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1)
   let total = 0
+
   for (const count of counts.values()) {
     const p = count / value.length
     total -= p * Math.log2(p)
   }
+
   return total
 }
 
 /** `AKIA…Q7XZ`: enough to find it, never enough to use it. */
 export function redact(value: string): string {
   if (value.length <= 10) return `${value.slice(0, 2)}…`
+
   return `${value.slice(0, 4)}…${value.slice(-2)} (${value.length} characters)`
 }
 
@@ -69,6 +73,7 @@ function hasKeyBody(lines: readonly string[], index: number, match: RegExpExecAr
   const body = /[A-Za-z0-9+/=]{40,}/
   const rest = lines[index]!.slice(match.index + match[0].length).replace(/\\n/g, '\n')
   if (body.test(rest.split('\n').find(part => body.test(part)) ?? '')) return true
+
   const next = lines[index + 1]?.trim() ?? ''
   return body.test(next) || /^(?:Proc-Type|DEK-Info):/.test(next)
 }
@@ -86,16 +91,21 @@ export function scanSecrets(path: string, text: string): Finding[] {
   const findings: Finding[] = []
   const lenient = isTestPath(path) || isDocPath(path)
   const lines = text.split('\n')
+
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!
     // A minified or generated line is not worth reading for assignments.
     if (line.length > 2000) continue
+
     let matched = false
+
     for (const rule of SECRET_RULES) {
       // Firebase's client config ships inside every app by design; Google documents its key as an identifier.
       if (rule.rule === 'secret/google-api-key' && PUBLIC_CLIENT_CONFIG.test(path)) continue
+
       const match = rule.pattern.exec(line)
       if (!match) continue
+
       const value = match[0]
       if (rule.rule === 'secret/private-key' && !hasKeyBody(lines, index, match)) continue
       if (rule.minEntropy && entropy(value) < rule.minEntropy) continue
@@ -114,9 +124,12 @@ export function scanSecrets(path: string, text: string): Finding[] {
       })
       break
     }
+
     if (matched || lenient || isComment(line)) continue
+
     const assigned = ASSIGNMENT.exec(line)
     if (!assigned) continue
+
     const value = assigned[3]!
     // Encrypted env values are the point of encrypting them; .env files are checked by the hygiene scan.
     if (/^(?:encrypted:|enc:|x25519-public:|\$argon|\$2[aby]\$|sha\d+-)/i.test(value) || /(^|\/)\.env(\.|$)/.test(path)) continue
@@ -124,6 +137,7 @@ export function scanSecrets(path: string, text: string): Finding[] {
     if (/^[\w.@-]+(?:\/[\w.@-]+)+\.\w{1,6}$/.test(value) || /(?:^|_)(?:path|view|screen|route|file|dir|url|uri|href|name|label|selector|header)$/i.test(assigned[1]!.replace(/([a-z])([A-Z])/g, '$1_$2'))) continue
     if (PLACEHOLDER.test(value) || PLACEHOLDER.test(assigned[1]!) || /^[a-z]+(?:[-_.][a-z]+)+$/i.test(value) || /^https?:\/\//.test(value)) continue
     if (entropy(value) < 3.7) continue
+
     findings.push({
       rule: 'secret/hardcoded-credential',
       check: 'secrets',
@@ -135,5 +149,6 @@ export function scanSecrets(path: string, text: string): Finding[] {
       fix: 'Read it from the environment instead. If it is not a secret, say so with `// security-ignore: secret/hardcoded-credential <why>`.',
     })
   }
+
   return findings
 }

@@ -18,8 +18,10 @@ export function dashboardAppIconUrl(icon: DashboardAppIcon): string {
 
 export function applyDashboardAppIcon(document: Document, icon: DashboardAppIcon): void {
   const url = dashboardAppIconUrl(icon)
+
   for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-dashboard-app-icon]')) {
     if (link.getAttribute('href') === url) continue
+
     link.type = 'image/png'
     link.href = url
   }

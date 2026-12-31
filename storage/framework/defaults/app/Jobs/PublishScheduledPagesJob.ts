@@ -26,11 +26,13 @@ export default new Job({
     const result = await publishDueContent(jobDate(payload?.now), { pages: cmsSubsystem('pages'), posts: cmsSubsystem('posts') })
     if (result.skipped)
       log.debug('[cms] PublishScheduledPages skipped: the CMS is off or its tables are not migrated yet')
+
     if (result.total > 0) {
       log.info(
         `[cms] published ${result.pages} scheduled page${result.pages === 1 ? '' : 's'} and ${result.posts} scheduled post${result.posts === 1 ? '' : 's'}`,
       )
     }
+
     return result
   },
 })

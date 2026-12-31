@@ -18,6 +18,7 @@ export default new Action({
       const page = await readEnvironmentPage(request.get('file'))
       if (!page)
         return response.json({ message: 'That is not one of the env files this app loads.' }, 404)
+
       return Response.json(page, { headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' } })
     }
     catch (error) {

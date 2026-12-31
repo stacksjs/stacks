@@ -32,8 +32,10 @@ export interface AppJob {
  */
 export async function ratedAppJobs(): Promise<AppJob[]> {
   const jobs: AppJob[] = []
+
   for (const file of globSync([appPath('Jobs/*.ts')], { absolute: true }).sort()) {
     const name = basename(file, '.ts')
+
     try {
       const { default: job } = await import(file) as { default?: JobOptions }
       if (job?.rate && job.enabled !== false)
@@ -43,5 +45,6 @@ export async function ratedAppJobs(): Promise<AppJob[]> {
       jobs.push({ file, name, error })
     }
   }
+
   return jobs
 }

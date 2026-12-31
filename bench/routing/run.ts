@@ -68,13 +68,16 @@ export function parseArgs(argv: string[]): Options {
     db: true,
     allowBusyHost: false,
   }
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
     const next = () => {
       const value = argv[++i]
       if (value == null || value.trim() === '') throw new Error(`${arg} needs a value`)
+
       return value
     }
+
     switch (arg) {
       case '--targets': opts.targets = next().split(','); break
       case '--scenarios': opts.scenarios = next().split(','); break
@@ -95,6 +98,7 @@ export function parseArgs(argv: string[]): Options {
         throw new Error(`Unknown flag ${arg}`)
     }
   }
+
   if (!Number.isSafeInteger(opts.connections) || opts.connections <= 0)
     throw new Error('--connections must be a positive safe integer')
   if (!Number.isSafeInteger(opts.runs) || opts.runs <= 0)
@@ -109,6 +113,7 @@ export function parseArgs(argv: string[]): Options {
   const unknownTargets = opts.targets.filter(id => !TARGETS.some(target => target.id === id))
   if (unknownTargets.length > 0)
     throw new Error(`Unknown target(s): ${unknownTargets.map(id => JSON.stringify(id)).join(', ')}`)
+
   const unknownScenarios = opts.scenarios.filter(id => !SCENARIOS.some(scenario => scenario.id === id))
   if (unknownScenarios.length > 0)
     throw new Error(`Unknown scenario(s): ${unknownScenarios.map(id => JSON.stringify(id)).join(', ')}`)
@@ -257,6 +262,7 @@ async function main(): Promise<void> {
 
   for (const scenario of scenarios) {
     console.error(`\n[bench] === ${scenario.title}`)
+
     for (let run = 1; run <= opts.runs; run++) {
       for (const target of balancedTargetOrder(targets, run - 1, opts.runs)) {
         if (unavailableTargets.has(target.id))
@@ -268,14 +274,17 @@ async function main(): Promise<void> {
         // state from one measurement out of every other measurement. Rotating
         // the target order spreads host drift across implementations.
         const booted = await boot(target, scenario.requiresDb === true, scenario)
+
         if ('skipped' in booted) {
           if (availableTargets.has(target.id))
             throw new Error(`${target.id} became unavailable after earlier measurements: ${booted.skipped}`)
+
           console.error(`[bench]   ${target.id} skipped: ${booted.skipped}`)
           unavailableTargets.add(target.id)
           targetRows.push({ id: target.id, label: target.label, skipped: booted.skipped })
           continue
         }
+
         if (!availableTargets.has(target.id)) {
           availableTargets.add(target.id)
           targetRows.push({ id: target.id, label: target.label })
@@ -326,6 +335,7 @@ async function main(): Promise<void> {
           writeFileSync(join(outDir, rawOutputFile), result.raw)
           if (warmupResult)
             writeFileSync(join(outDir, warmupOutputFile!), warmupResult.raw)
+
           if (benchmarkQueryLoggingEnabled() && scenario.requiresDb && target.server === 'stacks.ts') {
             // The fixture was cleared before warmup. Count both load windows,
             // after CPU sampling, so verification cannot inflate measured cost.
@@ -345,6 +355,7 @@ async function main(): Promise<void> {
         finally {
           await stop(booted)
         }
+
         await refreshHostLoad()
       }
     }

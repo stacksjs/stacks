@@ -66,12 +66,14 @@ function idText(...values: unknown[]): string {
     if (typeof item === 'number' && Number.isFinite(item))
       return String(item)
   }
+
   return ''
 }
 
 function number(value: unknown): number | null {
   if (value === null || value === undefined || value === '')
     return null
+
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
 }
@@ -80,10 +82,12 @@ function timestamp(value: unknown): string {
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       return ''
+
     const milliseconds = value < 10_000_000_000 ? value * 1000 : value
     const date = new Date(milliseconds)
     return Number.isNaN(date.getTime()) ? '' : date.toISOString()
   }
+
   return typeof value === 'string' ? value : ''
 }
 

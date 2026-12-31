@@ -22,6 +22,7 @@ async function command(cwd: string, args: string[]): Promise<Uint8Array> {
   ])
   if (exitCode !== 0)
     throw new Error(`${args.join(' ')} failed: ${stderr.trim()}`)
+
   return stdout
 }
 
@@ -59,12 +60,15 @@ export async function readSourceSnapshot(repositoryRoot: string): Promise<Source
 
 async function findPackageManifest(entry: string): Promise<{ manifest: PackageManifest, path: string }> {
   let directory = dirname(entry)
+
   while (dirname(directory) !== directory) {
     const path = join(directory, 'package.json')
     if (existsSync(path))
       return { manifest: await Bun.file(path).json(), path }
+
     directory = dirname(directory)
   }
+
   throw new Error(`Could not locate the package manifest for ${entry}`)
 }
 

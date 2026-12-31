@@ -52,6 +52,7 @@ export default new Action({
     }
 
     const temporaryPath = `${filePath}.${randomUUIDv7()}.tmp`
+
     try {
       await mkdir(dirname(filePath), { recursive: true })
       await copyFile(filePath, `${filePath}.bak`).catch(() => {})
@@ -65,6 +66,7 @@ export default new Action({
       catch (cleanupError) {
         dashboardOperationalIssue(cleanupError, 'Temporary deploy script could not be removed.', 'UpdateDeployScript.cleanup')
       }
+
       return dashboardOperationalError(error, 'Deploy script could not be saved.', 'UpdateDeployScript', 500)
     }
 

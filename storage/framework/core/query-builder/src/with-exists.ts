@@ -49,10 +49,12 @@ function toExistsBoolean(value: unknown): boolean {
   if (typeof value === 'boolean') return value
   if (typeof value === 'number') return value !== 0 && !Number.isNaN(value)
   if (typeof value === 'bigint') return value !== 0n
+
   if (typeof value === 'string') {
     const normalized = value.trim().toLowerCase()
     return normalized !== '' && normalized !== '0' && normalized !== 'false' && normalized !== 'f'
   }
+
   return Boolean(value)
 }
 
@@ -71,6 +73,7 @@ function singularizeSimple(name: string): string {
     return name.slice(0, -2)
   if (name.endsWith('s') && !name.endsWith('ss') && name.length > 1)
     return name.slice(0, -1)
+
   return name
 }
 
@@ -78,12 +81,14 @@ function parseWithExistsInputs(inputs: unknown[]): ParsedWithExistsSpec[] {
   const specs: ParsedWithExistsSpec[] = []
   const parseName = (raw: string): { relation: string, alias: string } => {
     const match = raw.trim().match(/^(\S+)\s+as\s+(\S+)$/i)
+
     if (match) {
       const relation = match[1]!
       const alias = match[2]!
       assertSafeIdentifier(alias, { context: 'withExists alias' })
       return { relation, alias }
     }
+
     const relation = raw.trim()
     const alias = `${toSnakeCase(relation)}_exists`
     assertSafeIdentifier(alias, { context: 'withExists alias' })
@@ -107,6 +112,7 @@ function parseWithExistsInputs(inputs: unknown[]): ParsedWithExistsSpec[] {
       }
     }
   }
+
   return specs
 }
 
@@ -151,6 +157,7 @@ interface WithExistsQueryBuilderLike {
 function resolveModelRegistryRelation(table: string, relation: string): ResolvedQbRelation | null {
   const getRegistry = (bunQueryBuilder as { getModelRegistry?: () => Record<string, RegisteredModelEntry> }).getModelRegistry
   if (typeof getRegistry !== 'function') return null
+
   const registry = getRegistry()
   const models = Object.values(registry)
   const parentModel = models.find((m) => {
@@ -170,6 +177,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
 
   const checkList = (entries: unknown, type: 'hasMany' | 'hasOne' | 'belongsTo'): ResolvedQbRelation | null => {
     if (!entries) return null
+
     const pairs: Array<[string, string | RegisteredRelationEntry]> = Array.isArray(entries)
       ? entries.map((e: string | RegisteredRelationEntry): [string, string | RegisteredRelationEntry] => {
           const modelName = typeof e === 'string' ? e : (e?.model ?? '')
@@ -183,6 +191,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
     for (const [key, entry] of pairs) {
       const modelName = typeof entry === 'string' ? entry : entry?.model
       if (!modelName) continue
+
       const candidates = new Set([
         key,
         toSnakeCase(key),
@@ -202,9 +211,11 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
         const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(modelName)}_id`
         return { type, relatedTable, foreignKey: fk, localKey: relatedPk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
       }
+
       const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(def.name ?? '')}_id`
       return { type, relatedTable, foreignKey: fk, localKey: pk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
     }
+
     return null
   }
 
@@ -214,17 +225,21 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
     ?? (() => {
       const btm = def.belongsToMany
       if (!btm) return null
+
       const pairs: Array<[string, string | RegisteredRelationEntry]> = Array.isArray(btm)
         ? btm.map((e: string | RegisteredRelationEntry): [string, string | RegisteredRelationEntry] => {
             const modelName = typeof e === 'string' ? e : (e?.model ?? '')
             return [`${toSnakeCase(modelName)}s`, e]
           })
         : Object.entries(btm as Record<string, string | RegisteredRelationEntry>)
+
       for (const [key, entry] of pairs) {
         const modelName = typeof entry === 'string' ? entry : entry?.model
         if (!modelName) continue
+
         const candidates = new Set([key, toSnakeCase(key), `${toSnakeCase(modelName)}s`, toSnakeCase(modelName)])
         if (!candidates.has(relation) && !candidates.has(normRel)) continue
+
         const relDef = findRelatedDef(modelName)
         const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
         const relatedPk = relDef?.primaryKey ?? 'id'
@@ -247,6 +262,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
           pivotFkRelated,
         }
       }
+
       return null
     })()
 }
@@ -258,6 +274,7 @@ function resolveQbRelation(qb: WithExistsQueryBuilderLike, table: string, relati
   if (typeof qb?.getRelationshipType === 'function' && typeof qb?.getRelationshipTarget === 'function') {
     const relType = qb.getRelationshipType(table, relation)
     const target = qb.getRelationshipTarget(table, relation)
+
     if (relType && target) {
       if (relType === 'belongsTo') {
         return {
@@ -267,6 +284,7 @@ function resolveQbRelation(qb: WithExistsQueryBuilderLike, table: string, relati
           localKey: 'id',
         }
       }
+
       if (relType === 'belongsToMany') {
         const p1 = singularizeSimple(table)
         const p2 = singularizeSimple(target)
@@ -280,6 +298,7 @@ function resolveQbRelation(qb: WithExistsQueryBuilderLike, table: string, relati
           pivotFkRelated: `${p2}_id`,
         }
       }
+
       return {
         type: relType === 'hasOne' ? 'hasOne' : 'hasMany',
         relatedTable: target,
@@ -303,6 +322,7 @@ function quoteSqlIdentifier(ident: string, dialect?: string): string {
   const active = (dialect ?? (bunQueryBuilder as { config?: { dialect?: string } }).config?.dialect ?? 'sqlite').toLowerCase()
   if (active === 'mysql' || active === 'singlestore' || active === 'vitess')
     return `\`${ident.replace(/`/g, '``')}\``
+
   return `"${ident.replace(/"/g, '""')}"`
 }
 
@@ -332,6 +352,7 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
   if (rel.type === 'belongsTo') {
     return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qLocalKey} = ${qTable}.${qForeignKey}${softDeleteAnd}) AS ${qAlias}`
   }
+
   if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
     assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
     assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
@@ -347,6 +368,7 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
     const qRelPk = quoteSqlIdentifier(relPk, dialect)
     return `EXISTS (SELECT 1 FROM ${pivotFrom} INNER JOIN ${fromClause} ON ${qInnerRef}.${qRelPk} = ${qPivotRef}.${qPivotFkRelated} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey}${softDeleteAnd}) AS ${qAlias}`
   }
+
   return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qForeignKey} = ${qTable}.${qLocalKey}${softDeleteAnd}) AS ${qAlias}`
 }
 
@@ -362,16 +384,19 @@ async function applyConstrainedWithExists(
   for (const { spec, rel } of specs) {
     const parentKeyCol = rel.type === 'belongsTo' ? rel.foreignKey : rel.localKey
     const parentKeys = [...new Set(rows.map(r => r?.[parentKeyCol]).filter(v => v != null))]
+
     if (parentKeys.length === 0) {
       for (const row of rows) row[spec.alias] = false
       continue
     }
 
     const present = new Set<string>()
+
     for (let start = 0; start < parentKeys.length; start += WITH_EXISTS_IN_CHUNK_SIZE) {
       const keyChunk = parentKeys.slice(start, start + WITH_EXISTS_IN_CHUNK_SIZE)
       let sub: WithExistsSubqueryBuilder
       let matchCol: string
+
       if (rel.type === 'belongsTo') {
         matchCol = rel.localKey
         sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, keyChunk)
@@ -410,6 +435,7 @@ async function applyConstrainedWithExists(
       }
 
       const matchedRows = await sub.execute()
+
       if (Array.isArray(matchedRows)) {
         for (const matched of matchedRows) {
           if (matched && matched[matchCol] != null)
@@ -455,6 +481,7 @@ export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
 
     const flushSqlExpressions = () => {
       if (flushedExpressionCount >= sqlExpressions.length) return
+
       const pending = sqlExpressions.slice(flushedExpressionCount)
       flushedExpressionCount = sqlExpressions.length
       if (typeof target.raw === 'function')
@@ -464,7 +491,9 @@ export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
     const normalizeRows = (result: unknown): unknown => {
       const applyAliases = (row: unknown) => {
         if (!row || typeof row !== 'object') return
+
         const rec = row as Record<string, unknown>
+
         for (const alias of sqlAliases) {
           if (alias in rec)
             rec[alias] = toExistsBoolean(rec[alias])
@@ -475,10 +504,12 @@ export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
         const allRows = Array.isArray(result) ? result : (result && typeof result === 'object' ? [result] : [])
         const pendingRows = (allRows as Record<string, unknown>[]).filter((row) => {
           if (!row || typeof row !== 'object' || normalizedRows.has(row)) return false
+
           normalizedRows.add(row)
           return true
         })
         if (pendingRows.length === 0) return result
+
         return applyConstrainedWithExists(target, pendingRows, constrainedSpecs).then(() => {
           for (const row of pendingRows) applyAliases(row)
           return result
@@ -491,24 +522,30 @@ export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
       else {
         applyAliases(result)
       }
+
       return result
     }
 
     const patchTerminals = () => {
       if (terminalsPatched) return
+
       terminalsPatched = true
       const builderRecord = selectBuilder as Record<string, unknown>
+
       for (const inspectMethod of ['toSQL', 'toSql'] as const) {
         const origInspect = builderRecord[inspectMethod]
         if (typeof origInspect !== 'function') continue
+
         builderRecord[inspectMethod] = function (this: unknown, ...args: unknown[]) {
           flushSqlExpressions()
           return (origInspect as (...a: unknown[]) => unknown).apply(this, args)
         }
       }
+
       for (const terminal of ['execute', 'executeTakeFirst', 'executeTakeFirstOrThrow', 'get', 'first', 'firstOrFail'] as const) {
         const orig = builderRecord[terminal]
         if (typeof orig !== 'function') continue
+
         builderRecord[terminal] = function (this: unknown, ...args: unknown[]) {
           flushSqlExpressions()
           const out = (orig as (...a: unknown[]) => unknown).apply(this, args)
@@ -526,6 +563,7 @@ export function attachWithExistsToQueryBuilder<T extends object>(qb: T): T {
 
       for (const spec of specs) {
         const rel = resolveQbRelation(target, table, spec.relation)
+
         if (spec.constraint) {
           constrainedSpecs.push({ spec, rel })
         }

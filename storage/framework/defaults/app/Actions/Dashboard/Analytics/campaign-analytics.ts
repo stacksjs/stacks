@@ -38,6 +38,7 @@ function titleCase(value: string): string {
 function completeSum(values: Array<number | null>): number | null {
   if (values.some(value => value === null))
     return null
+
   return values.reduce<number>((sum, value) => sum + (value as number), 0)
 }
 
@@ -46,6 +47,7 @@ function derivedCount(sent: number | null, rate: number | null): number | null {
     return null
   if (sent === 0)
     return 0
+
   return rate === null ? null : Math.round(sent * rate / 100)
 }
 
@@ -58,6 +60,7 @@ function weightedRate(rows: CampaignAnalyticsRow[], key: 'openRate' | 'clickRate
     return null
 
   const sent = sentRows.reduce((sum, row) => sum + (row.sentCount as number), 0)
+
   if (sent > 0) {
     const weighted = sentRows.reduce((sum, row) =>
       sum + (row[key] as number) * (row.sentCount as number), 0)
@@ -69,6 +72,7 @@ function weightedRate(rows: CampaignAnalyticsRow[], key: 'openRate' | 'clickRate
     .filter((value): value is number => value !== null)
   if (recorded.length === 0)
     return null
+
   return Math.round((recorded.reduce((sum, value) => sum + value, 0) / recorded.length) * 10) / 10
 }
 
@@ -90,6 +94,7 @@ export function buildCampaignAnalytics(
     .sort((left, right) => (right.sentCount ?? -1) - (left.sentCount ?? -1))
 
   const spendMap = new Map<string, { currency: string, budget: Array<number | null>, spent: Array<number | null>, campaigns: number }>()
+
   for (const campaign of campaigns) {
     const total = spendMap.get(campaign.currency) || { currency: campaign.currency, budget: [], spent: [], campaigns: 0 }
     total.budget.push(campaign.budget)
@@ -99,12 +104,14 @@ export function buildCampaignAnalytics(
   }
 
   const channelMap = new Map<string, CampaignAnalyticsRow[]>()
+
   for (const campaign of campaigns) {
     const key = `${campaign.type}:${campaign.currency}`
     const rows = channelMap.get(key) || []
     rows.push(campaign)
     channelMap.set(key, rows)
   }
+
   const channels = [...channelMap.entries()]
     .map(([key, rows]) => {
       // `split` gives `string | undefined` per element; the keys are built as

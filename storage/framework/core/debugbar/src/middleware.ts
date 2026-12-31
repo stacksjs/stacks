@@ -23,9 +23,11 @@ export type DebugbarMiddleware = (request: Request, next: () => Response | null 
 function exposeIdHeader(response: Response): void {
   if (!response.headers.has('access-control-allow-origin'))
     return
+
   const exposed = response.headers.get('access-control-expose-headers')
   if (exposed && exposed.toLowerCase().split(',').map(name => name.trim()).includes(DEBUGBAR_ID_HEADER.toLowerCase()))
     return
+
   try {
     response.headers.set('Access-Control-Expose-Headers', exposed ? `${exposed}, ${DEBUGBAR_ID_HEADER}` : DEBUGBAR_ID_HEADER)
   }
@@ -44,15 +46,18 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
 
   return async (request, next) => {
     let path: string
+
     try {
       path = new URL(request.url).pathname
     }
     catch {
       return next()
     }
+
     const peer = peerAddress(request)
     if (request.method === 'OPTIONS' || !shouldCollect(runtime, path))
       return next()
+
     const opts = peer ? { ...local, peer } : local
     const allowed = local.allowRemote === true
       ? await authorizeDebugbarRequest(request, opts)
@@ -68,6 +73,7 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
       stamped._startNs = process.hrtime.bigint()
 
     let response: Response | null
+
     try {
       response = await runWithCollection(collection, next)
     }
@@ -109,6 +115,7 @@ export function installApiDebugbar(router: { use(handler: ReturnType<typeof crea
   const runtime = bootDebugbar('api', options)
   if (!runtime)
     return false
+
   router.use(createApiDebugbarMiddleware(runtime))
   return true
 }

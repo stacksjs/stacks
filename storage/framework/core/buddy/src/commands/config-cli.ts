@@ -38,6 +38,7 @@ function isSecretKey(key: string): boolean {
     return false
   if (key.toLowerCase() === 'key')
     return true
+
   return SECRET_KEY_PATTERN.test(key)
 }
 
@@ -61,6 +62,7 @@ export function redactConfigSecrets(value: unknown, parentKey?: string): unknown
     return value.map(item => redactConfigSecrets(item))
 
   const out: Record<string, unknown> = {}
+
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (isSecretKey(key) && (typeof entry === 'string' || typeof entry === 'number')) {
       out[key] = typeof entry === 'string' && entry.length === 0 ? '' : REDACTED
@@ -69,6 +71,7 @@ export function redactConfigSecrets(value: unknown, parentKey?: string): unknown
       out[key] = redactConfigSecrets(entry, key)
     }
   }
+
   return out
 }
 
@@ -78,11 +81,14 @@ function lookupDotPath(root: Record<string, unknown>, dotPath: string): { found:
     return { found: false, value: undefined }
 
   let current: unknown = root
+
   for (const segment of segments) {
     if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment))
       return { found: false, value: undefined }
+
     current = (current as Record<string, unknown>)[segment]
   }
+
   return { found: current !== undefined, value: current }
 }
 
@@ -116,6 +122,7 @@ export async function resolveConfigForShow(
 
   if (useCache) {
     const cached = readConfigCache(options.cachePath)
+
     if (cached) {
       if (!trimmedSection) {
         return {
@@ -186,8 +193,10 @@ function flattenEntries(value: unknown, prefix = ''): Array<[string, string]> {
     return [[prefix || 'value', '{}']]
 
   const rows: Array<[string, string]> = []
+
   for (const [key, entry] of entries) {
     const fullKey = prefix ? `${prefix}.${key}` : key
+
     if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
       rows.push(...flattenEntries(entry, fullKey))
     }
@@ -195,6 +204,7 @@ function flattenEntries(value: unknown, prefix = ''): Array<[string, string]> {
       rows.push([fullKey, typeof entry === 'string' ? entry : JSON.stringify(entry)])
     }
   }
+
   return rows
 }
 
@@ -248,6 +258,7 @@ function resolveConfigTemplateDirs(root: string, overrideDir?: string): string[]
     return existsSync(overrideDir) ? [overrideDir] : []
 
   const packaged = packagedDefaultsRoot(root)
+
   if (packaged) {
     const dir = join(packaged, 'project/config')
     if (existsSync(dir))
@@ -259,6 +270,7 @@ function resolveConfigTemplateDirs(root: string, overrideDir?: string): string[]
   const coreDefaultsConfig = join(root, 'storage/framework/core/defaults/project/config')
   if (existsSync(coreDefaultsConfig))
     return [coreDefaultsConfig]
+
   return existsSync(scaffoldDir) ? [scaffoldDir] : []
 }
 
@@ -270,13 +282,16 @@ function normalizeConfigName(raw: string): string {
 export function listPublishableConfigs(root: string = projectPath(), templateDir?: string): PublishableConfigEntry[] {
   const dirs = resolveConfigTemplateDirs(root, templateDir)
   const names = new Set<string>()
+
   for (const dir of dirs) {
     for (const file of readdirSync(dir)) {
       if (!file.endsWith('.ts') || file === 'changelog.ts')
         continue
+
       names.add(file.slice(0, -'.ts'.length))
     }
   }
+
   return [...names].sort().map(name => ({
     name,
     file: `config/${name}.ts`,
@@ -292,10 +307,12 @@ export function listPublishableConfigs(root: string = projectPath(), templateDir
 export function publishConfigFiles(root: string = projectPath(), options: PublishConfigOptions = {}): PublishConfigResult {
   const dirs = resolveConfigTemplateDirs(root, options.templateDir)
   const templateByName = new Map<string, string>()
+
   for (const dir of dirs) {
     for (const file of readdirSync(dir)) {
       if (!file.endsWith('.ts') || file === 'changelog.ts')
         continue
+
       templateByName.set(file.slice(0, -'.ts'.length), join(dir, file))
     }
   }
@@ -315,21 +332,26 @@ export function publishConfigFiles(root: string = projectPath(), options: Publis
 
   for (const name of [...new Set(requested)]) {
     const source = templateByName.get(name)
+
     if (!source) {
       unknown.push(name)
       continue
     }
+
     const rel = `config/${name}.ts`
     const target = join(targetDir, `${name}.ts`)
+
     if (existsSync(target) && options.force !== true) {
       skipped.push(rel)
       continue
     }
+
     if (options.dryRun !== true) {
       mkdirSync(targetDir, { recursive: true })
       const contents = renderTemplate(readFileSync(source, 'utf8'), identity)
       writeFileSync(target, contents, 'utf8')
     }
+
     published.push(rel)
   }
 
@@ -461,6 +483,7 @@ export function configCli(buddy: CLI): void {
           process.stdout.write(`${JSON.stringify({ configs: entries }, null, 2)}\n`)
           process.exit(ExitCode.Success)
         }
+
         const rows = entries.map(entry => [
           cyan(entry.name),
           entry.file,

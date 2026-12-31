@@ -44,10 +44,12 @@ export function watchThrottled<T>(
 
     if (elapsed >= interval) {
       lastExec = now
+
       if (timeoutId !== null) {
         clearTimeout(timeoutId)
         timeoutId = null
       }
+
       hasPending = false
       callback(newValue)
     }
@@ -59,6 +61,7 @@ export function watchThrottled<T>(
         timeoutId = setTimeout(() => {
           lastExec = Date.now()
           timeoutId = null
+
           if (hasPending) {
             hasPending = false
             callback(latestValue as T)
@@ -73,6 +76,7 @@ export function watchThrottled<T>(
       clearTimeout(timeoutId)
       timeoutId = null
     }
+
     hasPending = false
     unwatch()
   }

@@ -63,6 +63,7 @@ export default new Action({
           errors: error.errors,
         }, 422)
       }
+
       return dashboardOperationalError(error, 'Analytics event could not be recorded.', 'EventStoreAction', 500)
     }
 

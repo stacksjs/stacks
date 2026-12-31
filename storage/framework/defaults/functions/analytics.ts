@@ -298,6 +298,7 @@ export function useAnalytics() {
   async function fetchAll(dateRange = '7d') {
     isLoading.value = true
     error.value = null
+
     try {
       const range: AnalyticsRange = dateRange === '1d'
         ? 'day'

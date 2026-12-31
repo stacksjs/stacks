@@ -82,6 +82,7 @@ function normalizeOptions(options: WaitOptions): { interval: number, timeout: nu
   if (typeof options === 'number') {
     return { interval: options, timeout: 0 }
   }
+
   return {
     interval: options.interval ?? 100,
     timeout: options.timeout ?? 0,

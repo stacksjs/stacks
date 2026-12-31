@@ -20,9 +20,11 @@
     for (var i = 0; i < frames.length; i++) {
       var frame = frames[i];
       if (frame.contentWindow !== event.source) continue;
+
       var match = /^https:\/\/form\.jotform\.com\/(\d+)(?:[/?#]|$)/.exec(frame.getAttribute('src') || '');
       if (!match || (data.formID != null && String(data.formID) !== match[1])) return;
       if (completed.indexOf(frame) !== -1) return;
+
       completed.push(frame);
       window.dataLayer = window.dataLayer || [];
       window.dataLayer.push({ event: 'jotform_form_submitted', form_id: match[1] });

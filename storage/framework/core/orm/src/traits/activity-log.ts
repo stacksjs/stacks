@@ -107,13 +107,16 @@ export function selectLoggedProperties(
   const excluded = new Set(options.exclude ?? [])
 
   const properties: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(safe)) {
     if (hiddenSet.has(key) || excluded.has(key))
       continue
     if (wanted && !wanted.includes(key))
       continue
+
     properties[key] = value
   }
+
   return properties
 }
 
@@ -174,8 +177,10 @@ export async function writeActivityRow(payload: ActivityRow): Promise<void> {
     row.request_id = payload.request_id
   if (payload.changes && Object.keys(payload.changes).length > 0)
     row.changes = JSON.stringify(payload.changes)
+
   try {
     const { db } = await import('@stacksjs/database/runtime')
+
     try {
       await db.insertInto(ACTIVITIES_TABLE).values(row).executeTakeFirst()
     }
@@ -184,10 +189,12 @@ export async function writeActivityRow(payload: ActivityRow): Promise<void> {
       // the columns it has yet to migrate, and is told once how to get them.
       if (!isMissingColumn(error) || !LATER_COLUMNS.some(column => column in row))
         throw error
+
       if (!warnedAboutColumns) {
         warnedAboutColumns = true
         logger.warn('[orm] activities is missing team_id, request_id or changes; run `buddy migrate` to record them.')
       }
+
       for (const column of LATER_COLUMNS)
         delete row[column]
       await db.insertInto(ACTIVITIES_TABLE).values(row).executeTakeFirst()
@@ -209,6 +216,7 @@ export function activityChanges(
   for (const key of Object.keys(after)) {
     if (key === 'updated_at' || !(key in before))
       continue
+
     const from = before[key]
     const to = after[key]
     if (from !== to && String(from ?? '') !== String(to ?? ''))
@@ -281,6 +289,7 @@ export async function recordActivity(context: {
   /** On an update, the attributes before it, so the row says what changed. */
   previous?: Record<string, unknown> | null
 }): Promise<void> {
+
   const { attributes, event, modelName, options, primaryKey } = context
   const id = (attributes?.[primaryKey] as number | string | undefined) ?? null
   const actorId = await resolveTrailActorId()
@@ -313,6 +322,7 @@ function plainAttributes(value: unknown): Record<string, unknown> | null {
     return { ...candidate.attributes }
   if (candidate._attributes && typeof candidate._attributes === 'object')
     return { ...candidate._attributes }
+
   return { ...(value as Record<string, unknown>) }
 }
 
@@ -351,6 +361,7 @@ export function applyActivityLog(
   }
 
   const originalCreate = baseModel.create
+
   if (typeof originalCreate === 'function') {
     baseModel.create = async function (...args: unknown[]) {
       return await runStaticTrailWrite(modelName, async () => {
@@ -362,6 +373,7 @@ export function applyActivityLog(
   }
 
   const originalCreateMany = baseModel.createMany
+
   if (typeof originalCreateMany === 'function') {
     baseModel.createMany = async function (...args: unknown[]) {
       return await runStaticTrailWrite(modelName, async () => {
@@ -374,6 +386,7 @@ export function applyActivityLog(
   }
 
   const originalUpdate = baseModel.update
+
   if (typeof originalUpdate === 'function') {
     baseModel.update = async function (id: number | string, data: Record<string, unknown>) {
       return await runStaticTrailWrite(modelName, async () => {
@@ -387,6 +400,7 @@ export function applyActivityLog(
   }
 
   const originalDelete = baseModel.delete
+
   if (typeof originalDelete === 'function') {
     baseModel.delete = async function (id: number | string) {
       return await runStaticTrailWrite(modelName, async () => {
@@ -420,10 +434,12 @@ export function activityLogHooks(
 ): TrailHooks {
   if (modelName === 'Activity')
     return {}
+
   const before = new WeakMap<object, Record<string, unknown>>()
   const log = async (event: ActivityEvent, model: unknown, previous: Record<string, unknown> | null = null): Promise<void> => {
     if (inStaticTrailWrite(modelName))
       return
+
     await recordActivity({ modelName, event, attributes: plainAttributes(model), primaryKey, options, hidden, previous })
   }
   return {
@@ -431,6 +447,7 @@ export function activityLogHooks(
     beforeUpdate: (model) => {
       if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
         return
+
       const original = originalAttributes(model)
       if (original)
         before.set(model, original)

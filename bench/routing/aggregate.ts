@@ -10,6 +10,7 @@ export function summarizeRoutingMeasurements(
 ): Measurement[] {
   return targetIds.flatMap(targetId => scenarioIds.map((scenarioId) => {
     const results = repeats.filter(result => result.targetId === targetId && result.scenarioId === scenarioId)
+
     if (results.length !== expectedRuns
       || new Set(results.map(result => result.run)).size !== expectedRuns
       || results.some(result => !Number.isSafeInteger(result.run) || result.run < 1 || result.run > expectedRuns))

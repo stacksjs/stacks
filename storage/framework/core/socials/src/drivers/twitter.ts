@@ -228,6 +228,7 @@ export interface TwitterDirectMessagePage {
 
 function directMessageConversationId(id: string): string {
   if (!/^\d{1,19}(?:-\d{1,19})?$/.test(id)) throw new Error('An X direct-message conversation id is required.')
+
   return id
 }
 
@@ -293,9 +294,11 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
       `${this.apiBase}/2/users/me?user.fields=username,name,profile_image_url`,
       { headers: { authorization: `Bearer ${accessToken}` } },
     )
+
     if (!payload.data?.id || !payload.data.username) {
       throw new TwitterApiError('Twitter did not return the authenticated user.', 400, JSON.stringify(payload))
     }
+
     return {
       id: payload.data.id,
       username: payload.data.username,
@@ -319,6 +322,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     if (!validReference(mediaId)) {
       throw new TwitterApiError('Twitter did not return a media id.', 400, JSON.stringify(payload))
     }
+
     return mediaId
   }
 
@@ -353,15 +357,18 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     checkSchedule(post.scheduledAt)
     rejectPostVideo(post, 'X')
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
+
     if (exceedsLimit('twitter', post.text, this.characterLimit)) {
       throw new Error(`Twitter posts must be ${this.characterLimit} characters or fewer.`)
     }
 
     const mediaIds: string[] = []
     const warnings: string[] = []
+
     for (const item of (post.media ?? []).slice(0, this.maxImages)) {
       const image = await resolvePostImage(item, url => this.fetchImage(url))
       if (!image) continue
+
       const mediaId = await this.uploadMedia(identity.accessToken, image.bytes, image.mimeType)
       const altText = item.altText?.trim()
       if (altText && !await this.describeMedia(identity.accessToken, mediaId, altText))
@@ -413,6 +420,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     query: TimelineQuery = {},
   ): Promise<AuthoredPostPage> {
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
+
     const userId = identity.did
     if (!userId) throw new Error('Twitter user id is required to list posts.')
 
@@ -447,6 +455,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     query: TimelineQuery & { conversationId?: string } = {},
   ): Promise<TwitterDirectMessagePage> {
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
+
     const endpoint = query.conversationId === undefined
       ? '/2/dm_events'
       : `/2/dm_conversations/${directMessageConversationId(query.conversationId)}/dm_events`
@@ -506,6 +515,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
 
     const results: PostMetrics[] = []
     const headers = { authorization: `Bearer ${identity.accessToken}` }
+
     for (let offset = 0; offset < ids.length; offset += 100) {
       const chunk = ids.slice(offset, offset + 100)
       const query = new URLSearchParams({ 'ids': chunk.join(','), 'tweet.fields': 'public_metrics' })
@@ -514,9 +524,11 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
         { headers },
       )
       const requested = new Set(chunk)
+
       for (const post of payload.data ?? []) {
         const counts = post.public_metrics
         if (!counts || !requested.delete(post.id)) continue
+
         const fields = {
           likes: counts.like_count,
           replies: counts.reply_count,
@@ -529,12 +541,14 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
         if (reported.length) results.push({ uri: post.id, ...Object.fromEntries(reported) })
       }
     }
+
     return results
   }
 
   /** Permanently delete one tweet. 404 is treated as already deleted. */
   async deletePost(identity: SocialIdentityCredentials, ref: RemotePostRef): Promise<void> {
     if (!identity.accessToken) throw new Error('Twitter access token is missing for this identity.')
+
     const id = String(ref.uri || '').trim()
     if (!id) throw new Error('A tweet id is required to delete a post.')
 
@@ -549,6 +563,7 @@ export class TwitterPublishingDriver implements SocialPublishingDriver, SocialDe
     if (response.status === 404) return
 
     const text = await response.text()
+
     if (!response.ok) {
       throw new TwitterApiError(...apiFailure('Twitter API', response, text))
     }

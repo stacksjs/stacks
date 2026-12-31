@@ -40,6 +40,7 @@ export function resolveBid(item: Pick<AuctionItemRow, 'starting_bid' | 'min_incr
       nextMinimumBid: minimum,
     }
   }
+
   if (incoming.maxAmount != null && (!Number.isSafeInteger(incoming.maxAmount) || incoming.maxAmount <= 0)) {
     return {
       accepted: false,

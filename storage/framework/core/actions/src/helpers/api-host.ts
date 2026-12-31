@@ -6,6 +6,7 @@ export function resolveApiPort(value: string | undefined, configured = 3008): nu
   const port = value?.trim() ? Number(value) : configured
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new RangeError('PORT_API must be an integer between 0 and 65535')
+
   return port
 }
 

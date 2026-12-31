@@ -19,6 +19,7 @@ import { HttpError } from '@stacksjs/error-handling'
 function configuredDuration(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '')
     return undefined
+
   const milliseconds = Number(value)
   return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : undefined
 }
@@ -78,6 +79,7 @@ export function describeDuration(milliseconds: number): string {
     return plural(Math.max(1, Math.round(milliseconds / 1000)), 'second')
   if (minutes < 60 || minutes % 60 !== 0)
     return plural(minutes, 'minute')
+
   const hours = minutes / 60
   return hours % 24 === 0 ? plural(hours / 24, 'day') : plural(hours, 'hour')
 }

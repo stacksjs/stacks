@@ -11,6 +11,7 @@
  */
 export function capitalize<S extends string>(str: S): Capitalize<Lowercase<S>>
 export function capitalize(str: string): string
+
 export function capitalize(str: string): string {
   const chars = Array.from(str)
   return chars[0] ? chars[0].toUpperCase() + chars.slice(1).join('').toLowerCase() : ''
@@ -18,6 +19,7 @@ export function capitalize(str: string): string {
 
 export function lowercase<S extends string>(str: S): Lowercase<S>
 export function lowercase(str: string): string
+
 export function lowercase(str: string): string {
   return str.toLowerCase()
 }
@@ -84,6 +86,7 @@ export function split(value: string): string[] {
   while (result.charAt(start) === '\0') start++
   if (start === end)
     return []
+
   while (result.charAt(end - 1) === '\0') end--
 
   return result.slice(start, end).split(/\0/g)
@@ -124,6 +127,7 @@ export function camelCase(input: string, options?: PascalCaseOptions): string {
       .map((word, index) => {
         if (index === 0)
           return lower(word)
+
         return transform(word, index)
       })
       .join(options?.delimiter ?? '')
@@ -214,6 +218,7 @@ export function sentenceCase(input: string, options?: CaseOptions): string {
       .map((word, index) => {
         if (index === 0)
           return transform(word)
+
         return lower(word)
       })
       .join(options?.delimiter ?? ' ')
@@ -257,6 +262,7 @@ function capitalCaseTransformFactory(
 ) {
   return (word: string) => {
     if (!word) return word
+
     const chars = Array.from(word)
     return `${upper(chars[0] ?? '')}${lower(chars.slice(1).join(''))}`
   }
@@ -268,6 +274,7 @@ function pascalCaseTransformFactory(
 ) {
   return (word: string, index: number) => {
     if (!word) return word
+
     const chars = Array.from(word)
     const char0 = chars[0] ?? ''
     const initial

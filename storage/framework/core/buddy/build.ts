@@ -31,6 +31,7 @@ const trayResult = await Bun.build({
   target: 'bun',
   external: frameworkExternal(['./api'], import.meta.dir),
 })
+
 if (!trayResult.success) {
   const details = trayResult.logs?.map(entry => entry.message).filter(Boolean).join('\n') || 'unknown tray build error'
   throw new Error(`[buddy/build] Tray Bun.build failed:\n${details}`)

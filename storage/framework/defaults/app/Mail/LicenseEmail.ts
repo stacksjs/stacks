@@ -31,6 +31,7 @@ export function licenseTerms(license: License): string {
     return `${license.seats} ${license.seats === 1 ? 'seat' : 'seats'}, ${devices} each${license.expiresAt ? `, until ${day(license.expiresAt)}` : ''}.`
   if (license.updatesUntil)
     return `Updates until ${day(license.updatesUntil)}, on up to ${devices}. Every version released by then is yours to keep.`
+
   return `On up to ${devices}.`
 }
 

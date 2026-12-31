@@ -93,13 +93,16 @@ export async function appOwnedTableReason(table: string, appOwned: Map<string, s
   const model = appOwned.get(table)
   if (model)
     return `${table} belongs to the app model ${model}, so the framework neither creates nor alters it`
+
   const markers = APP_CLAIMABLE_AUTH_TABLES[table]
   if (!markers || !await tableExists(table))
     return null
+
   for (const marker of markers) {
     if (!await tableHasColumn(table, marker))
       return `${table} already exists without ${marker}, so it is the app's table and the framework leaves it alone`
   }
+
   return null
 }
 
@@ -116,11 +119,13 @@ export async function appOwnedTableReason(table: string, appOwned: Map<string, s
 export async function appOwnedAuthTableReasons(options: { userRoot?: string } = {}): Promise<Map<string, string>> {
   const appOwned = appOwnedAuthTables(options)
   const reasons = new Map<string, string>()
+
   for (const table of Object.keys(APP_CLAIMABLE_AUTH_TABLES)) {
     const reason = await appOwnedTableReason(table, appOwned)
     if (reason)
       reasons.set(table, reason)
   }
+
   return reasons
 }
 
@@ -388,6 +393,7 @@ export async function ensureUsersAuthColumns(sql: SqlHelpers, options: { verbose
     ...usersTwoFactorColumnsSql(sql),
     usersStripeIdSql(),
   ]
+
   for (const alterSql of alters) {
     try {
       await db.unsafe(alterSql).execute()
@@ -448,6 +454,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
         expires_at ${datetime} NOT NULL
       )
     `).execute()
+
     for (const statement of [
       'CREATE INDEX IF NOT EXISTS idx_auth_browser_sessions_user_id ON auth_browser_sessions(user_id)',
       'CREATE INDEX IF NOT EXISTS idx_auth_browser_sessions_expires_at ON auth_browser_sessions(expires_at)',
@@ -455,6 +462,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
       try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
       catch (error) { if (!isDuplicateIndexError(error)) throw error }
     }
+
     if (options.verbose) log.info('Creating oauth_clients table...')
     await db.unsafe(`
       CREATE TABLE IF NOT EXISTS oauth_clients (
@@ -866,6 +874,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
       origin VARCHAR(255) NOT NULL,
       expires_at ${datetime} NOT NULL
     )`).execute()
+
     try {
       await db.unsafe(indexSqlForDialect('CREATE INDEX IF NOT EXISTS idx_passkey_ceremonies_expiry ON passkey_ceremonies(expires_at)', dbDriver)).execute()
     }
@@ -966,6 +975,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
         created_at ${datetime} DEFAULT ${utcNow}
       )
     `).execute()
+
     try {
       await db.unsafe(indexSqlForDialect('CREATE INDEX IF NOT EXISTS idx_oauth_flows_expires_at ON oauth_flows(expires_at)', dbDriver)).execute()
     }
@@ -976,6 +986,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
     // plaintext is shown once at creation. The owner is polymorphic (a team,
     // a project, a user). Lists are JSON arrays.
     const apiKeysOwner = await appOwnedTableReason('api_keys', appOwnedAuthTables({ userRoot: options.userModelsRoot }))
+
     if (apiKeysOwner) {
       if (options.verbose) log.info(`Skipping api_keys: ${apiKeysOwner}.`)
       else log.debug(`[auth-tables] Skipping api_keys: ${apiKeysOwner}.`)
@@ -1011,6 +1022,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
       catch (error) {
         if (!isDuplicateColumnError(error)) throw error
       }
+
       for (const statement of [
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',
@@ -1041,6 +1053,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
         created_at ${datetime} NOT NULL
       )
     `).execute()
+
     for (const statement of [
       'CREATE INDEX IF NOT EXISTS idx_security_events_user_id ON security_events(user_id)',
       'CREATE INDEX IF NOT EXISTS idx_security_events_created_at ON security_events(created_at)',
@@ -1156,6 +1169,7 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
  */
 async function createTokenIndex(indexName: string, tableName: string, column: string): Promise<void> {
   const dbDriver = resolvedDatabaseDriver()
+
   try {
     await db.unsafe(indexSqlForDialect(`CREATE INDEX IF NOT EXISTS ${indexName} ON ${tableName}(${column}(255))`, dbDriver)).execute()
   }

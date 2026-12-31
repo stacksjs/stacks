@@ -32,18 +32,23 @@ export const dashboardStore = defineStore('dashboard', () => {
   function navigate(pageId: string): void {
     currentPage.set(pageId)
   }
+
   function toggleSidebar(): void {
     sidebarCollapsed.set(!sidebarCollapsed())
   }
+
   function setSearchQuery(query: string): void {
     searchQuery.set(query)
   }
+
   function setTimeRange(range: string): void {
     timeRange.set(range)
   }
+
   function setTheme(next: 'light' | 'dark' | 'system'): void {
     theme.set(next)
   }
+
   function markNotificationRead(id: string): void {
     notifications.update(list => list.map(n => n.id === id ? { ...n, read: true } : n))
   }
@@ -101,6 +106,7 @@ export const statsStore = defineStore('stats', () => {
 
   async function refresh(): Promise<void> {
     isLoading.set(true)
+
     try {
       const data = await dashboardApi<{
         stats?: Array<{ title: string, value: string, trend: number, trendLabel: string, icon: string }>

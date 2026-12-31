@@ -1,4 +1,5 @@
 import type { ModelRow, Order } from '@stacksjs/orm'
+
 type OrderJsonResponse = ModelRow<typeof Order>
 import type {
   OrderStats,
@@ -14,6 +15,7 @@ const EXCLUDED_REVENUE_STATUSES = ['CANCELLED', 'CANCELED', 'FAILED', 'REFUNDED'
 async function attachOrderItems(orderRows: OrderJsonResponse[]): Promise<OrderJsonResponse[]> {
   if (orderRows.length === 0)
     return []
+
   const orderIds = [...new Set(orderRows.map(o => o.id).filter(id => id !== null && id !== undefined))]
   if (orderIds.length === 0)
     return orderRows.map(o => ({ ...o, items: [] }))
@@ -25,6 +27,7 @@ async function attachOrderItems(orderRows: OrderJsonResponse[]): Promise<OrderJs
     .execute() as Array<Record<string, unknown>>
 
   const itemsByOrderId = new Map<unknown, Array<Record<string, unknown>>>()
+
   for (const item of allItems) {
     const key = item.order_id
     const bucket = itemsByOrderId.get(key)
@@ -52,6 +55,7 @@ export async function fetchAll(limit?: number, offset?: number): Promise<OrderJs
   if (limit !== undefined && limit > 0) {
     query = query.limit(limit)
   }
+
   if (offset !== undefined && offset > 0) {
     query = query.offset(offset)
   }

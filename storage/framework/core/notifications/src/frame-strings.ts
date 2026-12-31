@@ -71,10 +71,12 @@ export type NotificationLocale = BuiltinNotificationLocale | (string & {})
 export function notificationFrameStrings(locale?: NotificationLocale | null, overrides?: Partial<NotificationFrameStrings> | null): NotificationFrameStrings {
   const language = resolveNotificationLocale(Object.keys(NOTIFICATION_FRAME_STRINGS), locale, 'en') as keyof typeof NOTIFICATION_FRAME_STRINGS
   const strings: NotificationFrameStrings = { ...NOTIFICATION_FRAME_STRINGS[language] }
+
   for (const [key, value] of Object.entries(overrides ?? {})) {
     if (key in strings && typeof value === 'string' && value.trim())
       strings[key as keyof NotificationFrameStrings] = value
   }
+
   return strings
 }
 

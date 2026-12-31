@@ -136,6 +136,7 @@ export async function createAction(options: MakeOptions): Promise<void> {
     Name: parsed.className,
     name: parsed.fileStem,
   })
+
   if (customStub) {
     await writeScaffold(targetPath, customStub.content, options)
     return
@@ -286,10 +287,12 @@ export async function makeNotification(options: MakeOptions): Promise<void> {
  */
 export async function createMail(options: MakeOptions & { force?: boolean }): Promise<boolean> {
   const rawName = String(options.name || '').trim()
+
   if (!rawName) {
     log.error('A mail name is required (e.g. `buddy make:mail OrderShipped`).')
     return false
   }
+
   const parsed = parseScaffoldName(rawName)
   const className = pascalCase(parsed.fileStem)
   const kebabName = kebabCase(parsed.fileStem)
@@ -311,6 +314,7 @@ export async function createMail(options: MakeOptions & { force?: boolean }): Pr
       console.error(`${italic(mailPath)} already exists - re-run with --force to overwrite.`)
       return false
     }
+
     if (existsSync(templatePath)) {
       console.error(`${italic(templatePath)} already exists - re-run with --force to overwrite.`)
       return false
@@ -431,6 +435,7 @@ export async function makeStack(options: MakeOptions): Promise<void> {
     // Create directory structure
     await createFolder(stackDir)
     const dirs = ['app/Actions', 'app/Models', 'config', 'database/migrations', 'resources/views', 'resources/components', 'resources/functions', 'resources/partials', 'routes', 'public']
+
     for (const dir of dirs) {
       await createFolder(resolve(stackDir, dir))
     }
@@ -460,6 +465,7 @@ export async function createNotification(options: MakeOptions): Promise<boolean>
   const rawName = requireName(options, 'notification')
   const parsed = parseScaffoldName(rawName, { preserveCase: true })
   const targetPath = resolveScaffoldPath(p.userNotificationsPath(), `${parsed.relativeStem}.ts`)
+
   try {
     if (options.chat)
       await createFileWithTemplate(targetPath, options, 'notificationChat', parsed.className)
@@ -553,6 +559,7 @@ export async function createMigration(options: MakeOptions): Promise<void> {
       log.error(error)
       throw error
     }
+
     return
   }
 

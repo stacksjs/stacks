@@ -56,6 +56,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     : Bun.which('bun', { cwd: root })
   if (!runtime)
     throw new Error('Could not find Bun to start the app services.')
+
   const bun: string = runtime
   const requestedGrace = Number(process.env.SHUTDOWN_GRACE_MS)
   const drainMs = Number.isFinite(requestedGrace) && requestedGrace > 0 ? requestedGrace : 1500
@@ -71,6 +72,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
   function onWorkerExit(error?: Error): void {
     if (shutdown.signal.aborted)
       return
+
     if (target) {
       closeRestart?.()
       if (error)
@@ -86,15 +88,19 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
   async function bindRelay(service: AppService): Promise<void> {
     if (service.relay)
       return
+
     const api = service.action === Action.DevApi
+
     if (api && service.port === undefined) {
       const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady
       service.port = resolveApiPort(process.env.PORT_API, config.ports?.api)
     }
+
     shutdown.signal.throwIfAborted()
     const relay = createServeRelay(api ? resolveApiHost() : '0.0.0.0', service.port!)
     service.relay = relay
+
     try {
       service.port = await relay.listening
     }
@@ -149,15 +155,19 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
         if (message && typeof message === 'object' && 'type' in message) {
           if (message.type === 'stacks:dev-relay-ready')
             markRelayReady()
+
           if (message.type === 'stacks:dev-readiness-required') {
             bindEphemeral = 'bindEphemeral' in message && message.bindEphemeral === true
             fallbackProbe.abort()
             child.send({ type: 'stacks:dev-readiness-ack', bindEphemeral })
           }
+
           if (message.type === (api ? 'stacks:api-ready' : 'stacks:dev-frontend-ready') && 'port' in message && typeof message.port === 'number'
             && Number.isInteger(message.port) && message.port > 0 && message.port <= 65535)
+
             reportWorkerReadyPort(message.port)
         }
+
         worker?.target?.onMessage(message)
       },
     })
@@ -172,6 +182,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
         // custom or older action can still use the generic HTTP probe.
         let listening = !fallbackProbe.signal.aborted
           && await waitForPort(actualPort, readyTimeoutMs, AbortSignal.any([probeSignal, fallbackProbe.signal]))
+
         if (fallbackProbe.signal.aborted) {
           if (bindEphemeral)
             actualPort = await workerReadyPort
@@ -179,8 +190,10 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
             ? await workerReadyPort === actualPort
             : await waitForDevFrontendReady(actualPort, readyToken, probeSignal)
         }
+
         if (!listening || deadline.aborted || probe.signal.aborted)
           throw error
+
         if (worker)
           worker.target = service.relay!.createTarget(actualPort, child.send)
         return true
@@ -189,6 +202,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
         // A combined project can serve all of its pages from the API.
         if (code || api || target || service.worker)
           throw new Error(`${service.name} exited before it was ready (code ${code}).`)
+
         return false
       }),
       new Promise<never>((_, reject) => {
@@ -207,6 +221,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
       activeWorker.alive = false
       workers.delete(activeWorker)
       activeWorker.target?.close()
+
       if (service.worker === activeWorker) {
         delete service.worker
         onWorkerExit(code ? new Error(`${service.name} exited with code ${code}.`) : undefined)
@@ -220,23 +235,27 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
         onWorkerExit(new Error(`${service.name}: ${error instanceof Error ? error.message : error}`))
       }
     })
+
     return activeWorker
   }
 
   function releaseUnusedRelay(service: AppService): void {
     if (service.worker)
       return
+
     service.relay?.stop()
     delete service.relay
   }
 
   async function prepare(service: AppService, signal = shutdown.signal): Promise<AppWorker | undefined> {
     let worker: AppWorker | undefined
+
     try {
       await bindRelay(service)
       worker = await startWorker(service, signal)
       if (await worker.ready)
         return worker
+
       releaseUnusedRelay(service)
       return undefined
     }
@@ -269,6 +288,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     )
     if (stoppedCandidate !== -1)
       batch.abort(new Error(`${replacements[stoppedCandidate]!.name} stopped before the dev services could switch over.`))
+
     if (signal.aborted) {
       await Promise.allSettled(candidates.map(candidate => candidate.status === 'fulfilled' ? candidate.value?.child.stop() : undefined))
       replacements.forEach(releaseUnusedRelay)
@@ -281,21 +301,26 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     const old = replacements.map((service, index) => {
       const previous = service.worker
       const candidate = candidates[index]!
+
       if (candidate.status === 'fulfilled' && candidate.value) {
         promote(service, candidate.value)
         if (service.action === Action.Dev)
           previous?.child.send({ type: 'stacks:dev-hmr-reconnect' })
       }
+
       return previous
     })
+
     await Promise.all(old.map(worker => worker?.target && retireRelayWorker(worker.child, worker.target, drainMs)))
   }
 
   const initialStart = Promise.all(services.map(async (service) => {
     try {
       const worker = await prepare(service)
+
       if (worker && !shutdown.signal.aborted) {
         promote(service, worker)
+
         if (target === 'api') {
           const host = resolveApiHost()
           const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
@@ -307,7 +332,9 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
       onWorkerExit(error instanceof Error ? error : new Error(String(error)))
     }
   }))
+
   let restartQueue = initialStart.then(() => {})
+
   function enqueueRestart(replacements: AppService[]): Promise<void> {
     const next = restartQueue.then(() => {
       shutdown.signal.throwIfAborted()
@@ -341,6 +368,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     stop() {
       if (stopping)
         return stopping
+
       shutdown.abort()
       stopWatching?.()
       closeRestart?.()
@@ -358,6 +386,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
 function sourceServices(filename: string | null, services: AppService[]): AppService[] {
   if (!filename)
     return services
+
   const path = filename.replaceAll('\\', '/').toLowerCase()
   if (ignoredWatchPaths.test(path) || /\.d\.[cm]?ts$/.test(path) || (!devRuntimeSource.test(path) && path !== 'bunfig.toml'))
     return []
@@ -371,6 +400,7 @@ function sourceServices(filename: string | null, services: AppService[]): AppSer
     return services.filter(service => service.action === Action.Dev)
   if (/^(?:routes\/api(?:\.[cm]?[jt]s$|\/)|storage\/framework\/core\/actions\/src\/dev\/api\.[cm]?[jt]s$)/.test(source))
     return services.filter(service => service.action === Action.DevApi)
+
   return services
 }
 
@@ -389,10 +419,12 @@ function watchDevSource(
     clearTimeout(debounce)
     if (stopped || reloading)
       return
+
     debounce = setTimeout(async () => {
       const changed = [...pending]
       pending.clear()
       reloading = true
+
       try {
         await reload(changed)
       }
@@ -412,6 +444,7 @@ function watchDevSource(
   try {
     const watcher = watch(root, { recursive: true }, (_event, filename) => {
       const changed = sourceServices(filename, services)
+
       if (changed.length) {
         for (const service of changed)
           pending.add(service)

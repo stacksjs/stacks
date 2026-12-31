@@ -1,4 +1,5 @@
 import type { ModelRow, ShippingRate } from '@stacksjs/orm'
+
 type ShippingRateJsonResponse = ModelRow<typeof ShippingRate>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
@@ -131,6 +132,7 @@ export async function getRatesByZone(zoneId: number): Promise<ShippingRateJsonRe
 export async function getRateByWeightAndZone(weight: number, zoneId: number): Promise<ShippingRateJsonResponse | undefined> {
   if (!Number.isFinite(weight) || weight < 0)
     return undefined
+
   try {
     const rate = await db
       .selectFrom('shipping_rates')
@@ -180,6 +182,7 @@ export interface ShippingAddress {
 export async function resolveZoneForAddress(address: ShippingAddress): Promise<number | null> {
   const countryCode = address?.countryCode?.trim()
   if (!countryCode || /[%_]/.test(countryCode)) return null
+
   try {
     // Fetch active zones and match tokens case-insensitively in memory so
     // PostgreSQL's case-sensitive LIKE never misses lowercase/mixed-case country codes.
@@ -194,6 +197,7 @@ export async function resolveZoneForAddress(address: ShippingAddress): Promise<n
     // Specificity scoring: postal match > region match > country-only.
     // A zone that declares regions or postal_codes only covers matching addresses.
     let best: { id: number, score: number } | null = null
+
     for (const zone of zones) {
       if (!zone.countries || !includesToken(zone.countries, countryCode))
         continue
@@ -214,6 +218,7 @@ export async function resolveZoneForAddress(address: ShippingAddress): Promise<n
       if (!best || score > best.score)
         best = { id: zone.id, score }
     }
+
     return best?.id ?? null
   }
   catch {
@@ -247,6 +252,7 @@ export async function getRateByWeightAndAddress(
 ): Promise<ShippingRateJsonResponse | undefined> {
   const zoneId = await resolveZoneForAddress(address)
   if (zoneId == null) return undefined
+
   return getRateByWeightAndZone(weight, zoneId)
 }
 
@@ -268,10 +274,13 @@ export async function validateZoneMatchesAddress(zoneId: number, address: Shippi
  */
 function includesToken(haystack: string, needle: string): boolean {
   if (!haystack || !needle) return false
+
   const target = needle.trim().toUpperCase()
+
   for (const token of haystack.split(/[,|;]/)) {
     if (token.trim().toUpperCase() === target) return true
   }
+
   return false
 }
 

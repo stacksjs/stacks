@@ -73,10 +73,12 @@ export function useIdle(
     cleanup = () => {
       for (const fn of cleanups) fn()
       cleanups.length = 0
+
       if (timer !== null) {
         clearTimeout(timer)
         timer = null
       }
+
       cleanup = noop
     }
   }

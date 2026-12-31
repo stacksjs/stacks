@@ -53,6 +53,7 @@ export class LogEmailDriver extends BaseEmailDriver {
       this.validateMessage(message)
 
       let rendered: { html?: string, text?: string } | undefined
+
       if (message.template) {
         const t = await templateByName(message.template, options)
         if (t) rendered = { html: (t as { html?: string }).html, text: (t as { text?: string }).text }
@@ -138,12 +139,14 @@ function renderHeader({ stamp, message }: { stamp: Date, message: EmailMessage }
 function formatAddr(v: unknown): string {
   if (!v) return ''
   if (typeof v === 'string') return v
+
   const o = v as { name?: string, address?: string }
   return o.name ? `${o.name} <${o.address ?? ''}>` : (o.address ?? '')
 }
 
 function formatList(v: unknown): string {
   if (Array.isArray(v)) return v.map(formatAddr).join(', ')
+
   return formatAddr(v)
 }
 

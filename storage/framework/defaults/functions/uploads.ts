@@ -131,6 +131,7 @@ function hasText(value: unknown): value is string {
 
 async function extractErrorMessage(res: Response, fallback: string): Promise<string> {
   const contentType = res.headers.get('content-type') || ''
+
   if (contentType.includes('application/json')) {
     try {
       const parsed = await res.json() as { error?: unknown, message?: unknown }
@@ -145,6 +146,7 @@ async function extractErrorMessage(res: Response, fallback: string): Promise<str
       // Fall through to status text
     }
   }
+
   return fallback
 }
 
@@ -164,10 +166,12 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
     const xhr = activeXhr
     activeAbort = null
     activeXhr = null
+
     if (report) {
       error.set('Upload cancelled.')
       isUploading.set(false)
     }
+
     controller.abort()
     xhr?.abort()
   }
@@ -197,14 +201,17 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       body: JSON.stringify({ path }),
       signal,
     })
+
     if (!res.ok) {
       const reason = await extractErrorMessage(res, res.statusText || 'confirm failed')
       throw new Error(`Confirm failed (${res.status}): ${reason}`)
     }
+
     const data = await res.json() as ConfirmResponse | null
     if (!data || (data.status === 'clean' && (!hasText(data.path) || (data.url !== undefined && !hasText(data.url))))) {
       throw new Error('Invalid confirmation response.')
     }
+
     return data
   }
 
@@ -227,6 +234,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       const reason = await extractErrorMessage(res, res.statusText || 'presign failed')
       throw new Error(`Presign failed (${res.status}): ${reason}`)
     }
+
     const data = await res.json() as PresignResponse | null
     if (!data || !hasText(data.url) || !hasText(data.path) || !hasText(data.contentType)
       || (data.key !== undefined && !hasText(data.key))
@@ -234,6 +242,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       || (data.maxBytes !== undefined && (!Number.isSafeInteger(data.maxBytes) || data.maxBytes < 0))) {
       throw new Error('Invalid presign response.')
     }
+
     return data
   }
 
@@ -251,6 +260,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
 
       function reportProgress(percent: number): void {
         progress.set(percent)
+
         try {
           options.onProgress?.(percent)
         }
@@ -261,6 +271,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
 
       xhr.upload.onprogress = (event) => {
         if (seq !== uploadSeq || activeXhr !== xhr || !event.lengthComputable || event.total <= 0) return
+
         const percent = Math.floor((event.loaded / event.total) * 100)
         // Reserve completion for a successful PUT, even when all bytes were sent.
         if (percent > progress() && percent < 100) reportProgress(percent)
@@ -268,7 +279,9 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
 
       xhr.onload = () => {
         if (activeXhr !== xhr) return
+
         activeXhr = null
+
         if (xhr.status >= 200 && xhr.status < 300) {
           if (seq === uploadSeq) reportProgress(100)
           resolve()
@@ -282,10 +295,12 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
         if (activeXhr === xhr) activeXhr = null
         reject(new Error('Direct upload failed: network error'))
       }
+
       xhr.ontimeout = () => {
         if (activeXhr === xhr) activeXhr = null
         reject(new Error('Direct upload timed out'))
       }
+
       xhr.onabort = () => {
         if (activeXhr === xhr) activeXhr = null
         reject(new Error('Direct upload aborted'))
@@ -329,6 +344,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
         if (seq !== uploadSeq) return null
         if (confirmed.status === 'rejected') throw new Error('The file was rejected by the malware scanner.')
         if (confirmed.status !== 'clean' || !confirmed.path) throw new Error('The file could not be checked yet. Try again shortly.')
+
         return { path: confirmed.path, url: confirmed.url, key: presigned.key, contentType: presigned.contentType }
       }
 
@@ -343,14 +359,17 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
         const isAbort = e instanceof Error && (e.name === 'AbortError' || e.message === 'Direct upload aborted')
         error.set(isAbort ? 'Upload cancelled.' : (e instanceof Error ? e.message : String(e)))
       }
+
       return null
     }
     finally {
       controller.signal.onabort = null
+
       if (activeAbort === controller) {
         activeAbort = null
         activeXhr = null
       }
+
       if (seq === uploadSeq) isUploading.set(false)
     }
   }

@@ -33,6 +33,7 @@ export default new Action({
     catch (error) {
       if (error instanceof SubscriptionNotOwnedError)
         return response.json({ error: 'Subscription not found' }, 404)
+
       return paymentFailure(error)
     }
   },

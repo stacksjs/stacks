@@ -21,6 +21,7 @@ type S3Credentials = NonNullable<S3DiskConfig['credentials']>
 /** `filesystems.s3` writes AWS's names for a key pair and the disk helpers write `key`/`secret`. Both are read. */
 function s3Credentials(credentials: Extract<FilesystemsDisk, { driver: 's3' }>['credentials']): S3Credentials | undefined {
   if (!credentials) return undefined
+
   return 'accessKeyId' in credentials
     ? { key: credentials.accessKeyId, secret: credentials.secretAccessKey }
     : credentials

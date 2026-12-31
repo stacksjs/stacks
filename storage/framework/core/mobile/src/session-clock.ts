@@ -23,6 +23,7 @@ export function resumeSessionClock(clock: SessionClock, now: number): SessionClo
 
 export function sessionClockElapsed(clock: SessionClock, now: number): number {
   if (clock.startedAt === null) return 0
+
   const elapsed = ((clock.pausedAt ?? now) - clock.startedAt - clock.pausedMs) / 1000
   return Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0
 }

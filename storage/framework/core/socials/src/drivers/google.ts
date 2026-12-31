@@ -183,6 +183,7 @@ export class GoogleProvider extends AbstractProvider implements ProviderInterfac
    */
   public async getUserByIdToken(idToken: string, options: { nonce?: string } = {}): Promise<SocialUser> {
     let claims: Record<string, unknown>
+
     try {
       claims = await verifyIdToken(idToken, {
         jwksUrl: this.certsUrl,

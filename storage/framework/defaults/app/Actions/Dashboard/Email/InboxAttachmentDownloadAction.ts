@@ -43,6 +43,7 @@ export default new Action({
         return response.json({ message: (error as Error).message }, 403)
       if (isUnprovisionedInboxError(error))
         return response.json({ message: 'Attachment not found.' }, 404)
+
       return inboxActionError(error, 'The attachment could not be downloaded.')
     }
   },

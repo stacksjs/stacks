@@ -13,6 +13,7 @@ function appUrl(): string {
   const raw = String(config.app.url || '').trim().replace(/\/+$/, '')
   if (!raw)
     return ''
+
   return /^https?:\/\//.test(raw) ? raw : `https://${raw}`
 }
 

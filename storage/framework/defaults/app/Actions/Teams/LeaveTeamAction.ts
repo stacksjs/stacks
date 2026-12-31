@@ -31,13 +31,16 @@ export default new Action({
     const user = await authenticatedUser(request)
     if (!user?.id)
       return response.json({ message: 'Unauthenticated.' }, 401)
+
     const userId = Number(user.id)
 
     let result: Response | null
+
     try {
       result = await db.transaction(async (trx) => {
         if (!await lockRow(trx, 'teams', { id: teamId }))
           return response.json({ message: 'Team not found.' }, 404)
+
         const member = await trx
           .selectFrom('team_members')
           .where('team_id', '=', teamId)
@@ -81,6 +84,7 @@ export default new Action({
     catch (error) {
       if (error instanceof TeamStateConflictError)
         return response.json({ message: error.message }, 409)
+
       return teamOperationalError(error, 'You could not leave the team.', 'LeaveTeamAction', 500)
     }
 

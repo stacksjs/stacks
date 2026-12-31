@@ -14,6 +14,7 @@ function splitHeaders(value: string): { headers: Record<string, string>, body: s
 
   const headerLines = normalized.slice(0, separator).replace(/\n[ \t]+/g, ' ').split('\n')
   const headers: Record<string, string> = {}
+
   for (const line of headerLines) {
     const match = line.match(/^([^:]+):\s*(.*)$/)
     if (match)
@@ -30,6 +31,7 @@ function decodeQuotedPrintable(value: string): string {
 
   for (let index = 0; index < input.length; index++) {
     const encoded = input.slice(index, index + 3)
+
     if (/^=[0-9a-f]{2}$/i.test(encoded)) {
       bytes.push(Number.parseInt(encoded.slice(1), 16))
       index += 2
@@ -69,8 +71,10 @@ function decodeBody(body: string, encoding: string): string {
       return body
     }
   }
+
   if (encoding === 'quoted-printable')
     return decodeQuotedPrintable(body)
+
   return body
 }
 
@@ -108,6 +112,7 @@ function stripLegacyMimePreamble(value: string): string {
       .replace(/^content-type:\s*[^\s;]+(?:;\s*(?:charset|boundary|name)\s*=\s*(?:"[^"]*"|[^\s]+))*\s*/i, '')
     if (next === result)
       break
+
     result = next
   }
 

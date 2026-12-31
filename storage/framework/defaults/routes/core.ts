@@ -55,6 +55,7 @@ async function isMailPreviewAllowed(): Promise<boolean> {
 
 route.get('/_stacks/mail/preview', async () => {
   if (!(await isMailPreviewAllowed())) return notFound()
+
   const { discoverMailables, renderIndexHtml } = await import('@stacksjs/email')
   return new Response(renderIndexHtml(discoverMailables()), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -63,10 +64,12 @@ route.get('/_stacks/mail/preview', async () => {
 
 route.get('/_stacks/mail/preview/{name}', async (req) => {
   if (!(await isMailPreviewAllowed())) return notFound()
+
   const { discoverMailables, renderMailablePreview, renderPreviewHtml } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')
   const mailable = discoverMailables().find(m => m.slug === slug)
   if (!mailable) return notFound()
+
   const preview = await renderMailablePreview(mailable)
   const url = new URL(req.url)
   const view = url.searchParams.get('view')
@@ -83,10 +86,12 @@ route.get('/_stacks/mail/preview/{name}', async (req) => {
 // natively without our outer stylesheet leaking in.
 route.get('/_stacks/mail/preview/{name}/raw', async (req) => {
   if (!(await isMailPreviewAllowed())) return notFound()
+
   const { discoverMailables, renderMailablePreview } = await import('@stacksjs/email')
   const slug = String(req?.params?.name ?? '')
   const mailable = discoverMailables().find(m => m.slug === slug)
   if (!mailable) return notFound()
+
   const preview = await renderMailablePreview(mailable)
   return new Response(preview.html || '<!DOCTYPE html><html><body><p style="font-family:sans-serif;color:#6b7280;padding:40px;text-align:center">No HTML body — try the Text tab.</p></body></html>', {
     headers: {
@@ -106,6 +111,7 @@ route.get('/_stacks/mail/preview/{name}/raw', async (req) => {
       return Response.json({ enabled: service.enabled === true && service.messenger?.enabled === true, project: service.project,
         endpoint: service.url, loaderUrl: service.messenger?.loaderUrl ?? defaultLoaderUrl, locale: service.messenger?.locale ?? 'en', sessionEndpoint: '/api/support/session' }, { headers: { 'Cache-Control': 'no-store' } })
     })
+
     route.post('/api/support/session', 'Actions/Support/SessionAction').middleware('auth').rateLimit(60, 'minute')
   }
 }

@@ -17,17 +17,21 @@ export interface FimVerificationResult {
 
 function hashBaselineFiles(files: Record<string, string>): string {
   const sorted: Record<string, string> = {}
+
   for (const key of Object.keys(files).sort()) {
     sorted[key] = String(files[key] ?? '')
   }
+
   return createHash('sha256').update(JSON.stringify(sorted)).digest('hex')
 }
 
 export function buildFimBaseline(files: Record<string, string | Uint8Array>, nowMs: number = Date.now()): FimBaseline {
   const hashed: Record<string, string> = {}
+
   for (const key of Object.keys(files).sort()) {
     hashed[key] = createHash('sha256').update(files[key]!).digest('hex')
   }
+
   const baselineDigestSha256 = hashBaselineFiles(hashed)
   return {
     createdAt: new Date(nowMs).toISOString(),
@@ -41,10 +45,12 @@ export function verifyFimBaseline(baseline: FimBaseline, currentFiles: Record<st
   if (!baseline || typeof baseline !== 'object' || !baseline.files || typeof baseline.files !== 'object' || Array.isArray(baseline.files)) {
     return { intact: false, added: [], modified: [], deleted: [], baselineTampered: true }
   }
+
   const expectedDigest = hashBaselineFiles(baseline.files)
   const storedDigest = String(baseline.baselineDigestSha256 ?? '')
   const digestValid = /^[0-9a-f]{64}$/i.test(storedDigest)
     && timingSafeEqual(Buffer.from(expectedDigest, 'hex'), Buffer.from(storedDigest.toLowerCase(), 'hex'))
+
   if (!digestValid) {
     return { intact: false, added: [], modified: [], deleted: [], baselineTampered: true }
   }
@@ -55,6 +61,7 @@ export function verifyFimBaseline(baseline: FimBaseline, currentFiles: Record<st
 
   for (const key of Object.keys(currentFiles).sort()) {
     const hash = createHash('sha256').update(currentFiles[key]!).digest('hex')
+
     if (!Object.prototype.hasOwnProperty.call(baseline.files, key)) {
       added.push(key)
     }
@@ -62,6 +69,7 @@ export function verifyFimBaseline(baseline: FimBaseline, currentFiles: Record<st
       modified.push(key)
     }
   }
+
   for (const key of Object.keys(baseline.files).sort()) {
     if (!Object.prototype.hasOwnProperty.call(currentFiles, key)) {
       deleted.push(key)

@@ -140,6 +140,7 @@ export function useCraftSidebarSelection(
   if (craft.sidebar?.onSelect) {
     const sidebarObj = craft.sidebar as object
     let entry = boundCraftSidebarBridges.get(sidebarObj)
+
     if (!entry) {
       entry = { activeHandler: handler }
       const dispatcher = (event: CraftSidebarSelectEvent) => {
@@ -158,7 +159,9 @@ export function useCraftSidebarSelection(
       const current = boundCraftSidebarBridges.get(sidebarObj)
       if (!current || current.activeHandler !== handler)
         return
+
       current.activeHandler = null
+
       if (current.unsubscribe) {
         current.unsubscribe()
         boundCraftSidebarBridges.delete(sidebarObj)
@@ -243,6 +246,7 @@ export function useAppControls() {
 
     notify: async (title: string, body?: string) => {
       const app = getApp()
+
       if (isCraftNative() && app) {
         try {
           await app.notify({ title, body })
@@ -250,6 +254,7 @@ export function useAppControls() {
         }
         catch { /* fall back to Web Notification */ }
       }
+
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
           // eslint-disable-next-line no-new
@@ -261,12 +266,14 @@ export function useAppControls() {
 
     getInfo: async () => {
       const app = getApp()
+
       if (isCraftNative() && app) {
         try {
           return await app.getInfo()
         }
         catch { /* fall back to web defaults */ }
       }
+
       return { name: 'Stacks Admin Panel', version: '0.0.0', platform: 'web' }
     },
   }

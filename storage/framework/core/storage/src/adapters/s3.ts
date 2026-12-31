@@ -41,11 +41,13 @@ function isMissingObject(error: unknown): boolean {
   const { statusCode, code, message } = (error ?? {}) as { statusCode?: number, code?: string, message?: string }
   if (statusCode !== undefined)
     return statusCode === 404
+
   return ['NoSuchKey', 'NotFound'].some(name => code === name || message?.includes(name))
 }
 
 function clampPartSize(requested: number): number {
   if (!Number.isFinite(requested)) return S3_MIN_PART_SIZE
+
   return Math.max(S3_MIN_PART_SIZE, Math.min(Math.floor(requested), S3_MAX_PART_SIZE))
 }
 
@@ -64,9 +66,11 @@ class ChunkBuffer {
   take(n: number): Uint8Array {
     const out = new Uint8Array(n)
     let written = 0
+
     while (written < n && this.chunks.length > 0) {
       const head = this.chunks[0]!
       const need = n - written
+
       if (head.length <= need) {
         out.set(head, written)
         written += head.length
@@ -78,6 +82,7 @@ class ChunkBuffer {
         written += need
       }
     }
+
     this.total -= n
     return out
   }
@@ -138,12 +143,15 @@ export function resolveS3ClientOptions(config: {
   usePathStyleEndpoint?: boolean
   credentials?: { accessKeyId: string, secretAccessKey: string, sessionToken?: string }
 }): S3ClientOptions | undefined {
+
   const options: S3ClientOptions = {}
+
   if (config.endpoint) {
     options.endpoint = config.endpoint
       .replace(/^https:\/\//i, '')
       .replace(/\/+$/, '')
   }
+
   if (config.usePathStyleEndpoint)
     options.forcePathStyle = true
   if (config.credentials)
@@ -195,6 +203,7 @@ export class S3StorageAdapter implements StorageAdapter {
   private async getClient(): Promise<S3Client> {
     if (this._client)
       return this._client
+
     if (!this._clientPromise) {
       this._clientPromise = import('@stacksjs/ts-cloud/aws').then((cloud) => {
         this._client = new cloud.S3Client(
@@ -221,34 +230,41 @@ export class S3StorageAdapter implements StorageAdapter {
   private resolveCredentials(): NonNullable<StorageAdapterConfig['credentials']> {
     if (this.credentials?.accessKeyId && this.credentials.secretAccessKey)
       return this.credentials
+
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
     const sessionToken = process.env.AWS_SESSION_TOKEN
+
     if (!accessKeyId || !secretAccessKey) {
       throw new Error(
         '[storage/s3] presignedUploadPolicy requires AWS credentials - '
         + 'pass them via S3DiskConfig.credentials or set AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY.',
       )
     }
+
     return { accessKeyId, secretAccessKey, sessionToken }
   }
 
   private prefixPath(path: string): string {
     if (path.includes('\0'))
       throw new Error('[storage/s3] Path must not contain null bytes')
+
     const slashed = path.replace(/\\/g, '/')
     const segments = slashed.split('/')
     if (segments.includes('..'))
       throw new Error(`[storage/s3] Path traversal ("..") is not permitted: ${path}`)
+
     const normalized = slashed.replace(/^\/+/, '').replace(/\/+/g, '/')
     if (!this.prefix)
       return normalized
+
     return `${this.prefix}/${normalized}`.replace(/\/+/g, '/')
   }
 
   private stripPrefix(path: string): string {
     if (!this.prefix)
       return path
+
     const prefixWithSlash = `${this.prefix}/`
     return path.startsWith(prefixWithSlash) ? path.slice(prefixWithSlash.length) : path
   }
@@ -285,6 +301,7 @@ export class S3StorageAdapter implements StorageAdapter {
         const { done, value } = await reader.read()
         if (done)
           break
+
         if (value)
           chunks.push(value)
       }
@@ -362,6 +379,7 @@ export class S3StorageAdapter implements StorageAdapter {
     const key = this.prefixPath(path)
     const response = await (await this.getClient()).getObjectStream(this.bucket, key)
     if (!response?.body) throw new Error(`Failed to read file: ${path}`)
+
     return withAbort(response.body, options?.signal)
   }
 
@@ -394,8 +412,10 @@ export class S3StorageAdapter implements StorageAdapter {
     const hasher = new Bun.CryptoHasher(algorithm)
 
     let offset = 0
+
     if (options.resume) {
       const existing = await stat(partFile).catch(() => null)
+
       if (existing?.isFile() && existing.size > 0) {
         offset = existing.size
         // The digest covers the whole file, so the part already on disk is
@@ -404,6 +424,7 @@ export class S3StorageAdapter implements StorageAdapter {
           hasher.update(chunk as Uint8Array)
       }
     }
+
     if (offset === 0)
       await rm(partFile, { force: true })
 
@@ -411,13 +432,16 @@ export class S3StorageAdapter implements StorageAdapter {
     const out = createWriteStream(partFile, { flags: offset > 0 ? 'a' : 'w' })
     let bytes = offset
     const reader = body.getReader()
+
     try {
       for (;;) {
         const { value, done } = await reader.read()
         if (done)
           break
+
         hasher.update(value)
         bytes += value.byteLength
+
         if (!out.write(value)) {
           await new Promise<void>((resolve, reject) => {
             const onDrain = (): void => { cleanup(); resolve() }
@@ -434,6 +458,7 @@ export class S3StorageAdapter implements StorageAdapter {
           })
         }
       }
+
       await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())))
     }
     catch (error) {
@@ -449,10 +474,12 @@ export class S3StorageAdapter implements StorageAdapter {
     }
 
     const checksum = hasher.digest('hex')
+
     if (options.expectedChecksum && checksum !== options.expectedChecksum.toLowerCase()) {
       await rm(partFile, { force: true })
       throw new ChecksumMismatchError(path, options.expectedChecksum, checksum)
     }
+
     await rename(partFile, localFile)
     return { path: localFile, bytes, checksum, resumedFrom: offset }
   }
@@ -497,8 +524,10 @@ export class S3StorageAdapter implements StorageAdapter {
           try { reader.releaseLock() } catch { /* ignore */ }
           throw new Error('aborted')
         }
+
         const { value, done } = await reader.read()
         if (done) { firstDone = true; break }
+
         if (value) {
           hasher?.update(value)
           buf.push(value)
@@ -513,6 +542,7 @@ export class S3StorageAdapter implements StorageAdapter {
       const digest = hasher?.digest('hex')
       if (expected && digest !== expected)
         throw new ChecksumMismatchError(path, expected, digest!)
+
       await (await this.getClient()).putObject({
         bucket: this.bucket,
         key,
@@ -541,20 +571,24 @@ export class S3StorageAdapter implements StorageAdapter {
 
     const uploadOne = async (body: Uint8Array, n: number): Promise<void> => {
       let attempt = 0
+
       while (true) {
         if (signal?.aborted) throw new Error('aborted')
+
         try {
           const { ETag } = await (await this.getClient()).uploadPart(this.bucket, key, uploadId, n, Buffer.from(body))
           // An ETag that is a plain MD5 must be this part's: anything else is
           // a part damaged on the way, sent again.
           if (wantDigest && !etagMatchesMd5(ETag, body))
             throw new Error(`Part ${n} of ${path} arrived damaged: its ETag does not match the bytes sent.`)
+
           completedParts.push({ PartNumber: n, ETag })
           totalBytes += body.length
           return
         }
         catch (err) {
           if (attempt >= maxRetries) throw err
+
           attempt += 1
         }
       }
@@ -566,6 +600,7 @@ export class S3StorageAdapter implements StorageAdapter {
           `[storage/s3] S3 multipart uploads support at most ${MAX_S3_PARTS} parts; raise \`partSize\` above ${partSize} bytes.`,
         )
       }
+
       const n = partNumber++
       const p = uploadOne(body, n)
         .catch((err) => {
@@ -588,12 +623,15 @@ export class S3StorageAdapter implements StorageAdapter {
       while (true) {
         if (firstPartError !== null) throw firstPartError
         if (signal?.aborted) throw new Error('aborted')
+
         const { value, done } = await reader.read()
         if (done) break
+
         if (value) {
           hasher?.update(value)
           buf.push(value)
         }
+
         while (buf.length >= partSize) {
           const part = buf.take(partSize)
           // Bound concurrency: wait for any in-flight task to finish before queuing the next.
@@ -601,27 +639,33 @@ export class S3StorageAdapter implements StorageAdapter {
             await Promise.race(inflight)
             if (firstPartError !== null) throw firstPartError
           }
+
           schedulePart(part)
         }
       }
+
       try { reader.releaseLock() } catch { /* ignore */ }
 
       // Drain any trailing bytes < partSize as the final part.
       const tail = buf.flush()
+
       if (tail.length > 0) {
         while (inflight.size >= concurrency) {
           await Promise.race(inflight)
           if (firstPartError !== null) throw firstPartError
         }
+
         schedulePart(tail)
       }
 
       await Promise.all(inflight)
       if (firstPartError !== null) throw firstPartError
+
       const digest = hasher?.digest('hex')
       // Checked before completing, so a mismatch aborts and leaves no object.
       if (expected && digest !== expected)
         throw new ChecksumMismatchError(path, expected, digest!)
+
       completedParts.sort((a, b) => a.PartNumber - b.PartNumber)
       await (await this.getClient()).completeMultipartUpload(this.bucket, key, uploadId, completedParts)
       return { path, size: totalBytes, contentType, lastModified: Date.now(), ...(digest ? { checksum: digest } : {}) }
@@ -647,6 +691,7 @@ export class S3StorageAdapter implements StorageAdapter {
    */
   private async verifyStoredMd5(path: string, key: string, body: Uint8Array): Promise<void> {
     const head = await (await this.getClient()).headObject(this.bucket, key)
+
     if (head && !etagMatchesMd5(head.ETag, body)) {
       await (await this.getClient()).deleteObject(this.bucket, key).catch(() => {})
       throw new Error(`${path} arrived damaged: the stored object's ETag does not match the bytes sent.`)
@@ -699,6 +744,7 @@ export class S3StorageAdapter implements StorageAdapter {
     if (this.prefixPath(from) === this.prefixPath(to)) {
       return
     }
+
     await this.copyFile(from, to)
     await this.deleteFile(from)
   }
@@ -759,6 +805,7 @@ export class S3StorageAdapter implements StorageAdapter {
 
     if (deep) {
       const objects = await (await this.getClient()).listAllObjects({ bucket: this.bucket, prefix: normalizedPrefix })
+
       for (const obj of objects) {
         yield {
           path: this.stripPrefix(obj.Key),
@@ -786,6 +833,7 @@ export class S3StorageAdapter implements StorageAdapter {
           // The zero-byte marker some tools write for the folder itself.
           if (obj.Key === normalizedPrefix)
             continue
+
           yield {
             path: this.stripPrefix(obj.Key),
             type: 'file',
@@ -854,6 +902,7 @@ export class S3StorageAdapter implements StorageAdapter {
 
   async fileExists(path: string): Promise<boolean> {
     const key = this.prefixPath(path)
+
     try {
       return !!await (await this.getClient()).headObject(this.bucket, key)
     }
@@ -1058,6 +1107,7 @@ export class S3StorageAdapter implements StorageAdapter {
     try {
       const parsed = new URL(url)
       const signedHeaders = parsed.searchParams.get('X-Amz-SignedHeaders')
+
       if (signedHeaders && !signedHeaders.toLowerCase().split(';').includes('content-type')) {
         const creds = this.credentials?.accessKeyId && this.credentials.secretAccessKey
           ? this.credentials
@@ -1068,6 +1118,7 @@ export class S3StorageAdapter implements StorageAdapter {
                   sessionToken: process.env.AWS_SESSION_TOKEN,
                 }
               : null)
+
         if (creds) {
           url = signS3PresignedPut({
             bucket: this.bucket,
@@ -1159,12 +1210,15 @@ export class S3StorageAdapter implements StorageAdapter {
     // Streamed, so an object larger than memory can be hashed (stacksjs/stacks#3565).
     const hasher = new Bun.CryptoHasher(algorithm)
     const reader = (await this.getStream(path)).getReader()
+
     for (;;) {
       const { value, done } = await reader.read()
       if (done)
         break
+
       hasher.update(value)
     }
+
     return hasher.digest('hex')
   }
 
@@ -1209,6 +1263,7 @@ function etagMatchesMd5(etag: string | undefined, body: Uint8Array): boolean {
   const plain = (etag ?? '').replace(/"/g, '').toLowerCase()
   if (!/^[0-9a-f]{32}$/.test(plain))
     return true
+
   return new Bun.CryptoHasher('md5').update(body).digest('hex') === plain
 }
 
@@ -1216,6 +1271,7 @@ function etagMatchesMd5(etag: string | undefined, body: Uint8Array): boolean {
 function withAbort(body: ReadableStream<Uint8Array>, signal?: AbortSignal): ReadableStream<Uint8Array> {
   if (!signal)
     return body
+
   const reader = body.getReader()
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -1224,6 +1280,7 @@ function withAbort(body: ReadableStream<Uint8Array>, signal?: AbortSignal): Read
         controller.error(new Error('aborted'))
         return
       }
+
       const { value, done } = await reader.read()
       if (done)
         controller.close()

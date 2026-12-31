@@ -29,10 +29,12 @@ function assertPercentage(value: number): void {
 export function featureBucket(input: string): number {
   const bytes = new TextEncoder().encode(input)
   let hash = 0x811C9DC5
+
   for (const byte of bytes) {
     hash ^= byte
     hash = Math.imul(hash, 0x01000193)
   }
+
   hash ^= hash >>> 16
   hash = Math.imul(hash, 0x85EBCA6B)
   hash ^= hash >>> 13
@@ -55,16 +57,20 @@ export function variants<const Name extends string>(weights: Readonly<Record<Nam
   // otherwise cannot be proven to be defined.
   const lastEntry = entries[entries.length - 1]
   if (!lastEntry) throw new RangeError('At least one feature variant is required.')
+
   let total = 0
+
   for (const [name, weight] of entries) {
     if (!Number.isFinite(weight) || weight <= 0)
       throw new RangeError(`Variant '${name}' must have a positive, finite weight.`)
+
     total += weight
   }
 
   return (_scope, context) => {
     const target = featureBucket(`${context.name}\0${context.scopeKey}`) / 100 * total
     let cursor = 0
+
     for (const [name, weight] of entries) {
       cursor += weight
       if (target < cursor) return name
@@ -94,8 +100,10 @@ const FORBIDDEN_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'
 function readScopeAttribute(scope: unknown, path: string): unknown {
   if (scope === null || scope === undefined || typeof scope !== 'object')
     return undefined
+
   const segments = path.split('.')
   let current: unknown = scope
+
   for (const segment of segments) {
     if (!segment || FORBIDDEN_PATH_SEGMENTS.has(segment))
       return undefined
@@ -103,14 +111,17 @@ function readScopeAttribute(scope: unknown, path: string): unknown {
       return undefined
     if (!Object.hasOwn(current, segment))
       return undefined
+
     current = (current as Record<string, unknown>)[segment]
   }
+
   return current
 }
 
 function isRuleOperators(value: unknown): value is FeatureRuleOperators {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     return false
+
   const keys = Object.keys(value as Record<string, unknown>)
   return keys.length > 0 && keys.every(k => RULE_OPERATOR_KEYS.has(k as keyof FeatureRuleOperators))
 }
@@ -128,22 +139,27 @@ function evaluateOperators(actual: unknown, ops: FeatureRuleOperators): boolean 
     return false
   if (Object.hasOwn(ops, 'neq') && actual === ops.neq)
     return false
+
   if (Object.hasOwn(ops, 'in')) {
     if (!Array.isArray(ops.in) || !ops.in.includes(actual))
       return false
   }
+
   if (Object.hasOwn(ops, 'notIn')) {
     if (!Array.isArray(ops.notIn) || ops.notIn.includes(actual))
       return false
   }
+
   if (Object.hasOwn(ops, 'startsWith')) {
     if (typeof actual !== 'string' || typeof ops.startsWith !== 'string' || !actual.startsWith(ops.startsWith))
       return false
   }
+
   if (Object.hasOwn(ops, 'endsWith')) {
     if (typeof actual !== 'string' || typeof ops.endsWith !== 'string' || !actual.endsWith(ops.endsWith))
       return false
   }
+
   if (Object.hasOwn(ops, 'contains')) {
     if (typeof actual === 'string' && typeof ops.contains === 'string') {
       if (!actual.includes(ops.contains)) return false
@@ -155,26 +171,33 @@ function evaluateOperators(actual: unknown, ops: FeatureRuleOperators): boolean 
       return false
     }
   }
+
   if (Object.hasOwn(ops, 'gt')) {
     if (typeof actual !== 'number' || !Number.isFinite(actual) || typeof ops.gt !== 'number' || !(actual > ops.gt))
       return false
   }
+
   if (Object.hasOwn(ops, 'gte')) {
     if (typeof actual !== 'number' || !Number.isFinite(actual) || typeof ops.gte !== 'number' || !(actual >= ops.gte))
       return false
   }
+
   if (Object.hasOwn(ops, 'lt')) {
     if (typeof actual !== 'number' || !Number.isFinite(actual) || typeof ops.lt !== 'number' || !(actual < ops.lt))
       return false
   }
+
   if (Object.hasOwn(ops, 'lte')) {
     if (typeof actual !== 'number' || !Number.isFinite(actual) || typeof ops.lte !== 'number' || !(actual <= ops.lte))
       return false
   }
+
   if (Object.hasOwn(ops, 'matches')) {
     if (typeof actual !== 'string')
       return false
+
     const pattern = ops.matches
+
     if (pattern instanceof RegExp) {
       pattern.lastIndex = 0
       if (!pattern.test(actual)) return false
@@ -191,6 +214,7 @@ function evaluateOperators(actual: unknown, ops: FeatureRuleOperators): boolean 
       return false
     }
   }
+
   return true
 }
 
@@ -198,6 +222,7 @@ function evaluateCondition(scope: unknown, condition: FeatureRuleCondition): boo
   if ('all' in condition && Array.isArray(condition.all)) {
     return condition.all.every(sub => evaluateCondition(scope, sub))
   }
+
   if ('any' in condition && Array.isArray(condition.any)) {
     return condition.any.some(sub => evaluateCondition(scope, sub))
   }
@@ -208,6 +233,7 @@ function evaluateCondition(scope: unknown, condition: FeatureRuleCondition): boo
 
   for (const [attribute, matcher] of entries) {
     const actual = readScopeAttribute(scope, attribute)
+
     if (isRuleOperators(matcher)) {
       if (!evaluateOperators(actual, matcher))
         return false
@@ -216,6 +242,7 @@ function evaluateCondition(scope: unknown, condition: FeatureRuleCondition): boo
       return false
     }
   }
+
   return true
 }
 
@@ -269,6 +296,7 @@ export function target(
         rollout: pct,
       }
     }
+
     return {
       when: entry,
       value: matchValue,
@@ -279,11 +307,13 @@ export function target(
     for (const rule of compiled) {
       if (!evaluateCondition(scope, rule.when))
         continue
+
       if (rule.rollout !== undefined) {
         return featureBucket(`${context.name}\0${context.scopeKey}`) < rule.rollout
           ? rule.value
           : fallbackValue
       }
+
       return rule.value
     }
 

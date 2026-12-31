@@ -94,6 +94,7 @@ export function parseImportFlags(flags: CommerceImportFlags, env: Record<string,
   const include: ImportSelection = { catalog: flags.catalog === true || (!customers && !orders), customers, orders }
 
   let limit: number | undefined
+
   if (flags.limit !== undefined && flags.limit !== '') {
     limit = Number(flags.limit)
     if (!Number.isInteger(limit) || limit <= 0)
@@ -101,6 +102,7 @@ export function parseImportFlags(flags: CommerceImportFlags, env: Record<string,
   }
 
   let currency: string | undefined
+
   if (flags.currency !== undefined && flags.currency !== '') {
     currency = String(flags.currency).trim().toUpperCase()
     if (!/^[A-Z]{3}$/.test(currency))
@@ -108,14 +110,17 @@ export function parseImportFlags(flags: CommerceImportFlags, env: Record<string,
   }
 
   let adminUrl: string | undefined
+
   if (flags.adminUrl !== undefined && String(flags.adminUrl).trim() !== '') {
     if (!customers && !orders)
       throw new Error('--admin-url only applies to --customers and --orders; the catalog is read from the storefront.')
+
     adminUrl = String(flags.adminUrl).trim()
   }
 
   const flagKey = flags.accessKey === undefined ? '' : String(flags.accessKey).trim()
   let accessKey: string | undefined
+
   if (source === 'shopware' && include.catalog) {
     accessKey = flagKey || env.SHOPWARE_ACCESS_KEY?.trim() || undefined
     if (!accessKey)
@@ -151,6 +156,7 @@ function money(minor: number | null, currency: string | null, format: (minor: nu
 function verbOf(action: 'create' | 'update', dryRun: boolean): string {
   if (action === 'create')
     return dryRun ? 'would create' : 'created'
+
   return dryRun ? 'would update' : 'updated'
 }
 
@@ -225,9 +231,11 @@ export function formatOrderSummary(result: OrderImportResult): string[] {
 export function currencyMismatch(result: ImportResult, configured: string | undefined): string | null {
   if (!configured || result.currencies.length === 0)
     return null
+
   const other = result.currencies.filter(code => code !== configured.toUpperCase())
   if (other.length === 0)
     return null
+
   return `Prices were imported in ${other.join(', ')} minor units, but config/commerce.ts sets currency to ${configured}. products.price has no currency column, so set commerce.currency to match.`
 }
 
@@ -240,6 +248,7 @@ export function currencyMismatch(result: ImportResult, configured: string | unde
 export function commerceDisabledReason(enabled: boolean, dryRun: boolean): string | null {
   if (enabled || dryRun)
     return null
+
   return 'Commerce is disabled, so its tables (products, customers, orders) are not migrated. Set enabled: true in config/commerce.ts (or run buddy commerce:install), run buddy migrate, then import again. --dry-run works without it.'
 }
 
@@ -274,6 +283,7 @@ export function commerceImport(buddy: CLI): void {
     .example('SHOPIFY_ADMIN_TOKEN=shpat_... buddy commerce:import https://shop.example.com --from shopify --customers --orders --admin-url northwind.myshopify.com')
     .action(async (url: string, options: CommerceImportFlags) => {
       let settings: CommerceImportSettings
+
       try {
         settings = parseImportFlags(options)
       }
@@ -299,6 +309,7 @@ export function commerceImport(buddy: CLI): void {
 
       let storeUrl: string
       let credentials: AccountCredentials | undefined
+
       try {
         storeUrl = catalogImport.normalizeStoreUrl(url)
         // Before any request: a missing credential names its env vars now,
@@ -312,6 +323,7 @@ export function commerceImport(buddy: CLI): void {
 
       if (include.catalog) {
         let repository = catalogImport.createDatabaseRepository()
+
         if (dryRun) {
           try {
             await repository.findProducts(['00000000-0000-0000-0000-000000000000'])
@@ -326,6 +338,7 @@ export function commerceImport(buddy: CLI): void {
         log.info(`${dryRun ? 'Dry run: reading' : 'Importing'} the ${settings.source} catalog at ${storeUrl}`)
 
         let result: ImportResult
+
         try {
           result = await catalogImport.importCatalog({
             adapter: catalogImport.catalogAdapter(settings.source)!,
@@ -362,6 +375,7 @@ export function commerceImport(buddy: CLI): void {
 
       if (accounts) {
         let repository = catalogImport.createDatabaseAccountRepository()
+
         if (dryRun) {
           try {
             await repository.findOrders(['00000000-0000-0000-0000-000000000000'])
@@ -371,6 +385,7 @@ export function commerceImport(buddy: CLI): void {
             log.warn(`No database to compare against (${(error as Error).message}). Every customer and order is reported as new.`)
             repository = catalogImport.createReadOnlyAccountRepository(catalogImport.createMemoryAccountRepository())
           }
+
           if (include.catalog && include.orders)
             log.info('A dry run writes no products, so order lines are matched only against products already in Stacks.')
         }
@@ -389,6 +404,7 @@ export function commerceImport(buddy: CLI): void {
 
         if (include.customers) {
           log.info(`${dryRun ? 'Dry run: reading' : 'Importing'} ${settings.source} customers from ${settings.adminUrl ?? storeUrl}`)
+
           try {
             const result = await catalogImport.importCustomers({
               ...shared,
@@ -405,6 +421,7 @@ export function commerceImport(buddy: CLI): void {
 
         if (include.orders) {
           log.info(`${dryRun ? 'Dry run: reading' : 'Importing'} ${settings.source} orders from ${settings.adminUrl ?? storeUrl}`)
+
           try {
             const result = await catalogImport.importOrders({
               ...shared,

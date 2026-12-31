@@ -33,14 +33,18 @@ function shortenTo(text: string, limit: number): string {
 function slackSectionTexts(content: string): string[] {
   const sections: string[] = []
   let current = ''
+
   for (const char of content) {
     const piece = escapeSlackText(char)
+
     if (current.length + piece.length > SLACK_SECTION_LIMIT) {
       sections.push(current)
       current = ''
     }
+
     current += piece
   }
+
   if (current)
     sections.push(current)
   return sections
@@ -140,21 +144,26 @@ const SLACK_WEBHOOK_HOSTS = new Set(['hooks.slack.com', 'hooks.slack-gov.com'])
 /** Refuse a webhook URL that would leak its token or send somewhere that is not a Slack incoming webhook. */
 function assertWebhookUrl(webhookUrl: string): void {
   let parsed: URL
+
   try {
     parsed = new URL(webhookUrl)
   }
   catch {
     throw new Error(`[chat/slack] webhookUrl is not a valid URL: ${webhookUrl}`)
   }
+
   if (parsed.protocol !== 'https:') {
     throw new Error('[chat/slack] webhookUrl must use https:// - Slack does not accept plain HTTP webhooks.')
   }
+
   if (parsed.username || parsed.password) {
     throw new Error('[chat/slack] webhookUrl must not include embedded credentials.')
   }
+
   if (!SLACK_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase())) {
     throw new Error(`[chat/slack] webhookUrl host "${parsed.hostname}" is not a Slack-owned webhook domain (expected hooks.slack.com or hooks.slack-gov.com).`)
   }
+
   if (!/^\/services\/[^/]+\/[^/]+\/[^/]+/.test(parsed.pathname)) {
     throw new Error('[chat/slack] webhookUrl path must be a Slack incoming webhook (/services/...).')
   }
@@ -174,6 +183,7 @@ export function configure(options: SlackConfig): void {
  */
 export async function resolveConfig(): Promise<SlackConfig> {
   let fromApp: Record<string, unknown> = {}
+
   try {
     fromApp = ((await appServices()).slack ?? {}) as Record<string, unknown>
   }
@@ -253,12 +263,14 @@ export class SlackDriver extends BaseChatDriver {
     try {
       const response = await this.sendMessage(message, settings, options)
       let result: ChatResult
+
       try {
         result = await this.handleSuccess(message, response.ts)
       }
       catch {
         result = { success: false, provider: this.name, message: 'Message accepted; completion callback failed' }
       }
+
       return { ...result, messageId: response.ts, data: { ...result.data, outcome: 'accepted' } }
     }
     catch (error) {
@@ -267,6 +279,7 @@ export class SlackDriver extends BaseChatDriver {
         await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? retryPolicy.retryTimeout))
         return this.sendWithRetry(message, settings, retryPolicy, options, attempt + 1)
       }
+
       throw error
     }
   }

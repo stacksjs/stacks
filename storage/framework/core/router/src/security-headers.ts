@@ -35,6 +35,7 @@ import { log } from '@stacksjs/logging/runtime'
 
 type CspModule = typeof import('./csp')
 let cachedCspModule: CspModule | undefined
+
 function loadCspModule(): CspModule {
   // eslint-disable-next-line ts/no-require-imports
   return cachedCspModule ??= require('./csp') as CspModule
@@ -91,6 +92,7 @@ const JSON_LENGTH_HEADER_CACHE_LIMIT = 64
 function isProduction(): boolean {
   if (_isProductionCache !== undefined)
     return _isProductionCache
+
   const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
   _isProductionCache = env === 'production' || env === 'prod' || env === 'live'
   return _isProductionCache
@@ -101,6 +103,7 @@ function isProduction(): boolean {
 function isDisabled(): boolean {
   if (_isDisabledCache !== undefined)
     return _isDisabledCache
+
   if (runtimeComplianceProfile !== undefined) {
     if (runtimeComplianceProfile === false) {
       _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
@@ -109,6 +112,7 @@ function isDisabled(): boolean {
       const profile = runtimeComplianceProfile
       if (profile !== 'soc2' && profile !== 'hipaa' && profile !== 'gdpr')
         throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
+
       _isDisabledCache = loadComplianceModule().securityHeadersDisabled(process.env, profile)
     }
   }
@@ -118,6 +122,7 @@ function isDisabled(): boolean {
   else {
     _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
   }
+
   if (!_isDisabledCache && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true')
     log.warn('[security] STACKS_SECURITY_HEADERS_DISABLE is ignored: the compliance profile keeps the security headers on wherever the app is deployed (stacksjs/stacks#3616).')
   return _isDisabledCache
@@ -128,6 +133,7 @@ function isDisabled(): boolean {
 function resolveCsp(): { header: string, value: string } | null {
   if (_cspCache !== undefined)
     return _cspCache
+
   const enforce = process.env.STACKS_CSP
   const report = process.env.STACKS_CSP_REPORT_ONLY
   if (enforce)
@@ -151,10 +157,12 @@ const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.+-]+\+)?json\b/i
 function resolveApiCsp(): string | null {
   if (_apiCspCache !== undefined)
     return _apiCspCache
+
   if (resolveCsp()) {
     _apiCspCache = null
     return _apiCspCache
   }
+
   if (runtimeComplianceProfile !== undefined) {
     if (runtimeComplianceProfile === false) {
       _apiCspCache = null
@@ -163,6 +171,7 @@ function resolveApiCsp(): string | null {
       const profile = runtimeComplianceProfile
       if (profile !== 'soc2' && profile !== 'hipaa' && profile !== 'gdpr')
         throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
+
       _apiCspCache = loadComplianceModule().complianceDefault('apiCsp', undefined, false, profile) || null
     }
   }
@@ -172,6 +181,7 @@ function resolveApiCsp(): string | null {
   else {
     _apiCspCache = null
   }
+
   return _apiCspCache
 }
 
@@ -246,6 +256,7 @@ export function applySecurityHeadersToRecord(headers: Record<string, string>): v
     headers[csp.header] = csp.value
 
   const apiCsp = resolveApiCsp()
+
   if (apiCsp && !headers['Content-Security-Policy'] && !headers['content-security-policy']
     && JSON_MEDIA_TYPE.test(headers['Content-Type'] ?? headers['content-type'] ?? ''))
     headers['Content-Security-Policy'] = apiCsp
@@ -256,6 +267,7 @@ function securityHeadersTemplate(): Headers {
     _headerTemplateCache = new Headers()
     applySecurityHeaders(_headerTemplateCache, true)
   }
+
   return _headerTemplateCache
 }
 
@@ -271,6 +283,7 @@ function jsonSecurityHeadersTemplate(): Headers {
     // A JSON response takes the API policy a compliance profile sets.
     applySecurityHeaders(_jsonHeaderTemplateCache)
   }
+
   return _jsonHeaderTemplateCache
 }
 
@@ -304,12 +317,14 @@ export function secureSerializedJsonResponse(body: string, bodyLength?: number, 
 
   const templates = _jsonLengthHeaderTemplateCache ??= new Map()
   let lengthTemplates = templates.get(bodyLength)
+
   if (!lengthTemplates && templates.size < JSON_LENGTH_HEADER_CACHE_LIMIT) {
     const headers = new Headers(jsonSecurityHeadersTemplate())
     headers.set('Content-Length', String(bodyLength))
     lengthTemplates = { plain: { headers } }
     templates.set(bodyLength, lengthTemplates)
   }
+
   if (lengthTemplates) {
     if (csrfCookie) {
       const responseInit = requestId
@@ -408,13 +423,17 @@ export interface SecurityHeadersMiddlewareOptions {
 function formatPermissionsPolicy(input: PermissionsPolicyConfig | string): string {
   if (typeof input === 'string')
     return input.trim()
+
   const parts: string[] = []
+
   for (const [feature, raw] of Object.entries(input)) {
     if (raw === undefined)
       continue
+
     const name = feature.trim()
     if (!name)
       continue
+
     if (raw === false || (Array.isArray(raw) && raw.length === 0)) {
       parts.push(`${name}=()`)
     }
@@ -438,25 +457,30 @@ function formatPermissionsPolicy(input: PermissionsPolicyConfig | string): strin
       parts.push(`${name}=(${formatted.join(' ')})`)
     }
   }
+
   return parts.join(', ')
 }
 
 function formatReportingEndpoints(input: Record<string, string> | string): string {
   if (typeof input === 'string')
     return input.trim()
+
   const parts: string[] = []
+
   for (const [name, url] of Object.entries(input)) {
     const cleanName = name.trim()
     const cleanUrl = url.trim().replace(/"/g, '')
     if (cleanName && cleanUrl)
       parts.push(`${cleanName}="${cleanUrl}"`)
   }
+
   return parts.join(', ')
 }
 
 function formatHsts(hsts: boolean | HstsOptions): string | null {
   if (hsts === false)
     return null
+
   const opts = hsts === true ? {} : hsts
   const maxAge = typeof opts.maxAge === 'number' && Number.isFinite(opts.maxAge) && opts.maxAge >= 0
     ? Math.floor(opts.maxAge)
@@ -529,6 +553,7 @@ export function createSecurityHeadersMiddleware(
       const pair = staticHeaderPairs[i]!
       setIfAllowed(headers, pair[0], pair[1])
     }
+
     if (needsNonce && cspObj) {
       const cspValue = (cspModule ?? loadCspModule()).buildCspHeader(cspObj, activeNonce)
       if (cspValue)
@@ -547,6 +572,7 @@ export function createSecurityHeadersMiddleware(
       if (activeNonce) {
         const contentType = response.headers.get('content-type') ?? ''
         const isHtml = contentType.toLowerCase().includes('text/html')
+
         if (isHtml && shouldStampHtml) {
           const headers = new Headers(response.headers)
           applyAll(headers, activeNonce)
@@ -561,23 +587,28 @@ export function createSecurityHeadersMiddleware(
             headers,
           })
         }
+
         try {
           applyAll(response.headers, activeNonce)
+
           if (isHtml) {
             const cc = response.headers.get('cache-control') ?? ''
             if (!/\bno-store\b/i.test(cc))
               response.headers.set('Cache-Control', 'private, no-store')
           }
+
           return response
         }
         catch {
           const headers = new Headers(response.headers)
           applyAll(headers, activeNonce)
+
           if (isHtml) {
             const cc = headers.get('cache-control') ?? ''
             if (!/\bno-store\b/i.test(cc))
               headers.set('Cache-Control', 'private, no-store')
           }
+
           return new Response(response.body, {
             status: response.status,
             statusText: response.statusText,

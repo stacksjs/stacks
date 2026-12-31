@@ -52,6 +52,7 @@ export interface DelegatedAccessDecision {
 function isGrantExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
   if (!expiresAt)
     return false
+
   const ms = Date.parse(expiresAt)
   // Fail closed on malformed/unparseable expiration timestamps.
   return !Number.isFinite(ms) || ms <= nowMs
@@ -64,18 +65,22 @@ export function mergeAccessibleTenantIds(
 ): number[] {
   const nowMs = now.getTime()
   const out = new Set<number>()
+
   for (const id of ownedTenantIds) {
     if (Number.isSafeInteger(id) && id > 0)
       out.add(id)
   }
+
   for (const grant of grants) {
     if (grant.revokedAt)
       continue
     if (isGrantExpired(grant.expiresAt, nowMs))
       continue
+
     if (Number.isSafeInteger(grant.tenantId) && grant.tenantId > 0)
       out.add(grant.tenantId)
   }
+
   return [...out]
 }
 
@@ -88,6 +93,7 @@ export function evaluateDelegatedAccess(input: {
   rolePermissions: Record<string, readonly string[]>
   now?: Date
 }): DelegatedAccessDecision {
+
   if (input.ownedTenantIds.includes(input.tenantId))
     return { allowed: true, via: 'owner', role: 'owner' }
 
@@ -103,6 +109,7 @@ export function evaluateDelegatedAccess(input: {
       if (input.resourceId === undefined || input.resourceId === null || !grant.resourceIds.includes(input.resourceId))
         continue
     }
+
     const perms = Object.hasOwn(input.rolePermissions, grant.role)
       ? input.rolePermissions[grant.role]!
       : []
@@ -146,17 +153,22 @@ export function createDelegatedGrantStore(
       const email = normalizeEmail(subjectEmail)
       if (!email)
         return []
+
       const tenantIds = kv.get<number[]>(subjectIndexNs, email, nowMs) ?? []
       const results: StoredDelegatedTenantGrant[] = []
+
       for (const tid of tenantIds) {
         const grants = kv.get<StoredDelegatedTenantGrant[]>(namespace, String(tid), nowMs) ?? []
+
         for (const g of grants) {
           if (normalizeEmail(g.subjectEmail) !== email)
             continue
+
           if (opts.includeRevoked || isActive(g, nowMs))
             results.push(g)
         }
       }
+
       return results
     },
 
@@ -166,12 +178,15 @@ export function createDelegatedGrantStore(
       if (!email || !email.includes('@')) {
         throw new RangeError('Delegated grant requires a valid subjectEmail')
       }
+
       if (!Number.isSafeInteger(input.tenantId) || input.tenantId <= 0) {
         throw new RangeError('Delegated grant requires a positive integer tenantId')
       }
+
       if (input.expiresAt !== undefined && input.expiresAt !== null && !Number.isFinite(Date.parse(input.expiresAt))) {
         throw new RangeError('Delegated grant expiresAt must be a valid ISO timestamp')
       }
+
       const entry: StoredDelegatedTenantGrant = {
         id: randomUUID(),
         tenantId: input.tenantId,
@@ -191,9 +206,11 @@ export function createDelegatedGrantStore(
         if (activeCount >= maxActive) {
           throw new RangeError(`Tenant ${input.tenantId} reached max active delegated grants (${maxActive})`)
         }
+
         kv.set(namespace, key, [...existing, entry], null, nowMs)
 
         const indexed = kv.get<number[]>(subjectIndexNs, email, nowMs) ?? []
+
         if (!indexed.includes(input.tenantId)) {
           kv.set(subjectIndexNs, email, [...indexed, input.tenantId], null, nowMs)
         }
@@ -209,9 +226,11 @@ export function createDelegatedGrantStore(
         const idx = existing.findIndex(g => g.id === grantId)
         if (idx === -1)
           return null
+
         const target = existing[idx]!
         if (target.revokedAt)
           return target
+
         const updated: StoredDelegatedTenantGrant = {
           ...target,
           revokedAt: new Date(nowMs).toISOString(),

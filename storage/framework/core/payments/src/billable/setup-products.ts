@@ -37,9 +37,11 @@ export function stripeUnitAmount(amount: number): { unit_amount: number } | { un
     throw new RangeError(`A price is a non-negative amount in the currency's smallest unit; got ${String(amount)}.`)
   if (Number.isInteger(amount))
     return { unit_amount: amount }
+
   const decimal = String(Number(amount.toFixed(12)))
   if (Number(decimal) !== amount)
     throw new RangeError(`A price of ${String(amount)} has more than the 12 decimal places Stripe accepts.`)
+
   return { unit_amount_decimal: decimal }
 }
 
@@ -51,6 +53,7 @@ export function stripeUnitAmount(amount: number): { unit_amount: number } | { un
 function liveAmount(price: { unit_amount?: number | null, unit_amount_decimal?: string | Stripe.Decimal | null }): number | undefined {
   if (price.unit_amount_decimal !== undefined && price.unit_amount_decimal !== null)
     return Number(String(price.unit_amount_decimal))
+
   return price.unit_amount ?? undefined
 }
 
@@ -115,6 +118,7 @@ async function findProductByName(name: string): Promise<Stripe.Product | undefin
     if (product.name === name)
       return product
   }
+
   return undefined
 }
 
@@ -170,9 +174,11 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
   async function provisionProduct(name: string, taxCode?: string, details: { description?: string, metadata?: Record<string, string> } = {}): Promise<void> {
     provisioned.add(name)
     const existing = await findProductByName(name)
+
     if (existing) {
       productIds.set(name, existing.id)
       const liveTaxCode = typeof existing.tax_code === 'string' ? existing.tax_code : existing.tax_code?.id ?? null
+
       if (!taxCode || liveTaxCode === taxCode) {
         actions.push({ kind: 'product', verb: 'reuse', target: name, detail: existing.id })
         return
@@ -183,6 +189,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
         await stripe.products.update(existing.id, { tax_code: taxCode })
       return
     }
+
     actions.push({ kind: 'product', verb: 'create', target: name })
     if (!dryRun)
       productIds.set(name, (await stripe.products.create({ name, ...details, ...(taxCode ? { tax_code: taxCode } : {}) })).id)
@@ -196,6 +203,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
       // A free plan is entitlements only; there is nothing to sell.
       if (plan.free && !(plan.pricing?.length))
         continue
+
       await provisionProduct(plan.productName, plan.taxCode, { description: plan.description, metadata: plan.metadata })
 
       for (const pricing of plan.pricing) {
@@ -226,6 +234,7 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
         if (pricing.meter) {
           let meterId = `<meter ${pricing.meter}>`
           const existingMeter = (await listBillingMeters()).find(meter => meter.event_name === pricing.meter && meter.status === 'active')
+
           if (existingMeter) {
             meterId = existingMeter.id
           }
@@ -234,7 +243,9 @@ export async function createStripeProduct(options: SetupProductsOptions = {}): P
             if (!dryRun)
               meterId = (await ensureBillingMeter({ eventName: pricing.meter })).id
           }
+
           priceParams.recurring = { interval: pricing.interval ?? 'month', usage_type: 'metered', meter: meterId }
+
           if (pricing.tiers?.length) {
             delete priceParams.unit_amount
             delete priceParams.unit_amount_decimal
@@ -298,6 +309,7 @@ async function findCoupon(id: string): Promise<Stripe.Coupon | undefined> {
   catch (error) {
     if ((error as { statusCode?: number, code?: string }).statusCode === 404 || (error as { code?: string }).code === 'resource_missing')
       return undefined
+
     throw error
   }
 }
@@ -324,12 +336,14 @@ function couponMatches(live: Stripe.Coupon, want: SaasCoupon): boolean {
  */
 async function reconcileCoupon(coupon: SaasCoupon, productIds: Map<string, string>, dryRun: boolean, actions: SetupProductAction[]): Promise<void> {
   const id = coupon.id ?? coupon.code
+
   if (!id) {
     actions.push({ kind: 'coupon', verb: 'conflict', target: '(unnamed)', detail: 'a coupon needs an id or a code' })
     return
   }
 
   const live = await findCoupon(id)
+
   if (live && !couponMatches(live, coupon)) {
     actions.push({ kind: 'coupon', verb: 'conflict', target: id, detail: 'exists with a different discount; coupons cannot change, so give this one a new id' })
     return
@@ -347,7 +361,9 @@ async function reconcileCoupon(coupon: SaasCoupon, productIds: Map<string, strin
       actions.push({ kind: 'coupon', verb: 'conflict', target: id, detail: `appliesTo names no plan: ${unresolved.join(', ')}` })
       return
     }
+
     actions.push({ kind: 'coupon', verb: 'create', target: id })
+
     if (!dryRun) {
       await stripe.coupons.create({
         id,
@@ -364,14 +380,17 @@ async function reconcileCoupon(coupon: SaasCoupon, productIds: Map<string, strin
 
   for (const code of coupon.codes ?? (coupon.code ? [coupon.code] : [])) {
     const existing = (await stripe.promotionCodes.list({ code, active: true, limit: 1 })).data[0]
+
     if (existing && promotionCouponId(existing) === id) {
       actions.push({ kind: 'promotion-code', verb: 'reuse', target: code, detail: existing.id })
       continue
     }
+
     if (existing) {
       actions.push({ kind: 'promotion-code', verb: 'conflict', target: code, detail: `already belongs to coupon ${promotionCouponId(existing)}` })
       continue
     }
+
     actions.push({ kind: 'promotion-code', verb: 'create', target: code, detail: `for ${id}` })
     if (!dryRun)
       await stripe.promotionCodes.create({ promotion: { type: 'coupon', coupon: id }, code })
@@ -382,6 +401,7 @@ async function reconcileCoupon(coupon: SaasCoupon, productIds: Map<string, strin
 async function reconcilePortal(dryRun: boolean, actions: SetupProductAction[]): Promise<void> {
   const params = portalConfigurationParams(saas.portal!)
   let live = await findManagedPortalConfiguration(undefined, stripe)
+
   if (params.features.subscription_update?.enabled && live?.features.subscription_update?.enabled && !live.features.subscription_update.products) {
     live = await stripe.billingPortal.configurations.retrieve(live.id, {
       expand: ['features.subscription_update.products'],
@@ -392,12 +412,14 @@ async function reconcilePortal(dryRun: boolean, actions: SetupProductAction[]): 
     actions.push({ kind: 'portal', verb: 'reuse', target: 'customer portal', detail: live.id })
     return
   }
+
   if (live) {
     actions.push({ kind: 'portal', verb: 'update', target: 'customer portal', detail: live.id })
     if (!dryRun)
       await stripe.billingPortal.configurations.update(live.id, params)
     return
   }
+
   actions.push({ kind: 'portal', verb: 'create', target: 'customer portal' })
   if (!dryRun)
     await stripe.billingPortal.configurations.create(params)

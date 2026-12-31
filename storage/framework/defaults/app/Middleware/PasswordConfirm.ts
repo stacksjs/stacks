@@ -18,6 +18,7 @@ export function parsePasswordConfirmParams(raw?: string): PasswordConfirmMiddlew
 
   for (const part of parts) {
     const asNumber = Number(part)
+
     if (Number.isFinite(asNumber) && asNumber > 0) {
       options.timeoutSeconds = Math.floor(asNumber)
     }

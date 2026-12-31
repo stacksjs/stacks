@@ -15,6 +15,7 @@ export function useToggle(initialValue: Ref<boolean> | boolean = false): [Ref<bo
     else {
       state.value = !state.value
     }
+
     return state.value
   }
 

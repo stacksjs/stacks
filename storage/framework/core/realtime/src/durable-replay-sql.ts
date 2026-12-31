@@ -14,27 +14,36 @@ export interface SqlDurableReplayOptions extends DurableReplayOptions {
   scope?: Readonly<Record<string, string | number>>
 }
 const reserved = new Set(['id', 'name', 'incarnation', 'high_water_mark', 'pruned_through', 'last_recorded_at', 'policy', 'channel_id', 'seq', 'operation_key', 'fingerprint', 'event', 'payload', 'recorded_at'])
+
 function identifier(value: string) {
   if (typeof value !== 'string' || !/^[a-z][a-z0-9_]{0,62}$/.test(value)) throw new TypeError('Invalid replay SQL identifier')
+
   return `"${value}"`
 }
+
 function sequence(value: unknown): number {
   const number = typeof value === 'number' ? value : typeof value === 'bigint' || typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN
   if (!Number.isSafeInteger(number) || number < 0) throw new DurableReplayError('replay_storage_invalid', 'Replay checkpoint is invalid')
+
   return number
 }
+
 function message(row: Row): DurableReplayMessage { return { seq: sequence(row.seq), ts: sequence(row.recorded_at), event: String(row.event), data: JSON.parse(String(row.payload)) } }
 
 function compilePlaceholders(sql: string, dialect: 'sqlite' | 'postgres'): string {
   if (dialect !== 'postgres')
     return sql
+
   let index = 0
   let out = ''
   let quote: '\'' | '"' | null = null
+
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!
+
     if (quote) {
       out += ch
+
       if (ch === quote) {
         if (sql[i + 1] === quote) {
           out += sql[++i]
@@ -45,6 +54,7 @@ function compilePlaceholders(sql: string, dialect: 'sqlite' | 'postgres'): strin
       }
       continue
     }
+
     if (ch === '\'' || ch === '"') {
       quote = ch
       out += ch
@@ -56,25 +66,32 @@ function compilePlaceholders(sql: string, dialect: 'sqlite' | 'postgres'): strin
       out += ch
     }
   }
+
   return out
 }
 
 /** Production SQL implementation over app-owned, model-generated tables. Never runs DDL. */
 export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): DurableReplayStore {
   if (!['sqlite', 'postgres'].includes(options.dialect) || typeof options.transaction !== 'function') throw new TypeError('Replay requires a supported transactional SQL adapter')
+
   const channels = identifier(options.tables.channels), events = identifier(options.tables.events), dialect = options.dialect
   const configuration = replayOptions(options), transaction = options.transaction.bind(options)
   const scope = Object.entries(options.scope ?? {}).sort(([a], [b]) => a.localeCompare(b))
   if (scope.length > 8) throw new TypeError('Replay partition exceeds its column bound')
+
   for (const [column, value] of scope) {
     identifier(column)
     if (reserved.has(column) || !(typeof value === 'string' && value.length > 0 && value.length <= 200 || typeof value === 'number' && Number.isSafeInteger(value))) throw new TypeError('Invalid immutable replay partition')
   }
+
   const predicates = scope.map(([name]) => `${identifier(name)} = ?`), scopeValues = scope.map(([, value]) => value)
+
   function makeRunner(query: ReplaySqlQuery) {
     if (typeof query !== 'function') throw new TypeError('Replay transaction must supply its own query handle')
+
     return async (sql: string, values: unknown[] = []) => await query(compilePlaceholders(sql, dialect), values)
   }
+
   async function locked<T>(name: string, operation: (state: ReplayState, run: (sql: string, values?: unknown[]) => Promise<Row[]>, row: Row, prune: () => Promise<void>) => Promise<T>): Promise<T> {
     channelName(name)
     return await transaction(async (query) => {
@@ -86,34 +103,43 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
       // existing checkpoint across processes, on SQLite and PostgreSQL.
       const row = (await run(`UPDATE ${channels} SET name = name WHERE ${[...predicates, 'name = ?'].join(' AND ')} RETURNING *`, [...scopeValues, name]))[0]
       if (!row || row.policy !== configuration.policyKey) throw new DurableReplayError('replay_policy_mismatch', 'Replay channel policy differs from its persisted configuration')
+
       const channelId = row.id
       const state: ReplayState = { incarnation: String(row.incarnation), highWaterMark: sequence(row.high_water_mark), prunedThrough: sequence(row.pruned_through), lastRecordedAt: sequence(row.last_recorded_at) }
       const eventWhere = ['channel_id = ?', ...predicates].join(' AND '), eventValues = [row.id, ...scopeValues]
+
       async function prune() {
         const cutoff = Math.max(configuration.now(), state.lastRecordedAt) - configuration.policy.ttlMs
         const expired = (await run(`SELECT MAX(seq) AS expired FROM ${events} WHERE ${eventWhere} AND recorded_at <= ?`, [...eventValues, cutoff]))[0]?.expired
         const floor = Math.max(state.prunedThrough, state.highWaterMark - configuration.policy.maxEvents, expired === null || expired === undefined ? 0 : sequence(expired))
+
         if (floor > state.prunedThrough) {
           await run(`DELETE FROM ${events} WHERE ${eventWhere} AND seq <= ?`, [...eventValues, floor])
           await run(`UPDATE ${channels} SET pruned_through = ? WHERE id = ? AND ${predicates.length ? predicates.join(' AND ') : '1 = 1'}`, [floor, channelId, ...scopeValues])
           state.prunedThrough = floor
         }
       }
+
       await prune()
       return await operation(state, run, row, prune)
     })
   }
+
   return {
     async append(input) {
       const prepared = prepareAppend(input, configuration.policy)
       return await locked(prepared.channel, async (state, run, row, prune) => {
         const prior = (await run(`SELECT * FROM ${events} WHERE channel_id = ? AND ${[...predicates, 'operation_key = ?'].join(' AND ')}`, [row.id, ...scopeValues, prepared.operationKey]))[0]
+
         if (prior) {
           if (prior.fingerprint !== prepared.fingerprint) throw new DurableReplayError('replay_idempotency_conflict', 'Operation ID was used with different event data')
+
           const retained = message(prior)
           return { message: retained, cursor: { incarnation: state.incarnation, seq: retained.seq }, duplicate: true }
         }
+
         if (state.highWaterMark === Number.MAX_SAFE_INTEGER) throw new DurableReplayError('replay_sequence_exhausted', 'Channel sequence is exhausted')
+
         const seq = state.highWaterMark + 1, ts = Math.max(configuration.now(), state.lastRecordedAt)
         const columns = [...scope.map(([column]) => identifier(column)), 'channel_id', 'seq', 'operation_key', 'fingerprint', 'event', 'payload', 'recorded_at']
         const values = [...scopeValues, row.id, seq, prepared.operationKey, prepared.fingerprint, prepared.event, prepared.payload, ts]
@@ -133,6 +159,7 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
         // A missing committed event is corruption/deletion, not a safe cursor
         // advance. Retention only removes a prefix and persists its floor.
         if (messages.some((entry, index) => entry.seq !== (read.after?.seq ?? 0) + index + 1) || !replayGap(state, read.after) && messages.length !== Math.min(read.limit, state.highWaterMark - (read.after?.seq ?? 0))) throw new DurableReplayError('replay_storage_gap', 'Replay storage contains an unexplained sequence gap')
+
         return replayPage(state, read.after, messages, configuration.policy.maxReplayBytes)
       }
       // PostgreSQL READ COMMITTED takes a new snapshot per statement. Hold
@@ -145,6 +172,7 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
         if (!row)
           return null
         if (row.policy !== configuration.policyKey) throw new DurableReplayError('replay_policy_mismatch', 'Replay channel policy differs from its persisted configuration')
+
         const state: ReplayState = { incarnation: String(row.incarnation), highWaterMark: sequence(row.high_water_mark), prunedThrough: sequence(row.pruned_through), lastRecordedAt: sequence(row.last_recorded_at) }
         const eventWhere = ['channel_id = ?', ...predicates].join(' AND '), eventValues = [row.id, ...scopeValues]
         const cutoff = Math.max(configuration.now(), state.lastRecordedAt) - configuration.policy.ttlMs
@@ -157,6 +185,7 @@ export function createSqlDurableReplayStore(options: SqlDurableReplayOptions): D
         return existing
       if (!createIfMissing)
         throw new DurableReplayError('replay_channel_not_enrolled', 'Replay channel is not enrolled')
+
       return await locked(input.channel, async (state, run, row) => await readPage(state, run, row))
     },
     async prune(channel) { return await locked(channel, async state => ({ prunedThrough: state.prunedThrough, head: { incarnation: state.incarnation, seq: state.highWaterMark } })) },

@@ -95,6 +95,7 @@ function stateCondition(state: DiscountState, dialect: QueryBuilderDialect, bind
   const started = () => `(starts_at IS NULL OR starts_at <= ${bind(nowValue)})`
   const notEnded = () => `(ends_at IS NULL OR ends_at >= ${bind(nowValue)})`
   const left = '(usage_limit IS NULL OR COALESCE(usage_count, 0) < usage_limit)'
+
   switch (state) {
     case 'disabled': return `NOT ${enabled}`
     case 'scheduled': return `${enabled} AND NOT ${started()}`
@@ -115,15 +116,18 @@ export function discountFilter(query: Pick<DiscountListQuery, 'search' | 'method
     clauses.push(`${asText('type', dialect)} = ${bind(query.type)}`)
   if (query.state)
     clauses.push(`(${stateCondition(query.state, dialect, bind, nowValue)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     clauses.push(`(${['title', `COALESCE(code, '')`].map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
 function orderBy(query: Pick<DiscountListQuery, 'sort' | 'direction'>, dialect: QueryBuilderDialect): string {
   const direction = query.direction === 'asc' ? 'ASC' : 'DESC'
+
   switch (query.sort) {
     case 'title': return ` ORDER BY LOWER(title) ${direction}, id ${direction}`
     case 'usage': return ` ORDER BY COALESCE(usage_count, 0) ${direction}, LOWER(title) ASC, id ${direction}`
@@ -195,10 +199,12 @@ export async function readDiscountPage(
 export async function recordsFor(rows: Array<Record<string, unknown>>, nowValue: string, currency: string, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<DiscountRecord[]> {
   const ids = [...new Set(rows.flatMap(discountProductIds))]
   const names = new Map<number, string>()
+
   if (ids.length > 0) {
     const products = await run.unsafe(`SELECT id, name FROM products WHERE id IN (${idPlaceholders(ids, dialect)})`, ids).execute()
     for (const product of sqlRows(products))
       names.set(Number(product.id), String(product.name ?? `Product #${product.id}`))
   }
+
   return rows.map(row => normalizeDiscountRecord(row, nowValue, currency, names))
 }

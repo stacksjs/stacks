@@ -58,17 +58,21 @@ export function modelSlug(name: string): string {
 export function belongsToRelations(Model: DashboardModelLike | null | undefined): ModelRelation[] {
   const relations: ModelRelation[] = []
   const list = Array.isArray(Model?.belongsTo) ? Model.belongsTo : []
+
   for (const declared of list) {
     const rec = declared && typeof declared === 'object' ? declared as { model?: unknown, foreignKey?: unknown } : null
     const model = typeof declared === 'string' ? declared.trim() : String(rec?.model ?? '').trim()
     if (!model)
       continue
+
     const foreignKey = typeof rec?.foreignKey === 'string' ? rec.foreignKey.trim() : ''
     const field = foreignKey ? camelCase(foreignKey) : `${camelCase(model)}Id`
     if (relations.some(relation => relation.field === field))
       continue
+
     relations.push({ model, slug: modelSlug(model), field, column: snakeCase(field) })
   }
+
   return relations
 }
 
@@ -89,9 +93,11 @@ export interface ModelHasRelation {
  */
 export function hasRelations(Model: DashboardModelLike | null | undefined): ModelHasRelation[] {
   const relations: ModelHasRelation[] = []
+
   for (const [property, kind] of [['hasMany', 'many'], ['hasOne', 'one']] as const) {
     const raw = Model?.[property]
     const list = Array.isArray(raw) ? raw : []
+
     for (const declared of list) {
       const rec = declared && typeof declared === 'object' ? declared as { model?: unknown, foreignKey?: unknown } : null
       const model = typeof declared === 'string' ? declared.trim() : String(rec?.model ?? '').trim()
@@ -100,9 +106,11 @@ export function hasRelations(Model: DashboardModelLike | null | undefined): Mode
         : null
       if (!model || relations.some(relation => relation.model === model && relation.foreignKey === foreignKey))
         continue
+
       relations.push({ kind, model, slug: modelSlug(model), foreignKey })
     }
   }
+
   return relations
 }
 
@@ -117,9 +125,11 @@ export function hasRelations(Model: DashboardModelLike | null | undefined): Mode
 export function relatedForeignKey(parentName: string, Related: DashboardModelLike | null | undefined, relation: ModelHasRelation, relatedColumns: string[]): string | null {
   if (relation.foreignKey)
     return relation.foreignKey
+
   const declared = belongsToRelations(Related).find(candidate => candidate.model === parentName)
   if (declared)
     return declared.column
+
   const conventional = `${snakeCase(parentName)}_id`
   return relatedColumns.includes(conventional) ? conventional : null
 }
@@ -172,6 +182,7 @@ export function modelHintColumn(Model: DashboardModelLike | null | undefined): s
 export function missingRelationErrors(Model: DashboardModelLike | null | undefined, error: unknown, columns: string[], label: (name: string) => string): Record<string, string[]> {
   if (!isForeignKeyViolation(error))
     return {}
+
   const written = belongsToRelations(Model).filter(relation => columns.includes(relation.column) || columns.includes(relation.field))
   const said = foreignKeyErrorText(error)
   const named = written.filter(relation => new RegExp(`(^|[^a-z0-9])${relation.column}([^a-z0-9]|$)`, 'i').test(said))

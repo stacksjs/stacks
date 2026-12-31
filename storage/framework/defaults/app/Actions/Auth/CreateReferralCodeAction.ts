@@ -8,6 +8,7 @@ export default new Action({
   async handle(request) {
     const user = await request.user()
     if (!user?.id) return response.error('Unauthenticated', 401)
+
     return response.json({ code: await createReferralCode(Number(user.id)) })
   },
 })

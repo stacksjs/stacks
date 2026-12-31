@@ -28,6 +28,7 @@
 export function safeAuthReturn(value: unknown): string {
   if (typeof value !== 'string')
     return ''
+
   const candidate = value.trim()
   if (candidate.length === 0 || candidate.length > 2048)
     return ''
@@ -44,6 +45,7 @@ export function safeAuthReturn(value: unknown): string {
     const resolved = new URL(candidate, base)
     if (resolved.origin !== base.origin)
       return ''
+
     const target = `${resolved.pathname}${resolved.search}${resolved.hash}`
     return target.startsWith('/') && !target.startsWith('//') && target !== '/' ? target : ''
   }
@@ -59,11 +61,13 @@ function queryValue(search: unknown, name: string): unknown {
     return new URLSearchParams(search).get(name)
   if (search instanceof URLSearchParams)
     return search.get(name)
+
   if (search && typeof search === 'object') {
     const value = (search as QueryRecord)[name]
     // A repeated parameter arrives as a list; only its first value counts.
     return Array.isArray(value) ? value[0] : value
   }
+
   return undefined
 }
 
@@ -83,6 +87,7 @@ export function withAuthReturn(href: string, destination: unknown, param: string
   const target = safeAuthReturn(destination)
   if (!target)
     return href
+
   return `${href}${href.includes('?') ? '&' : '?'}${param}=${encodeURIComponent(target)}`
 }
 

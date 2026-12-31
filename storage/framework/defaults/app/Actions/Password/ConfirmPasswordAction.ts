@@ -28,9 +28,11 @@ export default new Action({
     const user = await accountHolder(request, 'confirm the password')
     if (user instanceof Response)
       return user
+
     const headers = { 'Cache-Control': 'private, no-store' }
     if (!await confirmUserPassword(user.id, request.get('password')))
       return Response.json({ message: WRONG_PASSWORD, errors: { password: [WRONG_PASSWORD] } }, { status: 422, headers })
+
     const { expiresIn } = await recordPasswordConfirmation(request as unknown as Request, user.id)
     return Response.json({ confirmed: true, expires_in: expiresIn }, { headers })
   },

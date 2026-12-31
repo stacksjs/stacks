@@ -22,6 +22,7 @@ async function runtime(): Promise<typeof import('@stacksjs/database/runtime')> {
   const database = await import('@stacksjs/database/runtime')
   const scope = database.databaseConnectionScope()
   let ready = tables.get(scope)
+
   if (!ready) {
     ready = createTableIfMissing(
       database.db,
@@ -32,6 +33,7 @@ async function runtime(): Promise<typeof import('@stacksjs/database/runtime')> {
     })
     tables.set(scope, ready)
   }
+
   await ready
   return database
 }

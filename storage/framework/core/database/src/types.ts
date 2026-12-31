@@ -362,15 +362,19 @@ const SAFE_FILTER_OPERATORS = new Set([
 function inlineSqlLiteral(value: unknown): string {
   if (value === null || value === undefined)
     return 'NULL'
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       throw new TypeError(`[database] refusing to inline non-finite number into SQL: ${value}`)
+
     return String(value)
   }
+
   if (typeof value === 'boolean')
     return value ? '1' : '0'
   if (typeof value === 'bigint')
     return value.toString()
+
   const text = String(value)
   // A backslash cannot be inlined portably. MySQL's default mode reads it as
   // an escape, so `\'` closed the literal and the rest of the string ran as
@@ -380,6 +384,7 @@ function inlineSqlLiteral(value: unknown): string {
   // (stacksjs/stacks#3157).
   if (text.includes('\\'))
     throw new TypeError('[database] refusing to inline a string containing a backslash into SQL: MySQL reads it as an escape. Bind it instead: db.unsafe(sql, params) with sqlHelpers().param(n)')
+
   return `'${text.replace(/'/g, "''")}'`
 }
 
@@ -407,6 +412,7 @@ function createAggregateExpression<
       assertSqlTextIdentifier(filterColumn, 'column')
       if (!SAFE_FILTER_OPERATORS.has(op.toLowerCase()))
         throw new TypeError(`[database] refusing unsafe aggregate filter operator ${JSON.stringify(op)} - allowed: ${[...SAFE_FILTER_OPERATORS].join(', ')}`)
+
       return createAggregateExpression<TAlias, TValue>(name, column, [...conditions, `${filterColumn} ${op} ${inlineSqlLiteral(value)}`], alias)
     },
   }

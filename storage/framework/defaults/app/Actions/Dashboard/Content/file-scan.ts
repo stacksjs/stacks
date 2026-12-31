@@ -46,10 +46,12 @@ export async function scanStoredFile(
         missing = true
         throw new StorageTaskSkipped('The file is no longer on the disk.')
       }
+
       if (typeof adapter.getStream !== 'function')
         throw new Error(`Disk '${disk}' cannot stream files to the scanner.`)
 
       const result = await scan(await adapter.getStream(path))
+
       if (result.verdict === 'infected' || result.verdict === 'suspicious') {
         const record = await quarantine(await adapter.getStream(path), result, {
           surface: 'fileManager',
@@ -62,8 +64,10 @@ export async function scanStoredFile(
         detected = true
         throw new MalwareFound(detail)
       }
+
       if (!isClean(result, malwareConfig().failClosed))
         throw new Error(`The scanner could not answer: ${result.error ?? 'unknown error'}`)
+
       return { verdict: result.verdict, driver: result.driver }
     })
   }
@@ -82,6 +86,7 @@ export async function scanStoredFile(
         finishedAt: new Date().toISOString(),
       })
     }
+
     return { verdict: detected ? 'infected' : 'missing' }
   }
 

@@ -87,6 +87,7 @@ function sanitizeAttributes(tag: string, rawAttrs: string): string {
 
   // Parse attributes strictly (quoted or unquoted); anything malformed is dropped.
   const attrPattern = /([a-z][a-z0-9:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`/]+)))?/gi
+
   for (const match of rawAttrs.matchAll(attrPattern)) {
     const name = match[1]!.toLowerCase()
     const rawValue = match[2] ?? match[3] ?? match[4] ?? null
@@ -105,10 +106,12 @@ function sanitizeAttributes(tag: string, rawAttrs: string): string {
     if (name === 'href' || name === 'src') {
       if (rawValue === null)
         continue
+
       const decoded = decodeEntitiesForUrl(rawValue).trim()
       const kind = tag === 'img' ? 'image' : 'link'
       if (safeUrl(decoded, kind) === null)
         continue
+
       kept.push([name, decoded])
       continue
     }
@@ -117,6 +120,7 @@ function sanitizeAttributes(tag: string, rawAttrs: string): string {
       const normalized = (rawValue ?? '').toLowerCase()
       if (normalized !== '_blank' && normalized !== '_self')
         continue
+
       if (normalized === '_blank')
         hasBlankTarget = true
       kept.push([name, normalized])

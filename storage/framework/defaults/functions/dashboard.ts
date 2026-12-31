@@ -123,6 +123,7 @@ export function useDashboard() {
       sections.value = data.sections && typeof data.sections === 'object' ? data.sections : {}
       stats.value = normalizeStats(data.stats)
     }
+
     if (id === latest.activity)
       recentActivity.value = normalizeActivities(data.activities)
     if (id === latest.health)
@@ -163,12 +164,14 @@ export function useDashboard() {
       const data = await fetchDashboardHome()
       if (req !== fetchGeneration)
         return
+
       applyPanels(req, data)
       httpMetrics.value = Array.isArray(data.httpMetrics) ? data.httpMetrics : []
     }
     catch (cause) {
       if (req !== fetchGeneration)
         return
+
       error.value = cause instanceof Error ? cause.message : 'Dashboard data could not be loaded.'
       applyPanels(req, {})
       httpMetrics.value = []

@@ -52,27 +52,35 @@ function isWordPart(char: string): boolean {
 /** Where a template literal that opens at `from` ends, honouring `${ }` nesting. */
 function templateEnd(code: string, from: number): number {
   let index = from + 1
+
   while (index < code.length) {
     const char = code[index]
+
     if (char === '\\') {
       index += 2
       continue
     }
+
     if (char === '`')
       return index + 1
+
     if (char === '$' && code[index + 1] === '{') {
       index += 2
       let depth = 1
+
       while (index < code.length && depth > 0) {
         const inner = code[index]
+
         if (inner === '`') {
           index = templateEnd(code, index)
           continue
         }
+
         if (inner === '\'' || inner === '"') {
           index = stringEnd(code, index)
           continue
         }
+
         if (inner === '{')
           depth++
         else if (inner === '}')
@@ -81,38 +89,49 @@ function templateEnd(code: string, from: number): number {
       }
       continue
     }
+
     index++
   }
+
   return code.length
 }
 
 function stringEnd(code: string, from: number): number {
   const quote = code[from]
   let index = from + 1
+
   while (index < code.length) {
     const char = code[index]
+
     if (char === '\\') {
       index += 2
       continue
     }
+
     if (char === quote || char === '\n')
       return index + 1
+
     index++
   }
+
   return code.length
 }
 
 function regexEnd(code: string, from: number): number {
   let index = from + 1
   let inClass = false
+
   while (index < code.length) {
     const char = code[index]
+
     if (char === '\\') {
       index += 2
       continue
     }
+
     if (char === '\n')
       return -1
+
     if (char === '[')
       inClass = true
     else if (char === ']')
@@ -123,8 +142,10 @@ function regexEnd(code: string, from: number): number {
         index++
       return index
     }
+
     index++
   }
+
   return -1
 }
 
@@ -142,6 +163,7 @@ export function tokenize(code: string): Token[] {
 
   while (index < code.length) {
     const char = code[index]!
+
     if (char === '\n') {
       push('nl', index + 1)
     }
@@ -195,6 +217,7 @@ export function tokenize(code: string): Token[] {
       push('punct', index + (punctuator?.length ?? 1))
     }
   }
+
   return tokens
 }
 
@@ -217,6 +240,7 @@ function previousSignificant(tokens: Token[], from: number): number {
     if (significant(tokens[index]))
       return index
   }
+
   return -1
 }
 
@@ -225,6 +249,7 @@ function nextSignificant(tokens: Token[], from: number): number {
     if (significant(tokens[index]))
       return index
   }
+
   return -1
 }
 
@@ -235,6 +260,7 @@ function nextSignificant(tokens: Token[], from: number): number {
 function statementStart(tokens: Token[], end: number): number {
   let depth = 0
   let first = end
+
   for (let index = end; index >= 0; index--) {
     const token = tokens[index]!
     if (token.type === 'comment' || token.type === 'ws')
@@ -243,10 +269,12 @@ function statementStart(tokens: Token[], end: number): number {
     if (token.type === 'nl') {
       if (depth > 0)
         continue
+
       const before = previousSignificant(tokens, index - 1)
       const after = nextSignificant(tokens, index + 1)
       if (before === -1)
         return first
+
       const prev = tokens[before]!
       const next = tokens[after]
       const continued = (prev.type === 'punct' && CONTINUES_AFTER.has(prev.text))
@@ -267,22 +295,28 @@ function statementStart(tokens: Token[], end: number): number {
           if (index !== end && newlineBetween && !(next?.type === 'punct' && CONTINUES_BEFORE.has(next.text)))
             return first
         }
+
         depth++
         first = index
         continue
       }
+
       if (OPENING.has(token.text)) {
         if (depth === 0)
           return first
+
         depth--
         first = index
         continue
       }
+
       if (depth === 0 && (token.text === ';' || token.text === '=>'))
         return first
     }
+
     first = index
   }
+
   return depth === 0 ? first : -1
 }
 
@@ -295,21 +329,26 @@ function chainStart(tokens: Token[], end: number): number {
   let index = previousSignificant(tokens, end - 1)
   if (index === -1 || index !== end - 1)
     return -1
+
   let first = -1
   let expectOperand = true
+
   while (index >= 0) {
     const token = tokens[index]!
     if (token.type === 'ws' || token.type === 'comment')
       break
+
     if (expectOperand) {
       if (token.type === 'punct' && (token.text === ')' || token.text === ']')) {
         // Skip the balanced group, then keep going: a call or an index needs its callee.
         let depth = 0
         let open = index
+
         for (; open >= 0; open--) {
           const inner = tokens[open]!
           if (inner.type !== 'punct')
             continue
+
           if (inner.text === token.text)
             depth++
           else if (inner.text === OPENERS[token.text])
@@ -317,8 +356,10 @@ function chainStart(tokens: Token[], end: number): number {
           if (depth === 0)
             break
         }
+
         if (open < 0)
           return -1
+
         first = open
         index = open - 1
         const before = tokens[index]
@@ -327,17 +368,21 @@ function chainStart(tokens: Token[], end: number): number {
           expectOperand = true
           continue
         }
+
         expectOperand = false
         continue
       }
+
       if (token.type === 'word' || token.type === 'string' || token.type === 'template' || token.type === 'number' || token.type === 'regex') {
         first = index
         index--
         expectOperand = false
         continue
       }
+
       return -1
     }
+
     if (token.type === 'punct' && (token.text === '.' || token.text === '?.')) {
       index--
       expectOperand = true
@@ -345,6 +390,7 @@ function chainStart(tokens: Token[], end: number): number {
     }
     break
   }
+
   if (first === -1 || expectOperand)
     return -1
   // `await x.y()` and `new Thing()` belong to the value being inspected.
@@ -359,6 +405,7 @@ function boundNames(tokens: Token[], start: number, end: number): string | undef
   const first = nextSignificant(tokens, start + 1)
   if (first === -1 || first > end)
     return undefined
+
   const head = tokens[first]!
   if (head.type === 'word')
     return head.text
@@ -368,6 +415,7 @@ function boundNames(tokens: Token[], start: number, end: number): string | undef
   // A destructuring pattern: collect what it binds, which is every word not used as a key.
   const names: string[] = []
   let depth = 0
+
   for (let index = first; index <= end; index++) {
     const token = tokens[index]!
     if (token.type === 'punct' && OPENING.has(token.text))
@@ -382,9 +430,11 @@ function boundNames(tokens: Token[], start: number, end: number): string | undef
       if (!isKey && !isDefault)
         names.push(token.text)
     }
+
     if (depth === 0 && index > first)
       break
   }
+
   return names.length ? `{ ${names.join(', ')} }` : undefined
 }
 
@@ -426,22 +476,27 @@ export function instrumentMagicComments(code: string, names: { probe: string, ti
   for (let guard = 0; guard < 500; guard++) {
     const tokens = tokenize(result)
     let index = -1
+
     for (let candidate = tokens.length - 1; candidate >= 0; candidate--) {
       const token = tokens[candidate]!
+
       if (token.type === 'comment' && token.start < bound && (LINE_MAGIC.test(token.text) || BLOCK_MAGIC.test(token.text))) {
         index = candidate
         break
       }
     }
+
     if (index === -1)
       break
 
     const token = tokens[index]!
     const edit = placeProbe(result, tokens, index, names)
+
     if (!edit) {
       bound = token.start
       continue
     }
+
     result = result.slice(0, edit.start) + edit.text + result.slice(token.end)
     bound = edit.start + edit.text.length
     probes.unshift({ line: edit.line, kind: edit.kind })
@@ -452,10 +507,12 @@ export function instrumentMagicComments(code: string, names: { probe: string, ti
 
 function lineAt(code: string, offset: number): number {
   let line = 0
+
   for (let index = 0; index < offset; index++) {
     if (code.charCodeAt(index) === 10)
       line++
   }
+
   return line
 }
 
@@ -483,6 +540,7 @@ function placeProbe(code: string, tokens: Token[], index: number, names: { probe
     const first = chainStart(tokens, index)
     if (first === -1)
       return undefined
+
     const expression = code.slice(tokens[first]!.start, tokens[last]!.end)
     return { start: tokens[first]!.start, text: `${names.probe}(${line}, (${expression})${pick})`, line, kind: 'value' }
   }
@@ -493,12 +551,14 @@ function placeProbe(code: string, tokens: Token[], index: number, names: { probe
     end = previousSignificant(tokens, end - 1)
   if (end === -1)
     return undefined
+
   const afterStatement = tokens[last]!.end
   const keep = code.slice(afterStatement, token.start).includes('\n') ? code.slice(afterStatement, token.start) : ''
 
   const start = statementStart(tokens, end)
   if (start === -1)
     return isTime ? { start: afterStatement, text: `${keep};${names.time}(${line})`, line, kind: 'time' } : undefined
+
   const head = tokens[start]!
   const statement = code.slice(head.start, tokens[end]!.end)
 
@@ -515,11 +575,14 @@ function placeProbe(code: string, tokens: Token[], index: number, names: { probe
     const bound = boundNames(tokens, start, end)
     return bound ? { start: afterStatement, text: `;${names.probe}(${line}, ${bound}${pick})`, line, kind: 'value' } : undefined
   }
+
   if (head.type === 'word' && head.text === 'return') {
     const expression = code.slice(head.end, tokens[end]!.end).trim()
     return expression ? { start: head.start, text: `return ${names.probe}(${line}, (${expression})${pick})`, line, kind: 'value' } : undefined
   }
+
   if (head.type === 'word' && NOT_AN_EXPRESSION.has(head.text))
     return undefined
+
   return { start: head.start, text: `${names.probe}(${line}, (${statement})${pick})`, line, kind: 'value' }
 }

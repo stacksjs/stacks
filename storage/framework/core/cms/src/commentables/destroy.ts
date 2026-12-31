@@ -10,6 +10,7 @@ import { fetchCommentById } from './fetch'
  */
 export async function destroy(id: number): Promise<boolean> {
   const db = await getDb()
+
   try {
     // First check if the comment exists
     const comment = await fetchCommentById(id)

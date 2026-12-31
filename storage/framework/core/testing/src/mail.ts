@@ -53,7 +53,9 @@ let cleanupHookRegistered = false
 function ensureCleanupHook(): void {
   if (cleanupHookRegistered)
     return
+
   cleanupHookRegistered = true
+
   try {
     afterEach(() => {
       restoreMail()
@@ -90,6 +92,7 @@ export function mailFake(): void {
   capturedQueued = []
   if (previousDriver !== null)
     return
+
   previousDriver = mail.fake()
 
   savedQueueFns = {
@@ -145,6 +148,7 @@ export function sentEmails(): CapturedMessage[] {
       + 'Nothing is capturing, so an empty result would look like "no email was sent".',
     )
   }
+
   return [...mailRuntime().CaptureEmailDriver.all()]
 }
 
@@ -164,9 +168,11 @@ export function queuedEmails(): QueuedCapturedMessage[] {
 
   const fromQueueFake: QueuedCapturedMessage[] = []
   const fakeQueue = getFakeQueue()
+
   if (fakeQueue) {
     for (const dispatched of fakeQueue.dispatched('SendEmailJob')) {
       const data = dispatched.data as { message?: EmailMessage, connection?: string } | undefined
+
       if (data?.message) {
         fromQueueFake.push({
           ...data.message,
@@ -193,6 +199,7 @@ function addressMatches(
 ): boolean {
   if (field === undefined || field === null)
     return false
+
   const list = Array.isArray(field) ? field : [field]
   return list.some(entry => (typeof entry === 'string' ? entry : entry?.address) === address)
 }
@@ -200,6 +207,7 @@ function addressMatches(
 function textMatches(actual: string | undefined, expected: string | RegExp): boolean {
   if (typeof actual !== 'string')
     return false
+
   return typeof expected === 'string' ? actual.includes(expected) : expected.test(actual)
 }
 
@@ -217,6 +225,7 @@ function matchesMail<T extends EmailMessage>(message: T, matcher: MailMatcher<T>
       return true
     if (message.tag === matcher)
       return true
+
     return false
   }
 
@@ -247,6 +256,7 @@ function describeMatcher<T extends EmailMessage>(matcher: MailMatcher<T>): strin
     return matcher.name || 'predicate'
   if (matcher instanceof RegExp)
     return String(matcher)
+
   return JSON.stringify(matcher)
 }
 
@@ -267,11 +277,13 @@ export function assertMailSent(matcherOrPredicate: MailMatcher<CapturedMessage>,
   if (times !== undefined) {
     if (!Number.isInteger(times) || times < 0)
       throw new TypeError(`assertMailSent expects a non-negative integer count, got ${times}`)
+
     if (matches.length !== times) {
       throw new Error(
         `Expected ${times} email(s) matching ${describeMatcher(matcherOrPredicate)} to be sent, but ${matches.length} matched (total sent: ${all.length}).`,
       )
     }
+
     return
   }
 
@@ -299,6 +311,7 @@ export function assertMailNotSent(matcherOrPredicate: MailMatcher<CapturedMessag
  */
 export function assertNothingSent(): void {
   const all = sentEmails()
+
   if (all.length > 0) {
     const subjects = all.map(m => m.subject || '(no subject)').join(', ')
     throw new Error(`Expected no emails to be sent, but ${all.length} were sent: ${subjects}.`)
@@ -322,12 +335,14 @@ export function assertMailQueued(
   if (times !== undefined) {
     if (!Number.isInteger(times) || times < 0)
       throw new TypeError(`assertMailQueued expects a non-negative integer count, got ${times}`)
+
     if (matches.length !== times) {
       const desc = matcherOrPredicate === undefined ? '' : ` matching ${describeMatcher(matcherOrPredicate)}`
       throw new Error(
         `Expected ${times} queued email(s)${desc}, but ${matches.length} matched (total queued: ${all.length}).`,
       )
     }
+
     return
   }
 
@@ -356,11 +371,13 @@ export function assertMailSentCount(expected: number): void {
 export function restoreMail(): void {
   if (previousDriver === null)
     return
+
   const { CaptureEmailDriver, mail } = mailRuntime()
   mail.restoreDriver(previousDriver)
   previousDriver = null
   CaptureEmailDriver.clear()
   capturedQueued = []
+
   if (savedQueueFns) {
     mail.queue = savedQueueFns.queue
     mail.later = savedQueueFns.later

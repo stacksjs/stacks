@@ -52,6 +52,7 @@ export function useSwipe(
       const touch = (e as TouchEvent).touches[0]
       if (!touch)
         return
+
       startX = touch.clientX
       startY = touch.clientY
       isSwiping.value = true
@@ -64,9 +65,11 @@ export function useSwipe(
     const onTouchMove = (e: Event): void => {
       if (!isSwiping.value)
         return
+
       const touch = (e as TouchEvent).touches[0]
       if (!touch)
         return
+
       lengthX.value = touch.clientX - startX
       lengthY.value = touch.clientY - startY
 
@@ -82,6 +85,7 @@ export function useSwipe(
     const onTouchEnd = (e: Event): void => {
       if (!isSwiping.value)
         return
+
       isSwiping.value = false
 
       const absX = Math.abs(lengthX.value)

@@ -31,6 +31,7 @@ function cbor(value: Cbor): Buffer {
     return Buffer.concat([header(3, Buffer.byteLength(value)), Buffer.from(value)])
   if (value instanceof Uint8Array)
     return Buffer.concat([header(2, value.length), value])
+
   return Buffer.concat([header(5, value.size), ...[...value].flatMap(([k, v]) => [cbor(k), cbor(v)])])
 }
 

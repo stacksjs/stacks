@@ -31,10 +31,12 @@ export function escapeXmlText(raw: string): string {
 export function computeGeodesicAreaM2(ring: readonly LonLat[]): number {
   if (ring.length < 3)
     return 0
+
   const closed = ring[0]![0] === ring[ring.length - 1]![0] && ring[0]![1] === ring[ring.length - 1]![1]
     ? ring
     : [...ring, ring[0]!]
   let total = 0
+
   for (let i = 0; i < closed.length - 1; i++) {
     const p1 = closed[i]!
     const p2 = closed[i + 1]!
@@ -47,6 +49,7 @@ export function computeGeodesicAreaM2(ring: readonly LonLat[]): number {
       dLon += 360
     total += toRad(dLon) * (2 + Math.sin(toRad(p1[1])) + Math.sin(toRad(p2[1])))
   }
+
   return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2)
 }
 
@@ -54,6 +57,7 @@ function orientation(a: LonLat, b: LonLat, c: LonLat): number {
   const val = (b[1] - a[1]) * (c[0] - b[0]) - (b[0] - a[0]) * (c[1] - b[1])
   if (Math.abs(val) < 1e-12)
     return 0
+
   return val > 0 ? 1 : 2
 }
 
@@ -81,6 +85,7 @@ function segmentsIntersect(p1: LonLat, q1: LonLat, p2: LonLat, q2: LonLat): bool
     return true
   if (o4 === 0 && onSegment(p2, q1, q2))
     return true
+
   return false
 }
 
@@ -90,10 +95,12 @@ function segmentsIntersect(p1: LonLat, q1: LonLat, p2: LonLat, q2: LonLat): bool
 export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
   if (ring.length < 4)
     return false
+
   const closed = ring[0]![0] === ring[ring.length - 1]![0] && ring[0]![1] === ring[ring.length - 1]![1]
     ? ring
     : [...ring, ring[0]!]
   const edgeCount = closed.length - 1
+
   for (let i = 0; i < edgeCount; i++) {
     for (let j = i + 2; j < edgeCount; j++) {
       if (i === 0 && j === edgeCount - 1)
@@ -102,6 +109,7 @@ export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
         return true
     }
   }
+
   return false
 }
 
@@ -110,6 +118,7 @@ export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
  */
 export function pointInRing(point: LonLat, ring: readonly LonLat[]): boolean {
   let inside = false
+
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const xi = ring[i]![0]
     const yi = ring[i]![1]
@@ -120,6 +129,7 @@ export function pointInRing(point: LonLat, ring: readonly LonLat[]): boolean {
     if (intersect)
       inside = !inside
   }
+
   return inside
 }
 
@@ -129,31 +139,39 @@ export function pointInRing(point: LonLat, ring: readonly LonLat[]): boolean {
 export function ringRelation(inner: readonly LonLat[], outer: readonly LonLat[]): RingRelation {
   if (inner.length < 3 || outer.length < 3)
     return 'disjoint'
+
   const insideCount = inner.filter(pt => pointInRing(pt, outer)).length
+
   if (insideCount === inner.length) {
     // Also verify no edge crosses outer boundary.
     const cIn = [...inner, inner[0]!]
     const cOut = [...outer, outer[0]!]
+
     for (let i = 0; i < cIn.length - 1; i++) {
       for (let j = 0; j < cOut.length - 1; j++) {
         if (segmentsIntersect(cIn[i]!, cIn[i + 1]!, cOut[j]!, cOut[j + 1]!))
           return 'intersects'
       }
     }
+
     return 'inside'
   }
+
   if (insideCount > 0)
     return 'intersects'
   if (outer.some(pt => pointInRing(pt, inner)))
     return 'intersects'
+
   const cIn = [...inner, inner[0]!]
   const cOut = [...outer, outer[0]!]
+
   for (let i = 0; i < cIn.length - 1; i++) {
     for (let j = 0; j < cOut.length - 1; j++) {
       if (segmentsIntersect(cIn[i]!, cIn[i + 1]!, cOut[j]!, cOut[j + 1]!))
         return 'intersects'
     }
   }
+
   return 'disjoint'
 }
 

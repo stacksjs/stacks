@@ -49,12 +49,14 @@ export function parsePageListQuery(read: QueryReader): PageListQuery | { error: 
 /** The search that a page and its count share: the title, and the template shown under it. */
 function filtered(query: PageListQuery, database: typeof db) {
   let chain = database.selectFrom('pages')
+
   if (query.search) {
     const term = `%${query.search}%`
     chain = chain.whereGroup(group => group
       .whereLike('title', term)
       .orWhereLike('template', term))
   }
+
   return chain
 }
 

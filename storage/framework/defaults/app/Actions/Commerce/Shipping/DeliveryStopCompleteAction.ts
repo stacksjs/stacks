@@ -25,6 +25,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'DeliveryStop')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const denied = await assertStopBelongsToCourier(id, session.courierId)
@@ -36,12 +37,14 @@ export default new Action({
       return conflict
 
     let notes
+
     try {
       notes = parseTextInput(request.get('notes'), 'notes', false, 1000)
     }
     catch (error) {
       if (error instanceof InputValidationError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
 

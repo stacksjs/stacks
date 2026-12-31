@@ -19,14 +19,17 @@ export function parseStartupOptions(args: readonly string[], defaultOutput = 'be
 
   for (const argument of args) {
     if (argument === '--') continue
+
     if (argument.startsWith('--pairs=')) {
       pairs = Number(argument.slice('--pairs='.length))
       continue
     }
+
     if (argument.startsWith('--output=')) {
       output = argument.slice('--output='.length)
       continue
     }
+
     throw new Error(`Unknown startup benchmark option: ${argument}`)
   }
 

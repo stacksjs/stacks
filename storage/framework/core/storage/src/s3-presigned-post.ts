@@ -148,7 +148,9 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
   if (!Number.isFinite(expiresIn) || expiresIn < MIN_EXPIRY || expiresIn > MAX_EXPIRY) {
     throw new RangeError(`[storage/s3-post] expiresIn must be between ${MIN_EXPIRY}s and ${MAX_EXPIRY}s (got ${expiresIn}s)`)
   }
+
   if (!input.bucket) throw new Error('[storage/s3-post] bucket is required')
+
   if (!input.credentials?.accessKeyId || !input.credentials?.secretAccessKey) {
     throw new Error('[storage/s3-post] credentials.accessKeyId and credentials.secretAccessKey are required')
   }
@@ -187,6 +189,7 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
       || !Number.isFinite(input.contentLengthRange.max) || input.contentLengthRange.max < input.contentLengthRange.min) {
       throw new RangeError('[storage/s3-post] contentLengthRange must satisfy 0 <= min <= max')
     }
+
     conditions.push(['content-length-range', input.contentLengthRange.min, input.contentLengthRange.max])
   }
 
@@ -204,11 +207,13 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
     'x-amz-signature',
     'x-amz-security-token',
   ])
+
   if (input.fields) {
     for (const [k, v] of Object.entries(input.fields)) {
       if (RESERVED_POST_FIELDS.has(k.toLowerCase())) {
         throw new Error(`[storage/s3-post] custom field "${k}" cannot override a signed policy field`)
       }
+
       conditions.push({ [k]: v })
     }
   }
@@ -216,6 +221,7 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
   conditions.push({ 'x-amz-credential': credentialField })
   conditions.push({ 'x-amz-algorithm': ALGORITHM })
   conditions.push({ 'x-amz-date': amzDate })
+
   if (input.credentials.sessionToken) {
     conditions.push({ 'x-amz-security-token': input.credentials.sessionToken })
   }
@@ -243,9 +249,11 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
   }
 
   let url = `https://${input.bucket}.s3.${input.region}.amazonaws.com/`
+
   if (input.endpoint) {
     const rawEndpoint = /^https?:\/\//i.test(input.endpoint) ? input.endpoint : `https://${input.endpoint}`
     const parsed = new URL(rawEndpoint)
+
     if (input.usePathStyleEndpoint) {
       const basePath = parsed.pathname.replace(/\/+$/, '')
       url = `${parsed.origin}${basePath}/${encodeURIComponent(input.bucket)}/`
@@ -288,6 +296,7 @@ function awsUriEncode(value: string): string {
 export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new Date()): string {
   if (/[\r\n\0]/.test(input.contentType))
     throw new Error('[storage/s3] presigned PUT contentType must not contain CR, LF, or null bytes')
+
   const normalizedContentType = input.contentType.trim().replace(/[ \t]+/g, ' ')
   if (!normalizedContentType)
     throw new Error('[storage/s3] presigned PUT contentType must not be empty')
@@ -306,6 +315,7 @@ export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new D
     const rawEndpoint = /^https?:\/\//i.test(input.endpoint) ? input.endpoint : `https://${input.endpoint}`
     const parsed = new URL(rawEndpoint)
     protocol = parsed.protocol
+
     if (input.usePathStyleEndpoint) {
       host = parsed.host
       const basePath = parsed.pathname.replace(/\/+$/, '')
@@ -323,6 +333,7 @@ export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new D
     'X-Amz-Expires': String(expiresIn),
     'X-Amz-SignedHeaders': 'content-type;host',
   }
+
   if (input.credentials.sessionToken) {
     queryParams['X-Amz-Security-Token'] = input.credentials.sessionToken
   }

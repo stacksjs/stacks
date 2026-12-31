@@ -48,6 +48,7 @@ function graphemeSegmenter(): Intl.Segmenter {
  */
 export function limitAltText(text: string, limit: number): string {
   if (text.length <= limit) return text
+
   const boundary = graphemeSegmenter().segment(text).containing(limit)
   return text.slice(0, boundary?.index ?? limit)
 }
@@ -64,14 +65,17 @@ export function graphemes(text: string): number {
 function splitLinks(text: string, pattern: RegExp = URL_PATTERN): Array<{ link: boolean, value: string }> {
   const parts: Array<{ link: boolean, value: string }> = []
   let last = 0
+
   for (const match of text.matchAll(pattern)) {
     const value = match[0].replace(TRAILING_PUNCTUATION, '')
     if (!value) continue
+
     const start = match.index
     if (start > last) parts.push({ link: false, value: text.slice(last, start) })
     parts.push({ link: true, value })
     last = start + value.length
   }
+
   if (last < text.length) parts.push({ link: false, value: text.slice(last) })
   return parts
 }
@@ -86,14 +90,17 @@ function isLightForX(codePoint: number): boolean {
 
 function weightedForX(text: string): number {
   let total = 0
+
   for (const { segment } of graphemeSegmenter().segment(text.normalize('NFC'))) {
     // An emoji is two however many code points build it.
     if (/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(segment)) {
       total += 2
       continue
     }
+
     for (const char of segment) total += isLightForX(char.codePointAt(0)!) ? 1 : 2
   }
+
   return total
 }
 
@@ -105,6 +112,7 @@ export interface CountTextOptions {
 /** The length `provider` would measure `text` at. */
 export function countText(provider: string, text: string, options: CountTextOptions = {}): number {
   const value = String(text ?? '')
+
   switch (provider) {
     case 'twitter':
       return splitLinks(value).reduce((sum, part) => sum + (part.link ? LINK_LENGTH : weightedForX(part.value)), 0)

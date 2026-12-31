@@ -27,6 +27,7 @@ function registered(): Map<string, string> {
   const existing = scope[FIELDS_KEY]
   if (existing instanceof Map)
     return existing as Map<string, string>
+
   const fields = new Map<string, string>()
   scope[FIELDS_KEY] = fields
   return fields
@@ -35,9 +36,11 @@ function registered(): Map<string, string> {
 /** Redact these fields wherever a log line, a transport record or an error report carries them. */
 export function addScrubFields(...names: string[]): void {
   const fields = registered()
+
   for (const name of names) {
     if (typeof name !== 'string')
       continue
+
     const compact = compactFieldName(name)
     if (compact && !fields.has(compact))
       fields.set(compact, name)

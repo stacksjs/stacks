@@ -18,6 +18,7 @@ export const COMMON_REFRESH_RATES: readonly number[] = [24, 30, 48, 50, 60, 72, 
 export function percentile(values: readonly number[], p: number): number | null {
   if (!Number.isFinite(p) || p < 0 || p > 100)
     throw new RangeError(`percentile must be between 0 and 100, got ${p}`)
+
   const finite = values.filter(Number.isFinite)
   if (finite.length === 0)
     return null
@@ -57,19 +58,23 @@ export function histogram(values: readonly number[], bucketMs = 1, buckets = 50)
 
   const counts = Array.from({ length: buckets }, () => 0)
   let overflow = 0
+
   for (const value of values) {
     if (Number.isNaN(value))
       continue
+
     if (value === Number.POSITIVE_INFINITY) {
       overflow++
       continue
     }
+
     const index = Math.floor(Math.max(0, value) / bucketMs)
     if (index >= buckets)
       overflow++
     else
       counts[index]!++
   }
+
   return { bucketMs, counts, overflow }
 }
 
@@ -81,16 +86,20 @@ export function histogram(values: readonly number[], bucketMs = 1, buckets = 50)
 export function snapRefreshRate(periodMs: number, tolerance = 0.03): number {
   if (!Number.isFinite(periodMs) || periodMs <= 0)
     throw new RangeError(`period must be positive, got ${periodMs}`)
+
   const measured = 1000 / periodMs
   let best = measured
   let bestError = Number.POSITIVE_INFINITY
+
   for (const rate of COMMON_REFRESH_RATES) {
     const error = Math.abs(measured - rate) / rate
+
     if (error < bestError) {
       best = rate
       bestError = error
     }
   }
+
   return bestError <= tolerance ? best : Math.round(measured * 100) / 100
 }
 
@@ -104,12 +113,16 @@ export function snapRefreshRate(periodMs: number, tolerance = 0.03): number {
 export function droppedFrames(frameIntervals: readonly number[], periodMs: number): number {
   if (!Number.isFinite(periodMs) || periodMs <= 0)
     throw new RangeError(`period must be positive, got ${periodMs}`)
+
   let dropped = 0
+
   for (const interval of frameIntervals) {
     if (!Number.isFinite(interval))
       continue
+
     dropped += Math.max(0, Math.round(interval / periodMs) - 1)
   }
+
   return dropped
 }
 
@@ -180,6 +193,7 @@ export function latency(samples: readonly number[]): LatencyStats | null {
   const usable = samples.filter(sample => Number.isFinite(sample) && sample >= 0)
   if (usable.length === 0)
     return null
+
   const round = (value: number) => Math.round(value * 100) / 100
   return {
     samples: usable.length,
@@ -197,6 +211,7 @@ export function parseRefreshHz(resolution: string | undefined): number | null {
   const match = resolution?.match(/@\s*([\d.]+)\s*Hz/i)
   if (!match)
     return null
+
   const hz = Number(match[1])
   return Number.isFinite(hz) && hz > 0 ? hz : null
 }

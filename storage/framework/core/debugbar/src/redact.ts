@@ -84,6 +84,7 @@ export function isSensitiveName(name: string): boolean {
   if (!sensitive && words.length >= 2) {
     for (let i = 0; i < words.length - 1; i++) {
       const pair = `${words[i]}_${words[i + 1]}`
+
       if (SENSITIVE_WORDS.has(pair)) {
         sensitive = true
         break
@@ -103,18 +104,23 @@ export function isLuhnValid(digits: string): boolean {
   // Reject trivial all-same-digit sequences like 0000000000000000
   if (/^(\d)\1+$/.test(digits))
     return false
+
   let sum = 0
   let doubleNext = false
+
   for (let i = digits.length - 1; i >= 0; i--) {
     let digit = digits.charCodeAt(i) - 48
+
     if (doubleNext) {
       digit *= 2
       if (digit > 9)
         digit -= 9
     }
+
     sum += digit
     doubleNext = !doubleNext
   }
+
   return sum % 10 === 0
 }
 
@@ -148,14 +154,17 @@ const SECRET_HEX_RE = /^[a-f0-9]+$/i
 export function redactString(text: string): string {
   if (!text)
     return text
+
   let out = text
   if (out.includes('://') && out.includes('@'))
     out = out.replace(URL_CREDENTIALS_RE, `$1${REDACTED}@`)
+
   if (out.length >= 13 && (out.includes(' ') || out.includes('\t'))) {
     out = out
       .replace(BEARER_TOKEN_RE, `$1 ${REDACTED}`)
       .replace(BASIC_AUTH_RE, `$1 ${REDACTED}`)
   }
+
   if (out.includes('=') || out.includes(':'))
     out = out.replace(KV_SECRET_RE, `$1$2${REDACTED}`)
   if (out.includes('eyJ'))
@@ -170,12 +179,14 @@ export function redactString(text: string): string {
     out = out.replace(STRIPE_KEY_RE, REDACTED)
   if (out.includes('gh') || out.includes('github_pat_'))
     out = out.replace(GITHUB_TOKEN_RE, REDACTED)
+
   if (out.length >= 13 && DIGIT_RE.test(out)) {
     out = out.replace(PAN_CANDIDATE_RE, (candidate) => {
       const digits = candidate.replace(PAN_STRIP_RE, '')
       return isLuhnValid(digits) ? REDACTED : candidate
     })
   }
+
   return out
 }
 
@@ -188,12 +199,15 @@ export function looksLikeSecret(value: string): boolean {
   const len = value.length
   if (len < 13)
     return false
+
   const c0 = value.charCodeAt(0)
+
   if (len <= 24 && c0 >= 48 && c0 <= 57) {
     const digits = value.replace(PAN_STRIP_RE, '')
     if (digits.length >= 13 && digits.length <= 19 && isLuhnValid(digits))
       return true
   }
+
   if (len < 20)
     return false
   if (c0 === 36 && SECRET_HASH_RE.test(value))
@@ -210,6 +224,7 @@ export function looksLikeSecret(value: string): boolean {
     return true
   if (value.startsWith('SG.') && SECRET_SENDGRID_RE.test(value))
     return true
+
   return len >= 40 && SECRET_HEX_RE.test(value)
 }
 
@@ -217,8 +232,10 @@ export function redactHeaders(headers: Headers | undefined | null): Record<strin
   const out: Record<string, string> = {}
   if (!headers)
     return out
+
   headers.forEach((value, name) => {
     const lower = name.toLowerCase()
+
     if (SENSITIVE_HEADERS.has(lower) || isSensitiveName(lower) || looksLikeSecret(value)) {
       out[lower] = REDACTED
     }
@@ -226,6 +243,7 @@ export function redactHeaders(headers: Headers | undefined | null): Record<strin
       out[lower] = truncate(redactString(value), 2000)
     }
   })
+
   return out
 }
 
@@ -233,17 +251,21 @@ export function redactHeaders(headers: Headers | undefined | null): Record<strin
 export function cookieNames(header: string | null | undefined): string[] {
   if (!header)
     return []
+
   const names: string[] = []
+
   for (const part of header.split(';')) {
     const name = part.split('=', 1)[0]?.trim()
     if (name)
       names.push(name)
   }
+
   return names
 }
 
 export function redactQuery(params: URLSearchParams): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {}
+
   for (const name of new Set(params.keys())) {
     const values = isSensitiveName(name)
       ? [REDACTED]
@@ -255,6 +277,7 @@ export function redactQuery(params: URLSearchParams): Record<string, string | st
       configurable: true,
     })
   }
+
   return out
 }
 
@@ -263,11 +286,14 @@ export function redactUrl(url: URL): string {
   const pathname = redactString(url.pathname)
   if (!url.search)
     return pathname
+
   const parts: string[] = []
+
   for (const [name, value] of url.searchParams) {
     const shown = isSensitiveName(name) || looksLikeSecret(value) ? REDACTED : redactString(value)
     parts.push(`${encodeURIComponent(name)}=${shown === REDACTED ? REDACTED : encodeURIComponent(shown)}`)
   }
+
   return `${pathname}?${parts.join('&')}`
 }
 
@@ -298,6 +324,7 @@ export function redact(value: unknown, options: RedactOptions = {}): unknown {
 function copy(value: unknown, limits: Required<RedactOptions>, depth: number, seen: WeakSet<object>): unknown {
   if (value === null || value === undefined)
     return value ?? null
+
   switch (typeof value) {
     case 'string':
       return looksLikeSecret(value) ? REDACTED : truncate(redactString(value), limits.maxString)
@@ -333,6 +360,7 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
     return `[binary ${(object as ArrayBufferLike).byteLength} bytes]`
 
   seen.add(object)
+
   try {
     if (Array.isArray(object)) {
       const items = object.slice(0, limits.maxItems).map(item => copy(item, limits, depth + 1, seen))
@@ -340,6 +368,7 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
         items.push(`... ${object.length - limits.maxItems} more`)
       return items
     }
+
     if (object instanceof Map)
       return copy(Object.fromEntries([...object.entries()].slice(0, limits.maxKeys).map(([key, item]) => [String(key), item])), limits, depth, seen)
     if (object instanceof Set)
@@ -356,11 +385,13 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
 
     const out: Record<string, unknown> = {}
     let count = 0
+
     for (const key of Object.keys(source)) {
       if (count++ >= limits.maxKeys) {
         out['...'] = `${Object.keys(source).length - limits.maxKeys} more keys`
         break
       }
+
       const redactedVal = isSensitiveName(key)
         ? REDACTED
         : copy(safely(() => (source as Record<string, unknown>)[key]), limits, depth + 1, seen)
@@ -371,6 +402,7 @@ function copy(value: unknown, limits: Required<RedactOptions>, depth: number, se
         configurable: true,
       })
     }
+
     return out
   }
   finally {
@@ -400,6 +432,7 @@ function safePath(url: string): string {
 export function redactBindings(params: readonly unknown[] | undefined): unknown[] {
   if (!params)
     return []
+
   return params.slice(0, 100).map((value) => {
     if (typeof value === 'string')
       return looksLikeSecret(value) ? REDACTED : truncate(redactString(value), 500)
@@ -411,6 +444,7 @@ export function redactBindings(params: readonly unknown[] | undefined): unknown[
       return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString()
     if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
       return `[binary ${(value as ArrayBufferLike).byteLength} bytes]`
+
     return redact(value, { maxDepth: 3, maxString: 500 })
   })
 }

@@ -34,6 +34,7 @@ export function compareTableValues(
       return 1
     if (!bValid)
       return -1
+
     return direction * (numA - numB)
   }
 
@@ -48,6 +49,7 @@ export function compareTableValues(
       return 1
     if (!bValid)
       return -1
+
     return direction * (timeA - timeB)
   }
 
@@ -69,6 +71,7 @@ export function matchesTableColumnFilter(
 ): boolean {
   if (cell === null || cell === undefined)
     return false
+
   const cellText = String(cell).toLowerCase()
   const filterText = String(filterValue).toLowerCase()
   return hasFilterOptions ? cellText === filterText : cellText.includes(filterText)
@@ -86,8 +89,10 @@ export function formatTableCsvValue(
 ): unknown {
   if (value === null || value === undefined || value === '')
     return value
+
   if (type === 'currency') {
     const amount = Number(value)
+
     if (Number.isFinite(amount) && Number.isInteger(amount)) {
       try {
         return minorToDecimal(amount, currencyExponent(currencyCode))
@@ -97,5 +102,6 @@ export function formatTableCsvValue(
       }
     }
   }
+
   return value
 }

@@ -16,6 +16,7 @@ export default new Action({
   async handle(request) {
     let range
     let scope
+
     try {
       range = normalizeAnalyticsRange(request.get('range'))
       scope = normalizeAnalyticsScope(request.get('scope'))
@@ -25,6 +26,7 @@ export default new Action({
         message: error instanceof Error ? error.message : 'The analytics query is invalid.',
       }, 422)
     }
+
     try {
       return await readDashboardWebAnalytics({ range, scope })
     }

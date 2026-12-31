@@ -108,6 +108,7 @@ function configuration(): { baseUrl: string, auth: string } {
   const protocol = String(options?.protocol || 'http').replace(/:$/, '')
   const port = Number(options?.port || 9200)
   let baseUrl = `${protocol}://${configuredHost}${port ? `:${port}` : ''}`
+
   if (hasProtocol) {
     const url = new URL(configuredHost)
     if (!url.port && options?.port)
@@ -178,15 +179,18 @@ async function getMeta(index: string): Promise<OpenSearchMeta> {
 
 async function updateMeta(index: string, patch: Partial<OpenSearchMeta>): Promise<EnqueuedTask> {
   let current: OpenSearchMeta
+
   try {
     current = await getMeta(index)
   }
   catch (error) {
     if (!(error instanceof OpenSearchRequestError) || error.status !== 404)
       throw error
+
     await request('PUT', indexPath(index))
     current = {}
   }
+
   await request('PUT', `${indexPath(index)}/_mapping`, {
     _meta: {
       stacks: { ...current, ...patch },
@@ -209,19 +213,23 @@ function filterClauses(filter: SearchFilter | undefined): Record<string, unknown
     return []
   if (typeof filter === 'string')
     return [{ query_string: { query: filter } }]
+
   if (Array.isArray(filter)) {
     return filter.filter(Boolean).map(clause => ({
       query_string: { query: Array.isArray(clause) ? clause.map(c => `(${c})`).join(' OR ') : clause },
     }))
   }
+
   if (!isObjectFilter(filter))
     throw new TypeError(`[search/opensearch] Unsupported filter: ${JSON.stringify(filter)}`)
 
   const clauses: Record<string, unknown>[] = []
+
   for (const [field, value] of Object.entries(filter)) {
     assertSafeField('opensearch', field)
     if (value === undefined)
       continue
+
     if (value === null) {
       clauses.push({ bool: { must_not: { exists: { field } } } })
     }
@@ -232,6 +240,7 @@ function filterClauses(filter: SearchFilter | undefined): Record<string, unknown
       clauses.push({ match_phrase: { [field]: value } })
     }
   }
+
   return clauses
 }
 
@@ -246,10 +255,12 @@ function openSearchGeo(geo: ResolvedGeo): { filters: Record<string, unknown>[], 
   const filters: Record<string, unknown>[] = []
   if (geo.near && geo.radiusKm)
     filters.push({ geo_distance: { distance: `${geo.radiusKm}km`, [geo.field]: { lat: geo.near.lat, lon: geo.near.lng } } })
+
   if (geo.box) {
     const [south, west, north, east] = geo.box
     filters.push({ geo_bounding_box: { [geo.field]: { top_left: { lat: north, lon: west }, bottom_right: { lat: south, lon: east } } } })
   }
+
   const sort = geo.sort && geo.near
     ? { _geo_distance: { [geo.field]: { lat: geo.near.lat, lon: geo.near.lng }, order: geo.sort, unit: 'm' } }
     : undefined
@@ -281,24 +292,30 @@ function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearc
   const normalizeSortEntry = (entry: unknown): Record<string, { order: 'asc' | 'desc' }> => {
     if (typeof entry === 'string') {
       const idx = entry.lastIndexOf(':')
+
       if (idx > 0) {
         const field = entry.slice(0, idx)
         const dir = entry.slice(idx + 1).toLowerCase()
+
         if (dir === 'asc' || dir === 'desc') {
           assertSafeField('opensearch', field)
           return { [field]: { order: dir } }
         }
       }
+
       assertSafeField('opensearch', entry)
       return { [entry]: { order: 'asc' } }
     }
+
     if (isObjectFilter(entry)) {
       const keys = Object.keys(entry)
+
       if (keys.length === 1) {
         const field = keys[0]!
         // Block Painless `_script` and any non-field sort DSL injection.
         if (field.startsWith('_'))
           throw new TypeError(`[search/opensearch] Disallowed sort field "${field}"`)
+
         assertSafeField('opensearch', field)
         const spec = (entry as Record<string, unknown>)[field]
         const rawOrder = typeof spec === 'string'
@@ -309,6 +326,7 @@ function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearc
           return { [field]: { order: dir } }
       }
     }
+
     throw new TypeError(`[search/opensearch] Unsupported sort entry: ${JSON.stringify(entry)}`)
   }
 
@@ -400,10 +418,12 @@ async function multiSearch(
   return {
     results: built.map((b, i) => {
       const response = responses?.[i]
+
       if (!response || response.error) {
         const message = response?.error?.reason ?? response?.error?.type ?? 'OpenSearch returned no response for this search'
         return { index: b.index, error: { message, ...(response?.status ? { status: response.status } : {}) } }
       }
+
       return { ...toSearchResponse(response, b), index: b.index }
     }),
   }
@@ -442,6 +462,7 @@ async function metrics(): Promise<SearchEngineMetrics> {
 async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
   if (!alias || !index)
     throw new TypeError('[search/opensearch] upsertAlias needs an alias and the index it points at')
+
   const current = await getAlias(alias)
   await request('POST', '/_aliases', {
     actions: [
@@ -460,6 +481,7 @@ async function getAlias(alias: string): Promise<SearchAlias | null> {
   }
   catch (error) {
     if (error instanceof OpenSearchRequestError && error.status === 404) return null
+
     throw error
   }
 }
@@ -507,20 +529,25 @@ export function mappingsFromSchema(index: string, schema: SearchCollectionSchema
   for (const field of schema.fields) {
     const base = field.type.replace(/\[\]$/, '')
     const type = OPENSEARCH_TYPES[base]
+
     if (!type) {
       ignored.push(`${field.name} (${field.type})`)
       continue
     }
+
     const property: Record<string, unknown> = { type }
     if (type === 'text' && (field.facet || field.sort))
       property.fields = { keyword: { type: 'keyword', ignore_above: 256 } }
+
     if (field.index === false) {
       if (type === 'object') property.enabled = false
       else property.index = false
     }
+
     properties[field.name] = property
     if (field.infix || field.locale) ignored.push(`${field.name}.${field.infix ? 'infix' : 'locale'}`)
   }
+
   if (schema.tokenSeparators?.length) ignored.push('tokenSeparators')
   if (schema.symbolsToIndex?.length) ignored.push('symbolsToIndex')
   if (schema.defaultSortingField) ignored.push('defaultSortingField')
@@ -537,6 +564,7 @@ export function mappingsFromSchema(index: string, schema: SearchCollectionSchema
 async function createIndex(index: string, options: CreateIndexOptions = {}): Promise<EnqueuedTask> {
   const { schema, ...rest } = options ?? {}
   const body = rest as Record<string, unknown> & { mappings?: { properties?: Record<string, unknown> } }
+
   if (schema) {
     validateSearchSchema(index, schema)
     const mapped = mappingsFromSchema(index, schema) as { properties: Record<string, unknown> }
@@ -545,6 +573,7 @@ async function createIndex(index: string, options: CreateIndexOptions = {}): Pro
       properties: { ...mapped.properties, ...body.mappings?.properties },
     }
   }
+
   await request('PUT', indexPath(index), body)
   return task(index, 'indexCreation')
 }
@@ -566,6 +595,7 @@ async function deleteIndex(index: string): Promise<EnqueuedTask> {
     if (!(error instanceof OpenSearchRequestError) || error.status !== 404)
       throw error
   }
+
   return task(index, 'indexDeletion')
 }
 
@@ -612,11 +642,13 @@ async function addDocuments(index: string, documents: Record<string, unknown>[])
       `${lines.join('\n')}\n`,
       'application/x-ndjson',
     )
+
     if (result.errors) {
       const failed = result.items?.filter(item => Number(item.index?.status || 0) >= 400) || []
       throw new Error(`[search/opensearch] Bulk indexing failed for ${failed.length} document(s)`)
     }
   }
+
   return task(index, 'documentAdditionOrUpdate')
 }
 
@@ -638,6 +670,7 @@ async function deleteDocuments(index: string, filters: string | string[]): Promi
   // blank emptied the index. Emptying it is its own, explicit, call.
   if (clauses.length === 0)
     throw new Error(`[search/opensearch] deleteDocuments on "${index}" needs a filter. Use deleteAllDocuments to empty the index.`)
+
   await request('POST', `${indexPath(index)}/_delete_by_query?refresh=true`, {
     query: { bool: { filter: clauses.map(query => ({ query_string: { query } })) } },
   })
@@ -656,6 +689,7 @@ async function deleteAllDocuments(index: string): Promise<EnqueuedTask> {
     if (!(error instanceof OpenSearchRequestError) || error.status !== 404)
       throw error
   }
+
   return task(index, 'documentDeletion')
 }
 

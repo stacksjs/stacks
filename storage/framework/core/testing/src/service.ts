@@ -34,6 +34,7 @@ const READY = 'stacks:test-service:ready'
  */
 export function notifyTestServiceReady(info?: unknown, sent?: (error: Error | null) => void): boolean {
   if (!process.send) return false
+
   const message = { type: READY, pid: process.pid, info }
   if (sent) process.send(message, undefined, undefined, sent)
   else process.send(message)
@@ -44,9 +45,11 @@ export function notifyTestServiceReady(info?: unknown, sent?: (error: Error | nu
 export function startTestService(command: string[], options: TestServiceOptions = {}): TestService {
   const startupTimeoutMs = options.startupTimeoutMs ?? 60_000
   const stopGraceMs = options.stopGraceMs ?? 2_000
+
   for (const [name, value] of Object.entries({ startupTimeoutMs, stopGraceMs })) {
     if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be positive and finite`)
   }
+
   const label = options.label ?? 'Test service'
   const controller = new AbortController()
   let resolveReady!: (info: unknown) => void
@@ -67,6 +70,7 @@ export function startTestService(command: string[], options: TestServiceOptions 
     stderr: options.stderr ?? 'pipe',
     ipc(message, pid) {
       if (!message || typeof message !== 'object' || !('type' in message) || !('pid' in message) || message.type !== READY || message.pid !== pid) return
+
       clearTimeout(timer)
       resolveReady('info' in message ? message.info : undefined)
     },
@@ -74,6 +78,7 @@ export function startTestService(command: string[], options: TestServiceOptions 
   let stopping: Promise<void> | undefined
   const stop = (): Promise<void> => {
     if (stopping) return stopping
+
     clearTimeout(timer)
     rejectReady(new Error(`${label} stopped before readiness`))
     stopping = child.stop()
@@ -87,11 +92,13 @@ export function startTestService(command: string[], options: TestServiceOptions 
   }, startupTimeoutMs)
   const exited = child.exited.then(({ code, signal }) => {
     clearTimeout(timer)
+
     if (!stopping) {
       const error = new Error(`${label} exited ${code}${signal ? ` (${signal})` : ''}`)
       rejectReady(error)
       controller.abort(error)
     }
+
     return code
   }, (error) => {
     clearTimeout(timer)
@@ -99,6 +106,7 @@ export function startTestService(command: string[], options: TestServiceOptions 
     controller.abort(error)
     throw error
   })
+
   void exited.catch(() => {})
   return {
     pid: child.pid,

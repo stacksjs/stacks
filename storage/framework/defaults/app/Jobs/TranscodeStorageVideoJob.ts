@@ -17,9 +17,11 @@ export function assertSafeStorageMediaPath(rawPath: string, jobName: string): st
     throw new Error(`[${jobName}] payload.path is required`)
   if (rawPath.includes('\0') || rawPath.includes('\\') || rawPath.startsWith('/'))
     throw new Error(`[${jobName}] Invalid storage path`)
+
   const segments = rawPath.split('/')
   if (segments.some(seg => seg === '' || seg === '.' || seg === '..'))
     throw new Error(`[${jobName}] Storage path must not contain traversal or empty segments`)
+
   return rawPath
 }
 
@@ -32,20 +34,25 @@ async function stageStorageFileToDisk(
 ): Promise<void> {
   if (typeof adapter.read === 'function') {
     const stream: unknown = await adapter.read(storagePath)
+
     if (stream && (Symbol.asyncIterator in Object(stream) || typeof (stream as { getReader?: unknown }).getReader === 'function')) {
       const ws = createWriteStream(destination)
       let total = 0
+
       try {
         if (typeof (stream as { getReader?: unknown }).getReader === 'function') {
           const reader = (stream as ReadableStream<Uint8Array>).getReader()
+
           try {
             while (true) {
               const { done, value } = await reader.read()
               if (done)
                 break
+
               total += value.byteLength
               if (total > maxBytes)
                 throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+
               if (!ws.write(value))
                 await new Promise<void>(resolve => ws.once('drain', resolve))
             }
@@ -60,14 +67,17 @@ async function stageStorageFileToDisk(
             total += buf.byteLength
             if (total > maxBytes)
               throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+
             if (!ws.write(buf))
               await new Promise<void>(resolve => ws.once('drain', resolve))
           }
         }
+
         await new Promise<void>((resolve, reject) => {
           ws.on('error', reject)
           ws.end(() => resolve())
         })
+
         return
       }
       catch (err) {
@@ -80,6 +90,7 @@ async function stageStorageFileToDisk(
   const buffer: Uint8Array = await adapter.readToBuffer(storagePath)
   if (buffer.byteLength > maxBytes)
     throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+
   await writeFile(destination, buffer)
 }
 
@@ -146,6 +157,7 @@ export default new Job({
         // hundred concurrent uploads to object storage is how the last step of
         // a ten-minute job fails on a rate limit.
         const prefix = `${VARIANT_PREFIX}/${safePath}`
+
         for (const [name, bytes] of Object.entries(delivery.files)) {
           assertSafeStorageMediaPath(name, 'TranscodeStorageVideo')
           await adapter.write(`${prefix}/${name}`, bytes)

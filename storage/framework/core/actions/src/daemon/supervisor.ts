@@ -142,6 +142,7 @@ export class DashboardSupervisor {
 
     // Up already, by anyone's hand: a terminal's `buddy dev:dashboard` counts.
     const service = this.options.readService(root)
+
     if (service) {
       if (await this.answersWithin(service.port, 10_000))
         return { url: service.url, port: service.port, started: false }
@@ -165,13 +166,16 @@ export class DashboardSupervisor {
     let port = this.options.reservePort(root, DASHBOARD_PORT_BASE) ?? DASHBOARD_PORT_BASE
     // The reservation keeps other projects off this port, not other programs.
     let foundFreePort = false
+
     for (let attempt = 0; attempt < 100 && port <= 65535; attempt++) {
       if (await this.options.portIsFree(port)) {
         foundFreePort = true
         break
       }
+
       port++
     }
+
     if (!foundFreePort || port > 65535)
       throw new DashboardError(503, `No free port available near ${DASHBOARD_PORT_BASE} for ${basename(root)}.`)
 
@@ -205,6 +209,7 @@ export class DashboardSupervisor {
     })
 
     const deadline = this.now() + this.startupTimeoutMs
+
     while (this.now() < deadline) {
       if (dashboard.exited)
         throw new DashboardError(502, `The dashboard for ${basename(root)} stopped before it was ready.${this.tail(root)}`)
@@ -212,6 +217,7 @@ export class DashboardSupervisor {
       // Its own record is the better answer: it carries the port it really
       // bound. A release without one is ready once its port answers.
       let service = this.options.readService(root)
+
       if (service || (await this.options.portAnswers(port) && !await this.options.dashboardBooting?.(port))) {
         service ??= this.options.readService(root)
         dashboard.port = service?.port ?? port
@@ -241,9 +247,11 @@ export class DashboardSupervisor {
 
   private async answersWithin(port: number, ms: number): Promise<boolean> {
     const deadline = this.now() + ms
+
     do {
       if (await this.options.portAnswers(port))
         return true
+
       await this.sleep(this.pollMs)
     } while (this.now() < deadline)
 
@@ -265,6 +273,7 @@ export class DashboardSupervisor {
       dashboard.process.exited.then(() => true),
       this.sleep(graceMs).then(() => false),
     ])
+
     if (!stopped) {
       dashboard.process.kill('SIGKILL')
       await dashboard.process.exited

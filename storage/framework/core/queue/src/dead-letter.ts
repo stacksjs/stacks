@@ -39,6 +39,7 @@ let warnedAboutMissingTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable) return
+
   warnedAboutMissingTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -70,6 +71,7 @@ export async function moveToDeadLetter(
   totalFailures: number = 1,
 ): Promise<boolean> {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+
   try {
     await db
       .insertInto('dead_letter_jobs')
@@ -93,6 +95,7 @@ export async function moveToDeadLetter(
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -112,14 +115,17 @@ export interface ListDeadLetterFilter {
 export async function listDeadLetterJobs(filter: ListDeadLetterFilter = {}): Promise<DeadLetterRecord[]> {
   const limit = filter.limit ?? 100
   if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError('Dead-letter limit must be a positive integer')
+
   try {
     let q = db.selectFrom('dead_letter_jobs').selectAll()
     if (filter.queue) q = q.where('queue', '=', filter.queue)
     if (filter.reason) q = q.where('reason', '=', filter.reason)
+
     if (filter.sinceCutoffMs) {
       const cutoff = new Date(filter.sinceCutoffMs).toISOString().slice(0, 19).replace('T', ' ')
       q = q.where('dead_lettered_at', '>=', cutoff)
     }
+
     q = q.limit(limit)
     const rows = await q.execute() as unknown as DeadLetterRecord[]
     return rows ?? []
@@ -129,6 +135,7 @@ export async function listDeadLetterJobs(filter: ListDeadLetterFilter = {}): Pro
       warnOnceAboutMissingTable()
       return []
     }
+
     throw err
   }
 }
@@ -145,6 +152,7 @@ export async function retryDeadLetterJob(id: number): Promise<boolean> {
     return await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'dead_letter_jobs', { id }) as unknown as DeadLetterRecord | undefined
       if (!row) return false
+
       const payload = payloadForRetry(row.payload, false)
       await tx.deleteFrom('dead_letter_jobs').where('id', '=', id).execute()
       // Last: if the queue refuses the job, the row stays where it was.
@@ -157,6 +165,7 @@ export async function retryDeadLetterJob(id: number): Promise<boolean> {
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -172,6 +181,7 @@ export async function purgeDeadLetterJobs(olderThanDays: number = 30): Promise<n
   if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
     throw new RangeError('purgeDeadLetterJobs olderThanDays must be a finite number >= 0')
   }
+
   try {
     const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
       .toISOString().slice(0, 19).replace('T', ' ')
@@ -186,6 +196,7 @@ export async function purgeDeadLetterJobs(olderThanDays: number = 30): Promise<n
       warnOnceAboutMissingTable()
       return 0
     }
+
     throw err
   }
 }

@@ -15,6 +15,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Customer')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()

@@ -39,11 +39,14 @@ export default new Action({
     if (!name || name.length > 60) {
       return response.json({ error: '`name` is required and must be 1-60 characters.' }, 400)
     }
+
     const guardName = typeof body.guardName === 'string' && body.guardName ? body.guardName.trim() : 'web'
     const description = typeof body.description === 'string' ? body.description.trim() : undefined
+
     if (!guardName || guardName.length > 60) {
       return response.json({ error: '`guardName` must be 1-60 characters.' }, 400)
     }
+
     if (description && description.length > 255) {
       return response.json({ error: '`description` must be at most 255 characters.' }, 400)
     }
@@ -53,6 +56,7 @@ export default new Action({
       if (existing) {
         return response.json({ error: 'A role with that name and guard already exists.' }, 409)
       }
+
       const role = await createRole(name, guardName, description)
       return {
         role: {

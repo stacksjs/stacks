@@ -19,11 +19,13 @@ export class MemorySettingsStore implements SettingsStore {
 
   async getGroup(group: string, tenantId: string): Promise<SettingsRecord[]> {
     const result: SettingsRecord[] = []
+
     for (const record of this.records.values()) {
       if (record.group === group && record.tenantId === tenantId) {
         result.push({ ...record })
       }
     }
+
     return result
   }
 
@@ -91,6 +93,7 @@ function wrapSqliteDatabase(db: SqliteDatabaseLike): SettingsSqlExecutor {
       if (params.length === 0 && typeof db.exec === 'function') {
         return db.exec(sql)
       }
+
       return db.query(sql).run(...(params as never[]))
     },
   }
@@ -98,6 +101,7 @@ function wrapSqliteDatabase(db: SqliteDatabaseLike): SettingsSqlExecutor {
 
 function bindPlaceholders(sql: string, dialect: SettingsSqlDialect): string {
   if (dialect !== 'postgres') return sql
+
   let index = 0
   return sql.replace(/\?/g, () => `$${++index}`)
 }
@@ -127,6 +131,7 @@ export class DatabaseSettingsStore implements SettingsStore {
     if (!SAFE_TABLE_NAME.test(tableName)) {
       throw new SettingsError(`Invalid settings table name: "${tableName}"`)
     }
+
     this.tableName = tableName
 
     if (options.executor) {
@@ -191,6 +196,7 @@ export class DatabaseSettingsStore implements SettingsStore {
 
   async ensureSchema(): Promise<void> {
     if (this.schemaReady) return
+
     await this.executor.execute(DatabaseSettingsStore.schemaSql(this.dialect, this.tableName), [])
     this.schemaReady = true
   }
@@ -217,19 +223,24 @@ export class DatabaseSettingsStore implements SettingsStore {
 
   async setMany(records: readonly SettingsRecord[]): Promise<void> {
     if (records.length === 0) return
+
     await this.ensureSchema()
 
     // A single statement keeps the batch atomic even on pooled executors.
     // Postgres rejects duplicate targets, so keep the last write for each key.
     const unique = new Map<string, SettingsRecord>()
+
     for (const record of records) {
       unique.set(recordKey(record.group, record.name, record.tenantId), record)
     }
+
     const params: unknown[] = []
+
     for (const record of unique.values()) {
       const encrypted = this.dialect === 'postgres' ? record.encrypted : Number(record.encrypted)
       params.push(record.group, record.name, record.tenantId, record.payload, encrypted, record.updatedAt)
     }
+
     const rows = Array.from(unique.values(), () => '(?, ?, ?, ?, ?, ?)').join(', ')
     const conflict = this.dialect === 'mysql'
       ? 'ON DUPLICATE KEY UPDATE payload = VALUES(payload), encrypted = VALUES(encrypted), updated_at = VALUES(updated_at)'

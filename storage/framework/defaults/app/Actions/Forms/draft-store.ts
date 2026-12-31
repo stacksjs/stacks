@@ -38,6 +38,7 @@ export class CacheBackedFormDraftStore implements FormDraftStore {
       const driver = String((config as { cache?: { driver?: string } }).cache?.driver ?? 'memory').toLowerCase()
       if (!driver || driver === 'memory' || driver === 'array' || driver === 'lru')
         return null
+
       const { cache } = await import('@stacksjs/cache')
       if (cache && typeof cache.get === 'function' && typeof cache.set === 'function' && typeof cache.del === 'function')
         return cache
@@ -63,10 +64,12 @@ export class CacheBackedFormDraftStore implements FormDraftStore {
 
   async save(draft: StoredFormDraft): Promise<void> {
     const store = await this.durableCache()
+
     if (!store) {
       this.fallback.save(draft)
       return
     }
+
     const ttlSeconds = Math.max(1, Math.ceil((draft.expiresAt - Date.now()) / 1000))
     if (!await store.set(`${this.keyPrefix}${draft.draftId}`, draft, ttlSeconds))
       throw new Error('Could not save form draft')
@@ -74,10 +77,12 @@ export class CacheBackedFormDraftStore implements FormDraftStore {
 
   async delete(draftId: string): Promise<void> {
     const store = await this.durableCache()
+
     if (!store) {
       this.fallback.delete(draftId)
       return
     }
+
     await store.del(`${this.keyPrefix}${draftId}`)
   }
 }

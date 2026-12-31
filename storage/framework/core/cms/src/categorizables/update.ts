@@ -20,6 +20,7 @@ interface UpdateCategoryData {
  */
 export async function update(data: UpdateCategoryData): Promise<CategorizableTable> {
   const db = await getDb()
+
   try {
     const id = data.id
 
@@ -31,6 +32,7 @@ export async function update(data: UpdateCategoryData): Promise<CategorizableTab
       if (data.name.trim() === '') {
         throw new Error('Category name cannot be empty')
       }
+
       const { slugCandidates } = await import('@stacksjs/orm')
       data.slug = slugCandidates(data.name, data.name)[0]!
     }

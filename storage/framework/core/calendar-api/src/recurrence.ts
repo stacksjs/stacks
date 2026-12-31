@@ -65,6 +65,7 @@ export function isValidCalendarDate(year: number, month: number, day: number): b
     return false
   if (month < 1 || month > 12 || day < 1 || day > 31)
     return false
+
   const candidate = new Date(Date.UTC(year, month - 1, day))
   return (
     candidate.getUTCFullYear() === year
@@ -89,13 +90,16 @@ function isValidTimeOfDay(hour: number, minute: number, second: number): boolean
  */
 export function parseRRule(rule: string): RecurrenceRule | null {
   const parts = new Map<string, string>()
+
   for (const piece of rule.trim().replace(/^RRULE:/i, '').split(';')) {
     if (!piece.trim())
       continue
+
     const eq = piece.indexOf('=')
     const name = (eq === -1 ? piece : piece.slice(0, eq)).trim().toUpperCase()
     if (eq === -1 || !SUPPORTED_PARTS.has(name) || parts.has(name))
       return null
+
     parts.set(name, piece.slice(eq + 1).trim())
   }
 
@@ -106,27 +110,33 @@ export function parseRRule(rule: string): RecurrenceRule | null {
   const parsed: RecurrenceRule = { freq, interval: 1 }
 
   const interval = parts.get('INTERVAL')
+
   if (interval !== undefined) {
     const parsedInterval = Number(interval)
     if (!/^\d+$/.test(interval) || !Number.isSafeInteger(parsedInterval) || parsedInterval < 1)
       return null
+
     parsed.interval = parsedInterval
   }
 
   const count = parts.get('COUNT')
+
   if (count !== undefined) {
     const parsedCount = Number(count)
     if (!/^\d+$/.test(count) || !Number.isSafeInteger(parsedCount) || parsedCount < 1)
       return null
+
     parsed.count = parsedCount
   }
 
   const until = parts.get('UNTIL')
+
   if (until !== undefined) {
     // UNTIL is either a date (YYYYMMDD) or UTC datetime (YYYYMMDDTHHMMSSZ).
     const match = until.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/)
     if (!match)
       return null
+
     const y = Number(match[1])
     const m = Number(match[2])
     const d = Number(match[3])
@@ -135,6 +145,7 @@ export function parseRRule(rule: string): RecurrenceRule | null {
     const ss = match[6] !== undefined ? Number(match[6]) : 59
     if (!isValidCalendarDate(y, m, d) || !isValidTimeOfDay(hh, mm, ss))
       return null
+
     parsed.until = new Date(Date.UTC(y, m - 1, d, hh, mm, ss))
     if (match[4] === undefined)
       parsed.untilDateOnly = true
@@ -145,36 +156,47 @@ export function parseRRule(rule: string): RecurrenceRule | null {
     return null
 
   const byMonth = parts.get('BYMONTH')
+
   if (byMonth !== undefined) {
     const months: number[] = []
+
     for (const raw of byMonth.split(',')) {
       const token = raw.trim()
       if (!/^\d{1,2}$/.test(token))
         return null
+
       const month = Number(token)
       if (month < 1 || month > 12)
         return null
+
       months.push(month)
     }
+
     if (months.length === 0)
       return null
+
     parsed.byMonth = months
   }
 
   const byDay = parts.get('BYDAY')
+
   if (byDay !== undefined) {
     const entries: string[] = []
+
     for (const raw of byDay.split(',')) {
       const match = raw.trim().toUpperCase().match(BYDAY_ENTRY)
       if (!match)
         return null
+
       const hasOrdinal = match[1] !== undefined
       const ordinal = hasOrdinal ? Number(match[1]) : 0
+
       if (hasOrdinal) {
         if (ordinal === 0)
           return null
         if (freq === 'DAILY' || freq === 'WEEKLY')
           return null
+
         if (freq === 'MONTHLY' || (freq === 'YEARLY' && parsed.byMonth !== undefined)) {
           if (Math.abs(ordinal) > 5)
             return null
@@ -184,51 +206,68 @@ export function parseRRule(rule: string): RecurrenceRule | null {
             return null
         }
       }
+
       entries.push(`${ordinal === 0 ? '' : ordinal}${match[2]}`)
     }
+
     parsed.byDay = entries
   }
 
   const byMonthDay = parts.get('BYMONTHDAY')
+
   if (byMonthDay !== undefined) {
     // RFC 5545 forbids BYMONTHDAY with WEEKLY.
     if (freq === 'WEEKLY')
       return null
+
     const days: number[] = []
+
     for (const raw of byMonthDay.split(',')) {
       if (!/^[+-]?\d{1,2}$/.test(raw.trim()))
         return null
+
       const day = Number(raw.trim())
       if (day === 0 || Math.abs(day) > 31)
         return null
+
       days.push(day)
     }
+
     parsed.byMonthDay = days
   }
 
   const bySetPos = parts.get('BYSETPOS')
+
   if (bySetPos !== undefined) {
     if (!parsed.byMonth && !parsed.byDay && !parsed.byMonthDay)
       return null
+
     const positions: number[] = []
+
     for (const raw of bySetPos.split(',')) {
       const token = raw.trim()
       if (!/^[+-]?\d{1,3}$/.test(token))
         return null
+
       const pos = Number(token)
       if (pos === 0 || Math.abs(pos) > 366)
         return null
+
       positions.push(pos)
     }
+
     if (positions.length === 0)
       return null
+
     parsed.bySetPos = positions
   }
 
   const weekStart = parts.get('WKST')?.toUpperCase()
+
   if (weekStart !== undefined) {
     if (!DAY_CODES.includes(weekStart as DayCode))
       return null
+
     parsed.weekStart = weekStart as DayCode
   }
 
@@ -273,6 +312,7 @@ function extractWallParts(date: Date, formatter: Intl.DateTimeFormat): WallDateT
   let hour = 0
   let minute = 0
   let second = 0
+
   for (const part of parts) {
     if (part.type === 'year') year = Number(part.value)
     else if (part.type === 'month') month = Number(part.value)
@@ -281,6 +321,7 @@ function extractWallParts(date: Date, formatter: Intl.DateTimeFormat): WallDateT
     else if (part.type === 'minute') minute = Number(part.value)
     else if (part.type === 'second') second = Number(part.value)
   }
+
   return { year, month, day, hour, minute, second }
 }
 
@@ -297,14 +338,17 @@ function wallTimeToUtc(
   // Start with the offset before a possible transition. If both offsets
   // work for this local time, RFC 5545 specifies the first occurrence.
   let guess = desiredUtcMs - 36 * 3_600_000
+
   for (let i = 0; i < 3; i++) {
     const actual = extractWallParts(new Date(guess), formatter)
     const actualAsUtcMs = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute, actual.second)
     const diff = desiredUtcMs - actualAsUtcMs
     if (diff === 0)
       return new Date(guess)
+
     guess += diff
   }
+
   return new Date(guess)
 }
 
@@ -324,6 +368,7 @@ function isByDayInMonth(entry: string, date: Date): boolean {
     return false
   if (match[1] === undefined)
     return true
+
   const ordinal = Number(match[1])
   const day = date.getUTCDate()
   const length = daysInMonth(date.getUTCFullYear(), date.getUTCMonth())
@@ -337,6 +382,7 @@ function isByDayInYear(entry: string, date: Date): boolean {
     return false
   if (match[1] === undefined)
     return true
+
   const ordinal = Number(match[1])
   const doy = dayOfYear(date)
   const totalDays = daysInYear(date.getUTCFullYear())
@@ -346,14 +392,18 @@ function isByDayInYear(entry: string, date: Date): boolean {
 function applyBySetPos(days: Date[], bySetPos?: number[]): Date[] {
   if (!bySetPos || days.length === 0)
     return days
+
   const picked = new Map<number, Date>()
+
   for (const pos of bySetPos) {
     const idx = pos > 0 ? pos - 1 : days.length + pos
+
     if (idx >= 0 && idx < days.length) {
       const d = days[idx]!
       picked.set(d.getTime(), d)
     }
   }
+
   return Array.from(picked.values()).sort((a, b) => a.getTime() - b.getTime())
 }
 
@@ -372,6 +422,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
   const byMonthDayMatches = (day: Date) => {
     if (!rule.byMonthDay)
       return true
+
     const length = daysInMonth(day.getUTCFullYear(), day.getUTCMonth())
     return rule.byMonthDay.some(entry => isMonthDay(entry, day.getUTCDate(), length))
   }
@@ -386,13 +437,16 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
     const weekStart = DAY_CODES.indexOf(rule.weekStart ?? 'MO')
     const first = utcDay(year, month, date - ((anchorWeekday - weekStart + 7) % 7) + 7 * period)
     const days: Date[] = []
+
     for (let offset = 0; offset < 7; offset++) {
       const day = utcDay(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate() + offset)
       if (!byMonthMatches(day))
         continue
+
       if (rule.byDay ? byDayInMonth(day) : day.getUTCDay() === anchorWeekday)
         days.push(day)
     }
+
     return { start: first, days: applyBySetPos(days, rule.bySetPos) }
   }
 
@@ -400,8 +454,10 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
     const first = utcDay(year, month + period, 1)
     if (!byMonthMatches(first))
       return { start: first, days: [] }
+
     const length = daysInMonth(first.getUTCFullYear(), first.getUTCMonth())
     const days: Date[] = []
+
     for (let day = 1; day <= length; day++) {
       const candidate = utcDay(first.getUTCFullYear(), first.getUTCMonth(), day)
       const selected = rule.byDay || rule.byMonthDay
@@ -410,6 +466,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
       if (selected)
         days.push(candidate)
     }
+
     return { start: first, days: applyBySetPos(days, rule.bySetPos) }
   }
 
@@ -420,9 +477,11 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
 
   if (rule.byMonth) {
     const sortedMonths = [...new Set(rule.byMonth)].sort((a, b) => a - b)
+
     for (const bm of sortedMonths) {
       const m = bm - 1
       const length = daysInMonth(targetYear, m)
+
       if (rule.byDay || rule.byMonthDay) {
         for (let day = 1; day <= length; day++) {
           const candidate = utcDay(targetYear, m, day)
@@ -437,6 +496,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
   }
   else if (rule.byDay) {
     const total = daysInYear(targetYear)
+
     for (let offset = 0; offset < total; offset++) {
       const candidate = utcDay(targetYear, 0, 1 + offset)
       if (byMonthDayMatches(candidate) && rule.byDay.some(entry => isByDayInYear(entry, candidate)))
@@ -447,6 +507,7 @@ function periodDays(rule: RecurrenceRule, anchor: WallDateTime, period: number):
     // Without BYMONTH the days are taken in every month, not only dtstart's
     // (RFC 5545, 3.3.10: BYMONTHDAY expands a YEARLY rule).
     const total = daysInYear(targetYear)
+
     for (let offset = 0; offset < total; offset++) {
       const candidate = utcDay(targetYear, 0, 1 + offset)
       if (byMonthDayMatches(candidate))
@@ -472,35 +533,41 @@ function parseExdates(exdates: ReadonlyArray<Date | string> | undefined, formatt
     if (entry instanceof Date) {
       if (Number.isNaN(entry.getTime()))
         throw new RangeError('expandRecurrence received an invalid Date in exdates')
+
       instants.add(entry.getTime())
       continue
     }
 
     const trimmed = entry.trim()
     const ymdDash = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+
     if (ymdDash) {
       const y = Number(ymdDash[1])
       const m = Number(ymdDash[2])
       const d = Number(ymdDash[3])
       if (!isValidCalendarDate(y, m, d))
         throw new RangeError(`Invalid EXDATE calendar date: "${entry}"`)
+
       dates.add(formatYmd(y, m, d))
       continue
     }
 
     const ymdBasic = trimmed.match(/^(\d{4})(\d{2})(\d{2})$/)
+
     if (ymdBasic) {
       const y = Number(ymdBasic[1])
       const m = Number(ymdBasic[2])
       const d = Number(ymdBasic[3])
       if (!isValidCalendarDate(y, m, d))
         throw new RangeError(`Invalid EXDATE calendar date: "${entry}"`)
+
       dates.add(formatYmd(y, m, d))
       continue
     }
 
     const timestamp = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/i)
       ?? trimmed.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/i)
+
     if (timestamp) {
       const y = Number(timestamp[1])
       const m = Number(timestamp[2])
@@ -521,6 +588,7 @@ function parseExdates(exdates: ReadonlyArray<Date | string> | undefined, formatt
           : Date.UTC(y, m - 1, d, hh, mm, ss, ms)
       if (Number.isNaN(parsed))
         throw new RangeError(`Invalid EXDATE date-time: "${entry}"`)
+
       instants.add(parsed)
       continue
     }
@@ -597,6 +665,7 @@ export function expandRecurrence(
       occurrence.setUTCMilliseconds(dtstart.getUTCMilliseconds())
       if (occurrence.getTime() < dtstart.getTime())
         continue
+
       const cutoffValue = rule.untilDateOnly ? day : occurrence
       if (occurrence.getTime() > windowEnd.getTime() || (rule.until && cutoffValue > rule.until))
         return results
@@ -615,5 +684,6 @@ export function expandRecurrence(
       }
     }
   }
+
   return results
 }

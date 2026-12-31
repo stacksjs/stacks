@@ -57,6 +57,7 @@ export function parseBackupKey(value: string, name = 'DB_BACKUP_KEY'): BackupKey
   const key = trimmed.startsWith('base64:') ? Buffer.from(trimmed.slice('base64:'.length), 'base64') : Buffer.alloc(0)
   if (key.length !== 32 || !/^base64:[A-Za-z0-9+/]+={0,2}$/.test(trimmed))
     throw new Error(`${name} must be \`base64:\` followed by 32 random bytes in base64. Make one with \`buddy db:backup-key\`.`)
+
   return { key, id: backupKeyId(key) }
 }
 
@@ -75,6 +76,7 @@ export function resolveBackupKey(databaseConfig: unknown, env: Record<string, st
   const fromEnv = env.DB_BACKUP_KEY?.trim()
   if (fromEnv) return parseBackupKey(fromEnv, 'DB_BACKUP_KEY')
   if (typeof configured === 'string' && configured.trim()) return parseBackupKey(configured, 'backups.key')
+
   return null
 }
 
@@ -120,13 +122,16 @@ export class BackupEncryptor {
     this.pendingBytes += plain.byteLength
     // More than a frame, not a frame or more, so end() always has the rest.
     if (this.pendingBytes <= BACKUP_FRAME_BYTES) return Buffer.alloc(0)
+
     const all = Buffer.concat(this.pending)
     const frames: Buffer[] = []
     let offset = 0
+
     while (all.length - offset > BACKUP_FRAME_BYTES) {
       frames.push(this.frame(all.subarray(offset, offset + BACKUP_FRAME_BYTES), false))
       offset += BACKUP_FRAME_BYTES
     }
+
     this.pending = [Buffer.from(all.subarray(offset))]
     this.pendingBytes = all.length - offset
     return Buffer.concat(frames)
@@ -135,6 +140,7 @@ export class BackupEncryptor {
   /** The last frame, holding whatever is still buffered. */
   end(): Buffer {
     if (this.ended) throw new Error('This backup was already ended.')
+
     this.ended = true
     const frame = this.frame(Buffer.concat(this.pending), true)
     this.pending = []
@@ -144,6 +150,7 @@ export class BackupEncryptor {
 
   private frame(plain: Buffer, last: boolean): Buffer {
     if (this.index > 0xFFFFFFFF) throw new Error('A backup cannot hold more than 2^32 frames.')
+
     const cipher = createCipheriv('aes-256-gcm', this.backupKey.key, frameNonce(this.prefix, this.index++, last))
     cipher.setAAD(this.head)
     const sealed = Buffer.concat([cipher.update(plain), cipher.final()])
@@ -158,11 +165,14 @@ export class BackupEncryptor {
 function readAt(fd: number, length: number, position: number, readSync: typeof import('node:fs').readSync): Buffer {
   const buffer = Buffer.alloc(length)
   let read = 0
+
   while (read < length) {
     const got = readSync(fd, buffer, read, length - read, position + read)
     if (got === 0) break
+
     read += got
   }
+
   return buffer.subarray(0, read)
 }
 
@@ -175,24 +185,30 @@ function readAt(fd: number, length: number, position: number, readSync: typeof i
 export async function* decryptedChunks(source: string, backupKey: BackupKey): AsyncGenerator<Buffer> {
   const { closeSync, openSync, readSync } = await import('node:fs')
   const fd = openSync(source, 'r')
+
   try {
     const head = readAt(fd, HEADER_BYTES, 0, readSync)
     if (head.length < HEADER_BYTES || !head.subarray(0, MAGIC.length).equals(MAGIC))
       throw new Error(`${source} is not an encrypted Stacks backup.`)
+
     const id = head.subarray(MAGIC.length, MAGIC.length + KEY_ID_BYTES).toString('hex')
     if (id !== backupKey.id)
       throw new Error(`${source} was encrypted with another backup key (id ${id}); this key's id is ${backupKey.id}.`)
+
     const prefix = head.subarray(MAGIC.length + KEY_ID_BYTES)
 
     let position = HEADER_BYTES
+
     for (let index = 0; ; index++) {
       const frameHead = readAt(fd, FRAME_HEAD_BYTES, position, readSync)
       if (frameHead.length === 0)
         throw new Error(`${source} ends before its last frame, so it was cut short.`)
+
       const flag = frameHead[0]
       const length = frameHead.length === FRAME_HEAD_BYTES ? frameHead.readUInt32BE(1) : -1
       if (frameHead.length < FRAME_HEAD_BYTES || (flag !== 0 && flag !== 1) || length > BACKUP_FRAME_BYTES)
         throw new Error(`${source}: frame ${index + 1} is unreadable, so the file was changed or is corrupt.`)
+
       const body = readAt(fd, length + TAG_BYTES, position + FRAME_HEAD_BYTES, readSync)
       if (body.length < length + TAG_BYTES)
         throw new Error(`${source} ends before its last frame, so it was cut short.`)
@@ -201,17 +217,21 @@ export async function* decryptedChunks(source: string, backupKey: BackupKey): As
       decipher.setAAD(head)
       decipher.setAuthTag(body.subarray(length))
       let plain: Buffer
+
       try {
         plain = Buffer.concat([decipher.update(body.subarray(0, length)), decipher.final()])
       }
       catch {
         throw new Error(`${source}: frame ${index + 1} does not authenticate, so the file was changed or is corrupt.`)
       }
+
       position += FRAME_HEAD_BYTES + length + TAG_BYTES
       if (plain.length) yield plain
+
       if (flag === 1) {
         if (readAt(fd, 1, position, readSync).length)
           throw new Error(`${source} goes on after its last frame, so the file was changed.`)
+
         return
       }
     }
@@ -227,17 +247,21 @@ export async function encryptFile(source: string, destination: string, backupKey
   const encryptor = new BackupEncryptor(backupKey)
   const input = openSync(source, 'r')
   const output = openSync(destination, 'w', 0o600)
+
   try {
     const write = (bytes: Buffer): void => {
       for (let offset = 0; offset < bytes.length;) offset += writeSync(output, bytes, offset)
     }
     write(encryptor.header())
     const buffer = Buffer.alloc(BACKUP_FRAME_BYTES)
+
     for (;;) {
       const got = readSync(input, buffer, 0, buffer.length, null)
       if (got === 0) break
+
       write(encryptor.write(buffer.subarray(0, got)))
     }
+
     write(encryptor.end())
   }
   finally {
@@ -251,10 +275,12 @@ export async function decryptFile(source: string, destination: string, backupKey
   const { closeSync, openSync, rmSync, writeSync } = await import('node:fs')
   const output = openSync(destination, 'w', 0o600)
   let done = false
+
   try {
     for await (const chunk of decryptedChunks(source, backupKey)) {
       for (let offset = 0; offset < chunk.length;) offset += writeSync(output, chunk, offset)
     }
+
     done = true
   }
   finally {

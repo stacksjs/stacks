@@ -178,6 +178,7 @@ async function containAuthorizationCodeReplay(input: ExchangeAuthorizationCodeIn
   `, [tokenHash(input.code)]) as unknown as ConsumedAuthorizationCode[]
   const code = rows[0]
   const subjectId = Number(code?.subject_id)
+
   if (!code?.consumed_at
     || !code.grant_id
     || !/^[a-f0-9]{32}$/.test(code.grant_id)
@@ -195,6 +196,7 @@ async function containAuthorizationCodeReplay(input: ExchangeAuthorizationCodeIn
 function validLifetime(lifetimeMs: number): number {
   if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs <= 0)
     throw new TypeError('OAuth token lifetime must be a positive safe integer.')
+
   return lifetimeMs
 }
 
@@ -202,12 +204,14 @@ function deadline(issuedAt: Date, lifetimeMs: number, mysql: boolean): Date {
   const value = new Date(issuedAt.getTime() + lifetimeMs)
   if (!Number.isFinite(value.getTime()))
     throw new TypeError('OAuth token lifetime is outside the supported date range.')
+
   if (mysql) value.setUTCMilliseconds(0)
   return value
 }
 
 function storedValues(value: string | null): string[] | null {
   if (value == null) return null
+
   try {
     const parsed: unknown = JSON.parse(value)
     return Array.isArray(parsed) && parsed.every(item => typeof item === 'string') ? parsed : null
@@ -231,6 +235,7 @@ async function mintDelegatedTokenPair(
   const refreshFamilyId = refreshToken ? options.refreshFamilyId ?? randomBytes(16).toString('hex') : undefined
   if (refreshFamilyId && !/^[a-f0-9]{32}$/.test(refreshFamilyId))
     throw new TypeError('OAuth refresh token family identifier is invalid.')
+
   const accessHash = tokenHash(accessToken)
   const refreshHash = refreshToken ? tokenHash(refreshToken) : undefined
   const createdAt = new Date()
@@ -268,6 +273,7 @@ async function mintDelegatedTokenPair(
     FROM oauth_access_tokens WHERE token = ${sql.param(1)} LIMIT 1
   `, [accessHash]) as unknown as StoredAccessToken[]
   const storedAccess = accessRows[0]
+
   if (!storedAccess
     || storedAccess.tokenable_type !== grant.subjectType
     || String(storedAccess.tokenable_id) !== String(grant.subjectId)
@@ -300,6 +306,7 @@ async function mintDelegatedTokenPair(
       FROM oauth_refresh_tokens WHERE token = ${sql.param(1)} LIMIT 1
     `, [refreshHash]) as unknown as StoredRefreshToken[]
     const storedRefresh = refreshRows[0]
+
     if (!storedRefresh
       || String(storedRefresh.access_token_id) !== String(storedAccess.id)
       || storedRefresh.family_id !== refreshFamilyId
@@ -337,6 +344,7 @@ function grantFromRefreshRows(
   const grantScopes = storedValues(stored?.grant_scopes ?? null)
   const grantResources = storedValues(stored?.grant_resources ?? null)
   const grantAudiences = storedValues(stored?.grant_audiences ?? null)
+
   if (!stored || stored.grant_revoked_at != null || !refresh.oauth_grant_id
     || !/^[a-f0-9]{32}$/.test(refresh.oauth_grant_id)
     || !Number.isSafeInteger(clientId) || clientId <= 0
@@ -367,6 +375,7 @@ function grantFromRefreshRows(
 async function revokeDelegatedRefreshFamily(refresh: DelegatedRefreshTokenRow): Promise<void> {
   const sql = sqlHelpers(getDatabaseDialect())
   const revoked = sql.isPostgres ? true : 1
+
   if (refresh.family_id && /^[a-f0-9]{32}$/.test(refresh.family_id)) {
     await db.unsafe(`
       UPDATE oauth_access_tokens
@@ -408,6 +417,7 @@ export async function exchangeAuthorizationCode(
       `, [grant.clientId]) as unknown[]
       if (clients.length !== 1)
         throw new InactiveOAuthClientError()
+
       if (input.isSubjectEligible && !await input.isSubjectEligible({
         type: grant.subjectType,
         id: grant.subjectId,
@@ -417,6 +427,7 @@ export async function exchangeAuthorizationCode(
       })) {
         if (!await disconnectOAuthGrant(grant.subjectType, grant.subjectId, grant.grantId))
           throw new Error('Inactive OAuth subject authorization state could not be revoked.')
+
         return inactiveSubject
       }
 
@@ -426,13 +437,16 @@ export async function exchangeAuthorizationCode(
         issueRefreshToken,
       })
     })
+
     if (!result.ok)
       return result
+
     return result.value === inactiveSubject ? invalidGrant : { ok: true, value: result.value }
   }
   catch (error) {
     if (error instanceof InactiveOAuthClientError)
       return invalidGrant
+
     throw error
   }
 }
@@ -466,6 +480,7 @@ export async function exchangeOAuthClientCredentials(
       return { result: unauthorizedClient as OAuthClientCredentialsExchangeResult, wrote: false }
 
     const scopes = input.scopes ? [...input.scopes] : [...client.scopes]
+
     if (!scopes.length
       || new Set(scopes).size !== scopes.length
       || !scopes.every(scope => client.scopes.includes(scope) && input.provider.scopes[scope]))
@@ -478,6 +493,7 @@ export async function exchangeOAuthClientCredentials(
     const machineClientId = Number(client.id)
     if (input.audiences && (!input.audiences.length || new Set(input.audiences).size !== input.audiences.length || input.audiences.length !== resources.length || input.audiences.some(audience => !resources.some(resource => input.provider.resources[resource]?.audience === audience))))
       return { result: invalidScope as OAuthClientCredentialsExchangeResult, wrote: false }
+
     const grant = await createOAuthGrant({
       clientId: machineClientId,
       subjectType: 'oauth_clients',
@@ -505,6 +521,7 @@ export async function exchangeOAuthClientCredentials(
 
   if (!authenticated)
     return invalidClient
+
   if (authenticated.wrote)
     markContextWrote()
   return authenticated.result
@@ -554,15 +571,18 @@ export async function refreshOAuthDelegatedToken(
       WHERE r.id = ${sql.param(1)} AND r.token = ${sql.param(2)}
       LIMIT 1${lock}
     `, [candidate.id, hash]) as unknown as DelegatedRefreshTokenRow[]
+
     const refresh = rows[0]
     if (!refresh || String(refresh.oauth_client_id) !== String(input.clientId))
       return { result: invalidGrant as OAuthRefreshTokenExchangeResult, wrote: false }
 
     const familyIsValid = Boolean(refresh.family_id && /^[a-f0-9]{32}$/.test(refresh.family_id))
+
     if (!activeFlag(refresh.revoked) || !activeFlag(refresh.access_revoked) || !familyIsValid) {
       await revokeDelegatedRefreshFamily(refresh)
       return { result: invalidGrant as OAuthRefreshTokenExchangeResult, wrote: true }
     }
+
     if ((parseSqlDateTime(refresh.expires_at)?.getTime() ?? 0) <= Date.now())
       return { result: invalidGrant as OAuthRefreshTokenExchangeResult, wrote: false }
 
@@ -577,10 +597,12 @@ export async function refreshOAuthDelegatedToken(
       LIMIT 1${grantLock}
     `, [refresh.oauth_grant_id]) as unknown as StoredOAuthGrant[]
     const grant = grantFromRefreshRows(refresh, grants[0])
+
     if (!grant) {
       await revokeDelegatedRefreshFamily(refresh)
       return { result: invalidGrant as OAuthRefreshTokenExchangeResult, wrote: true }
     }
+
     if (input.isSubjectEligible && !await input.isSubjectEligible({
       type: grant.subjectType,
       id: grant.subjectId,
@@ -590,6 +612,7 @@ export async function refreshOAuthDelegatedToken(
     })) {
       if (!await disconnectOAuthGrant(grant.subjectType, grant.subjectId, grant.grantId))
         throw new Error('Inactive OAuth subject authorization state could not be revoked.')
+
       return { result: invalidGrant as OAuthRefreshTokenExchangeResult, wrote: true }
     }
     if (input.audiences && (!input.audiences.length || new Set(input.audiences).size !== input.audiences.length || input.audiences.length !== grant.audiences.length || input.audiences.some(audience => !grant.audiences.includes(audience))))
@@ -628,6 +651,7 @@ export async function refreshOAuthDelegatedToken(
 
   if (!authenticated)
     return invalidClient
+
   if (authenticated.wrote)
     markContextWrote()
   return authenticated.result

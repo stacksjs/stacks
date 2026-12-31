@@ -54,6 +54,7 @@ export interface HealthNotifierOptions {
 
 function defaultNotify(payload: HealthNotificationPayload): void {
   const prefix = `[health:${payload.severity}] ${payload.label} (${payload.checkName})`
+
   if (payload.severity === 'recovered') {
     // eslint-disable-next-line no-console
     console.info(`${prefix}: ${payload.message}`)
@@ -71,9 +72,11 @@ function buildNotificationMessage(
   if (severity === 'recovered') {
     return `${result.label} recovered from ${previousStatus ?? 'degraded'} to ok: ${result.shortSummary}`
   }
+
   if (result.notificationMessage) {
     return result.notificationMessage
   }
+
   return `${result.label} is ${result.status}: ${result.shortSummary}`
 }
 
@@ -105,9 +108,11 @@ export class HealthNotifier {
   isThrottled(checkName: OpenHealthCheckName): boolean {
     if (this.throttleMs <= 0)
       return false
+
     const last = this.lastAlertAt.get(checkName)
     if (last === undefined)
       return false
+
     return (this.nowFn() - last.time) < this.throttleMs
   }
 
@@ -131,6 +136,7 @@ export class HealthNotifier {
    */
   async handleStatusChange(event: HealthStatusChangeEvent): Promise<HealthNotificationPayload[]> {
     const dispatched: HealthNotificationPayload[] = []
+
     for (const change of event.changedChecks) {
       const base: HealthNotificationPayloadBase = {
         checkName: change.name,
@@ -148,6 +154,7 @@ export class HealthNotifier {
       if (change.currentStatus === 'warning') {
         if (this.isThrottled(change.name))
           continue
+
         payload = {
           ...base,
           severity: 'warning',
@@ -159,6 +166,7 @@ export class HealthNotifier {
       else if (change.currentStatus === 'failed') {
         if (this.isThrottled(change.name))
           continue
+
         payload = {
           ...base,
           severity: 'failed',
@@ -188,6 +196,7 @@ export class HealthNotifier {
       const reservation = payload.severity === 'recovered' ? undefined : { time: this.nowFn() }
       if (reservation)
         this.lastAlertAt.set(change.name, reservation)
+
       try {
         await this.notifyFn(payload)
         dispatched.push(payload)

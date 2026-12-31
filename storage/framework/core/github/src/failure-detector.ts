@@ -90,6 +90,7 @@ function isFailed(repo: RepoStatus): boolean {
     return true
   if (repo.conclusion && FAILED_CONCLUSIONS.has(repo.conclusion))
     return true
+
   return false
 }
 
@@ -131,6 +132,7 @@ export function detectNewlyFailedRuns(
     const prevWasFailed = prev?.lastConclusion
       ? FAILED_CONCLUSIONS.has(prev.lastConclusion) || prev.lastConclusion === 'failure' || prev.lastConclusion === 'error'
       : false
+
     if (prevWasFailed) {
       // The repo is still red. Only count this as a transition if
       // the run id has changed — i.e. a new failed run, not the same
@@ -143,6 +145,7 @@ export function detectNewlyFailedRuns(
       // BUT silence it if we already notified within the cooldown.
       if (prev?.lastNotifiedAt && isWithinCooldown(prev.lastNotifiedAt, cooldownMs, now))
         continue
+
       transitions.push(toTransition(repo, prev?.lastConclusion ?? null))
       continue
     }
@@ -163,8 +166,10 @@ export function detectNewlyFailedRuns(
 
 function isWithinCooldown(lastNotifiedAt: string, cooldownMs: number, now: number): boolean {
   if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) return false
+
   const ts = Date.parse(lastNotifiedAt)
   if (Number.isNaN(ts)) return false
+
   return (now - ts) < cooldownMs
 }
 
@@ -176,8 +181,10 @@ function isWithinCooldown(lastNotifiedAt: string, cooldownMs: number, now: numbe
  */
 function parseRunIdFromUrl(runUrl: string | null): number | null {
   if (!runUrl) return null
+
   const match = runUrl.match(/\/actions\/runs\/(\d+)/)
   if (!match) return null
+
   const id = Number(match[1])
   return Number.isFinite(id) ? id : null
 }

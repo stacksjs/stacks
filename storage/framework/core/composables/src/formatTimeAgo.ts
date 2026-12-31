@@ -45,6 +45,7 @@ export function formatTimeAgo(
   const d = date instanceof Date ? date : new Date(date)
   if (Number.isNaN(d.getTime()))
     return ''
+
   const now = Date.now()
   const diff = now - d.getTime()
   const absDiff = Math.abs(diff)
@@ -77,5 +78,6 @@ export function formatTimeAgo(
     return format(messages.week(weeks))
   if (months < 12 || years < 1)
     return format(messages.month(months))
+
   return format(messages.year(years))
 }

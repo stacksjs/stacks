@@ -31,6 +31,7 @@ async function complete(prompt: string, options: AiOptions, failure: string): Pr
   configure({ model: driver?.model, region: driver?.region })
 
   let result: AIResult
+
   try {
     result = await chat([{ role: 'user', content: prompt }], {
       model: modelId,
@@ -42,6 +43,7 @@ async function complete(prompt: string, options: AiOptions, failure: string): Pr
   catch (error) {
     throw new Error(`${failure}: ${(error as Error).message}`)
   }
+
   return result.content
 }
 

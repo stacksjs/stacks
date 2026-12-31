@@ -21,6 +21,7 @@ export default new Action({
       const comment = await CardComment.find(id)
       if (!comment)
         return kanbanError('Comment not found.', 404)
+
       await comment.delete()
       return { deleted: true, id }
     }

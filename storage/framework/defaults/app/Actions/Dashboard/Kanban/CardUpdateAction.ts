@@ -40,14 +40,18 @@ export default new Action({
       if (!title || title.length > 300) {
         return kanbanError('`title` must be 1-300 characters.', 400)
       }
+
       set.title = title
     }
+
     if (typeof body.description === 'string' || body.description === null) {
       set.description = typeof body.description === 'string' ? body.description.trim() : null
     }
+
     if (typeof body.dueDate === 'string' || body.dueDate === null) {
       set.dueDate = typeof body.dueDate === 'string' && body.dueDate ? body.dueDate : null
     }
+
     if (typeof body.archived === 'boolean')
       set.archived = body.archived
 
@@ -59,6 +63,7 @@ export default new Action({
       const card = await Card.find(id)
       if (!card)
         return kanbanError('Card not found', 404)
+
       const updated = await refreshModel(await card.update(set))
 
       return {

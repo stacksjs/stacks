@@ -101,18 +101,22 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
   private prune(now: number): void {
     if (now - this.lastSweepAt >= IDEMPOTENCY_SWEEP_COOLDOWN_MS) {
       this.lastSweepAt = now
+
       for (const [key, expiresAt] of this.seen) {
         if (expiresAt <= now)
           this.seen.delete(key)
       }
     }
+
     if (this.seen.size < this.maxEntries)
       return
 
     const targetSize = Math.max(0, this.maxEntries - Math.max(1, Math.ceil(this.maxEntries * 0.05)))
+
     while (this.seen.size > targetSize) {
       const oldest = this.seen.keys().next().value
       if (oldest === undefined) break
+
       this.seen.delete(oldest)
     }
   }
@@ -121,10 +125,12 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
     const expiresAt = this.seen.get(deliveryId)
     if (expiresAt === undefined)
       return false
+
     if (!Number.isFinite(expiresAt) || expiresAt <= this.clock()) {
       this.seen.delete(deliveryId)
       return false
     }
+
     return true
   }
 
@@ -133,6 +139,7 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
       this.seen.delete(deliveryId)
       return
     }
+
     const now = this.clock()
     if (!this.seen.has(deliveryId) && this.seen.size >= this.maxEntries)
       this.prune(now)
@@ -142,6 +149,7 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
   acquire(deliveryId: string, ttlSeconds: number): boolean {
     if (this.has(deliveryId))
       return false
+
     this.set(deliveryId, ttlSeconds)
     return true
   }
@@ -165,6 +173,7 @@ function getHeader(headers: Headers, names: string[]): string {
     if (val !== null && val !== '')
       return val
   }
+
   return ''
 }
 
@@ -226,11 +235,13 @@ function extractSignedTimestamp(signatureHeader: string): string {
     const idx = part.indexOf('=')
     if (idx === -1)
       continue
+
     const key = part.slice(0, idx).trim()
     const value = part.slice(idx + 1).trim()
     if (key === 't' && /^\d+$/.test(value))
       return value
   }
+
   return ''
 }
 
@@ -276,6 +287,7 @@ export function extractWebhookDeliveryId(
     catch {
       // Fall through to deterministic SHA-256 hash of signed content.
     }
+
     const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
     return `${provider}:sha256:${digest}`
   }
@@ -312,30 +324,37 @@ async function readStreamTextBounded(body: ReadableStream<Uint8Array>, maxBytes:
   const reader = body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value || value.byteLength === 0) continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         // Trigger cancel without awaiting here: on a tee'd Request.clone() stream,
         // awaiting branch-1 cancel before branch-2 (req.body) is cancelled can deadlock.
         void reader.cancel().catch(() => {})
         throw new WebhookBodyTooLargeError(maxBytes)
       }
+
       chunks.push(new Uint8Array(value))
     }
   }
   finally {
     reader.releaseLock()
   }
+
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return new TextDecoder().decode(merged)
 }
 
@@ -347,10 +366,12 @@ async function readRawBodySafely(req: WebhookRequest, maxBodyBytes: number): Pro
   if (typeof req._rawBody === 'string') {
     if (Buffer.byteLength(req._rawBody, 'utf8') > maxBodyBytes)
       throw new WebhookBodyTooLargeError(maxBodyBytes)
+
     return req._rawBody
   }
 
   const contentLength = req.headers?.get('content-length')
+
   if (contentLength !== null && contentLength !== undefined && /^\d+$/.test(contentLength.trim())) {
     if (Number(contentLength.trim()) > maxBodyBytes) {
       await req.body?.cancel().catch(() => {})
@@ -359,8 +380,10 @@ async function readRawBodySafely(req: WebhookRequest, maxBodyBytes: number): Pro
   }
 
   let rawBody: string
+
   if (typeof req.clone === 'function') {
     const cloned = req.clone()
+
     try {
       rawBody = cloned.body
         ? await readStreamTextBounded(cloned.body, maxBodyBytes)
@@ -373,6 +396,7 @@ async function readRawBodySafely(req: WebhookRequest, maxBodyBytes: number): Pro
         // Cancel the original tee'd body branch so buffered chunks aren't leaked on 413
         await req.body?.cancel().catch(() => {})
       }
+
       throw err
     }
   }
@@ -420,16 +444,19 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
     ? null
     : (options.idempotencyStore ?? new MemoryWebhookIdempotencyStore({ now: options.now }))
   const ttlSeconds = options.idempotencyTtlSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SECONDS
+
   if (
     options.maxBodyBytes !== undefined
     && (typeof options.maxBodyBytes !== 'number' || !Number.isFinite(options.maxBodyBytes) || options.maxBodyBytes <= 0)
   ) {
     throw new RangeError(`maxBodyBytes must be a positive finite number, got ${String(options.maxBodyBytes)}`)
   }
+
   const maxBodyBytes = Math.max(1, Math.floor(options.maxBodyBytes ?? DEFAULT_MAX_WEBHOOK_BODY_BYTES))
 
   return async (req: TRequest, next: () => Promise<Response> | Response): Promise<Response> => {
     let rawBody: string
+
     try {
       rawBody = await readRawBodySafely(req, maxBodyBytes)
     }
@@ -440,8 +467,10 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
           headers: { 'Content-Type': 'application/json' },
         })
       }
+
       throw err
     }
+
     const secrets = await resolveSecrets(options.secret)
     const { signature, timestamp, id } = readProviderHeaders(options.provider, req.headers, options.headerNames)
 
@@ -503,11 +532,13 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
 
     if (store) {
       let acquired: boolean
+
       if (typeof store.acquire === 'function') {
         acquired = await store.acquire(deliveryId, ttlSeconds)
       }
       else {
         const alreadySeen = await store.has(deliveryId)
+
         if (alreadySeen) {
           acquired = false
         }
@@ -537,6 +568,7 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
       })
 
       const res = await next()
+
       if (res.status >= 500 && store?.delete) {
         try {
           await store.delete(deliveryId)
@@ -545,6 +577,7 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
           // Best-effort cleanup so provider retries after 5xx are not suppressed.
         }
       }
+
       return res
     }
     catch (err) {
@@ -557,6 +590,7 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
           // Best-effort cleanup only.
         }
       }
+
       throw err
     }
   }

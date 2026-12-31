@@ -66,6 +66,7 @@ export function schedule(buddy: CLI): void {
             recordSchedule: options.recordSchedule === true,
             tokenExpiresOn: options.expiresOn,
           }
+
           if (options.dryRun) {
             const { workflowScheduleTemplate } = await import('../github-workflow-schedule')
             const { validateWorkflowTokenExpiry } = await import('../github-workflow-alerts')
@@ -81,6 +82,7 @@ export function schedule(buddy: CLI): void {
           const token = options.tokenStdin ? (await Bun.stdin.text()).trim() : ''
           if (options.tokenStdin && !token)
             throw new Error('Pipe a GitHub fine-grained token into this command with --token-stdin')
+
           const { deployWorkflowSchedule } = await import('../github-workflow-deploy')
           console.log(await deployWorkflowSchedule(client, workflow, token))
         }
@@ -89,6 +91,7 @@ export function schedule(buddy: CLI): void {
           console.error(`[schedule:github deploy] ${message.replace(/github_pat_[a-z0-9_]+/gi, '[redacted]')}`)
           process.exitCode = ExitCode.FatalError
         }
+
         return
       }
 
@@ -101,12 +104,14 @@ export function schedule(buddy: CLI): void {
           const stack = result.Stacks?.[0]
           if (!stack)
             throw new Error(`Schedule ${name} was not found`)
+
           console.log(JSON.stringify({ name, status: stack.StackStatus, outputs: stack.Outputs }, null, 2))
         }
         catch (error) {
           console.error(`[schedule:github status] ${error instanceof Error ? error.message : String(error)}`)
           process.exitCode = ExitCode.FatalError
         }
+
         return
       }
 
@@ -120,20 +125,24 @@ export function schedule(buddy: CLI): void {
             to: options.to ?? '',
             heartbeatMinutes: Number(options.heartbeatMinutes),
           })
+
           if (options.dryRun) {
             console.log(templateBody)
             return
           }
+
           const { AWSCloudFormationClient } = await import('@stacksjs/ts-cloud')
           const region = options.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
           const client = new AWSCloudFormationClient(region, options.profile)
           const scheduleStack = await client.describeStacks({ stackName: `stacks-${name}-schedule` })
           if (!scheduleStack.Stacks?.[0]?.Outputs?.some(output => output.OutputKey === 'RuleName' && output.OutputValue === name))
             throw new Error(`Buddy's EventBridge rule ${name} was not found`)
+
           const stackName = `stacks-${name}-schedule-alerts`
           const current = await client.describeStacks({ stackName }).then(result => result.Stacks?.[0], (error) => {
             if (error instanceof Error && error.message.includes('does not exist'))
               return undefined
+
             throw error
           })
           const settings = { stackName, templateBody, capabilities: ['CAPABILITY_IAM'] }
@@ -145,13 +154,16 @@ export function schedule(buddy: CLI): void {
         }
         catch (error) {
           const message = error instanceof Error ? error.message : String(error)
+
           if (message.includes('No updates are to be performed')) {
             console.log('The workflow alerts are already up to date.')
             return
           }
+
           console.error(`[schedule:github alerts] ${message}`)
           process.exitCode = ExitCode.FatalError
         }
+
         return
       }
 
@@ -222,6 +234,7 @@ export function schedule(buddy: CLI): void {
             last,
           ]
         })
+
         const border = process.stdout.isTTY ? 'unicode' : 'compact'
         process.stdout.write(`\n${bold('Scheduled Tasks')} ${dim(`(${jobs.length})`)}\n`)
         process.stdout.write(`${formatTable(['NAME', 'PATTERN', 'STATUS', 'TIMEZONE', 'NEXT RUN (UTC)', 'LAST RUN (UTC)'], rows, { border })}\n\n`)
@@ -248,10 +261,12 @@ export function schedule(buddy: CLI): void {
       try {
         const { Schedule } = await import('@stacksjs/scheduler')
         const held = Schedule.listLocks()
+
         if (options.json) {
           console.log(`STACKS_SCHEDULE_STATUS_JSON=${JSON.stringify({ locks: held })}`)
           process.exit(ExitCode.Success)
         }
+
         if (held.length === 0) {
           log.info('No in-process scheduler locks held.')
         }
@@ -260,6 +275,7 @@ export function schedule(buddy: CLI): void {
           for (const name of held)
             log.info(`  • ${name}`)
         }
+
         await log.flush()
         process.exit(ExitCode.Success)
       }
@@ -309,6 +325,7 @@ export function schedule(buddy: CLI): void {
           await Schedule.gracefulShutdown()
           if (!exists)
             throw new Error(`Scheduled task "${name}" was not found.`)
+
           Schedule.setEnabled(name, enabled)
           log.success(`Scheduled task ${name} ${enabled ? 'resumed' : 'paused'}.`)
           await log.flush()
@@ -343,8 +360,10 @@ export function schedule(buddy: CLI): void {
         await Promise.resolve()
 
         const tasks = listScheduledTasks()
+
         if (tasks.length === 0) {
           await Schedule.gracefulShutdown()
+
           if (options.json) {
             process.stdout.write(`${JSON.stringify({ tasks: [], ran: null }, null, 2)}\n`)
           }
@@ -352,10 +371,12 @@ export function schedule(buddy: CLI): void {
             log.info('No scheduled tasks registered.')
             await log.flush()
           }
+
           process.exit(ExitCode.Success)
         }
 
         let targetName = name
+
         if (!targetName) {
           if (!promptsAreInteractive()) {
             await Schedule.gracefulShutdown()
@@ -385,6 +406,7 @@ export function schedule(buddy: CLI): void {
           if (result.output)
             process.stdout.write(`${result.output}\n`)
         }
+
         process.exit(ExitCode.Success)
       }
       catch (err) {

@@ -57,6 +57,7 @@ export function safeReturnPath(next: unknown, allowed: readonly RegExp[] = [CONN
   const raw = Array.isArray(next) ? String(next[0] ?? '') : String(next ?? '')
   if (!raw || !raw.startsWith('/') || raw.startsWith('//'))
     return ''
+
   return allowed.some(pattern => pattern.test(raw)) ? raw : ''
 }
 

@@ -52,6 +52,7 @@ async function publish(zone: string, records: SendingDomainRecord[]): Promise<Pu
 /** Set up the sending domain of this project, or say why there is nothing to set up. */
 export async function setUpSendingDomainForApp(run: SendingDomainRun): Promise<SendingDomainOutcome> {
   const domain = sendingDomainFor({ mailFrom: run.mailFrom, appUrl: run.appUrl })
+
   if (!domain) {
     run.print('  No sending domain: set APP_URL or MAIL_FROM_ADDRESS to the address mail should come from. Until then mail goes out from a CommsHQ address.')
     return { status: 'skipped', detail: 'the app has no public domain configured' }

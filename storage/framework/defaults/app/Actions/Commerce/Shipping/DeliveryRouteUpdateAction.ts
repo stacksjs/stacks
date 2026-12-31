@@ -15,6 +15,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Delivery route')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const error = deliveryRouteError(request)
@@ -34,6 +35,7 @@ export default new Action({
     catch (error) {
       if (error instanceof shippings.routes.DeliveryRouteInputError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
   },

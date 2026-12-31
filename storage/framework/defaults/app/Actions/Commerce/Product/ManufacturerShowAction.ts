@@ -13,6 +13,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Manufacturer')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const model = await products.manufacturers.fetchById(id)

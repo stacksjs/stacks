@@ -46,6 +46,7 @@ export function evaluateSurplusBag(
     return { ok: false, code: 'quantity', reason: 'Quantity must be between 1 and 100.' }
   if (!Number.isSafeInteger(draft.originalPriceCents) || !Number.isSafeInteger(draft.rescuePriceCents))
     return { ok: false, code: 'price', reason: 'Prices must be whole minor units.' }
+
   if (draft.pickupStart != null || draft.pickupEnd != null) {
     const start = parsePickupMinutes(draft.pickupStart ?? '')
     const end = parsePickupMinutes(draft.pickupEnd ?? '')
@@ -78,10 +79,12 @@ export function parsePickupMinutes(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm ?? '').trim())
   if (!match)
     return null
+
   const h = Number(match[1])
   const m = Number(match[2])
   if (h < 0 || h > 23 || m < 0 || m > 59)
     return null
+
   return h * 60 + m
 }
 
@@ -90,6 +93,7 @@ export function pickupWindowPassed(date: string, end: string, timeZone: string, 
   const minute = parsePickupMinutes(end)
   if (!isCalendarDate(date) || minute === null)
     return true
+
   const clock = localTime(now, timeZone)
   return clock.date > date || (clock.date === date && clock.minuteOfDay >= minute)
 }
@@ -101,5 +105,6 @@ export function isPickupWindowExpired(pickupEnd: string, currentMinuteOfDay: num
   const endMin = parsePickupMinutes(pickupEnd)
   if (endMin === null)
     return false
+
   return currentMinuteOfDay > endMin
 }

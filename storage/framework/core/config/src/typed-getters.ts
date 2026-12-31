@@ -94,13 +94,16 @@ function describeValueType(value: unknown): string {
     return 'null'
   if (Array.isArray(value))
     return 'array'
+
   if (typeof value === 'number') {
     if (Number.isNaN(value))
       return 'NaN'
     if (!Number.isFinite(value))
       return 'non-finite number'
+
     return Number.isInteger(value) ? 'integer' : 'float'
   }
+
   return typeof value
 }
 
@@ -109,10 +112,12 @@ function parseReadSegments(path: string): string[] | null {
     return null
 
   const segments = path.split('.')
+
   for (const segment of segments) {
     if (segment.length === 0 || FORBIDDEN_SEGMENTS.has(segment))
       return null
   }
+
   return segments
 }
 
@@ -121,12 +126,14 @@ function parseWriteSegments(path: string): string[] {
     throw new Error('[config] Configuration key path must be a non-empty string.')
 
   const segments = path.split('.')
+
   for (const segment of segments) {
     if (segment.length === 0)
       throw new Error(`[config] Invalid configuration key path "${path}": empty segment.`)
     if (FORBIDDEN_SEGMENTS.has(segment))
       throw new Error(`[config] Forbidden configuration key segment "${segment}" in path "${path}".`)
   }
+
   return segments
 }
 
@@ -141,6 +148,7 @@ function readPath(path: string): unknown {
     return MISSING
 
   let current: unknown = root[first]
+
   for (let i = 1; i < segments.length; i++) {
     if (current === null || typeof current !== 'object')
       return MISSING
@@ -170,6 +178,7 @@ function cloneAndSet(
     const position = Number(key)
     if (!Number.isInteger(position) || position < 0 || position >= 0xFFFFFFFF || String(position) !== key)
       throw new Error(`[config] Invalid array index "${key}".`)
+
     items[position] = index === segments.length - 1
       ? value
       : cloneAndSet(items[position], items[position], segments, index + 1, value)
@@ -201,10 +210,12 @@ export function configGet<P extends ConfigDotPath<LoadedConfig>, TDefault>(
   defaultValue: TDefault | (() => TDefault),
 ): Exclude<ConfigPathValue<LoadedConfig, P>, undefined> | TDefault
 export function configGet<T = unknown>(path: string, defaultValue?: T | (() => T)): T
+
 export function configGet<T = unknown>(path: string, defaultValue?: T | (() => T)): T {
   const value = readPath(path)
   if (value === MISSING)
     return (defaultValue === undefined ? undefined : resolveDefault(defaultValue)) as T
+
   return value as T
 }
 

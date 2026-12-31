@@ -45,6 +45,7 @@ function delegateDebug(args: unknown[]): Promise<void> {
 
   const rawLevel = process.env.LOG_LEVEL
   const envLevel = rawLevel?.toLowerCase()
+
   if (envLevel) {
     return SUPPRESSED_LEVELS.has(envLevel)
       ? resolvedVoid
@@ -56,6 +57,7 @@ function delegateDebug(args: unknown[]): Promise<void> {
     return resolvedVoid
 
   const signal = ready as Promise<LoggingConfiguration | undefined>
+
   if (signal !== cachedConfigSignal) {
     cachedConfigSignal = signal
     cachedConfigNeedsDebug = undefined
@@ -67,6 +69,7 @@ function delegateDebug(args: unknown[]): Promise<void> {
   }
 
   const current = Bun.peek(signal)
+
   if (current !== signal) {
     cachedConfigNeedsDebug = configurationNeedsDebug(current as LoggingConfiguration | undefined, undefined)
     return cachedConfigNeedsDebug

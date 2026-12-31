@@ -38,6 +38,7 @@ export function createSignedAuditBundle(input: {
   privateKeyPem?: string | null
   now?: Date
 }): SignedAuditBundle {
+
   const now = input.now ?? new Date()
   const manifest = input.artifacts.map((art) => {
     const buf = Buffer.from(art.content, 'utf8')
@@ -59,6 +60,7 @@ export function createSignedAuditBundle(input: {
   const rootSha256 = createHash('sha256').update(rootPayload, 'utf8').digest('hex')
 
   let signatureBase64: string | null = null
+
   if (input.privateKeyPem) {
     signatureBase64 = sign(null, Buffer.from(rootSha256, 'utf8'), input.privateKeyPem).toString('base64')
   }
@@ -87,6 +89,7 @@ export function verifySignedAuditBundle(
     const art = bundle.artifacts[i]!
     if (entry.filename !== art.filename)
       return { valid: false, reason: `Filename mismatch at index ${i}.` }
+
     const actualSha = createHash('sha256').update(Buffer.from(art.content, 'utf8')).digest('hex')
     if (actualSha !== entry.sha256)
       return { valid: false, reason: `Artifact "${art.filename}" SHA-256 mismatch (tampered).` }
@@ -106,6 +109,7 @@ export function verifySignedAuditBundle(
   if (publicKeyPem) {
     if (!bundle.signatureBase64)
       return { valid: false, reason: 'Missing Ed25519 signature.' }
+
     const ok = verify(
       null,
       Buffer.from(bundle.rootSha256, 'utf8'),

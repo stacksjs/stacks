@@ -5,6 +5,7 @@ import { asModelRow, asModelRows } from '../utils/model-row'
 import { extractDate, formatDate } from '@stacksjs/orm'
 import { camelCase } from '@stacksjs/strings'
 import { pageOfRows } from '../utils/page'
+
 type CouponJsonResponse = ModelRow<typeof Coupon>
 
 /**
@@ -26,6 +27,7 @@ function processCouponData(coupon: CouponJsonResponse): CouponJsonResponse {
   if (processed.endDate) {
     processed.endDate = extractDate(new Date(processed.endDate))
   }
+
   if (processed.startDate) {
     processed.startDate = extractDate(new Date(processed.startDate))
   }
@@ -414,6 +416,7 @@ export async function fetchRedemptionTrend(days: number = 30): Promise<CouponRed
     if (!trendData[dateString]) {
       trendData[dateString] = 0
     }
+
     trendData[dateString] += Number(coupon?.usage_count || 0)
   })
 

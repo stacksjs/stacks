@@ -53,6 +53,7 @@ function computedValue(value: string): boolean {
  */
 export function parseViewForms(source: string, file: string): ViewForm[] {
   const forms: ViewForm[] = []
+
   for (const match of source.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
     const attrs = attributes(match[1]!)
     const action = attrs.get('action')
@@ -70,12 +71,14 @@ export function parseViewForms(source: string, file: string): ViewForm[] {
     }
 
     const body = match[2]!
+
     for (const control of body.matchAll(/<(input|select|textarea|button)\b([^>]*)>/gi)) {
       const tag = control[1]!.toLowerCase()
       const controlAttrs = attributes(control[2]!)
       const name = controlAttrs.get('name')
       if (!name || computedValue(name) || controlAttrs.has(':name'))
         continue
+
       const type = tag === 'input' ? (controlAttrs.get('type') ?? 'text').toLowerCase() : tag
       const entry = field(name)
       entry.kinds.add(type)
@@ -90,6 +93,7 @@ export function parseViewForms(source: string, file: string): ViewForm[] {
       if (tag === 'select') {
         const end = body.indexOf('</select>', (control.index ?? 0))
         const options = body.slice(control.index ?? 0, end === -1 ? undefined : end)
+
         for (const option of options.matchAll(/<option\b([^>]*)>([^<]*)/gi)) {
           const optionValue = attributes(option[1]!).get('value') ?? option[2]!.trim()
           if (computedValue(optionValue) || attributes(option[1]!).has(':value'))
@@ -102,6 +106,7 @@ export function parseViewForms(source: string, file: string): ViewForm[] {
 
     forms.push({ file, line: source.slice(0, match.index).split('\n').length, action, method, fields })
   }
+
   return forms
 }
 
@@ -118,20 +123,24 @@ interface RuleShape {
  */
 export function unmetFormRules(form: ViewForm, validations: ActionValidations, supplied: ReadonlySet<string> = new Set()): string[] {
   const unmet: string[] = []
+
   for (const [name, validation] of Object.entries(validations)) {
     const rule = (validation as { rule?: RuleShape })?.rule
     if (!rule || typeof rule !== 'object' || supplied.has(name))
       continue
+
     const sent = form.fields.get(name)
 
     if (rule.name === 'object') {
       unmet.push(`\`${name}\` must be an object, and a form sends only text, files and lists of them`)
       continue
     }
+
     if (rule.isRequired && !sent) {
       unmet.push(`\`${name}\` is required, and this form has no control named \`${name}\``)
       continue
     }
+
     if (!sent || sent.computed)
       continue
 
@@ -139,6 +148,7 @@ export function unmetFormRules(form: ViewForm, validations: ActionValidations, s
       const onlyCheckboxes = [...sent.kinds].every(kind => kind === 'checkbox')
       if (rule.isRequired && onlyCheckboxes)
         unmet.push(`\`${name}\` is a required yes or no sent only by a checkbox, which sends nothing when it is not ticked`)
+
       for (const value of sent.values) {
         if (!BOOLEAN_FORM_VALUES.has(value))
           unmet.push(`\`${name}\` must be a yes or no, and the page sends "${value}" for it`)
@@ -146,12 +156,14 @@ export function unmetFormRules(form: ViewForm, validations: ActionValidations, s
     }
     else if (rule.name === 'enum' && Array.isArray(rule.allowedValues)) {
       const allowed = new Set(rule.allowedValues.map(String))
+
       for (const value of sent.values) {
         if (value !== '' && !allowed.has(value))
           unmet.push(`\`${name}\` must be one of ${[...allowed].map(entry => `"${entry}"`).join(', ')}, and the page offers "${value}"`)
       }
     }
   }
+
   return unmet
 }
 
@@ -177,13 +189,16 @@ export function describeFormRules(forms: ViewForm[], routes: FormRuleRoute[]): {
     .map(route => ({ ...route, pattern: routePattern(route.path) }))
   const problems: string[] = []
   let checked = 0
+
   for (const form of forms) {
     if (!form.action.startsWith('/') || form.action.startsWith('//'))
       continue
+
     const path = form.action.split(/[?#]/)[0]!
     const route = posting.find(candidate => candidate.pattern.test(path))
     if (!route?.validations)
       continue
+
     checked++
     const supplied = new Set([
       ...[...route.path.matchAll(/\{([^}?]+)\??\}|:([A-Za-z_]\w*)/g)].map(match => match[1] ?? match[2]!),
@@ -192,8 +207,10 @@ export function describeFormRules(forms: ViewForm[], routes: FormRuleRoute[]): {
     for (const sentence of unmetFormRules(form, route.validations, supplied))
       problems.push(`${form.file}:${form.line} posts to ${path}: ${sentence}`)
   }
+
   if (problems.length === 0)
     return { status: 'pass', message: `${checked} form${checked === 1 ? '' : 's'} can meet the rules of the action ${checked === 1 ? 'it posts' : 'they post'} to` }
+
   return {
     status: 'warn',
     message: `${problems.length} rule${problems.length === 1 ? '' : 's'} a page's form cannot meet, so the form is refused however it is filled in:\n${problems.map(line => `  ${line}`).join('\n')}`,
@@ -206,21 +223,25 @@ export async function collectViewForms(root: string): Promise<ViewForm[]> {
   const { join, relative } = await import('node:path')
   const seen = new Set<string>()
   const forms: ViewForm[] = []
+
   for (const base of [join(root, 'resources'), join(root, 'storage/framework/defaults/resources')]) {
     for (const folder of ['views', 'components']) {
       const directory = join(base, folder)
       if (!existsSync(directory))
         continue
+
       for (const file of new Bun.Glob('**/*.stx').scanSync({ cwd: directory })) {
         const key = `${folder}/${file}`
         if (seen.has(key))
           continue
+
         seen.add(key)
         const path = join(directory, file)
         forms.push(...parseViewForms(readFileSync(path, 'utf8'), relative(root, path)))
       }
     }
   }
+
   return forms
 }
 
@@ -234,17 +255,22 @@ export async function collectFormRuleReport(root: string): Promise<{ status: 'pa
   const { existingRouteFiles } = await import('./hq-routes')
   await router.loadRoutes(await existingRouteFiles(await router.appRouteRegistry()))
   const routes: FormRuleRoute[] = []
+
   for (const route of router.listRegisteredRoutes()) {
     if (route.method.toUpperCase() !== 'POST')
       continue
+
     let validations: ActionValidations | undefined
+
     try {
       validations = (route.action?.validations ?? (route.handler ? await router.resolveActionValidations(route.handler) : undefined)) as ActionValidations | undefined
     }
     catch {
       // An action that does not load is reported by the server, not here.
     }
+
     routes.push({ method: route.method, path: route.path, validations })
   }
+
   return describeFormRules(forms, routes)
 }

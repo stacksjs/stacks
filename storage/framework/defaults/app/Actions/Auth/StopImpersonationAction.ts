@@ -13,6 +13,7 @@ function isHttpsRequest(request: RequestInstance): boolean {
   const proto = request.header?.('x-forwarded-proto') ?? request.headers?.get?.('x-forwarded-proto')
   if (typeof proto === 'string' && proto.split(',')[0]?.trim().toLowerCase() === 'https')
     return true
+
   return typeof request.url === 'string' && request.url.startsWith('https://')
 }
 
@@ -70,6 +71,7 @@ async function findActiveSessionForActor(actorId: number, sessionId?: string): P
     const row = rows[0]
     if (!row)
       return null
+
     return {
       id: String(row.id),
       actorId: Number(row.actor_id),
@@ -83,6 +85,7 @@ async function findActiveSessionForActor(actorId: number, sessionId?: string): P
   catch (err) {
     if (isMissingTableError(err))
       return null
+
     throw err
   }
 }
@@ -113,6 +116,7 @@ export default new Action({
 
     if (!session) {
       const credential = readImpersonationCredential(request)
+
       if (credential) {
         try {
           session = await store.find(hashCredential(credential))

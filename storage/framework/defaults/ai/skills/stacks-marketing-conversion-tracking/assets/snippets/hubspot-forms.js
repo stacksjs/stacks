@@ -17,11 +17,14 @@
   function fireConversion(formId, conversionId, acceptedContext) {
     var id = formId ? String(formId) : '';
     if (typeof conversionId !== 'string' || !conversionId) return false;
+
     var key = '$' + conversionId;
     if (seenConversions[key]) return false;
+
     seenConversions[key] = true;
     var handled = false;
     var adapter = window.__ctHubspotMethod2Handler;
+
     if (typeof adapter === 'function') {
       try {
         handled = adapter({
@@ -45,17 +48,22 @@
         return false;
       }
     }
+
     return true;
   }
 
   function claimLegacyEvent(event) {
     if (!event || typeof event !== 'object') return false;
+
     if (seenLegacyEvents && typeof seenLegacyEvents.has === 'function') {
       if (seenLegacyEvents.has(event)) return false;
+
       seenLegacyEvents.add(event);
       return true;
     }
+
     if (seenLegacyEvents.indexOf(event) !== -1) return false;
+
     seenLegacyEvents.push(event);
     return true;
   }
@@ -91,10 +99,13 @@
       // with a made-up instance id is ignored.
       var api = hubspotFormsApi();
       if (!api || typeof api.getFormFromEvent !== 'function') return;
+
       var form = api.getFormFromEvent(event);
+
       if (!form || typeof form.getFormId !== 'function' ||
           typeof form.getInstanceId !== 'function' ||
           typeof form.getConversionId !== 'function') return;
+
       if (form.getFormId() !== detail.formId ||
           form.getInstanceId() !== detail.instanceId) return;
       // HubSpot documents getConversionId as valid after successful
@@ -126,10 +137,12 @@
     try {
       // Reject an unbound source before even reading its structured-clone data.
       if (!isTrustedOrigin(event)) return;
+
       var data = event && event.data;
       if (!data || typeof data !== 'object') return;
       if (data.type !== 'hsFormCallback') return;
       if (data.eventName !== 'onFormSubmitted') return;
+
       var formId = data.id;
       if (typeof formId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(formId)) return;
       if (!claimLegacyEvent(event)) return;
@@ -139,11 +152,13 @@
       // new conversion, so cross-event deduplication is not claimed.
       var handled = false;
       var adapter = window.__ctHubspotMethod2Handler;
+
       if (typeof adapter === 'function') {
         try {
           handled = adapter({ formId: formId, legacyEvent: event }) === true;
         } catch (e) { handled = false; }
       }
+
       if (!handled) {
         try {
           window.dataLayer = window.dataLayer || [];

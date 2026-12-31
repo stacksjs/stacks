@@ -161,6 +161,7 @@ export async function verifyEnvelope<TPayload>(
     return { valid: false, reason: 'Envelope has expired.' }
 
   let sigBytes: Buffer
+
   try {
     sigBytes = Buffer.from(envelope.signatureBase64Url, 'base64url')
   }
@@ -169,6 +170,7 @@ export async function verifyEnvelope<TPayload>(
   }
 
   let ok = false
+
   try {
     const key = createPublicKey(publicKeyPem)
     ok = verify(null, envelopeSigningBytes(envelope), key, sigBytes)

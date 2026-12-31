@@ -75,6 +75,7 @@ const SAFE_CSS_FONT_RE = /^[a-zA-Z0-9\s,'_-]+$/
 function sanitizeCssColor(value: string | undefined, fallback: string): string {
   if (!value || typeof value !== 'string')
     return fallback
+
   const trimmed = value.trim()
   return SAFE_CSS_COLOR_RE.test(trimmed) ? escapeHtml(trimmed) : fallback
 }
@@ -86,6 +87,7 @@ function sanitizeCssFontFamily(value: string | undefined, fallback: string): str
   const normalized = value.trim().replace(/"/g, '\'')
   if (!normalized || !SAFE_CSS_FONT_RE.test(normalized))
     return escapeHtml(fallback)
+
   return escapeHtml(normalized)
 }
 
@@ -123,9 +125,11 @@ function sanitizeUrl(url: string): string {
   if (!trimmed || /[\u0000-\u001F\u007F\\]/.test(trimmed) || trimmed.startsWith('//')) {
     return '#'
   }
+
   if (/^(?:https?:|mailto:|tel:|cid:|\/(?![/\\])|#)/i.test(trimmed)) {
     return trimmed
   }
+
   return '#'
 }
 
@@ -134,6 +138,7 @@ function contrastButtonText(bgColor: string): string {
   let r = 0
   let g = 0
   let b = 0
+
   if (clean.length === 3) {
     r = Number.parseInt(clean[0]! + clean[0]!, 16)
     g = Number.parseInt(clean[1]! + clean[1]!, 16)
@@ -147,12 +152,15 @@ function contrastButtonText(bgColor: string): string {
   else {
     return '#ffffff'
   }
+
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
     return '#ffffff'
+
   const toLinear = (c: number) => {
     const s = c / 255
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
   }
+
   const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
   return luminance > 0.30 ? '#111827' : '#ffffff'
 }
@@ -182,12 +190,15 @@ const MARKDOWN_LOCATION_KEYS = new Set(['where', 'location', 'frame', 'file'])
 function repairMarkdownLocation(raw: string): string {
   const trimmed = raw.trim()
   if (!trimmed) return ''
+
   const expected: string[] = []
+
   for (const ch of trimmed) {
     if (ch === '(') expected.push(')')
     else if (ch === '[') expected.push(']')
     else if ((ch === ')' || ch === ']') && expected.at(-1) === ch) expected.pop()
   }
+
   let fixed = trimmed
   while (expected.length > 0)
     fixed += expected.pop()!
@@ -199,26 +210,33 @@ const FORBIDDEN_DATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 function resolvePath(data: Record<string, unknown>, keyPath: string): unknown {
   const parts = keyPath.split('.')
   let current: unknown = data
+
   for (const part of parts) {
     if (!part || FORBIDDEN_DATA_KEYS.has(part)) {
       return undefined
     }
+
     if (current === null || current === undefined || typeof current !== 'object') {
       return undefined
     }
+
     if (!Object.hasOwn(current, part)) {
       return undefined
     }
+
     current = (current as Record<string, unknown>)[part]
   }
+
   return current
 }
 
 function interpolateVariables(source: string, data?: Record<string, unknown>): string {
   if (!data) return source
+
   return source.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
     const val = resolvePath(data, key)
     if (val === undefined || val === null) return ''
+
     return String(val)
   })
 }
@@ -230,6 +248,7 @@ function interpolateVariables(source: string, data?: Record<string, unknown>): s
  */
 function parseComponentParams(raw?: string): Record<string, string> {
   if (!raw) return {}
+
   const trimmed = raw.trim()
   const params: Record<string, string> = {}
 
@@ -240,10 +259,12 @@ function parseComponentParams(raw?: string): Record<string, string> {
   while ((match = pairRegex.exec(trimmed)) !== null) {
     const key = match[1] ?? match[2] ?? match[3]
     const value = match[4] ?? match[5] ?? match[6] ?? ''
+
     if (key) {
       params[key] = value
     }
   }
+
   return params
 }
 
@@ -269,9 +290,11 @@ function extractComponents(
   const markdown = source.replace(componentRegex, (_full, name: string, rawParams: string | undefined, inner: string) => {
     const rawParsedParams = parseComponentParams(rawParams)
     const params: Record<string, string> = {}
+
     for (const [k, v] of Object.entries(rawParsedParams)) {
       params[k] = interpolateVariables(v, data)
     }
+
     const trimmedInner = interpolateVariables(inner.trim(), data)
     const token = `@@MAILCOMPONENT:${nonce}:${placeholders.length}@@`
 
@@ -368,9 +391,11 @@ function extractComponents(
         .map((line) => {
           const sep = line.indexOf(':')
           if (sep <= 0) return null
+
           const label = line.slice(0, sep).trim()
           const rawVal = line.slice(sep + 1).trim()
           if (!label || !rawVal) return null
+
           const key = label.toLowerCase()
           const value = MARKDOWN_LOCATION_KEYS.has(key) ? repairMarkdownLocation(rawVal) : rawVal
           return { label, value, mono: MARKDOWN_MONO_KEYS.has(key) }
@@ -518,6 +543,7 @@ function splitTableRow(line: string): string[] {
 function isTableSeparator(line: string): boolean {
   const trimmed = line.trim()
   if (!trimmed.includes('|') && !trimmed.includes('-')) return false
+
   const cells = splitTableRow(trimmed)
   return cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))
 }
@@ -528,6 +554,7 @@ function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'> 
     const ends = cell.endsWith(':')
     if (starts && ends) return 'center'
     if (ends) return 'right'
+
     return 'left'
   })
 }
@@ -565,10 +592,12 @@ function renderMarkdownBlocks(
     if (trimmed.startsWith('```')) {
       const codeLines: string[] = []
       i++
+
       while (i < lines.length && !lines[i]!.trim().startsWith('```')) {
         codeLines.push(lines[i]!)
         i++
       }
+
       if (i < lines.length) i++ // skip closing fence
       const codeContent = codeLines.join('\n')
       htmlBlocks.push(
@@ -588,6 +617,7 @@ function renderMarkdownBlocks(
 
     // Heading (# .. ######)
     const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/)
+
     if (headingMatch) {
       const level = headingMatch[1]!.length
       const content = headingMatch[2]!.replace(/\s+#+\s*$/, '')
@@ -606,10 +636,12 @@ function renderMarkdownBlocks(
     // Blockquote (> ...)
     if (trimmed.startsWith('>')) {
       const quoteLines: string[] = []
+
       while (i < lines.length && lines[i]!.trim().startsWith('>')) {
         quoteLines.push(lines[i]!.trim().replace(/^>\s?/, ''))
         i++
       }
+
       const inner = renderMarkdownBlocks(quoteLines.join('\n'), theme, nonce)
       htmlBlocks.push(
         `<blockquote style="margin: 16px 0; padding: 12px 16px; border-left: 4px solid ${theme.panelBorderColor}; background-color: ${theme.panelBackgroundColor}; color: ${theme.mutedTextColor};">${inner.html}</blockquote>`,
@@ -624,6 +656,7 @@ function renderMarkdownBlocks(
       const alignments = parseTableAlignments(lines[i + 1]!)
       i += 2
       const rows: string[][] = []
+
       while (i < lines.length && lines[i]!.trim().includes('|') && lines[i]!.trim() !== '') {
         rows.push(splitTableRow(lines[i]!))
         i++
@@ -656,10 +689,12 @@ function renderMarkdownBlocks(
     // Unordered list
     if (/^[-*+]\s+/.test(trimmed)) {
       const items: string[] = []
+
       while (i < lines.length && /^[-*+]\s+/.test(lines[i]!.trim())) {
         items.push(lines[i]!.trim().replace(/^[-*+]\s+/, ''))
         i++
       }
+
       const lis = items
         .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme, nonce)}</li>`)
         .join('\n')
@@ -671,10 +706,12 @@ function renderMarkdownBlocks(
     // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = []
+
       while (i < lines.length && /^\d+\.\s+/.test(lines[i]!.trim())) {
         items.push(lines[i]!.trim().replace(/^\d+\.\s+/, ''))
         i++
       }
+
       const lis = items
         .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme, nonce)}</li>`)
         .join('\n')
@@ -685,6 +722,7 @@ function renderMarkdownBlocks(
 
     // Paragraph (consume consecutive plain lines)
     const paraLines: string[] = []
+
     while (
       i < lines.length
       && lines[i]!.trim() !== ''
@@ -699,9 +737,11 @@ function renderMarkdownBlocks(
       if (lines[i]!.trim().includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]!)) {
         break
       }
+
       paraLines.push(lines[i]!.trim())
       i++
     }
+
     const paraText = paraLines.join(' ')
     htmlBlocks.push(
       `<p class="email-text" style="margin: 0 0 16px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.65;">${renderInlineMarkdown(paraText, theme, nonce)}</p>`,
@@ -849,6 +889,7 @@ export function renderMarkdownEmail(
 
   let html = rendered.html
   let text = rendered.text
+
   for (const ph of placeholders) {
     html = html.replace(ph.token, () => ph.html)
     text = text.replace(ph.token, () => ph.text)

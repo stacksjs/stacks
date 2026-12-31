@@ -16,6 +16,7 @@ export default new Action({
     const access = await seatLicense(request)
     if (access.error)
       return access.error
+
     const userId = Number(request.get('userId'))
     if (!Number.isSafeInteger(userId) || userId < 1)
       return response.json({ ok: false, reason: 'invalid-user', message: 'userId must be a team member\'s user id.' }, 422)
@@ -23,6 +24,7 @@ export default new Action({
     const result = await licensing.assignLicenseSeat({ key: access.license.key, userId })
     if (!result.ok)
       return refusal(result.reason, result.message)
+
     return response.json({ ok: true, seat: result.seat })
   },
 })

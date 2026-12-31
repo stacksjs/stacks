@@ -63,6 +63,7 @@ export async function swapReindex(driver: SearchEngineDriver, options: SwapReind
 
   const { alias } = options
   const current = await driver.getAlias(alias)
+
   if (!current) {
     const collections = await driver.metrics()
     const isCollection = collections.indexes?.some(entry => entry.name === alias)
@@ -78,6 +79,7 @@ export async function swapReindex(driver: SearchEngineDriver, options: SwapReind
   await driver.createIndex(index, { ...(options.schema ? { schema: options.schema } : {}), ...(options.settings ? { settings: options.settings } : {}) })
 
   let documents: number
+
   try {
     documents = await options.importInto(index)
     const counted = await documentCount(driver, index)
@@ -108,6 +110,7 @@ export async function reindexModelsWithSwap(
   try {
     const driver = await searchEngineReady()
     const results: SwapReindexResult[] = []
+
     for (const { file, model } of await selectedSearchModels(modelOption)) {
       const trait = model.traits?.useSearch
       const alias = searchIndexName(trait, getTableName(model, file))
@@ -127,6 +130,7 @@ export async function reindexModelsWithSwap(
       log.info(`[search] ${name}: ${result.documents} document(s) in ${result.index}; "${alias}" now points at it${result.previous ? ` (was ${result.previous}${result.previousKept ? ', kept' : ', dropped'})` : ''}`)
       results.push(result)
     }
+
     return ok(results)
   }
   catch (error) {
@@ -145,15 +149,19 @@ export async function manageSearchAlias(
     const driver = await searchEngineReady()
     if (!alias)
       return ok(await driver.listAliases())
+
     if (options.delete) {
       await driver.deleteAlias(alias)
       return ok([] as SearchAlias[])
     }
+
     if (!index) {
       const found = await driver.getAlias(alias)
       if (!found) return err(`No alias named "${alias}"`)
+
       return ok([found])
     }
+
     return ok([await driver.upsertAlias(alias, index)])
   }
   catch (error) {

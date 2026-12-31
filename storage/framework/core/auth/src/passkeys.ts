@@ -12,12 +12,15 @@ export interface PasskeyRelyingParty { origin: string, name: string }
 export class PasskeyError extends Error {}
 const TTL = 5 * 60 * 1000
 const digest = (token: string): string => createHash('sha256').update(token).digest('hex')
+
 function relyingParty(party: PasskeyRelyingParty): { origin: string, rpID: string } {
   const url = new URL(party.origin)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost'))))
     throw new Error('Passkeys require HTTPS or localhost')
+
   return { origin: url.origin, rpID: url.hostname }
 }
+
 interface Ceremony { id: string, challenge: string, user_id: number | null, purpose: string, expires_at: string }
 const CEREMONY_PRUNE_INTERVAL_MS = 60_000
 let lastCeremonyPruneAt = 0
@@ -30,12 +33,16 @@ async function issue(purpose: 'registration' | 'authentication' | 'confirmation'
     lastCeremonyPruneAt = now
     await db.deleteFrom('passkey_ceremonies').where('expires_at', '<', sqlDateTime(new Date(now))).execute()
   }
+
   await db.insertInto('passkey_ceremonies').values({ id: digest(token), user_id: userId, purpose,
     challenge: Buffer.from(challenge).toString('base64url'), origin, expires_at: sqlDateTime(new Date(now + TTL)) } as never).execute()
+
   return token
 }
+
 async function consume(token: unknown, purpose: string, origin: string, userId?: number): Promise<Ceremony> {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PasskeyError('Passkey request expired. Please try again.')
+
   const row = await db.primary.selectFrom('passkey_ceremonies').selectAll().where('id', '=', digest(token))
     .where('purpose', '=', purpose).where('origin', '=', origin).executeTakeFirst() as Ceremony | undefined
   if (!row || (userId !== undefined && Number(row.user_id) !== userId)) throw new PasskeyError('Passkey request expired. Please try again.')
@@ -43,6 +50,7 @@ async function consume(token: unknown, purpose: string, origin: string, userId?:
   const claimed = await db.deleteFrom('passkey_ceremonies').where('id', '=', row.id).execute()
   if (mutationCount(claimed) !== 1 || (parseSqlDateTime(row.expires_at)?.getTime() ?? 0) <= Date.now())
     throw new PasskeyError('Passkey request expired. Please try again.')
+
   return row
 }
 
@@ -63,9 +71,11 @@ export const PASSKEY_NAME_MAX = 100
 export function normalizePasskeyName(value: unknown): string | null {
   if (value === undefined || value === null) return null
   if (typeof value !== 'string') throw new PasskeyError('A passkey name must be text.')
+
   const name = value.replace(/\s+/g, ' ').trim()
   if (!name) return null
   if (name.length > PASSKEY_NAME_MAX) throw new PasskeyError(`A passkey name can be at most ${PASSKEY_NAME_MAX} characters.`)
+
   return name
 }
 
@@ -74,12 +84,14 @@ export async function finishPasskeyRegistration(userId: number, token: unknown, 
   const { origin, rpID } = relyingParty(party)
   const ceremony = await consume(token, 'registration', origin, userId)
   let verified
+
   try {
     verified = await verifyRegistrationResponse(registrationCredentialFromJSON(credential), Buffer.from(ceremony.challenge, 'base64url'), origin, rpID, { requireUserVerification: true })
   }
   catch { throw new PasskeyError('Passkey could not be verified.') }
   const info = verified.registrationInfo
   if (!verified.verified || !info || info.credential.id.length > 255) throw new PasskeyError('Passkey could not be verified.')
+
   await db.insertInto('passkeys').values({ id: info.credential.id, user_id: userId,
     cred_public_key: Buffer.from(info.credential.publicKey).toString('base64url'),
     webauthn_user_id: createHash('sha256').update(`stacks:passkey:${rpID}:${userId}`).digest('base64url'),
@@ -87,12 +99,14 @@ export async function finishPasskeyRegistration(userId: number, token: unknown, 
     backup_eligible: info.credentialDeviceType === 'multiDevice', backup_status: info.credentialBackedUp,
     transports: JSON.stringify(knownTransports(credential.response.transports)), name, created_at: sqlDateTime(), last_used_at: null } as never).execute()
 }
+
 export async function beginPasskeyAuthentication(party: PasskeyRelyingParty): Promise<{ ceremony: string, options: AuthenticationOptionsJSON }> {
   const { origin, rpID } = relyingParty(party)
   // No account lookup or allowCredentials: supports autofill and never enumerates accounts.
   const options = generateAuthenticationOptions({ rpID, userVerification: 'required' })
   return { ceremony: await issue('authentication', options.challenge, null, origin), options: authenticationOptionsToJSON(options) }
 }
+
 export async function finishPasskeyAuthentication(token: unknown, credential: AuthenticationCredentialJSON, party: PasskeyRelyingParty): Promise<number> {
   const { origin, rpID } = relyingParty(party)
   const ceremony = await consume(token, 'authentication', origin)
@@ -121,9 +135,11 @@ export async function finishEmailPasskeyAuthentication(email: string, credential
   const { origin, rpID } = relyingParty(party)
   const user = await findAuthUserByEmail(email)
   if (!user) throw new PasskeyError('Passkey could not be verified.')
+
   const ceremony = await consume(signedChallenge(credential), 'email-sign-in', origin, Number(user.id))
   const userId = await verifyAssertion(ceremony, credential, origin, rpID)
   if (userId !== Number(user.id)) throw new PasskeyError('Passkey could not be verified.')
+
   return userId
 }
 
@@ -146,6 +162,7 @@ export async function beginPasskeyConfirmation(userId: number, party: PasskeyRel
   const { origin, rpID } = relyingParty(party)
   const passkeys = await getUserPasskeys(userId)
   if (!passkeys.length) throw new PasskeyError('No passkey is registered for this account.')
+
   const options = generateAuthenticationOptions({ rpID, userVerification: 'required', allowCredentials: passkeyDescriptors(passkeys) })
   return { ceremony: await issue('confirmation', options.challenge, userId, origin), options: authenticationOptionsToJSON(options) }
 }
@@ -165,11 +182,13 @@ async function verifyAssertion(ceremony: Ceremony, credential: AuthenticationCre
     if (!passkey) throw new PasskeyError('Passkey could not be verified.')
     if (decoded.response.userHandle && Buffer.from(decoded.response.userHandle).toString() !== passkey.webauthn_user_id)
       throw new PasskeyError('Passkey could not be verified.')
+
     const key = passkeyPublicKey(String(passkey.cred_public_key))
     const verified = await verifyAuthenticationResponse(decoded, Buffer.from(ceremony.challenge, 'base64url'), origin, rpID, key, Number(passkey.counter), { requireUserVerification: true })
     const counter = verified.authenticationInfo?.newCounter
     if (!verified.verified || counter === undefined || !await updatePasskeyCounter(Number(passkey.user_id), decoded.id, counter, { counter: Number(passkey.counter), cred_public_key: String(passkey.cred_public_key) }))
       throw new PasskeyError('Passkey could not be verified.')
+
     return Number(passkey.user_id)
   }
   catch { throw new PasskeyError('Passkey could not be verified.') }
@@ -198,10 +217,13 @@ export async function removePasskey(userId: number, credentialId: string, hasAlt
     if (getDatabaseDialect() !== 'sqlite') query = query.lockForUpdate()
     const user = await query.executeTakeFirst()
     if (!user) return false
+
     const keys = await getUserPasskeys(userId)
     if (!keys.some(key => key.id === credentialId)) return false
+
     const alternative = hasAlternativeSignIn ? await hasAlternativeSignIn(user) : typeof user.password === 'string' && user.password.length > 0
     if (keys.length === 1 && !alternative) throw new PasskeyError('Add a password or another passkey before removing your last passkey.')
+
     return mutationCount(await db.deleteFrom('passkeys').where('user_id', '=', userId).where('id', '=', credentialId).execute()) === 1
   })
 }

@@ -23,6 +23,7 @@ export default new Action({
       return response.json({ message: query.error }, 422)
 
     const currency = normalizeCommerceCurrency(config.commerce?.currency)
+
     try {
       const discounts = await readDiscountPage(query, currency)
       return {

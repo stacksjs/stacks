@@ -24,6 +24,7 @@ export function useWakeLock(): UseWakeLockReturn {
     const current = sentinel
     sentinel = null
     isActive.value = false
+
     if (current) {
       try {
         await current.release()
@@ -36,13 +37,16 @@ export function useWakeLock(): UseWakeLockReturn {
 
   async function request(): Promise<void> {
     if (!isSupported.value || unmounted) return
+
     const seq = ++requestSeq
+
     if (sentinel) {
       const prev = sentinel
       sentinel = null
       isActive.value = false
       await prev.release().catch(() => {})
     }
+
     try {
       const next = await navigator.wakeLock.request('screen')
       // If release() or unmount happened while the request was pending, immediately release
@@ -50,6 +54,7 @@ export function useWakeLock(): UseWakeLockReturn {
         await next.release().catch(() => {})
         return
       }
+
       sentinel = next
       isActive.value = true
       next.addEventListener('release', () => {

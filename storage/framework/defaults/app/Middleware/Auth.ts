@@ -42,6 +42,7 @@ function authorizationHeader(request: AuthMiddlewareRequest): string | null {
 
 async function stampTokenUser(request: AuthMiddlewareRequest, token: string): Promise<void> {
   const user = await Auth.getUserFromToken(token)
+
   if (!user) {
     // A token automatic logoff ended says so, and why, so the client can tell
     // the person instead of only sending them to sign in (stacksjs/stacks#3602).
@@ -78,6 +79,7 @@ async function authenticateViaRememberMe(request: AuthMiddlewareRequest): Promis
 
   const store = getDefaultRememberTokenStore()
   const verified = await verifyRememberCookie(rawRememberCookie, store, { graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: 'users' })
+
   if (!verified.valid || verified.userId === undefined) {
     setResponseCookie(request, clearRememberCookie())
     throw new HttpError(401, 'Unauthorized. Invalid or expired remember token.')
@@ -89,6 +91,7 @@ async function authenticateViaRememberMe(request: AuthMiddlewareRequest): Promis
     ? numericId
     : verified.userId
   const user = await User.find(lookupId as number)
+
   if (!user) {
     setResponseCookie(request, clearRememberCookie())
     throw new HttpError(401, 'Unauthorized. Remembered user not found.')
@@ -108,10 +111,12 @@ async function authenticateViaRememberMe(request: AuthMiddlewareRequest): Promis
 /** Stamp the request's user from its bearer token, auth cookie, session or remember-me cookie, or refuse it. */
 async function authenticate(request: AuthMiddlewareRequest): Promise<void> {
   const authHeader = authorizationHeader(request)
+
   if (authHeader && /^\s*bearer\b/i.test(authHeader)) {
     const token = parseBearerToken(authHeader)
     if (!token)
       throw new HttpError(401, 'Unauthorized. Invalid bearer token.')
+
     await stampTokenUser(request, token)
     return
   }
@@ -120,14 +125,17 @@ async function authenticate(request: AuthMiddlewareRequest): Promise<void> {
   // read under (stacksjs/stacks#2236).
   const tokenCookieName = authCookieName()
   const cookieToken = request.cookie?.(tokenCookieName)
+
   if (cookieToken) {
     await stampTokenUser(request, cookieToken)
     return
   }
 
   const sessionId = request.cookie?.('session_id')
+
   if (sessionId) {
     const user = await sessionUser(sessionId)
+
     if (user) {
       Auth.setUser(user)
       request._authenticatedUser = user

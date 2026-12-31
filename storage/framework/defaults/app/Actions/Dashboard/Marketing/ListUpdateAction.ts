@@ -14,6 +14,7 @@ export default new Action({
     const id = marketingRecordId(request)
     if (!id)
       return response.json({ message: 'A valid email list id is required.' }, 400)
+
     const data = marketingListWriteData(await request.all())
     const validationError = validateMarketingListWriteData(data)
     if (validationError)

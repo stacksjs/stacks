@@ -132,6 +132,7 @@ route.get('/typed/users/{id}/posts/{postId}', req => ({
   id: req.params.id,
   postId: req.params.postId,
 }))
+
   .whereNumber('id')
   .whereUuid('postId')
   .whereIn('id', ['1', '2'])

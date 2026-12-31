@@ -63,6 +63,7 @@ function isRuntimeDefect(error: unknown): boolean {
 function isNetworkFailure(error: unknown): boolean {
   if (!(error instanceof TypeError))
     return false
+
   const message = error.message.toLowerCase()
   return message.includes('fetch')
     || message.includes('network')
@@ -76,11 +77,13 @@ function flattenFieldErrors(errors: ApiErrorBody['errors']): Record<string, stri
     return undefined
 
   const out: Record<string, string> = {}
+
   for (const [field, value] of Object.entries(errors)) {
     const first = Array.isArray(value) ? value[0] : value
     if (typeof first === 'string' && first.trim())
       out[field] = first.trim()
   }
+
   return Object.keys(out).length > 0 ? out : undefined
 }
 
@@ -109,10 +112,12 @@ function usableMessage(body?: ApiErrorBody): string | undefined {
   for (const candidate of [body?.message, body?.error]) {
     if (typeof candidate !== 'string')
       continue
+
     const trimmed = candidate.trim()
     if (trimmed && !UNHELPFUL_LABELS.has(trimmed.toLowerCase()))
       return trimmed
   }
+
   return undefined
 }
 

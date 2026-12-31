@@ -60,6 +60,7 @@ function normalizeName(name: string): string | undefined {
   const cleaned = name.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\.stx$/, '')
   if (!cleaned || cleaned.split('/').includes('..'))
     return undefined
+
   return cleaned
 }
 
@@ -110,6 +111,7 @@ function locateView(name: string, defaultsRoot: string, projectRoot: string): St
     looked.push(base)
 
     const candidates = inTree ? [`${inTree}.stx`, `${inTree}/index.stx`] : ['index.stx']
+
     for (const relativePath of candidates) {
       if (!existsSync(join(base, relativePath)))
         continue

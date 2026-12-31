@@ -178,6 +178,7 @@ const tableNames = ['pages', 'page_revisions', 'redirects', 'sites']
  */
 export async function refreshDatabase(): Promise<void> {
   await forceConfig()
+
   for (const table of tableNames) {
     await db.unsafe(`DELETE FROM ${table}`).execute()
   }

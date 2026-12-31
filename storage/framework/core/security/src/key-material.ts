@@ -32,10 +32,12 @@ export function requireAppKeyMaterial(
   if (!cleanPurpose) {
     throw new RangeError('requireAppKeyMaterial requires a non-empty purpose string')
   }
+
   const requestedLen = options.keyLength === undefined ? 32 : options.keyLength
   if (!Number.isFinite(requestedLen)) {
     throw new RangeError('requireAppKeyMaterial requires a finite keyLength')
   }
+
   const keyLength = Math.max(16, Math.min(64, Math.floor(requestedLen)))
   const env = options.env ?? process.env
   const raw = String(options.appKey ?? env.APP_KEY ?? '').trim()
@@ -53,10 +55,12 @@ export function requireAppKeyMaterial(
     if (!ephemeralDevRoot) {
       ephemeralDevRoot = randomBytes(32)
     }
+
     root = ephemeralDevRoot
   }
 
   const salt = Buffer.from(options.salt ?? 'stacks:key-material:v1', 'utf8')
+
   try {
     return Buffer.from(hkdfSync('sha256', root, salt, Buffer.from(cleanPurpose, 'utf8'), keyLength))
   }
@@ -74,8 +78,10 @@ export function sealPrivateKeyPem(
   if (!aadContext) {
     throw new RangeError('sealPrivateKeyPem requires a non-empty aadContext')
   }
+
   const key = requireAppKeyMaterial(options.purpose ?? 'stacks:private-key-at-rest:v1', options)
   const iv = randomBytes(GCM_IV_LEN)
+
   try {
     const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: GCM_TAG_LEN })
     cipher.setAAD(Buffer.from(aadContext, 'utf8'))
@@ -97,20 +103,26 @@ export function openPrivateKeyPem(
     if (options.allowPlaintextFallback === true && /^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(stored.trim())) {
       return stored
     }
+
     throw new Error('Encrypted private key envelope required (unwrapped plaintext key rejected)')
   }
+
   if (!aadContext) {
     throw new RangeError('openPrivateKeyPem requires a non-empty aadContext')
   }
+
   const parts = stored.slice(PEM_WRAP_PREFIX.length).split(':')
   if (parts.length !== 3) {
     throw new Error('Malformed encrypted private key envelope')
   }
+
   const [ivHex, tagHex, ctB64] = parts
   if (!/^[0-9a-f]{24}$/i.test(ivHex!) || !/^[0-9a-f]{32}$/i.test(tagHex!)) {
     throw new Error('Invalid encrypted private key IV or auth tag')
   }
+
   const key = requireAppKeyMaterial(options.purpose ?? 'stacks:private-key-at-rest:v1', options)
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex!, 'hex'), { authTagLength: GCM_TAG_LEN })
     decipher.setAAD(Buffer.from(aadContext, 'utf8'))

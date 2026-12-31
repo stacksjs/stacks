@@ -26,6 +26,7 @@ export default new Action({
     const query = parseNamedSearchQuery(key => request.get<unknown>(key, ''))
     if ('error' in query)
       return response.json({ message: query.error }, 422)
+
     const kind = String(request.get<unknown>('kind', '') ?? '').trim()
     if (kind && !(LICENSE_KEY_CHOICE_KINDS as readonly string[]).includes(kind))
       return response.json({ message: `kind must be one of ${LICENSE_KEY_CHOICE_KINDS.join(', ')}.` }, 422)
@@ -33,6 +34,7 @@ export default new Action({
     try {
       if (kind)
         return { ...await searchLicenseKeyChoices(kind as LicenseKeyChoiceKind, query), limit: query.limit }
+
       const [customers, products, orders] = await Promise.all(
         LICENSE_KEY_CHOICE_KINDS.map(each => searchLicenseKeyChoices(each, query)),
       )

@@ -80,11 +80,13 @@ export function releaseDesktopKind(declared: { webview: boolean, macos: boolean 
   if ((options.prepareOnly && options.publishPrepared) || ((options.prepareOnly || options.publishPrepared) && (options.packageOnly || options.dryRun)))
     return { error: 'Choose only one of --prepare-only, --publish-prepared, --package-only, and --dry-run.' }
   if (options.native && !declared.macos) return { error: 'config/desktop.ts has no macos section, so there is no AppKit app for --native to release.' }
+
   const kind = options.native || !declared.webview ? (declared.macos ? 'macos' : undefined) : 'webview'
   if (!kind) return { error: 'config/desktop.ts has no webview or macos section. `release:desktop` releases a desktop app people download; a Mac App Store app is `desktop:apple publish`.' }
   if (options.packageOnly && options.dryRun) return { error: '--package-only publishes nothing, so there is nothing for --dry-run to hold back. Pass one of them.' }
   if (options.packageOnly && kind === 'webview')
     return { error: declared.macos ? '--package-only packages the AppKit app (`macos`). Add --native: this config also declares a web view app, which `release:desktop` takes first.' : '--package-only packages an AppKit app (`macos`) for Pantry. A web view app is packaged by `buddy build:desktop --package`.' }
+
   return { kind }
 }
 
@@ -100,9 +102,11 @@ export async function recordMacosPantryArtifact(root: string, pkgVersion: string
   const { recordNativeArtifact } = await import('ts-pantry/native')
   const config = await loadMacosDesktop(root, pkgVersion)
   if (!config) throw new Error('config/desktop.ts has no macos section.')
+
   const output = macosOutputDirectory(root, config)
   const build = readMacosBuildRecord(output, config.appName)
   if (!build) throw new Error(`There is no build record for ${config.appName} in ${output}.`)
+
   const artifact = macosPantryArtifact(config, { output, architecture: build.architecture })
   recordNativeArtifact(root, artifact)
   return artifact.path
@@ -116,6 +120,7 @@ export async function recordMacosPantryArtifact(root: string, pkgVersion: string
 export function packageOnlyVersionProblem(configVersion: string, pkgVersion: string | undefined): string | undefined {
   if (!pkgVersion || !/^\d+\.\d+\.\d+$/.test(pkgVersion)) return `Pantry releases the version in package.json, which has to be major.minor.patch for a Mac app (got ${JSON.stringify(pkgVersion ?? null)}).`
   if (configVersion !== pkgVersion) return `macos.version is ${configVersion} but package.json says ${pkgVersion}. Pantry releases the package.json version: drop macos.version, or keep the two the same.`
+
   return undefined
 }
 
@@ -130,6 +135,7 @@ export function desktopRelease(buddy: CLI): void {
       try {
         const { generateUpdateKeypair } = await import('@stacksjs/desktop-build')
         const pair = generateUpdateKeypair(options.keyId)
+
         if (options.json) {
           process.stdout.write(`${JSON.stringify(pair, null, 2)}\n`)
           return
@@ -186,22 +192,27 @@ export function desktopRelease(buddy: CLI): void {
       const { hasMacosDesktop, hasWebviewDesktop } = await import('@stacksjs/desktop-build')
       const root = projectPath()
       const chosen = releaseDesktopKind({ webview: await hasWebviewDesktop(root), macos: await hasMacosDesktop(root) }, options)
+
       if ('error' in chosen) {
         await log.error(chosen.error)
         process.exit(ExitCode.FatalError)
       }
+
       const macos = chosen.kind === 'macos'
       Object.assign(process.env, releaseDesktopEnvironment(options), macos ? releaseMacosEnvironment(options) : {})
 
       let pkgVersion: string | undefined
+
       if (macos) {
         const { existsSync, readFileSync } = await import('node:fs')
         const { join } = await import('node:path')
         pkgVersion = existsSync(join(root, 'package.json')) ? (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string }).version : undefined
         if (options.target) await log.warn('--target is ignored: an AppKit app is built for this Mac\'s architecture.')
+
         if (options.packageOnly) {
           const { loadMacosDesktop } = await import('@stacksjs/desktop-build')
           const problem = packageOnlyVersionProblem((await loadMacosDesktop(root, pkgVersion))!.version, pkgVersion)
+
           if (problem) {
             await log.error(problem)
             process.exit(ExitCode.FatalError)
@@ -211,8 +222,10 @@ export function desktopRelease(buddy: CLI): void {
 
       const build = macos ? Action.BuildDesktopMacos : Action.BuildDesktopWebview
       const release = macos ? Action.ReleaseDesktopMacos : Action.ReleaseDesktop
+
       for (const action of (options.skipBuild || options.publishPrepared) ? [release] : [build, release]) {
         const result = await runAction(action, options)
+
         if (resultFailed(result)) {
           await outro('While running the release:desktop command, there was an issue', { startTime: perf, useSeconds: true }, result.error)
           process.exit(ExitCode.FatalError)
@@ -224,6 +237,7 @@ export function desktopRelease(buddy: CLI): void {
       // real release too, so the released app is the one Pantry can publish.
       if (macos && !options.dryRun && !options.prepareOnly && !options.publishPrepared) {
         const { readNativeAppConfig } = await import('ts-pantry/native')
+
         if (options.packageOnly) {
           await log.success(`Recorded ${await recordMacosPantryArtifact(root, pkgVersion)} in .pantry/native/artifact.json`)
         }
@@ -237,6 +251,7 @@ export function desktopRelease(buddy: CLI): void {
           }
         }
       }
+
       await outro('Exited', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -307,12 +322,14 @@ export function desktopRelease(buddy: CLI): void {
           const existing = readDesktopDistributionReceipt(options.verifyReceipt)
           if (!existing)
             throw new Error(`No valid DesktopDistributionReceipt found at ${options.verifyReceipt}`)
+
           const report = verifyDesktopDistributionReceipt(existing, {
             verifyArtifactsOnDisk: Boolean(options.verifyArtifacts),
             expectedCommit: options.commit,
             expectedVersion: options.appVersion,
             expectedBundleId: options.bundleId,
           })
+
           if (options.json) {
             process.stdout.write(`${JSON.stringify({ receipt: existing, verification: report }, null, 2)}\n`)
           }
@@ -322,6 +339,7 @@ export function desktopRelease(buddy: CLI): void {
               ? `Verification: VALID (${report.verifiedArtifacts} on-disk artifact(s) verified)\n`
               : `Verification: INVALID (${report.errors.join('; ')})\n`)
           }
+
           if (!report.valid)
             process.exitCode = ExitCode.FatalError
           return

@@ -30,25 +30,30 @@ function identifier(value: unknown, label: string): string {
   if (value === undefined || value === null) return ''
   if (typeof value !== 'string')
     throw new DeploymentRollbackError(`${label} must be a string.`)
+
   const normalized = value.trim().toLowerCase()
   if (!normalized) return ''
   if (!/^[a-z0-9][a-z0-9._-]{0,127}$/.test(normalized))
     throw new DeploymentRollbackError(`${label} must contain only letters, numbers, dots, underscores, and hyphens.`)
+
   return normalized
 }
 
 export function deploymentRollbackInput(input: Record<string, unknown>): DeploymentRollbackInput {
   let environment: string
+
   try {
     environment = deploymentEnvironment(input)
   }
   catch (error) {
     throw new DeploymentRollbackError(error instanceof Error ? error.message : 'Invalid rollback environment.')
   }
+
   const release = identifier(input.release, 'Release')
   const to = identifier(input.to, 'Release')
   if (release && to && release !== to)
     throw new DeploymentRollbackError('Release and to conflict.')
+
   return {
     environment,
     site: identifier(input.site, 'Site') || undefined,
@@ -75,9 +80,11 @@ async function run(input: DeploymentRollbackInput, preview: boolean): Promise<st
   const result = await runBoundedBuddy(commandArgs(input, preview), { timeoutMs })
   if (result.timedOut)
     throw new DeploymentRollbackError(`The rollback command timed out after ${Math.round(timeoutMs / 1000)}s.`)
+
   const output = plainOutput([result.stdout, result.stderr].filter(Boolean).join('\n'))
   if (result.exitCode !== 0)
     throw new DeploymentRollbackError(output || 'The rollback command failed.')
+
   return output
 }
 
@@ -104,6 +111,7 @@ export async function executeDeploymentRollback(input: DeploymentRollbackInput, 
     throw new DeploymentRollbackError('The rollback preview changed. Review the current preview before continuing.')
   if (confirmation !== `rollback ${input.environment}`)
     throw new DeploymentRollbackError(`Type rollback ${input.environment} to confirm this recovery action.`)
+
   const output = await run(input, false)
   return { message: `Rollback for ${input.site || input.environment} completed.`, output }
 }

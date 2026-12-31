@@ -29,13 +29,16 @@ export async function readManufacturers(run: CommerceSqlRunner = db): Promise<{ 
   const rows = sqlRows(manufacturers)
   const ids = new Set(rows.map(row => commerceIdentifier(commerceValue(row, 'id'), 'Manufacturer')))
   const counts = new Map<string, number>()
+
   for (const group of sqlRows(linked)) {
     const product = commerceIdentifier(commerceValue(group, 'first_product_id'), 'Product')
     const id = commerceIdentifier(commerceValue(group, 'manufacturer_id'), `Product ${product}`, 'manufacturer_id')
     if (!ids.has(id))
       throw new TypeError(`Product ${product}.manufacturer_id references missing Manufacturer ${id}.`)
+
     counts.set(id, countOf(group.product_count))
   }
+
   const records = rows.map(row => normalizeManufacturerRecord(row, counts))
   return { records, summary: summarizeManufacturers(records) }
 }

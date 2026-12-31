@@ -95,6 +95,7 @@ export function evidenceCriteria(item: EvidenceItem): Record<ComplianceStandard,
     : item.checks.map((id) => {
         const check = COMPLIANCE_CHECKS.find(candidate => candidate.id === id)
         if (!check) throw new Error(`Evidence ${item.id} names a check that does not exist: ${id}.`)
+
         return check
       })
   const collect = (standard: ComplianceStandard): string[] => [...new Set([
@@ -142,6 +143,7 @@ export type EvidenceFile<T = unknown> =
 // eslint-disable-next-line pickier/no-unused-vars
 export function evidenceFile(item: EvidenceItem, context: EvidenceContext, result: { reason: string }): Extract<EvidenceFile<never>, { status: 'unavailable' }>
 export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, result: { data: T } | { reason: string }): EvidenceFile<T>
+
 export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, result: { data: T } | { reason: string }): EvidenceFile<T> {
   const evidence: EvidenceFileMetadata = {
     id: item.id,
@@ -163,6 +165,7 @@ export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, re
   catch {
     // A failed snapshot must not prevent the remaining files from being collected.
   }
+
   return { evidence, status: 'unavailable', reason: 'The collected data could not be saved as JSON.', data: null }
 }
 
@@ -193,11 +196,13 @@ export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<Ev
     ...items.map(({ file, item }) => `| \`${item.file}\`${file.status === 'unavailable' ? ' (not collected)' : ''} | ${cell(item.shows)} | ${file.evidence.supports.soc2.join(', ')} | ${file.evidence.supports.hipaa.join(', ')} | ${file.evidence.supports.gdpr.join(', ')} |`),
     '',
   ]
+
   if (missing.length) {
     lines.push('## Not collected', '')
     for (const { file, item } of missing) lines.push(`- \`${item.file}\`: ${cell(file.reason ?? 'no reason given')}`)
     lines.push('')
   }
+
   if (omitted.length)
     lines.push('## Omitted files', '', ...omitted.map(item => `- \`${item.file}\``), '')
 

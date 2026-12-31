@@ -55,10 +55,12 @@ export function applySecurityWaf<TConfig extends TsCloudConfig | undefined>(tsCl
   // GET HEAD POST OPTIONS and refuse a Stacks API's PUT, PATCH and DELETE once
   // the mode is `blocking`.
   const fromSecurity: Record<string, unknown> = { mode: 'detection', allowedMethods: [...DEFAULT_ALLOWED_METHODS] }
+
   for (const key of COMPUTE_FIELDS) {
     if (waf[key] !== undefined)
       fromSecurity[key] = structuredClone(waf[key])
   }
+
   const overrides = (explicit && typeof explicit === 'object' ? explicit : {}) as Record<string, unknown>
   const overridden = Object.keys(overrides).filter(key => key in fromSecurity && JSON.stringify(overrides[key]) !== JSON.stringify(fromSecurity[key]))
   if (overridden.length > 0)

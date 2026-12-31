@@ -54,6 +54,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
   // 1. APP_KEY strength
   const rawKey = (env.APP_KEY ?? '').trim()
   const keyBody = rawKey.startsWith('base64:') ? rawKey.slice(7) : rawKey
+
   if (!rawKey || PLACEHOLDER_KEYS.has(rawKey.toLowerCase() as 'changeme') || keyBody.length < 32) {
     checks.push({
       name: 'Production APP_KEY',
@@ -74,6 +75,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
     const normalized = (value ?? '').trim().toLowerCase()
     return normalized === 'true' || normalized === '1' || normalized === 'yes'
   }
+
   if (isDebugTruthy(env.DEBUG) || isDebugTruthy(env.APP_DEBUG)) {
     const enabledKey = isDebugTruthy(env.DEBUG) ? 'DEBUG' : 'APP_DEBUG'
     checks.push({
@@ -92,6 +94,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
 
   // 3. APP_URL must be public HTTPS
   const rawUrl = (env.APP_URL ?? '').trim()
+
   if (!rawUrl) {
     checks.push({
       name: 'Production APP_URL',
@@ -103,6 +106,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
     try {
       const parsed = new URL(rawUrl)
       const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+
       if (parsed.protocol !== 'https:') {
         checks.push({
           name: 'Production APP_URL',
@@ -136,6 +140,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
 
   // 4. APP_ENV
   const appEnv = (env.APP_ENV ?? '').trim().toLowerCase()
+
   if (appEnv !== 'production' && appEnv !== 'prod') {
     checks.push({
       name: 'Production APP_ENV',
@@ -153,6 +158,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
 
   // 5. DB_CONNECTION
   const dbConn = (env.DB_CONNECTION ?? '').trim().toLowerCase()
+
   if (!dbConn) {
     checks.push({
       name: 'Production Database',
@@ -171,6 +177,7 @@ export function evaluateProductionReadiness(env: ProductionEnvInput): readonly H
   // 6. Memory cache/session advisory
   const cacheDriver = (env.CACHE_DRIVER ?? '').trim().toLowerCase()
   const sessionDriver = (env.SESSION_DRIVER ?? '').trim().toLowerCase()
+
   if (cacheDriver === 'memory' || sessionDriver === 'memory') {
     checks.push({
       name: 'Production State',
@@ -213,6 +220,7 @@ async function probe(
   const start = Date.now()
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), timeoutMs)
+
   try {
     const message = await Promise.race([
       fn(),
@@ -306,6 +314,7 @@ export function doctor(buddy: CLI): void {
       // runs, tests pass, and then a lockfile-driven CI resolves something
       // else entirely and nobody can reproduce it locally.
       const modulesPath = resolve(process.cwd(), 'node_modules')
+
       try {
         if (lstatSync(modulesPath).isSymbolicLink()) {
           const target = resolve(process.cwd(), readlinkSync(modulesPath))
@@ -365,6 +374,7 @@ export function doctor(buddy: CLI): void {
 
       // Obsolete scaffold dependency declarations (stacksjs/stacks#2919).
       const depsPath = resolve(process.cwd(), 'config/deps.ts')
+
       if (existsSync(depsPath)) {
         const { describeSystemDependencies } = await import('../system-dependencies')
         checks.push({ name: 'System dependencies', ...describeSystemDependencies(readFileSync(depsPath, 'utf8')) })
@@ -389,6 +399,7 @@ export function doctor(buddy: CLI): void {
           // copy to compare, which is the point of it.
           if (!usesVendoredDefaults(root) && installedDefaultsVersion(root))
             return `Runs @stacksjs/defaults ${installedDefaultsVersion(root)} from node_modules (not vendored)`
+
           return 'Not a package-managed project (nothing to compare)'
         }
 
@@ -463,6 +474,7 @@ export function doctor(buddy: CLI): void {
 
       // Check Bun version against the framework minimum
       const bunVersion = process.versions.bun
+
       if (bunVersion && isSupportedBunVersion(bunVersion)) {
         checks.push({
           name: 'Bun Runtime',
@@ -499,8 +511,10 @@ export function doctor(buddy: CLI): void {
        * about not committing a lockfile nobody asked for.
        */
       const { storage } = await import('@stacksjs/storage')
+
       try {
         const pinnedBun = ((await storage.readPackageJson('./package.json')) as { engines?: { bun?: string } }).engines?.bun
+
         if (pinnedBun && bunVersion && bunVersion !== pinnedBun) {
           checks.push({
             name: 'Pinned Bun',
@@ -518,8 +532,10 @@ export function doctor(buddy: CLI): void {
 
       // Check Node version (optional but nice to have)
       const nodeVersion = process.versions.node
+
       if (nodeVersion) {
         const nodeMajor = Number.parseInt(nodeVersion.split('.')[0] || '0', 10)
+
         if (nodeMajor >= 18) {
           checks.push({
             name: 'Node.js',
@@ -539,6 +555,7 @@ export function doctor(buddy: CLI): void {
       // Check package.json exists
       try {
         const pkg = await storage.readPackageJson('./package.json')
+
         if ((pkg).name) {
           checks.push({
             name: 'package.json',
@@ -587,6 +604,7 @@ export function doctor(buddy: CLI): void {
         const { Database } = await import('bun:sqlite')
         const memory = new Database(':memory:')
         let version: string | undefined
+
         try {
           const row = memory.query('SELECT sqlite_version() AS version').get() as { version?: unknown } | null
           if (typeof row?.version === 'string')
@@ -595,10 +613,12 @@ export function doctor(buddy: CLI): void {
         finally {
           memory.close()
         }
+
         if (!version)
           throw new ProbeWarning('could not read sqlite_version() (skipped)')
         if (!isVersionGreaterThanOrEqual(version, minimumSqliteVersion))
           throw new Error(`v${version} is below the required v${minimumSqliteVersion} (system.sqlite in package.json); upgrade Bun for a newer bundled SQLite`)
+
         return `v${version}`
       })
 
@@ -615,14 +635,17 @@ export function doctor(buddy: CLI): void {
         const unsafe = (db as { unsafe?: (query: string) => RawStatement }).unsafe
         if (typeof unsafe !== 'function')
           throw new ProbeWarning('driver exposes no raw query method (skipped)')
+
         const statement = unsafe('SELECT 1')
         if (!statement || (typeof statement.then !== 'function' && typeof statement.execute !== 'function'))
           throw new ProbeWarning('driver returned a non-executable statement (skipped)')
+
         const result = typeof statement.execute === 'function' ? await statement.execute() : await statement
         if (result === undefined || result === null)
           throw new Error('probe query returned no result')
         if (Array.isArray(result) && result.length === 0)
           throw new Error('probe query returned no rows')
+
         return 'Reachable'
       })
 
@@ -664,8 +687,10 @@ export function doctor(buddy: CLI): void {
         const { auditUniqueIndexes } = await import('@stacksjs/database')
         const result = await auditUniqueIndexes()
         if (!result.supported) return 'Dialect not audited (skipped)'
+
         const skipped = result.skippedTables.length > 0 ? `, ${result.skippedTables.length} tables skipped (not migrated)` : ''
         if (result.missing.length === 0) return `${result.declared.length} declared unique constraints all indexed${skipped}`
+
         const sample = result.missing
           .slice(0, 5)
           .map(u => `${u.table}.${u.columns.join('+')}`)
@@ -673,6 +698,7 @@ export function doctor(buddy: CLI): void {
         const more = result.missing.length > 5 ? ` (+${result.missing.length - 5} more)` : ''
         const first = result.missing[0]
         if (!first) throw new Error('Unique-index audit reported missing entries without details')
+
         const example = `CREATE UNIQUE INDEX IF NOT EXISTS "${first.table}_${first.columns.join('_')}_unique" ON "${first.table}" ("${first.columns.join('", "')}")`
         throw new Error(`${result.missing.length}/${result.declared.length} declared unique constraints have no UNIQUE index: ${sample}${more}. Run \`buddy migrate\` (re-queues missing unique-index migrations, #1952) - dedupe duplicate rows first or migrate hard-fails; if no migration file exists run \`buddy generate:migrations\`, or create manually: ${example}`)
       }, 10000)
@@ -691,11 +717,14 @@ export function doctor(buddy: CLI): void {
         const result = await auditMigrationLedger()
         if (!result.supported) return 'Dialect not audited (skipped)'
         if (result.entries.length === 0) return 'No migration files'
+
         const { counts, orphans } = result
+
         if (!result.drift) {
           const evaluated = evaluateMigrationLedgerCheck(result)
           if (evaluated.status === 'warn')
             throw new ProbeWarning(evaluated.message)
+
           return evaluated.message
         }
 
@@ -725,6 +754,7 @@ export function doctor(buddy: CLI): void {
         const result = await findFkOrphans()
         if (!result.supported) return 'Dialect not audited (skipped)'
         if (result.total === 0) return 'No orphan rows (PRAGMA foreign_key_check clean)'
+
         const sample = result.orphans
           .slice(0, 5)
           .map(o => `${o.table}.${o.column} → ${o.parent} (${o.count})`)
@@ -732,6 +762,7 @@ export function doctor(buddy: CLI): void {
         const more = result.orphans.length > 5 ? ` (+${result.orphans.length - 5} more)` : ''
         const first = result.orphans[0]
         if (!first) throw new Error('Foreign-key audit reported orphan rows without details')
+
         throw new Error(`${result.total} orphan rows violate FKs: ${sample}${more}. Legacy rows written under foreign_keys=OFF (#1951). Review and clean manually, e.g. DELETE FROM ${first.table} WHERE ${first.column} IS NOT NULL AND ${first.column} NOT IN (SELECT id FROM ${first.parent}) - doctor never deletes data.`)
       }, 10000)
 
@@ -743,6 +774,7 @@ export function doctor(buddy: CLI): void {
         const v = await cache.get(k)
         await cache.del(k)
         if (v !== 1) throw new Error('round-trip failed')
+
         return 'Round-trip ok'
       })
 
@@ -812,6 +844,7 @@ export function doctor(buddy: CLI): void {
       const usesAws = (process.env.CLOUD_DRIVER || process.env.CLOUD_PROVIDER || '').toLowerCase() === 'aws'
         || (process.env.MAIL_MAILER || '').toLowerCase() === 'ses'
         || (process.env.FILESYSTEM_DRIVER || '').toLowerCase() === 's3'
+
       if (hasAwsCreds || hasAwsRole) {
         checks.push({
           name: 'AWS credentials',
@@ -848,6 +881,7 @@ export function doctor(buddy: CLI): void {
         const { findUnbackedManagedServices, hasOffsiteBackupDestination, unbackedDataMessage } = await import('../unbacked-data')
 
         let tsCloud: unknown
+
         try {
           tsCloud = (await import(cloudConfig)).tsCloud
         }
@@ -871,13 +905,17 @@ export function doctor(buddy: CLI): void {
       await probe(checks, '.env decryption', async () => {
         const fs = await import('node:fs')
         if (!fs.existsSync('.env')) return 'No .env (skipped)'
+
         const content = fs.readFileSync('.env', 'utf8')
         if (!/(?:^|=)(?:enc|encrypted):/m.test(content)) return 'No encrypted values'
+
         const privateKey = process.env.DOTENV_PRIVATE_KEY
         if (!privateKey) throw new Error('Encrypted values present but DOTENV_PRIVATE_KEY is unset')
+
         const { parse } = await import('@stacksjs/env')
         const { errors } = parse(content, { privateKey })
         if (errors.length > 0) throw new Error(errors.join('; '))
+
         return 'All encrypted values decrypt cleanly'
       })
 
@@ -893,6 +931,7 @@ export function doctor(buddy: CLI): void {
           || process.env.FILESYSTEM_DRIVER?.trim()
           || (filesystems as { driver?: string }).driver
           || 'local'
+
         if (driver === 's3') {
           const bucket = process.env.AWS_S3_BUCKET
             || process.env.AWS_BUCKET
@@ -904,6 +943,7 @@ export function doctor(buddy: CLI): void {
           if (!bucket) missing.push('AWS_BUCKET (or AWS_S3_BUCKET / S3_BUCKET)')
           if (!accessKeyId) missing.push('AWS_ACCESS_KEY_ID')
           if (!secretAccessKey) missing.push('AWS_SECRET_ACCESS_KEY')
+
           if (missing.length > 0) {
             checks.push({
               name: 'Storage credentials',
@@ -966,9 +1006,11 @@ export function doctor(buddy: CLI): void {
           const registryDir = path.join(os.homedir(), '.stacks', 'rpx', 'registry.d')
           const registered = new Set<string>()
           const deadRegistryFiles: string[] = []
+
           if (fs.existsSync(registryDir)) {
             for (const file of fs.readdirSync(registryDir)) {
               if (!file.endsWith('.json')) continue
+
               try {
                 const entry = JSON.parse(fs.readFileSync(path.join(registryDir, file), 'utf8')) as { to?: string, pid?: number }
                 if (entry.to && (entry.pid === undefined || isAlive(entry.pid)))
@@ -987,13 +1029,17 @@ export function doctor(buddy: CLI): void {
           // (`# rpx:pid=N`) or legacy `# Added by rpx` blocks.
           const hostsPath = '/etc/hosts'
           const hostsLines = fs.existsSync(hostsPath) ? fs.readFileSync(hostsPath, 'utf8').split('\n') : []
+
           for (let i = 0; i < hostsLines.length; i++) {
             const line = hostsLines[i] as string
+
             if (line.trim() === '# Added by rpx') {
               for (let j = i + 1; j < hostsLines.length; j++) {
                 const blockLine = (hostsLines[j] as string).trim()
                 if (blockLine === '' || blockLine.startsWith('#')) break
+
                 const names = blockLine.split('#')[0]?.trim().split(/\s+/).slice(1) ?? []
+
                 for (const name of names) {
                   if (!registered.has(name.toLowerCase()))
                     staleHosts.add(name)
@@ -1001,13 +1047,17 @@ export function doctor(buddy: CLI): void {
               }
               continue
             }
+
             const hash = line.indexOf('#')
             if (hash === -1) continue
+
             const marker = /^rpx(?::pid=(\d+))?$/.exec(line.slice(hash + 1).trim())
             if (!marker) continue
+
             const names = line.slice(0, hash).trim().split(/\s+/).slice(1)
             const pid = marker[1] ? Number.parseInt(marker[1], 10) : null
             const stale = pid !== null ? !isAlive(pid) : names.every(n => !registered.has(n.toLowerCase()))
+
             if (stale) {
               for (const name of names) staleHosts.add(name)
             }
@@ -1016,11 +1066,13 @@ export function doctor(buddy: CLI): void {
           // /etc/resolver/<domain>: rpx DNS files (nameserver 127.0.0.1,
           // port 15353) whose domain no live registry entry claims.
           const resolverDir = '/etc/resolver'
+
           if (fs.existsSync(resolverDir)) {
             for (const file of fs.readdirSync(resolverDir)) {
               try {
                 const content = fs.readFileSync(path.join(resolverDir, file), 'utf8')
                 if (!content.includes('127.0.0.1') || !content.includes('15353')) continue
+
                 const domain = file.toLowerCase()
                 const claimed = [...registered].some(host => host === domain || host.endsWith(`.${domain}`))
                 if (!claimed)
@@ -1097,10 +1149,12 @@ export function doctor(buddy: CLI): void {
         }))
 
         const busy = targets.filter(t => occupied.has(t.port))
+
         if (busy.length > 0) {
           const list = busy.map(t => `${t.name} :${t.port} (${t.envVar})`).join(', ')
           throw new ProbeWarning(`in use: ${list}. buddy dev will fail to bind; stop the process holding the port or set the override env var`)
         }
+
         return `All free: ${targets.map(t => `${t.name} :${t.port}`).join(', ')}`
       })
 
@@ -1112,11 +1166,14 @@ export function doctor(buddy: CLI): void {
         const { feature, overridesReady } = await import('@stacksjs/config')
         await overridesReady.catch(() => {})
         const orphans: Array<{ feature: string, count: number }> = []
+
         for (const name of FEATURE_NAMES) {
           if (feature(name)) continue
+
           const present = featurePathsPresent(name, undefined, { templateMatchesOnly: true })
           if (present.length > 0) orphans.push({ feature: name, count: present.length })
         }
+
         if (orphans.length > 0) {
           const summary = orphans
             .map(o => `${o.feature} (${o.count} path${o.count === 1 ? '' : 's'})`)

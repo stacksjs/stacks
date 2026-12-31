@@ -35,16 +35,19 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
 
   async set(name: string, scopeKey: string, value: FeatureValue): Promise<void> {
     let scoped = this.values.get(scopeKey)
+
     if (!scoped) {
       scoped = new Map()
       this.values.set(scopeKey, scoped)
     }
+
     scoped.set(name, this.clone(value))
   }
 
   async add(name: string, scopeKey: string, value: FeatureValue): Promise<FeatureValue> {
     const stored = this.values.get(scopeKey)?.get(name)
     if (stored !== undefined) return this.clone(stored)
+
     await this.set(name, scopeKey, value)
     return this.clone(value)
   }
@@ -66,7 +69,9 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
       this.values.clear()
       return
     }
+
     const wanted = new Set(names)
+
     for (const [scopeKey, scoped] of this.values) {
       for (const name of wanted) scoped.delete(name)
       if (scoped.size === 0) this.values.delete(scopeKey)
@@ -79,9 +84,11 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
 
   async scopes(name: string): Promise<Record<string, FeatureValue>> {
     const result: Record<string, FeatureValue> = {}
+
     for (const [scopeKey, scoped] of this.values) {
       const value = scoped.get(name)
       if (value === undefined) continue
+
       Object.defineProperty(result, scopeKey, {
         value: this.clone(value),
         enumerable: true,
@@ -89,11 +96,13 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
         writable: true,
       })
     }
+
     return result
   }
 
   async stored(scopeKey: string): Promise<Record<string, FeatureValue>> {
     const result: Record<string, FeatureValue> = {}
+
     for (const [name, value] of this.values.get(scopeKey) ?? []) {
       Object.defineProperty(result, name, {
         value: this.clone(value),
@@ -102,6 +111,7 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
         writable: true,
       })
     }
+
     return result
   }
 }

@@ -70,11 +70,13 @@ function validateMetric(metric: PairedMetricSummary, pairs: number, name: string
     throw new Error(`${name} contains an invalid change`)
   if (!Array.isArray(metric.pairedRatios) || metric.pairedRatios.length !== pairs)
     throw new Error(`${name} must contain ${pairs} paired ratios`)
+
   const pairIds = metric.pairedRatios.map(row => row.pair)
   if (new Set(pairIds).size !== pairs || pairIds.some(pair => !Number.isSafeInteger(pair) || pair < 0 || pair >= pairs))
     throw new Error(`${name} contains malformed pair identities`)
   if (metric.pairedRatios.some(row => !isPositive(row.ratio)))
     throw new Error(`${name} contains an invalid paired ratio`)
+
   const signs = [metric.runtimeLowerPairs, metric.runtimeEqualPairs, metric.runtimeHigherPairs]
   if (signs.some(value => !Number.isSafeInteger(value) || value < 0) || signs.reduce((sum, value) => sum + value, 0) !== pairs)
     throw new Error(`${name} sign counts must add up to ${pairs}`)
@@ -91,6 +93,7 @@ function validateBase(result: DiagnosticResult<unknown>, label: string): void {
     throw new Error(`${label} source changed during measurement`)
   if (!result.source?.before?.revision || result.source.before.revision !== result.source?.after?.revision)
     throw new Error(`${label} has inconsistent source revisions`)
+
   validateBuiltGraph(result.staticGraph?.root, `${label} root graph`)
   validateBuiltGraph(result.staticGraph?.runtime, `${label} runtime graph`)
   const rootGraph = result.staticGraph.root
@@ -98,6 +101,7 @@ function validateBase(result: DiagnosticResult<unknown>, label: string): void {
   const expectedByteDelta = runtimeGraph.totalBytes - rootGraph.totalBytes
   const expectedFileCountDelta = runtimeGraph.fileCount - rootGraph.fileCount
   const expectedPercentChange = ((runtimeGraph.totalBytes / rootGraph.totalBytes) - 1) * 100
+
   if (result.staticGraph.byteDelta !== expectedByteDelta
     || result.staticGraph.fileCountDelta !== expectedFileCountDelta
     || result.staticGraph.bytePercentChange !== expectedPercentChange)
@@ -128,6 +132,7 @@ function validateCombined(imported: ImportResult, ready: ReadyResult): void {
     ['root build graph', imported.staticGraph.root, ready.staticGraph.root],
     ['runtime build graph', imported.staticGraph.runtime, ready.staticGraph.runtime],
   ]
+
   for (const [name, left, right] of comparisons) {
     if (!same(left, right))
       throw new Error(`Startup diagnostics have mismatched ${name}`)
@@ -159,6 +164,7 @@ function validateCombined(imported: ImportResult, ready: ReadyResult): void {
   const responses = ready.samples.map(sample => JSON.stringify(sample.response))
   if (responses.some(response => response === undefined) || new Set(responses).size !== 1)
     throw new Error('Readiness samples contain inconsistent response evidence')
+
   const response = ready.samples[0]!.response!
   if (response.status !== 200 || response.mediaType !== 'application/json' || !/^[a-f\d]{64}$/.test(response.bodySha256))
     throw new Error('Readiness samples contain malformed response evidence')
@@ -238,14 +244,18 @@ ${metricRow('Ready-state RSS', ready.rssBytes, 'bytes', ready.pairs)}
 
 export function parseStartupReportOptions(args: readonly string[]): StartupReportOptions {
   const values: Record<string, string> = {}
+
   for (const argument of args) {
     const match = argument.match(/^--(import|ready|output)=(.+)$/)
     if (!match) throw new Error(`Unknown or incomplete startup report option: ${argument}`)
+
     values[match[1]!] = match[2]!
   }
+
   for (const name of ['import', 'ready', 'output']) {
     if (!values[name]) throw new Error(`Missing --${name}=... startup report option`)
   }
+
   return { importPath: values.import!, readyPath: values.ready!, output: values.output! }
 }
 

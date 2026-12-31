@@ -11,6 +11,7 @@ function canonicalize(value: unknown, depth = 0): unknown {
     return value
   if (Array.isArray(value))
     return value.map(v => canonicalize(v, depth + 1))
+
   const sorted: Record<string, unknown> = {}
   for (const k of Object.keys(value as Record<string, unknown>).sort())
     sorted[k] = canonicalize((value as Record<string, unknown>)[k], depth + 1)

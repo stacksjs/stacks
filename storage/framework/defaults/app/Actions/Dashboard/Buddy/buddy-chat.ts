@@ -41,6 +41,7 @@ export function buddyProviderStatus(
   environment: BuddyProviderEnvironment = process.env,
 ): BuddyProviderStatus {
   let configuration
+
   try {
     configuration = getAIProviderConfiguration({ ...config, default: config.default || 'openai' }, undefined, environment)
   }
@@ -89,6 +90,7 @@ const scopedHistories = new Map<string, AIMessage[]>()
 export async function buddyUserScope(request?: { user?: () => Promise<{ id?: string | number } | null | undefined> }): Promise<string | null> {
   if (!request?.user)
     return null
+
   try {
     const user = await request.user()
     if (user?.id !== undefined && user.id !== null)
@@ -101,6 +103,7 @@ export async function buddyUserScope(request?: { user?: () => Promise<{ id?: str
 export function getScopedBuddyHistory(scope: string | null, fallback: AIMessage[]): AIMessage[] {
   if (!scope)
     return fallback
+
   return scopedHistories.get(scope) ?? []
 }
 
@@ -109,12 +112,14 @@ export function appendScopedBuddyHistory(scope: string | null, message: AIMessag
     fallbackAdd(message)
     return
   }
+
   const existing = scopedHistories.get(scope) ?? []
   existing.push(message)
   if (existing.length > MAX_MESSAGES_PER_USER)
     existing.splice(0, existing.length - MAX_MESSAGES_PER_USER)
   scopedHistories.delete(scope)
   scopedHistories.set(scope, existing)
+
   if (scopedHistories.size > MAX_SCOPED_USERS) {
     const oldest = scopedHistories.keys().next().value
     if (oldest)
@@ -127,5 +132,6 @@ export function clearScopedBuddyHistory(scope: string | null, fallbackClear: () 
     fallbackClear()
     return
   }
+
   scopedHistories.delete(scope)
 }

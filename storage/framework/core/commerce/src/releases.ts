@@ -64,6 +64,7 @@ export function rolloutFromProduct(product: { release_mode?: unknown, release_in
 function parseTime(value: unknown): number | null {
   if (value == null || value === '') return null
   if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null
+
   const text = String(value).trim()
   const time = new Date(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : text).getTime()
   return Number.isFinite(time) ? time : null
@@ -82,6 +83,7 @@ export function unlockAt(config: RolloutConfig, index: number, purchasedAt: Date
   if (config.mode === 'scheduled') {
     const fixed = parseTime(override.releaseAt)
     if (fixed !== null) return new Date(fixed)
+
     const base = launch ?? purchasedAt.getTime()
     return new Date(base + stepsFor(config, index) * config.intervalDays * DAY_MS)
   }
@@ -90,6 +92,7 @@ export function unlockAt(config: RolloutConfig, index: number, purchasedAt: Date
     const offset = override.offsetDays
     if (offset != null && Number.isFinite(Number(offset)) && Number(offset) >= 0)
       return new Date(anchor + Number(offset) * DAY_MS)
+
     return new Date(anchor + stepsFor(config, index) * config.intervalDays * DAY_MS)
   }
 
@@ -99,10 +102,12 @@ export function unlockAt(config: RolloutConfig, index: number, purchasedAt: Date
 /** The release of every unit, in order, and whether it is open at `now`. */
 export function releaseSchedule(config: RolloutConfig, count: number, purchasedAt: Date, now: Date, overrides: UnitOverride[] = []): UnitRelease[] {
   const units: UnitRelease[] = []
+
   for (let index = 0; index < count; index++) {
     const at = unlockAt(config, index, purchasedAt, overrides[index] || {})
     units.push({ index, unlock_at: at.toISOString(), unlocked: at.getTime() <= now.getTime() })
   }
+
   return units
 }
 
@@ -113,10 +118,13 @@ export function releaseSchedule(config: RolloutConfig, count: number, purchasedA
  */
 export function unlockedPrefix(schedule: UnitRelease[]): number {
   let count = 0
+
   for (const unit of schedule) {
     if (!unit.unlocked) break
+
     count++
   }
+
   return count
 }
 
@@ -131,6 +139,7 @@ export function describeRollout(config: RolloutConfig, count: number, unit: 'vid
   if (count === 1) return `Available${launchText || ' immediately'}.`
   if (config.mode === 'all_at_once' || count <= config.initialCount)
     return `All ${plural(count)} available${launchText || ' immediately'}.`
+
   const every = config.intervalDays === 1 ? 'every day' : config.intervalDays === 7 ? 'every week' : `every ${config.intervalDays} days`
   const one = config.initialCount === 1
   const start = one ? `The first ${unit}` : `The first ${plural(config.initialCount)}`
@@ -138,6 +147,7 @@ export function describeRollout(config: RolloutConfig, count: number, unit: 'vid
     return `${start} ${one ? 'unlocks' : 'unlock'}${launchText || ' on purchase'}, then one more ${every}.`
   if (launchText)
     return `${start} ${one ? 'releases' : 'release'} on ${launchText.slice(6)}, then one more ${every}, on the same dates for everyone.`
+
   const since = launch === null ? '' : ` since ${new Date(launch).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`
   return `Releasing on a shared schedule${since}, one more ${unit} ${every}. Join now and everything already out is yours.`
 }

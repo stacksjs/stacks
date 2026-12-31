@@ -57,6 +57,7 @@ export function useWindowSize(options?: UseWindowSizeOptions): UseWindowSizeRetu
     try {
       onUnmounted(() => {
         win.removeEventListener('resize', update)
+
         if (listenOrientation) {
           win.removeEventListener('orientationchange', update)
         }

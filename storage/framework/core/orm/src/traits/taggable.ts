@@ -41,6 +41,7 @@ export function createTaggableMethods(tableName: string) {
     /** Add a tag to a record. Adding one it already has returns that tag. */
     async addTag(id: number, tag: { name: string, description?: string }): Promise<Record<string, unknown>> {
       assertId(id, 'addTag')
+
       if (!tag || typeof tag.name !== 'string' || tag.name.trim().length === 0) {
         throw new Error('[orm/taggable] addTag requires a non-empty tag.name')
       }
@@ -73,6 +74,7 @@ export function createTaggableMethods(tableName: string) {
         const added = await findTag()
         if (added) return added
       }
+
       throw new Error(`[orm/taggable] Could not add the tag "${tag.name}" to ${tableName} ${id}`)
     },
 

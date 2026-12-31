@@ -54,6 +54,7 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
       filtered = filtered.where('channel', '=', query.channel)
     if (query.status)
       filtered = filtered.where('status', '=', query.status)
+
     if (query.search) {
       const pattern = `%${escapeLikePattern(query.search.toLowerCase())}%`
       const dialect = getDatabaseDialect()
@@ -65,9 +66,11 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
           const match = lowerLike(`COALESCE(CAST(${column} AS ${castType}), '')`, pattern)
           group = index === 0 ? group.whereRaw(match) : group.orWhereRaw(match)
         }
+
         return group
       })
     }
+
     return filtered
   }
 

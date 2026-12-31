@@ -26,6 +26,7 @@ function toError(value: unknown): Error {
     return value
   if (typeof value === 'string')
     return new Error(value)
+
   try {
     const json = JSON.stringify(value)
     return new Error(json ?? String(value))
@@ -46,6 +47,7 @@ function instantiateThrowable(error: ThrowableInput, args: unknown[]): Error {
     return error
   if (typeof error === 'string')
     return new Error(error)
+
   if (typeof error === 'function') {
     // Distinguish an Error constructor (has prototype inheriting from Error) from a factory function
     if (error.prototype && (error.prototype instanceof Error || error === Error)) {
@@ -53,19 +55,23 @@ function instantiateThrowable(error: ThrowableInput, args: unknown[]): Error {
       const Ctor = error as new (...ctorArgs: unknown[]) => Error
       return new Ctor(...args)
     }
+
     const produced = (error as () => Error | string)()
     return produced instanceof Error ? produced : new Error(String(produced))
   }
+
   return toError(error)
 }
 
 function handleRescueReport(error: unknown, reportOpt: RescueReportOption): void {
   if (reportOpt === false)
     return
+
   if (typeof reportOpt === 'function') {
     reportOpt(toError(error))
     return
   }
+
   Exceptions.report(error)
 }
 
@@ -73,6 +79,7 @@ function resolveRescueFallback<F>(fallback: F | ((error: unknown) => F), error: 
   if (typeof fallback === 'function') {
     return (fallback as (err: unknown) => F)(error)
   }
+
   return fallback
 }
 
@@ -106,6 +113,7 @@ export function rescue<T, F = undefined>(
         return resolveRescueFallback(fallback as F | ((err: unknown) => F | Promise<F>), error)
       })
     }
+
     return result
   }
   catch (error) {
@@ -140,6 +148,7 @@ export function throwIf<T>(
   if (condition) {
     throw instantiateThrowable(error, args)
   }
+
   return condition as FalsyResult<T>
 }
 
@@ -169,6 +178,7 @@ export function throwUnless<T>(
   if (!condition) {
     throw instantiateThrowable(error, args)
   }
+
   return condition
 }
 

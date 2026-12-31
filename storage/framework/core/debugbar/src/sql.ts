@@ -77,10 +77,12 @@ export function analyzeQueries(statements: QueryEntry[], options: QueryAnalysisO
       statement.duplicates = identical
     if (similar > 1)
       statement.similar = similar
+
     if (statement.duration >= options.slowThresholdMs) {
       statement.slow = true
       slow++
     }
+
     if (statement.error)
       failed++
   })
@@ -108,6 +110,7 @@ export function analyzeQueries(statements: QueryEntry[], options: QueryAnalysisO
 function safeJson(value: unknown): string {
   if (Array.isArray(value) && value.length === 0)
     return '[]'
+
   try {
     return JSON.stringify(value) ?? ''
   }

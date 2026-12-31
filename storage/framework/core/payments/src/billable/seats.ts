@@ -25,6 +25,7 @@ export type SwapPriceInput = string | { price: string, quantity?: number }
 
 function resolveProration(options?: { proration?: ProrationBehavior, noProrate?: boolean }): ProrationBehavior {
   if (options?.noProrate) return 'none'
+
   return options?.proration ?? 'create_prorations'
 }
 
@@ -37,13 +38,16 @@ function resolveTargetItem(subscription: Stripe.Subscription, priceId?: string):
   if (items.length === 0) {
     throw new Error(`[payments] Subscription ${subscription.id} has no subscription items`)
   }
+
   if (priceId) {
     const matched = items.find(item => item.price?.id === priceId)
     if (!matched) {
       throw new Error(`[payments] Subscription ${subscription.id} does not contain price "${priceId}"`)
     }
+
     return matched
   }
+
   return items.find(item => !isMeteredItem(item)) ?? items[0]!
 }
 
@@ -164,6 +168,7 @@ export async function applyCoupon(
   if (!couponId || !couponId.trim()) {
     throw new TypeError('[payments] couponId is required')
   }
+
   return stripe.subscriptions.update(
     subId,
     { discounts: [{ coupon: couponId }] },
@@ -184,6 +189,7 @@ export async function applyPromotionCode(
   if (!promoCodeId || !promoCodeId.trim()) {
     throw new TypeError('[payments] promoCodeId is required')
   }
+
   return stripe.subscriptions.update(
     subId,
     { discounts: [{ promotion_code: promoCodeId }] },
@@ -222,6 +228,7 @@ export async function addPrice(
   if (!priceId || !priceId.trim()) {
     throw new TypeError('[payments] priceId is required')
   }
+
   assertPositiveInteger(quantity, 'quantity')
   const subscription = await stripe.subscriptions.retrieve(subId)
   const existing = (subscription.items?.data ?? []).find(item => item.price?.id === priceId)
@@ -259,6 +266,7 @@ export async function removePrice(
   if (!target) {
     throw new Error(`[payments] Subscription ${subId} does not contain price "${priceId}"`)
   }
+
   if (currentItems.length <= 1) {
     throw new Error(`[payments] Cannot remove the last remaining price from subscription ${subId}; cancel the subscription instead`)
   }
@@ -297,9 +305,11 @@ export async function swapPrices(
     if (typeof entry === 'string') {
       return { price: entry, quantity: undefined }
     }
+
     if (entry.quantity !== undefined) {
       assertPositiveInteger(entry.quantity, `quantity for ${entry.price}`)
     }
+
     return { price: entry.price, quantity: entry.quantity }
   })
 
@@ -310,6 +320,7 @@ export async function swapPrices(
 
   for (const item of currentItems) {
     const existingPriceId = item.price?.id
+
     if (existingPriceId && remainingTargets.has(existingPriceId)) {
       const target = remainingTargets.get(existingPriceId)!
       if (isMeteredItem(item))

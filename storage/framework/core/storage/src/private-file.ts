@@ -19,10 +19,12 @@ const encoder = new TextEncoder()
 
 async function writeAll(handle: Awaited<ReturnType<typeof open>>, bytes: Uint8Array): Promise<void> {
   let offset = 0
+
   while (offset < bytes.length) {
     const { bytesWritten } = await handle.write(bytes, offset, bytes.length - offset)
     if (bytesWritten <= 0)
       throw new Error('Short write while persisting private file')
+
     offset += bytesWritten
   }
 }
@@ -31,6 +33,7 @@ async function syncParentDirectory(filePath: string): Promise<void> {
   const dir = dirname(filePath)
   const flags = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0)
   const handle = await open(dir, flags)
+
   try {
     await handle.sync()
   }
@@ -68,6 +71,7 @@ export async function writePrivateFile(
     const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW
     const handle = await open(path, flags, mode)
     let succeeded = false
+
     try {
       await writeAll(handle, bytes)
       if (sync)
@@ -79,6 +83,7 @@ export async function writePrivateFile(
       if (!succeeded)
         await unlink(path).catch(() => {})
     }
+
     if (syncDir)
       await syncParentDirectory(path)
     return
@@ -91,6 +96,7 @@ export async function writePrivateFile(
   const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW
   const handle = await open(tempPath, flags, mode)
   let renamed = false
+
   try {
     await writeAll(handle, bytes)
     if (sync)
@@ -105,6 +111,7 @@ export async function writePrivateFile(
       await unlink(tempPath).catch(() => {})
     }
   }
+
   if (syncDir)
     await syncParentDirectory(path)
 }

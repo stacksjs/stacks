@@ -238,6 +238,7 @@ export function promotedCustomerUuid(source: string, host: string, existingUuid:
     return null
   if (existingUuid !== null && existingUuid !== customerUuid(source, host, null, email))
     return null
+
   return customerUuid(source, host, externalId, email)
 }
 
@@ -319,6 +320,7 @@ class CustomerIndex {
     const emails = [...new Set(keys.map(key => key.email).filter((email): email is string => email !== null && !this.byEmail.has(email)))]
     if (uuids.length === 0 && emails.length === 0)
       return
+
     for (const row of await repository.findCustomers({ uuids, emails }))
       this.remember(row.id, row.uuid, row.email)
   }
@@ -331,6 +333,7 @@ class CustomerIndex {
       this.byUuid.set(uuid, id)
       this.uuidById.set(id, uuid)
     }
+
     if (email)
       this.byEmail.set(email.trim().toLowerCase(), id)
   }
@@ -427,6 +430,7 @@ export async function importCustomers(options: ImportCustomersOptions): Promise<
     result.warnings.push(...page.warnings)
 
     const fresh: AccountCustomer[] = []
+
     for (const customer of page.items) {
       // Shopware creates a guest account per checkout, so one shopper can be
       // several source customers. The first one this run wins.
@@ -434,6 +438,7 @@ export async function importCustomers(options: ImportCustomersOptions): Promise<
         result.counts.merged++
         continue
       }
+
       seenEmails.add(customer.email)
       fresh.push(customer)
     }
@@ -493,6 +498,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
     const customer = order.customer
     if (customer?.externalId)
       return customerUuid(order.source, host, customer.externalId, customer.email ?? '')
+
     return customer?.email ? customerUuid(order.source, host, null, customer.email) : null
   }
 
@@ -500,20 +506,25 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
     const customer = order.customer
     if (!customer)
       return null
+
     const uuid = orderCustomerUuid(order)
     const found = index.find(uuid, customer.email)
+
     if (found) {
       // The order names an account for an address a guest row holds: that row
       // takes the account's uuid, as the customer import would give it.
       const promoted = found.matchedBy === 'email' && customer.email
         ? promotedCustomerUuid(order.source, host, index.uuidOf(found.id), customer.externalId, customer.email)
         : null
+
       if (promoted) {
         await repo.updateCustomer(found.id, { uuid: promoted, updated_at: now })
         index.remember(found.id, promoted, customer.email)
       }
+
       return found.id
     }
+
     if (!customer.email) {
       result.warnings.push({ externalId: order.externalId, message: `order ${order.number ?? order.externalId} has no customer email; imported without a customer` })
       return null
@@ -545,6 +556,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
     const existing = known.orders.get(row.uuid)
 
     let orderId: number
+
     if (existing === undefined) {
       orderId = await repo.createOrder(row)
     }
@@ -561,6 +573,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
       const productId = (line.productExternalId ? known.products.get(productUuid(order, line.productExternalId)) : undefined)
         ?? (line.variantExternalId ? known.variants.get(variantUuid(order, line.variantExternalId)) : undefined)
         ?? null
+
       if (productId === null) {
         // A fee or a deleted product has nothing to wait for; only a line
         // naming a product the catalog import has not written yet does.
@@ -573,6 +586,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
             unlinkedExamples.add(lineLabel(line))
         }
       }
+
       return {
         order_id: orderId,
         product_id: productId,
@@ -611,6 +625,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
         seenOrders.add(order.externalId)
         return true
       }
+
       result.counts.duplicates++
       return false
     })
@@ -629,6 +644,7 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
     // The latest order each customer placed on this page, to move
     // `last_order` forward once the page is written.
     const latest = new Map<number, string>()
+
     for (const order of fresh) {
       currencies.add(order.currency)
       const { customerId, ...imported } = repository.transaction
@@ -639,17 +655,20 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
       result.counts.lines.linked += imported.lines - imported.unlinkedLines - imported.productlessLines
       result.counts.lines.unlinked += imported.unlinkedLines
       result.counts.lines.productless += imported.productlessLines
+
       if (imported.refundedMinor > 0 && imported.status !== 'REFUNDED') {
         result.counts.partlyRefunded++
         if (refundExamples.length < 3)
           refundExamples.push(`${imported.number ?? imported.externalId}: ${formatMinor(imported.refundedMinor, imported.currency)} of ${formatMinor(imported.totalMinor, imported.currency)}`)
       }
+
       const placed = stamp(order.placedAt)
       if (customerId !== null && placed && placed > (latest.get(customerId) ?? ''))
         latest.set(customerId, placed)
       result.orders.push(imported)
       options.onOrder?.(imported)
     }
+
     if (repository.advanceLastOrder) {
       for (const [customerId, at] of latest)
         await repository.advanceLastOrder(customerId, at)
@@ -657,11 +676,13 @@ export async function importOrders(options: ImportOrdersOptions): Promise<OrderI
   }
 
   result.currencies = [...currencies].sort()
+
   if (result.counts.lines.unlinked > 0) {
     const examples = [...unlinkedExamples].map(label => `"${label}"`).join(', ')
     const one = result.counts.lines.unlinked === 1
     result.warnings.push({ message: `${result.counts.lines.unlinked} order line${one ? ' references a product' : 's reference products'} not in Stacks (e.g. ${examples}); kept with ${one ? 'its' : 'their'} label and price but no product link. Import the catalog (buddy commerce:import <url> --from ${adapter.name}), then re-run the order import to link ${one ? 'it' : 'them'}.` })
   }
+
   if (result.counts.partlyRefunded > 0) {
     const one = result.counts.partlyRefunded === 1
     result.warnings.push({ message: `${result.counts.partlyRefunded} order${one ? ' was' : 's were'} partly refunded at the source (${refundExamples.join('; ')}${one ? '' : ', ...'}). Stacks orders have no refund column, so total_amount is what was charged.` })
@@ -682,6 +703,7 @@ export function createDatabaseAccountRepository(connection: CommerceDb = db): Ac
     const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst() as { id?: unknown } | undefined
     if (!row)
       throw new Error(`Inserted a row into ${table} but could not read it back (uuid ${uuid})`)
+
     return Number(row.id)
   }
 
@@ -780,6 +802,7 @@ export function createMemoryAccountRepository(shared: { tables: Record<string, A
     createCustomer: async (row) => {
       if (tables.customers!.some(existing => existing.email === row.email))
         throw new Error(`UNIQUE constraint failed: customers.email (${row.email})`)
+
       return insert('customers', row)
     },
     updateCustomer: async (id, row) => update('customers', id, row),

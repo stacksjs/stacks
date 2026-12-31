@@ -53,6 +53,7 @@ export function initApi(options?: {
   baseUrl?: string
   onUnauthorized?: () => void
 }): void {
+
   const stacksConfig: StacksBrowserConfig = globalThis.__STACKS_CONFIG__ || {}
   const configuredApiUrl = stacksConfig.API_URL
     || (globalThis as { __STACKS_API_URL__?: string }).__STACKS_API_URL__
@@ -71,6 +72,7 @@ export function initApi(options?: {
       if (typeof window !== 'undefined') {
         const loginUrl = (window as { __STACKS_LOGIN_URL__?: string }).__STACKS_LOGIN_URL__ || '/login'
         const currentPath = window.location?.pathname || ''
+
         if (currentPath !== loginUrl && !currentPath.startsWith(`${loginUrl}/`)) {
           window.location.href = loginUrl
         }
@@ -96,17 +98,21 @@ export interface BrowserAuthClient {
 export const browserAuth: BrowserAuthClient = {
   async login(credentials: { email: string, password: string }): Promise<LoginResponse> {
     const result = await useAuth().login(credentials)
+
     if (!('token' in result)) {
       if ('requires_two_factor' in result)
         throw new BrowserQueryError('Complete two-factor sign-in with useAuth().', 401)
+
       throw new BrowserQueryError(result.message || 'Sign-in failed', 401)
     }
+
     return result
   },
   async register(data: { name: string, email: string, password: string }): Promise<RegisterResponse> {
     const result = await useAuth().register(data)
     if (!('token' in result))
       throw new BrowserQueryError(result.message || 'Registration failed', 422)
+
     return result
   },
   logout: (): Promise<void> => useAuth().logout(),
@@ -124,9 +130,11 @@ export function formatAreaSize(sqMeters: number): string {
   if (sqMeters >= 1000000) {
     return `${(sqMeters / 1000000).toFixed(2)} km²`
   }
+
   if (sqMeters >= 10000) {
     return `${(sqMeters / 10000).toFixed(2)} ha`
   }
+
   return `${sqMeters.toLocaleString()} m²`
 }
 
@@ -155,9 +163,11 @@ export function formatDuration(seconds: number): string {
   if (hours > 0) {
     return `${hours}h ${minutes}m`
   }
+
   if (minutes > 0) {
     return `${minutes}m ${secs}s`
   }
+
   return `${secs}s`
 }
 
@@ -179,6 +189,7 @@ export function getRelativeTime(dateString: string): string {
   if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`
   if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`
   if (diffWeeks < 4) return `${diffWeeks} week${diffWeeks === 1 ? '' : 's'} ago`
+
   return date.toLocaleDateString()
 }
 
@@ -200,6 +211,7 @@ export async function fetchData<T>(
     } else {
       console.error('API Error:', error)
     }
+
     return options?.fallback
   }
 }

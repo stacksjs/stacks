@@ -17,6 +17,7 @@ export function resolveOutdir(config: ExtensionConfig, target: BuildTarget, over
     return config.outdir
   if (config.outdir?.[target])
     return config.outdir[target] as string
+
   return target === 'chrome' ? 'dist' : `dist-${target}`
 }
 
@@ -37,6 +38,7 @@ export function rewriteBrowserNamespace(code: string): { code: string, replaceme
   const replacements = (code.match(browserNamespacePattern) ?? []).length
   if (!replacements)
     return { code, replacements: 0 }
+
   return { code: code.replace(browserNamespacePattern, 'browser.'), replacements }
 }
 
@@ -48,6 +50,7 @@ function normalizePage(page: string | ExtensionPage): ExtensionPage {
 function pageEntries(pages?: ExtensionPages): Array<{ name: string, page: ExtensionPage }> {
   if (!pages)
     return []
+
   const out: Array<{ name: string, page: ExtensionPage }> = []
   if (pages.popup)
     out.push({ name: 'popup', page: normalizePage(pages.popup) })
@@ -90,17 +93,21 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
 
   const pages = pageEntries(config.pages)
   const scripts = new Map<string, string>()
+
   function addScript(entry: string, out: string): void {
     const dest = join(outdir, out)
     const other = scripts.get(dest)
     if (other && resolve(cwd, other) !== resolve(cwd, entry))
       throw new Error(`[browser-extension] ${entry} and ${other} both write ${out}. Choose distinct output filenames.`)
+
     scripts.set(dest, entry)
   }
+
   if (config.background)
     addScript(config.background, 'background.js')
   for (const cs of config.content ?? [])
     addScript(cs.entry, contentScriptOut(cs.entry, cs.out))
+
   for (const { name, page } of pages) {
     if (page.script)
       addScript(page.script, `${name}.js`)
@@ -116,6 +123,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     if (existsSync(pub))
       await cp(pub, outdir, { recursive: true })
   }
+
   for (const [dest, src] of Object.entries(config.assets ?? {})) {
     const s = resolve(cwd, src)
     if (existsSync(s))
@@ -128,6 +136,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
     const resourcesPartials = resolve(cwd, 'resources/partials')
     const legacyPartials = resolve(cwd, 'partials')
     const partialsDir = existsSync(resourcesPartials) ? resourcesPartials : legacyPartials
+
     for (const { name, page } of pages) {
       const result = await Bun.build({
         entrypoints: [resolve(cwd, page.template)],
@@ -143,6 +152,7 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
       const builtFile = existsSync(targetFile)
         ? targetFile
         : result.outputs.find(output => output.path.endsWith('.html'))?.path
+
       if (builtFile && existsSync(builtFile)) {
         const own = page.script ? [`${name}.js`] : []
         const sanitized = sanitizeExtensionHtml(await Bun.file(builtFile).text(), own)
@@ -177,9 +187,11 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
   for (const rule of config.rules ?? []) {
     if (!rule.source)
       continue
+
     const data = await loadModuleValue(cwd, rule.source)
     if (!Array.isArray(data))
       throw new Error(`[browser-extension] "${rule.id}" did not produce an array of rules`)
+
     await Bun.write(join(outdir, rule.path ?? `rules/${rule.id}.json`), `${JSON.stringify(data, null, 2)}\n`)
   }
 
@@ -199,14 +211,18 @@ export async function buildExtension(config: ExtensionConfig, options: BuildOpti
 export async function buildAllTargets(config: ExtensionConfig, options: Omit<BuildOptions, 'target'>): Promise<void> {
   const targets = new Set<BuildTarget>(config.targets ?? ['chrome', 'firefox'])
   const destinations = new Map<BuildTarget, string>()
+
   for (const target of targets) {
     const dir = resolve(options.cwd ?? process.cwd(), resolveOutdir(config, target, options.outdir))
+
     for (const [other, path] of destinations) {
       if (containsPath(dir, path) || containsPath(path, dir))
         throw new Error(`[browser-extension] output directories for ${other} and ${target} overlap: ${path}, ${dir}`)
     }
+
     destinations.set(target, dir)
   }
+
   for (const target of targets)
     await buildExtension(config, { ...options, target })
 }

@@ -97,6 +97,7 @@ export function render(): string {
 
 function current(): string | null {
   let contents: string
+
   try {
     contents = readFileSync(page, 'utf8')
   }

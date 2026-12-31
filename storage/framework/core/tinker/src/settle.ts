@@ -130,9 +130,11 @@ function isNode(value: unknown): value is Node {
 function memberName(node: Node): string | undefined {
   if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression')
     return undefined
+
   const property = node.property as Node
   if (node.computed)
     return property.type === 'StringLiteral' ? property.value as string : undefined
+
   return property.type === 'Identifier' ? property.name as string : undefined
 }
 
@@ -140,6 +142,7 @@ function memberName(node: Node): string | undefined {
 function isPromiseStatic(node: Node): boolean {
   if (node.type !== 'CallExpression')
     return false
+
   const callee = node.callee as Node
   const object = callee.object as Node | undefined
   return callee.type === 'MemberExpression' && !callee.computed && object?.type === 'Identifier' && object.name === 'Promise'
@@ -168,6 +171,7 @@ function parseSnippet(code: string): { root: Node, shift: number } | undefined {
       // Not an object: a block, read below.
     }
   }
+
   try {
     return { root: read(code), shift: 0 }
   }
@@ -216,6 +220,7 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
     // Not a value position: an assignment target is not read.
     if ((parent.type === 'AssignmentExpression' && key === 'left') || parent.type === 'UpdateExpression' || ((parent.type === 'ForInStatement' || parent.type === 'ForOfStatement') && key === 'left'))
       return false
+
     return true
   }
 
@@ -229,6 +234,7 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
       return
     if (TS_EXPRESSIONS.has(node.type) || node.type === 'ParenthesizedExpression')
       return settleValue(node.expression as Node)
+
     switch (node.type) {
       case 'Identifier':
         if (node.name !== 'undefined')
@@ -260,6 +266,7 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
   const visit = (node: Node, parent: Node | undefined, key: string): void => {
     if (OPAQUE.has(node.type))
       return
+
     if (node.type.startsWith('TS')) {
       if (TS_EXPRESSIONS.has(node.type))
         visit(node.expression as Node, parent, key)
@@ -284,10 +291,13 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
     }
 
     const promiseStatic = isPromiseStatic(node)
+
     for (const childKey of Object.keys(node)) {
       if (SKIPPED_KEYS.has(childKey) || (promiseStatic && childKey === 'arguments'))
         continue
+
       const child = node[childKey]
+
       if (Array.isArray(child)) {
         for (const item of child) {
           if (isNode(item))
@@ -317,9 +327,11 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
   const edits: SettleEdit[] = []
   let closing = 0
   let opening = 0
+
   while (closing < closes.length || opening < opens.length) {
     const close = closes[closing]
     const open = opens[opening]
+
     if (close && (!open || close.end <= open.start)) {
       edits.push({ at: close.end - shift, text: wrap.close })
       closing++
@@ -335,10 +347,12 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
 
   let result = ''
   let cursor = 0
+
   for (const edit of edits) {
     result += code.slice(cursor, edit.at) + edit.text
     cursor = edit.at
   }
+
   result += code.slice(cursor)
   return { code: result, edits }
 }
@@ -346,25 +360,31 @@ export function settleTopLevel(code: string, options: SettleOptions = {}): Settl
 /** Where an offset in the original text is in the rewritten text. */
 export function settledOffset(edits: SettleEdit[], offset: number): number {
   let moved = offset
+
   for (const edit of edits) {
     if (edit.at > offset)
       break
+
     moved += edit.text.length
   }
+
   return moved
 }
 
 /** Where an offset in the rewritten text is in the original. An offset inside an insertion maps to where it was inserted. */
 export function originalOffset(edits: SettleEdit[], offset: number): number {
   let added = 0
+
   for (const edit of edits) {
     const start = edit.at + added
     if (offset < start)
       break
     if (offset < start + edit.text.length)
       return edit.at
+
     added += edit.text.length
   }
+
   return offset - added
 }
 

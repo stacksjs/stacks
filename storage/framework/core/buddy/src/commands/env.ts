@@ -172,6 +172,7 @@ export function env(buddy: CLI): void {
       // Support both `buddy env:set KEY value` and `buddy env:set KEY=value`
       let resolvedKey = key
       let inputValue = value
+
       if (inputValue === undefined && !options.stdin && key.includes('=')) {
         const eqIndex = key.indexOf('=')
         resolvedKey = key.slice(0, eqIndex)
@@ -193,6 +194,7 @@ export function env(buddy: CLI): void {
           console.error('--stdin needs a pipe or file redirection; no value was written.')
           process.exit(ExitCode.FatalError)
         }
+
         try {
           inputValue = await Bun.stdin.text()
         }
@@ -404,8 +406,10 @@ export function env(buddy: CLI): void {
 
           // Check for APP_KEY
           const hasAppKey = 'APP_KEY' in values
+
           if (hasAppKey) {
             const appKeyValue = values.APP_KEY ?? ''
+
             if (appKeyValue.length > 0) {
               checks.push({
                 name: 'APP_KEY',
@@ -440,6 +444,7 @@ export function env(buddy: CLI): void {
             || privateKeyNames.map(name => values[name]).find(Boolean)
 
           const hasPrivateKey = Boolean(privateKey)
+
           if (options.strict && privateKey && isValidPublicKey(publicKey) && !publicKeyMatchesPrivateKey(publicKey, privateKey)) {
             checks.push({
               name: 'Encryption metadata',
@@ -517,6 +522,7 @@ export function env(buddy: CLI): void {
                 status: 'warn',
                 message: `${total} key(s) belong to another tenant - move them to .env`,
               })
+
               for (const { tenant, keys } of foreign) {
                 checks.push({
                   name: `  ${tenant}`,
@@ -553,6 +559,7 @@ export function env(buddy: CLI): void {
             // non-secret default looks like, so a value identical to its
             // counterpart there is a documented placeholder, not a leak.
             let placeholders: Record<string, string> = {}
+
             try {
               const examplePath = resolve(process.cwd(), '.env.example')
               if (existsSync(examplePath))
@@ -609,6 +616,7 @@ export function env(buddy: CLI): void {
       // Check for .env.keys file and ensure private decryption key files stay outside Git
       const { trackedPrivateKeyFiles } = await import('@stacksjs/env')
       const trackedKeyFiles = trackedPrivateKeyFiles(gitLsFiles())
+
       if (trackedKeyFiles.length > 0) {
         checks.push({
           name: 'Private key files',
@@ -618,6 +626,7 @@ export function env(buddy: CLI): void {
       }
 
       const keysPath = resolve(process.cwd(), '.env.keys')
+
       if (existsSync(keysPath)) {
         if (trackedKeyFiles.includes('.env.keys')) {
           checks.push({
@@ -815,12 +824,15 @@ export function parseEnvAssignments(content: string): Record<string, string> {
     // A value opening with a quote runs until the matching close, which may be
     // several lines down (wrapped ciphertext).
     const quote = raw[0] === '"' || raw[0] === "'" ? raw[0] : undefined
+
     if (quote) {
       raw = raw.slice(1)
+
       while (!raw.endsWith(quote) && i + 1 < lines.length) {
         i++
         raw += lines[i]
       }
+
       raw = raw.endsWith(quote) ? raw.slice(0, -1) : raw
     }
     else {

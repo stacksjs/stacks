@@ -118,6 +118,7 @@ export abstract class BasePolicy<T = unknown> {
     if (condition) {
       return this.deny(message)
     }
+
     return true
   }
 
@@ -128,6 +129,7 @@ export abstract class BasePolicy<T = unknown> {
     if (!condition) {
       return this.deny(message)
     }
+
     return true
   }
 
@@ -138,6 +140,7 @@ export abstract class BasePolicy<T = unknown> {
     if (condition) {
       return this.allow(message)
     }
+
     return false
   }
 }
@@ -285,6 +288,7 @@ export async function discoverPolicies(): Promise<void> {
   }
   else {
     const policiesDir = p.appPath('Policies')
+
     if (!fs.existsSync(policiesDir)) {
       log.debug('No Policies directory found')
       return
@@ -366,6 +370,7 @@ export async function registerGates(): Promise<void> {
   const { define, before, after } = await import('./gate')
 
   const authorization = await loadGatesModule()
+
   if (!authorization) {
     log.debug('No Gates.ts found')
     return

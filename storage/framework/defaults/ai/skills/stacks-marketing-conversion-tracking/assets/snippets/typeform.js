@@ -26,6 +26,7 @@
   // prefilled respondent data.
   function hasFormPath(iframe, formId, host) {
     if (!isSafeId(formId) || !host || !iframe || typeof iframe.matches !== 'function') return false;
+
     var prefix = 'iframe[src^="https://' + host + '/to/' + formId;
     var selectors = [
       'iframe[src="https://' + host + '/to/' + formId + '"]',
@@ -33,6 +34,7 @@
       prefix + '#"]',
       prefix + '/"]'
     ];
+
     for (var i = 0; i < selectors.length; i++) {
       try {
         if (iframe.matches(selectors[i])) return true;
@@ -40,19 +42,23 @@
         return false;
       }
     }
+
     return false;
   }
 
   function isTypeformFrame(iframe) {
     if (!iframe || typeof iframe.matches !== 'function') return false;
+
     try { return iframe.matches(TYPEFORM_IFRAME_SELECTOR); } catch (e) { return false; }
   }
 
   function track(iframe) {
     if (!isTypeformFrame(iframe)) return;
+
     for (var i = 0; i < trackedFrames.length; i++) {
       if (trackedFrames[i].iframe === iframe) return;
     }
+
     try {
       trackedFrames.push({ iframe: iframe, source: iframe.contentWindow });
     } catch (e) {
@@ -62,6 +68,7 @@
 
   function scan(root) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
+
     var frames;
     try { frames = root.querySelectorAll(TYPEFORM_IFRAME_SELECTOR); } catch (e) { return; }
     for (var i = 0; i < frames.length; i++) track(frames[i]);
@@ -69,19 +76,23 @@
 
   function trackedSourceForForm(source, formId, host) {
     scan(document);
+
     for (var i = 0; i < trackedFrames.length; i++) {
       var tracked = trackedFrames[i];
+
       try {
         if (tracked.source === source && hasFormPath(tracked.iframe, formId, host)) return true;
       } catch (e) {
         // A browser may deny access to a detached frame; ignore that frame.
       }
     }
+
     return false;
   }
 
   function ownDataValue(object, key) {
     if (!object || typeof object !== 'object') return undefined;
+
     var descriptor;
     try { descriptor = Object.getOwnPropertyDescriptor(object, key); } catch (e) { return undefined; }
     return descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value')
@@ -91,8 +102,10 @@
 
   function onMessage(event) {
     if (!event || !event.source || event.source === window) return;
+
     var origin = event.origin;
     if (typeof origin !== 'string') return;
+
     var match = /^https:\/\/([^/:?#]+)$/.exec(origin);
     if (!match || !ORIGIN_PATTERN.test(match[1])) return;
 
@@ -102,6 +115,7 @@
     // Only the historically captured canonical success message is accepted.
     // Public Typeform docs document onSubmit, not raw postMessage aliases.
     if (ownDataValue(data, 'type') !== 'form-submit') return;
+
     var formId = ownDataValue(data, 'formId');
     var responseId = ownDataValue(data, 'responseId');
     if (!isSafeId(formId) || !isSafeId(responseId)) return;
@@ -109,6 +123,7 @@
 
     var key = formId + '\u0000' + responseId;
     if (accepted[key]) return;
+
     accepted[key] = true;
     window.dataLayer.push({
       event: 'typeform_form_submitted',
@@ -122,14 +137,18 @@
     var observer = new MutationObserver(function (mutations) {
       for (var i = 0; i < mutations.length; i++) {
         var mutation = mutations[i];
+
         if (mutation.type === 'attributes') {
           track(mutation.target);
           continue;
         }
+
         var nodes = mutation.addedNodes || [];
+
         for (var j = 0; j < nodes.length; j++) {
           var node = nodes[j];
           if (!node) continue;
+
           if (node.tagName === 'IFRAME') track(node);
           else scan(node);
         }

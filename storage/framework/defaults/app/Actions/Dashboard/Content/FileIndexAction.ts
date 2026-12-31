@@ -14,6 +14,7 @@ export default new Action({
       const denied = await requireDashboardFileDiskAccess(request, disk)
       if (denied)
         return denied
+
       const allowPrivateDisks = (await requireDashboardAdmin(request)) === null
       return await getDashboardFileSnapshot({
         disk,

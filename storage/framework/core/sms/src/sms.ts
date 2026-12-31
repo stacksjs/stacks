@@ -116,6 +116,7 @@ async function ensureConfig(): Promise<void> {
       throw error
     })
   }
+
   await _configPromise
 }
 
@@ -189,6 +190,7 @@ function getDefaultDriver(): SmsDriver {
   if (!defaultDriver) {
     defaultDriver = getDriver()
   }
+
   return defaultDriver
 }
 
@@ -199,6 +201,7 @@ function getDefaultVerificationDriver(): SmsVerificationDriver {
   if (!verificationDriver) {
     verificationDriver = getVerificationDriver()
   }
+
   return verificationDriver
 }
 
@@ -212,6 +215,7 @@ async function checkPhoneOptedOut(
 ): Promise<boolean> {
   if (customCheck)
     return Boolean(await customCheck(phone))
+
   try {
     return await isPhoneOptedOut(phone)
   }
@@ -222,6 +226,7 @@ async function checkPhoneOptedOut(
     const message = error instanceof Error ? error.message : String(error)
     if (isMissingOptOutTable(error) || /unable to open database|database (?:is )?not configured/i.test(message))
       return false
+
     throw error
   }
 }
@@ -255,6 +260,7 @@ async function evaluateCompliance(
     : (options.quietHours ?? smsConfig.quietHours)
   if (quietHours && quietHours.enabled !== false) {
     const now = options.now ?? new Date()
+
     if (isWithinSmsQuietHours(now, quietHours)) {
       return {
         allowed: false,
@@ -313,6 +319,7 @@ export async function send(
   const check = await evaluateCompliance(snapshot, options, provider)
   if (!check.allowed)
     return check.result
+
   const driver = options.provider ? getDriver(provider) : getDefaultDriver()
   return driver.send(check.message)
 }
@@ -373,6 +380,7 @@ export async function getStatus(messageId: string): Promise<SmsStatusUpdate | nu
   if (driver.getStatus) {
     return driver.getStatus(messageId)
   }
+
   return null
 }
 
@@ -385,6 +393,7 @@ export async function verifyNumber(phoneNumber: string): Promise<SmsNumberVerifi
   if (driver.verify) {
     return driver.verify(phoneNumber)
   }
+
   return { valid: true }
 }
 
@@ -397,6 +406,7 @@ export async function getBalance(): Promise<SmsAccountBalance | null> {
   if (driver.getBalance) {
     return driver.getBalance()
   }
+
   return null
 }
 
@@ -431,6 +441,7 @@ export async function cancelVerification(verificationId: string): Promise<boolea
   if (driver.cancelVerification) {
     return driver.cancelVerification(verificationId)
   }
+
   return false
 }
 
@@ -517,6 +528,7 @@ export class SmsBuilder {
 
     await ensureConfig()
     const provider = optionsForSend.provider || smsConfig.provider || 'twilio'
+
     if (!message.to) {
       return {
         success: false,
@@ -568,6 +580,7 @@ export async function sendTemplate(
   }
 
   let body = template.body
+
   for (const [key, value] of Object.entries(variables)) {
     const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     body = body.replace(new RegExp(`\\{${escapedKey}\\}`, 'g'), () => value)

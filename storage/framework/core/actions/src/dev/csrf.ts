@@ -34,12 +34,14 @@ export async function seedCsrfPageResponse(
     const { seedCsrfCookieIfMissing } = await import(resolveCsrfMiddlewarePath())
     const forceRefresh = request.headers.get('x-stacks-csrf-refresh') === '1'
     const minted = (request as { _stxContext?: { csrf?: string } })._stxContext?.csrf
+
     if (forceRefresh) {
       const headers = new Headers(request.headers)
       headers.delete('cookie')
       const stripped = new Request(request.url, { method: request.method, headers })
       return seedCsrfCookieIfMissing(stripped, response, minted)
     }
+
     return seedCsrfCookieIfMissing(request, response, minted)
   }
   catch {
@@ -56,11 +58,13 @@ export async function seedCsrfPageResponse(
  */
 export async function validateDevCsrfRequest(request: Request): Promise<void> {
   const { validateCsrfRequest } = await import(resolveCsrfMiddlewarePath())
+
   if (request.headers.has('authorization')) {
     const headers = new Headers(request.headers)
     headers.delete('authorization')
     await validateCsrfRequest(new Request(request.url, { method: request.method, headers }))
     return
   }
+
   await validateCsrfRequest(request)
 }

@@ -46,6 +46,7 @@ export async function probePublicHttpsReachability(
   catch (err) {
     const error = err instanceof Error ? err.message : String(err)
     let httpReachable = false
+
     try {
       const httpRes = await fetcher(`http://${host}/`, {
         method: 'HEAD',
@@ -59,6 +60,7 @@ export async function probePublicHttpsReachability(
     }
 
     let diagnosis: string
+
     if (httpReachable && !options.cloudflareCdnEnabled) {
       diagnosis = `https://${host} timed out on port 443 while http://${host} answered on port 80. `
         + `This server likely restricts port 443 to Cloudflare edge IPs. `

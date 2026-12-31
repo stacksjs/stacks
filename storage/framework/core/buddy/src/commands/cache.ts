@@ -92,6 +92,7 @@ export async function runCacheForget(
     : await resolveCacheTarget(options.store)
 
   let forgotten = false
+
   if (typeof resolved.store.delete === 'function') {
     forgotten = Boolean(await resolved.store.delete(trimmedKey))
   }

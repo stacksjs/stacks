@@ -33,6 +33,7 @@ export type UtmParams = Partial<Record<UtmParamKey, string>>
  */
 export function extractUtmParams(url: URL | string): UtmParams {
   let parsed: URL
+
   if (url instanceof URL) {
     parsed = url
   }
@@ -46,11 +47,13 @@ export function extractUtmParams(url: URL | string): UtmParams {
   }
 
   const out: UtmParams = {}
+
   for (const key of UTM_PARAM_KEYS) {
     const raw = parsed.searchParams.get(key)?.trim()
     if (raw)
       out[key] = raw.slice(0, 255)
   }
+
   return out
 }
 
@@ -142,9 +145,11 @@ export function classifyAgent(userAgent: string): AgentClassification {
 /** The referrer's host, or null for direct/self traffic. */
 export function referrerHost(referrer: null, ownHost: string): null
 export function referrerHost(referrer: string | null, ownHost: string): string | null
+
 export function referrerHost(referrer: string | null, ownHost: string): string | null {
   if (!referrer)
     return null
+
   try {
     const host = new URL(referrer).host.toLowerCase()
     return host && host !== ownHost.toLowerCase() ? host : null
@@ -172,15 +177,20 @@ function parseIpv4Uint32(ip: string): number | null {
   const parts = ip.split('.')
   if (parts.length !== 4)
     return null
+
   let value = 0
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const octet = Number(part)
     if (octet < 0 || octet > 255)
       return null
+
     value = (value * 256) + octet
   }
+
   return value >>> 0
 }
 
@@ -197,13 +207,16 @@ function matchesTrustedProxyRule(ip: string, rule: string): boolean {
   const [network, prefixStr] = normalizedRule.split('/')
   if (!network || !prefixStr || !/^\d{1,2}$/.test(prefixStr))
     return false
+
   const prefix = Number(prefixStr)
   if (prefix < 0 || prefix > 32)
     return false
+
   const ipInt = parseIpv4Uint32(normalizedIp)
   const netInt = parseIpv4Uint32(network)
   if (ipInt === null || netInt === null)
     return false
+
   const mask = prefix === 0 ? 0 : ((0xFFFFFFFF << (32 - prefix)) >>> 0)
   return (ipInt & mask) === (netInt & mask)
 }
@@ -225,19 +238,24 @@ export function resolveClientIpFromHeaders(
   options: ClientIpResolutionOptions = {},
 ): string {
   const xff = headers.get('x-forwarded-for')
+
   if (xff) {
     const hops = xff.split(',').map(part => part.trim()).filter(Boolean)
+
     if (hops.length > 0) {
       if (options.trustedProxies) {
         const isTrusted = typeof options.trustedProxies === 'function'
           ? options.trustedProxies
           : (ip: string) => (options.trustedProxies as readonly string[]).some(rule => matchesTrustedProxyRule(ip, rule))
+
         for (let i = hops.length - 1; i >= 0; i--) {
           if (!isTrusted(hops[i]!))
             return hops[i]!
         }
+
         return hops[0]!
       }
+
       if (typeof options.trustedProxyHops === 'number' && Number.isInteger(options.trustedProxyHops) && options.trustedProxyHops >= 1) {
         return hops[Math.max(0, hops.length - options.trustedProxyHops)]!
       }
@@ -247,9 +265,11 @@ export function resolveClientIpFromHeaders(
         if (!DEFAULT_PRIVATE_PROXY_RULES.some(rule => matchesTrustedProxyRule(hops[i]!, rule)))
           return hops[i]!
       }
+
       return hops[hops.length - 1]!
     }
   }
+
   return headers.get('x-real-ip')?.trim() ?? ''
 }
 
@@ -293,6 +313,7 @@ export async function recordPageview(req: Request, options: RecordPageviewOption
     const utm = extractUtmParams(url)
 
     let visitorHash: string | undefined
+
     if (options.dailySalt) {
       const clientIp = options.ip
         ?? resolveClientIpFromHeaders(req.headers, {
@@ -413,6 +434,7 @@ export async function trackEvent(input: TrackEventInput, options: TrackEventOpti
     let path: string | null = null
     let host: string | undefined
     let utm: UtmParams = {}
+
     if (input.url) {
       try {
         const parsed = new URL(input.url, 'http://localhost')

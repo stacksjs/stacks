@@ -16,6 +16,7 @@ export const logsCollector: Collector = {
         const collection = current()
         if (!collection)
           return
+
         collection.push<LogEntry>('logs', {
           level: record.level,
           message: redactString(String(record.message ?? '').replace(ANSI, '')).slice(0, 4000),

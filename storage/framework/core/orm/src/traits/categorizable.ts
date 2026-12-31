@@ -8,6 +8,7 @@ import { slugCandidates } from './slug'
 
 export function createCategorizableMethods(tableName: string) {
   const db = _db
+
   async function getCategoryIds(id: number): Promise<number[]> {
     const categoryLinks = await db
       .selectFrom('categorizable_models')
@@ -74,6 +75,7 @@ export function createCategorizableMethods(tableName: string) {
           categoryRecord = await findCategory()
           if (categoryRecord) break
         }
+
         if (!categoryRecord)
           throw new Error(`[orm/categorizable] Could not create the category "${category.name}" for ${tableName}`)
       }

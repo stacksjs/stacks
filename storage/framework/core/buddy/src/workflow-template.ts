@@ -24,26 +24,35 @@ function relativePath(value: string): boolean {
 
 export function validateWorkflowConfig(config: WorkflowConfig): void {
   const origin = new URL(config.origin)
+
   if (config.provider !== 'reviewos' || origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash
     || !/^[\w.-]+\/[\w.-]+$/.test(config.repository) || config.repository.split('/').some(part => part === '.' || part === '..')) throw new Error('Configure a canonical ReviewOS origin and owner/repository')
+
   for (const group of ['checks', ...(config.deploy ? ['deploy'] : []), ...(config.native ? ['ios'] : [])] as const) {
     const labels = config.runners[group as keyof WorkflowConfig['runners']]
     if (!Array.isArray(labels) || !labels.includes('self-hosted') || labels.some(label => !/^[\w.-]+$/.test(label))) throw new Error(`Declare the owned ${group} runner labels`)
   }
+
   if (config.priorities !== undefined && (!config.priorities || typeof config.priorities !== 'object' || Array.isArray(config.priorities)
     || Object.entries(config.priorities).some(([stage, value]) => !['checks', 'deploy', 'ios'].includes(stage) || !Number.isInteger(value) || value < -1000 || value > 1000))) throw new Error('Workflow priorities must name checks, deploy or ios with integer values from -1000 to 1000')
+
   for (const values of Object.values(config.env ?? {})) {
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.entries(values).some(([name, value]) => !/^[A-Z_][A-Z0-9_]*$/.test(name) || typeof value !== 'string' || value.includes('\x00'))) throw new Error('Workflow environment settings must be named string values')
   }
+
   for (const names of Object.values(config.secrets ?? {})) {
     if (!Array.isArray(names) || names.some(name => !/^[A-Z_][A-Z0-9_]*$/.test(name))) throw new Error('Workflow secrets must be environment variable names')
   }
+
   for (const [step, names] of Object.entries(config.stepSecrets ?? {})) {
     if (!['native-build', 'native-accept', 'native-sign', 'native-upload', 'native-verify', 'native-cleanup'].includes(step)
       || !Array.isArray(names) || names.some(name => !config.secrets?.ios?.includes(name))) throw new Error('Step credentials must name declared native secrets')
   }
+
   if (config.native && (!config.native.artifacts.length || ![...config.native.artifacts, config.native.downloadDirectory, config.native.archivePattern, ...(config.native.evidence ?? []), ...(config.native.releaseArtifacts ?? [])].every(relativePath))) throw new Error('Native artifacts must stay inside the workspace')
+
   const evidenceGroups = config.native?.evidenceGroups
+
   if (evidenceGroups !== undefined && (!evidenceGroups || typeof evidenceGroups !== 'object' || Array.isArray(evidenceGroups)
     || Object.entries(evidenceGroups).some(([name, paths]) => !/^[a-z][a-z0-9-]{0,39}$/.test(name) || !Array.isArray(paths) || !paths.length || !paths.every(relativePath))))
     throw new Error('Native evidence groups require stable names and workspace-relative paths')
@@ -51,6 +60,7 @@ export function validateWorkflowConfig(config: WorkflowConfig): void {
   if (config.native && ['native-build', 'native-accept'].some(step => !config.commands?.[step as keyof typeof config.commands]?.length)) throw new Error('Configure native build and downloaded acceptance commands')
   if (config.release && (!config.native || ['native-sign', 'native-upload', 'native-verify', 'native-cleanup'].some(step => !config.commands?.[step as keyof typeof config.commands]?.length))) throw new Error('Configure native signing, upload, verification and cleanup before releasing')
   if (config.release && (!relativePath(config.release.versionFile) || config.release.notesDirectory !== undefined && !relativePath(config.release.notesDirectory) || config.release.locales?.some(locale => !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale)))) throw new Error('Release files and locales must stay inside the workspace')
+
   for (const commands of Object.values(config.commands ?? {})) {
     if (!Array.isArray(commands) || commands.some(argv => !Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || arg.includes('\x00')))) throw new Error('Workflow commands must be nonempty argv arrays')
   }
@@ -70,6 +80,7 @@ function preserveNativeEvidence(native: NonNullable<WorkflowConfig['native']>) {
       },
     }
   }
+
   const receipts = [...(native.evidence ?? []), ...(native.releaseArtifacts ?? [])]
   return [
     ...(receipts.length ? [upload('Preserve acceptance and release receipts', 'native-evidence', receipts)] : []),
@@ -82,6 +93,7 @@ export function renderReviewOsWorkflow(config: WorkflowConfig): string {
   validateWorkflowConfig(config)
   const branch = config.branch ?? 'main'
   if (!/^[\w./-]+$/.test(branch) || branch.includes('..')) throw new Error('Configure a branch name')
+
   const main = `github.ref == 'refs/heads/${branch}' && github.event_name != 'pull_request'`
   const upload = "steps.release.outputs.upload == 'true'"
   const secretEnv = (group: 'checks' | 'deploy' | 'ios') => Object.fromEntries((config.secrets?.[group] ?? []).map(name => [name, '${{ secrets.' + name + ' }}']))
@@ -102,18 +114,21 @@ export function renderReviewOsWorkflow(config: WorkflowConfig): string {
     return value === undefined ? {} : { priority: value }
   }
   const jobs: Record<string, unknown> = {}
+
   for (const name of ['lint', 'typecheck', 'test', 'build']) jobs[name] = {
     'runs-on': config.runners.checks,
     'timeout-minutes': name === 'test' ? 90 : 30,
     reviewos: { checkout, ...jobPriority('checks'), secrets: config.secrets?.checks ?? [] }, env: { ...config.env?.checks, ...secretEnv('checks') },
     steps: [...bootstrap(), { name: `Run ${name}`, run: `./buddy workflow:step ${name}` }],
   }
+
   if (config.deploy) jobs.deploy = {
     needs: ['lint', 'typecheck', 'test', 'build'], if: main,
     'runs-on': config.runners.deploy, 'timeout-minutes': 60, environment: 'production',
     reviewos: { checkout, ...jobPriority('deploy'), secrets: [...(config.secrets?.checks ?? []), ...(config.secrets?.deploy ?? [])] }, env: { ...config.env?.checks, ...config.env?.deploy, ...secretEnv('checks'), ...secretEnv('deploy') },
     steps: [...bootstrap(), { name: 'Deploy the qualified source', run: './buddy workflow:step deploy' }, { name: 'Verify the deployed application', run: './buddy workflow:step after-deploy' }],
   }
+
   if (config.native) jobs.native = {
     needs: config.deploy ? ['deploy'] : ['lint', 'typecheck', 'test', 'build'], if: main,
     'runs-on': config.runners.ios, 'timeout-minutes': 90, environment: 'ios-testflight',
@@ -133,6 +148,7 @@ export function renderReviewOsWorkflow(config: WorkflowConfig): string {
       ...preserveNativeEvidence(config.native),
     ],
   }
+
   return '# Generated by buddy workflow:setup from config/workflows.ts.\n' + Bun.YAML.stringify({
     name: 'CI', on: { push: { branches: [branch] }, pull_request: { branches: [branch] }, workflow_dispatch: { inputs: { upload: { type: 'boolean', default: false, description: 'Upload a committed release after native acceptance' } } } },
     concurrency: { group: 'stacks-app-${{ github.ref }}', 'cancel-in-progress': `\${{ github.ref != 'refs/heads/${branch}' }}` },

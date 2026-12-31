@@ -27,6 +27,7 @@ export default new Action({
     if (prompt.length < 3) {
       return response.json({ message: 'Describe the page you want to generate (at least 3 characters).' }, 422)
     }
+
     if (prompt.length > 2_000) {
       return response.json({ message: 'Prompt must be 2,000 characters or fewer.' }, 422)
     }

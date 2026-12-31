@@ -50,6 +50,7 @@ function install(): void {
     return
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
     return
+
   themeGlobal.__stacksThemeListenerInstalled = true
   const mql = window.matchMedia('(prefers-color-scheme: dark)')
   prefersDarkSignal.set(mql.matches)
@@ -75,5 +76,6 @@ export function useTheme(): ThemeSnapshot {
  */
 export function isDarkTheme(mode: ThemeMode, prefersDark: boolean): boolean {
   if (mode === 'system') return prefersDark
+
   return mode === 'dark'
 }

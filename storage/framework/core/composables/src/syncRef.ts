@@ -26,7 +26,9 @@ export function syncRef<T>(left: Ref<T>, right: Ref<T>, options: SyncRefOptions 
   if (direction === 'both' || direction === 'ltr') {
     unwatchers.push(watch(left, (val) => {
       if (syncing) return
+
       syncing = true
+
       try {
         right.value = val
       }
@@ -39,7 +41,9 @@ export function syncRef<T>(left: Ref<T>, right: Ref<T>, options: SyncRefOptions 
   if (direction === 'both' || direction === 'rtl') {
     unwatchers.push(watch(right, (val) => {
       if (syncing) return
+
       syncing = true
+
       try {
         left.value = val
       }

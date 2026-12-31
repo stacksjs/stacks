@@ -51,6 +51,7 @@ function reconstructSafeVideoFigure(rawBlock: string): string | null {
 
   const sources: Array<{ src: string, type?: string }> = []
   const directSrc = readAttr(videoAttrs, 'src')
+
   if (directSrc) {
     const safe = safeUrl(directSrc, 'image')
     if (safe)
@@ -62,9 +63,11 @@ function reconstructSafeVideoFigure(rawBlock: string): string | null {
     const rawSrc = readAttr(attrs, 'src')
     if (!rawSrc)
       continue
+
     const safe = safeUrl(rawSrc, 'image')
     if (!safe)
       continue
+
     const rawType = readAttr(attrs, 'type')?.trim()
     const type = rawType && VIDEO_MIME.test(rawType) ? rawType : undefined
     sources.push({ src: safe, type })
@@ -120,6 +123,7 @@ function extractSafeVideoFigures(markdown: string): { markdown: string, figures:
   for (const line of lines) {
     if (!fenceChar) {
       const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+
       if (open) {
         flush(false)
         fenceChar = open[1]![0]!
@@ -127,11 +131,13 @@ function extractSafeVideoFigures(markdown: string): { markdown: string, figures:
         buffer.push(line)
         continue
       }
+
       buffer.push(line)
     }
     else {
       buffer.push(line)
       const close = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`)
+
       if (close.test(line)) {
         flush(true)
         fenceChar = ''
@@ -139,16 +145,19 @@ function extractSafeVideoFigures(markdown: string): { markdown: string, figures:
       }
     }
   }
+
   flush(Boolean(fenceChar))
 
   let index = 0
   const transformed = segments.map((segment) => {
     if (segment.fenced)
       return segment.text
+
     return segment.text.replace(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi, (block) => {
       const safeFigure = reconstructSafeVideoFigure(block)
       if (!safeFigure)
         return block
+
       const token = `${nonce}${index++}END`
       figures.set(token, safeFigure)
       return `\n\n${token}\n\n`
@@ -160,10 +169,12 @@ function extractSafeVideoFigures(markdown: string): { markdown: string, figures:
 
 function restoreSafeVideoFigures(html: string, figures: Map<string, string>): string {
   let out = html
+
   for (const [token, figure] of figures) {
     out = out.replace(new RegExp(`<p>\\s*${token}\\s*<\\/p>`, 'g'), figure)
     out = out.replaceAll(token, figure)
   }
+
   return out
 }
 
@@ -206,6 +217,7 @@ export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string | 
   const scheme = /^([^/?#]*):/.exec(value)?.[1]
   if (scheme === undefined)
     return value
+
   return (kind === 'image' ? IMAGE_SCHEMES : LINK_SCHEMES).includes(scheme.toLowerCase()) ? value : null
 }
 

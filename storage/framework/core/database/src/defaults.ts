@@ -73,11 +73,13 @@ function envString(value: unknown, fallback: string): string {
 function envPort(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0)
     return value
+
   if (typeof value === 'string' && value.trim().length > 0) {
     const parsed = Number(value)
     if (Number.isFinite(parsed) && parsed > 0)
       return parsed
   }
+
   return fallback
 }
 

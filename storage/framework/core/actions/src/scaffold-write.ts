@@ -40,6 +40,7 @@ export interface ScaffoldWriteOptions {
 export function assertScaffoldable(paths: string[], options: ScaffoldWriteOptions = {}): void {
   if (options.force || isDryRun)
     return
+
   const taken = paths.find(path => existsSync(path))
   if (taken)
     throw new ScaffoldExistsError(taken)
@@ -56,6 +57,7 @@ export async function writeScaffold(path: string, data: string, options: Scaffol
     process.stdout.write(`${preview}${truncated}\n\n`)
     return
   }
+
   assertScaffoldable([path], options)
   mkdirSync(dirname(path), { recursive: true })
   await writeTextFile({ path, data })

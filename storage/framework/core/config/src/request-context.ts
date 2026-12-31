@@ -203,6 +203,7 @@ export function parseCookieHeader(header: string | null | undefined): Record<str
       continue
 
     const value = trimmed.slice(eq + 1).trim()
+
     try {
       out[key] = decodeURIComponent(value)
     }
@@ -271,6 +272,7 @@ export function createRequestContext(
     cookie: (name: string) => {
       if (FORBIDDEN_KEYS.has(name))
         return null
+
       const cookies = snapshot().cookies
       return cookies && Object.hasOwn(cookies, name) ? cookies[name]! : null
     },
@@ -314,6 +316,7 @@ export function createRequestContext(
     error: (field: string) => {
       if (FORBIDDEN_KEYS.has(field))
         return ''
+
       const errs = flash()?.errors
       return errs && Object.hasOwn(errs, field) ? (errs[field]?.[0] ?? '') : ''
     },
@@ -322,15 +325,18 @@ export function createRequestContext(
     old: (field: string, fallback: string = '') => {
       if (FORBIDDEN_KEYS.has(field))
         return fallback
+
       const oldMap = flash()?.old
       const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       if (value === undefined)
         return fallback
+
       return typeof value === 'string' ? value : value[0] ?? fallback
     },
     oldValues: (field: string) => {
       if (FORBIDDEN_KEYS.has(field))
         return []
+
       const oldMap = flash()?.old
       const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       return value === undefined ? [] : typeof value === 'string' ? [value] : value
@@ -342,13 +348,16 @@ export function createRequestContext(
       const fromStx = snapshot().stxContext?.csrf
       if (fromStx)
         return fromStx
+
       const cookies = snapshot().cookies
+
       if (cookies) {
         if (Object.hasOwn(cookies, 'X-CSRF-Token') && cookies['X-CSRF-Token'])
           return cookies['X-CSRF-Token']!
         if (Object.hasOwn(cookies, 'csrf-token') && cookies['csrf-token'])
           return cookies['csrf-token']!
       }
+
       return ''
     },
     env: () =>

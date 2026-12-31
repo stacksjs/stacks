@@ -14,10 +14,12 @@ export default new Action({
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'The offer id must be a positive whole number.' }, 422)
+
     try {
       const detail = await readUpsellDetail(id)
       if (!detail)
         return response.json({ message: `Offer ${id} does not exist.` }, 404)
+
       return detail
     }
     catch (error) {

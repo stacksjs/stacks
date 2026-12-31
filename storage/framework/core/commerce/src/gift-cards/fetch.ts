@@ -5,6 +5,7 @@ import { formatDate } from '@stacksjs/orm'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { aggregateStats } from '../utils/typed-stats'
 import { pageOfRows } from '../utils/page'
+
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
 
 /**

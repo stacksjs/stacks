@@ -15,9 +15,11 @@ export function blogPayload(request: RequestInstance, originalSlug = ''): BlogPo
 
   const data = parseObjectInput(request.jsonBody ?? request.formBody ?? {}, 'Post')
   const input: BlogPostInput = { title: '', originalSlug }
+
   for (const field of ['slug', 'title', 'description', 'date', 'author', 'authorBio', 'poster'] as const) {
     input[field] = Object.hasOwn(data, field) ? parseTextInput(data[field], field) ?? '' : current?.[field] ?? ''
   }
+
   for (const field of ['draft', 'featured'] as const) {
     input[field] = parseBooleanInput(data[field], field) ?? current?.[field] ?? false
   }

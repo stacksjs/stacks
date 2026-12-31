@@ -73,6 +73,7 @@ function resolveActiveRules(options: A11yAuditOptions = {}): A11yRuleId[] {
   return ALL_A11Y_RULES.filter((rule) => {
     if (ignored.has(rule)) return false
     if (maxLevel === 'A' && RULE_LEVELS[rule] === 'AA') return false
+
     return true
   })
 }
@@ -94,6 +95,7 @@ function evaluateDocumentAccessibility(
 
   const toSnippet = (el: Element | null): string => {
     if (!el) return ''
+
     const raw = (el.outerHTML || `<${el.tagName.toLowerCase()}>`).replace(/\s+/g, ' ').trim()
     return raw.length > 160 ? `${raw.slice(0, 157)}...` : raw
   }
@@ -102,10 +104,13 @@ function evaluateDocumentAccessibility(
     const tag = el.tagName.toLowerCase()
     const id = el.getAttribute('id')?.trim()
     if (id) return `${tag}#${id}`
+
     const name = el.getAttribute('name')?.trim()
     if (name) return `${tag}[name="${name}"]`
+
     const cls = (el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2)
     if (cls.length > 0) return `${tag}.${cls.join('.')}`
+
     return tag
   }
 
@@ -116,11 +121,14 @@ function evaluateDocumentAccessibility(
   // more specific than a bare attribute is left alone: this is not a CSS engine.
   const hidingAttributes = new Set<string>()
   const styles = doc.querySelectorAll('style')
+
   for (let i = 0; i < styles.length; i++) {
     const css = (styles[i]?.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '')
+
     for (const block of css.split('}')) {
       const open = block.indexOf('{')
       if (open < 0) continue
+
       const attribute = /^\[([\w:-]+)\]$/.exec(block.slice(0, open).trim())
       if (attribute && /(?:^|;)\s*display\s*:\s*none\b/i.test(block.slice(open + 1)))
         hidingAttributes.add(attribute[1]!.toLowerCase())
@@ -134,29 +142,37 @@ function evaluateDocumentAccessibility(
    */
   const isHiddenFromAssistiveTech = (el: Element): boolean => {
     let cur: Element | null = el
+
     while (cur) {
       if ((cur.getAttribute('aria-hidden') || '').trim().toLowerCase() === 'true') return true
       if (cur.hasAttribute('hidden') || cur.hasAttribute('inert')) return true
+
       const style = (cur.getAttribute('style') || '').toLowerCase()
       if (/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/.test(style)) return true
+
       for (const attribute of hidingAttributes) {
         if (cur.hasAttribute(attribute)) return true
       }
+
       cur = cur.parentElement
     }
+
     return false
   }
 
   const resolveAriaLabelledByText = (el: Element): string => {
     const raw = (el.getAttribute('aria-labelledby') || '').trim()
     if (!raw) return ''
+
     const ids = raw.split(/\s+/).filter(Boolean)
     const parts: string[] = []
+
     for (const id of ids) {
       const target = doc.getElementById(id)
       const text = (target?.textContent || '').trim()
       if (text) parts.push(text)
     }
+
     return parts.join(' ').trim()
   }
 
@@ -171,12 +187,14 @@ function evaluateDocumentAccessibility(
     if (text) return text
 
     const imgs = el.querySelectorAll('img[alt]')
+
     for (let i = 0; i < imgs.length; i++) {
       const alt = (imgs[i]?.getAttribute('alt') || '').trim()
       if (alt) return alt
     }
 
     const svgTitles = el.querySelectorAll('svg title')
+
     for (let i = 0; i < svgTitles.length; i++) {
       const titleText = (svgTitles[i]?.textContent || '').trim()
       if (titleText) return titleText
@@ -188,11 +206,14 @@ function evaluateDocumentAccessibility(
   // 1. img-alt
   if (enabled.has('img-alt')) {
     const imgs = doc.querySelectorAll('img')
+
     for (let i = 0; i < imgs.length; i++) {
       const img = imgs[i]!
       if (isHiddenFromAssistiveTech(img)) continue
+
       const role = (img.getAttribute('role') || '').trim().toLowerCase()
       if (role === 'presentation' || role === 'none') continue
+
       if (!img.hasAttribute('alt')) {
         violations.push({
           rule: 'img-alt',
@@ -212,6 +233,7 @@ function evaluateDocumentAccessibility(
     const controls = doc.querySelectorAll('input, select, textarea')
     const labels = doc.querySelectorAll('label[for]')
     const labelForText = new Map<string, string>()
+
     for (let i = 0; i < labels.length; i++) {
       const label = labels[i]!
       const forId = (label.getAttribute('for') || '').trim()
@@ -222,6 +244,7 @@ function evaluateDocumentAccessibility(
     for (let i = 0; i < controls.length; i++) {
       const control = controls[i]!
       if (isHiddenFromAssistiveTech(control)) continue
+
       if (control.tagName.toLowerCase() === 'input') {
         const type = (control.getAttribute('type') || 'text').trim().toLowerCase()
         if (excludedInputTypes.has(type)) continue
@@ -251,6 +274,7 @@ function evaluateDocumentAccessibility(
   if (enabled.has('html-has-lang') && flags.hasHtml) {
     const htmlEl = doc.documentElement
     const lang = (htmlEl?.getAttribute('lang') || '').trim()
+
     if (!lang) {
       violations.push({
         rule: 'html-has-lang',
@@ -267,6 +291,7 @@ function evaluateDocumentAccessibility(
   if (enabled.has('document-title') && flags.hasHead) {
     const titleEl = doc.querySelector('title')
     const titleText = (titleEl?.textContent || '').trim()
+
     if (!titleText) {
       violations.push({
         rule: 'document-title',
@@ -282,6 +307,7 @@ function evaluateDocumentAccessibility(
   // 5. landmark-main
   if (enabled.has('landmark-main') && flags.hasBody) {
     const mainLandmark = doc.querySelector('main, [role="main"]')
+
     if (!mainLandmark) {
       violations.push({
         rule: 'landmark-main',
@@ -298,10 +324,13 @@ function evaluateDocumentAccessibility(
   if (enabled.has('heading-order')) {
     const headings = doc.querySelectorAll('h1, h2, h3, h4, h5, h6')
     let previousLevel = 0
+
     for (let i = 0; i < headings.length; i++) {
       const heading = headings[i]!
       if (isHiddenFromAssistiveTech(heading)) continue
+
       const level = Number(heading.tagName.slice(1))
+
       if (previousLevel > 0 && level > previousLevel + 1) {
         violations.push({
           rule: 'heading-order',
@@ -312,6 +341,7 @@ function evaluateDocumentAccessibility(
           html: toSnippet(heading),
         })
       }
+
       previousLevel = level
     }
   }
@@ -321,10 +351,12 @@ function evaluateDocumentAccessibility(
     const withId = doc.querySelectorAll('[id]')
     const seen = new Map<string, Element>()
     const reported = new Set<string>()
+
     for (let i = 0; i < withId.length; i++) {
       const el = withId[i]!
       const id = (el.getAttribute('id') || '').trim()
       if (!id) continue
+
       if (seen.has(id) && !reported.has(id)) {
         reported.add(id)
         violations.push({
@@ -345,9 +377,11 @@ function evaluateDocumentAccessibility(
   // 8. button-name
   if (enabled.has('button-name')) {
     const buttons = doc.querySelectorAll('button')
+
     for (let i = 0; i < buttons.length; i++) {
       const btn = buttons[i]!
       if (isHiddenFromAssistiveTech(btn)) continue
+
       if (!accessibleName(btn)) {
         violations.push({
           rule: 'button-name',
@@ -364,9 +398,11 @@ function evaluateDocumentAccessibility(
   // 9. link-name
   if (enabled.has('link-name')) {
     const links = doc.querySelectorAll('a[href]')
+
     for (let i = 0; i < links.length; i++) {
       const link = links[i]!
       if (isHiddenFromAssistiveTech(link)) continue
+
       if (!accessibleName(link)) {
         violations.push({
           rule: 'link-name',
@@ -400,6 +436,7 @@ export function auditHtmlAccessibility(html: string, options: A11yAuditOptions =
   }
 
   const win = new Window()
+
   try {
     win.document.write(html)
     return evaluateDocumentAccessibility(
@@ -427,6 +464,7 @@ export function auditDomAccessibilityScript(options: A11yAuditOptions = {}): str
 /** Format accessibility violations into a concise, actionable error message. */
 export function formatA11yViolations(violations: readonly A11yViolation[]): string {
   if (violations.length === 0) return 'No accessibility violations found.'
+
   const lines = violations.map((v, idx) =>
     `  ${idx + 1}. [${v.rule}] (WCAG ${v.level}, ${v.impact}) ${v.message}\n     Selector: ${v.selector}\n     HTML:     ${v.html}`,
   )

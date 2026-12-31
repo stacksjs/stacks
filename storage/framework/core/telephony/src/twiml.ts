@@ -78,30 +78,36 @@ export type VoiceStep = { type: 'say', text: string }
 
 function xml(value: string): string {
   if (typeof value !== 'string' || value.length > 4000) invalid('TwiML content must contain at most 4000 characters.')
+
   for (const character of value) {
     const code = character.codePointAt(0)!
     if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 0xD800 && code <= 0xDFFF) || code === 0xFFFE || code === 0xFFFF) invalid('TwiML contains an invalid XML character.')
   }
+
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '&#13;').replace(/\n/g, '&#10;').replace(/\t/g, '&#9;')
 }
 
 function renderAttrs(attrs: ReadonlyArray<[string, string | undefined]>): string {
   const parts: string[] = []
+
   for (const [name, value] of attrs) {
     if (value !== undefined)
       parts.push(` ${name}="${xml(value)}"`)
   }
+
   return parts.join('')
 }
 
 function validateMethod(method: 'GET' | 'POST' | undefined): 'GET' | 'POST' | undefined {
   if (method === undefined) return undefined
+
   if (method !== 'GET' && method !== 'POST') invalid('TwiML HTTP method must be GET or POST.')
   return method
 }
 
 function validateIntegerRange(value: number | undefined, min: number, max: number, label: string): string | undefined {
   if (value === undefined) return undefined
+
   if (!Number.isSafeInteger(value) || value < min || value > max)
     invalid(`${label} must be an integer between ${min} and ${max}.`)
   return String(value)
@@ -123,6 +129,7 @@ export function playTwiml(options: Omit<PlayStep, 'type'>): string {
 /** Build an XML-escaped `<Gather>` TwiML element with optional nested `<Say>` / `<Play>` prompts. */
 export function gatherTwiml(options: Omit<GatherStep, 'type'>): string {
   let inputValue: string | undefined
+
   if (options.input !== undefined) {
     const raw = typeof options.input === 'string' ? options.input : options.input.join(' ')
     const tokens = raw.trim().split(/\s+/).filter(Boolean)
@@ -140,6 +147,7 @@ export function gatherTwiml(options: Omit<GatherStep, 'type'>): string {
     invalid('Gather finishOnKey must be empty or a single digit, *, or #.')
 
   let speechTimeout: string | undefined
+
   if (options.speechTimeout !== undefined) {
     speechTimeout = options.speechTimeout === 'auto'
       ? 'auto'
@@ -163,9 +171,11 @@ export function gatherTwiml(options: Omit<GatherStep, 'type'>): string {
     children.push(`<Say>${xml(options.say)}</Say>`)
   if (options.play !== undefined)
     children.push(playTwiml({ url: options.play }))
+
   if (options.steps) {
     if (options.steps.length > 20)
       invalid('Gather has too many nested instructions.')
+
     for (const child of options.steps) {
       if (child.type === 'say') children.push(`<Say>${xml(child.text)}</Say>`)
       else if (child.type === 'play') children.push(playTwiml(child))
@@ -255,9 +265,11 @@ export function dialClientTwiml(options: Omit<DialClientStep, 'type'>): string {
   ])
   const params = Object.entries(options.parameters ?? {})
   if (params.length > 20) invalid('Too many Dial Client parameters.')
+
   if (params.length === 0) {
     return `<Dial${dialAttrs}><Client${clientAttrs}>${xml(options.identity)}</Client></Dial>`
   }
+
   const paramNodes = params.map(([name, value]) => `<Parameter name="${xml(name)}" value="${xml(value)}"/>`).join('')
   return `<Dial${dialAttrs}><Client${clientAttrs}><Identity>${xml(options.identity)}</Identity>${paramNodes}</Client></Dial>`
 }
@@ -280,17 +292,20 @@ export function voiceResponse(steps: readonly VoiceStep[]): string {
   const content = steps.map((step) => {
     if (step.type === 'say') return `<Say>${xml(step.text)}</Say>`
     if (step.type === 'hangup') return '<Hangup/>'
+
     if (step.type === 'reject') {
       const reason = step.reason ?? 'rejected'
       if (reason !== 'busy' && reason !== 'rejected') invalid('Invalid rejection reason.')
       return `<Reject reason="${reason}"/>`
     }
+
     if (step.type === 'dial') return `<Dial><Number>${phone(step.number)}</Number></Dial>`
     if (step.type === 'play') return playTwiml(step)
     if (step.type === 'gather') return gatherTwiml(step)
     if (step.type === 'record') return recordTwiml(step)
     if (step.type === 'pause') return pauseTwiml(step)
     if (step.type === 'dial-client') return dialClientTwiml(step)
+
     if (step.type === 'stream') {
       const url = secureUrl(step.url, 'wss:')
       if (new URL(url).search || url.includes('?')) invalid('Media Stream URLs cannot contain query parameters.')
@@ -302,6 +317,7 @@ export function voiceResponse(steps: readonly VoiceStep[]): string {
       }).join('')
       return `<Connect><Stream url="${xml(url)}">${children}</Stream></Connect>`
     }
+
     return invalid('Unsupported TwiML instruction.')
   }).join('')
   const result = `<?xml version="1.0" encoding="UTF-8"?><Response>${content}</Response>`

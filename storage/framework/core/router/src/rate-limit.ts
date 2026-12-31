@@ -72,16 +72,19 @@ function getLimiter(requestedMax: number, windowMs: number): RateLimiter | Promi
   const max = scaledLimit(requestedMax)
   const cacheKey = `${windowMs}:${max}`
   let limiter = limiterCache?.get(cacheKey)
+
   if (limiter) {
     // Refresh recency (LRU) so active limiters stay resident under eviction pressure.
     limiterCache!.delete(cacheKey)
     limiterCache!.set(cacheKey, limiter)
     return limiter
   }
+
   if (!limiterModule || limiterStorage === undefined) {
     // Re-enter after loading so concurrent cold callers share the cached instance.
     return Promise.all([loadLimiterModule(), loadLimiterStorage()]).then(() => getLimiter(requestedMax, windowMs))
   }
+
   const { RateLimiter } = limiterModule
   limiter = new RateLimiter({
     windowMs,
@@ -94,14 +97,17 @@ function getLimiter(requestedMax: number, windowMs: number): RateLimiter | Promi
     legacyHeaders: false,
   })
   const cache = limiterCache ??= new Map()
+
   while (cache.size >= MAX_LIMITER_CACHE) {
     const oldestKey = cache.keys().next().value
     if (oldestKey === undefined)
       break
+
     const evicted = cache.get(oldestKey)
     cache.delete(oldestKey)
     ;(evicted as { dispose?: () => void } | undefined)?.dispose?.()
   }
+
   cache.set(cacheKey, limiter)
   return limiter
 }
@@ -121,11 +127,14 @@ function getLimiter(requestedMax: number, windowMs: number): RateLimiter | Promi
  */
 function resolveIdentity(explicit?: string): string {
   if (explicit !== undefined) return explicit
+
   const req = getCurrentRequest()
   if (!req) return 'anon'
+
   const id = req._authenticatedUser?.id
   if ((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id !== ''))
     return `user:${id}`
+
   return `ip:${clientAddress(req) ?? 'unknown'}`
 }
 
@@ -154,11 +163,13 @@ export function rateLimit(
     const pendingLimiter = getLimiter(max, windowMs)
     const limiter = pendingLimiter instanceof Promise ? await pendingLimiter : pendingLimiter
     const bucketKey = `${key}:${id}`
+
     try {
       await limiter.enforce(bucketKey)
     }
     catch (err) {
       const { RateLimitError } = await loadLimiterModule()
+
       if (err instanceof RateLimitError) {
         const { HttpError } = httpErrorModule ??= await import('@stacksjs/error-handling/http-error')
         const message = err.retryAfter > 0
@@ -177,6 +188,7 @@ export function rateLimit(
         })
         throw refusal
       }
+
       throw err
     }
   }
@@ -193,12 +205,14 @@ export function rateLimit(
               ? 86_400
               : undefined
       if (!seconds) throw new Error(`rateLimit().per: unknown period '${period}'`)
+
       await run(seconds * 1000)
     },
     async over(ttlSeconds) {
       if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
         throw new Error(`rateLimit().over: ttl must be a positive number, got ${ttlSeconds}`)
       }
+
       await run(ttlSeconds * 1000)
     },
   }

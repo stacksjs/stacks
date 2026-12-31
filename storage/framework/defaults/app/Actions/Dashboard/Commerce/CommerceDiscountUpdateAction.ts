@@ -16,10 +16,12 @@ export default new Action({
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'The discount id must be a positive whole number.' }, 422)
+
     try {
       const result = await saveDiscount(id, request.all() as Record<string, unknown>, normalizeCommerceCurrency(config.commerce?.currency))
       if (!result.ok)
         return response.json({ message: result.message, errors: asFieldErrors(result.errors) }, result.status)
+
       return response.json(result.record)
     }
     catch (error) {

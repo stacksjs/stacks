@@ -31,6 +31,7 @@ const POST_COLLECTION = 'app.bsky.feed.post'
 export function parseAtUri(uri: string): { repo: string, collection: string, rkey: string } {
   const match = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(String(uri || '').trim())
   if (!match) throw new Error(`"${uri}" is not a Bluesky post URI.`)
+
   return { repo: match[1] as string, collection: match[2] as string, rkey: match[3] as string }
 }
 
@@ -49,6 +50,7 @@ export class BlueskyApiError extends SocialApiError {
   get isAuthError(): boolean {
     if (this.status === 401 || this.status === 403) return true
     if (this.status !== 400) return false
+
     try {
       return BLUESKY_SESSION_ERRORS.includes(String(JSON.parse(this.body)?.error))
     }
@@ -87,11 +89,13 @@ interface BlueskyVideoJob {
 
 function pdsEndpoint(document: BlueskyDidDocument | undefined, did: string): string | undefined {
   if (document?.id !== did) return undefined
+
   const pds = document.service?.find(entry =>
     (entry?.id === '#atproto_pds' || entry?.id === `${did}#atproto_pds`) && entry.type === 'AtprotoPersonalDataServer')
   const endpoint = typeof pds?.serviceEndpoint === 'string' ? URL.parse(pds.serviceEndpoint) : null
   if (!endpoint || endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return undefined
   if (outboundUrlProblem(endpoint.href)) return undefined
+
   return endpoint.href.replace(/\/+$/, '')
 }
 
@@ -147,25 +151,32 @@ function byteLength(value: string): number {
  */
 function trimTrailingUrlPunctuation(raw: string): string {
   let value = raw
+
   while (value.length > 0) {
     const last = value[value.length - 1]!
+
     if (last === ')' || last === ']') {
       const open = last === ')' ? '(' : '['
       let depth = 0
+
       for (const ch of value) {
         if (ch === open) depth++
         else if (ch === last) depth--
       }
+
       if (depth >= 0) break
+
       value = value.slice(0, -1)
       continue
     }
+
     if (/[.,;!?:'"”’]/.test(last)) {
       value = value.slice(0, -1)
       continue
     }
     break
   }
+
   return value
 }
 
@@ -173,9 +184,11 @@ export function detectFacetCandidates(text: string): FacetCandidate[] {
   const candidates: FacetCandidate[] = []
 
   const linkPattern = /https?:\/\/[^\s<>"']+/g
+
   for (const match of text.matchAll(linkPattern)) {
     const value = trimTrailingUrlPunctuation(match[0])
     if (!value) continue
+
     candidates.push({
       byteStart: byteLength(text.slice(0, match.index)),
       byteEnd: byteLength(text.slice(0, match.index)) + byteLength(value),
@@ -192,31 +205,38 @@ export function detectFacetCandidates(text: string): FacetCandidate[] {
   // and trailing punctuation, with at least one character that is not a
   // digit, and at most 64 characters. Allow opening wrappers like `(` or `"`.
   const tagPattern = /(^|[\s(["'“‘])([#＃])([^\s\u00AD\u2060\u200A-\u200D\u20E2]+)/gu
+
   for (const match of text.matchAll(tagPattern)) {
     const prefix = match[1]
     const sign = match[2]
     const raw = match[3]
     if (prefix === undefined || sign === undefined || raw === undefined) continue
+
     const value = raw.replace(/\p{P}+$/u, '')
     if (!value || !/[^\d\p{P}]/u.test(value) || [...value].length > 64) continue
+
     const charStart = (match.index ?? 0) + prefix.length
     const byteStart = byteLength(text.slice(0, charStart))
     const byteEnd = byteStart + byteLength(sign + value)
     if (insideLink(byteStart, byteEnd)) continue
+
     candidates.push({ byteStart, byteEnd, type: 'tag', value })
   }
 
   // Handles are domain-shaped (user.bsky.social), so require a dot.
   // Allow opening wrappers like `(` or `"`.
   const mentionPattern = /(^|[\s(["'“‘])(@[a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi
+
   for (const match of text.matchAll(mentionPattern)) {
     const prefix = match[1]
     const handle = match[2]
     if (prefix === undefined || handle === undefined) continue
+
     const charStart = (match.index ?? 0) + prefix.length
     const byteStart = byteLength(text.slice(0, charStart))
     const byteEnd = byteStart + byteLength(handle)
     if (insideLink(byteStart, byteEnd)) continue
+
     candidates.push({ byteStart, byteEnd, type: 'mention', value: handle.slice(1).replace(/\.+$/, '') })
   }
 
@@ -248,15 +268,18 @@ export async function resolveBlueskyService(
       ? await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
       : await fetchPublicUrl(url, {}, { maxRedirects: 0, timeoutMs: 10_000, maxBytes: 256 * 1024 })
     if (!response.ok) throw new Error(`${response.status}`)
+
     return await response.json()
   })
 
   try {
     let did = identifier.trim()
     const handle = did.startsWith('did:') ? undefined : did.replace(/^@/, '').toLowerCase()
+
     if (handle !== undefined) {
       const resolved = await fetchJson(`${entryway}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`) as { did?: unknown }
       if (typeof resolved?.did !== 'string') return undefined
+
       did = resolved.did
     }
 
@@ -272,6 +295,7 @@ export async function resolveBlueskyService(
     const document = await fetchJson(documentUrl) as BlueskyDidDocument
     const claimedHandle = document?.alsoKnownAs?.find(alias => typeof alias === 'string' && alias.startsWith('at://'))
     if (handle !== undefined && typeof claimedHandle === 'string' ? claimedHandle.toLowerCase() !== `at://${handle}` : handle !== undefined) return undefined
+
     return pdsEndpoint(document, did)
   }
   catch {
@@ -297,6 +321,7 @@ function isHandleHost(value: string): boolean {
 
 function isSelfLabelName(label: string): boolean {
   if (label.length > 128) return false
+
   const body = label.startsWith('!') ? label.slice(1) : label
   return body.split('-').every(part => /^[a-z]+$/.test(part))
 }
@@ -304,14 +329,17 @@ function isSelfLabelName(label: string): boolean {
 function postParts(address: string): { repo: string, rkey: string } {
   let repo: string | undefined
   let rkey: string | undefined
+
   if (address.startsWith('at://')) {
     const parsed = parseAtUri(address)
     if (parsed.collection === POST_COLLECTION) ({ repo, rkey } = parsed)
   }
   else {
     const url = URL.parse(address)
+
     if (url?.origin === 'https://bsky.app' && !url.username && !url.password) {
       const [, actor, key] = /^\/profile\/([^/]+)\/post\/([^/]+)\/?$/.exec(url.pathname) ?? []
+
       try {
         if (actor && key) {
           repo = decodeURIComponent(actor)
@@ -321,17 +349,21 @@ function postParts(address: string): { repo: string, rkey: string } {
       catch {}
     }
   }
+
   if (!repo || (!BLUESKY_DID.test(repo) && !isHandleHost(repo))
     || !rkey || !RECORD_KEY.test(rkey) || rkey === '.' || rkey === '..')
     throw new Error('Choose a valid Bluesky post link.')
+
   return { repo, rkey }
 }
 
 function selfLabelValues(labels: readonly string[]) {
   if (!Array.isArray(labels) || labels.some(label => typeof label !== 'string' || !isSelfLabelName(label)))
     throw new Error('Bluesky content labels must be lowercase label names.')
+
   const values = [...new Set(labels)].map(val => ({ val }))
   if (values.length > 10) throw new Error('Bluesky supports up to 10 self-labels per post.')
+
   return values
 }
 
@@ -361,10 +393,12 @@ const TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz'
 export function blueskyRecordKey(now: number = Date.now(), clockId: number = Math.floor(Math.random() * 1024)): string {
   let value = ((BigInt(Math.floor(now)) * 1000n) << 10n) | BigInt(clockId & 1023)
   let key = ''
+
   for (let i = 0; i < 13; i++) {
     key = TID_ALPHABET[Number(value & 31n)] + key
     value >>= 5n
   }
+
   return key
 }
 
@@ -420,6 +454,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
    */
   protected async signIn(identifier: string, password: string): Promise<CreateSessionResponse> {
     const attempt = () => this.post<CreateSessionResponse>('/xrpc/com.atproto.server.createSession', { identifier, password })
+
     try {
       return await attempt()
     }
@@ -427,11 +462,14 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       const refused = error instanceof BlueskyApiError && (error.status === 400 || error.status === 401)
       if (!refused || this.configuredService)
         throw error
+
       const home = await resolveBlueskyService(identifier, { entryway: this.service })
       if (!home || home === this.service)
         throw error
+
       const previous = this.service
       this.service = home
+
       try {
         return await attempt()
       }
@@ -462,9 +500,11 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
   /** Resolve a quotable post through the account's Bluesky service. */
   async resolveQuote(identity: SocialIdentityCredentials, address: string): Promise<BlueskyPostReference> {
     if (!identity.accessToken) throw new Error('Bluesky access token is missing for this identity.')
+
     const { repo, rkey } = postParts(address.trim())
     const did = BLUESKY_DID.test(repo) ? repo : await this.resolveHandle(repo)
     if (!did || !BLUESKY_DID.test(did)) throw new Error('Could not resolve the author of this Bluesky post.')
+
     const uri = `at://${did}/${POST_COLLECTION}/${rkey}`
     const url = new URL(`${this.service}/xrpc/app.bsky.feed.getPosts`)
     url.searchParams.set('uris', uri)
@@ -477,6 +517,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     if (!post || typeof post.cid !== 'string' || !CID.test(post.cid))
       throw new Error('Could not find the Bluesky post at this link.')
     if (post.viewer?.embeddingDisabled) throw new Error('The author has disabled quoting this Bluesky post.')
+
     return { uri, cid: post.cid }
   }
 
@@ -497,12 +538,15 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     }
 
     const quote = options.quote
+
     if (quote) {
       const target = postParts(quote.uri)
+
       if (quote.uri !== `at://${target.repo}/${POST_COLLECTION}/${target.rkey}` || !BLUESKY_DID.test(target.repo)
         || typeof quote.cid !== 'string' || !CID.test(quote.cid))
         throw new Error('Resolve the Bluesky post before quoting it.')
     }
+
     const labels = options.selfLabels === undefined ? [] : selfLabelValues(options.selfLabels)
 
     const record: Record<string, unknown> = {
@@ -523,6 +567,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     // what the author attached on purpose, and the link stays clickable
     // through its facet.
     const imageMedia = (post.media || []).filter(item => item.bytes?.length || item.url).slice(0, BLUESKY_MAX_IMAGES)
+
     if (post.video) {
       record.embed = {
         $type: 'app.bsky.embed.video',
@@ -535,13 +580,16 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     }
     else if (imageMedia.length) {
       const images = []
+
       for (const item of imageMedia) {
         const resolved = await resolvePostImage(item, url => this.fetchImage(url))
         if (!resolved) continue
+
         const blob = await this.uploadBlob(identity, resolved.bytes, resolved.mimeType)
         const aspectRatio = readImageDimensions(resolved.bytes)
         images.push({ image: blob, alt: item.altText || '', ...(aspectRatio ? { aspectRatio } : {}) })
       }
+
       if (images.length) {
         record.embed = { $type: 'app.bsky.embed.images', images }
         if (post.external)
@@ -558,6 +606,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       // picture that is too large or refused leaves the card without one
       // rather than failing the post.
       const thumb = post.external.thumb
+
       if (thumb?.bytes?.length) {
         if (thumb.bytes.length > BLUESKY_MAX_BLOB_BYTES) {
           warnings.push('The link card\'s picture is larger than Bluesky takes, so the card went out without it.')
@@ -571,6 +620,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
           }
         }
       }
+
       record.embed = { $type: 'app.bsky.embed.external', external }
     }
 
@@ -600,13 +650,16 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
    */
   async metrics(identity: SocialIdentityCredentials, uris: string[]): Promise<PostMetrics[]> {
     if (!identity.accessToken) throw new Error('Bluesky access token is missing for this identity.')
+
     const metrics: PostMetrics[] = []
+
     for (let start = 0; start < uris.length; start += 25) {
       const url = new URL(`${this.service}/xrpc/app.bsky.feed.getPosts`)
       for (const uri of uris.slice(start, start + 25)) url.searchParams.append('uris', uri)
       const payload = await this.request<{ posts?: Array<{ uri: string, likeCount?: number, repostCount?: number, replyCount?: number, quoteCount?: number }> }>(url, {
         headers: { authorization: `Bearer ${identity.accessToken}` },
       })
+
       for (const post of payload.posts || []) {
         metrics.push({
           uri: post.uri,
@@ -617,6 +670,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
         })
       }
     }
+
     return metrics
   }
 
@@ -717,6 +771,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
    */
   protected async buildFacets(text: string): Promise<Array<Record<string, unknown>>> {
     const facets: Array<Record<string, unknown>> = []
+
     for (const candidate of detectFacetCandidates(text)) {
       let feature: Record<string, unknown> | null = null
       if (candidate.type === 'link')
@@ -727,6 +782,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
         const did = await this.resolveHandle(candidate.value)
         if (did) feature = { $type: 'app.bsky.richtext.facet#mention', did }
       }
+
       if (feature) {
         facets.push({
           index: { byteStart: candidate.byteStart, byteEnd: candidate.byteEnd },
@@ -734,6 +790,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
         })
       }
     }
+
     return facets
   }
 
@@ -766,6 +823,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     const pds = pdsEndpoint(session.didDoc, session.did) ?? await resolveBlueskyService(session.did)
     if (!pds)
       throw new Error('Bluesky could not find the account’s data server for this video.')
+
     const tokenUrl = new URL(`${this.service}/xrpc/com.atproto.server.getServiceAuth`)
     tokenUrl.searchParams.set('aud', `did:web:${new URL(pds).host.replace(':', '%3A')}`)
     tokenUrl.searchParams.set('lxm', 'com.atproto.repo.uploadBlob')
@@ -804,21 +862,26 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     const statusUrl = new URL('/xrpc/app.bsky.video.getJobStatus', BLUESKY_VIDEO_SERVICE)
     statusUrl.searchParams.set('jobId', job.jobId)
     const signal = AbortSignal.timeout(VIDEO_PROCESSING_TIMEOUT_MS)
+
     for (;;) {
       const blob = job.blob
+
       if (blob) {
         if (blob.$type !== 'blob' || blob.mimeType !== video.mimeType || typeof blob.ref?.$link !== 'string'
           || !CID.test(blob.ref.$link) || typeof blob.size !== 'number' || !Number.isSafeInteger(blob.size)
           || blob.size <= 0 || blob.size > BLUESKY_MAX_VIDEO_BYTES)
           throw new Error('Bluesky did not return a valid processed video attachment.')
+
         return blob
       }
+
       if (job.state === 'JOB_STATE_FAILED')
         throw new BlueskyApiError(job.message || 'Bluesky could not process the video.', 422, JSON.stringify({ message: job.message, error: job.failureCode }))
       if (signal.aborted)
         throw new BlueskyApiError('Bluesky took too long to process the attachment.', 503, '')
 
       let status: { jobStatus?: BlueskyVideoJob }
+
       try {
         status = await this.request<{ jobStatus?: BlueskyVideoJob }>(statusUrl, {
           headers: { authorization: `Bearer ${token}` },
@@ -828,10 +891,13 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
       catch (error) {
         if (signal.aborted)
           throw new BlueskyApiError('Bluesky took too long to process the attachment.', 503, '')
+
         throw error
       }
+
       if (status.jobStatus?.jobId !== job.jobId || status.jobStatus?.did !== session.did)
         throw new Error('Bluesky returned a different video processing job.')
+
       job = status.jobStatus
       if (!job.blob && job.state !== 'JOB_STATE_FAILED') await Bun.sleep(1000)
     }
@@ -862,6 +928,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     const ref = payload?.blob?.ref
     if (!validReference(typeof ref === 'string' ? ref : ref?.$link))
       throw new BlueskyApiError('Bluesky did not return an image blob reference.', 502, '')
+
     return payload.blob
   }
 
@@ -915,6 +982,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     rkey?: string,
   ): Promise<CreateRecordResponse> {
     const authorization = `Bearer ${identity.accessToken}`
+
     try {
       return await this.post<CreateRecordResponse>(
         '/xrpc/com.atproto.repo.createRecord',
@@ -925,11 +993,13 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     catch (error) {
       if (!rkey || !(error instanceof BlueskyApiError) || error.status >= 500)
         throw error
+
       const url = new URL(`${this.service}/xrpc/com.atproto.repo.getRecord`)
       url.searchParams.set('repo', repo)
       url.searchParams.set('collection', POST_COLLECTION)
       url.searchParams.set('rkey', rkey)
       const existing = await this.request<{ uri?: string, cid?: string, value?: Record<string, unknown> }>(url, { headers: { authorization } }).catch(() => undefined)
+
       if (existing?.uri && existing.cid && existing.value) {
         // The server resolves a handle to its DID. A retry can have a new
         // timestamp, but its reply target, attachments and labels must agree.
@@ -939,12 +1009,14 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
         if (sameKey && Bun.deepEquals(prior, record))
           return { uri: existing.uri, cid: existing.cid }
       }
+
       throw error
     }
   }
 
   async deletePost(identity: SocialIdentityCredentials, ref: RemotePostRef): Promise<void> {
     if (!identity.accessToken) throw new Error('Bluesky access token is missing for this identity.')
+
     const { repo, collection, rkey } = parseAtUri(ref.uri)
 
     await this.post(
@@ -963,6 +1035,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     if (!refs.length) return
 
     const byRepo = new Map<string, Array<{ collection: string, rkey: string }>>()
+
     for (const ref of refs) {
       const { repo, collection, rkey } = parseAtUri(ref.uri)
       const list = byRepo.get(repo) ?? []
@@ -971,6 +1044,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     }
 
     const headers = { authorization: `Bearer ${identity.accessToken}` }
+
     for (const [repo, writes] of byRepo) {
       for (let start = 0; start < writes.length; start += BLUESKY_MAX_BATCH_WRITES) {
         const chunk = writes.slice(start, start + BLUESKY_MAX_BATCH_WRITES)

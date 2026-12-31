@@ -29,12 +29,14 @@ export function positiveNumber(value: unknown, fallback: number, maximum = Numbe
 export function jsonObject(value: unknown): Record<string, JsonValue> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return {}
+
   return value as Record<string, JsonValue>
 }
 
 function wholeNumber(value: unknown): number {
   if (typeof value === 'number')
     return value
+
   return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : Number.NaN
 }
 
@@ -50,5 +52,6 @@ export function recoveryRetention(input: Record<string, unknown>): { keepLast: n
     return null
   if (!Number.isSafeInteger(expireAfterDays) || expireAfterDays < 1 || expireAfterDays > 36_500)
     return null
+
   return { keepLast, expireAfterDays }
 }

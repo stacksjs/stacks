@@ -37,6 +37,7 @@ export function computedAsync<T>(
 
   async function evaluate(): Promise<void> {
     const evalId = ++currentEvalId
+
     try {
       const value = await evaluationCallback()
       // Only update if this is still the latest evaluation

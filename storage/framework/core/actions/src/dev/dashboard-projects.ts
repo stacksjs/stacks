@@ -19,8 +19,10 @@ function parseEnvAppNameLine(source: string): string | null {
   const match = source.match(/^[ \t]*(?:export[ \t]+)?APP_NAME[ \t]*=[ \t]*(.+)$/m)
   if (!match?.[1])
     return null
+
   const rawValue = match[1].trim()
   let parsed = ''
+
   if ((rawValue.startsWith('"') && rawValue.includes('"', 1)) || (rawValue.startsWith('\'') && rawValue.includes('\'', 1))) {
     const quote = rawValue[0]!
     const endIdx = rawValue.indexOf(quote, 1)
@@ -29,13 +31,16 @@ function parseEnvAppNameLine(source: string): string | null {
   else {
     parsed = rawValue.replace(/\s+#.*$/, '').trim()
   }
+
   if (!parsed || parsed.startsWith('enc:') || parsed.startsWith('${'))
     return null
+
   return parsed
 }
 
 function readProjectDisplayName(root: string, fallback: string): string {
   const envFile = join(root, '.env')
+
   if (existsSync(envFile)) {
     try {
       const parsed = parseEnvAppNameLine(readFileSync(envFile, 'utf8'))
@@ -46,6 +51,7 @@ function readProjectDisplayName(root: string, fallback: string): string {
   }
 
   const configFile = join(root, 'config/app.ts')
+
   if (existsSync(configFile)) {
     try {
       const match = readFileSync(configFile, 'utf8').match(/\bname\s*:\s*(?:env\.APP_NAME\s*(?:\?\?|\|\|)\s*)?(['"])([^'"]+)\1/)
@@ -166,6 +172,7 @@ function failure(status: number, error: string): Response {
 function resolveProjectOrigins(options: ProjectRoutesOptions): readonly string[] {
   if (options.allowedOrigins)
     return options.allowedOrigins()
+
   try {
     const parsed = new URL(options.url)
     const port = Number(parsed.port) || (parsed.protocol === 'https:' ? 443 : 80)
@@ -179,12 +186,15 @@ function resolveProjectOrigins(options: ProjectRoutesOptions): readonly string[]
 function guardRead(request: Request, options: ProjectRoutesOptions): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD')
     return failure(405, 'Method not allowed')
+
   const origins = resolveProjectOrigins(options)
   if (!isAllowedDashboardHost(request, origins) || !isTrustedTrayRequest(request, origins))
     return failure(403, 'This request did not come from the dashboard.')
+
   const site = request.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin')
     return failure(403, 'This request did not come from the dashboard.')
+
   return null
 }
 
@@ -218,6 +228,7 @@ async function guardedWrite(request: Request, options: ProjectRoutesOptions, han
     const status = (error as { status?: number })?.status
     if (typeof status === 'number' && status >= 400 && status < 500)
       return failure(status, (error as Error)?.message || 'That did not work.')
+
     return failure(500, 'That did not work.')
   }
 }
@@ -228,6 +239,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       const refused = guardRead(request, options)
       if (refused)
         return refused
+
       const keepAliveMs = options.idleExitMs > 0 ? Math.max(5_000, Math.min(60_000, Math.floor(options.idleExitMs / 3))) : null
       return Response.json({ ok: true, ...listSwitcherProjects(options), keepAliveMs } satisfies SwitcherListing, { headers: NO_STORE_HEADERS })
     },
@@ -238,6 +250,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       const refused = guardRead(request, options)
       if (refused)
         return refused
+
       return new Response(null, { status: 204, headers: NO_STORE_HEADERS })
     },
 
@@ -255,11 +268,13 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
     '/__buddy/projects/stop': request => guardedWrite(request, options, async (body) => {
       if (!options.stopDashboard)
         return failure(501, 'Stopping dashboards is not available in this session.')
+
       const project = listProjects().find(candidate => candidate.id === body.id)
       if (!project)
         return failure(404, 'That project is no longer on this machine\'s list.')
       if (canonicalPath(project.path) === canonicalPath(options.root))
         return failure(409, 'Stop the current dashboard from its terminal session.')
+
       const stopped = await options.stopDashboard(project.path)
       return Response.json({ ok: true, stopped }, { headers: NO_STORE_HEADERS })
     }),
@@ -270,6 +285,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
         return failure(404, 'That project is no longer on this machine\'s list.')
       if (canonicalPath(project.path) === canonicalPath(options.root))
         return failure(409, 'Cannot remove the active dashboard project.')
+
       const removed = forgetProject(project)
       return Response.json({ ok: true, removed }, { headers: NO_STORE_HEADERS })
     }),

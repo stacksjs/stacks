@@ -12,6 +12,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product category')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const deleted = await products.categories.remove(id)

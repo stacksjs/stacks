@@ -10,6 +10,7 @@ const MAX_PER_PAGE = 100
 function isRequestLike(input: unknown): input is RequestInstance {
   if (!input || typeof input !== 'object')
     return false
+
   const candidate = input as Record<string, unknown>
   return typeof candidate.get === 'function'
     || typeof candidate.getParamAsInt === 'function'
@@ -26,12 +27,14 @@ function clampPerPage(value: unknown, fallback = 10): number {
   const n = Number(value)
   if (!Number.isFinite(n) || n < 1)
     return fallback
+
   return Math.min(MAX_PER_PAGE, Math.floor(n))
 }
 
 function readRequestParam(request: RequestInstance, key: string): unknown {
   if (typeof request.get === 'function')
     return request.get(key)
+
   try {
     return new URL(request.url).searchParams.get(key) ?? undefined
   }
@@ -66,6 +69,7 @@ function hourLabel(bucket: string): string {
 function queryTypeFromTags(tags: string | null | undefined): string {
   if (!tags)
     return 'unknown'
+
   try {
     const parsed = JSON.parse(tags) as unknown
     const first = Array.isArray(parsed) ? parsed[0] : undefined
@@ -104,6 +108,7 @@ export default class QueryController extends Controller {
         .execute() as Array<{ tags: string | null, count: number | string, avg_duration: number | string | null }>
 
       const byType = new Map<string, { count: number, durationTotal: number }>()
+
       for (const row of tagStats) {
         const type = queryTypeFromTags(row.tags)
         const count = Number(row.count) || 0
@@ -185,6 +190,7 @@ export default class QueryController extends Controller {
     const type = String((req ? readRequestParam(req, 'type') : opts.type) ?? 'all') || 'all'
     const status = String((req ? readRequestParam(req, 'status') : opts.status) ?? 'all') || 'all'
     const search = String((req ? readRequestParam(req, 'search') : opts.search) ?? '')
+
     try {
       // The wrapped builder is mutable: every chained call rewrites the
       // same statement text, so a count projection would clobber the
@@ -282,6 +288,7 @@ export default class QueryController extends Controller {
       : 0
     const connection = String((req ? readRequestParam(req, 'connection') : opts.connection) ?? 'all') || 'all'
     const search = String((req ? readRequestParam(req, 'search') : opts.search) ?? '')
+
     try {
       let slowThreshold = threshold
       if (slowThreshold < 0)
@@ -353,6 +360,7 @@ export default class QueryController extends Controller {
    */
   async getQuery(input: RequestInstance | number) {
     let id: number
+
     if (isRequestLike(input)) {
       const fromMethod = typeof input.getParamAsInt === 'function'
         ? input.getParamAsInt('id')
@@ -386,6 +394,7 @@ export default class QueryController extends Controller {
       const safeParse = (val: unknown, fallback: unknown = []): unknown => {
         if (typeof val !== 'string' || !val)
           return fallback
+
         try { return JSON.parse(val) }
         catch { return fallback }
       }
@@ -402,6 +411,7 @@ export default class QueryController extends Controller {
     catch (error: unknown) {
       if (error instanceof Error && error.message === 'Query not found')
         throw error
+
       console.error('[dashboard/api] QueryController.getQuery failed:', error)
       throw new Error('Failed to fetch query.')
     }
@@ -420,6 +430,7 @@ export default class QueryController extends Controller {
     const opts = req ? {} : (input as { timeframe?: string, type?: string })
     const timeframe = String((req ? readRequestParam(req, 'timeframe') : opts.timeframe) ?? 'day') || 'day'
     const type = String((req ? readRequestParam(req, 'type') : opts.type) ?? 'all') || 'all'
+
     try {
       let bucketWidth: number
       let windowMs: number

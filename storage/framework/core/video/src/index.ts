@@ -30,6 +30,7 @@ export type ProcessedVideoDelivery = import('ts-videos/delivery-pipeline').Video
 export interface PreviewCue { startTime: number, endTime: number, uri: string, x?: number, y?: number, width?: number, height?: number }
 const edges = [240, 360, 480, 540, 720, 1080, 1440, 2160]
 const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2)
+
 function validate(profile: VideoProfile): void {
   for (const [name, value] of Object.entries({ width: profile.width, height: profile.height, duration: profile.duration, frameRate: profile.frameRate })) {
     if (!Number.isFinite(value) || value <= 0) throw new TypeError(`Video ${name} must be positive`)
@@ -40,6 +41,7 @@ export function deriveVideoLadder(profile: VideoProfile, maximum?: number): Vide
   validate(profile)
   if (maximum !== undefined && (!Number.isFinite(maximum) || maximum <= 0))
     throw new TypeError('Video ladder height must be positive')
+
   const maxBitrate = profile.videoBitrate !== undefined && Number.isFinite(profile.videoBitrate) && profile.videoBitrate > 0 ? profile.videoBitrate : Infinity
   const short = Math.min(profile.width, profile.height)
   // Round the short edge down before scaling so an odd bound cannot remove
@@ -47,6 +49,7 @@ export function deriveVideoLadder(profile: VideoProfile, maximum?: number): Vide
   const limit = Math.floor(Math.min(short, maximum ?? short) / 2) * 2
   if (limit < 2)
     throw new TypeError('Video ladder requires a short edge of at least two pixels')
+
   const targets = edges.filter(edge => edge <= limit); if (!targets.includes(limit)) targets.push(limit)
   return [...new Set(targets)].sort((a, b) => a - b).map((edge) => {
     const scale = edge / short
@@ -71,6 +74,7 @@ export class VideoBuilder {
   runtime(value: VideoCapabilities): this { this.capabilities = value; return this }
   generate(): VideoPlan {
     if (!this.inspected) throw new Error('Video inspection is required; pass its profile with .profile()')
+
     const profile = this.inspected; const renditions = deriveVideoLadder(profile, this.maximum)
     const outputs = this.formats.map((container): VideoOutput => {
       const videoCodec = container === 'mp4' ? 'h264' : 'vp9'; const audioCodec = profile.hasAudio === false ? undefined : container === 'mp4' ? 'aac' : 'opus'
@@ -84,7 +88,9 @@ export class VideoBuilder {
   }
   async process(options: VideoProcessOptions = {}): Promise<ProcessedVideoDelivery> { return processVideoPlan(this.generate(), options) }
 }
+
 export function video(source: string): VideoBuilder { return new VideoBuilder(source) }
+
 export async function processVideoPlan(plan: VideoPlan, options: VideoProcessOptions = {}): Promise<ProcessedVideoDelivery> {
   assertVideoPlanExecutable(plan)
   const { createVideoDeliveryPipeline } = await import('ts-videos/delivery-pipeline')
@@ -97,10 +103,12 @@ export async function processVideoPlan(plan: VideoPlan, options: VideoProcessOpt
     keyframeInterval: plan.keyframeInterval,
   }, options)
 }
+
 export function assertVideoPlanExecutable(plan: VideoPlan): void {
   const missing = plan.outputs.filter(value => !value.available)
   if (missing.length) throw new Error(missing.map(value => `${value.container}: ${value.reason}`).join('; '))
 }
+
 export function createHlsMaster(plan: VideoPlan, uri: (rendition: VideoRendition) => string): string {
   const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS']
   const output = plan.outputs.find(value => value.container === 'mp4') ?? plan.outputs[0]
@@ -109,19 +117,24 @@ export function createHlsMaster(plan: VideoPlan, uri: (rendition: VideoRendition
   const codecs = rfc6381CodecString(videoCodec, audioCodec)
   if (/[\r\n"]/.test(codecs))
     throw new TypeError('Invalid HLS codec string')
+
   for (const item of plan.renditions) {
     const targetUri = uri(item)
     if (/[\r\n]/.test(targetUri))
       throw new TypeError(`Invalid HLS rendition URI for ${item.name}`)
+
     lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${item.videoBitrate + item.audioBitrate},AVERAGE-BANDWIDTH=${Math.round((item.videoBitrate + item.audioBitrate) * 0.9)},RESOLUTION=${item.width}x${item.height},FRAME-RATE=${item.frameRate.toFixed(3)},CODECS="${codecs}"`)
     lines.push(targetUri)
   }
+
   return `${lines.join('\n')}\n`
 }
+
 function time(seconds: number): string {
   const ms = Math.round(seconds * 1000)
   return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms % 3600000 / 60000)).padStart(2, '0')}:${String(Math.floor(ms % 60000 / 1000)).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`
 }
+
 export function createPreviewVtt(cues: readonly PreviewCue[]): string {
   let end = 0
   const lines = ['WEBVTT', '']
@@ -130,24 +143,31 @@ export function createPreviewVtt(cues: readonly PreviewCue[]): string {
       throw new TypeError(`Invalid preview cue ${index}`)
     if (/[\r\n]/.test(cue.uri))
       throw new TypeError(`Invalid preview cue URI at ${index}`)
+
     const sprite = [cue.x, cue.y, cue.width, cue.height].every(value => value !== undefined)
+
     if (sprite) {
       if (!Number.isFinite(cue.x!) || cue.x! < 0 || !Number.isFinite(cue.y!) || cue.y! < 0 || !Number.isFinite(cue.width!) || cue.width! <= 0 || !Number.isFinite(cue.height!) || cue.height! <= 0)
         throw new TypeError(`Invalid preview cue sprite bounds at ${index}`)
     }
+
     lines.push(`${time(cue.startTime)} --> ${time(cue.endTime)}`, sprite ? `${cue.uri}#xywh=${cue.x},${cue.y},${cue.width},${cue.height}` : cue.uri, '')
     end = cue.endTime
   })
   return lines.join('\n')
 }
+
 export function videoResponseHeaders(bytes: number, etag: string, contentType: VideoContentType): Record<string, string> {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || /[\r\n"]/.test(etag) || /[\r\n]/.test(contentType))
     throw new TypeError('Invalid video response header value')
+
   return { 'Accept-Ranges': 'bytes', 'Content-Length': String(bytes), 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'ETag': `"${etag}"` }
 }
+
 export function signVideoAsset(path: string, expires: number, secret: string): string {
   return createHmac('sha256', secret).update(`${path}\n${expires}`).digest('base64url')
 }
+
 export function verifyVideoAsset(path: string, expires: number, signature: string, secret: string, now: number = Date.now()): boolean {
   if (!Number.isSafeInteger(expires) || !Number.isFinite(now) || expires * 1000 <= now)
     return false
@@ -166,29 +186,38 @@ export interface ProtectedVideoPlaylist { playlist: string, files: Record<string
 
 function sequenceIv(index: number): Uint8Array { const value = new Uint8Array(16); new DataView(value.buffer).setBigUint64(8, BigInt(index)); return value }
 function hex(value: Uint8Array): string { return [...value].map(byte => byte.toString(16).padStart(2, '0')).join('') }
+
 async function encryptAesWithKey(data: Uint8Array, cryptoKey: CryptoKey, iv: Uint8Array): Promise<Uint8Array> {
   if (iv.byteLength !== 16) throw new TypeError('HLS AES-128 keys and IVs must contain 16 bytes')
+
   const ivBytes = Uint8Array.from(iv); const dataBytes = Uint8Array.from(data)
   return new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: ivBytes.buffer }, cryptoKey, dataBytes.buffer))
 }
+
 export async function createProtectedVideoPlaylist(segments: readonly VideoSegment[], protection?: VideoHlsProtection): Promise<ProtectedVideoPlaylist> {
   if (!segments.length) throw new TypeError('Video playlist requires segments')
   if (protection && /[\r\n"]/.test(protection.keyUri)) throw new TypeError('Invalid video key URI')
+
   const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segments.map(item => item.duration)))}`, '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS']; const files: Record<string, Uint8Array> = Object.create(null)
   let cryptoKey: CryptoKey | undefined
+
   if (protection) {
     if (protection.key.byteLength !== 16) throw new TypeError('HLS AES-128 keys and IVs must contain 16 bytes')
+
     const keyBytes = Uint8Array.from(protection.key)
     cryptoKey = await crypto.subtle.importKey('raw', keyBytes.buffer, { name: 'AES-CBC' }, false, ['encrypt'])
   }
+
   for (const [index, segment] of segments.entries()) {
     if (!Number.isFinite(segment.duration) || segment.duration <= 0 || /[\r\n"]/.test(segment.uri)) throw new TypeError(`Invalid video segment ${index}`)
     if (Object.hasOwn(files, segment.uri))
       throw new TypeError(`Duplicate video segment URI at ${index}`)
+
     let data = segment.data
     if (protection && cryptoKey) { const iv = protection.iv?.(index) ?? sequenceIv(index); data = await encryptAesWithKey(data, cryptoKey, iv); lines.push(`#EXT-X-KEY:METHOD=AES-128,URI="${protection.keyUri}",IV=0x${hex(iv)}`) }
     lines.push(`#EXTINF:${segment.duration.toFixed(6)},`, segment.uri); files[segment.uri] = data
   }
+
   lines.push('#EXT-X-ENDLIST', '')
   return { playlist: lines.join('\n'), files, encrypted: !!protection }
 }
@@ -204,6 +233,7 @@ export function videoAssetHeaders(path: string, bytes?: number, etag?: string, p
     throw new TypeError('Invalid video asset header value')
   if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 0))
     throw new TypeError('Invalid video asset byte length')
+
   const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path.split(/[?#]/, 1)[0]!)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')
@@ -213,6 +243,7 @@ export function videoAssetHeaders(path: string, bytes?: number, etag?: string, p
   if (etag) headers.ETag = `"${etag}"`
   return headers
 }
+
 export { createDashManifest, rfc6381AudioCodec, rfc6381CodecString, rfc6381VideoCodec } from './dash'
 export type { DashManifestOptions, DashVariant } from './dash'
 export { parseByteRange, videoContentType, videoFileResponse } from './files'

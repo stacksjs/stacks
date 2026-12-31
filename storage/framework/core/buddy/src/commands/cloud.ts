@@ -76,11 +76,13 @@ function isResultError(result: unknown): result is ResultLike & { error: string 
 
 function getResultError(result: unknown): string {
   if (!result || typeof result !== 'object') return 'Unknown error'
+
   return String((result as ResultLike).error || 'Unknown error')
 }
 
 function getResultValue(result: unknown): unknown {
   if (!result || typeof result !== 'object') return undefined
+
   return (result as ResultLike).value
 }
 
@@ -135,6 +137,7 @@ async function driverStatePins(): Promise<Array<{ file: string, state: DriverSta
   const dir = join(driverStatePath('probe'), '..')
 
   let files: string[]
+
   try {
     files = readdirSync(dir).filter(name => name.endsWith('.json'))
   }
@@ -143,8 +146,10 @@ async function driverStatePins(): Promise<Array<{ file: string, state: DriverSta
   }
 
   const pins: Array<{ file: string, state: DriverStatePin }> = []
+
   for (const name of files) {
     const file = join(dir, name)
+
     try {
       const state = JSON.parse(readFileSync(file, 'utf8')) as Partial<DriverStatePin> | null
       if (state && typeof state.serverName === 'string')
@@ -155,6 +160,7 @@ async function driverStatePins(): Promise<Array<{ file: string, state: DriverSta
       // refusing the whole operation over one would be worse than skipping it.
     }
   }
+
   return pins
 }
 
@@ -207,6 +213,7 @@ export async function renameEffects(
   }
 
   const pinned = (await driverStatePins()).filter(pin => pin.state.serverName === current?.name)
+
   if (pinned.length > 0) {
     // `stateName` reports the first pin still holding the old name, so the step
     // stays unsatisfied until every one of them has been rewritten.
@@ -221,6 +228,7 @@ export async function renameEffects(
   }
 
   const host = current?.ipv4
+
   if (host) {
     const { sshExec, buildSetHostnameScript } = await import('@stacksjs/ts-cloud')
     const ssh = { user: 'root', connectTimeoutSec: 10 }
@@ -230,6 +238,7 @@ export async function renameEffects(
       // shows and runs, rather than being read as "the hostname is already right".
       if (result.code !== 0)
         throw new Error(result.stderr.trim() || `Could not reach ${host} over SSH.`)
+
       return result.stdout.trim()
     }
     effects.setRemoteHostname = async (next: string) => {
@@ -367,6 +376,7 @@ export async function destroyEffects(
       // forget one that is still running and still billed.
       if ((error as { status?: number })?.status === 404)
         return false
+
       throw error
     }
   }
@@ -425,6 +435,7 @@ async function moveEffects(context: {
   target: InventoryServer & { ipv4: string }
   hostnames: string[]
 }): Promise<SiteMoveEffects> {
+
   const { slug, siteName, rawSite, source, target, tsCloudConfig } = context
   const {
     buildCertificatePackScript,
@@ -467,6 +478,7 @@ async function moveEffects(context: {
       new Response(reader.stderr).text(),
       new Response(writer.stderr).text(),
     ])
+
     if (readCode !== 0 || writeCode !== 0) {
       await sshExec(target.ipv4, `rm -f -- ${quotedPart}`, ssh).catch(() => {})
       const why = (readCode === 0 ? writeErr : readErr).trim()
@@ -490,6 +502,7 @@ async function moveEffects(context: {
       const host = context.hostnames[0]
       if (!host)
         return undefined
+
       try {
         const { resolve4 } = await import('node:dns/promises')
         return (await resolve4(host))[0]
@@ -522,6 +535,7 @@ async function moveEffects(context: {
       const probe = await probeHostRoutes(target, (host: string, command: string) => sshExec(host, command, ssh))
       if (probe.unavailable)
         return false
+
       return probe.routes.some(route => context.hostnames.includes(String(route.host)))
     },
 
@@ -569,12 +583,14 @@ export async function serverServing<TServer extends { ipv4?: string }>(
   for (const candidate of servers) {
     if (!candidate?.ipv4)
       continue
+
     const result = await probe(candidate)
     // A box that could not be asked is not a box that said no, but it is also
     // not an answer - so it is skipped and the operator is told to name --from.
     if (!result.unavailable && (result.routes ?? []).some(route => hosts.includes(String(route.host))))
       return candidate
   }
+
   return undefined
 }
 
@@ -625,9 +641,11 @@ function readSshStatePins(cwd = process.cwd()): Array<Record<string, unknown>> {
     return []
 
   const pins: Array<Record<string, unknown>> = []
+
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.json'))
       continue
+
     try {
       pins.push(JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>)
     }
@@ -636,6 +654,7 @@ function readSshStatePins(cwd = process.cwd()): Array<Record<string, unknown>> {
       // not worth failing a listing over.
     }
   }
+
   return pins
 }
 
@@ -792,6 +811,7 @@ async function runCloudDiff(): Promise<string | undefined> {
       log.info(`Deployed template: ${diff.deployedBytes} bytes`)
       log.info(`Local template: ${diff.localBytes} bytes`)
     }
+
     return undefined
   }
   catch (error: unknown) {
@@ -813,17 +833,21 @@ export function cloud(buddy: CLI): void {
         const environment = await deployedEnvironmentName(options.env || 'production') as EnvironmentType
         const config = await loadTsCloudConfig(environment)
         if (!config?.project?.slug) throw new Error('config/cloud.ts must declare tsCloud.project.slug')
+
         const nativeConfig = config as NativeCloudConfig
         const driver = createCloudDriver({ config: nativeConfig })
         if (!driver.applyComputeChanges) throw new Error('This cloud provider does not support configured compute changes')
+
         const plan = await driver.applyComputeChanges({ config: nativeConfig, environment, dryRun: true })
         if (options.json) console.log(JSON.stringify(plan, null, 2))
         else {
           for (const change of plan.changes) await log.info(`${change.resource}: ${change.action} (${change.detail})`)
           if (plan.waitingForCapacity) await log.warn(plan.waitingForCapacity)
         }
+
         if (options.dryRun) return
         if (!await confirmCloudChange(options, 'buddy cloud:apply --yes', 'Apply these compute changes?', 'apply compute changes')) return
+
         const applied = await driver.applyComputeChanges({ config: nativeConfig, environment })
         if (applied.waitingForCapacity) await log.warn(applied.waitingForCapacity)
         await log.success('Configured compute changes applied')
@@ -912,12 +936,14 @@ export function cloud(buddy: CLI): void {
         // one this used to start a session with `--target undefined`.
         const { addJumpBox } = await import('@stacksjs/cloud')
         const jumpBox = await addJumpBox()
+
         if (isResultError(jumpBox)) {
           await outro('Could not find the jump box', { startTime, useSeconds: true }, getResultError(jumpBox))
           process.exit(ExitCode.FatalError)
         }
 
         const { message, state } = getResultValue(jumpBox) as JumpBoxChange
+
         if (!state.instanceId) {
           log.info(message)
           await outro('There is no jump box to connect to', { startTime, useSeconds: true, type: 'warning' })
@@ -953,6 +979,7 @@ export function cloud(buddy: CLI): void {
 
       if (options.diff) {
         const failure = await runCloudDiff()
+
         if (failure) {
           await outro('While running the cloud diff command, there was an issue', { startTime, useSeconds: true }, failure)
           process.exit(ExitCode.FatalError)
@@ -1104,6 +1131,7 @@ export function cloud(buddy: CLI): void {
 
         // Check for common error patterns
         const errorStr = error instanceof Error ? error.message : String(error)
+
         if (errorStr.includes('security token') || errorStr.includes('credentials')) {
           console.log('')
           console.error('  AWS credentials are invalid or expired')
@@ -1266,6 +1294,7 @@ export function cloud(buddy: CLI): void {
       const startTime = await intro('buddy cloud:diff')
 
       const failure = await runCloudDiff()
+
       if (failure) {
         await outro('While running the cloud diff command, there was an issue', { startTime, useSeconds: true }, failure)
         process.exit(ExitCode.FatalError)
@@ -1292,6 +1321,7 @@ export function cloud(buddy: CLI): void {
       const tsCloud = await import('@stacksjs/ts-cloud') as {
         startLocalDashboardServer?: (_opts: { host?: string, port?: number, environment?: string, verbose?: boolean }) => Promise<{ url: string }>
       }
+
       if (typeof tsCloud.startLocalDashboardServer !== 'function') {
         await outro(
           'The installed @stacksjs/ts-cloud does not provide the local cockpit yet',
@@ -1373,6 +1403,7 @@ export function cloud(buddy: CLI): void {
             ),
           ))
         }
+
         return probes
       }
     })
@@ -1401,6 +1432,7 @@ export function cloud(buddy: CLI): void {
           warnings: string[]
         }>
       }
+
       if (typeof cloud.listDeployedSites !== 'function') {
         await log.error('`buddy cloud:targets` needs @stacksjs/ts-cloud 0.16.126 or newer. Run `buddy upgrade`.')
         process.exit(ExitCode.FatalError)
@@ -1422,15 +1454,18 @@ export function cloud(buddy: CLI): void {
       else {
         if (inventory.sites.length === 0)
           console.log(`No server-deployed sites for ${inventory.slug} (${environment}).`)
+
         for (const site of inventory.sites) {
           const host = site.hosts[0]
           console.log(`${site.name}  ${site.ssh.user}@${host?.address ?? '(no host resolved)'}:${site.ssh.port}  ${site.appPath}`)
           if (site.envFile)
             console.log(`  env  ${site.envFile}`)
         }
+
         for (const skipped of inventory.skipped)
           console.log(`${skipped.name}  (${skipped.kind}: ${skipped.reason})`)
       }
+
       for (const warning of inventory.warnings)
         await log.warn(warning)
       process.exit(ExitCode.Success)
@@ -1552,6 +1587,7 @@ export function cloud(buddy: CLI): void {
         return await refuse('Rename it to what? Pass --to <name>.')
 
       const next = String(options.to)
+
       try {
         // A server name becomes a hostname, so the provider's rules are the
         // framework's rules. Saying which character is wrong beats a 422 from
@@ -1675,6 +1711,7 @@ export function cloud(buddy: CLI): void {
           user: 'root',
           connectTimeoutSec: 10,
         })
+
         if (scan.code === 0) {
           const drained = parseDrainedSites(scan.stdout)
           if (drained.length > 0)
@@ -1799,6 +1836,7 @@ export function cloud(buddy: CLI): void {
       const resolvedTarget = resolveAttachTarget(listing.servers, String(options.to), environment)
       if ('problem' in resolvedTarget)
         return await refuse(`${resolvedTarget.problem} \`buddy cloud:sites\` lists what is there.`)
+
       const target = resolvedTarget.server
 
       const hostnames: string[] = gatewayHostnames(
@@ -1815,6 +1853,7 @@ export function cloud(buddy: CLI): void {
           { autoWww: Boolean(tsCloudConfig?.infrastructure?.compute?.proxy?.autoWww) },
         ),
       )
+
       if (shared.length > 0) {
         return await refuse(
           `'${site}' answers on ${hostnames.join(', ')}, and so do ${shared.length} other site(s): ${shared.join(', ')}.`,
@@ -1846,6 +1885,7 @@ export function cloud(buddy: CLI): void {
       const targetWithIp: InventoryServer & { ipv4: string } = { ...target, ipv4: target.ipv4 }
 
       let plan
+
       try {
         plan = await planSiteMove(
           {
@@ -1944,6 +1984,7 @@ async function requireDeletionConsent(command: string, environment: string, what
   })
   if (answer === 'confirmed')
     return
+
   await outro(answer === 'refused' ? `${command} cancelled.` : `${command} cancelled - confirmation did not match.`, { startTime, useSeconds: true, type: 'warning' })
   await log.flush()
   process.exit(answer === 'refused' ? ExitCode.FatalError : ExitCode.Success)
@@ -1956,6 +1997,7 @@ async function invalidateCdn(options: { yes?: boolean, paths?: unknown }, retry:
   const label = purger?.name === 'cloudflare' ? 'Cloudflare' : 'CloudFront'
 
   let request: ReturnType<typeof cdnPurgeRequest>
+
   try {
     request = cdnPurgeRequest(options.paths, purger?.name ?? 'cloudfront', process.env.APP_URL)
   }
@@ -1975,20 +2017,24 @@ async function invalidateCdn(options: { yes?: boolean, paths?: unknown }, retry:
   if (!purger) {
     // No CDN in config/cloud.ts: the one the deployed stack made, if any.
     const distributionId = await getCloudFrontDistributionId()
+
     if (!distributionId) {
       await outro('Could not resolve CloudFront distribution ID', { startTime, useSeconds: true }, 'Ensure your cloud stack is deployed before invalidating cache.')
       process.exit(ExitCode.FatalError)
     }
+
     const { CloudFrontClient } = await import('@stacksjs/ts-cloud')
     purger = cloudfrontPurger({ client: new CloudFrontClient(), distributionId })
   }
 
   log.info(`Invalidating ${what}...`)
   const failed = (await purger.purge(request)).find(result => !result.ok)
+
   if (failed) {
     await outro(`While invalidating the ${label} cache, there was an issue`, { startTime, useSeconds: true }, failed.error || `${label} refused the invalidation`)
     process.exit(ExitCode.FatalError)
   }
+
   await outro(`${label} cache invalidation submitted`, { startTime, useSeconds: true })
   process.exit(ExitCode.Success)
 }
@@ -2008,12 +2054,15 @@ export async function confirmInvalidation(options: { yes?: boolean }, retry: str
 export async function confirmCloudChange(options: { yes?: boolean }, retry: string, question: string, action: string): Promise<boolean> {
   if (options.yes)
     return true
+
   const { hasTTY, isCI } = await import('@stacksjs/env')
+
   if (isCI || !hasTTY || !process.stdin.isTTY) {
     log.syncError(`Refusing to ${action} from a non-interactive shell without confirmation.`)
     log.syncError(`   ➡️  Re-run with \`--yes\`: \`${retry}\``)
     await log.flush()
     process.exit(ExitCode.FatalError)
   }
+
   return await prompts.confirm(question)
 }

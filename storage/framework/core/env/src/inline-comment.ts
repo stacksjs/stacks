@@ -10,10 +10,12 @@ export function inlineCommentIndex(raw: string): number {
       i++
       continue
     }
+
     if (value[i] === quote) {
       const end = raw.length - value.length + i + 1
       return /^\s+#/.test(raw.slice(end)) ? end : -1
     }
   }
+
   return -1
 }

@@ -18,6 +18,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647
 function assertFiniteAmount(amount: number, label = 'Sleep duration'): number {
   if (typeof amount !== 'number' || !Number.isFinite(amount))
     throw new RangeError(`${label} must be a finite number, got ${amount}.`)
+
   return amount
 }
 
@@ -25,6 +26,7 @@ function currentTimestampMs(): number {
   if (fakeEnabled && syncWithTimeEnabled && fakeBaseTimeMs !== null) {
     return fakeBaseTimeMs + virtualTimeOffsetMs
   }
+
   return Date.now()
 }
 
@@ -44,6 +46,7 @@ export class Sleep implements PromiseLike<void> {
 
   private constructor(amount: number, alreadyMs = false) {
     assertFiniteAmount(amount)
+
     if (alreadyMs) {
       this.pendingAmount = 0
       this.accumulatedMs = Math.max(0, amount)
@@ -98,6 +101,7 @@ export class Sleep implements PromiseLike<void> {
   /** Toggle syncing fake sleeps with the virtual clock offset. */
   static syncWithTime(sync = true): void {
     syncWithTimeEnabled = sync
+
     if (sync && fakeBaseTimeMs === null) {
       fakeBaseTimeMs = Date.now()
     }
@@ -155,11 +159,14 @@ export class Sleep implements PromiseLike<void> {
         if (recordedSleeps.length !== times) {
           throw new Error(`Expected to sleep ${times} time(s), but slept ${recordedSleeps.length} time(s).`)
         }
+
         return
       }
+
       if (recordedSleeps.length === 0) {
         throw new Error('Expected Sleep to be called at least once, but it was never called.')
       }
+
       return
     }
 
@@ -168,6 +175,7 @@ export class Sleep implements PromiseLike<void> {
       : callback
 
     const matched = recordedSleeps.filter(ms => predicate(ms))
+
     if (times !== undefined) {
       if (matched.length !== times) {
         throw new Error(`Expected matching sleep ${times} time(s), but matched ${matched.length} time(s). Recorded: [${recordedSleeps.join(', ')}]`)
@@ -319,12 +327,15 @@ export class Sleep implements PromiseLike<void> {
   private async sleepOnce(ms: number): Promise<void> {
     if (fakeEnabled) {
       recordedSleeps.push(ms)
+
       if (syncWithTimeEnabled) {
         virtualTimeOffsetMs += ms
       }
+
       for (const cb of [...fakeCallbacks]) {
         await cb(ms)
       }
+
       return
     }
 
@@ -332,6 +343,7 @@ export class Sleep implements PromiseLike<void> {
       return
 
     let remaining = ms
+
     while (remaining > 0) {
       const chunk = Math.min(remaining, MAX_TIMEOUT_MS)
       await new Promise<void>(resolve => setTimeout(resolve, chunk))
@@ -344,10 +356,12 @@ export class Sleep implements PromiseLike<void> {
       return
 
     const ms = this.durationMs
+
     if (this.whileCondition) {
       while (await this.whileCondition()) {
         await this.sleepOnce(ms)
       }
+
       return
     }
 

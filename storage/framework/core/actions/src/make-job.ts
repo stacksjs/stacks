@@ -39,6 +39,7 @@ export async function makeJob(options: MakeOptions): Promise<boolean> {
   // A published stub (`stubs/job.stub`) replaces the function-based job. It has
   // no class variant, so `--class` still gets one.
   const customStub = isClassBased ? null : renderStubTemplate('job', { Name: jobName, name: jobName, ...values })
+
   if (customStub) {
     for (const [option, standard] of Object.entries({ queue: 'default', tries: '3', backoff: '3' })) {
       const value = values[option as keyof typeof values]
@@ -61,6 +62,7 @@ export async function makeJob(options: MakeOptions): Promise<boolean> {
     await writeScaffold(filePath, content, { force: options.force })
     if (isDryRunActive())
       return true
+
     log.success(`Created job: ${filePath}`)
     return true
   }

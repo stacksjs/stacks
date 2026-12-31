@@ -49,6 +49,7 @@ const traceStorage = ((globalThis as Record<symbol, unknown>)[TRACE_STORAGE_KEY]
 export function getTraceId(): string | undefined {
   const explicit = traceStorage.getStore()
   if (explicit) return explicit
+
   const req = requestStorage.getStore() as (EnhancedRequest & { _requestId?: string }) | undefined
   return req?._requestId
 }
@@ -93,11 +94,14 @@ interface RequestQueryCache {
 function getRequestCache(): RequestQueryCache | undefined {
   const req = requestStorage.getStore() as EnhancedRequest & { [k: symbol]: unknown } | undefined
   if (!req) return undefined
+
   let cache = req[REQUEST_QUERY_CACHE_KEY] as RequestQueryCache | undefined
+
   if (!cache) {
     cache = { map: new Map<string, Promise<unknown>>() }
     ;(req as Record<symbol, unknown>)[REQUEST_QUERY_CACHE_KEY] = cache
   }
+
   return cache
 }
 
@@ -117,6 +121,7 @@ export function cacheRequestQuery<T>(key: string, fetcher: () => T | Promise<T>)
     // Forward the settled value to this caller without an async adoption
     // step. Keep a separate promise so each caller owns its rejection.
     if (existing) return (existing as Promise<T>).then()
+
     return startQuery(cache, key, fetcher)
   }
   catch (error) {
@@ -126,6 +131,7 @@ export function cacheRequestQuery<T>(key: string, fetcher: () => T | Promise<T>)
 
 function startQuery<T>(cache: RequestQueryCache | undefined, key: string, fetcher: () => T | Promise<T>): Promise<T> {
   if (!cache) return uncachedQuery(fetcher)
+
   const promise = Promise.resolve().then(() => fetcher())
   cache.map.set(key, promise)
   // Drop failures so a transient DB error doesn't poison the slot for
@@ -311,6 +317,7 @@ export const request: RequestInstance & StacksRequestMarkers = new Proxy(
             + `createStacksRouter({ requestContext: false }). Take the request as a handler argument, or re-enable it.`,
           )
         }
+
         if (process.env.NODE_ENV !== 'production') {
           console.warn(`[RequestContext] Accessing request.${String(prop)} outside of request context`)
         }
@@ -321,21 +328,27 @@ export const request: RequestInstance & StacksRequestMarkers = new Proxy(
         if (prop === 'bearerToken') {
           return (): null => null
         }
+
         if (prop === 'user' || prop === 'userToken') {
           return async (): Promise<undefined> => undefined
         }
+
         if (prop === 'tokenCan' || prop === 'tokenCant') {
           return async (): Promise<boolean> => false
         }
+
         if (prop === 'headers') {
           return new Headers()
         }
+
         if (prop === 'url') {
           return ''
         }
+
         if (prop === 'method') {
           return 'GET'
         }
+
         return undefined
       }
 
@@ -349,6 +362,7 @@ export const request: RequestInstance & StacksRequestMarkers = new Proxy(
       if (typeof value === 'function') {
         return value.bind(currentRequest)
       }
+
       return value
     },
   },

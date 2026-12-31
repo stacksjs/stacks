@@ -38,6 +38,7 @@ export function dashboardDnsConfiguration(config: DnsConfig, cloud: {
   infrastructure?: { dns?: { domain?: string } }
   sites?: Record<string, unknown>
 }, fallbackDomain?: string): DashboardDnsConfiguration {
+
   const sites = cloud.sites ?? {}
   const domains = configDnsDomains(sites, cloud.infrastructure?.dns?.domain || fallbackDomain)
   return { domains, hosts: [...new Set([...applicationDnsHosts(sites), ...domains])], config }
@@ -93,6 +94,7 @@ export function dashboardDnsRecord(input: DnsSettingsInput, settings: DashboardD
   if (type === 'A' || type === 'AAAA') {
     if (isIP(value) !== (type === 'A' ? 4 : 6))
       throw new Error(type === 'A' ? 'Enter an IPv4 address.' : 'Enter an IPv6 address.')
+
     record = { name, address: value, ttl }
   }
   else if (type === 'TXT') {
@@ -102,15 +104,18 @@ export function dashboardDnsRecord(input: DnsSettingsInput, settings: DashboardD
     const destination = value === '@' ? scope : value.replace(/\.$/, '').toLowerCase()
     if (!destination.includes('.') || !validLabels(destination))
       throw new Error('Enter a fully qualified destination, such as mail.example.com.')
+
     if (type === 'CNAME') {
       if (destination === fqdn)
         throw new Error('A CNAME cannot point to itself.')
+
       record = { name, target: destination, ttl }
     }
     else {
       const priority = input.priority
       if (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 0 || priority > 65535)
         throw new Error('MX priority must be a whole number between 0 and 65535.')
+
       record = { name, mailServer: destination, ttl, priority }
     }
   }
@@ -119,11 +124,13 @@ export function dashboardDnsRecord(input: DnsSettingsInput, settings: DashboardD
   const reason = dnsRecordSkipReason(desired, scope)
   if (reason)
     throw new Error(reason)
+
   const existing = desiredDnsRecords(scope, settings.config)
   const plan = planDnsSync([desired], existing, { zone: scope })
   if (plan.keep.length)
     throw new Error('This record is already declared in config/dns.ts.')
   if (plan.skip.length)
     throw new Error('A conflicting record is already declared at this name.')
+
   return { key, record }
 }

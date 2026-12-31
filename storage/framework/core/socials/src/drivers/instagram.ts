@@ -163,16 +163,19 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     for await (const page of this.pageAccounts(accessToken)) {
       return { igUserId: page.igUserId, username: page.username, pageAccessToken: page.pageAccessToken }
     }
+
     throw new InstagramApiError('No Instagram Business account is linked to your Facebook Pages.', 400, '')
   }
 
   /** List the linked professional accounts together with their Facebook Pages. */
   async listAccounts(accessToken: string): Promise<InstagramPageAccount[]> {
     const accounts = new Map<string, InstagramPageAccount>()
+
     for await (const account of this.pageAccounts(accessToken)) {
       if (account.pageId && !accounts.has(account.pageId))
         accounts.set(account.pageId, { ...account, pageId: account.pageId })
     }
+
     return [...accounts.values()]
   }
 
@@ -194,8 +197,10 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     let next: string | undefined = `/me/accounts?${query.toString()}`
     for (let index = 0; next && index < MAX_ACCOUNT_PAGES; index++) {
       const payload: AccountsPage = await this.graph<AccountsPage>(next, { method: 'GET' }, accessToken)
+
       for (const page of payload.data ?? []) {
         const instagram = page.instagram_business_account
+
         if (instagram?.id && page.access_token) {
           yield {
             pageId: page.id,
@@ -206,6 +211,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
           }
         }
       }
+
       next = payload.paging?.next
     }
   }
@@ -281,6 +287,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
       )
       if (!validReference(container?.id))
         throw new InstagramApiError('Instagram did not return a media container id.', 400, JSON.stringify(container))
+
       return container.id
     }
 
@@ -293,6 +300,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
 
     // 1) Create the container: one per carousel item, then one that holds them.
     let creationId: string
+
     if (images.length > 1) {
       const children: string[] = []
       for (const image of images) children.push(await create({ ...imageFields(image), is_carousel_item: 'true' }))
@@ -342,8 +350,10 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
   async createComment(identity: SocialIdentityCredentials, mediaId: string, text: string): Promise<string | null> {
     const token = identity.accessToken
     if (!token) throw new Error('Instagram access token is missing for this identity.')
+
     const id = mediaId.trim()
     if (!/^[0-9]{1,32}$/.test(id)) throw new Error('An Instagram published media ID is required to comment.')
+
     const message = text.trim()
     if (!message) throw new Error('Instagram comment text is required.')
 
@@ -366,6 +376,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
   protected async waitForContainer(containerId: string, accessToken: string): Promise<void> {
     let waited = 0
     let pause = 1000
+
     for (;;) {
       const container = await this.graph<{ status_code?: string, status?: string }>(
         `/${encodeURIComponent(containerId)}?fields=status_code,status`,
@@ -374,12 +385,15 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
       )
       const code = container.status_code
       if (code === 'FINISHED') return
+
       if (code === 'PUBLISHED') {
         const message = 'Instagram already published this container.'
         throw new InstagramApiError(message, 409, JSON.stringify({ message }))
       }
+
       if (typeof code !== 'string' || !code.trim())
         throw new InstagramApiError('Instagram did not return the container status.', 502, JSON.stringify(container))
+
       if (code === 'ERROR' || code === 'EXPIRED') {
         throw new InstagramApiError(
           `Instagram could not prepare this post (${code}${container.status ? `: ${container.status}` : ''}).`,
@@ -387,6 +401,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
           JSON.stringify(container),
         )
       }
+
       if (waited >= this.containerTimeoutMs) {
         throw new InstagramApiError(
           `Instagram was still processing this post after ${Math.round(waited / 1000)} seconds, so it was not published.`,
@@ -394,6 +409,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
           JSON.stringify(container),
         )
       }
+
       const next = Math.min(pause, 60_000, Math.max(this.containerTimeoutMs - waited, 0))
       await this.sleep(next)
       waited += next
@@ -425,26 +441,33 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     if (!token) throw new Error('Instagram access token is missing for this identity.')
 
     const metrics: PostMetrics[] = []
+
     for (const uri of uris) {
       const id = String(uri || '').trim()
       if (!id) continue
+
       let payload: { data?: Array<{ name?: string, values?: Array<{ value?: unknown }> }> }
+
       try {
         payload = await this.graph(`/${encodeURIComponent(id)}/insights?metric=${Object.keys(INSTAGRAM_METRIC_FIELDS).join(',')}`, { method: 'GET' }, token)
       }
       catch (error) {
         if (error instanceof InstagramApiError && isMissingGraphObject(error)) continue
+
         throw error
       }
 
       const counts: PostMetrics = { uri }
+
       for (const entry of payload.data || []) {
         const field = INSTAGRAM_METRIC_FIELDS[String(entry.name)]
         const value = Number(entry.values?.[0]?.value)
         if (field && Number.isFinite(value)) counts[field] = value
       }
+
       metrics.push(counts)
     }
+
     return metrics
   }
 
@@ -468,9 +491,11 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
   protected graphUrl(path: string): string {
     if (!/^https?:\/\//i.test(path))
       return `${this.graphBase}/${this.graphVersion}${path}`
+
     const url = new URL(path)
     if (url.origin !== new URL(this.graphBase).origin || url.username || url.password)
       throw new InstagramApiError('Instagram returned a paging address on another host, so it was not followed.', 502, '')
+
     url.searchParams.delete('access_token')
     return url.href
   }
@@ -487,6 +512,7 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     })
     const text = await response.text()
     let json: Record<string, unknown> = {}
+
     try {
       const parsed: unknown = text ? JSON.parse(text) : {}
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))

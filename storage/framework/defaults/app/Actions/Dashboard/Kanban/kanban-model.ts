@@ -17,6 +17,7 @@ export function modelValue(record: object, camelKey: string, snakeKey = camelKey
   const camelValue = typeof model.get === 'function' ? model.get(camelKey) : row[camelKey]
   if (camelValue !== undefined)
     return camelValue
+
   return typeof model.get === 'function' ? model.get(snakeKey) : row[snakeKey]
 }
 

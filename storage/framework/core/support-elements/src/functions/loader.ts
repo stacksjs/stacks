@@ -65,22 +65,28 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     openMessenger = undefined
     host = undefined
   }
+
   async function boot(options: SupportBootOptions) {
     if (!options?.project?.trim()) throw new Error('A public project ID is required.')
+
     const locale = messengerLocale(options.locale)
     const api = new URL(options.endpoint || new URL(import.meta.url).origin)
     if (!['http:', 'https:'].includes(api.protocol)) throw new Error('Support URL must use HTTP or HTTPS.')
+
     shutdown()
     const current = generation
     const moduleUrl = new URL(SUPPORT_ELEMENT_MODULE, import.meta.url)
     await import(moduleUrl.href)
     if (current !== generation) return
+
     await customElements.whenDefined('hq-support-messenger')
     if (current !== generation) return
+
     if (!options.externalLauncher) {
       await customElements.whenDefined('hq-support-launcher')
       if (current !== generation) return
     }
+
     const mounted = document.createElement('div')
     mounted.setAttribute('data-hq-support', '')
     mounted.dir = messengerDirection(locale)
@@ -96,11 +102,13 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     const button = options.externalLauncher ? undefined : document.createElement('hq-support-launcher') as LauncherElement
     panel.append(instance)
     root.append(style, panel)
+
     if (button) {
       updateLauncherLocale = language => button.setLocale(language, options.launcherLabel)
       updateLauncherLocale(locale)
       root.append(button)
     }
+
     let opener: HTMLElement | undefined
     let focusRequest = 0
     const focusTarget = () => options.externalLauncher ?? button?.shadowRoot?.querySelector('button') ?? button
@@ -116,6 +124,7 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     const open = () => openMessenger?.()
     const unread = (event: Event) => {
       if (!button) return
+
       const raw = Number((event as CustomEvent).detail?.count)
       button.unread = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0
     }
@@ -132,6 +141,7 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !panel.hasAttribute('data-open')) return
+
       event.stopPropagation()
       instance.close()
     }
@@ -141,11 +151,13 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     instance.addEventListener('closed', restoreFocus)
     instance.addEventListener('keydown', onKey)
     cleanups.push(() => button?.removeEventListener('opened', open), () => instance.removeEventListener('unread', unread), () => instance.removeEventListener('opened', show), () => instance.removeEventListener('closed', restoreFocus), () => instance.removeEventListener('keydown', onKey))
+
     for (const name of ['ready', 'opened', 'closed', 'unread', 'delivery', 'error']) {
       const forward = (event: Event) => events.dispatchEvent(new CustomEvent(name, { detail: (event as CustomEvent).detail }))
       instance.addEventListener(name, forward)
       cleanups.push(() => instance.removeEventListener(name, forward))
     }
+
     host = mounted
     messenger = instance
     const parent = options.mount || controllerOptions.container || document.body
@@ -153,22 +165,27 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
     // Customer identity goes straight to the method. It is never serialized into markup.
     const connection = { url: api.href.replace(/\/$/, ''), project: options.project, locale }
     const resume = options.resumeAnonymousSession && !options.sessionToken
+
     try {
       if (!resume) {
         await instance.boot({ ...connection, token: options.sessionToken })
         return
       }
+
       const key = `hq-support:anonymous:${api.href}:${options.project}`
       let saved: string | undefined
       try { saved = sessionStorage.getItem(key) ?? undefined } catch { /* Storage is optional. */ }
+
       try {
         await instance.boot({ ...connection, token: saved })
       }
       catch (error) {
         if (!saved || (error as { code?: string }).code !== 'invalid_session' || current !== generation) throw error
+
         try { sessionStorage.removeItem(key) } catch { /* Storage is optional. */ }
         await instance.boot(connection)
       }
+
       if (current === generation && instance.sessionToken) {
         try { sessionStorage.setItem(key, instance.sessionToken) } catch { /* Storage is optional. */ }
       }
@@ -178,22 +195,27 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}):
       throw error
     }
   }
+
   function active() { if (!messenger) throw new Error('Boot support before using this method.'); return messenger }
   function open(trigger?: HTMLElement) { active(); openMessenger?.(trigger) }
   function close() { active().close() }
+
   async function update(options: SupportUpdateOptions) {
     const instance = active()
     const current = generation
     const locale = options.locale ? messengerLocale(options.locale) : undefined
     await instance.update({ token: options.sessionToken, locale })
+
     if (locale && current === generation) {
       updateLauncherLocale?.(locale)
       if (host) host.dir = messengerDirection(locale)
     }
   }
+
   async function track(event: string, attributes?: Record<string, unknown>) { if (!event?.trim()) throw new Error('Tracking requires an event name.'); return active().track({ event, attributes }) }
   function on(name: string, listener: EventListener) { events.addEventListener(name, listener); return () => events.removeEventListener(name, listener) }
   return { boot, open, close, update, track, shutdown, on, addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) }
 }
+
 export const support: SupportController = createSupport()
 export default support

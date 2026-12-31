@@ -9,9 +9,11 @@ function parsePositiveIntArg(raw: string | undefined, label: string): number | u
     return undefined
   if (!/^\d+$/.test(raw))
     throw new Error(`[validation] Slug validator ${label} must be a positive integer, got "${raw}".`)
+
   const parsed = Number(raw)
   if (!Number.isSafeInteger(parsed) || parsed < 1)
     throw new Error(`[validation] Slug validator ${label} must be a positive integer, got "${raw}".`)
+
   return parsed
 }
 

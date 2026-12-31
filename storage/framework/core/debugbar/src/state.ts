@@ -39,6 +39,7 @@ export function isProductionEnvironment(inputs: EnvironmentInputs = {}): boolean
   const appEnv = normalized(env.APP_ENV)
   if (PRODUCTION_NAMES.has(appEnv) || PRODUCTION_NAMES.has(normalized(inputs.appEnv)))
     return true
+
   return !appEnv && PRODUCTION_NAMES.has(normalized(env.NODE_ENV))
 }
 
@@ -72,6 +73,7 @@ export function isDebugbarEnabled(config: DebugbarConfig | undefined, inputs: En
     return false
   if (config?.enabled === true)
     return true
+
   return DEVELOPMENT_NAMES.has(environmentName(inputs)) && !debugDisabled(inputs)
 }
 
@@ -113,9 +115,11 @@ const BUILT_IN_EXCEPT = /^\/(?:__debugbar|__telescope|__pulse|_stx|__deps|__hmr|
 export function isExcludedPath(path: string, except: readonly string[]): boolean {
   if (BUILT_IN_EXCEPT.test(path))
     return true
+
   for (const pattern of except) {
     if (pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern)
       return true
   }
+
   return false
 }

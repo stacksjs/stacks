@@ -51,6 +51,7 @@ let warnedAboutMissingJobIdempotencyTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingJobIdempotencyTable) return
+
   warnedAboutMissingJobIdempotencyTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -81,6 +82,7 @@ export async function hasDispatchedKey(key: string): Promise<boolean> {
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -118,6 +120,7 @@ export async function recordDispatchedKey(
     // Postgres says "duplicate key value violates unique constraint", and the
     // case-sensitive match this was threw on it instead of skipping.
     if (isUniqueViolation(err)) return
+
     throw err
   }
 }
@@ -142,6 +145,7 @@ export async function claimDispatchKey(key: string, jobName: string, queue?: str
   try {
     const { db, getDatabaseDialect, sqlHelpers } = await loadDatabaseModule()
     const dialect = sqlHelpers(getDatabaseDialect())
+
     if (!dialect.isMysql) {
       // A duplicate is this function's ordinary second answer, so it is asked
       // for as one: the insert that loses writes no row and raises nothing.
@@ -155,6 +159,7 @@ export async function claimDispatchKey(key: string, jobName: string, queue?: str
       ).execute()
       return (claimed as unknown[]).length > 0 ? 'claimed' : 'duplicate'
     }
+
     await db
       .insertInto('job_idempotency')
       .values({
@@ -171,8 +176,10 @@ export async function claimDispatchKey(key: string, jobName: string, queue?: str
       warnOnceAboutMissingTable()
       return 'unenforced'
     }
+
     if (isUniqueViolation(err))
       return 'duplicate'
+
     throw err
   }
 }

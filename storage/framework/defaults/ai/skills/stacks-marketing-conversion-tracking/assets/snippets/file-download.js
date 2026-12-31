@@ -35,7 +35,9 @@
       var name = path.substring(path.lastIndexOf('/') + 1);
       var dot = name.lastIndexOf('.');
       if (dot < 0) return null;
+
       var ext = name.substring(dot + 1).toLowerCase();
+
       for (var i = 0; i < EXTENSIONS.length; i++) {
         if (EXTENSIONS[i] === ext) return ext;
       }
@@ -76,6 +78,7 @@
 
       var now = new Date().getTime();
       if (url === lastUrl && (now - lastAt) < DEDUPE_MS) return;
+
       lastUrl = url;
       lastAt = now;
 

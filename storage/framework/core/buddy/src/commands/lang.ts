@@ -34,14 +34,17 @@ export function lang(buddy: CLI): void {
         perf = await intro('buddy lang:check')
 
       const directory = options.dir ? resolve(process.cwd(), options.dir) : p.projectPath('locales')
+
       if (!existsSync(directory)) {
         const message = `Locales directory not found: ${directory}`
+
         if (options.json) {
           console.log(JSON.stringify({ ok: !options.strict, error: message, directory }, null, 2))
         }
         else {
           await log.warn(message)
         }
+
         process.exit(options.strict ? ExitCode.FatalError : ExitCode.Success)
       }
 
@@ -67,6 +70,7 @@ export function lang(buddy: CLI): void {
       for (const locale of report.locales) {
         const entry = report.entries[locale]!
         const issueCount = entry.missing.length + entry.extra.length + entry.empty.length + entry.placeholderMismatches.length
+
         if (issueCount === 0) {
           console.log(`  ${green('OK')} ${locale}`)
           continue
@@ -79,6 +83,7 @@ export function lang(buddy: CLI): void {
           console.log(`    extra (${entry.extra.length}): ${entry.extra.join(', ')}`)
         if (entry.empty.length > 0)
           console.log(`    empty (${entry.empty.length}): ${entry.empty.join(', ')}`)
+
         if (entry.placeholderMismatches.length > 0) {
           for (const mismatch of entry.placeholderMismatches)
             console.log(`    placeholder mismatch at ${mismatch.key}: expected {${mismatch.expected.join(', ')}}, got {${mismatch.actual.join(', ')}}`)

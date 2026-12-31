@@ -82,6 +82,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.backend || 3001)
       if (localhost)
         return `http://localhost:${config.ports?.backend || 3001}`
+
       url = `api.${url}`
       break
     case 'api':
@@ -89,6 +90,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.api || 3008)
       if (localhost)
         return `http://localhost:${config.ports?.api || 3008}`
+
       url = `api.${url}`
       break
     case 'admin':
@@ -96,6 +98,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.admin || 3002)
       if (localhost)
         return `http://localhost:${config.ports?.admin || 3002}`
+
       url = `admin.${url}`
       break
     case 'library':
@@ -103,6 +106,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.library || 3003)
       if (localhost)
         return `http://localhost:${config.ports?.library || 3003}`
+
       url = `libs.${url}`
       break
     case 'email':
@@ -110,6 +114,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.email || 3005)
       if (localhost)
         return `http://localhost:${config.ports?.email || 3005}`
+
       url = `email.${url}`
       break
     case 'desktop':
@@ -117,6 +122,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.desktop || 3004)
       if (localhost)
         return `http://localhost:${config.ports?.desktop || 3004}`
+
       url = `desktop.${url}`
       break
     case 'docs':
@@ -124,6 +130,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.docs || 3006)
       if (localhost)
         return `http://localhost:${config.ports?.docs || 3006}`
+
       url = `docs.${url}`
       break
     case 'inspect':
@@ -131,6 +138,7 @@ export async function localUrl(options: {
         return await tunnel(config.ports?.inspect || 3007)
       if (localhost)
         return `http://localhost:${config.ports?.inspect || 3007}`
+
       url = `inspect.${url}`
       break
     default:

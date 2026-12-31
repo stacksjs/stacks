@@ -71,6 +71,7 @@ export function getAnalyticsHead(config: AnalyticsConfig): AnalyticsHeadTag[] {
    */
   if (config.enabled === false)
     return []
+
   if (config.environments !== undefined) {
     // The gate's resolved environment becomes the event label, so an
     // application never repeats APP_ENV in its config.

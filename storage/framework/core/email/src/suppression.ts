@@ -46,6 +46,7 @@ let warnedAboutMissingTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable) return
+
   warnedAboutMissingTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -77,6 +78,7 @@ function canonicalize(email: string): string {
  */
 export async function isSuppressed(email: string, type?: SuppressionType): Promise<boolean> {
   const canon = canonicalize(email)
+
   try {
     let query = db
       .selectFrom('email_suppressions')
@@ -91,6 +93,7 @@ export async function isSuppressed(email: string, type?: SuppressionType): Promi
       warnOnceAboutMissingTable()
       return false
     }
+
     throw err
   }
 }
@@ -103,6 +106,7 @@ export async function isSuppressed(email: string, type?: SuppressionType): Promi
  */
 export async function getSuppressions(email: string): Promise<SuppressionRecord[]> {
   const canon = canonicalize(email)
+
   try {
     const rows = await db
       .selectFrom('email_suppressions')
@@ -116,6 +120,7 @@ export async function getSuppressions(email: string): Promise<SuppressionRecord[
       warnOnceAboutMissingTable()
       return []
     }
+
     throw err
   }
 }
@@ -155,6 +160,7 @@ export async function suppress(
     }
     // Idempotent — duplicate (email, type) is fine, that's the point of suppression
     if (isDuplicateSuppressionError(err)) return
+
     throw err
   }
 }
@@ -166,6 +172,7 @@ export async function suppress(
  */
 export async function unsuppress(email: string, type: SuppressionType): Promise<void> {
   const canon = canonicalize(email)
+
   try {
     await db
       .deleteFrom('email_suppressions')
@@ -178,6 +185,7 @@ export async function unsuppress(email: string, type: SuppressionType): Promise<
       warnOnceAboutMissingTable()
       return
     }
+
     throw err
   }
 }
@@ -211,6 +219,7 @@ export async function getSuppressionPolicy(): Promise<SuppressionPolicy> {
   catch {
     // Config not available — fall through to default.
   }
+
   return 'strict'
 }
 
@@ -235,8 +244,10 @@ export async function checkSuppressionFor(
   if (suppressions.length === 0) return null
   // Prefer the most specific signal — unsubscribe > complaint > bounce > manual.
   const priority: SuppressionType[] = ['unsubscribe', 'complaint', 'bounce', 'manual']
+
   for (const p of priority) {
     if (suppressions.some(s => s.type === p)) return p
   }
+
   return suppressions[0]!.type
 }

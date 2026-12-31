@@ -76,6 +76,7 @@ export async function handleOAuthTokenRequest(
 
   try {
     const request = parseOAuthTokenRequest(input.body, input.authorization)
+
     if (request.grantType === 'authorization_code') {
       const result = await exchangeOAuthAuthorizationCode({
         code: request.code,
@@ -124,6 +125,7 @@ export async function handleOAuthTokenRequest(
   catch (error) {
     if (error instanceof OAuthTokenRequestError)
       return oauthTokenErrorResponse(error.error, responseOptions)
+
     throw error
   }
 }

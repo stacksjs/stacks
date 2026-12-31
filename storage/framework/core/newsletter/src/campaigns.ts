@@ -29,12 +29,15 @@ import { normalizeEmail } from './subscriptions'
 async function resolveListId(input: CreateCampaignInput): Promise<number> {
   if (input.emailListId)
     return input.emailListId
+
   if (input.emailListSlug) {
     const list = await lists.find(input.emailListSlug)
     if (!list)
       throw new Error(`[newsletter] List '${input.emailListSlug}' not found`)
+
     return list.id
   }
+
   throw new Error('[newsletter] Campaign requires emailListId or emailListSlug')
 }
 
@@ -83,6 +86,7 @@ function campaignValue(campaign: CampaignLike | null | undefined, snakeKey: stri
     const snakeValue = campaign.get(snakeKey)
     if (snakeValue !== undefined)
       return snakeValue
+
     return campaign.get(camelKey)
   }
 
@@ -104,6 +108,7 @@ function snapshotTimestamp(value: unknown): string | null {
     return null
   if (typeof value === 'string')
     return value
+
   const parsed = parseSqlDateTime(value)
   return parsed === null ? null : sqlDateTime(parsed)
 }
@@ -112,6 +117,7 @@ export function campaignDeliverySnapshot(campaign: CampaignLike | null | undefin
   const status = String(campaignValue(campaign, 'status', 'status') || '')
   if (!isStoredCampaignStatus(status))
     throw new TypeError(`[newsletter] Invalid campaign status '${status}'`)
+
   return {
     status,
     scheduledAt: snapshotTimestamp(campaignValue(campaign, 'scheduled_at', 'scheduledAt')),
@@ -222,6 +228,7 @@ async function transitionCampaignDelivery(
       expected.updatedAt,
     )
   }
+
   const write = (connection: DatabaseExecutor): CampaignUpdateExecutionQuery => matchingSnapshot(
     connection
       .updateTable('campaigns')
@@ -235,6 +242,7 @@ async function transitionCampaignDelivery(
   if (!sqlHelpers(getDatabaseDialect()).isMysql) {
     if (mutationCount(await write(db).executeTakeFirst()) !== 1)
       throw new CampaignStateConflictError(id)
+
     return
   }
 
@@ -242,6 +250,7 @@ async function transitionCampaignDelivery(
     const current = await matchingSnapshot(trx.selectFrom('campaigns') as unknown as CampaignSelectExecutionQuery).select(['id']).lockForUpdate().executeTakeFirst()
     if (!current)
       throw new CampaignStateConflictError(id)
+
     await write(trx).execute()
   })
 }
@@ -300,6 +309,7 @@ async function dispatchCampaign(
         `[newsletter] Campaign ${id} could not be dispatched or restored`,
       )
     }
+
     throw dispatchError
   }
 }
@@ -332,6 +342,7 @@ function normalizeCampaignVariants(variants: readonly CampaignVariantInput[]): R
     const key = String(id)
     if (seenIds.has(key))
       throw new Error(`[newsletter] Duplicate campaign variant id '${key}'`)
+
     seenIds.add(key)
     return {
       ...variant,
@@ -375,7 +386,9 @@ export function campaignVariantsFromRow(campaign: CampaignLike | null | undefine
   const raw = campaignValue(campaign, 'channel_settings', 'channelSettings')
   if (!raw)
     return []
+
   let parsed: unknown = raw
+
   if (typeof raw === 'string') {
     try {
       parsed = JSON.parse(raw)
@@ -384,11 +397,14 @@ export function campaignVariantsFromRow(campaign: CampaignLike | null | undefine
       return []
     }
   }
+
   if (!parsed || typeof parsed !== 'object')
     return []
+
   const variants = (parsed as { variants?: unknown }).variants
   if (!Array.isArray(variants) || variants.length === 0)
     return []
+
   return variants.map((variant, index) => {
     const item = variant as CampaignVariantInput
     return {
@@ -470,14 +486,17 @@ export function campaignUpdateData(
     data.from_address = patch.fromAddress
   if (emailListId !== undefined)
     data.email_list_id = emailListId
+
   if (patch.scheduledAt !== undefined) {
     data.scheduled_at = patch.scheduledAt || null
     data.status = patch.scheduledAt ? 'scheduled' : 'draft'
   }
+
   if (patch.segment !== undefined || patch.tags !== undefined || patch.excludeListIds !== undefined || patch.excludeTags !== undefined) {
     // An explicit segment replaces the definition. Shorthand edits replace
     // just the named fields, including an empty array to clear that field.
     const base = patch.segment ?? parseSegmentDefinition(campaignValue(current, 'segment_definition', 'segmentDefinition'), true)
+
     if (!patch.segment) {
       if (patch.tags !== undefined)
         delete base.tags
@@ -486,6 +505,7 @@ export function campaignUpdateData(
       if (patch.excludeTags !== undefined)
         delete base.excludeTags
     }
+
     const segment = normalizeSegmentFilter({
       segment: base,
       tags: patch.tags,
@@ -494,11 +514,13 @@ export function campaignUpdateData(
     })
     data.segment_definition = JSON.stringify(segment)
   }
+
   if (patch.variants !== undefined) {
     const raw = campaignValue(current, 'channel_settings', 'channelSettings')
     const decoded: unknown = typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : raw || {}
     if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))
       throw new Error('[newsletter] Invalid campaign channel settings')
+
     const settings: Record<string, unknown> = { ...decoded }
     if (patch.variants.length > 0)
       settings.variants = normalizeCampaignVariants(patch.variants)
@@ -506,6 +528,7 @@ export function campaignUpdateData(
       delete settings.variants
     data.channel_settings = JSON.stringify(settings)
   }
+
   if (patch.experimentMetric !== undefined)
     data.experiment_metric = patch.experimentMetric
 
@@ -627,6 +650,7 @@ interface CampaignSendRecord {
 function parseSendMetadata(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw))
     return { ...(raw as Record<string, unknown>) }
+
   if (typeof raw === 'string' && raw.trim()) {
     try {
       const parsed = JSON.parse(raw)
@@ -637,6 +661,7 @@ function parseSendMetadata(raw: unknown): Record<string, unknown> {
       return {}
     }
   }
+
   return {}
 }
 
@@ -647,15 +672,19 @@ function validateClickUrl(raw: string): string {
   const trimmed = raw.trim()
   if (!trimmed || trimmed.length > MAX_CLICK_URL_LENGTH)
     throw new Error(`[newsletter] Invalid click URL: must be a non-empty http(s) URL <= ${MAX_CLICK_URL_LENGTH} characters`)
+
   let parsed: URL
+
   try {
     parsed = new URL(trimmed)
   }
   catch {
     throw new Error('[newsletter] Invalid click URL: must be a valid http(s) URL')
   }
+
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error('[newsletter] Invalid click URL: only http: and https: protocols are allowed')
+
   return parsed.toString()
 }
 
@@ -678,6 +707,7 @@ async function findCampaignSend(
       .where('campaign_id', '=', input.campaignId)
       .executeTakeFirst() as CampaignSendRecord | undefined
   }
+
   if (input.subscriberId !== undefined) {
     return await executor
       .selectFrom('campaign_sends')
@@ -686,6 +716,7 @@ async function findCampaignSend(
       .where('subscriber_id', '=', input.subscriberId)
       .executeTakeFirst() as CampaignSendRecord | undefined
   }
+
   if (input.recipient) {
     const normalized = normalizeEmail(input.recipient)
     const helpers = sqlHelpers(getDatabaseDialect())
@@ -695,6 +726,7 @@ async function findCampaignSend(
     ) as unknown as CampaignSendRecord[]
     return rows[0]
   }
+
   return undefined
 }
 
@@ -757,6 +789,7 @@ export async function recordCampaignOpen(
 
       const res = await (tx as unknown as { unsafe: (sql: string, params: unknown[]) => Promise<unknown> }).unsafe(casSql, casParams)
       const affected = mutationCount(res)
+
       if (affected === 0) {
         // Verify if metadata was actually written (drivers that don't return affected count)
         const check = await (tx as unknown as {
@@ -831,11 +864,13 @@ export async function recordCampaignClick(
 
       metadata.clickCount = nextCount
       metadata.lastClickedAt = atSql
+
       if (validatedUrl) {
         const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
         urls.push(validatedUrl)
         metadata.clickedUrls = urls.length > MAX_CLICKED_URLS ? urls.slice(-MAX_CLICKED_URLS) : urls
       }
+
       const nextMeta = JSON.stringify(metadata)
       const updatedAt = sqlDateTime()
       const sendId = Number(row.id)
@@ -849,6 +884,7 @@ export async function recordCampaignClick(
 
       const res = await (tx as unknown as { unsafe: (sql: string, params: unknown[]) => Promise<unknown> }).unsafe(casSql, casParams)
       const affected = mutationCount(res)
+
       if (affected === 0) {
         const check = await (tx as unknown as {
           selectFrom: (table: string) => {
@@ -915,6 +951,7 @@ export async function campaignStats(campaignId: number): Promise<CampaignStats> 
   let lastId = 0
   const p2 = helpers.param(2)
   const p3 = helpers.param(3)
+
   while (true) {
     const batch = await db.unsafe(
       `SELECT id, status, opened_at, clicked_at, metadata
@@ -948,6 +985,7 @@ export async function campaignStats(campaignId: number): Promise<CampaignStats> 
       const rowOpenCount = typeof metadata.openCount === 'number'
         ? metadata.openCount
         : row.opened_at != null ? 1 : 0
+
       if (row.opened_at != null || rowOpenCount > 0) {
         uniqueOpens++
         opens += rowOpenCount
@@ -956,6 +994,7 @@ export async function campaignStats(campaignId: number): Promise<CampaignStats> 
       const rowClickCount = typeof metadata.clickCount === 'number'
         ? metadata.clickCount
         : row.clicked_at != null ? 1 : 0
+
       if (row.clicked_at != null || rowClickCount > 0) {
         uniqueClicks++
         clicks += rowClickCount
@@ -964,9 +1003,11 @@ export async function campaignStats(campaignId: number): Promise<CampaignStats> 
 
     if (batch.length < STATS_METADATA_BATCH_SIZE)
       break
+
     const nextId = Number(batch[batch.length - 1]!.id)
     if (!Number.isFinite(nextId) || nextId <= lastId)
       break
+
     lastId = nextId
   }
 
@@ -1039,11 +1080,13 @@ export const campaigns: CampaignsFacade = {
       throw new Error(`[newsletter] Campaign ${id} not found`)
     if (campaign.status !== 'draft' && campaign.status !== 'scheduled' && campaign.status !== 'paused')
       throw new Error(`[newsletter] Cannot edit campaign in status '${campaign.status}'`)
+
     const shouldResolveList = patch.emailListId !== undefined || patch.emailListSlug !== undefined
     const emailListId = shouldResolveList
       ? await resolveListId(patch as CreateCampaignInput)
       : undefined
     const data = campaignUpdateData(patch, emailListId, campaign)
+
     if (Object.keys(data).length > 0) {
       await db
         .updateTable('campaigns')
@@ -1051,6 +1094,7 @@ export const campaigns: CampaignsFacade = {
         .where('id', '=', id)
         .execute()
     }
+
     return campaigns.find(id)
   },
 
@@ -1145,6 +1189,7 @@ export const campaigns: CampaignsFacade = {
       throw new Error(`[newsletter] Campaign ${id} not found`)
     if (campaign.status === 'sent')
       throw new Error(`[newsletter] Campaign ${id} already sent. It cannot be cancelled`)
+
     const previous = campaignDeliverySnapshot(campaign)
     const target: CampaignDeliveryTarget = {
       status: 'cancelled',

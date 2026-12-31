@@ -23,6 +23,7 @@ export function createGlobalState<T>(stateFactory: () => T): () => T {
       state = stateFactory()
       initialized = true
     }
+
     return state
   }
 }

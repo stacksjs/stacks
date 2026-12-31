@@ -45,6 +45,7 @@ const markdown = (value: string): string => html(value).replace(/[\r\n]+/g, ' ')
 
 function viewportLabel(viewport: ScreenshotViewport): string {
   if (viewport.label?.trim()) return viewport.label.trim()
+
   return viewport.name
     .split(/[-_]+/)
     .filter(Boolean)
@@ -54,6 +55,7 @@ function viewportLabel(viewport: ScreenshotViewport): string {
 
 function viewportScheme(viewport: ScreenshotViewport): 'light' | 'dark' {
   if (viewport.colorScheme === 'dark' || viewport.colorScheme === 'light') return viewport.colorScheme
+
   return viewport.name.toLowerCase().includes('dark') ? 'dark' : 'light'
 }
 
@@ -62,8 +64,10 @@ export function validateScreenshotPublishing(film: ScreenshotFilmOptions | false
     const seconds = film.secondsPerScreen ?? 2
     if (!Number.isFinite(seconds) || seconds < 0.2 || seconds > 30) throw new Error('film.secondsPerScreen must be between 0.2 and 30')
     if (!Number.isInteger(film.fps ?? 12) || (film.fps ?? 12) < 1 || (film.fps ?? 12) > 60) throw new Error('film.fps must be an integer from 1 to 60')
+
     for (const name of film.viewports ?? []) if (!viewports.some(viewport => viewport.name === name)) throw new Error(`Unknown film viewport: ${name}`)
   }
+
   if (docs) {
     const page = resolve(root, docs.page)
     if (isAbsolute(docs.page) || relative(root, page).split(/[\\/]/)[0] === '..' || !docs.page.endsWith('.md')) throw new Error('docs.page must be a Markdown file inside the project')
@@ -83,14 +87,17 @@ export async function filmScreenshots(output: string, results: ScreenshotResult[
   const hold = Math.max(1, Math.round(seconds * fps))
   const browser = captureBrowser(backend)
   const room = serveFilmStudio()
+
   try {
     for (const viewport of viewports) {
       if (options.viewports?.length && !options.viewports.includes(viewport.name)) continue
+
       const frames = results.filter(result => result.status === 'captured' && result.file && result.viewport.name === viewport.name)
       if (!frames.length) continue
       // A page per film: the encoder and its canvas are sized for one viewport.
       let bytes: Uint8Array
       let view: Bun.WebView | undefined
+
       try {
         view = await browser.view(320, 240)
         const frameView = view
@@ -117,6 +124,7 @@ export async function filmScreenshots(output: string, results: ScreenshotResult[
         colorScheme: viewportScheme(viewport),
       })
     }
+
     return films
   }
   finally {
@@ -142,6 +150,7 @@ function renderDeviceFrame(shot: ScreenshotResult, base: string, outDir: string 
     `<figure class="bp-device-frame" data-device="${html(device)}" data-viewport="${html(shot.viewport.name)}" data-viewport-label="${html(`${label} (${dimText})`)}" data-scheme="${html(scheme)}" data-profile="${html(shot.profile)}" data-screen-title="${html(shot.title)}" data-screen-route="${html(shot.path)}" data-file-path="${html(filePath)}">`,
     '  <div class="bp-device-shell">',
   ]
+
   if (isBrowser) {
     lines.push(
       '    <div class="bp-device-chrome" aria-hidden="true">',
@@ -153,12 +162,15 @@ function renderDeviceFrame(shot: ScreenshotResult, base: string, outDir: string 
   else if (isPhone) {
     lines.push('    <div class="bp-device-notch" aria-hidden="true"></div>')
   }
+
   lines.push(
     `    <div class="bp-device-screen"><img src="${html(imgSrc)}" alt="${html(alt)}" width="${shot.viewport.width}" height="${shot.viewport.height}" loading="lazy"></div>`,
   )
+
   if (isPhone || isTablet) {
     lines.push('    <div class="bp-device-homebar" aria-hidden="true"></div>')
   }
+
   lines.push(
     '  </div>',
     `  <figcaption class="bp-device-caption"><span class="bp-device-caption-name">${html(label)}</span><span class="bp-device-caption-meta">${html(metaParts.join(' · '))}</span></figcaption>`,
@@ -177,11 +189,13 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
   const viewportsMap = new Map<string, ScreenshotViewport>()
   const profilesSet = new Set<string>()
   const schemesSet = new Set<'light' | 'dark'>()
+
   for (const shot of captured) {
     if (!viewportsMap.has(shot.viewport.name)) viewportsMap.set(shot.viewport.name, shot.viewport)
     profilesSet.add(shot.profile)
     schemesSet.add(viewportScheme(shot.viewport))
   }
+
   const viewports = [...viewportsMap.values()]
   const profiles = [...profilesSet]
   const schemes = [...schemesSet]
@@ -258,6 +272,7 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
 
   if (report.films?.length) {
     lines.push('## Walkthrough videos', '', '<div class="bp-screens-films">')
+
     for (const film of report.films) {
       const poster = captured.find(result => result.viewport.name === film.viewport)
       const vp = poster?.viewport
@@ -279,6 +294,7 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
         '  </div>',
       )
     }
+
     lines.push('</div>', '')
   }
 
@@ -289,8 +305,10 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
 
   for (const [name, screens] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
     const body: string[] = []
+
     for (const screen of screens) {
       const shots = captured.filter(result => result.id === screen.id)
+
       if (!shots.length) {
         const result = report.results.find(row => row.id === screen.id)
         missing.push(`- ${markdown(screen.title)} (\`${screen.path}\`): ${screen.skip ? markdown(screen.skip) : result ? 'the last capture failed.' : 'not captured yet.'}`)
@@ -317,28 +335,36 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
       for (const profile of screenProfiles) {
         const profileShots = shots.filter(shot => shot.profile === profile)
         body.push(`  <div class="bp-screen-profile-group" data-profile="${html(profile)}">`)
+
         if (profile !== 'default') {
           body.push(`    <div class="bp-screen-profile-label"><span class="bp-screen-profile-dot" aria-hidden="true"></span>Signed in as ${html(profile)}</div>`)
         }
+
         if (profileShots.length > 1) {
           body.push('    <div class="bp-screen-tabs" role="tablist">')
+
           for (let index = 0; index < profileShots.length; index++) {
             const shot = profileShots[index]!
             body.push(`      <button type="button" class="bp-screen-tab${index === 0 ? ' is-active' : ''}" data-tab-viewport="${html(shot.viewport.name)}">${html(viewportLabel(shot.viewport))}</button>`)
           }
+
           body.push('    </div>')
         }
+
         body.push('    <div class="bp-device-stage">')
+
         for (const shot of profileShots) {
           for (const frameLine of renderDeviceFrame(shot, base, options.outDir)) {
             body.push(`      ${frameLine}`)
           }
         }
+
         body.push('    </div>', '  </div>')
       }
 
       body.push('</div>', '')
     }
+
     if (body.length) {
       lines.push(
         '<section class="bp-screen-group" data-bp-screen-group>',
@@ -360,6 +386,7 @@ export function renderScreensPage(report: Pick<ScreenshotReport, 'results' | 'in
 
 export async function writeScreensPage(root: string, report: Parameters<typeof renderScreensPage>[0], options: ScreenshotDocsOptions): Promise<ScreenshotDocsPage> {
   const file = resolve(root, options.page)
+
   try {
     if ((await lstat(file)).isSymbolicLink() || !(await readFile(file, 'utf8')).includes(generatedScreensPage)) throw new Error(`Refusing to replace a hand-written page: ${options.page}`)
   }

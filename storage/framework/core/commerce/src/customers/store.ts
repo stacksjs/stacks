@@ -1,4 +1,5 @@
 import type { Customer, ModelRow, NewModelData } from '@stacksjs/orm'
+
 type CustomerJsonResponse = ModelRow<typeof Customer>
 type NewCustomer = NewModelData<typeof Customer>
 import { db } from '@stacksjs/database/runtime'
@@ -58,6 +59,7 @@ export async function store(data: NewCustomer): Promise<CustomerJsonResponse> {
       throw new HttpError(409, 'A customer with this email already exists')
     if (error instanceof Error)
       throw new Error(`Failed to create customer: ${error.message}`)
+
     throw error
   }
 }

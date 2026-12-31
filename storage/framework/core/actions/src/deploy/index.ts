@@ -98,10 +98,13 @@ async function traverseDirectory(
   const { readdirSync, statSync } = await import('node:fs')
   const { join } = await import('node:path')
   const items = readdirSync(dir)
+
   for (const item of items) {
     if (skipPatterns.includes(item)) continue
+
     const filePath = join(dir, item)
     const key = prefix ? `${prefix}/${item}` : item
+
     if (statSync(filePath).isDirectory()) {
       await traverseDirectory(filePath, callback, key, skipPatterns)
     } else {
@@ -117,16 +120,19 @@ async function traverseDirectory(
  */
 async function withS3Retry<T>(fn: () => Promise<T>, label = 's3 operation'): Promise<T> {
   const maxRetries = 3
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn()
     } catch (error: unknown) {
       if (attempt >= maxRetries) throw error
+
       const delay = Math.min(500 * 2 ** attempt + Math.random() * 200, 5000)
       if (isVerbose) log.debug(`  Retrying ${label} (attempt ${attempt + 2}/${maxRetries + 1}) in ${Math.round(delay)}ms...`)
       await new Promise(resolve => setTimeout(resolve, delay))
     }
   }
+
   throw new Error(`${label} failed after ${maxRetries + 1} attempts`) // unreachable but satisfies TS
 }
 
@@ -146,18 +152,22 @@ const frameworkBuilt = await runCommand('bun run build', {
   cwd: p.frameworkPath('core'),
   quiet: false, // Always show build output so it doesn't appear stuck
 })
+
 if (frameworkBuilt.isErr) {
   frameworkBuildSpinner.fail('Framework build failed - see the output above')
   process.exit(ExitCode.FatalError)
 }
+
 frameworkBuildSpinner.succeed('Framework built')
 
 // Build documentation with BunPress
 const docsDir = p.projectPath('docs')
 const docsBuildDir = p.projectPath('dist/docs/.bunpress')
+
 if (storage.hasFiles(docsDir)) {
   const docsSpinner = spinner('Building documentation with BunPress...')
   docsSpinner.start()
+
   try {
     const { rm } = await import('node:fs/promises')
     const installedBunpressCli = p.projectPath('node_modules/@stacksjs/bunpress/dist/bin/cli.js')
@@ -174,10 +184,12 @@ if (storage.hasFiles(docsDir)) {
       stdout: isVerbose ? 'inherit' : 'pipe',
       stderr: isVerbose ? 'inherit' : 'pipe',
     })
+
     if (docsProc.exitCode !== 0) {
       const stderrText = new TextDecoder().decode(docsProc.stderr).trim()
       throw new Error(stderrText || `BunPress exited with code ${docsProc.exitCode}`)
     }
+
     docsSpinner.succeed('Documentation built with BunPress')
   } catch (docsError: unknown) {
     docsSpinner.fail(`Documentation build failed: ${errMsg(docsError)}`)
@@ -250,9 +262,11 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
   for (const envPath of envFiles) {
     if (existsSync(envPath)) {
       const content = readFileSync(envPath, 'utf-8')
+
       for (const line of content.split('\n')) {
         const trimmed = line.trim()
         if (trimmed.startsWith('#') || !trimmed.includes('=')) continue
+
         const eqIndex = trimmed.indexOf('=')
         const key = trimmed.slice(0, eqIndex).trim()
         let value = trimmed.slice(eqIndex + 1).trim()
@@ -263,12 +277,15 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
         // Decrypt dotenvx-encrypted values or skip if undecryptable (never leak raw `encrypted:` ciphertext into AWS creds)
         if (value.startsWith('encrypted:') || value.startsWith('enc:')) {
           const decrypted = decryptEnvValue(value, { env: environment, cwd: p.projectPath() })
+
           if (decrypted === undefined) {
             if (isVerbose) log.debug(`Skipping undecryptable encrypted value for ${key} in ${envPath}`)
             continue
           }
+
           value = decrypted
         }
+
         if (key === 'AWS_ACCESS_KEY_ID' && value) process.env.AWS_ACCESS_KEY_ID = value
         else if (key === 'AWS_SECRET_ACCESS_KEY' && value) process.env.AWS_SECRET_ACCESS_KEY = value
         else if (key === 'AWS_REGION' && value && !process.env.AWS_REGION) process.env.AWS_REGION = value
@@ -276,6 +293,7 @@ if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
         // Also load MAIL_PASSWORD_* for SMTP proxy deployment
         else if (key.startsWith('MAIL_PASSWORD_') && value && !process.env[key]) process.env[key] = value
       }
+
       if (isVerbose) log.debug(`Loaded AWS credentials from ${envPath}`)
       break // Stop after loading the first existing file
     }
@@ -367,6 +385,7 @@ try {
       } catch (err: unknown) {
         // Repository doesn't exist, create it
         const errCode = (err as { code?: unknown } | null | undefined)?.code
+
         if (errCode === 'RepositoryNotFoundException' || errMsg(err).includes('RepositoryNotFoundException')) {
           repoSpinner.text = `Creating ECR repository: ${repoName}...`
           await ecr.createRepository({
@@ -407,6 +426,7 @@ try {
       if (colonIndex === -1) {
         throw new Error('ECR authorization token has unexpected format (missing colon separator)')
       }
+
       const password = decoded.slice(colonIndex + 1)
 
       // Login to Docker using stdin for password (secure)
@@ -507,6 +527,7 @@ try {
   let databaseMigrated = false
   const migrateSpinner = spinner('Running database migrations...')
   migrateSpinner.start()
+
   try {
     const { generateMigrations, runDatabaseMigration } = await import('@stacksjs/database')
 
@@ -536,6 +557,7 @@ try {
   // plus defensive ALTERs, independent of the model-migration outcome.
   const frameworkTablesSpinner = spinner('Ensuring framework tables (auth, notifications, RBAC, traits)...')
   frameworkTablesSpinner.start()
+
   try {
     const { ensureUtcDatetimeColumns, migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
 
@@ -547,6 +569,7 @@ try {
       ['trait', migrateTraitTables],
       ['utc-datetime', ensureUtcDatetimeColumns],
     ] as const
+
     for (const [name, migrateTables] of steps) {
       const result = await migrateTables({ verbose: isVerbose })
       if (!result.success) failures.push(`${name}: ${result.error}`)
@@ -615,6 +638,7 @@ try {
 
       // Upload bootstrap/install script to frontend bucket
       const bootstrapPath = p.projectPath('bootstrap')
+
       if (existsSync(bootstrapPath)) {
         const bootstrapContent = readFileSync(bootstrapPath)
         await withS3Retry(() => s3.putObject({
@@ -629,6 +653,7 @@ try {
 
       // Invalidate CloudFront cache if distribution exists
       const distributionId = stackOutputs.publicCloudFrontDistributionId || stackOutputs.CloudFrontDistributionId
+
       if (distributionId) {
         if (isVerbose) log.debug('  Invalidating CloudFront cache...')
         const { AWSClient } = await import('@stacksjs/ts-cloud')
@@ -666,6 +691,7 @@ try {
   // Note: BunPress outputs to .bunpress subdirectory within outdir
   const docsDistPath = p.projectPath('dist/docs/.bunpress')
   const { existsSync: docsExists } = await import('node:fs')
+
   if (docsExists(docsDistPath)) {
     const docsDeploySpinner = spinner('Deploying documentation to S3...')
     docsDeploySpinner.start()
@@ -702,6 +728,7 @@ try {
         // Invalidate CloudFront cache for docs
         // Use the dedicated docs distribution if available, otherwise fall back to shared one
         const docsDistributionId = docsOutputs.docsCloudFrontDistributionId || docsOutputs.publicCloudFrontDistributionId || docsOutputs.CloudFrontDistributionId
+
         if (docsDistributionId) {
           if (isVerbose) log.debug('  Invalidating CloudFront cache for docs...')
           const { AWSClient } = await import('@stacksjs/ts-cloud')
@@ -748,12 +775,15 @@ try {
   // database it cannot read into an empty blog, which must not replace a real one.
   const blogDistPath = p.projectPath('dist/blog')
   let blogIsCurrent = true
+
   if (existsSync(p.projectPath('config/blog.ts'))) {
     const blogBuildSpinner = spinner('Building blog...')
     blogBuildSpinner.start()
+
     try {
       if (!databaseMigrated)
         throw new Error('the database was not ready, see the migration failure above')
+
       const blogConfig = (await import(p.projectPath('config/blog'))).default
       const { buildBlogSite } = await import(p.frameworkPath('core/cms/src/build'))
       rmSync(blogDistPath, { recursive: true, force: true })
@@ -797,6 +827,7 @@ try {
 
         // Invalidate CloudFront cache for blog
         const blogDistributionId = outputs.blogCloudFrontDistributionId || outputs.publicCloudFrontDistributionId || outputs.CloudFrontDistributionId
+
         if (blogDistributionId) {
           if (isVerbose) log.debug('  Invalidating CloudFront cache for blog...')
           const { AWSClient: BlogAWSClient } = await import('@stacksjs/ts-cloud')
@@ -992,18 +1023,24 @@ try {
             if (typeof value === 'boolean') return `${indent}<${name}>${value}</${name}>\n`
             if (typeof value === 'number' || typeof value === 'string') return `${indent}<${name}>${value}</${name}>\n`
             if (Array.isArray(value)) return value.map(item => buildXmlElement(name, item, indent)).join('')
+
             if (typeof value === 'object') {
               if (name.startsWith('@_') || name === '?xml') return ''
+
               const record = value as Record<string, unknown>
               let children = ''
+
               for (const [key, val] of Object.entries(record)) {
                 if (!key.startsWith('@_') && key !== '#text') {
                   children += buildXmlElement(key, val, `${indent}  `)
                 }
               }
+
               if (record['#text'] !== undefined) return `${indent}<${name}>${String(record['#text'])}</${name}>\n`
+
               return `${indent}<${name}>\n${children}${indent}</${name}>\n`
             }
+
             return ''
           }
 
@@ -1052,6 +1089,7 @@ try {
       else {
         const tunnelSpinner = spinner(`Deploying tunnel server to ${tunnelDomain}...`)
         tunnelSpinner.start()
+
         try {
           const { deployTunnelServer } = await import('@stacksjs/tunnel')
           await deployTunnelServer({
@@ -1114,6 +1152,7 @@ try {
 
       let recordsCreated = 0
       const dnsFailures: string[] = []
+
       for (const { domain, cfDomain } of domainMappings) {
         if (!cfDomain) continue
 
@@ -1176,6 +1215,7 @@ try {
 
       if (dnsFailures.length > 0)
         throw new Error(dnsFailures.join('; '))
+
       if (recordsCreated > 0) {
         dnsSpinner.succeed(`DNS records reconciled (${recordsCreated} created)`)
       } else {
@@ -1194,9 +1234,11 @@ try {
   if (deployStepFailures.length > 0 && !allowPartial) {
     console.log('')
     log.error(`Deployment finished with ${deployStepFailures.length} failure(s) (pass --allow-partial to ignore):`)
+
     for (const failure of deployStepFailures) {
       log.error(`  • ${failure}`)
     }
+
     process.exit(ExitCode.FatalError)
   }
 

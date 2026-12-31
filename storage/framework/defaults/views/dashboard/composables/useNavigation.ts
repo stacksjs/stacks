@@ -62,16 +62,20 @@ export function useNavigation(): NavigationSnapshot {
   return {
     path: () => {
       if (typeof window === 'undefined') return ''
+
       return window.location.pathname
     },
 
     urlSegment: (index: number) => {
       if (typeof window === 'undefined') return ''
+
       const parts = window.location.pathname.split('/').filter(Boolean)
       if (parts.length === 0) return ''
+
       const i = index < 0 ? parts.length + index : index
       const raw = parts[i] ?? ''
       if (!raw) return ''
+
       try {
         return decodeURIComponent(raw)
       }
@@ -82,28 +86,34 @@ export function useNavigation(): NavigationSnapshot {
 
     urlIdParam: () => {
       if (typeof window === 'undefined') return null
+
       const last = window.location.pathname.split('/').filter(Boolean).pop()
       if (!last || !/^\d+$/.test(last)) return null
+
       const n = Number(last)
       return Number.isSafeInteger(n) && n > 0 ? n : null
     },
 
     urlQuery: (name: string) => {
       if (typeof window === 'undefined') return null
+
       return new URL(window.location.href).searchParams.get(name)
     },
 
     replacePath: (next: string) => {
       if (typeof window === 'undefined') return
+
       window.history.replaceState(window.history.state, '', next)
     },
 
     openExternal: (url: string) => {
       if (typeof window === 'undefined') return
+
       try {
         const parsed = new URL(url, window.location.href)
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
           return
+
         window.open(parsed.href, '_blank', 'noopener,noreferrer')
       }
       catch {

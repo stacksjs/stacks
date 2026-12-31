@@ -26,6 +26,7 @@ export async function runUpgrade(options: UpgradeOptions): Promise<Result<void, 
 
   return runActionSequence(actions, options, async (action, stageOptions) => {
     const root = options.cwd ? String(options.cwd) : projectPath()
+
     if (options.dryRun) {
       // Preview is owned by this release. A project's older action bodies may
       // ignore dryRun, and framework preview does not replace those bodies.
@@ -38,14 +39,17 @@ export async function runUpgrade(options: UpgradeOptions): Promise<Result<void, 
       else {
         print(upgradeToolPreview(action))
       }
+
       return ok<void, CommandError>(undefined)
     }
+
     if (action === Action.UpgradeFramework && !existsSync(join(root, 'storage/framework/core'))) {
       // Bootstrap with the invoking release, then let the freshly installed
       // target own migrations. An old project's action registry cannot do it.
       await upgradeStacksPackages(root, options)
       return ok<void, CommandError>(undefined)
     }
+
     return (await runAction(action, stageOptions)).map(() => {})
   })
 }

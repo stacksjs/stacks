@@ -606,6 +606,7 @@ export function normalizeExpiryToMilliseconds(expiry: number | Date): number {
   if (expiry instanceof Date) {
     return expiry.getTime() - Date.now()
   }
+
   return expiry * 1000
 }
 
@@ -616,6 +617,7 @@ export function normalizeExpiryToDate(expiry: number | Date): Date {
   if (expiry instanceof Date) {
     return expiry
   }
+
   return new Date(Date.now() + expiry * 1000)
 }
 

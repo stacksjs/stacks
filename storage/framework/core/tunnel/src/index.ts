@@ -43,6 +43,7 @@ export async function createLocalTunnelHandle(portOrOptions: TunnelTarget): Prom
   const startup = localTunnel(options)
   const state = { cancelled: false }
   pendingTunnels.set(startup, state)
+
   try {
     const tunnel = await startup
 
@@ -70,6 +71,7 @@ export async function createLocalTunnelHandle(portOrOptions: TunnelTarget): Prom
 
     if (state.cancelled)
       throw new Error('Tunnel startup cancelled by closeLocalTunnel()')
+
     return handle
   }
   finally {
@@ -98,12 +100,14 @@ export async function closeLocalTunnel(url?: string): Promise<void> {
   // A cancelled start registers its handle for retries and immediately closes
   // it. Await the same disconnect before reporting shutdown as complete.
   const pending: Promise<void>[] = []
+
   if (url === undefined) {
     for (const [startup, state] of pendingTunnels) {
       state.cancelled = true
       pending.push(startup.then(tunnel => tunnel.close(), () => {}))
     }
   }
+
   const settled = await Promise.allSettled([...pending, ...tunnels.map(tunnel => tunnel.close())])
   const rejected = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (rejected)

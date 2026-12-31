@@ -10,6 +10,7 @@
 export function average(arr: readonly number[]): number {
   if (arr.length === 0)
     throw new Error('Cannot compute average of an empty array')
+
   const total = sum(arr)
   if (Number.isFinite(total) || arr.some(value => !Number.isFinite(value))) return total / arr.length
   // Scale finite inputs only when their intermediate sum overflows.
@@ -74,12 +75,14 @@ export function mode(arr: readonly number[]): number {
     throw new Error('Cannot compute mode of an empty array')
 
   const counts = new Map<number, number>()
+
   for (const v of arr) {
     counts.set(v, (counts.get(v) || 0) + 1)
   }
 
   let maxCount = 0
   let result = arr[0] as number
+
   for (const [value, count] of counts) {
     if (count > maxCount) {
       maxCount = count
@@ -120,13 +123,16 @@ export function sum(array: readonly number[]): number {
  */
 export function product(array: readonly number[]): number {
   let acc = 1
+
   for (const cur of array) {
     const finiteOperands = Number.isFinite(acc) && Number.isFinite(cur)
     acc *= cur
+
     if (finiteOperands && Math.abs(acc) > Number.MAX_SAFE_INTEGER) {
       throw new RangeError(`[arrays.product] Result exceeds Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER}); use BigInt for large products.`)
     }
   }
+
   return acc
 }
 
@@ -143,6 +149,7 @@ export function product(array: readonly number[]): number {
 export function min(array: readonly number[]): number {
   if (array.length === 0)
     throw new Error('Cannot compute min of an empty array')
+
   let result = Infinity
   for (const value of array) result = Math.min(result, value)
   return result
@@ -161,6 +168,7 @@ export function min(array: readonly number[]): number {
 export function max(array: readonly number[]): number {
   if (array.length === 0)
     throw new Error('Cannot compute max of an empty array')
+
   let result = -Infinity
   for (const value of array) result = Math.max(result, value)
   return result
@@ -194,6 +202,7 @@ export function range(array: readonly number[]): number {
 export function variance(array: readonly number[]): number {
   const centered = centeredValues(array)
   if (centered) return scaledProduct(centered.variance, centered.scale, centered.scale)
+
   const mean = average(array)
   return average(array.map(num => (num - mean) ** 2))
 }
@@ -212,6 +221,7 @@ export function variance(array: readonly number[]): number {
 export function standardDeviation(array: readonly number[]): number {
   const centered = centeredValues(array)
   if (centered) return Math.sqrt(centered.variance) * centered.scale
+
   return Math.sqrt(variance(array))
 }
 
@@ -231,6 +241,7 @@ export function standardDeviation(array: readonly number[]): number {
 export function zScore(array: readonly number[], num: number): number {
   const centered = centeredValues(array)
   if (centered) return (normalizedDifference(num, centered.anchor, centered.scale) - centered.mean) / Math.sqrt(centered.variance)
+
   return (num - average(array)) / standardDeviation(array)
 }
 
@@ -263,6 +274,7 @@ export function percentile(array: readonly number[], num: number): number {
 
   if (upper === lower)
     return sorted[index] ?? 0
+
   return (1 - weight) * (sorted[lower] ?? 0) + weight * (sorted[upper] ?? 0)
 }
 
@@ -310,6 +322,7 @@ export function covariance(array1: readonly number[], array2: readonly number[])
 
   const exact = finiteCovariance(array1, array2)
   if (exact !== undefined) return exact
+
   const mean1 = average(array1)
   const mean2 = average(array2)
 
@@ -324,17 +337,21 @@ export function covariance(array1: readonly number[], array2: readonly number[])
  */
 function finiteCovariance(first: readonly number[], second: readonly number[]): number | undefined {
   if (first.length === 0) throw new Error('Cannot compute average of an empty array')
+
   const view = new DataView(new ArrayBuffer(8))
   let sumFirst = 0n, sumSecond = 0n, sumProducts = 0n
+
   for (let index = 0; index < first.length; index++) {
     const x = first[index]!, y = second[index]!
     if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined
+
     const [a, shiftA] = binaryCoefficient(x, view)
     const [b, shiftB] = binaryCoefficient(y, view)
     sumFirst += a << shiftA
     sumSecond += b << shiftB
     sumProducts += (a * b) << (shiftA + shiftB)
   }
+
   const count = BigInt(first.length)
   const numerator = count * sumProducts - sumFirst * sumSecond
   return binaryRatio(numerator, count * count)
@@ -368,11 +385,15 @@ function binaryRatio(numerator: bigint, denominator: bigint): number {
 /** Center relative to one observation before scaling, retaining nearby large values' differences. */
 function centeredValues(array: readonly number[]): { scale: number, anchor: number, mean: number, variance: number } | undefined {
   if (array.length === 0) throw new Error('Cannot compute average of an empty array')
+
   let scale = 0
+
   for (const value of array) {
     if (!Number.isFinite(value)) return undefined
+
     scale = Math.max(scale, Math.abs(value))
   }
+
   if (scale === 0) scale = 1
   const anchor = array[0]!
   const differences = array.map(value => normalizedDifference(value, anchor, scale))

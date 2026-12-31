@@ -1,4 +1,5 @@
 import type { ModelRow, WaitlistProduct } from '@stacksjs/orm'
+
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
 import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'

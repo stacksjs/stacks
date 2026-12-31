@@ -30,10 +30,12 @@ const MAX_SSH_STREAM_BYTES = 256 * 1024
 async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null | undefined, maxBytes = MAX_SSH_STREAM_BYTES): Promise<string> {
   if (!stream)
     return ''
+
   const reader = stream.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
   let truncated = false
+
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -41,12 +43,15 @@ async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null |
         break
       if (!value || value.byteLength === 0)
         continue
+
       const remaining = maxBytes - total
+
       if (remaining <= 0) {
         truncated = true
         await reader.cancel().catch(() => {})
         break
       }
+
       if (value.byteLength > remaining) {
         chunks.push(value.subarray(0, remaining))
         total += remaining
@@ -54,6 +59,7 @@ async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null |
         await reader.cancel().catch(() => {})
         break
       }
+
       chunks.push(value)
       total += value.byteLength
     }
@@ -61,12 +67,15 @@ async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null |
   finally {
     reader.releaseLock()
   }
+
   const combined = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   const text = new TextDecoder().decode(combined)
   return truncated ? `${text}\n[output truncated]` : text
 }

@@ -40,6 +40,7 @@ async function readJsonBody(request: DraftSaveRequest | null | undefined): Promi
     return request.all()
   if (request?.body && typeof request.body === 'object' && !(request.body instanceof ReadableStream))
     return request.body
+
   try {
     return typeof request?.json === 'function' ? await request.json() : null
   }
@@ -60,6 +61,7 @@ async function withDraftUpdate<T>(draftId: string | undefined, run: () => Promis
   const previous = pendingUpdates.get(draftId)
   const { promise, resolve } = Promise.withResolvers<void>()
   pendingUpdates.set(draftId, promise)
+
   try {
     if (previous) await previous
     return await run()
@@ -94,6 +96,7 @@ export default new Action({
 
     // Enforce opensAt / closesAt schedule windows so closed/unopened forms cannot accept drafts.
     const nowMs = Date.now()
+
     if (form.settings?.opensAt) {
       const opensAtMs = form.settings.opensAt instanceof Date
         ? form.settings.opensAt.getTime()
@@ -101,6 +104,7 @@ export default new Action({
       if (Number.isFinite(opensAtMs) && nowMs < opensAtMs)
         return response.json({ message: 'This form is not open yet.' }, { status: 409 })
     }
+
     if (form.settings?.closesAt) {
       const closesAtMs = form.settings.closesAt instanceof Date
         ? form.settings.closesAt.getTime()
@@ -122,6 +126,7 @@ export default new Action({
     let body: Record<string, unknown>
     let patch: Record<string, unknown>
     let shouldValidateStep: boolean | undefined
+
     try {
       body = parseObjectInput(await readJsonBody(request), 'Draft')
       const rawValues = body.values === undefined ? body.data : body.values
@@ -131,18 +136,22 @@ export default new Action({
     catch (error) {
       if (error instanceof InputValidationError)
         return response.json({ message: error.message }, { status: 422 })
+
       throw error
     }
 
     let draftId: string | undefined
     let expiresAt: number | undefined
     const existingToken = typeof body.token === 'string' && body.token.trim() ? body.token.trim() : undefined
+
     if (existingToken) {
       const verified = verifyFormDraftToken(existingToken, { formUuid: form.uuid })
+
       if (!verified.ok) {
         const status = verified.reason === 'expired' ? 410 : 400
         return response.json({ message: 'Invalid or expired draft token.', reason: verified.reason }, { status })
       }
+
       draftId = verified.payload.draftId
       expiresAt = verified.payload.expiresAt
     }
@@ -153,6 +162,7 @@ export default new Action({
       const saveTime = Date.now()
       if (expiresAt !== undefined && saveTime > expiresAt)
         return response.json({ message: 'Invalid or expired draft token.', reason: 'expired' }, { status: 410 })
+
       const previous = draftId ? await store.get(draftId, saveTime) : null
       if (draftId && (!previous || previous.formUuid !== form.uuid || previous.expiresAt < saveTime))
         return missingDraft()
@@ -166,12 +176,14 @@ export default new Action({
         return response.json({ errors: { _form: 'Invalid form step index.' }, step_index: rawStepIndex }, { status: 422 })
 
       let serializedValuesBytes = 0
+
       try {
         serializedValuesBytes = Buffer.byteLength(JSON.stringify(values), 'utf8')
       }
       catch {
         return response.json({ message: 'Draft values must be JSON-serializable.' }, { status: 400 })
       }
+
       if (serializedValuesBytes > MAX_FORM_DRAFT_VALUES_BYTES) {
         return response.json(
           { message: `Draft payload exceeds maximum size of ${MAX_FORM_DRAFT_VALUES_BYTES} bytes.` },
@@ -191,6 +203,7 @@ export default new Action({
         : undefined
 
       let saved
+
       try {
         saved = await saveFormDraft(store, {
           formUuid: form.uuid,
@@ -205,6 +218,7 @@ export default new Action({
       catch (error) {
         if (error instanceof FormDraftNotFoundError)
           return missingDraft()
+
         throw error
       }
 

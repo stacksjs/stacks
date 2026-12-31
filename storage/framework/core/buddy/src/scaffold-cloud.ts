@@ -32,6 +32,7 @@ export function parseScaffoldProvider(value: unknown): ScaffoldProvider {
   const normalized = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if ((scaffoldProviders as readonly string[]).includes(normalized))
     return normalized as ScaffoldProvider
+
   throw new Error(`--provider must be one of ${scaffoldProviders.join(', ')} (got '${String(value)}').`)
 }
 
@@ -48,6 +49,7 @@ export async function resolveScaffoldProvider(
     return parseScaffoldProvider(flag)
   if (!options.interactive)
     return defaultScaffoldProvider
+
   return parseScaffoldProvider(await options.prompt())
 }
 
@@ -89,6 +91,7 @@ export function applyProviderEnvExample(text: string, provider: ScaffoldProvider
   const endLine = text.indexOf(SSH_ENV_BLOCK_END, start)
   if (start === -1 || endLine === -1)
     throw new Error('.env.example no longer carries the ssh deploy block this scaffold replaces; update scaffold-cloud.ts.')
+
   const end = endLine + SSH_ENV_BLOCK_END.length
   return `${text.slice(0, start)}${AWS_ENV_BLOCK}${text.slice(end)}`
 }
@@ -163,13 +166,16 @@ export function applyScaffoldProvider(root: string, provider: ScaffoldProvider, 
   const template = join(root, cloudTemplatePath(provider))
   if (!existsSync(template))
     throw new Error(`No ${provider} cloud template at ${cloudTemplatePath(provider)}.`)
+
   writeFileSync(join(root, 'config/cloud.ts'), renderTemplate(readFileSync(template, 'utf8'), identity))
   changed.push('config/cloud.ts')
 
   const envExample = join(root, '.env.example')
+
   if (existsSync(envExample)) {
     const before = readFileSync(envExample, 'utf8')
     const after = applyProviderEnvExample(before, provider)
+
     if (after !== before) {
       writeFileSync(envExample, after)
       changed.push('.env.example')
@@ -177,9 +183,11 @@ export function applyScaffoldProvider(root: string, provider: ScaffoldProvider, 
   }
 
   const workflow = join(root, '.github/workflows/deploy.yml')
+
   if (existsSync(workflow)) {
     const before = readFileSync(workflow, 'utf8')
     const after = applyProviderDeployWorkflow(before, provider)
+
     if (after !== before) {
       writeFileSync(workflow, after)
       changed.push('.github/workflows/deploy.yml')

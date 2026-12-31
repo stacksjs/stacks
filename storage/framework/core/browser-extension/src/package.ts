@@ -45,6 +45,7 @@ export async function packageExtension(config: ExtensionConfig, options: Package
   await mkdir(dirname(outfile), { recursive: true })
   // Replace the previous release only once zip has written a fresh archive.
   const staged = resolve(dirname(outfile), `.${Bun.randomUUIDv7()}.zip`)
+
   try {
     const proc = Bun.spawn(['zip', '-r', '-q', staged, '.'], { cwd: outdir, stdout: 'pipe', stderr: 'pipe' })
     const [code, stdout, stderr] = await Promise.all([
@@ -54,6 +55,7 @@ export async function packageExtension(config: ExtensionConfig, options: Package
     ])
     if (code !== 0)
       throw new Error(`[browser-extension] zip failed (${code}): ${stderr || stdout}`)
+
     await rename(staged, outfile)
     return outfile
   }

@@ -176,6 +176,7 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     const max = options.maxEntries ?? DEFAULT_MAX_REMEMBER_TOKEN_ENTRIES
     if (!Number.isInteger(max) || max < 1)
       throw new RangeError('MemoryRememberTokenStore maxEntries must be a positive integer')
+
     this.maxEntries = max
     this.hasCustomNow = typeof options.now === 'function'
     this.now = options.now ?? Date.now
@@ -217,6 +218,7 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
       const oldest = this.records.keys().next().value
       if (oldest === undefined)
         break
+
       this.records.delete(oldest)
     }
 
@@ -233,10 +235,12 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     const rec = this.records.get(selector)
     if (!rec)
       return null
+
     if (rec.expiresAt.getTime() <= this.now()) {
       this.records.delete(selector)
       return null
     }
+
     return { ...rec }
   }
 
@@ -248,6 +252,7 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     const existing = this.records.get(selector)
     if (!existing || !timingSafeHexEqual(existing.validatorHash, validatorHash))
       return false
+
     return this.records.delete(selector)
   }
 
@@ -255,12 +260,14 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     const existing = this.records.get(selector)
     if (!existing || existing.lastUsedAt || !timingSafeHexEqual(existing.validatorHash, validatorHash))
       return false
+
     this.records.set(selector, { ...existing, lastUsedAt: retiredAt, expiresAt })
     return true
   }
 
   deleteAllForUser(userId: number | string): void {
     const target = String(userId)
+
     for (const [selector, record] of this.records) {
       if (String(record.userId) === target)
         this.records.delete(selector)
@@ -279,14 +286,17 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
     const nowMs = this.now()
     const target = String(userId)
     const out: RememberTokenRecord[] = []
+
     for (const [selector, record] of this.records) {
       if (record.expiresAt.getTime() <= nowMs) {
         this.records.delete(selector)
         continue
       }
+
       if (String(record.userId) === target && !record.lastUsedAt)
         out.push({ ...record })
     }
+
     return out
   }
 }
@@ -348,6 +358,7 @@ export class DatabaseRememberTokenStore implements RememberTokenStore {
       created_at TEXT NOT NULL,
       last_used_at TEXT NULL
     )`).execute()
+
     await db.unsafe(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${table} (user_id)`).execute()
   }
 
@@ -446,16 +457,19 @@ class DefaultRememberTokenStore implements RememberTokenStore {
     this.migrated = await tableHasColumn('remember_tokens', 'selector')
     if (this.migrated)
       return this.database
+
     this.missingUntil = Date.now() + 60_000
     return this.memory
   }
 
   async save(record: RememberTokenRecord): Promise<void> {
     const store = await this.store()
+
     if (store === this.memory && !this.warned) {
       this.warned = true
       log.warn('[auth] There is no remember_tokens table, so "remember me" lasts only until this process restarts. Run `buddy migrate`.')
     }
+
     await store.save(record)
   }
 
@@ -509,12 +523,15 @@ function timingSafeHexEqual(aHex: string, bHex: string): boolean {
     timingSafeEqual(dummy, dummy)
     return false
   }
+
   const a = Buffer.from(aHex, 'hex')
   const b = Buffer.from(bHex, 'hex')
+
   if (a.length !== b.length) {
     timingSafeEqual(a, a)
     return false
   }
+
   return timingSafeEqual(a, b)
 }
 
@@ -536,9 +553,11 @@ function formatRememberSetCookie(
 ): string {
   if (!COOKIE_NAME_TOKEN_RE.test(cookieName))
     throw new TypeError(`[auth] Invalid remember cookie name: ${cookieName}`)
+
   const path = options.path ?? '/'
   if (COOKIE_ATTR_UNSAFE_RE.test(path))
     throw new TypeError(`[auth] Invalid remember cookie path`)
+
   const sameSite = options.sameSite ?? 'Lax'
   if (!ALLOWED_SAME_SITE.has(sameSite))
     throw new TypeError(`[auth] Invalid remember cookie SameSite: ${String(sameSite)}`)
@@ -580,15 +599,19 @@ export function parseRememberCookie(
 
   if (rawValue.includes('=')) {
     let found: string | undefined
+
     for (const segment of rawValue.split(';')) {
       const trimmed = segment.trim()
+
       if (trimmed.startsWith(prefix)) {
         found = trimmed.slice(prefix.length)
         break
       }
     }
+
     if (!found)
       return null
+
     rawValue = found
   }
 
@@ -625,8 +648,10 @@ export function extractRememberCookie(
     return undefined
 
   const prefix = `${cookieName}=`
+
   for (const segment of header.split(';')) {
     const trimmed = segment.trim()
+
     if (trimmed.startsWith(prefix)) {
       const value = trimmed.slice(prefix.length)
       return value.length > 0 ? `${cookieName}=${value}` : undefined
@@ -744,6 +769,7 @@ export async function verifyRememberCookie(
   }
 
   const now = options.now ?? Date.now()
+
   if (record.expiresAt.getTime() <= now) {
     await store.deleteBySelector(parsed.selector)
     return { valid: false, reason: 'expired' }
@@ -767,6 +793,7 @@ export async function verifyRememberCookie(
     // another process.
     const { getTokenOwnerCredentialState, isIssuedBeforePasswordChange } = await import('./tokens')
     const owner = await getTokenOwnerCredentialState(record.userId, db.primary as never, options.ownerType)
+
     if (owner.disabled || isIssuedBeforePasswordChange(record.createdAt, owner.passwordChangedAt)) {
       await store.deleteBySelector(parsed.selector)
       return { valid: false, reason: 'revoked' }
@@ -777,8 +804,10 @@ export async function verifyRememberCookie(
     return { valid: true, userId: record.userId }
 
   const graceSeconds = Math.max(0, options.graceSeconds ?? 0)
+
   if (graceSeconds > 0 && typeof store.retireBySelector === 'function') {
     const graceEnds = new Date(Math.min(record.expiresAt.getTime(), now + graceSeconds * 1000))
+
     if (!await store.retireBySelector(parsed.selector, record.validatorHash, new Date(now), graceEnds)) {
       // Another request got here first. Unless the token was revoked instead,
       // this one is signed in by it and leaves the new cookie to that one.
@@ -842,12 +871,14 @@ export async function revokePresentedRememberToken(
 ): Promise<void> {
   const presented = extractRememberCookie(request, options.cookieName)
   const exchanged = (options.rotated ?? []).filter((cookie): cookie is string => Boolean(cookie))
+
   for (const cookie of new Set([presented, ...exchanged])) {
     const parsed = cookie ? parseRememberCookie(cookie, options.cookieName) : null
     const record = parsed ? await store.findBySelector(parsed.selector) : null
     // A selector alone proves nothing, and must not sign its owner out.
     if (!parsed || !record || !timingSafeHexEqual(hashRememberValidator(parsed.validator), record.validatorHash))
       continue
+
     if (record.lastUsedAt && exchanged.length === 0)
       await store.deleteAllForUser(record.userId)
     else

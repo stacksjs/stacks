@@ -9,6 +9,7 @@ import { projectFile } from './theme'
 function requireProjectFile(path: string, root: string, key: string): string {
   const resolved = projectFile(path, root)
   if (!existsSync(resolved)) throw new Error(`[image] ${key} not found: ${path} (looked in ${resolved})`)
+
   return resolved
 }
 
@@ -56,8 +57,10 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
   const { platform, splash } = input
   if (splash === false) return null
   if (platform === 'ios' && splash?.image) return null
+
   const source = splash?.logo ?? input.appIcon
   if (!source) return null
+
   const key = `${platform}.splash`
   const logo = requireProjectFile(source, root, splash?.logo ? `${key}.logo` : `${platform}.appIcon (the default ${key}.logo)`)
   const logoDark = splash?.logoDark ? requireProjectFile(splash.logoDark, root, `${key}.logoDark`) : undefined
@@ -71,6 +74,7 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
   ] as const) {
     if (value !== undefined && !HEX.test(value)) throw new Error(`${platform}.${name} must be a #RRGGBB colour for the generated splash, not ${String(value)}`)
   }
+
   if (splash?.text !== undefined && !splash.font) throw new Error(`${key}.text needs ${key}.font: the .ttf to set it in`)
   if (splash?.size !== undefined && !(splash.size > 0)) throw new Error(`${key}.size must be a positive number of points`)
 
@@ -95,6 +99,7 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
   if (accent) options.accent = accent
   if (splash?.accent === false) options.glow = false
   if (splash?.size !== undefined) options.size = splash.size
+
   if (splash?.text) {
     options.text = {
       value: splash.text,
@@ -102,6 +107,7 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
       ...(splash.uppercase ? { uppercase: true } : {}),
     }
   }
+
   return options
 }
 
@@ -112,6 +118,7 @@ export function mobileSplashOptions(input: MobileSplashInput, root: string = pro
 export async function generateMobileSplash(input: MobileSplashInput, outputDir: string, root: string = process.cwd()): Promise<MobileSplash | null> {
   const { platform, splash } = input
   if (splash === false) return null
+
   if (platform === 'ios' && splash?.image) {
     return {
       image: requireProjectFile(splash.image, root, 'ios.splash.image'),
@@ -119,6 +126,7 @@ export async function generateMobileSplash(input: MobileSplashInput, outputDir: 
       generated: false,
     }
   }
+
   const options = mobileSplashOptions(input, root)
   if (!options) return null
   // The preset writes `<outputDir>/<platform>`, fresh each build: Craft

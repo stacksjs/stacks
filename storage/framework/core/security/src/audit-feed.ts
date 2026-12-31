@@ -44,16 +44,20 @@ function hashAuditEntry(entry: Omit<TenantAuditEntry, 'entryHash'>): string {
 export function maskIpAddress(rawIp?: string | null): string {
   if (!rawIp)
     return 'unknown'
+
   const ip = rawIp.trim()
+
   if (ip.includes('.')) {
     const parts = ip.split('.')
     if (parts.length === 4)
       return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`
   }
+
   if (ip.includes(':')) {
     const parts = ip.split(':').filter(Boolean)
     return `${parts.slice(0, 3).join(':')}::/48`
   }
+
   return 'masked'
 }
 
@@ -117,6 +121,7 @@ export function createTenantAuditFeed(
           return { valid: false, count: list.length, brokenAtSeq: item.seq }
         if (previousHash !== undefined && item.previousHash !== previousHash)
           return { valid: false, count: list.length, brokenAtSeq: item.seq }
+
         previousHash = entryHash
       }
       return { valid: true, count: list.length }

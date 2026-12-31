@@ -51,9 +51,11 @@ async function runUrlFetch<T>(url: string, signal: AbortSignal, init?: RequestIn
   const response = await fetch(url, { ...init, signal })
   if (!response.ok)
     throw new Error(`Prefetch failed with status ${response.status} for ${url}`)
+
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/json'))
     return (await response.json()) as T
+
   return (await response.text()) as unknown as T
 }
 
@@ -92,6 +94,7 @@ export function usePrefetch<T = unknown>(
   const executeFetch = (ctx: { signal: AbortSignal }): Promise<T> => {
     if (typeof fetcherOrUrl === 'string')
       return runUrlFetch<T>(fetcherOrUrl, ctx.signal, fetchOptions)
+
     return fetcherOrUrl(ctx)
   }
 
@@ -112,8 +115,10 @@ export function usePrefetch<T = unknown>(
 
     if (queryKey) {
       const existing = client.get<T>(queryKey)
+
       if (!force && dedupe && existing !== undefined) {
         const entry = client._entry<T>(queryKey)
+
         if (Date.now() - entry.updatedAt < staleTime) {
           data.value = existing
           isPrefetched.value = true
@@ -123,6 +128,7 @@ export function usePrefetch<T = unknown>(
       }
 
       let ctrl: AbortController | null = null
+
       if (force) {
         if (controller)
           controller.abort()
@@ -140,6 +146,7 @@ export function usePrefetch<T = unknown>(
             const result = await executeFetch({ signal: ctrl.signal })
             if (ctrl.signal.aborted)
               return undefined
+
             client.set<T>(queryKey, result)
             data.value = result
             isPrefetched.value = true
@@ -150,22 +157,27 @@ export function usePrefetch<T = unknown>(
 
           await client.prefetchQuery<T>(queryKey, executeFetch, { staleTime })
           const entry = client._entry<T>(queryKey)
+
           if (entry.error) {
             error.value = entry.error
             onError?.(entry.error)
             return undefined
           }
+
           data.value = entry.data
+
           if (entry.data !== undefined) {
             isPrefetched.value = true
             prefetchedAt = entry.updatedAt || Date.now()
             onSuccess?.(entry.data)
           }
+
           return entry.data
         }
         catch (err) {
           if (ctrl?.signal.aborted)
             return undefined
+
           const e = err instanceof Error ? err : new Error(String(err))
           error.value = e
           onError?.(e)
@@ -204,6 +216,7 @@ export function usePrefetch<T = unknown>(
         const result = await executeFetch({ signal: ctrl.signal })
         if (ctrl.signal.aborted)
           return undefined
+
         data.value = result
         isPrefetched.value = true
         prefetchedAt = Date.now()
@@ -213,6 +226,7 @@ export function usePrefetch<T = unknown>(
       catch (err) {
         if (ctrl.signal.aborted)
           return undefined
+
         const e = err instanceof Error ? err : new Error(String(err))
         error.value = e
         onError?.(e)
@@ -234,10 +248,12 @@ export function usePrefetch<T = unknown>(
 
   function onMouseEnter(): void {
     clearHoverTimer()
+
     if (delayMs <= 0) {
       void prefetch()
       return
     }
+
     hoverTimer = setTimeout(() => {
       hoverTimer = null
       void prefetch()
@@ -275,6 +291,7 @@ export function usePrefetch<T = unknown>(
     let active = true
     const cleanup = (): void => {
       if (!active) return
+
       active = false
       observer.disconnect()
       observerCleanups.delete(cleanup)
@@ -286,10 +303,12 @@ export function usePrefetch<T = unknown>(
 
   function cancel(): void {
     clearHoverTimer()
+
     if (controller) {
       controller.abort()
       controller = null
     }
+
     isPrefetching.value = false
     inflight = null
     for (const cleanup of Array.from(observerCleanups))

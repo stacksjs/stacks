@@ -55,6 +55,7 @@ function levelClass(level: string): string {
     return 'tag bad'
   if (level === 'warning' || level === 'warn')
     return 'tag warn'
+
   return 'tag'
 }
 
@@ -73,6 +74,7 @@ function filterable<T>(items: T[], text: (item: T) => string, render: (item: T, 
         return
       if (predicate && !predicate(item))
         return
+
       count++
       list.appendChild(render(item, index))
     })
@@ -93,6 +95,7 @@ export function messagesPanel(record: DebugbarRecord): HTMLElement {
   const messages = section<MessageEntry[]>(record, 'messages') ?? []
   if (messages.length === 0)
     return empty('No messages. Call debugbar.info(), .warn(), .error() or .addMessage() during a request.')
+
   return filterable(messages, message => `${message.level} ${message.label ?? ''} ${message.message}`, message => h('li', { class: 'row' },
     h('div', { class: 'main' },
       h('div', { class: 'mono' }, message.message),
@@ -106,6 +109,7 @@ export function logsPanel(record: DebugbarRecord): HTMLElement {
   const logs = section<LogEntry[]>(record, 'logs') ?? []
   if (logs.length === 0)
     return empty('Nothing was logged during this request.')
+
   return filterable(logs, log => `${log.level} ${log.message}`, log => h('li', { class: 'row' },
     h('div', { class: 'main' },
       h('div', { class: 'mono' }, log.message),
@@ -219,9 +223,11 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
 
     if (filters.groupByShape) {
       const grouped = new Map<string, { sample: QueryEntry, count: number, totalMs: number, maxMs: number, slowCount: number, source?: string }>()
+
       for (const { query } of rows) {
         const shape = normalizeQueryShape(query.sql)
         const cur = grouped.get(shape)
+
         if (cur) {
           cur.count++
           cur.totalMs += query.duration
@@ -243,8 +249,10 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
           })
         }
       }
+
       const groups = [...grouped.values()].sort((a, b) => b.totalMs - a.totalMs || b.count - a.count)
       const totalSqlMs = Math.max(groups.reduce((acc, g) => acc + g.totalMs, 0), 0.01)
+
       for (const group of groups) {
         const pct = Math.min(100, Math.max(4, Math.round(group.totalMs / totalSqlMs * 100)))
         const avg = group.totalMs / group.count
@@ -267,6 +275,7 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
           ),
         ))
       }
+
       if (groups.length === 0)
         list.appendChild(h('li', { class: 'empty' }, 'Nothing matches.'))
       shown.textContent = `${groups.length} ${groups.length === 1 ? 'shape' : 'shapes'} (${rows.length} queries)`
@@ -281,6 +290,7 @@ export function queriesPanel(record: DebugbarRecord, host: PanelHost): HTMLEleme
       list.appendChild(h('li', { class: 'empty' }, 'Nothing matches.'))
     shown.textContent = rows.length === queries!.statements.length ? '' : `${rows.length} shown`
   }
+
   search.addEventListener('input', safe(draw))
   draw()
 
@@ -319,6 +329,7 @@ export function modelsPanel(record: DebugbarRecord): HTMLElement {
   const models = section<ModelsSection>(record, 'models')
   if (!models || models.models.length === 0)
     return empty('No models were hydrated during this request.')
+
   const largest = Math.max(...models.models.map(entry => entry.count))
   return filterable(models.models, entry => `${entry.model} ${entry.table ?? ''}`, (entry) => {
     const share = largest > 0 ? Math.max(4, Math.round(entry.count / largest * 100)) : 0
@@ -371,8 +382,10 @@ export function timelinePanel(record: DebugbarRecord): HTMLElement {
         return false
       if (filters.slowOnly && !span.slow && span.duration < total * 0.1)
         return false
+
       return true
     })
+
     for (const span of visible) {
       rowsHost.appendChild(h('div', { class: 'tl-row', title: `${span.label}\nStarts at ${ms(span.start)}, takes ${ms(span.duration)}` },
         h('div', { class: 'tl-label' }, span.group === 'middleware' ? `middleware: ${span.label}` : span.label),
@@ -401,17 +414,20 @@ export function timelinePanel(record: DebugbarRecord): HTMLElement {
       lines.push(`- **Queries:** ${queries.count} statements (${queries.slow} slow, ${queries.duplicates} duplicates, ${queries.nPlusOne.length} N+1)`)
     if (timeline?.memory)
       lines.push(`- **Memory:** ${bytes(timeline.memory.rss)} RSS / ${bytes(timeline.memory.heapUsed)} heap`)
+
     if (queries && queries.nPlusOne.length > 0) {
       lines.push('- **N+1 hotspots:**')
       for (const n of queries.nPlusOne.slice(0, 5))
         lines.push(`  - ×${n.count}${n.source ? ` (${n.source})` : ''}: \`${n.sample.replace(/\s+/g, ' ').slice(0, 120)}\``)
     }
+
     if (queries && queries.statements.length > 0) {
       const top = [...queries.statements].sort((a, b) => b.duration - a.duration).slice(0, 3)
       lines.push('- **Slowest queries:**')
       for (const q of top)
         lines.push(`  - ${ms(q.duration)}${q.source ? ` (${q.source})` : ''}: \`${q.sql.replace(/\s+/g, ' ').slice(0, 120)}\``)
     }
+
     return lines.join('\n')
   }
 
@@ -436,6 +452,7 @@ export function exceptionsPanel(record: DebugbarRecord): HTMLElement {
   const exceptions = section<ExceptionEntry[]>(record, 'exceptions') ?? []
   if (exceptions.length === 0)
     return empty('No exceptions were reported during this request.')
+
   return h('div', null, exceptions.map((exception) => {
     const copy = (): string => `${exception.name}: ${exception.message}\n${exception.frames.map(frame => `    at ${frame.function ?? '<anonymous>'} (${frame.file}:${frame.line ?? 0})`).join('\n')}`
     return h('div', { class: 'ex' },
@@ -466,6 +483,7 @@ export function eventsPanel(record: DebugbarRecord): HTMLElement {
   const events = section<EventEntry[]>(record, 'events') ?? []
   if (events.length === 0)
     return empty('No events were dispatched during this request.')
+
   return filterable(events, event => event.name, event => h('li', { class: 'row' },
     h('div', { class: 'main' }, h('div', { class: 'mono' }, event.name), event.payload !== undefined && h('div', { class: 'meta' }, tree(event.payload, 1))),
     h('div', { class: 'side' }, at(event.at)),
@@ -476,6 +494,7 @@ export function cachePanel(record: DebugbarRecord): HTMLElement {
   const cache = section<{ hits: number, misses: number, writes: number, forgets: number, operations: CacheEntry[] }>(record, 'cache')
   if (!cache || cache.operations.length === 0)
     return empty('The cache was not touched during this request.')
+
   const cls: Record<string, string> = { hit: 'tag ok', miss: 'tag warn', write: 'tag accent', forget: 'tag' }
   return filterable(cache.operations, operation => `${operation.type} ${operation.key}`, operation => h('li', { class: 'row' },
     h('div', { class: 'main' }, h('span', { class: 'mono' }, operation.key)),
@@ -494,6 +513,7 @@ export function mailPanel(record: DebugbarRecord): HTMLElement {
   const mail = section<MailEntry[]>(record, 'mail') ?? []
   if (mail.length === 0)
     return empty('No mail was sent during this request.')
+
   return h('ul', { class: 'rows' }, mail.map(message => h('li', { class: 'row' },
     h('div', { class: 'main' },
       h('div', null, h('b', null, message.subject || '(no subject)')),
@@ -507,6 +527,7 @@ export function jobsPanel(record: DebugbarRecord): HTMLElement {
   const jobs = section<JobEntry[]>(record, 'jobs') ?? []
   if (jobs.length === 0)
     return empty('No jobs were dispatched during this request.')
+
   return h('ul', { class: 'rows' }, jobs.map(job => h('li', { class: 'row' },
     h('div', { class: 'main' },
       h('div', { class: 'mono' }, job.name),
@@ -520,9 +541,11 @@ export function routePanel(record: DebugbarRecord): HTMLElement {
   const route = section<RouteSection>(record, 'route')
   const view = section<ViewSection>(record, 'views')
   const rows: Array<[string, unknown]> = []
+
   if (route) {
     rows.push(['method', route.method], ['pattern', route.path], ['handler', route.handler], ['middleware', route.middleware.length > 0 ? route.middleware.join(', ') : 'none'])
   }
+
   if (view) {
     rows.push(
       ['template', view.template ?? 'not resolved (dynamic route)'],
@@ -531,8 +554,10 @@ export function routePanel(record: DebugbarRecord): HTMLElement {
       ['render', ms(view.renderMs)],
     )
   }
+
   if (rows.length === 0)
     return empty('No route matched this request.')
+
   return h('div', { class: 'pad' }, keyValues(rows))
 }
 
@@ -540,6 +565,7 @@ export function authPanel(record: DebugbarRecord): HTMLElement {
   const auth = section<{ authenticated: boolean, guard: string, user: { id: number | string, name?: string, email?: string } | null }>(record, 'auth')
   if (!auth)
     return empty('Nothing is known about who made this request.')
+
   return h('div', { class: 'pad' }, keyValues([
     ['authenticated', auth.authenticated ? 'yes' : 'no'],
     ['identified by', auth.guard],
@@ -569,16 +595,20 @@ function buildCurlCommand(request: RequestSection): string {
   const origin = typeof location !== 'undefined' ? location.origin : (request.host ? `http://${request.host}` : 'http://localhost')
   const url = /^https?:\/\//i.test(request.url) ? request.url : `${origin}${request.url.startsWith('/') ? '' : '/'}${request.url}`
   const parts = ['curl', '-X', request.method.toUpperCase(), shellQuote(url)]
+
   for (const [name, value] of Object.entries(request.headers)) {
     const lower = name.toLowerCase()
     if (lower === 'host' || lower === 'content-length' || lower === 'connection' || value === '[redacted]')
       continue
+
     parts.push('-H', shellQuote(`${name}: ${value}`))
   }
+
   if (request.input !== undefined && !['GET', 'HEAD'].includes(request.method.toUpperCase())) {
     const body = typeof request.input === 'string' ? request.input : JSON.stringify(request.input)
     parts.push('--data-raw', shellQuote(body))
   }
+
   return parts.join(' ')
 }
 
@@ -586,6 +616,7 @@ export function requestPanel(record: DebugbarRecord): HTMLElement {
   const request = section<RequestSection>(record, 'request')
   if (!request)
     return empty('The request section was not collected.')
+
   const pairs = (object: Record<string, unknown>): Array<[string, unknown]> => Object.entries(object).sort(([a], [b]) => a.localeCompare(b))
   return h('div', null,
     h('div', { class: 'toolbar' },
@@ -614,6 +645,7 @@ export function environmentPanel(record: DebugbarRecord): HTMLElement {
   const environment = section<Record<string, unknown>>(record, 'environment')
   if (!environment)
     return empty('The environment section was not collected.')
+
   const git = environment.git as { branch?: string, sha?: string } | undefined
   return h('div', { class: 'pad' },
     keyValues([
@@ -643,6 +675,7 @@ function statusClass(status: number | undefined): string {
     return 'tag bad'
   if (status >= 400)
     return 'tag warn'
+
   return 'tag ok'
 }
 
@@ -672,6 +705,7 @@ export function requestsPanel(host: PanelHost): HTMLElement {
       rows = [...rows].sort((a, b) => (b.record?.summary.duration ?? b.duration ?? 0) - (a.record?.summary.duration ?? a.duration ?? 0))
     else if (filters.sortBy === 'queries')
       rows = [...rows].sort((a, b) => (b.record?.summary.queries ?? -1) - (a.record?.summary.queries ?? -1))
+
     for (const entry of rows) {
       const summary = entry.record?.summary
       const row = h('tr', { 'tabindex': '0', 'data-current': entry.id === host.currentId() },
@@ -692,6 +726,7 @@ export function requestsPanel(host: PanelHost): HTMLElement {
       }))
       body.appendChild(row)
     }
+
     if (rows.length === 0)
       body.appendChild(h('tr', null, h('td', { colspan: '6', class: 'empty' }, 'Nothing matches.')))
     note.textContent = needle
@@ -725,6 +760,7 @@ export function requestsPanel(host: PanelHost): HTMLElement {
   const load = h('button', { class: 'btn', type: 'button' }, 'Load recent')
   load.addEventListener('click', safe(async () => {
     load.disabled = true
+
     try {
       host.serverEntries = (await host.recent()).map(row => ({
         id: row.id,
@@ -739,15 +775,18 @@ export function requestsPanel(host: PanelHost): HTMLElement {
     finally {
       load.disabled = false
     }
+
     draw()
   }))
   const clearList = host.clearLocal ? h('button', { class: 'btn', type: 'button', title: 'Clear requests from this tab' }, 'Clear list') : false
+
   if (clearList) {
     clearList.addEventListener('click', safe(() => {
       host.clearLocal?.()
       draw()
     }))
   }
+
   const wipe = h('button', { class: 'btn', type: 'button', title: 'Delete every stored record' }, 'Clear stored')
   wipe.addEventListener('click', safe(async () => {
     await host.clearRecords()
@@ -792,10 +831,12 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
       body: JSON.stringify(body ?? {}),
     })
     const answer = await response.json().catch(() => ({})) as Record<string, unknown>
+
     if (!response.ok) {
       fail(typeof answer.error === 'string' ? answer.error : `The request failed with status ${response.status}.`)
       return undefined
     }
+
     return answer
   }
 
@@ -803,7 +844,9 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
     const answer = await mutate('sign-in-as', { id })
     if (!answer)
       return
+
     const key = typeof answer.tokenStorageKey === 'string' ? answer.tokenStorageKey : host.options.tokenStorageKey
+
     try {
       if (key && typeof answer.token === 'string')
         localStorage.setItem(key, answer.token)
@@ -818,6 +861,7 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
     const answer = await mutate('sign-out')
     if (!answer)
       return
+
     try {
       if (host.options.tokenStorageKey)
         localStorage.removeItem(host.options.tokenStorageKey)
@@ -832,6 +876,7 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
     clear(list)
     if (!listing)
       return
+
     current.textContent = listing.current ? `Signed in as ${listing.current.name}` : 'Not signed in'
     signOutButton.hidden = !listing.current
     const needle = filter.value.trim().toLowerCase()
@@ -840,6 +885,7 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
       list.appendChild(empty('No users to offer. Seed the users table, or return some from debugbar.signInAs.users.'))
     else if (users.length === 0)
       list.appendChild(empty('Nothing matches.'))
+
     for (const user of users) {
       const isCurrent = listing.current !== null && String(listing.current.id) === String(user.id)
       const button = h('button', { class: isCurrent ? 'btn' : 'btn primary', type: 'button', disabled: isCurrent }, isCurrent ? 'Current' : 'Sign in')
@@ -860,10 +906,12 @@ export function signInPanel(host: PanelHost, onChange: () => void): HTMLElement 
   const load = async (): Promise<void> => {
     const token = storedToken()
     const response = await host.request('users', token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+
     if (!response.ok) {
       fail(`Could not load users (status ${response.status}).`)
       return
     }
+
     listing = await response.json() as SignInAsListing
     if (!listing.enabled)
       fail('Sign in as is disabled in config/debugbar.ts.')

@@ -18,6 +18,7 @@ export async function deployedDefaultJobs(environment: string, warn: (message: s
   try {
     await awaitConfig()
     config.app = { ...config.app, env: environment as typeof config.app.env }
+
     for (const name of SECTIONS) {
       const file = p.projectPath(`config/${name}.ts`)
       if (!existsSync(file))
@@ -29,6 +30,7 @@ export async function deployedDefaultJobs(environment: string, warn: (message: s
       else if (section)
         config[name] = section
     }
+
     const { neededFrameworkJobs } = await import('@stacksjs/scheduler/maintenance')
     return await neededFrameworkJobs()
   }

@@ -55,6 +55,7 @@ function tableNameFor(definition: { table?: string, name?: string } | undefined,
     return `${snake}es`
   if (/[^aeiou]y$/.test(snake))
     return `${snake.slice(0, -1)}ies`
+
   return `${snake}s`
 }
 
@@ -72,6 +73,7 @@ export async function generateVSchema(options: GenerateVSchemaOptions = {}): Pro
       const definition = (await import(source.file)).default
       if (!definition)
         continue
+
       models.push(toShardableModel(definition, tableNameFor(definition, source.name)))
     }
     catch (error) {

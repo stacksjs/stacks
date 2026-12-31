@@ -155,8 +155,10 @@ export const stripe: Stripe = new Proxy({} as Stripe, {
       const configuredVersion = services?.stripe?.apiVersion
       if (configuredVersion && configuredVersion !== apiVersion)
         throw new Error(`Stripe API version ${configuredVersion} does not match the installed SDK version ${apiVersion}`)
+
       _stripe = new Stripe(apiKey, { apiVersion })
     }
+
     return (_stripe as unknown as Record<string | symbol, unknown>)[prop]
   },
 })

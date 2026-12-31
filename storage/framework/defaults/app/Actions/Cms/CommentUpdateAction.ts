@@ -54,11 +54,13 @@ export default new Action({
     const body = request.get('body')
     if (body !== undefined) data.body = body
     const status = request.get('status')
+
     if (status !== undefined) {
       if (!isModerator)
         return response.json({ error: 'Only moderators can change comment status.' }, 403)
       if (typeof status !== 'string' || !ALLOWED_STATUSES.has(status))
         return response.json({ error: 'Invalid comment status.' }, 422)
+
       data.status = status === 'trash' ? 'rejected' : status
     }
 

@@ -14,13 +14,16 @@ export function parseAudioByteRange(header: string | null | undefined, size: num
     return null
   if (!Number.isSafeInteger(size) || size <= 0)
     return 'unsatisfiable'
+
   if (!match[1]) {
     const length = Math.min(Number(match[2]), size)
     return length > 0 ? { start: size - length, end: size - 1 } : 'unsatisfiable'
   }
+
   const start = Number(match[1])
   if (start >= size)
     return 'unsatisfiable'
+
   const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1
   return end >= start ? { start, end } : 'unsatisfiable'
 }
@@ -55,6 +58,7 @@ export function audioAssetHeaders(
 ): Record<string, string> {
   if ((etag && /[\r\n]/.test(etag)) || (cacheControl && /[\r\n]/.test(cacheControl)))
     throw new TypeError('Invalid audio asset header value')
+
   const manifest = /\.(?:m3u8|mpd|vtt)$/i.test(path.split(/[?#]/, 1)[0]!)
   const computed = manifest
     ? (protectedMedia ? 'private, no-store' : 'public, max-age=5, s-maxage=30')
@@ -99,6 +103,7 @@ export async function audioFileResponse(
     const file = Bun.file(filePath)
     if (!await file.exists())
       return new Response('Audio file not found', { status: 404 })
+
     blob = file
     name = options.name ?? filePath
   }

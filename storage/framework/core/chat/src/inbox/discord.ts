@@ -126,6 +126,7 @@ const CLIENT_PROPERTIES = {
 export function snowflakeTime(id: string | null | undefined): number | null {
   if (!id)
     return null
+
   return Number((BigInt(id) >> 22n) + 1_420_070_400_000n)
 }
 
@@ -155,11 +156,14 @@ class BoundedMap<K, V> extends Map<K, V> {
   override set(key: K, value: V): this {
     this.delete(key)
     super.set(key, value)
+
     while (this.size > this.maxSize) {
       const oldest = this.keys().next().value
       if (oldest === undefined) break
+
       this.delete(oldest)
     }
+
     return this
   }
 }
@@ -211,6 +215,7 @@ export class DiscordInboxDriver implements InboxDriver {
   private headers(): Record<string, string> {
     if (!this.isUser)
       return { authorization: `Bot ${this.token}` }
+
     return { authorization: this.token }
   }
 
@@ -223,15 +228,18 @@ export class DiscordInboxDriver implements InboxDriver {
         signal: init.signal ?? AbortSignal.timeout(15_000),
         headers: { ...this.headers(), ...(json ? { 'content-type': 'application/json' } : {}), ...(init.headers ?? {}) },
       })
+
       if (response.status === 429 && attempt < 3) {
         const body = await response.json().catch(() => ({})) as { retry_after?: number }
         await Bun.sleep(Math.min(30, body.retry_after ?? 1) * 1000)
         continue
       }
+
       if (!response.ok) {
         const body = await response.json().catch(() => ({})) as { message?: string }
         throw new Error(`Discord ${init.method ?? 'GET'} ${path} failed: ${body.message ?? response.status}`)
       }
+
       return (response.status === 204 ? undefined : await response.json()) as T
     }
   }
@@ -243,6 +251,7 @@ export class DiscordInboxDriver implements InboxDriver {
   async status(): Promise<InboxStatus> {
     if (!this.token)
       return { connected: false, detail: this.isUser ? 'Sign in with your Discord token.' : 'Add a Discord bot token.', needs: 'token' }
+
     try {
       const me = await this.api<DiscordUser>('/users/@me')
       this.userId ??= me.id
@@ -259,6 +268,7 @@ export class DiscordInboxDriver implements InboxDriver {
     if (!this.session) {
       if (!this.Socket)
         throw new Error('No WebSocket to reach Discord with.')
+
       this.session = new DiscordGateway(
         { token: this.token, properties: CLIENT_PROPERTIES, capabilities: 0 },
         {
@@ -269,6 +279,7 @@ export class DiscordInboxDriver implements InboxDriver {
         },
       )
     }
+
     return this.session
   }
 
@@ -283,25 +294,31 @@ export class DiscordInboxDriver implements InboxDriver {
       this.userId = ready.user.id
       this.users.set(ready.user.id, ready.user)
     }
+
     for (const user of ready.users ?? [])
       this.users.set(user.id, user)
+
     for (const channel of ready.private_channels ?? []) {
       for (const user of channel.recipients ?? [])
         this.users.set(user.id, user)
       this.channels.set(channel.id, channel)
     }
+
     const states: ReadState[] = Array.isArray(ready.read_state) ? ready.read_state : (ready.read_state?.entries ?? [])
     for (const state of states)
       this.readStates.set(state.id, state)
     const settings: DiscordGuildSettingsEntry[] = Array.isArray(ready.user_guild_settings) ? ready.user_guild_settings : (ready.user_guild_settings?.entries ?? [])
+
     for (const entry of settings) {
       if (entry.muted && entry.guild_id)
         this.muted.add(entry.guild_id)
+
       for (const override of entry.channel_overrides ?? []) {
         if (override.muted)
           this.muted.add(override.channel_id)
       }
     }
+
     const guilds: DiscordReadyGuild[] = ready.guilds ?? []
     guilds.forEach((guild, index) => {
       const name = guild.properties?.name ?? guild.name ?? 'Server'
@@ -312,9 +329,11 @@ export class DiscordInboxDriver implements InboxDriver {
         ?? guild.members?.find(m => m.user?.id === this.userId)?.roles
         ?? null
       const ownerId = guild.properties?.owner_id ?? guild.owner_id ?? null
+
       for (const channel of [...(guild.channels ?? []), ...(guild.threads ?? [])] as DiscordChannel[]) {
         if (!TEXT_CHANNELS.has(channel.type) && !THREAD_CHANNELS.has(channel.type))
           continue
+
         const withGuild = { ...channel, guild_id: guild.id }
         // Readable by the person, where their roles are known; a channel they
         // have opened (it has a read state) is readable whatever.
@@ -424,6 +443,7 @@ export class DiscordInboxDriver implements InboxDriver {
       return { mode: 'unsupported', detail: 'Discord can only leave a group DM, which loses it, so it stays in Discord.' }
     if (THREAD_CHANNELS.has(channel.type) && !this.isUser)
       return { mode: 'native', detail: 'Archives the thread in Discord. It reopens when someone posts.' }
+
     return { mode: 'unsupported', detail: 'Discord cannot hide a channel for one person, so it stays in Discord.' }
   }
 
@@ -433,6 +453,7 @@ export class DiscordInboxDriver implements InboxDriver {
 
     const guilds = await this.api<Array<{ id: string, name: string, icon?: string | null }>>('/users/@me/guilds')
     const channels: DiscordChannel[] = []
+
     for (const guild of guilds) {
       this.guilds.set(guild.id, guild.name)
       this.icons.set(guild.id, guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : null)
@@ -445,10 +466,12 @@ export class DiscordInboxDriver implements InboxDriver {
     }
 
     const out: InboxConversation[] = []
+
     for (let i = 0; i < channels.length; i += this.concurrency) {
       const batch = channels.slice(i, i + this.concurrency)
       out.push(...await Promise.all(batch.map(channel => this.describe(channel, true))))
     }
+
     return out.sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
   }
 
@@ -465,10 +488,12 @@ export class DiscordInboxDriver implements InboxDriver {
       .sort((a, b) => (later(a.last_message_id, b.last_message_id) ? -1 : 1))
     const previewed = new Set(all.filter(c => c.type === DM || c.type === GROUP_DM).slice(0, 40).map(c => c.id))
     const out: InboxConversation[] = []
+
     for (let i = 0; i < all.length; i += this.concurrency) {
       const batch = all.slice(i, i + this.concurrency)
       out.push(...await Promise.all(batch.map(channel => this.describe(channel, previewed.has(channel.id)))))
     }
+
     this.listed = new Set(out.map(c => c.id))
     return out
   }
@@ -476,14 +501,17 @@ export class DiscordInboxDriver implements InboxDriver {
   private recipients(channel: DiscordChannel): DiscordUser[] {
     if (channel.recipients?.length)
       return channel.recipients
+
     return (channel.recipient_ids ?? []).map(id => this.users.get(id)).filter((u): u is DiscordUser => !!u)
   }
 
   private async describe(channel: DiscordChannel, withPreview: boolean): Promise<InboxConversation> {
     this.channels.set(channel.id, channel)
     let preview = this.previews.get(channel.id)
+
     if (withPreview && channel.last_message_id && preview?.id !== channel.last_message_id) {
       const latest = (await this.api<DiscordMessage[]>(`/channels/${channel.id}/messages?limit=1`).catch(() => [] as DiscordMessage[]))[0]
+
       if (latest) {
         preview = { id: latest.id, text: latest.content || (latest.attachments?.length ? 'Attachment' : null), fromMe: latest.author.id === this.userId, at: Date.parse(latest.timestamp) }
         this.previews.set(channel.id, preview)
@@ -535,13 +563,16 @@ export class DiscordInboxDriver implements InboxDriver {
     const collected: DiscordMessage[] = []
     const byId = (a: DiscordMessage, b: DiscordMessage) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)
     const channelId = encodeURIComponent(conversationId)
+
     if (query.after) {
       // Forward from the cursor: `after` pages from the oldest.
       let after = query.after
+
       while (collected.length < limit) {
         const page = await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=100&after=${encodeURIComponent(after)}`)
         if (page.length === 0)
           break
+
         page.sort(byId)
         collected.push(...page)
         after = page[page.length - 1]!.id
@@ -552,10 +583,12 @@ export class DiscordInboxDriver implements InboxDriver {
     else {
       // The most recent: no cursor reads newest first, paging back with `before`.
       let before = ''
+
       while (collected.length < limit) {
         const page = await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=${Math.min(100, limit - collected.length)}${before ? `&before=${encodeURIComponent(before)}` : ''}`)
         if (page.length === 0)
           break
+
         page.sort(byId)
         collected.unshift(...page)
         before = page[0]!.id
@@ -563,6 +596,7 @@ export class DiscordInboxDriver implements InboxDriver {
           break
       }
     }
+
     return collected.slice(0, limit).flatMap(message => this.toMessage(conversationId, message))
   }
 
@@ -614,6 +648,7 @@ export class DiscordInboxDriver implements InboxDriver {
         cursor: message.id,
       })
     }
+
     return out
   }
 
@@ -632,6 +667,7 @@ export class DiscordInboxDriver implements InboxDriver {
       payload.message_reference = { message_id: message.replyToId, channel_id: conversationId }
     const channelId = encodeURIComponent(conversationId)
     let sent: DiscordMessage
+
     if (files.length === 0) {
       sent = await this.api<DiscordMessage>(`/channels/${channelId}/messages`, { method: 'POST', body: JSON.stringify(payload) })
     }
@@ -643,6 +679,7 @@ export class DiscordInboxDriver implements InboxDriver {
         form.append(`files[${i}]`, Bun.file(file.path), file.name ?? file.path.split('/').pop())
       sent = await this.api<DiscordMessage>(`/channels/${channelId}/messages`, { method: 'POST', body: form })
     }
+
     const channel = this.channels.get(conversationId)
     if (channel)
       this.channels.set(conversationId, { ...channel, last_message_id: sent.id })
@@ -658,12 +695,14 @@ export class DiscordInboxDriver implements InboxDriver {
   async markRead(conversationId: string): Promise<void> {
     if (!this.isUser)
       return
+
     const channelId = encodeURIComponent(conversationId)
     let last = this.channels.get(conversationId)?.last_message_id
     if (!last)
       last = (await this.api<DiscordMessage[]>(`/channels/${channelId}/messages?limit=1`))[0]?.id
     if (!last)
       return
+
     await this.api(`/channels/${channelId}/messages/${encodeURIComponent(last)}/ack`, { method: 'POST', body: JSON.stringify({ token: null }) })
     this.readStates.set(conversationId, { id: conversationId, last_message_id: last, mention_count: 0 })
   }
@@ -674,6 +713,7 @@ export class DiscordInboxDriver implements InboxDriver {
     const known = this.channels.get(id)
     if (known)
       return known
+
     const channel = await this.api<DiscordChannel>(`/channels/${encodeURIComponent(id)}`)
     this.channels.set(id, channel)
     return channel
@@ -684,12 +724,15 @@ export class DiscordInboxDriver implements InboxDriver {
     const support = this.archiveSupport(channel)
     if (support.mode !== 'native')
       return { mode: support.mode, removed: false, detail: support.detail }
+
     const channelId = encodeURIComponent(conversationId)
+
     if (channel.type === DM) {
       // Closing a DM is DELETE on the channel, as the client's Close DM.
       await this.api(`/channels/${channelId}`, { method: 'DELETE' })
       return { mode: 'native', removed: true, detail: support.detail }
     }
+
     await this.api(`/channels/${channelId}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) })
     this.channels.set(conversationId, { ...channel, thread_metadata: { archived: true } })
     return { mode: 'native', removed: true, detail: support.detail }
@@ -697,14 +740,17 @@ export class DiscordInboxDriver implements InboxDriver {
 
   async unarchive(conversationId: string): Promise<void> {
     const channel = await this.channel(conversationId)
+
     if (channel.type === DM) {
       const recipient = this.recipients(channel)[0]
       if (recipient)
         await this.api('/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipients: [recipient.id] }) })
       return
     }
+
     if (!THREAD_CHANNELS.has(channel.type))
       return
+
     await this.api(`/channels/${encodeURIComponent(conversationId)}`, { method: 'PATCH', body: JSON.stringify({ archived: false }) })
     this.channels.set(conversationId, { ...channel, thread_metadata: { archived: false } })
   }
@@ -713,36 +759,48 @@ export class DiscordInboxDriver implements InboxDriver {
   async avatar(ref: string): Promise<Response> {
     if (!onHost(ref, ['cdn.discordapp.com']))
       return new Response('Not found', { status: 404 })
+
     const upstream = await this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+
     if (!upstream.ok) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Not found', { status: upstream.status })
     }
+
     const rawType = (upstream.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+
     if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(rawType)) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Unsupported media type', { status: 415 })
     }
+
     const maxAvatarBytes = 5 * 1024 * 1024
     const contentLength = Number(upstream.headers.get('content-length') ?? 0)
+
     if (Number.isFinite(contentLength) && contentLength > maxAvatarBytes) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Avatar too large', { status: 413 })
     }
+
     const chunks: Uint8Array[] = []
     let total = 0
+
     if (upstream.body) {
       const reader = upstream.body.getReader()
+
       try {
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
           if (!value) continue
+
           total += value.byteLength
+
           if (total > maxAvatarBytes) {
             await reader.cancel().catch(() => {})
             return new Response('Avatar too large', { status: 413 })
           }
+
           chunks.push(value)
         }
       }
@@ -750,12 +808,15 @@ export class DiscordInboxDriver implements InboxDriver {
         reader.releaseLock()
       }
     }
+
     const body = new Uint8Array(total)
     let offset = 0
+
     for (const chunk of chunks) {
       body.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     return new Response(body, {
       status: 200,
       headers: {
@@ -771,12 +832,14 @@ export class DiscordInboxDriver implements InboxDriver {
   async attachment(attachment: InboxAttachment): Promise<Response> {
     if (!attachment.url || !onHost(attachment.url, ['cdn.discordapp.com', 'media.discordapp.net']))
       return new Response('Not found', { status: 404 })
+
     const upstream = await this.fetch(attachment.url, {
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     })
     if (!upstream.ok)
       return new Response('Not found', { status: upstream.status })
+
     const headers = new Headers()
     headers.set('content-type', upstream.headers.get('content-type') ?? attachment.mimeType ?? 'application/octet-stream')
     headers.set('content-disposition', 'attachment')

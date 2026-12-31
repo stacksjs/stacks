@@ -21,6 +21,7 @@ export function libraryFileName(platform: 'darwin'): 'libzig-waf.dylib'
 export function libraryFileName(platform: 'win32'): 'zig-waf.dll'
 // eslint-disable-next-line pickier/no-unused-vars
 export function libraryFileName(platform?: WafPlatform): WafLibraryFileName
+
 export function libraryFileName(platform: WafPlatform = process.platform): WafLibraryFileName {
   return platform === 'darwin' ? 'libzig-waf.dylib' : platform === 'win32' ? 'zig-waf.dll' : 'libzig-waf.so'
 }
@@ -31,5 +32,6 @@ export function findWafLibrary(configured?: string, env: Readonly<Record<string,
     throw new Error(`The in-process WAF needs zig-waf's shared library (${libraryFileName()}). Set security.waf.library or ZIG_WAF_LIBRARY to its path: it is in lib/ of a zig-waf release, or zig-out/lib/ after \`zig build\` in a zig-waf checkout.`)
   if (!existsSync(candidate))
     throw new Error(`zig-waf's shared library is not at ${candidate} (from ${configured ? 'security.waf.library' : 'ZIG_WAF_LIBRARY'}).`)
+
   return candidate
 }

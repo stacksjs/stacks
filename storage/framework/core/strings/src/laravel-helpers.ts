@@ -14,6 +14,7 @@ function getSecureRandomBytes(size: number): Uint8Array {
   if (!g.crypto?.getRandomValues) {
     throw new Error('[@stacksjs/strings] crypto.getRandomValues is not available')
   }
+
   const buf = new Uint8Array(size)
   g.crypto.getRandomValues(buf)
   return buf
@@ -28,6 +29,7 @@ function secureRandomInt(maxExclusive: number): number {
   if (!g.crypto?.getRandomValues) {
     throw new Error('[@stacksjs/strings] crypto.getRandomValues is not available')
   }
+
   while (true) {
     g.crypto.getRandomValues(buf)
     const val = buf[0]!
@@ -59,6 +61,7 @@ export function ulid(timestamp?: number | Date): string {
   // Encode 48-bit timestamp into 10 Crockford Base32 characters
   let remaining = intTime
   const timeChars = new Array<string>(ULID_TIME_LEN)
+
   for (let i = ULID_TIME_LEN - 1; i >= 0; i--) {
     const mod = remaining % 32
     timeChars[i] = CROCKFORD_ALPHABET[mod]!
@@ -67,11 +70,14 @@ export function ulid(timestamp?: number | Date): string {
 
   // Generate or monotonically increment 80-bit (16 x 5-bit) random component
   const randomDigits = new Uint8Array(ULID_RANDOM_LEN)
+
   if (timestamp === undefined && intTime === lastUlidTime) {
     randomDigits.set(lastUlidRandom)
     let carry = 1
+
     for (let i = ULID_RANDOM_LEN - 1; i >= 0 && carry > 0; i--) {
       const sum = randomDigits[i]! + carry
+
       if (sum >= 32) {
         randomDigits[i] = 0
         carry = 1
@@ -81,9 +87,11 @@ export function ulid(timestamp?: number | Date): string {
         carry = 0
       }
     }
+
     if (carry > 0) {
       // Extremely unlikely 80-bit overflow within 1ms: re-sample fresh random bits
       const raw = getSecureRandomBytes(ULID_RANDOM_LEN)
+
       for (let i = 0; i < ULID_RANDOM_LEN; i++) {
         randomDigits[i] = raw[i]! & 31
       }
@@ -91,6 +99,7 @@ export function ulid(timestamp?: number | Date): string {
   }
   else {
     const raw = getSecureRandomBytes(ULID_RANDOM_LEN)
+
     for (let i = 0; i < ULID_RANDOM_LEN; i++) {
       randomDigits[i] = raw[i]! & 31
     }
@@ -102,6 +111,7 @@ export function ulid(timestamp?: number | Date): string {
   }
 
   let randStr = ''
+
   for (let i = 0; i < ULID_RANDOM_LEN; i++) {
     randStr += CROCKFORD_ALPHABET[randomDigits[i]!]!
   }
@@ -114,6 +124,7 @@ export function ulid(timestamp?: number | Date): string {
  */
 export function isUlid(value: unknown): value is string {
   if (typeof value !== 'string') return false
+
   return /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(value)
 }
 
@@ -125,6 +136,7 @@ export function uuid(): string {
   if (g.crypto?.randomUUID) {
     return g.crypto.randomUUID()
   }
+
   const bytes = getSecureRandomBytes(16)
   bytes[6] = (bytes[6]! & 0x0F) | 0x40
   bytes[8] = (bytes[8]! & 0x3F) | 0x80
@@ -133,9 +145,11 @@ export function uuid(): string {
 
 function formatUuidBytes(bytes: Uint8Array): string {
   const hex: string[] = []
+
   for (let i = 0; i < 16; i++) {
     hex.push(bytes[i]!.toString(16).padStart(2, '0'))
   }
+
   return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10, 16).join('')}`
 }
 
@@ -144,6 +158,7 @@ function formatUuidBytes(bytes: Uint8Array): string {
  */
 export function uuid7(timestamp?: number | Date): string {
   const bunGlobal = (globalThis as { Bun?: { randomUUIDv7?: (encoding?: 'hex', ts?: number | Date) => string } }).Bun
+
   if (bunGlobal?.randomUUIDv7) {
     return timestamp !== undefined
       ? bunGlobal.randomUUIDv7('hex', timestamp)
@@ -176,6 +191,7 @@ export function orderedUuid(timestamp?: number | Date): string {
  */
 export function isUuid(value: unknown): value is string {
   if (typeof value !== 'string') return false
+
   return isUUID(value)
 }
 
@@ -184,6 +200,7 @@ export function isUuid(value: unknown): value is string {
  */
 export function isJson(value: unknown): value is string {
   if (typeof value !== 'string' || value.trim() === '') return false
+
   return isJSON(value)
 }
 
@@ -196,9 +213,11 @@ export type UrlProtocol = 'http' | 'https' | 'ws' | 'wss' | 'ftp' | 'ftps' | 'ma
  */
 export function isUrl(value: unknown, protocols?: readonly UrlProtocol[]): value is string {
   if (typeof value !== 'string') return false
+
   if (!protocols || protocols.length === 0) {
     return isURL(value)
   }
+
   try {
     const parsed = new URL(value)
     const proto = parsed.protocol.replace(/:$/, '').toLowerCase()
@@ -226,11 +245,14 @@ export function squish(str: string): string {
 export function deduplicate(str: string, char: string | readonly string[] = ' '): string {
   const chars = Array.isArray(char) ? char : [char]
   let result = str
+
   for (const ch of chars) {
     if (!ch) continue
+
     const pattern = new RegExp(`(?:${escapeRegExp(ch)})+`, 'g')
     result = result.replace(pattern, () => ch)
   }
+
   return result
 }
 
@@ -253,6 +275,7 @@ export type UnwrappedString<S extends string, B extends string, A extends string
 export function wrap<S extends string, B extends string>(str: S, before: B): `${B}${S}${B}`
 export function wrap<S extends string, B extends string, A extends string>(str: S, before: B, after: A): `${B}${S}${A}`
 export function wrap(str: string, before: string, after?: string): string
+
 export function wrap(str: string, before: string, after: string = before): string {
   return `${before}${str}${after}`
 }
@@ -263,14 +286,18 @@ export function wrap(str: string, before: string, after: string = before): strin
 export function unwrap<S extends string, B extends string>(str: S, before: B): UnwrappedString<S, B, B>
 export function unwrap<S extends string, B extends string, A extends string>(str: S, before: B, after: A): UnwrappedString<S, B, A>
 export function unwrap(str: string, before: string, after?: string): string
+
 export function unwrap(str: string, before: string, after: string = before): string {
   let result = str
+
   if (before && result.startsWith(before)) {
     result = result.slice(before.length)
   }
+
   if (after && result.endsWith(after)) {
     result = result.slice(0, result.length - after.length)
   }
+
   return result
 }
 
@@ -282,13 +309,16 @@ export function chopStart<S extends string, N extends string>(
   needle: N,
 ): string extends S ? string : string extends N ? string : N extends '' ? S : S extends `${N}${infer Rest}` ? Rest : S
 export function chopStart(str: string, needle: string | readonly string[]): string
+
 export function chopStart(str: string, needle: string | readonly string[]): string {
   const needles = Array.isArray(needle) ? needle : [needle]
+
   for (const n of needles) {
     if (n && str.startsWith(n)) {
       return str.slice(n.length)
     }
   }
+
   return str
 }
 
@@ -300,13 +330,16 @@ export function chopEnd<S extends string, N extends string>(
   needle: N,
 ): string extends S ? string : string extends N ? string : N extends '' ? S : S extends `${infer Rest}${N}` ? Rest : S
 export function chopEnd(str: string, needle: string | readonly string[]): string
+
 export function chopEnd(str: string, needle: string | readonly string[]): string {
   const needles = Array.isArray(needle) ? needle : [needle]
+
   for (const n of needles) {
     if (n && str.endsWith(n)) {
       return str.slice(0, str.length - n.length)
     }
   }
+
   return str
 }
 
@@ -317,6 +350,7 @@ export function chopEnd(str: string, needle: string | readonly string[]): string
  */
 export function after(str: string, search: string): string {
   if (search === '') return str
+
   const idx = str.indexOf(search)
   return idx === -1 ? str : str.slice(idx + search.length)
 }
@@ -326,6 +360,7 @@ export function after(str: string, search: string): string {
  */
 export function afterLast(str: string, search: string): string {
   if (search === '') return str
+
   const idx = str.lastIndexOf(search)
   return idx === -1 ? str : str.slice(idx + search.length)
 }
@@ -335,6 +370,7 @@ export function afterLast(str: string, search: string): string {
  */
 export function before(str: string, search: string): string {
   if (search === '') return str
+
   const idx = str.indexOf(search)
   return idx === -1 ? str : str.slice(0, idx)
 }
@@ -344,6 +380,7 @@ export function before(str: string, search: string): string {
  */
 export function beforeLast(str: string, search: string): string {
   if (search === '') return str
+
   const idx = str.lastIndexOf(search)
   return idx === -1 ? str : str.slice(0, idx)
 }
@@ -353,6 +390,7 @@ export function beforeLast(str: string, search: string): string {
  */
 export function between(str: string, from: string, to: string): string {
   if (from === '' || to === '') return str
+
   return beforeLast(after(str, from), to)
 }
 
@@ -361,6 +399,7 @@ export function between(str: string, from: string, to: string): string {
  */
 export function betweenFirst(str: string, from: string, to: string): string {
   if (from === '' || to === '') return str
+
   return before(after(str, from), to)
 }
 
@@ -382,12 +421,15 @@ export function limit(str: string, max = 100, end = '...', preserveWords = false
 
   let cut = chars.slice(0, cap).join('')
   const nextChar = chars[cap]
+
   if (nextChar && !/\s/.test(nextChar)) {
     const lastSpace = cut.search(/\s+\S*$/)
+
     if (lastSpace > 0) {
       cut = cut.slice(0, lastSpace)
     }
   }
+
   return cut.trimEnd() + end
 }
 
@@ -398,6 +440,7 @@ const WHITESPACE_CHAR_RE = /\s/u
  */
 export function words(str: string, maxWords = 100, end = '...'): string {
   if (maxWords === Number.POSITIVE_INFINITY) return str
+
   const cap = Number.isFinite(maxWords) ? Math.max(0, Math.floor(maxWords)) : 0
   if (cap === 0) return str.trim() === '' ? str : end
 
@@ -409,6 +452,7 @@ export function words(str: string, maxWords = 100, end = '...'): string {
 
   let count = 0
   let endOfWord = 0
+
   while (i < len && count < cap) {
     // Advance through non-whitespace word
     while (i < len && !WHITESPACE_CHAR_RE.test(str[i]!)) i++
@@ -421,6 +465,7 @@ export function words(str: string, maxWords = 100, end = '...'): string {
   if (i >= len) {
     return str
   }
+
   return str.slice(0, endOfWord) + end
 }
 
@@ -431,9 +476,11 @@ export function take(str: string, count: number): string {
   const chars = Array.from(str)
   const n = Math.trunc(count)
   if (n === 0) return ''
+
   if (n < 0) {
     return chars.slice(Math.max(0, chars.length + n)).join('')
   }
+
   return chars.slice(0, n).join('')
 }
 
@@ -444,6 +491,7 @@ export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongW
   if (characters === Number.POSITIVE_INFINITY) {
     return str.split('\n').join(breakStr)
   }
+
   const width = Number.isFinite(characters) ? Math.max(1, Math.floor(characters)) : 1
   const lines = str.split('\n')
   const wrappedLines: string[] = []
@@ -466,6 +514,7 @@ export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongW
           for (let i = 0; i < tokenChars.length; i += width) {
             const sliceChars = tokenChars.slice(i, i + width)
             const slice = sliceChars.join('')
+
             if (i + width < tokenChars.length) {
               wrappedLines.push(slice)
             }
@@ -486,12 +535,15 @@ export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongW
       }
       else {
         wrappedLines.push(current)
+
         if (cutLongWords && tokenChars.length > width) {
           current = ''
           currentLen = 0
+
           for (let i = 0; i < tokenChars.length; i += width) {
             const sliceChars = tokenChars.slice(i, i + width)
             const slice = sliceChars.join('')
+
             if (i + width < tokenChars.length) {
               wrappedLines.push(slice)
             }
@@ -520,6 +572,7 @@ export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongW
 
 function buildPad(needed: number, pad: string): string {
   if (needed <= 0 || pad.length === 0) return ''
+
   const padChars = Array.from(pad)
   const repeats = Math.ceil(needed / padChars.length)
   return Array.from(pad.repeat(repeats)).slice(0, needed).join('')
@@ -531,6 +584,7 @@ function buildPad(needed: number, pad: string): string {
 export function padLeft(str: string, length: number, pad = ' '): string {
   const needed = Math.floor(length) - Array.from(str).length
   if (needed <= 0 || pad === '') return str
+
   return buildPad(needed, pad) + str
 }
 
@@ -540,6 +594,7 @@ export function padLeft(str: string, length: number, pad = ' '): string {
 export function padRight(str: string, length: number, pad = ' '): string {
   const needed = Math.floor(length) - Array.from(str).length
   if (needed <= 0 || pad === '') return str
+
   return str + buildPad(needed, pad)
 }
 
@@ -549,6 +604,7 @@ export function padRight(str: string, length: number, pad = ' '): string {
 export function padBoth(str: string, length: number, pad = ' '): string {
   const needed = Math.floor(length) - Array.from(str).length
   if (needed <= 0 || pad === '') return str
+
   const left = Math.floor(needed / 2)
   const right = needed - left
   return buildPad(left, pad) + str + buildPad(right, pad)
@@ -561,8 +617,10 @@ export function padBoth(str: string, length: number, pad = ' '): string {
  */
 export function replaceFirst(search: string, replace: string, subject: string): string {
   if (search === '') return subject
+
   const idx = subject.indexOf(search)
   if (idx === -1) return subject
+
   return subject.slice(0, idx) + replace + subject.slice(idx + search.length)
 }
 
@@ -571,8 +629,10 @@ export function replaceFirst(search: string, replace: string, subject: string): 
  */
 export function replaceLast(search: string, replace: string, subject: string): string {
   if (search === '') return subject
+
   const idx = subject.lastIndexOf(search)
   if (idx === -1) return subject
+
   return subject.slice(0, idx) + replace + subject.slice(idx + search.length)
 }
 
@@ -581,14 +641,17 @@ export function replaceLast(search: string, replace: string, subject: string): s
  */
 export function replaceArray(search: string, replace: readonly string[], subject: string): string {
   if (search === '') return subject
+
   const segments = subject.split(search)
   if (segments.length === 1) return subject
 
   let result = segments[0]!
+
   for (let i = 1; i < segments.length; i++) {
     const replacement = i - 1 < replace.length ? replace[i - 1]! : search
     result += replacement + segments[i]!
   }
+
   return result
 }
 
@@ -597,7 +660,9 @@ export function replaceArray(search: string, replace: readonly string[], subject
  */
 export function substrCount(haystack: string, needle: string, offset = 0, length?: number): number {
   if (needle === '') return 0
+
   let slice = haystack
+
   if (offset !== 0 || length !== undefined) {
     const chars = Array.from(haystack)
     const start = offset < 0 ? Math.max(0, chars.length + offset) : offset
@@ -607,12 +672,15 @@ export function substrCount(haystack: string, needle: string, offset = 0, length
 
   let count = 0
   let pos = 0
+
   while (true) {
     const idx = slice.indexOf(needle, pos)
     if (idx === -1) break
+
     count++
     pos = idx + needle.length
   }
+
   return count
 }
 
@@ -641,12 +709,15 @@ export function fromBase64(str: string, strict = false): string {
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
       throw new Error('Invalid Base64 input')
     }
+
     const decoded = Buffer.from(cleaned, 'base64')
     if (decoded.toString('base64') !== cleaned) {
       throw new Error('Invalid Base64 input')
     }
+
     return decoded.toString('utf8')
   }
+
   return Buffer.from(str, 'base64').toString('utf8')
 }
 
@@ -667,6 +738,7 @@ export function headline(str: string): string {
     .map((word) => {
       const chars = Array.from(word)
       if (chars.length === 0) return ''
+
       return chars[0]!.toLocaleUpperCase() + chars.slice(1).join('').toLocaleLowerCase()
     })
     .join(' ')
@@ -700,12 +772,16 @@ const APA_MINOR_WORDS = new Set([
 function capitalizeWord(word: string): string {
   const chars = Array.from(word)
   if (chars.length === 0) return ''
+
   const idx = chars.findIndex(ch => /\p{L}/u.test(ch))
   if (idx === -1) return word
+
   chars[idx] = chars[idx]!.toLocaleUpperCase()
+
   for (let i = idx + 1; i < chars.length; i++) {
     chars[i] = chars[i]!.toLocaleLowerCase()
   }
+
   return chars.join('')
 }
 
@@ -718,6 +794,7 @@ export function apa(str: string): string {
 
   const tokens = trimmed.split(/(\s+)/)
   const wordIndices: number[] = []
+
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i] && !/^\s+$/.test(tokens[i]!)) {
       wordIndices.push(i)
@@ -742,12 +819,14 @@ export function apa(str: string): string {
           if (pIdx === 0 || pIdx === parts.length - 1 || clean.length >= 4 || !APA_MINOR_WORDS.has(clean)) {
             return capitalizeWord(part)
           }
+
           return part.toLowerCase()
         })
         .join('-')
     }
     else {
       const clean = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase()
+
       if (isFirst || isLast || forceNextCap || clean.length >= 4 || !APA_MINOR_WORDS.has(clean)) {
         tokens[idx] = capitalizeWord(token)
       }
@@ -781,6 +860,7 @@ export function excerpt(
   if (phrase === '') {
     const chars = Array.from(text)
     if (chars.length <= radius) return text.trim()
+
     return chars.slice(0, radius).join('').trim() + omission
   }
 
@@ -813,12 +893,14 @@ export function excerpt(
 export function ascii(str: string, locale?: string): string {
   const localeMap = locale && Object.hasOwn(slugLocales, locale) ? slugLocales[locale]! : {}
   let mapped = ''
+
   for (const ch of str.normalize('NFC')) {
     mapped += (Object.hasOwn(localeMap, ch) ? localeMap[ch] : undefined)
       ?? (ch < '\x80' ? ch : undefined)
       ?? (Object.hasOwn(slugCharMap, ch) ? slugCharMap[ch] : undefined)
       ?? ch
   }
+
   return mapped
     .normalize('NFD')
     .replace(/[\u0300-\u036F]/g, '')
@@ -831,18 +913,22 @@ export function ascii(str: string, locale?: string): string {
  */
 export function transliterate(str: string, unknown = '?'): string {
   let mapped = ''
+
   for (const ch of str.normalize('NFC')) {
     // ASCII is already ASCII: the slug map spells `&`, `$`, `%`, `<` and `|`
     // as words, which is right in a URL and wrong in text.
     mapped += ch < '\x80' ? ch : (Object.hasOwn(slugCharMap, ch) ? slugCharMap[ch] : undefined) ?? ch
   }
+
   const normalized = mapped
     .normalize('NFD')
     .replace(/[\u0300-\u036F]/g, '')
 
   let result = ''
+
   for (const ch of normalized) {
     const code = ch.codePointAt(0) ?? 0
+
     if (code <= 0x7F) {
       result += ch
     }
@@ -850,6 +936,7 @@ export function transliterate(str: string, unknown = '?'): string {
       result += unknown
     }
   }
+
   return result
 }
 
@@ -881,6 +968,7 @@ function stripHtmlTags(text: string): string {
       // Remove unclosed opening/closing tags at the end of a string
       .replace(/<\/?[a-z!?][^<>]*$/gi, '')
     if (next === current) break
+
     current = next
   }
   // Defuse any residual `<` that could form a tag opener when combined with surrounding text
@@ -893,11 +981,14 @@ const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 function sanitizeUrl(rawUrl: string, allowUnsafeLinks: boolean): string {
   const trimmed = rawUrl.trim()
   if (allowUnsafeLinks) return trimmed
+
   const normalized = trimmed.replace(/[\s\u0000-\u001F\u007F]+/g, '')
   if (normalized.startsWith('//') || normalized.startsWith('/\\') || normalized.startsWith('\\')) {
     return ''
   }
+
   const lower = normalized.toLowerCase()
+
   if (URL_SCHEME.test(lower)) {
     if (
       lower.startsWith('http:')
@@ -908,8 +999,10 @@ function sanitizeUrl(rawUrl: string, allowUnsafeLinks: boolean): string {
     ) {
       return trimmed
     }
+
     return ''
   }
+
   return trimmed
 }
 
@@ -917,9 +1010,11 @@ let markdownRenderSeq = 0
 
 function makeRenderSentinel(text: string): string {
   let sentinel = `\u0000MD${(++markdownRenderSeq).toString(36)}X`
+
   while (text.includes(sentinel)) {
     sentinel += 'X'
   }
+
   return sentinel
 }
 
@@ -947,18 +1042,22 @@ function parseMarkdownDestination(
     if (ch === 10 || ch === 13) return null
     // Whitespace at depth 1 terminates URL and may precede an optional "title"
     if ((ch === 32 || ch === 9) && depth === 1) break
+
     if (ch === 40) { // '('
       depth++
       if (depth > MAX_URL_PAREN_DEPTH) return null
     }
     else if (ch === 41) { // ')'
       depth--
+
       if (depth === 0) {
         const url = text.slice(urlStart, i)
         if (!url) return null
+
         return { url, closeIdx: i }
       }
     }
+
     i++
   }
 
@@ -976,10 +1075,13 @@ function parseMarkdownDestination(
     const titleStart = i + 1
     const titleEnd = text.indexOf('"', titleStart)
     if (titleEnd === -1) return null
+
     const title = text.slice(titleStart, titleEnd)
     if (title.includes('\n') || title.includes('\r')) return null
+
     let afterTitle = titleEnd + 1
     while (afterTitle < len && (text.charCodeAt(afterTitle) === 32 || text.charCodeAt(afterTitle) === 9)) afterTitle++
+
     if (afterTitle < len && text.charCodeAt(afterTitle) === 41) {
       return { url, title, closeIdx: afterTitle }
     }
@@ -1002,6 +1104,7 @@ function replaceMarkdownConstructs(
 
   while (cursor < len) {
     const startIdx = isImage ? text.indexOf('![', cursor) : text.indexOf('[', cursor)
+
     if (startIdx === -1 || startIdx >= lastCloseParen) {
       out += text.slice(cursor)
       break
@@ -1009,6 +1112,7 @@ function replaceMarkdownConstructs(
 
     const labelStart = isImage ? startIdx + 2 : startIdx + 1
     const closeBracket = text.indexOf(']', labelStart)
+
     if (closeBracket === -1 || closeBracket >= lastCloseParen) {
       out += text.slice(cursor)
       break
@@ -1016,6 +1120,7 @@ function replaceMarkdownConstructs(
 
     // If another unclosed '[' appears before ']', skip forward to it so nested brackets don't mispair
     const nestedOpen = text.indexOf('[', labelStart)
+
     if (nestedOpen !== -1 && nestedOpen < closeBracket) {
       const nextPos = isImage && nestedOpen > 0 && text.charCodeAt(nestedOpen - 1) === 33
         ? nestedOpen - 1
@@ -1027,6 +1132,7 @@ function replaceMarkdownConstructs(
 
     const label = text.slice(labelStart, closeBracket)
     const openParenIdx = closeBracket + 1
+
     if ((!isImage && label.length === 0) || openParenIdx >= len || text.charCodeAt(openParenIdx) !== 40) {
       out += text.slice(cursor, labelStart)
       cursor = labelStart
@@ -1034,6 +1140,7 @@ function replaceMarkdownConstructs(
     }
 
     const dest = parseMarkdownDestination(text, openParenIdx, lastCloseParen)
+
     if (!dest) {
       out += text.slice(cursor, labelStart)
       cursor = labelStart
@@ -1119,12 +1226,14 @@ function replaceInlineDelimiter(
 ): string {
   const dLen = delim.length
   if (!text.includes(delim)) return text
+
   const out: string[] = []
   let i = 0
   const len = text.length
 
   while (i < len) {
     const start = text.indexOf(delim, i)
+
     if (start === -1) {
       out.push(text.slice(i))
       break
@@ -1148,9 +1257,11 @@ function replaceInlineDelimiter(
 
     let searchFrom = afterStart
     let end = -1
+
     while (searchFrom < len) {
       const candidate = text.indexOf(delim, searchFrom)
       if (candidate === -1) break
+
       const beforeEnd = text[candidate - 1]!
       const afterEndIdx = candidate + dLen
       const afterEnd = afterEndIdx < len ? text[afterEndIdx]! : ''
@@ -1160,10 +1271,12 @@ function replaceInlineDelimiter(
         && (!options?.requireWordBoundary || !/[\w_]/.test(afterEnd))
         && !(dLen === 1 && (beforeEnd === delim || afterEnd === delim))
       )
+
       if (validClose) {
         end = candidate
         break
       }
+
       searchFrom = candidate + 1
     }
 
@@ -1196,6 +1309,7 @@ function renderInlineFormatting(text: string): string {
  */
 export function inlineMarkdown(str: string, options: MarkdownOptions = {}): string {
   if (!str) return ''
+
   return renderInline(str.trim(), options)
 }
 
@@ -1221,15 +1335,18 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
 
     // Fenced code block (accepts arbitrary info strings like ```c++, ```ts title="x", ```.env)
     const fenceMatch = /^```([^\n]*)$/.exec(line.trim())
+
     if (fenceMatch) {
       const firstWord = (fenceMatch[1] ?? '').trim().split(/\s+/)[0] ?? ''
       const lang = firstWord.replace(/^[^a-zA-Z0-9]+/, '').replace(/[^a-zA-Z0-9_+-]/g, '')
       const codeLines: string[] = []
       i++
+
       while (i < lines.length && !/^```\s*$/.test(lines[i]!.trim())) {
         codeLines.push(lines[i]!)
         i++
       }
+
       if (i < lines.length) i++ // consume closing fence
       const classAttr = lang ? ` class="language-${escapeHtml(lang)}"` : ''
       html.push(`<pre><code${classAttr}>${escapeHtml(codeLines.join('\n'))}</code></pre>`)
@@ -1245,6 +1362,7 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
 
     // Heading (# through ######)
     const headingMatch = /^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$/.exec(line.trim())
+
     if (headingMatch) {
       const level = headingMatch[1]!.length
       html.push(`<h${level}>${renderInline(headingMatch[2]!, options)}</h${level}>`)
@@ -1255,10 +1373,12 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
     // Blockquote
     if (/^>\s?/.test(line)) {
       const quoteLines: string[] = []
+
       while (i < lines.length && /^>\s?/.test(lines[i]!)) {
         quoteLines.push(lines[i]!.replace(/^>\s?/, ''))
         i++
       }
+
       html.push(`<blockquote>${markdown(quoteLines.join('\n'), options)}</blockquote>`)
       continue
     }
@@ -1266,10 +1386,12 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
     // Unordered list
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: string[] = []
+
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i]!)) {
         items.push(`<li>${renderInline(lines[i]!.replace(/^\s*[-*+]\s+/, ''), options)}</li>`)
         i++
       }
+
       html.push(`<ul>${items.join('')}</ul>`)
       continue
     }
@@ -1277,10 +1399,12 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
     // Ordered list
     if (/^\s*\d+\.\s+/.test(line)) {
       const items: string[] = []
+
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i]!)) {
         items.push(`<li>${renderInline(lines[i]!.replace(/^\s*\d+\.\s+/, ''), options)}</li>`)
         i++
       }
+
       html.push(`<ol>${items.join('')}</ol>`)
       continue
     }
@@ -1288,6 +1412,7 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
     // Paragraph (collect consecutive plain lines, guaranteed to advance by >= 1 line)
     const paraLines: string[] = []
     const startI = i
+
     while (
       i < lines.length
       && !/^\s*$/.test(lines[i]!)
@@ -1301,10 +1426,12 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
       paraLines.push(lines[i]!)
       i++
     }
+
     if (i === startI) {
       paraLines.push(lines[i]!)
       i++
     }
+
     html.push(`<p>${renderInline(paraLines.join('\n'), options)}</p>`)
   }
 
@@ -1330,19 +1457,24 @@ export function password(
   spaces = false,
 ): string {
   if (!Number.isFinite(length)) return ''
+
   const len = Math.floor(length)
   if (len <= 0) return ''
 
   const pools: string[] = []
+
   if (letters) {
     pools.push(LOWER_CHARS, UPPER_CHARS)
   }
+
   if (numbersFlag) {
     pools.push(NUMBER_CHARS)
   }
+
   if (symbols) {
     pools.push(SYMBOL_CHARS)
   }
+
   if (spaces) {
     pools.push(' ')
   }
@@ -1356,6 +1488,7 @@ export function password(
 
   // Guarantee at least one character from each enabled pool (up to requested length)
   const guaranteedCount = Math.min(len, pools.length)
+
   for (let i = 0; i < guaranteedCount; i++) {
     const pool = pools[i]!
     result.push(pool[secureRandomInt(pool.length)]!)

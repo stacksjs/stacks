@@ -16,6 +16,7 @@ export default new Action({
       const result = await saveUpsellOffer(null, request.all() as Record<string, unknown>)
       if (!result.ok)
         return response.json({ message: result.message, errors: asFieldErrors(result.errors) }, result.status)
+
       return response.json(result.record, 201)
     }
     catch (error) {

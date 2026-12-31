@@ -52,12 +52,14 @@ interface Range {
  */
 export async function deleteTypeScriptFiles(dir: string): Promise<void> {
   let files: string[]
+
   try {
     files = await fs.promises.readdir(dir)
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return
+
     throw error
   }
 
@@ -80,6 +82,7 @@ function rewriteRelativeModelImports(source: string, fromDir: string, toDir: str
   const rewrite = (specifier: string): string => {
     if (!specifier.startsWith('./') && !specifier.startsWith('../'))
       return specifier
+
     const target = path.resolve(fromDir, specifier)
     let rel = path.relative(toDir, target).replace(/\\/g, '/')
     if (!rel.startsWith('./') && !rel.startsWith('../'))
@@ -110,6 +113,7 @@ export function cacheModelFile(modelPath: string, copiedModelPath: string): void
   const destDir = path.dirname(copiedModelPath)
   fs.mkdirSync(destDir, { recursive: true })
   const temporary = `${copiedModelPath}.${process.pid}.${crypto.randomUUID()}.tmp`
+
   try {
     const raw = fs.readFileSync(modelPath, 'utf8')
     const rewritten = rewriteRelativeModelImports(raw, path.dirname(modelPath), destDir)
@@ -381,6 +385,7 @@ export function getLikeableForeignKey(model: Model, tableName: string): string {
   const likeable = model.traits?.likeable
   if (likeable && typeof likeable === 'object' && !Array.isArray(likeable) && likeable.foreignKey)
     return likeable.foreignKey
+
   return `${tableName.replace(/s$/, '')}_id`
 }
 

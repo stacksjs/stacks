@@ -18,12 +18,15 @@ import { normalizeCommerceCurrency } from './commerce-product-records'
 function field(record: unknown, ...names: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const rec = record as Record<string, unknown> & { get?: (name: string) => unknown }
+
   for (const name of names) {
     const value = typeof rec.get === 'function' ? rec.get(name) : rec[name]
     if (value !== null && value !== undefined)
       return value
   }
+
   return undefined
 }
 
@@ -39,6 +42,7 @@ function receiptId(input: unknown, source: string, fieldName = 'id'): number {
       : Number.NaN
   if (!Number.isSafeInteger(result) || result <= 0)
     throw receiptError(source, fieldName, 'a positive integer')
+
   return result
 }
 
@@ -59,12 +63,14 @@ function receiptNumber(
     throw receiptError(source, fieldName, 'an integer')
   if (options.min !== undefined && result < options.min)
     throw receiptError(source, fieldName, `at least ${options.min}`)
+
   return result
 }
 
 function receiptText(input: unknown, source: string, fieldName: string): string {
   if (typeof input !== 'string' || !input.trim())
     throw receiptError(source, fieldName, 'a non-empty string')
+
   return input.trim()
 }
 
@@ -73,6 +79,7 @@ function receiptOptionalText(input: unknown, source: string, fieldName: string):
     return ''
   if (typeof input !== 'string')
     throw receiptError(source, fieldName, 'a string or null')
+
   return input.trim()
 }
 
@@ -82,12 +89,15 @@ function receiptTimestamp(input: unknown, source: string, fieldName: string): st
   if (input instanceof Date) {
     if (!Number.isFinite(input.getTime()))
       throw receiptError(source, fieldName, 'a valid timestamp')
+
     return input.toISOString()
   }
+
   const raw = receiptText(input, source, fieldName)
   const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(raw) ? `${raw.replace(' ', 'T')}Z` : raw)
   if (!Number.isFinite(date.getTime()))
     throw receiptError(source, fieldName, 'a valid timestamp')
+
   return date.toISOString()
 }
 
@@ -112,6 +122,7 @@ async function existingReceipt(order: unknown) {
   const subtotal = totalAmount - taxAmount
   if (subtotal < 0)
     throw new TypeError(`${source}.tax_amount cannot exceed total_amount.`)
+
   const taxRate = deriveCommercePosTaxRate(subtotal, taxAmount)
   const referenceNumber = receiptText(
     field(payments[0], 'reference_number', 'referenceNumber'),
@@ -127,6 +138,7 @@ async function existingReceipt(order: unknown) {
       const name = names.get(productId)
       if (!name)
         throw new TypeError(`${itemSource}.product_id references missing Product ${productId}.`)
+
       const quantity = receiptNumber(field(item, 'quantity'), itemSource, 'quantity', { min: 1, integer: true })
       const unitPrice = receiptNumber(field(item, 'price'), itemSource, 'price', { min: 0 })
       return {
@@ -164,12 +176,14 @@ export default new Action({
       return response.json({ message: 'A valid checkout idempotency key is required.' }, 422)
 
     let existing
+
     try {
       existing = await orders.findOrderByIdempotencyKey(idempotencyKey)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Checkout records could not be read.', 'CommercePosCheckoutAction')
     }
+
     if (existing) {
       try {
         return {
@@ -208,6 +222,7 @@ export default new Action({
     const rawCustomerId = request.get('customerId')
     const hasCustomer = rawCustomerId !== undefined && rawCustomerId !== null && rawCustomerId !== ''
     let customerId = 0
+
     if (hasCustomer) {
       if (typeof rawCustomerId === 'number') {
         customerId = rawCustomerId
@@ -219,15 +234,19 @@ export default new Action({
         customerId = Number.NaN
       }
     }
+
     if (hasCustomer && (!Number.isSafeInteger(customerId) || customerId <= 0))
       return response.json({ message: 'Select a valid customer.' }, 422)
+
     let customer
+
     try {
       customer = customerId ? await Customer.find(customerId) : null
     }
     catch (error) {
       return dashboardOperationalError(error, 'Customer records could not be read.', 'CommercePosCheckoutAction')
     }
+
     if (customerId && !customer)
       return response.json({ message: 'The selected customer no longer exists.' }, 422)
 
@@ -248,16 +267,19 @@ export default new Action({
     // of each by name, so a product in a later one could not be sold
     // (stacksjs/stacks#3218).
     let products
+
     try {
       products = await readPosProducts(productIds)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Product records could not be read.', 'CommercePosCheckoutAction')
     }
+
     if (products.length !== productIds.length)
       return response.json({ message: 'One or more products no longer exist.' }, 422)
 
     let taxRate
+
     try {
       taxRate = await readPosTaxRate()
     }
@@ -266,6 +288,7 @@ export default new Action({
     }
 
     let sale
+
     try {
       sale = calculateCommercePosSale(products, parsed.lines, taxRate)
     }
@@ -280,6 +303,7 @@ export default new Action({
     const transactionId = randomUUIDv7()
     const referenceNumber = `POS-${transactionId.slice(0, 12).toUpperCase()}`
     let result
+
     try {
       result = await orders.placeOrder({
         idempotencyKey,
@@ -326,6 +350,7 @@ export default new Action({
           error: result.error,
         })
       }
+
       const message = result.reason === 'out-of-stock'
         ? 'Inventory changed during checkout. Refresh the catalog and review the cart.'
         : result.reason === 'duplicate-idempotency-key'
@@ -338,6 +363,7 @@ export default new Action({
     const order: unknown = result.order
     let persistedOrderId: number
     let persistedCreatedAt: string
+
     try {
       persistedOrderId = receiptId(field(order, 'id'), 'Order')
       persistedCreatedAt = receiptTimestamp(
@@ -349,6 +375,7 @@ export default new Action({
     catch (error) {
       return dashboardOperationalError(error, 'Created order record could not be read.', 'CommercePosCheckoutAction', 500)
     }
+
     return {
       ok: true,
       idempotent: false,

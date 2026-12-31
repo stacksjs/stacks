@@ -67,6 +67,7 @@ export async function pruneDailyLogs(directory: string, retentionDays: number, n
     return []
 
   let files: string[]
+
   try {
     files = await readdir(directory)
   }
@@ -77,13 +78,16 @@ export async function pruneDailyLogs(directory: string, retentionDays: number, n
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   const oldest = today - retentionDays * DAY_MS
   const deleted: string[] = []
+
   for (const file of files) {
     const day = DAILY_LOG.exec(file)?.[1]
     if (!day)
       continue
+
     const covered = Date.parse(`${day}T00:00:00Z`)
     if (Number.isNaN(covered) || covered >= oldest)
       continue
+
     try {
       await unlink(join(directory, file))
       deleted.push(file)
@@ -92,6 +96,7 @@ export async function pruneDailyLogs(directory: string, retentionDays: number, n
       // Already gone, or not ours to remove: retention is best effort.
     }
   }
+
   return deleted
 }
 
@@ -108,9 +113,11 @@ export function keepDailyLogsFor(directory: string, retentionDays: number): void
   void pruneDailyLogs(directory, retentionDays).catch(() => {})
   if (retentionTimer)
     return
+
   retentionTimer = setInterval(() => {
     if (retained)
       void pruneDailyLogs(retained.directory, retained.days).catch(() => {})
   }, DAY_MS)
+
   ;(retentionTimer as { unref?: () => void }).unref?.()
 }

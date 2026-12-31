@@ -8,6 +8,7 @@ export function errorGroupKey(request: RequestInstance) {
   const message = request.get<unknown>('message')
   if (typeof type !== 'string' || !type.trim() || typeof message !== 'string' || !message.trim())
     return response.json({ error: 'Both type and message are required' }, 400)
+
   return { type, message }
 }
 
@@ -17,5 +18,6 @@ export async function writableErrorGroup(request: RequestInstance) {
     return group
   if ((await resolveDashboardDriver('errors')).name !== 'local')
     return response.json({ error: 'Hosted errors are read-only. Manage this issue in BugHQ.' }, 409)
+
   return group
 }

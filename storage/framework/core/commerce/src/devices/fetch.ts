@@ -1,4 +1,5 @@
 import type { ModelRow, PrintDevice, Receipt } from '@stacksjs/orm'
+
 type PrintDeviceJsonResponse = ModelRow<typeof PrintDevice>
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
 import { db } from '@stacksjs/database/runtime'
@@ -70,6 +71,7 @@ export function percentOf(part: unknown, total: unknown): number {
   const whole = Number(total ?? 0)
   if (!Number.isFinite(whole) || whole <= 0)
     return 0
+
   return (Number(part ?? 0) / whole) * 100
 }
 

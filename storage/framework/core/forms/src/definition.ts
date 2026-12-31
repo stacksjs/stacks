@@ -3,10 +3,12 @@ import { db } from '@stacksjs/database/runtime'
 
 function parseJson<T>(raw: unknown, fallback: T): T {
   let decoded = raw
+
   if (typeof raw === 'string') {
     try { decoded = JSON.parse(raw) }
     catch { return fallback }
   }
+
   return decoded !== null && typeof decoded === 'object' && !Array.isArray(decoded)
     ? Object.fromEntries(Object.entries(decoded).filter(([, value]) => value !== null)) as T
     : fallback
@@ -14,6 +16,7 @@ function parseJson<T>(raw: unknown, fallback: T): T {
 
 function validCondition(conditions: FieldConditions | null | undefined): boolean {
   if (!conditions) return true
+
   return ['show', 'hide'].includes(conditions.action) && ['all', 'any'].includes(conditions.logic)
     && Array.isArray(conditions.rules) && conditions.rules.every(rule => rule !== null && typeof rule === 'object' && typeof rule.field === 'string'
       && ['eq', 'neq', 'contains', 'gt', 'lt', 'empty', 'not_empty'].includes(rule.op)
@@ -25,6 +28,7 @@ function validField(field: FormFieldDefinition): boolean {
   const options = field.options
   if (options.choices !== undefined && (!Array.isArray(options.choices) || !options.choices.every(choice => choice !== null && typeof choice === 'object' && typeof choice.label === 'string' && typeof choice.value === 'string'))) return false
   if (options.accept !== undefined && (!Array.isArray(options.accept) || !options.accept.every(type => typeof type === 'string'))) return false
+
   return validCondition(field.conditions)
 }
 
@@ -34,6 +38,7 @@ function isSafeRedirectUrl(value: string): boolean {
     return false
   if (trimmed.startsWith('/'))
     return !trimmed.startsWith('//') && !trimmed.startsWith('/\\') && !trimmed.includes('\\')
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:'
@@ -46,6 +51,7 @@ function isSafeRedirectUrl(value: string): boolean {
 function validSettings(settings: FormSettings): boolean {
   if (settings.submitLabel !== undefined && typeof settings.submitLabel !== 'string') return false
   if (settings.notifyEmails !== undefined && (!Array.isArray(settings.notifyEmails) || !settings.notifyEmails.every(email => typeof email === 'string'))) return false
+
   if (settings.confirmation !== undefined) {
     if (!settings.confirmation || typeof settings.confirmation !== 'object'
       || !['message', 'redirect'].includes(settings.confirmation.type) || typeof settings.confirmation.value !== 'string')
@@ -53,10 +59,12 @@ function validSettings(settings: FormSettings): boolean {
     if (settings.confirmation.type === 'redirect' && !isSafeRedirectUrl(settings.confirmation.value))
       return false
   }
+
   if (settings.payment !== undefined && (!settings.payment || typeof settings.payment !== 'object'
     || !['fixed', 'user_amount', 'field_sum'].includes(settings.payment.mode))) return false
   if (settings.maxSubmissions !== undefined && (typeof settings.maxSubmissions !== 'number' || !Number.isInteger(settings.maxSubmissions) || settings.maxSubmissions < 0)) return false
   if (settings.preventDuplicateEmail !== undefined && typeof settings.preventDuplicateEmail !== 'boolean') return false
+
   if (settings.steps !== undefined) {
     if (!Array.isArray(settings.steps) || !settings.steps.every(step =>
       step !== null && typeof step === 'object'
@@ -67,6 +75,7 @@ function validSettings(settings: FormSettings): boolean {
     ))
       return false
   }
+
   return true
 }
 

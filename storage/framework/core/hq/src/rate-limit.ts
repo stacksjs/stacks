@@ -34,13 +34,16 @@ export function createMemoryRateLimiter(options: MemoryRateLimiterOptions = {}):
           if (entry.resetAt <= now)
             windows.delete(k)
         }
+
         while (windows.size >= maxKeys) {
           const oldest = windows.keys().next().value
           if (oldest === undefined)
             break
+
           windows.delete(oldest)
         }
       }
+
       windows.set(key, { count: 1, resetAt: now + windowMs })
       return { ok: true, remaining: Math.max(0, max - 1), retryAfter: 0 }
     }

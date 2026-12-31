@@ -50,10 +50,12 @@ function minutes(milliseconds: unknown): number | null {
 export function cookieAttributes(setCookie: string): Record<string, string | number | boolean | null> {
   const [pair = '', ...parts] = setCookie.split(';').map(part => part.trim())
   const attributes: Record<string, string | undefined> = {}
+
   for (const part of parts) {
     const [key = '', ...rest] = part.split('=')
     attributes[key.toLowerCase()] = rest.length ? rest.join('=') : ''
   }
+
   return {
     name: pair.split('=')[0] ?? '',
     httpOnly: 'httponly' in attributes,
@@ -72,6 +74,7 @@ export function hashSettings(hash: string): Record<string, string | number> {
   // eslint-disable-next-line pickier/no-unused-vars -- pickier misreads `,t=` and `,p=` inside the regex literal
   const argon = /^\$(argon2(?:id|i|d))\$v=(\d+)\$m=(\d+),t=(\d+),p=(\d+)\$/.exec(hash)
   if (argon) return { algorithm: argon[1]!, version: Number(argon[2]), memoryKiB: Number(argon[3]), iterations: Number(argon[4]), parallelism: Number(argon[5]) }
+
   return { algorithm: 'unrecognised', prefix: hash.slice(0, 7) }
 }
 
@@ -79,6 +82,7 @@ export function hashSettings(hash: string): Record<string, string | number> {
 async function passwordPolicies(root: string): Promise<Loose[]> {
   const { loadIdentityModels } = await import('./compliance-inputs')
   const policies: Loose[] = []
+
   for (const model of await loadIdentityModels(root)) {
     const rules = model.attributes?.password?.validation?.rule?.rules ?? []
     const param = (name: string): number | null => {
@@ -89,10 +93,12 @@ async function passwordPolicies(root: string): Promise<Loose[]> {
     // real password gets, not what config says it should be.
     const hook = model.set?.password
     let hashing: Loose | null = null
+
     if (typeof hook === 'function') {
       const hash = await hook({ password: 'compliance-evidence-probe' })
       hashing = typeof hash === 'string' ? hashSettings(hash) : { algorithm: 'unrecognised' }
     }
+
     policies.push({
       model: String(model.name),
       minLength: param('min'),
@@ -101,6 +107,7 @@ async function passwordPolicies(root: string): Promise<Loose[]> {
       ...(hashing ? {} : { note: 'The model has no `set.password` hook, so this does not show how its passwords are hashed.' }),
     })
   }
+
   return policies
 }
 
@@ -116,6 +123,7 @@ export function secondFactorPolicy(read: () => boolean | { roles: string[] }): s
       return 'required of every account'
     if (required === false || required.roles.length === 0)
       return 'optional, per user'
+
     return `required of the ${required.roles.join(', ')} role${required.roles.length === 1 ? '' : 's'}, optional for others`
   }
   catch (error) {
@@ -163,6 +171,7 @@ const DAY_MS = 86_400_000
  */
 export function apiKeyLifetime(read: () => number, inUse: ComplianceInputs['apiKeys']): Loose {
   let policy: Loose
+
   try {
     const max = read()
     policy = max > 0
@@ -173,8 +182,10 @@ export function apiKeyLifetime(read: () => number, inUse: ComplianceInputs['apiK
   catch (error) {
     policy = { unreadable: error instanceof Error ? error.message : String(error) }
   }
+
   if ('unreadable' in inUse)
     return { ...policy, inUse: { unreadable: inUse.unreadable } }
+
   const longest = inUse.lifetimesMs.reduce<number | null>((most, ms) => most === null || ms > most ? ms : most, null)
   return {
     ...policy,
@@ -238,6 +249,7 @@ export const SECURITY_HEADERS = [
 function probeUrl(raw: string): URL {
   const trimmed = raw.trim()
   if (!trimmed) throw new Error('There is no URL to check. Set APP_URL, or pass --url.')
+
   try {
     // APP_URL is often a bare host, which is served over HTTPS when deployed.
     return new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`)
@@ -310,6 +322,7 @@ async function transport(settings: ComplianceSettings, options: EvidenceOptions,
   const url = probeUrl(options.url ?? String(settings.app?.url ?? ''))
   const encrypted = url.protocol === 'https:'
   let tls: Loose | null = null
+
   if (encrypted) {
     try {
       tls = await tlsSession(url, now)
@@ -323,14 +336,17 @@ async function transport(settings: ComplianceSettings, options: EvidenceOptions,
   // from anyone in between, so it is not read: the certificate is the finding.
   let response: Loose | null = null
   let headers: Record<string, string | null> | null = null
+
   if (tls?.authorized !== false) {
     let answer: Response
+
     try {
       answer = await ask(url.href)
     }
     catch (error) {
       throw new Error(`Could not reach ${url.href}: ${message(error)}`)
     }
+
     response = { status: answer.status, location: answer.headers.get('location') }
     headers = {}
     for (const name of SECURITY_HEADERS) headers[name] = answer.headers.get(name)
@@ -341,6 +357,7 @@ async function transport(settings: ComplianceSettings, options: EvidenceOptions,
   // there is no plain-HTTP twin to ask.
   if (encrypted && !url.port) {
     const insecure = `http://${url.host}${url.pathname}`
+
     try {
       const answer = await ask(insecure)
       const location = answer.headers.get('location')
@@ -365,12 +382,14 @@ async function accessReviewExport(): Promise<Loose> {
   const { accessReview } = await import('@stacksjs/auth')
   const { accessReviewFindings } = await import('./commands/access-review')
   let review
+
   try {
     review = await accessReview()
   }
   catch (error) {
     throw new Error(`Could not read the accounts: ${message(error)}`)
   }
+
   return { ...review, findings: accessReviewFindings(review) }
 }
 
@@ -394,14 +413,17 @@ async function auditLog(): Promise<Loose> {
   const { verifyAuditChains } = await import('@stacksjs/database')
   const { auditVerifyFailed } = await import('./commands/audit-log')
   let chains
+
   try {
     chains = await verifyAuditChains()
   }
   catch (error) {
     throw new Error(`Could not read the audit tables: ${message(error)}`)
   }
+
   if (chains.every(chain => chain.status === 'absent'))
     throw new Error(`None of the audit tables (${chains.map(chain => chain.chain).join(', ')}) is in this database. Run \`buddy migrate\`.`)
+
   return { intact: !auditVerifyFailed(chains), chains }
 }
 
@@ -414,6 +436,7 @@ async function retention(settings: ComplianceSettings, profile: ComplianceStanda
     if (fromEnv !== undefined && /^\d+$/.test(fromEnv.trim())) return `env ${envName}`
     if (whole(logging[key])) return `${key} in config/logging.ts`
     if (profiled && profile) return `the ${profile} compliance profile`
+
     return 'the default'
   }
   const profiled = async (setting: 'auditRetentionDays' | 'activityRetentionDays' | 'requestRetentionDays', envName: string) => ({
@@ -435,6 +458,7 @@ async function processingRegister(): Promise<unknown> {
   if (plan.problems.length > 0) {
     throw new Error(`GDPR declarations cannot be honoured: ${plan.problems.map(p => `${p.model}: ${p.message}`).join('; ')}`)
   }
+
   return buildProcessingRegister(plan)
 }
 
@@ -466,6 +490,7 @@ export async function collectEvidence(root: string, options: EvidenceOptions): P
   }
 
   const files: EvidenceFile[] = []
+
   for (const item of EVIDENCE_ITEMS) {
     try {
       files.push(evidenceFile(item, context, { data: await collectors[item.id]() }))
@@ -474,6 +499,7 @@ export async function collectEvidence(root: string, options: EvidenceOptions): P
       files.push(evidenceFile(item, context, { reason: message(error) }))
     }
   }
+
   return { context, files }
 }
 

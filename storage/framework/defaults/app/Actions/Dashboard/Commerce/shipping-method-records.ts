@@ -34,6 +34,7 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   const id = commerceNumber(input, source, field, { integer: true, min: 1 })
   if (!Number.isSafeInteger(id))
     throw new TypeError(`${source}.${field} must be a safe positive integer.`)
+
   return id
 }
 
@@ -43,11 +44,13 @@ export function groupShippingMethodZones(
 ): Map<number, ShippingZoneSummary[]> {
   const result = new Map<number, ShippingZoneSummary[]>()
   const zoneIds = new Set<number>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingZone')
     const source = `ShippingZone ${id}`
     if (zoneIds.has(id))
       throw new TypeError(`Duplicate ShippingZone ${id}.`)
+
     zoneIds.add(id)
     const methodId = numericIdentifier(
       commerceValue(record, 'shipping_method_id', 'shippingMethodId'),
@@ -56,6 +59,7 @@ export function groupShippingMethodZones(
     )
     if (!methodIds.has(methodId))
       throw new TypeError(`${source}.shipping_method_id references missing ShippingMethod ${methodId}.`)
+
     const zones = result.get(methodId) || []
     zones.push({
       id,
@@ -63,6 +67,7 @@ export function groupShippingMethodZones(
     })
     result.set(methodId, zones)
   }
+
   return result
 }
 
@@ -96,11 +101,14 @@ export function normalizeShippingMethodRecord(
 
 export function shippingMethodIds(records: readonly unknown[]): Set<number> {
   const result = new Set<number>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')
     if (result.has(id))
       throw new TypeError(`Duplicate ShippingMethod ${id}.`)
+
     result.add(id)
   }
+
   return result
 }

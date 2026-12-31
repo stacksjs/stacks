@@ -19,6 +19,7 @@ async function holdsRole(user: GateUser | null, roles: string[]): Promise<boolea
   const id = Number(user?.id)
   if (!Number.isInteger(id) || id <= 0)
     return false
+
   return await hasAnyRole({ id }, roles)
 }
 

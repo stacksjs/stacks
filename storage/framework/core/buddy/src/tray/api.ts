@@ -74,33 +74,40 @@ export function createTrayApi(token: string, services: TrayServices, documentOri
         'Access-Control-Max-Age': '600',
       } })
     }
+
     const supplied = Buffer.from(request.headers.get('authorization') ?? '')
+
     if ((requestOrigin !== null && requestOrigin !== origin && requestOrigin !== documentOrigin) || supplied.length !== authorization.length
       || !timingSafeEqual(supplied, authorization))
       return json({ error: 'This request did not come from the Buddy menu bar.' }, 403)
 
     const url = new URL(request.url)
+
     try {
       if (request.method === 'GET') {
         if (path === '/api/status') {
           const [status, system] = await Promise.all([services.status(), services.system()])
           return json({ ...traySnapshot(status, services.projects()), system })
         }
+
         if (path === '/api/pantry')
           return json(await services.pantry.status())
         if (path === '/api/pantry/jobs')
           return json(await services.pantry.jobs())
+
         if (path === '/api/pantry/catalog') {
           const query = url.searchParams.get('q')?.trim() ?? ''
           return json(query.length >= 2 && query.length <= 100 ? services.pantry.catalog(query) : [])
         }
       }
+
       if (path !== '/api/action' || request.method !== 'POST')
         return json({ error: 'Unknown Buddy tray endpoint.' }, 404)
       if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json')
         return json({ error: 'Send a JSON request.' }, 415)
 
       const input = await request.json().catch(() => null) as { action?: unknown, project?: unknown, code?: unknown, domain?: unknown, requestId?: unknown } | null
+
       if (input?.action === 'start') {
         await services.start()
       }
@@ -110,6 +117,7 @@ export function createTrayApi(token: string, services: TrayServices, documentOri
       else if (input?.action === 'pantry:pair') {
         if (typeof input.code !== 'string' || !/^\d{8}$/.test(input.code))
           return json({ error: 'Enter Pantry’s eight-digit pairing code.' }, 400)
+
         await services.pantry.pair(input.code)
       }
       else if (input?.action === 'pantry:disconnect') {
@@ -119,6 +127,7 @@ export function createTrayApi(token: string, services: TrayServices, documentOri
         if (typeof input.domain !== 'string' || !/^[a-z0-9][a-z0-9._/-]{0,199}$/i.test(input.domain)
           || typeof input.requestId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.requestId))
           return json({ error: 'Select a Pantry package and try again.' }, 400)
+
         const operation = input.action === 'pantry:install' ? 'install' : 'uninstall'
         return json(await services.pantry.change(operation, input.domain, input.requestId), 202)
       }
@@ -131,6 +140,7 @@ export function createTrayApi(token: string, services: TrayServices, documentOri
           const pending = (await services.status())?.generation?.approvals
           if (!pending?.some(approval => approval.path === project.path && approval.files > 0))
             return json({ error: 'This project has no changes awaiting review.' }, 409)
+
           await services.review(project)
         }
         else {
@@ -140,6 +150,7 @@ export function createTrayApi(token: string, services: TrayServices, documentOri
       else {
         return json({ error: 'Unknown Buddy tray action.' }, 400)
       }
+
       return json({ ok: true })
     }
     catch (error) {

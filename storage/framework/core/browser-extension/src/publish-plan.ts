@@ -121,6 +121,7 @@ function configKeyFor(target: ExtensionTarget): string {
     return 'chromeWebStore.itemId + chromeWebStore.publisherId'
   if (target === 'firefox')
     return 'firefoxAddons + geckoId'
+
   return 'safariBundleId + safariTeamId'
 }
 
@@ -130,6 +131,7 @@ export function formatPublishPlan(decisions: readonly PublishDecision[]): string
     .map((decision) => {
       if (decision.publish)
         return `  ${decision.target}: publishing`
+
       return `  ${decision.target}: skipped (${decision.detail || decision.reason})`
     })
     .join('\n')

@@ -294,6 +294,7 @@ async function sessionEndIn(response: globalThis.Response): Promise<Pick<Session
     const ended = body?.details?.sessionEnded
     if (ended !== 'idle' && ended !== 'lifetime')
       return {}
+
     return typeof body?.message === 'string' && body.message ? { ended, message: body.message } : { ended }
   }
   catch {
@@ -350,6 +351,7 @@ async function performRefresh(): Promise<boolean> {
 
   const data = await response.json() as { access_token?: string, refresh_token?: string, token?: string }
   const nextAccess = data.access_token ?? data.token
+
   if (!nextAccess) {
     expireSession(epoch, { reason: 'refresh-refused', status: response.status, url })
     return false
@@ -396,6 +398,7 @@ export async function refreshSession(): Promise<boolean> {
 export function browserBearerForOrigin(target: string): string | null {
   const origin = typeof window === 'undefined' ? undefined : window.location?.origin
   if (!origin || !token.value) return null
+
   try {
     return new URL(target, origin).origin === new URL(baseUrl || '/', origin).origin ? token.value : null
   }
@@ -414,6 +417,7 @@ function resolveTarget(input: string): string {
  */
 function speaksForSession(target: string): boolean {
   const pageOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined
+
   try {
     const origin = new URL(target, pageOrigin).origin
     return origin === pageOrigin || (!!baseUrl && origin === new URL(baseUrl, pageOrigin).origin)
@@ -449,6 +453,7 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
     const method = (init.method || 'GET').toUpperCase()
     const pageOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined
     const sameOrigin = !!pageOrigin && new URL(target, pageOrigin).origin === pageOrigin
+
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && sameOrigin && !headers.has(CSRF_COOKIE_NAME)) {
       const csrfToken = readCsrfToken()
       if (csrfToken)
@@ -541,6 +546,7 @@ function loadAuthUser(): Promise<UserData | null> {
 
 async function requestAuthUser(epoch: number): Promise<UserData | null> {
   let result: SessionRequest
+
   try {
     // Current identity and permissions must never come from an offline copy.
     result = await sendWithSession(ME_PATH, { cache: 'no-store' })
@@ -568,6 +574,7 @@ async function requestAuthUser(epoch: number): Promise<UserData | null> {
     return user.value
 
   let data: MeResponse
+
   try {
     data = await response.json() as MeResponse
   }
@@ -597,6 +604,7 @@ function installGuardRedirect(): void {
   guardedPath = window.location?.pathname ?? null
   if (guardRedirectInstalled)
     return
+
   guardRedirectInstalled = true
 
   onSessionExpired((event) => {
@@ -606,6 +614,7 @@ function installGuardRedirect(): void {
 
 function redirectGuardedPage(destination: string): void {
   if (typeof window === 'undefined' || guardedPath === null || window.location?.pathname !== guardedPath) return
+
   guardedPath = null
   window.location.replace(destination)
 }
@@ -614,6 +623,7 @@ export function useAuth(): AuthComposable {
   function isTwoFactorChallenge(data: unknown): data is TwoFactorLoginChallenge {
     if (!data || typeof data !== 'object')
       return false
+
     const candidate = data as Record<string, unknown>
     return candidate.requires_two_factor === true && typeof candidate.challenge_token === 'string' && candidate.challenge_token.length > 0
   }
@@ -621,6 +631,7 @@ export function useAuth(): AuthComposable {
   function isLoginResponse(data: unknown): data is LoginResponse {
     if (!data || typeof data !== 'object')
       return false
+
     const candidate = data as Record<string, unknown>
     return typeof candidate.token === 'string'
       && candidate.token.length > 0
@@ -673,6 +684,7 @@ export function useAuth(): AuthComposable {
 
     const rawText = await response.text().catch(() => '')
     let data: RegisterResponse | RegisterError
+
     try {
       data = rawText ? (JSON.parse(rawText) as RegisterResponse | RegisterError) : ({ errors: { _: [`HTTP error! status: ${response.status}`] } } as unknown as RegisterError)
     }
@@ -696,17 +708,20 @@ export function useAuth(): AuthComposable {
       // the access token's one-hour lifetime.
       const refreshed = (data as { refresh_token?: string }).refresh_token
       refreshToken.value = refreshed ?? ''
+
       if (data.user && typeof data.user === 'object') {
         applyUser(data.user)
       }
       else {
         isAuthenticated.value = true
       }
+
       notifyAuthSession('changed')
       return data
     }
 
     const maybeUser = (data as { user?: UserData }).user
+
     if (maybeUser && typeof maybeUser === 'object') {
       notifyAuthSession('changing')
       sessionEpoch++
@@ -772,6 +787,7 @@ export function useAuth(): AuthComposable {
         headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ challenge_token: challengeToken, code }),
       })
+
       if (!response.ok) {
         const errorData = await response.json().catch(() => null) as ErrorResponse | null
         throw new Error(errorData?.message || `HTTP error! status: ${response.status}`)
@@ -780,6 +796,7 @@ export function useAuth(): AuthComposable {
       const data = await response.json().catch(() => null) as LoginResponse | null
       if (!data || !isLoginResponse(data))
         throw new Error('The two-factor response did not contain a valid session.')
+
       storeTokenPack(data)
       await fetchAuthUser()
       return data
@@ -853,6 +870,7 @@ export function useAuth(): AuthComposable {
     // leaves whatever session the page already had untouched.
     let applied = false
     const code = !pack && typeof window !== 'undefined' ? readSessionHandoffCode(window.location.hash) : null
+
     if (code) {
       stripHandoffFragment()
       const redeemed = await redeemHandoffCode(code)
@@ -860,6 +878,7 @@ export function useAuth(): AuthComposable {
         return null
       if (isTwoFactorChallenge(redeemed))
         return redeemed
+
       applied = applySessionHandoff(redeemed, bearerLogin)
     }
 
@@ -925,6 +944,7 @@ export function authGuard(options: { guest?: boolean } = {}): void {
     if (isAuthenticated.value) {
       window.location.replace('/')
     }
+
     return
   }
 

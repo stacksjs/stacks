@@ -68,6 +68,7 @@ export async function fetchWithRetry(
   let lastResponse: Response | undefined
 
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     callerSignal?.throwIfAborted()
     // A fetch consumes a Request body. Keep the original for the final attempt.
@@ -114,14 +115,17 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
       reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
       return
     }
+
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort)
       resolve()
     }, ms)
+
     const onAbort = (): void => {
       clearTimeout(timer)
       reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'))
     }
+
     signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
@@ -143,6 +147,7 @@ function parseRetryAfter(header: string | null): number | null {
   if (Number.isFinite(dateMs)) {
     return Math.max(0, dateMs - Date.now())
   }
+
   return null
 }
 
@@ -157,6 +162,7 @@ function parseRetryAfter(header: string | null): number | null {
  */
 function exponentialBackoff(attempt: number, cfg: BackoffConfig): number {
   if (cfg.baseDelayMs === 0 || cfg.maxDelayMs === 0) return 0
+
   const cap = Math.min(cfg.baseDelayMs * 2 ** attempt, cfg.maxDelayMs)
   return Math.random() * cap
 }

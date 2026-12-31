@@ -99,6 +99,7 @@ export function defineMigration(
       (handlerOrObject as SchemaMigrationFunction).transaction = options.transaction
     return handlerOrObject
   }
+
   return handlerOrObject
 }
 
@@ -112,6 +113,7 @@ export function isTypeScriptMigrationFile(filename: string): boolean {
     return false
   if (lower.endsWith('.d.ts') || lower.endsWith('.test.ts') || lower.endsWith('.spec.ts'))
     return false
+
   return true
 }
 
@@ -133,6 +135,7 @@ function resolveMigrationExport(mod: Record<string, unknown>): ResolvedMigration
 
   if (typeof defaultExport === 'function') {
     const proto = (defaultExport as { prototype?: { up?: unknown } }).prototype
+
     if (proto && typeof proto.up === 'function') {
       const instance = new (defaultExport as new () => SchemaMigrationObject)()
       return {
@@ -140,6 +143,7 @@ function resolveMigrationExport(mod: Record<string, unknown>): ResolvedMigration
         transaction: typeof instance.transaction === 'boolean' ? instance.transaction : moduleTx,
       }
     }
+
     const fnTx = typeof (defaultExport as SchemaMigrationFunction).transaction === 'boolean'
       ? (defaultExport as SchemaMigrationFunction).transaction
       : moduleTx
@@ -183,6 +187,7 @@ function rewriteRelativeSpecifiers(source: string, sourceDir: string): string {
     return source
 
   let relativeSpecs: string[] = []
+
   try {
     const scanned = new Bun.Transpiler({ loader: 'ts' }).scanImports(source)
     relativeSpecs = [...new Set(
@@ -199,20 +204,24 @@ function rewriteRelativeSpecifiers(source: string, sourceDir: string): string {
     return source
 
   let rewritten = source
+
   for (const spec of relativeSpecs) {
     const absTarget = resolve(sourceDir, spec).replace(/\\/g, '/')
     const escaped = escapeRegExp(spec)
     const pattern = new RegExp(`(\\b(?:from|import)\\s*(?:\\(\\s*)?)(['"])${escaped}\\2`, 'g')
     rewritten = rewritten.replace(pattern, (_match, prefix: string, quote: string) => `${prefix}${quote}${absTarget}${quote}`)
   }
+
   return rewritten
 }
 
 function isStaleDirectoryCacheImportError(error: unknown, absPath: string): boolean {
   if (!existsSync(absPath))
     return false
+
   const message = error instanceof Error ? error.message : String(error)
   const candidates = new Set<string>([absPath, migrationImportUrl(absPath)])
+
   try {
     const real = realpathSync(absPath)
     candidates.add(real)
@@ -224,6 +233,7 @@ function isStaleDirectoryCacheImportError(error: unknown, absPath: string): bool
     if (message.includes(`Cannot find module '${candidate}'`) || message.includes(`Cannot find module "${candidate}"`))
       return true
   }
+
   return false
 }
 
@@ -234,12 +244,14 @@ async function importFreshMigrationCopy(
   const source = rewriteRelativeSpecifiers(readFileSync(absPath, 'utf8'), dirname(absPath))
   const prefix = `.__stacks_mig_eval_${process.pid}_${++importSequence}_`
   let evalDir: string
+
   try {
     evalDir = mkdtempSync(join(dirname(absPath), prefix))
   }
   catch {
     evalDir = mkdtempSync(join(tmpdir(), `stacks-mig-eval-${process.pid}-${importSequence}-`))
   }
+
   const tempPath = join(evalDir, basename(absPath))
 
   try {
@@ -273,14 +285,17 @@ async function importMigrationModule(absPath: string, ctx: ReturnType<typeof act
 
   if (!evaluatedTopLevelPaths.has(absPath)) {
     let mod: Record<string, unknown>
+
     try {
       mod = await runImport(absPath)
     }
     catch (error) {
       if (!isStaleDirectoryCacheImportError(error, absPath))
         throw error
+
       mod = await importFreshMigrationCopy(absPath, runImport)
     }
+
     const resolved = resolveMigrationExport(mod)
     if (!resolved.handler)
       evaluatedTopLevelPaths.add(absPath)
@@ -321,17 +336,21 @@ export async function loadTypeScriptMigration(filePath: string): Promise<SchemaM
   const runImport = (target: string): Promise<Record<string, unknown>> =>
     import(migrationImportUrl(target)) as Promise<Record<string, unknown>>
   let mod: Record<string, unknown>
+
   try {
     mod = await runImport(abs)
   }
   catch (error) {
     if (!isStaleDirectoryCacheImportError(error, abs))
       throw error
+
     mod = await importFreshMigrationCopy(abs, runImport)
   }
+
   const resolved = resolveMigrationExport(mod)
   if (!resolved.handler)
     throw missingMigrationHandlerError(abs)
+
   return {
     up: resolved.handler,
     transaction: resolved.transaction,
@@ -365,6 +384,7 @@ export async function compileTypeScriptMigrationSql(
     const ctx = activeSchemaContext()!
     const mod = await importMigrationModule(abs, ctx)
     const resolved = resolveMigrationExport(mod)
+
     if (resolved.handler) {
       // Conditional and data-only handlers can legitimately emit no DDL.
       // Diagnose the unsupported Kysely API only when it is actually used.
@@ -378,6 +398,7 @@ export async function compileTypeScriptMigrationSql(
       await resolved.handler({ schema: Schema, db: captureDb, dialect })
       return
     }
+
     if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
       throw missingMigrationHandlerError(abs)
   }))
@@ -481,10 +502,12 @@ export async function executeTypeScriptMigration(
         const ctx = activeSchemaContext()!
         const mod = await importMigrationModule(abs, ctx)
         const resolved = resolveMigrationExport(mod)
+
         if (resolved.handler) {
           await resolved.handler({ schema: Schema, db: activeDb, dialect })
           return
         }
+
         if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
           throw missingMigrationHandlerError(abs)
       },
@@ -505,6 +528,7 @@ export async function executeTypeScriptMigration(
     }
 
     await executor.unsafe('BEGIN').execute()
+
     try {
       const statements = await runBody(executor)
       await executor.unsafe('COMMIT').execute()

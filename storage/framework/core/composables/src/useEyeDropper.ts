@@ -21,7 +21,9 @@ export function useEyeDropper(): UseEyeDropperReturn {
     // what says so to the compiler.
     const Picker = window.EyeDropper
     if (!Picker) return undefined
+
     const dropper = new Picker()
+
     try {
       const result = await dropper.open()
       sRGBHex.value = result.sRGBHex

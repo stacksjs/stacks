@@ -4,6 +4,7 @@ import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { deliveryRouteWriteData } from '../write-data'
 import { DeliveryRouteInputError, validateDeliveryRouteWrite } from './validate-write'
+
 type DeliveryRouteJsonResponse = RowOf<'delivery_routes'>
 type DeliveryRouteUpdate = UpdateModelData<typeof DeliveryRoute>
 
@@ -26,6 +27,7 @@ export async function update(id: number, data: DeliveryRouteUpdate): Promise<Del
       .executeTakeFirst()
     if (!current)
       return undefined
+
     const input = deliveryRouteWriteData(data as Record<string, unknown>)
     const validated = await validateDeliveryRouteWrite(input, current as Record<string, unknown>)
 
@@ -47,6 +49,7 @@ export async function update(id: number, data: DeliveryRouteUpdate): Promise<Del
   catch (error) {
     if (error instanceof DeliveryRouteInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to update delivery route: ${error.message}`)
     }

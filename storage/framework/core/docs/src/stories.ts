@@ -117,35 +117,46 @@ const safeId = (value: string) => typeof value === 'string' && /^[a-z0-9][a-z0-9
  */
 export function describeStoryFailure(error: unknown): string {
   if (isReportable(error)) return error.message.replace(/\s+/g, ' ').trim().slice(0, 500)
+
   const kind = error instanceof Error ? error.name : typeof error
   return `the scene threw ${kind}; its message is kept out of reports because it can carry typed values (recordStories({ onError }) receives it)`
 }
+
 function text(value: string): string { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ').replace(/([\\`*_[\]#|])/g, '\\$1') }
 async function exists(path: string) { try { await lstat(path); return true } catch (error: unknown) { if ((error as { code?: unknown })?.code === 'ENOENT') return false; throw error } }
+
 async function plainPath(path: string, boundary = path) {
   let current = resolve(path)
+
   while (true) {
     if (await exists(current)) {
       if ((await lstat(current)).isSymbolicLink()) throw new Error(`Story output cannot traverse a symbolic link: ${current}`)
     }
+
     if (current === resolve(boundary)) return
+
     const parent = dirname(current)
     if (parent === current) return
+
     current = parent
   }
 }
+
 async function artifact(root: string, path: string): Promise<StoryArtifact> {
   await plainPath(path, root)
   const stat = await lstat(path)
   if (!stat.isFile() || stat.size === 0) throw new Error(`Missing or empty story artifact: ${path}`)
+
   const digest = createHash('sha256')
   let bytes = 0
   for await (const chunk of createReadStream(path)) { digest.update(chunk); bytes += chunk.length }
   return { path: relative(root, path).split(sep).join('/'), sha256: digest.digest('hex'), bytes }
 }
+
 function asset(root: string, value: StoryArtifact): string {
   const path = resolve(root, value.path)
   if (!value.path || isAbsolute(value.path) || relative(root, path).split(/[\\/]/)[0] === '..') throw new Error('Story artifact escaped its output directory')
+
   return path
 }
 
@@ -156,11 +167,13 @@ export async function assembleStoryFilm(
   projectRoot: string = process.cwd(),
 ): Promise<StoryFilmResult> {
   if (!manifests.length || !destination.endsWith('.mp4')) throw new Error('Expected story manifests and an MP4 destination')
+
   const reports = await Promise.all(manifests.map(async file => {
     const report = JSON.parse(await readFile(file, 'utf8')) as StoryReport
     const root = await realpath(report.mediaDir ? resolve(projectRoot, report.mediaDir) : dirname(resolve(file)))
     return { report, root }
   }))
+
   const { configHash, inventory } = reports[0]!.report
   if (!inventory.length || reports.some(({ report }) => report.version !== 1 || report.configHash !== configHash))
     throw new Error('The recordings must share one Stacks story configuration')
@@ -172,17 +185,21 @@ export async function assembleStoryFilm(
   const chapters: Array<{ title: string, start: number, end: number }> = []
   let outputTrack: { id: number, width: number, height: number, description: Uint8Array } | undefined
   let elapsed = 0
+
   for (const story of inventory) {
     const recording = reports.flatMap(({ report, root }) => report.results
       .filter(result => result.id === story.id && result.status === 'passed')
       .map(result => ({ root, result }))).at(-1)
     const video = recording?.result.video
+
     if (!video || recording.result.scenes.length !== story.scenes.length
       || story.scenes.some(scene => !recording.result.scenes.some(result => result.id === scene.id && result.status === 'passed' && result.screenshot)))
       throw new Error(`Story ${story.id} has missing or failed recording evidence`)
+
     const path = asset(recording.root, video)
     await plainPath(path, recording.root)
     if (basename(path) !== 'video.mp4' || !(await lstat(path)).isFile()) throw new Error(`Unexpected video path for ${story.id}`)
+
     const bytes = await readFile(path)
     if (bytes.length !== video.bytes || hash(bytes) !== video.sha256)
       throw new Error(`The recording for ${story.id} no longer matches its manifest`)
@@ -192,11 +209,14 @@ export async function assembleStoryFilm(
     const picture = tracks.find(track => track.type === 'video')
     if (picture?.codec !== 'h264' || !picture.codecDescription?.length || tracks.some(track => track.type === 'audio'))
       throw new Error(`Story ${story.id} needs a silent H.264 recording`)
+
     const { width, height, codecDescription, frameRate } = picture
+
     if (!outputTrack) {
       const track = muxer.addVideoTrack({ codec: 'h264', width, height, frameRate, codecDescription })
       outputTrack = { id: track.id, width, height, description: codecDescription }
     }
+
     if (width !== outputTrack.width || height !== outputTrack.height || !Buffer.from(codecDescription).equals(outputTrack.description))
       throw new Error(`Story ${story.id} has a different viewport or H.264 configuration`)
 
@@ -204,24 +224,31 @@ export async function assembleStoryFilm(
     muxer.addChapter(story.title, start)
     let firstTimestamp: number | undefined
     let duration = 0
+
     for await (const packet of demuxer.packets(picture.id)) {
       if (firstTimestamp === undefined && !packet.isKeyframe) throw new Error(`Story ${story.id} has no opening keyframe`)
+
       firstTimestamp ??= packet.timestamp
       const offset = packet.timestamp - firstTimestamp
       if (!Number.isFinite(offset) || offset < 0 || !packet.duration || !Number.isFinite(packet.duration) || packet.duration <= 0)
         throw new Error(`Story ${story.id} has invalid video timing`)
+
       await muxer.writePacket(outputTrack.id, { ...packet, timestamp: elapsed + offset })
       duration = Math.max(duration, offset + packet.duration)
     }
+
     if (!duration) throw new Error(`Story ${story.id} has no video frames`)
+
     elapsed += duration
     chapters.push({ title: story.title, start, end: Math.round(elapsed * 1000) })
   }
+
   await muxer.finalize()
   const bytes = target.buffer
   const verified = parseMp4Chapters(bytes).chapters
   if (verified.length !== chapters.length || verified.some((chapter, index) => chapter.startTime !== chapters[index]?.start || chapter.title !== chapters[index]?.title))
     throw new Error('The MP4 chapters did not match the story inventory')
+
   const output = resolve(destination)
   await writeFile(output, bytes, { flag: 'wx' })
   return { output, seconds: elapsed, chapters }
@@ -232,37 +259,47 @@ export function portablePath(root: string, path: string): string {
   const inside = relative(root, path)
   return inside && inside.split(/[\\/]/)[0] !== '..' && !isAbsolute(inside) ? inside.split(sep).join('/') : path
 }
+
 async function validate(config: StoryConfig) {
   if (!config || !Array.isArray(config.stories) || !config.stories.length) throw new Error('Story configuration needs at least one story')
+
   const ids = new Set<string>()
   const timing = (value: number, min: number, max: number, name: string) => { if (!Number.isInteger(value) || value < min || value > max) throw new Error(`Invalid story ${name}`) }
   timing(config.fps ?? 12, 1, 60, 'fps (1 to 60)')
   timing(config.holdMs ?? 700, 0, 30000, 'holdMs (0 to 30000)')
   timing(config.timeoutMs ?? 120000, 100, 1800000, 'timeoutMs (100 to 1800000)')
+
   for (const story of config.stories) {
     if (!safeId(story.id) || ids.has(story.id) || !story.title?.trim()) throw new Error(`Invalid or duplicate story id/title: ${story.id}`)
+
     ids.add(story.id)
     if (!['browser', 'ios', 'android'].includes(story.driver?.platform) || typeof story.driver.open !== 'function') throw new Error(`Invalid driver for story ${story.id}`)
     if (!Array.isArray(story.scenes) || !story.scenes.length) throw new Error(`Story ${story.id} has no scenes`)
+
     const scenes = new Set<string>()
+
     for (const scene of story.scenes) {
       if (!safeId(scene.id) || scenes.has(scene.id) || !scene.title?.trim() || typeof scene.run !== 'function') throw new Error(`Invalid or duplicate scene in ${story.id}: ${scene.id}`)
+
       scenes.add(scene.id)
       timing(scene.holdMs ?? config.holdMs ?? 700, 0, 30000, 'scene holdMs')
       timing(scene.timeoutMs ?? config.timeoutMs ?? 120000, 100, 1800000, 'scene timeoutMs')
     }
   }
 }
+
 function render(result: StoryResult, prefix: string): string {
   const lines = [generated, `# ${text(result.title)}`, '', result.description ? text(result.description) : '', '', `Platform: ${result.platform}. Result: **${result.status}**.`, '']
   if (result.video) lines.push(`<video controls playsinline preload="metadata" src="${prefix}${result.video.path}" poster="${result.scenes.find(scene => scene.screenshot)?.screenshot ? prefix + result.scenes.find(scene => scene.screenshot)!.screenshot!.path : ''}"></video>`, '', `[Download video](${prefix}${result.video.path})`, '')
   if (result.error) lines.push(`Stopped: ${text(result.error)}`, '')
+
   for (const scene of result.scenes) {
     lines.push(`## ${text(scene.title)}`, '', `Result: **${scene.status}**.${scene.startedMs === undefined ? '' : ` Starts at ${(scene.startedMs / 1000).toFixed(1)}s.`}`, '', scene.description ? text(scene.description) : '', '')
     if (scene.error) lines.push(`Stopped: ${text(scene.error)}`, '')
     if (scene.screenshot) lines.push(`![${text(scene.title)}](${prefix}${scene.screenshot.path})`, '')
     else lines.push('No screenshot was captured for this scene.', '')
   }
+
   return `${lines.join('\n').trimEnd()}\n`
 }
 
@@ -276,12 +313,14 @@ function render(result: StoryResult, prefix: string): string {
 export function storyReportFailed(report: Pick<StoryReport, 'results'>, options: Pick<RecordStoryOptions, 'only' | 'check'> = {}): boolean {
   const selected = options.only?.length && !options.check ? new Set(options.only) : undefined
   if (selected && [...selected].some(id => !report.results.some(result => result.id === id))) return true
+
   return report.results.some(result => (!selected || selected.has(result.id)) && result.status !== 'passed')
 }
 
 /** Record configured journeys, then atomically publish their docs and hashed evidence. */
 export async function recordStories(options: RecordStoryOptions = {}): Promise<StoryReport> {
   if (options.list && options.check) throw new Error('Choose --list or --check')
+
   const root = await realpath(resolve(options.root ?? process.cwd()))
   const configPath = resolve(root, options.config ?? 'config/stories.ts')
   const configBytes = await readFile(configPath)
@@ -293,6 +332,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
   const mediaDir = config.publishDir === false ? undefined : resolve(root, config.publishDir ?? join(dirname(outDir), 'public', basename(outDir)))
   if (mediaDir && (mediaDir === outDir || !relative(outDir, mediaDir).startsWith('..') || !relative(mediaDir, outDir).startsWith('..'))) throw new Error('Published media must have a separate directory outside the story output')
   if (outDir === root || relative(outDir, root) === '' || (!relative(outDir, root).startsWith('..') && !isAbsolute(relative(outDir, root)))) throw new Error('Story output must not contain the project root')
+
   const report: StoryReport = {
     version: 1, configHash: hash(fingerprints.join('\n')), outDir, mediaDir,
     inventory: config.stories.map(story => ({ id: story.id, title: story.title, platform: story.driver.platform, scenes: story.scenes.map(({ id, title }) => ({ id, title })) })),
@@ -301,10 +341,13 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
   const selected = new Set(options.only ?? config.stories.map(story => story.id))
   if (!selected.size || [...selected].some(id => !config.stories.some(story => story.id === id))) throw new Error('Unknown or empty story selection')
   if (options.list) return report
+
   await plainPath(outDir)
+
   if (options.check) {
     await plainPath(join(outDir, '.stacks-stories'))
     if (await readFile(join(outDir, '.stacks-stories'), 'utf8') !== owner) throw new Error('Unowned story output')
+
     const saved: StoryReport = JSON.parse(await readFile(join(outDir, 'manifest.json'), 'utf8'))
     if (saved.version !== 1 || saved.configHash !== report.configHash || JSON.stringify(saved.inventory) !== JSON.stringify(report.inventory)) throw new Error('Story recordings are stale')
     if (!saved.index || saved.results.length !== report.results.length || saved.results.some((result, index) => result.id !== report.results[index]!.id || result.status !== 'passed' || !result.video || !result.page || result.scenes.length !== report.results[index]!.scenes.length || result.scenes.some((scene, i) => scene.id !== report.results[index]!.scenes[i]!.id || scene.status !== 'passed' || !scene.screenshot))) throw new Error('Story recordings are incomplete or failed')
@@ -312,22 +355,27 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
     // they are published, or in the output when publishing is off.
     const media = saved.results.flatMap(result => [result.video!, ...result.scenes.map(scene => scene.screenshot!)])
     const pages = [saved.index, ...saved.results.map(result => result.page!)]
+
     for (const value of mediaDir ? pages : [...pages, ...media]) {
       const actual = await artifact(outDir, asset(outDir, value))
       if (actual.sha256 !== value.sha256 || actual.bytes !== value.bytes) throw new Error(`Story artifact changed: ${value.path}`)
     }
+
     if (mediaDir) {
       await plainPath(mediaDir)
       await plainPath(join(mediaDir, '.stacks-stories'))
       if (await readFile(join(mediaDir, '.stacks-stories'), 'utf8') !== owner || !saved.published?.length) throw new Error('Published story media is incomplete')
       if (JSON.stringify(saved.published) !== JSON.stringify(media)) throw new Error('Published story media inventory changed')
+
       for (const value of media) {
         const actual = await artifact(mediaDir, asset(mediaDir, value))
         if (actual.sha256 !== value.sha256 || actual.bytes !== value.bytes) throw new Error(`Published story media changed: ${value.path}`)
       }
     }
+
     return { ...saved, outDir, mediaDir }
   }
+
   if (await exists(outDir)) {
     await plainPath(join(outDir, '.stacks-stories'))
     if (!await exists(join(outDir, '.stacks-stories')) || await readFile(join(outDir, '.stacks-stories'), 'utf8') !== owner) throw new Error(`Refusing to overwrite an unowned story directory: ${outDir}`)
@@ -336,6 +384,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
     await mkdir(outDir, { recursive: true })
     await writeFile(join(outDir, '.stacks-stories'), owner, { flag: 'wx' })
   }
+
   const lock = await open(join(outDir, '.recording.lock'), 'wx', 0o600).catch(() => { throw new Error('Story output is locked by another recording; inspect .recording.lock before removing a stale lock') })
   await lock.writeFile(`${process.pid}\n`)
   const runId = `${new Date().toISOString().replaceAll(/[:.]/g, '-')}-${randomUUID()}`
@@ -346,11 +395,14 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
   process.once('SIGINT', abort); process.once('SIGTERM', abort)
   options.signal?.addEventListener('abort', abort, { once: true })
   if (options.signal?.aborted) abort()
+
   try {
     await plainPath(runDir, outDir)
     await mkdir(runDir, { recursive: true })
+
     for (const [index, story] of config.stories.entries()) {
       if (!selected.has(story.id)) continue
+
       const result = report.results[index]!
       const directory = join(runDir, story.id)
       await mkdir(directory)
@@ -362,16 +414,19 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
       const told = new Set<unknown>()
       const stopped = (error: unknown) => {
         if (told.has(error)) return
+
         told.add(error)
         const scene = result.scenes.find(value => value.status === 'failed' && !value.error)
         if (scene) scene.error = describeStoryFailure(error)
         else result.error ??= describeStoryFailure(error)
       }
+
       try {
         controller.signal.throwIfAborted()
         session = await story.driver.open({ videoPath: join(directory, 'video.mp4'), fps: config.fps ?? 12, signal: controller.signal })
         started = performance.now()
         result.status = 'passed'
+
         for (const [sceneIndex, scene] of story.scenes.entries()) {
           controller.signal.throwIfAborted()
           const sceneResult = result.scenes[sceneIndex]!
@@ -380,6 +435,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
           let passed = false
           const timeoutMs = scene.timeoutMs ?? config.timeoutMs ?? 120000
           const timeout = setTimeout(() => controller.abort(reportable(new Error(`Story scene timed out after ${timeoutMs}ms`))), timeoutMs)
+
           try {
             await new Promise<void>((resolve, reject) => {
               const fail = () => reject(controller.signal.reason)
@@ -405,6 +461,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
             clearTimeout(timeout)
             const screenshot = await session.screenshot()
             if (screenshot.length < 8 || Buffer.from(screenshot.subarray(0, 8)).toString('hex') !== '89504e470d0a1a0a') throw reportable(new Error('Driver did not produce a PNG screenshot'))
+
             const path = join(directory, `${scene.id}.png`)
             await writeFile(path, screenshot, { flag: 'wx' })
             sceneResult.screenshot = await artifact(outDir, path)
@@ -428,14 +485,17 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
           try { await session.close() } catch (error) { result.status = 'failed'; stopped(error); options.onError?.(error, story.id) }
         }
       }
+
       const page = join(directory, 'index.md')
       await writeFile(page, render(result, '../../../'), { flag: 'wx' })
       result.page = await artifact(outDir, page)
       options.onProgress?.(result)
       if (controller.signal.aborted) break
     }
+
     if (mediaDir) {
       await plainPath(mediaDir)
+
       if (await exists(mediaDir)) {
         await plainPath(join(mediaDir, '.stacks-stories'))
         if (await readFile(join(mediaDir, '.stacks-stories'), 'utf8') !== owner) throw new Error('Refusing to overwrite unowned published story media')
@@ -450,15 +510,19 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
         await plainPath(destination, mediaDir)
         await mkdir(dirname(destination), { recursive: true })
         if (await exists(destination)) throw new Error(`Published story media already exists: ${value.path}`)
+
         await rename(source, destination).catch(async (error: NodeJS.ErrnoException) => {
           if (error.code !== 'EXDEV') throw error
+
           await copyFile(source, destination, 1) // COPYFILE_EXCL, unique run paths only.
           await rm(source)
         })
       }
     }
+
     const indexPath = join(outDir, 'index.md')
     const manifestPath = join(outDir, 'manifest.json')
+
     for (const path of [indexPath, manifestPath]) {
       if (await exists(path)) {
         await plainPath(path)
@@ -466,6 +530,7 @@ export async function recordStories(options: RecordStoryOptions = {}): Promise<S
         if (path === manifestPath && JSON.parse(await readFile(path, 'utf8')).version !== 1) throw new Error('Refusing to replace an unknown story manifest')
       }
     }
+
     const indexPage = [generated, `# ${text(config.title ?? 'User stories')}`, '', 'Videos and screenshots from automated end-to-end journeys.', '', ...report.results.flatMap(result => [`- ${result.page ? `[${text(result.title)}](${result.page.path})` : text(result.title)} (${result.platform}): **${result.status}**`, ''])].join('\n')
     const indexStage = join(runDir, 'index.md.tmp')
     await writeFile(indexStage, indexPage, { flag: 'wx' })

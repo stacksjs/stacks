@@ -108,9 +108,11 @@ export function resolveLocalSource(from: string, projectRoot: string): LocalSour
   const umbrellaPath = join(core, 'package.json')
   if (!existsSync(umbrellaPath))
     throw new LocalSourceError(`${checkout} is not a Stacks checkout: storage/framework/core/package.json is missing. Pass the root of a clone of github.com/stacksjs/stacks to --from.`)
+
   const umbrella = readJson<Manifest>(umbrellaPath)
   if (umbrella.name !== 'stacks' || !umbrella.version)
     throw new LocalSourceError(`${umbrellaPath} is not the \`stacks\` package. Pass the root of a Stacks checkout to --from.`)
+
   const revision = git(['rev-parse', 'HEAD'], checkout)
   if (!revision)
     throw new LocalSourceError(`${checkout} is not a git checkout. The upgrade records the source revision it used; clone github.com/stacksjs/stacks instead of copying it.`)
@@ -118,10 +120,13 @@ export function resolveLocalSource(from: string, projectRoot: string): LocalSour
     throw new LocalSourceError(`${checkout} has no node_modules. Run \`bun install\` there first: its packages are built in the checkout.`)
 
   const candidates = new Map<string, { directory: string, manifest: Manifest }>([['stacks', { directory: core, manifest: umbrella }]])
+
   for (const entry of readdirSync(core, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
+
     const path = join(core, entry.name, 'package.json')
     if (!existsSync(path)) continue
+
     const manifest = readJson<Manifest>(path)
     if (manifest.name && manifest.name !== 'stacks') candidates.set(manifest.name, { directory: join(core, entry.name), manifest })
   }
@@ -130,11 +135,14 @@ export function resolveLocalSource(from: string, projectRoot: string): LocalSour
   const seen = new Set<string>()
   const visit = (name: string): void => {
     if (seen.has(name)) return
+
     seen.add(name)
     const candidate = candidates.get(name)!
+
     for (const dependency of Object.keys({ ...candidate.manifest.dependencies, ...candidate.manifest.optionalDependencies })) {
       if (candidates.has(dependency)) visit(dependency)
     }
+
     const scripts = candidate.manifest.scripts ?? {}
     packages.push({
       name,
@@ -161,11 +169,14 @@ function overrideSpec(directory: string, pkg: Pick<LocalSourcePackage, 'name' | 
 function lockedSpecs(projectRoot: string): Record<string, string> {
   const path = join(projectRoot, 'bun.lock')
   if (!existsSync(path)) return {}
+
   const lock = Bun.JSONC.parse(readFileSync(path, 'utf8')) as { packages?: Record<string, unknown[]> }
   const specs: Record<string, string> = {}
+
   for (const [name, entry] of Object.entries(lock.packages ?? {})) {
     if (Array.isArray(entry) && typeof entry[0] === 'string') specs[name] = entry[0]
   }
+
   return specs
 }
 
@@ -206,6 +217,7 @@ export function previewLocalSourceUpgrade(projectRoot: string, source: LocalSour
 export function previewRegistryReturn(projectRoot: string, log: (line: string) => void = console.log): void {
   const record = readLocalSourceRecord(projectRoot)
   if (!record) return
+
   log(`\n  This app runs Stacks from ${describeSource(record)}.`)
   log(`  \`buddy upgrade\` first restores package.json, bun.lock and pantry.lock as they were on the registry`)
   log(`  and reinstalls ${record.packages.length} packages from it, then upgrades as usual.`)
@@ -238,13 +250,16 @@ function restoreFiles(files: Array<{ path: string, contents: Buffer | null }>): 
 function writeSnapshot(projectRoot: string): void {
   const root = snapshotRoot(projectRoot)
   const present: string[] = []
+
   for (const file of SNAPSHOT_FILES) {
     const path = join(projectRoot, file)
     if (!existsSync(path)) continue
+
     mkdirSync(dirname(join(root, file)), { recursive: true })
     writeFileSync(join(root, file), readFileSync(path))
     present.push(file)
   }
+
   writeFileSync(join(root, SNAPSHOT_INDEX), `${JSON.stringify(present, null, 2)}\n`)
 }
 
@@ -253,6 +268,7 @@ function readSnapshot(projectRoot: string): Array<{ path: string, contents: Buff
   const index = join(root, SNAPSHOT_INDEX)
   if (!existsSync(index))
     throw new LocalSourceError(`${relative(projectRoot, index)} is missing, so the registry state cannot be restored. Restore package.json, bun.lock and pantry.lock from git, delete ${LOCAL_SOURCE_DIR}, then run \`bun install\`.`)
+
   const present = new Set(readJson<string[]>(index))
   return SNAPSHOT_FILES.map(file => ({ path: join(projectRoot, file), contents: present.has(file) ? readFileSync(join(root, file)) : null }))
 }
@@ -264,9 +280,11 @@ function readSnapshot(projectRoot: string): Array<{ path: string, contents: Buff
  */
 function removeInstalled(projectRoot: string, names: string[]): void {
   const modules = join(projectRoot, 'node_modules')
+
   for (const name of names) {
     const path = join(modules, name)
     if (relative(modules, path).startsWith('..')) continue
+
     try {
       lstatSync(path)
       rmSync(path, { recursive: true, force: true })
@@ -307,19 +325,24 @@ export async function applyLocalSourceUpgrade(projectRoot: string, source: Local
   const staging = join(base, `.staging-${process.pid}`)
   rmSync(staging, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
+
   try {
     log(`  Building ${source.packages.length} packages in ${source.checkout}…`)
+
     for (const pkg of source.packages) {
       if (!pkg.build) continue
+
       const built = await run(['bun', 'run', pkg.build], pkg.directory)
       if (built.code !== 0)
         throw new LocalSourceError(`Building ${pkg.name} in the checkout failed (\`bun run ${pkg.build}\` in ${relative(source.checkout, pkg.directory) || '.'}):\n${lastLines(built.stderr || built.stdout)}\nIf the checkout's dependencies are behind its lockfile, run \`bun install\` there. Nothing in this project changed.`)
     }
+
     for (const pkg of source.packages) {
       const packed = await run(['bun', 'pm', 'pack', '--ignore-scripts', '--filename', join(staging, tarballName(pkg))], pkg.directory)
       if (packed.code !== 0 || !existsSync(join(staging, tarballName(pkg))))
         throw new LocalSourceError(`Packing ${pkg.name} failed:\n${lastLines(packed.stderr || packed.stdout)}`)
     }
+
     const statusAfter = git(['status', '--porcelain'], source.checkout) ?? ''
     if (statusAfter !== statusBefore)
       throw new LocalSourceError(`Building changed what git sees in ${source.checkout}. Commit or ignore the build output there first:\n${statusAfter}`)
@@ -384,10 +407,12 @@ export async function applyLocalSourceUpgrade(projectRoot: string, source: Local
     appliedAt: new Date().toISOString(),
   }
   writeFileSync(join(base, RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`)
+
   for (const entry of readdirSync(base)) {
     if (entry !== directory && entry !== SNAPSHOT_DIR && entry !== RECORD_FILE)
       rmSync(join(base, entry), { recursive: true, force: true })
   }
+
   log(`  ✔ stacks ${source.version} now runs from ${describeSource(record)}.`)
   log(`    The overrides in package.json point at gitignored tarballs: do not commit package.json or bun.lock while they are there.`)
   log(`    \`buddy upgrade\` returns to the published packages (add \`--version ${previous?.version ?? source.version}\` to stay on that release).`)
@@ -402,6 +427,7 @@ export async function applyLocalSourceUpgrade(projectRoot: string, source: Local
 export async function returnToRegistryPackages(projectRoot: string, options: ApplyLocalSourceOptions = {}): Promise<boolean> {
   const record = readLocalSourceRecord(projectRoot)
   if (!record) return false
+
   const run = options.run ?? runCaptured
   const log = options.log ?? console.log
   const snapshot = readSnapshot(projectRoot)
@@ -409,14 +435,17 @@ export async function returnToRegistryPackages(projectRoot: string, options: App
   log(`\n  Returning from the local Stacks source (${describeSource(record)}) to the published packages…`)
   restoreFiles(snapshot)
   removeInstalled(projectRoot, record.packages)
+
   if (existsSync(join(projectRoot, 'bun.lock'))) {
     const reinstall = await run(['bun', 'install', '--frozen-lockfile'], projectRoot)
     if (reinstall.code !== 0)
       throw new LocalSourceError(`Restored package.json and the lockfiles, but reinstalling the published packages failed:\n${lastLines(reinstall.stderr || reinstall.stdout)}\nRun \`bun install --frozen-lockfile\`; ${LOCAL_SOURCE_DIR} is kept until it succeeds.`)
   }
+
   const missing = record.packages.filter(name => name in lockedSpecs(projectRoot) && !installedVersion(projectRoot, name))
   if (missing.length)
     throw new LocalSourceError(`Restored the lockfiles, but ${missing.join(', ')} did not reinstall. Run \`bun install --frozen-lockfile\`; ${LOCAL_SOURCE_DIR} is kept until it succeeds.`)
+
   rmSync(join(projectRoot, LOCAL_SOURCE_DIR), { recursive: true, force: true })
   log(`  ✔ Back on the published packages (stacks ${installedVersion(projectRoot, 'stacks') ?? 'not installed'}).\n`)
   return true

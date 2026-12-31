@@ -38,6 +38,7 @@ function record(ms: number): void {
     const idx = Math.floor(Math.random() * (seen + 1))
     if (idx < SAMPLE_MAX) samples[idx] = ms
   }
+
   seen++
 }
 
@@ -61,6 +62,7 @@ async function loop(): Promise<void> {
     if (t0 >= deadline) return
 
     let failed = false
+
     try {
       const res = await fetch(spec.url, init)
       // Drain the body: an undrained response holds the connection and turns
@@ -73,6 +75,7 @@ async function loop(): Promise<void> {
     }
 
     const t1 = performance.now()
+
     if (t1 >= measureFrom) {
       requests++
       if (failed) errors++

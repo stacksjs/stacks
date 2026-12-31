@@ -29,18 +29,21 @@ export default new Action({
       return response.json({ message: 'Invitation not found.' }, 404)
 
     let authenticated
+
     try {
       authenticated = await resolveAuthenticatedUser(request as unknown as Parameters<typeof resolveAuthenticatedUser>[0])
     }
     catch (error) {
       return teamOperationalError(error, 'Authentication could not be verified.', 'AcceptInvitationAction.auth')
     }
+
     if (!authenticated?.id)
       return response.json({ message: 'Sign in to accept this invitation.' }, 401)
 
     const tokenHash = hashInvitationToken(token)
     let user
     let invitation
+
     try {
       [user, invitation] = await Promise.all([
         db
@@ -58,6 +61,7 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'Invitation acceptance could not be prepared.', 'AcceptInvitationAction.lookup')
     }
+
     if (!user)
       return response.json({ message: 'Authenticated user not found.' }, 401)
     if (!invitation)
@@ -77,6 +81,7 @@ export default new Action({
     const now = sqlTimestamp()
 
     let accepted
+
     try {
       accepted = await db.transaction(async (trx) => {
         if (!await lockRow(trx, 'teams', { id: teamId }))
@@ -129,6 +134,7 @@ export default new Action({
         const saved = await lockRow(trx, 'team_invitations', { id: Number(invitation.id), team_id: teamId })
         if (saved?.status !== 'accepted' || Number(saved.accepted_by_user_id) !== userId || saved.pending_key != null)
           throw new TeamStateConflictError('The invitation could not be marked accepted. Try again.')
+
         if (!existing) {
           const rawInvitedBy = invitation.invited_by_user_id
           const parsedInvitedBy = rawInvitedBy !== null && rawInvitedBy !== undefined ? Number(rawInvitedBy) : Number.NaN
@@ -141,6 +147,7 @@ export default new Action({
             invitedBy: Number.isSafeInteger(parsedInvitedBy) && parsedInvitedBy > 0 ? parsedInvitedBy : null,
           })
         }
+
         return { alreadyMember: Boolean(existing) }
       })
     }
@@ -149,6 +156,7 @@ export default new Action({
         return response.json({ message: error.message }, 409)
       if (error instanceof TeamSeatLimitError)
         return response.json({ message: error.message, seats: error.usage }, 402)
+
       return teamOperationalError(error, 'The invitation could not be accepted.', 'AcceptInvitationAction.accept', 500)
     }
 

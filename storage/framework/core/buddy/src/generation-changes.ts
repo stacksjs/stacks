@@ -30,6 +30,7 @@ export function gitCommand(root: string, args: string[], options?: Partial<Spawn
   })
   if (result.status !== 0)
     throw new Error(result.error?.message ?? (result.stderr.trim() || `git ${args[0]} failed`))
+
   return result.stdout
 }
 
@@ -80,6 +81,7 @@ export function generatedChanges(
   const eligible = (file: string, status: string) => {
     if (status === '!!' ? !generatedSql(file) : !writable.has(file) && !generatedSql(file))
       return false
+
     return (status === ' M' || status === '??' || status === '!!') && lstatSync(join(root, file), { throwIfNoEntry: false })?.isFile() === true
   }
   return { read, eligible, writable }
@@ -100,6 +102,7 @@ export function prepareAutomaticCommit(root: string, tasks: GenerationTask[]): (
     const changes = [...read()].filter(([file, status]) => !before.has(file) && eligible(file, status))
     if (changes.length === 0)
       return
+
     const newFiles = changes.filter(([, status]) => status === '??').map(([file]) => file)
     if (newFiles.length > 0)
       git(root, 'add', '--intent-to-add', '--', ...newFiles)

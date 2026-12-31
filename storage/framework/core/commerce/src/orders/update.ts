@@ -74,6 +74,7 @@ export async function update(
       const latest = await fetchById(id)
       if (!latest)
         return undefined
+
       const actualStatus = (latest as { status?: OrderStatus }).status ?? 'PENDING'
       throw new InvalidOrderTransitionError(
         actualStatus,
@@ -110,6 +111,7 @@ export async function updateStatus(
   const order = await update(id, { status } as Omit<OrderUpdate, 'id'>)
   if (!order)
     throw new Error(`Order with ID ${id} not found`)
+
   return order
 }
 

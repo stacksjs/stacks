@@ -42,6 +42,7 @@ interface GitHubWorkflowRunEvent {
 
 function githubCompletedWorkflow(variables: NodeJS.ProcessEnv): { ref?: string, sha?: string } {
   let event: GitHubWorkflowRunEvent | null
+
   try {
     event = JSON.parse(readFileSync(variables.GITHUB_EVENT_PATH ?? '', 'utf8'))
   }
@@ -51,6 +52,7 @@ function githubCompletedWorkflow(variables: NodeJS.ProcessEnv): { ref?: string, 
 
   const repository = variables.GITHUB_REPOSITORY?.toLowerCase()
   const run = event?.workflow_run
+
   if (!repository || event?.action !== 'completed' || run?.conclusion !== 'success'
     || (run.event !== 'push' && run.event !== 'workflow_dispatch')
     || String(event.repository?.full_name).toLowerCase() !== repository
@@ -67,6 +69,7 @@ function githubCompletedWorkflow(variables: NodeJS.ProcessEnv): { ref?: string, 
 export function automatedDeploymentRevision(environment: string, variables: NodeJS.ProcessEnv = process.env): AutomatedDeploymentRevision | undefined {
   if (environment !== 'production')
     return undefined
+
   const prefix = variables.REVIEWOS === 'true' ? 'REVIEWOS' : variables.GITHUB_ACTIONS === 'true' ? 'GITHUB' : undefined
   if (!prefix)
     return undefined
@@ -77,6 +80,7 @@ export function automatedDeploymentRevision(environment: string, variables: Node
     : { ref: variables[`${prefix}_REF`], sha: variables[`${prefix}_SHA`] }
   if (!ref?.startsWith('refs/heads/') || !sha || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sha))
     throw new Error('Automated production deployment requires a branch ref and full commit SHA from the CI provider.')
+
   return Object.freeze({ ref, sha: sha.toLowerCase() })
 }
 
@@ -127,8 +131,10 @@ export interface DeploymentRevisionCheck {
 export async function assertCurrentDeploymentRevision(revision: AutomatedDeploymentRevision | undefined, cwd: string = process.cwd()): Promise<DeploymentRevisionCheck | undefined> {
   if (!revision)
     return undefined
+
   const git = async (operation: string, args: string[], options: { allowFailure?: boolean, timeoutSeconds?: number } = {}): Promise<string | null> => {
     const timeoutSeconds = options.timeoutSeconds ?? 60
+
     try {
       const result = await execute('git', args, {
         cwd,
@@ -144,6 +150,7 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
       // Only fixed operation names and numeric status are safe to report.
       // Git messages, arguments, stderr and causes can contain credentials.
       let status = 'Git failed to execute'
+
       if (error instanceof Error) {
         if ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
           status = 'Git exceeded its output limit'
@@ -152,6 +159,7 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
         else if ('code' in error && typeof error.code === 'number' && Number.isSafeInteger(error.code) && error.code >= 0)
           status = `Git exited with status ${error.code}`
       }
+
       throw new Error(`Cannot verify the automated deployment revision against origin while ${operation}: ${status}; production deployment stopped.`)
     }
   }
@@ -167,10 +175,12 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
   const checkout = await git('reading the checkout revision', ['rev-parse', '--verify', 'HEAD'])
   if (checkout?.toLowerCase() !== revision.sha)
     throw new Error('The deployment checkout does not match the CI commit; production deployment stopped.')
+
   const remote = await git('reading the origin branch head', ['ls-remote', '--exit-code', '--refs', 'origin', revision.ref])
   const lines = String(remote).split('\n').map(line => line.split(/\s+/))
   if (lines.length !== 1 || lines[0]?.[1] !== revision.ref || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(lines[0]?.[0] ?? ''))
     throw new Error('Origin did not return one authoritative branch head; production deployment stopped.')
+
   const head = lines[0]![0]!.toLowerCase()
   if (head === revision.sha)
     return Object.freeze({ revision, newer: [] })
@@ -183,17 +193,20 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
       return false
     if (!(await isShallow()))
       return true
+
     const shallowFile = resolve(cwd, String(await git('locating the shallow boundary list', ['rev-parse', '--git-path', 'shallow'])))
     const boundaries = await readFile(shallowFile, 'utf8').then(
       text => text.split('\n').map(line => line.trim().toLowerCase()).filter(Boolean),
       () => [] as string[],
     )
+
     for (const boundary of boundaries) {
       if (!(await isAncestor(boundary, tip)))
         continue
       if (boundary === revision.sha || !(await isAncestor(boundary, revision.sha)))
         return false
     }
+
     return true
   }
 
@@ -201,6 +214,7 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
   // have moved again since ls-remote; the fetched tip is then newer still,
   // and the question is the same.
   let tip: string
+
   if (!(await isShallow())) {
     await git('fetching the origin branch history', ['fetch', '--quiet', '--no-tags', 'origin', revision.ref], { timeoutSeconds: 180 })
     tip = await fetchedTip()
@@ -208,6 +222,7 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
   else {
     let enough = false
     tip = ''
+
     for (const depth of [64, 512, 4096]) {
       await git('deepening the origin branch history', ['fetch', '--quiet', '--no-tags', `--depth=${depth}`, 'origin', revision.ref], { timeoutSeconds: 180 })
       tip = await fetchedTip()
@@ -217,15 +232,19 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
       if (!(await isShallow()))
         break
     }
+
     if (!enough && (await isShallow())) {
       await git('fetching the origin branch history', ['fetch', '--quiet', '--no-tags', '--unshallow', 'origin', revision.ref], { timeoutSeconds: 600 })
       if (await isShallow())
         throw new Error('Cannot verify complete origin history; production deployment stopped.')
+
       tip = await fetchedTip()
     }
   }
+
   if (!(await isAncestor(revision.sha, tip)))
     throw new Error('This CI commit is no longer on the origin branch; production deployment stopped. Deploy the current branch head.')
+
   const newer = String(await git('listing newer branch revisions', ['rev-list', `${revision.sha}..${tip}`])).split('\n').map(line => line.trim().toLowerCase()).filter(Boolean)
   return Object.freeze({ revision, newer })
 }
@@ -245,6 +264,7 @@ export async function assertCurrentDeploymentRevision(revision: AutomatedDeploym
 export function assertNotBehindLiveRelease(check: DeploymentRevisionCheck | undefined, liveReleases: readonly string[]): void {
   if (!check || check.newer.length === 0)
     return
+
   for (const raw of liveReleases) {
     const id = String(raw ?? '').trim().toLowerCase()
     const commit = /^([a-f0-9]{7,64})(?:-redeploy)?$/.exec(id)?.[1]
@@ -259,5 +279,6 @@ export function assertNotBehindLiveRelease(check: DeploymentRevisionCheck | unde
 export function liveReleasesCommand(slug: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(slug))
     throw new Error('A project slug is letters, digits and dashes.')
+
   return `for d in /var/www/${slug}-*/current; do [ -L "$d" ] && basename "$(readlink -f "$d")"; done; true`
 }

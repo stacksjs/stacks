@@ -22,7 +22,9 @@ export function useThrottledRefHistory<T>(
       ignoreNext = false
       return
     }
+
     const now = Date.now()
+
     if (now - lastCommit >= interval) {
       lastCommit = now
       commit()
@@ -45,6 +47,7 @@ export function useThrottledRefHistory<T>(
       clearTimeout(timer)
       timer = null
     }
+
     ignoreNext = true
     origUndo()
   }
@@ -54,6 +57,7 @@ export function useThrottledRefHistory<T>(
       clearTimeout(timer)
       timer = null
     }
+
     ignoreNext = true
     origRedo()
   }

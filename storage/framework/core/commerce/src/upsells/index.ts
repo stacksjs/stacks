@@ -233,6 +233,7 @@ export async function eligibleOffers(orderId: number, options: { now?: Date } = 
   const order = await loadOrder(orderId)
   if (!order || isOrderClosed(order))
     return []
+
   const items = await loadOrderProductIds(orderId)
   const offers = await db.selectFrom('post_purchase_offers').selectAll().execute() as unknown as OfferRow[]
   const responses = await loadResponses(orderId)
@@ -258,6 +259,7 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
   const offers = (await eligibleOffers(orderId, { now })).slice(0, options.limit ?? 1)
   if (offers.length === 0)
     return []
+
   const order = (await loadOrder(orderId))!
   const currency = String(order.currency || 'USD').toUpperCase()
   const responses = await loadResponses(orderId)
@@ -270,6 +272,7 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
   const productsById = new Map<number, Record<string, unknown>>(productRows.map(p => [Number(p.id), p]))
 
   let allVariants: Array<Record<string, unknown>> = []
+
   if (allProductIds.length > 0) {
     try {
       allVariants = await db.selectFrom('product_variants').where('product_id', 'in', allProductIds).selectAll().execute() as Array<Record<string, unknown>>
@@ -278,9 +281,12 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
       allVariants = []
     }
   }
+
   const variantsByProductId = new Map<number, Array<Record<string, unknown>>>()
+
   for (const v of allVariants) {
     if (v.is_active === 0 || v.is_active === false) continue
+
     const pid = Number(v.product_id)
     const bucket = variantsByProductId.get(pid)
     if (bucket) bucket.push(v)
@@ -291,10 +297,12 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
     const rawPercent = Number(offer.discount_percent ?? 0)
     const percent = Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, rawPercent)) : 0
     const products: UpsellProductView[] = []
+
     for (const productId of parseIds(offer.product_ids)) {
       const product = productsById.get(productId)
       if (!product || product.is_available === 0 || product.is_available === false)
         continue
+
       const variants = variantsByProductId.get(productId) ?? []
       const base = Math.round(Number(product.price ?? 0))
       const variantViews: UpsellVariantView[] = variants.map((v) => {
@@ -331,8 +339,10 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
       if (options.record !== false && !existing)
         await recordView(offer.id, orderId, productId)
     }
+
     if (products.length === 0)
       continue
+
     views.push({
       offerId: offer.id,
       headline: offer.headline ?? null,
@@ -346,6 +356,7 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
       products,
     })
   }
+
   return views
 }
 
@@ -361,6 +372,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   const order = await loadOrder(input.orderId)
   if (!order)
     return { ok: false, reason: 'order-not-found', message: 'That order does not exist.' }
+
   const offer = await db.selectFrom('post_purchase_offers').where('id', '=', input.offerId).selectAll().executeTakeFirst() as OfferRow | undefined
   if (!offer)
     return { ok: false, reason: 'offer-not-found', message: 'That offer does not exist.' }
@@ -388,6 +400,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
 
   const variants = await loadVariants(input.productId)
   let variant: Record<string, unknown> | undefined
+
   if (variants.length > 0) {
     variant = variants.find(v => Number(v.id) === Number(input.variantId))
     if (!variant)
@@ -411,6 +424,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
 
   // 1. Claim the offer and reserve the stock, together.
   let response: ResponseRow
+
   try {
     response = await db.transaction(async (trx) => {
       const stamp = formatDate(now)
@@ -445,6 +459,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
       return { ok: false, reason: 'already-responded', message: 'This offer has already been used on this order.' }
     if (upsellReason === 'out-of-stock')
       return { ok: false, reason: 'out-of-stock', message: 'Sorry, there is not enough of that left.' }
+
     throw err
   }
 
@@ -454,6 +469,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
 
   const chargeKey = claimReference(response)
   let charged: UpsellChargeResult
+
   try {
     charged = await input.charge({
       amount: chargeTotal,
@@ -468,6 +484,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+
     if (!wasRefused(error)) {
       // Perhaps charged, perhaps not. Opening the offer again would let the
       // shopper pay twice, so the webhook decides; `releaseStalePending()`
@@ -475,6 +492,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
       console.error(`[commerce/upsells] no answer to the charge ${chargeKey}: ${message}. Waiting for the payment webhook.`) // eslint-disable-line no-console
       return { ok: true, status: 'pending', response }
     }
+
     const failed = await failAcceptance(response.id, message)
     return { ok: false, reason: 'payment-failed', response: failed ?? response, message }
   }
@@ -492,6 +510,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   const pending = await recordPendingPayment(response.id, charged.reference ?? null, charged.provider ?? null)
   if (charged.status === 'processing')
     return { ok: true, status: 'pending', response: pending ?? response }
+
   return { ok: false, reason: 'payment-requires-action', response: pending ?? response, clientConfirmation: charged.clientConfirmation, redirectUrl: charged.redirectUrl ?? null }
 }
 
@@ -517,9 +536,11 @@ async function acceptanceOf(reference: string, merchantReference: string | null 
   const id = /^upsell-(\d+)-\d+$/.exec(merchantReference ?? '')?.[1]
   if (!id)
     return undefined
+
   const response = await db.selectFrom('post_purchase_offer_responses').where('id', '=', Number(id)).selectAll().executeTakeFirst() as ResponseRow | undefined
   if (!response)
     return undefined
+
   return { response, current: response.status === 'pending' && !response.payment_reference && claimReference(response) === merchantReference }
 }
 
@@ -537,14 +558,18 @@ async function acceptanceOf(reference: string, merchantReference: string | null 
 export async function completeUpsellPayment(reference: string, outcome: { succeeded: boolean, reason?: string | null, provider?: string | null, merchantReference?: string | null, amount?: number | null }, options: { taxFor?: AcceptOfferInput['taxFor'] } = {}): Promise<boolean> {
   if (!reference)
     return false
+
   const found = await acceptanceOf(reference, outcome.merchantReference)
   if (!found)
     return false
+
   const { response, current } = found
+
   if (current && outcome.succeeded) {
     await finishAccepted(response, { reference, provider: outcome.provider ?? response.payment_provider, taxFor: options.taxFor, amount: outcome.amount })
     return true
   }
+
   if (current) {
     await failAcceptance(response.id, outcome.reason || 'The payment did not go through.')
     return true
@@ -552,6 +577,7 @@ export async function completeUpsellPayment(reference: string, outcome: { succee
   // The payment an accepted offer was bought with is reported here as well.
   if (!outcome.succeeded || (response.status === 'accepted' && response.payment_reference === reference))
     return false
+
   return await recordUnwantedPayment(response, { reference, provider: outcome.provider, amount: outcome.amount }, 'the offer it was for had been given up')
 }
 
@@ -561,14 +587,17 @@ async function recordUnwantedPayment(response: ResponseRow, payment: { reference
   const order = await loadOrder(response.order_id)
   if (!order || await db.selectFrom('payments').where('transaction_id', '=', payment.reference).select(['id']).executeTakeFirst())
     return false
+
   try {
     await insertUpsellPayment(db, order, response, { ...payment, amount: payment.amount ?? Number(response.amount ?? 0) }, now)
   }
   catch (err) {
     if (isUniqueViolation(err))
       return false
+
     throw err
   }
+
   console.error(`[commerce/upsells] payment ${payment.reference} was taken for order ${response.order_id}, but ${why}. Refund it.`) // eslint-disable-line no-console
   await emitOrderPaymentNeedsRefund(order, why)
   return true
@@ -608,11 +637,13 @@ export async function releaseStalePending(options: { olderThanMinutes?: number, 
     .select(['id'])
     .execute() as Array<{ id: number }>
   let released = 0
+
   for (const { id } of stale) {
     const row = await failAcceptance(Number(id), 'The payment was not completed in time.')
     if (row?.status === 'failed')
       released++
   }
+
   return released
 }
 
@@ -728,6 +759,7 @@ export function chargeDefaultMethod(driver: PaymentDriver, payer: Payer): Exclud
     const method = methods.find(m => m.isDefault) ?? (methods.length === 1 ? methods[0] : undefined)
     if (!method)
       throw new UpsellNotChargedError('There is no saved payment method to charge.')
+
     return await chargeWith(driver, { payer, paymentMethod: method.id })(request)
   }
 }
@@ -750,6 +782,7 @@ const INELIGIBLE_MESSAGES: Record<IneligibleReason, string> = {
 function checkEligibility(offer: OfferRow, order: Record<string, unknown>, orderProductIds: readonly number[], now: Date): IneligibleReason | null {
   if (offer.is_active === 0 || offer.is_active === false)
     return 'offer-inactive'
+
   const starts = toTime(offer.starts_at)
   const ends = toTime(offer.ends_at)
   if (starts !== null && now.getTime() < starts)
@@ -760,11 +793,13 @@ function checkEligibility(offer: OfferRow, order: Record<string, unknown>, order
     return 'offer-expired'
   if (offer.min_order_total != null && Number(order.total_amount ?? 0) < Number(offer.min_order_total))
     return 'not-eligible'
+
   const triggers = parseIds(offer.trigger_product_ids)
   if (triggers.length && !triggers.some(id => orderProductIds.includes(id)))
     return 'not-eligible'
   if (parseIds(offer.product_ids).length === 0)
     return 'not-eligible'
+
   return null
 }
 
@@ -795,6 +830,7 @@ async function claimResponse(trx: CommerceDb, offerId: number, orderId: number, 
       .executeTakeFirst() as ResponseRow | undefined
 
   const existing = await findExisting()
+
   if (!existing) {
     try {
       await trx.insertInto('post_purchase_offer_responses').values({
@@ -823,6 +859,7 @@ async function claimResponse(trx: CommerceDb, offerId: number, orderId: number, 
     .executeTakeFirst()
   if (mutationCount(result) === 0)
     return null
+
   const row = await findExisting()
   return row ? Number(row.id) : null
 }
@@ -922,17 +959,21 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
   }, sqliteWriteOptions())
 
   const taken = payment.reference ? { reference: payment.reference, provider: payment.provider, amount: payment.amount } : null
+
   if ('closed' in outcome) {
     await failAcceptance(response.id, 'The order was closed first.')
     if (!taken)
       return { ok: false, reason: 'order-closed', message: INELIGIBLE_MESSAGES['order-closed'] }
+
     await recordUnwantedPayment(response, taken, 'the order had been closed')
     return { ok: false, reason: 'order-closed', message: 'This order was closed before your payment went through, so nothing was added to it. The store has to refund that payment.' }
   }
+
   if ('gone' in outcome) {
     const current = outcome.gone
     if (current?.status === 'accepted' && (!taken || current.payment_reference === taken.reference))
       return { ok: true, status: 'accepted', response: current, orderItemId: Number(current.order_item_id), order: await loadOrder(response.order_id) ?? {} }
+
     if (taken)
       await recordUnwantedPayment(response, taken, 'the offer it was for had been given up')
     return { ok: false, reason: 'offer-expired', message: 'This took too long and the offer was given up, so nothing was added to your order.' }
@@ -949,6 +990,7 @@ async function failAcceptance(responseId: number, reason: string): Promise<Respo
     const response = await trx.selectFrom('post_purchase_offer_responses').where('id', '=', responseId).selectAll().executeTakeFirst() as ResponseRow | undefined
     if (!response)
       return undefined
+
     const moved = await trx
       .updateTable('post_purchase_offer_responses')
       .set({ status: 'failed', failure_reason: reason.slice(0, 1000), updated_at: stamp })
@@ -973,6 +1015,7 @@ async function recordPendingPayment(responseId: number, reference: string | null
 
 async function recordView(offerId: number, orderId: number, productId: number): Promise<void> {
   const stamp = formatDate(new Date())
+
   try {
     await db.insertInto('post_purchase_offer_responses').values({
       post_purchase_offer_id: offerId,
@@ -1023,6 +1066,7 @@ async function loadVariants(productId: number): Promise<Array<Record<string, unk
 function parseIds(raw: string | null | undefined): number[] {
   if (!raw)
     return []
+
   try {
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.map(Number).filter(n => Number.isSafeInteger(n) && n > 0) : []
@@ -1037,6 +1081,7 @@ function parseObject(raw: unknown): Record<string, unknown> | null {
     return null
   if (typeof raw === 'object')
     return raw as Record<string, unknown>
+
   try {
     const parsed = JSON.parse(String(raw))
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
@@ -1049,6 +1094,7 @@ function parseObject(raw: unknown): Record<string, unknown> | null {
 function toTime(value: unknown): number | null {
   if (value == null || value === '')
     return null
+
   const time = value instanceof Date ? value.getTime() : Date.parse(asUtc(String(value)))
   return Number.isFinite(time) ? time : null
 }

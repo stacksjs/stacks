@@ -72,6 +72,7 @@ export async function startDashboardE2E(options: { onboarding?: boolean, deploye
   let closed = false
   const close = async (): Promise<void> => {
     if (closed) return
+
     closed = true
     await browser?.close().catch(() => {})
     server?.kill()
@@ -98,6 +99,7 @@ export async function startDashboardE2E(options: { onboarding?: boolean, deploye
     const password = options.deployed ? crypto.randomUUID() : SEEDED_PASSWORD
     let dashboardEntry = 'dev/dashboard.ts'
     let serverEnv: Record<string, string> = { ...env, PORT_ADMIN: String(port), STACKS_DASHBOARD_WORKER: '1', STACKS_DEV_SERVER: '1', STACKS_DEV_AUTO_MIGRATE: '0' }
+
     if (options.deployed) {
       // Ordinary seeded users can exercise their own preferences end to end.
       await sql`UPDATE users SET password = ${await Bun.password.hash(password, { algorithm: 'bcrypt' })}`
@@ -117,6 +119,7 @@ export async function startDashboardE2E(options: { onboarding?: boolean, deploye
       dashboardEntry = 'serve/dashboard.ts'
       serverEnv = { ...productionEnv, PORT_DASHBOARD: String(port), DASHBOARD_REUSE_PORT: 'false' }
     }
+
     server = Bun.spawn([process.execPath, join(checkout, 'storage/framework/core/actions/src', dashboardEntry)], {
       cwd: project,
       env: serverEnv,
@@ -208,6 +211,7 @@ const SEEDED_PASSWORD = 'password1234'
 export async function signIn(e2e: DashboardE2E): Promise<string> {
   const [user] = await e2e.sql<{ email: string }>('SELECT email FROM users ORDER BY id LIMIT 1')
   if (!user) throw new Error('The seeded database has no user to sign in as.')
+
   const { cdp } = e2e.browser
   await navigate(cdp, `${e2e.origin}/login`)
   await click(cdp, 'input[type="email"]')
@@ -255,27 +259,34 @@ export async function signIn(e2e: DashboardE2E): Promise<string> {
 function scratchProject(root: string): string {
   const owned = new Set(['.git', 'config', 'storage'])
   mkdirSync(root, { recursive: true })
+
   for (const entry of readdirSync(checkout)) {
     if (!owned.has(entry) && !entry.startsWith('.env'))
       symlinkSync(join(checkout, entry), join(root, entry))
   }
+
   cpSync(join(checkout, 'config'), join(root, 'config'), { recursive: true })
   writeFileSync(join(root, '.env'), '')
 
   mkdirSync(join(root, 'storage/framework/runtime'), { recursive: true })
+
   for (const entry of readdirSync(join(checkout, 'storage'))) {
     if (entry !== 'framework')
       symlinkSync(join(checkout, 'storage', entry), join(root, 'storage', entry))
   }
+
   const copied = new Set(['auto-imports', 'defaults', 'types'])
+
   for (const entry of readdirSync(join(checkout, 'storage/framework'))) {
     if (entry === 'runtime')
       continue
+
     if (copied.has(entry))
       cpSync(join(checkout, 'storage/framework', entry), join(root, 'storage/framework', entry), { recursive: true })
     else
       symlinkSync(join(checkout, 'storage/framework', entry), join(root, 'storage/framework', entry))
   }
+
   return root
 }
 
@@ -288,6 +299,7 @@ function trackedChanges(): Set<string> {
   const status = Bun.spawnSync(['git', 'status', '--porcelain', '--untracked-files=no'], { cwd: checkout })
   if (status.exitCode !== 0)
     throw new Error(`git status failed in ${checkout}: ${status.stderr.toString()}`)
+
   return new Set(status.stdout.toString().split('\n').filter(Boolean))
 }
 
@@ -309,14 +321,18 @@ async function freePort(): Promise<number> {
 /** Wait for the worker to publish that the routes and project are ready. */
 async function waitUntilServing(server: ReturnType<typeof Bun.spawn>, origin: string, output: () => string, probe?: { path: string, status: number }): Promise<void> {
   const deadline = Date.now() + 90_000
+
   while (Date.now() < deadline) {
     if (server.exitCode !== null || server.signalCode !== null)
       throw new Error(`The dashboard exited (${server.signalCode ?? server.exitCode}) before serving:\n${output()}`)
+
     const ready = await fetch(origin + (probe?.path ?? '/__buddy/dashboard-ready'), { method: probe ? 'GET' : 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(1_000) })
       .then(response => response.status === (probe?.status ?? 204), () => false)
     if (ready) return
+
     await Bun.sleep(200)
   }
+
   throw new Error(`The dashboard did not serve ${origin} within 90s:\n${output()}`)
 }
 

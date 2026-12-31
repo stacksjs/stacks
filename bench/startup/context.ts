@@ -62,6 +62,7 @@ export async function verifyStartupContext(context: StartupContext): Promise<Ver
   const sourceAfter = await readSourceSnapshot(context.repositoryRoot)
   if (context.sourceBefore.revision !== sourceAfter.revision || context.sourceBefore.fingerprint !== sourceAfter.fingerprint)
     throw new Error('Repository source changed during the startup benchmark')
+
   const distRoot = dirname(context.entries.root)
   const graphsAfter = {
     root: await readBuiltGraph(context.entries.root, distRoot),
@@ -69,6 +70,7 @@ export async function verifyStartupContext(context: StartupContext): Promise<Ver
   }
   if (context.graphsBefore.root.digest !== graphsAfter.root.digest || context.graphsBefore.runtime.digest !== graphsAfter.runtime.digest)
     throw new Error('Built router graph changed during the startup benchmark')
+
   return { graphsAfter, sourceAfter }
 }
 

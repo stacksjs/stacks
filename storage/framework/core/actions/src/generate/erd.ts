@@ -63,11 +63,13 @@ function fitDiagram(models: DiagrammableModel[], options: GenerateErdOptions): {
     return { diagram: renderErd(models, { detail: asked, ...only }), detail: asked }
 
   let last = ''
+
   for (const detail of DETAIL_STEPS) {
     last = renderErd(models, { detail, ...only })
     if (last.length <= MERMAID_MAX_TEXT_SIZE)
       return { diagram: last, detail }
   }
+
   return { diagram: last, detail: DETAIL_STEPS[DETAIL_STEPS.length - 1]! }
 }
 
@@ -90,6 +92,7 @@ function tableNameFor(definition: { table?: string, name?: string } | undefined,
     return `${snake}es`
   if (/[^aeiou]y$/.test(snake))
     return `${snake.slice(0, -1)}ies`
+
   return `${snake}s`
 }
 
@@ -122,6 +125,7 @@ export async function generateErd(options: GenerateErdOptions = {}): Promise<Gen
       const definition = (await import(source.file)).default
       if (!definition)
         return { model: null as DiagrammableModel | null, error: null as string | null }
+
       return { model: toDiagrammableModel(definition, tableNameFor(definition, source.name)), error: null as string | null }
     }
     catch (error) {

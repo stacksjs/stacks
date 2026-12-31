@@ -21,13 +21,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function recordIds(rows: unknown, kind: string): Set<string> {
   if (!Array.isArray(rows) || rows.length === 0)
     throw new Error(`Routing artifact has no ${kind}`)
+
   const ids = rows.map((row) => {
     if (!isRecord(row) || typeof row.id !== 'string' || !/^[a-z\d][a-z\d-]*$/.test(row.id))
       throw new Error(`Routing artifact contains an invalid ${kind} ID`)
+
     return row.id
   })
   if (new Set(ids).size !== ids.length)
     throw new Error(`Routing artifact contains duplicate ${kind} IDs`)
+
   return new Set(ids)
 }
 
@@ -40,6 +43,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
     throw new Error('Routing artifact has no workload definition')
   if (!isRecord(parsed.meta) || !Number.isSafeInteger(parsed.meta.runs) || (parsed.meta.runs as number) < 1)
     throw new Error('Routing artifact has invalid run metadata')
+
   if (!Number.isFinite(parsed.meta.durationSeconds) || (parsed.meta.durationSeconds as number) <= 0
     || !Number.isFinite(parsed.meta.warmupSeconds) || (parsed.meta.warmupSeconds as number) < 0
     || (parsed.meta.requestRate != null && (!Number.isSafeInteger(parsed.meta.requestRate) || (parsed.meta.requestRate as number) <= 0)))
@@ -55,6 +59,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
   const identities = new Set<string>()
   const cpuSources = new Set<string>()
   let rawFileCount = 0
+
   for (const value of parsed.repeats) {
     if (!isRecord(value)
       || typeof value.targetId !== 'string'
@@ -68,10 +73,12 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
     const identity = `${value.targetId}:${value.scenarioId}:${value.run}`
     if (identities.has(identity))
       throw new Error(`Routing artifact contains duplicate repeat identity ${identity}`)
+
     identities.add(identity)
 
     if (value.cpuSource !== null && value.cpuSource !== 'proc' && value.cpuSource !== 'ps' && value.cpuSource !== 'mixed')
       throw new Error(`Routing artifact repeat ${identity} has an invalid CPU sample source`)
+
     cpuSources.add(value.cpuSource === null ? 'none' : value.cpuSource)
     if (!Number.isSafeInteger(value.rawBytes) || (value.rawBytes as number) <= 0)
       throw new Error(`Routing artifact repeat ${identity} has an invalid raw byte count`)
@@ -81,6 +88,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
     const rawSize = regularArtifactFileSize(rawFile, 'Routing artifact measured output')
     if (rawSize !== value.rawBytes)
       throw new Error(`Routing artifact repeat ${identity} raw byte count is ${value.rawBytes}, but its file has ${rawSize}`)
+
     rawFileCount++
 
     if (parsed.meta.driver === 'oha') {
@@ -111,6 +119,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
     const expectsWarmup = (parsed.meta.warmupSeconds as number) > 0
     if ((value.warmupOutputFile !== null) !== expectsWarmup)
       throw new Error(`Routing artifact repeat ${identity} has inconsistent warm-up evidence`)
+
     if (value.warmupOutputFile !== null) {
       const warmupPath = `raw/${value.targetId}--${value.scenarioId}--run${value.run}--warmup.txt`
       const warmupFile = artifactRelativeFile(root, value.warmupOutputFile, warmupPath, 'Routing artifact warm-up output')
@@ -118,11 +127,13 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
         warmupFile,
         'Routing artifact warm-up output',
       )
+
       if (parsed.meta.driver === 'oha') {
         const warmup = parseOhaOutput(readFileSync(warmupFile, 'utf8'))
         if (warmup.requests <= 0 || warmup.errors !== 0)
           throw new Error(`Routing artifact repeat ${identity} has failed warm-up evidence`)
       }
+
       rawFileCount++
     }
   }
@@ -140,6 +151,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
   )
   if (JSON.stringify(artifact.measurements) !== JSON.stringify(expectedMeasurements))
     throw new Error('Routing artifact measurements do not match retained repeats')
+
   const regenerated = renderReport({
     meta: artifact.meta,
     scenarios: artifact.workload.scenarios,
@@ -161,6 +173,7 @@ export function verifyRoutingArtifactDirectory(directory: string): RoutingArtifa
 function parseDirectory(args: readonly string[]): string {
   if (args.length !== 1 || !args[0]!.startsWith('--directory=') || args[0]!.length === '--directory='.length)
     throw new Error('Usage: bun bench/routing/verify-artifact.ts --directory=<artifact-directory>')
+
   return args[0]!.slice('--directory='.length)
 }
 

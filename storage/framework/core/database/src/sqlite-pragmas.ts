@@ -43,6 +43,7 @@ export async function applySqliteSafetyPragmas(
   options: SqliteSafetyPragmaOptions = {},
 ): Promise<void> {
   if (!handle || typeof handle !== 'object') return
+
   const canExecute = typeof handle.run === 'function' || typeof handle.exec === 'function' || typeof handle.unsafe === 'function'
   if (!canExecute) return
 
@@ -70,6 +71,7 @@ export async function applySqliteSafetyPragmas(
   // statement, since the previous request may have changed only some settings.
   const done = previous ? previous.done.then(apply, apply) : apply()
   latest.set(handle, { signature, done })
+
   try {
     await done
   }

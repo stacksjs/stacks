@@ -107,6 +107,7 @@ export function setReplayBuffer(cfg: ReplayBufferConfig | null): void {
     registry = null
     return
   }
+
   const maxPerChannel = typeof cfg.maxPerChannel === 'number' && Number.isFinite(cfg.maxPerChannel)
     ? Math.max(1, Math.floor(cfg.maxPerChannel))
     : 100
@@ -132,6 +133,7 @@ export function getReplayBuffer(): Readonly<BufferRegistry> | null {
 
 function matches(pattern: string, channel: string): boolean {
   if (pattern === '*' || pattern === channel) return true
+
   return pattern.endsWith('.*') && channel.startsWith(pattern.slice(0, -1))
 }
 
@@ -145,6 +147,7 @@ function matches(pattern: string, channel: string): boolean {
  */
 function shouldBuffer(channel: string): boolean {
   if (!registry || registry.channels.length === 0) return false
+
   const bare = channel.replace(/^(?:private|presence)-/, '')
   return registry.channels.some(pattern => matches(pattern, channel) || matches(pattern, bare))
 }
@@ -164,15 +167,19 @@ export function recordBroadcast(channel: string, event: string, data: unknown): 
   const snapshot = JSON.parse(encoded).data
   const now = Date.now()
   let state = registry.state.get(channel)
+
   if (!state) {
     if (registry.state.size >= registry.maxChannels) {
       pruneExpired()
+
       while (registry.state.size >= registry.maxChannels) {
         const oldestKey = registry.state.keys().next().value
         if (oldestKey === undefined) break
+
         registry.state.delete(oldestKey)
       }
     }
+
     state = { messages: [], nextSeq: firstSeq() }
     registry.state.set(channel, state)
   }
@@ -223,6 +230,7 @@ export function recordBroadcast(channel: string, event: string, data: unknown): 
  */
 export function replaySince<T = unknown>(channel: string, sinceSeq: number): BufferedMessage<T>[] {
   if (!registry) return []
+
   const state = registry.state.get(channel)
   if (!state) return []
 
@@ -253,8 +261,10 @@ export function replaySince<T = unknown>(channel: string, sinceSeq: number): Buf
  */
 export function pruneExpired(): void {
   if (!registry) return
+
   const now = Date.now()
   const ttl = registry.ttlMs
+
   for (const state of registry.state.values()) {
     let expiredCount = 0
     while (expiredCount < state.messages.length && now - state.messages[expiredCount]!.ts > ttl)
@@ -272,6 +282,7 @@ export function pruneExpired(): void {
 export function debugSnapshot(): Record<string, { count: number, firstSeq: number | null, lastSeq: number | null }> {
   const out: Record<string, { count: number, firstSeq: number | null, lastSeq: number | null }> = {}
   if (!registry) return out
+
   for (const [ch, state] of registry.state) {
     out[ch] = {
       count: state.messages.length,
@@ -279,6 +290,7 @@ export function debugSnapshot(): Record<string, { count: number, firstSeq: numbe
       lastSeq: state.messages[state.messages.length - 1]?.seq ?? null,
     }
   }
+
   return out
 }
 

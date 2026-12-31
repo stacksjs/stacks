@@ -34,10 +34,12 @@ export async function reportUnmanagedRecords(
   let left = 0
   fqdns.forEach((fqdn, index) => {
     const current = answers[index]!
+
     if (current.includes(ip)) {
       logger.success(`  DNS: ${fqdn} → ${ip} (externally managed, already correct)`)
       return
     }
+
     left++
     if (current.length === 0)
       logger.warn(`  DNS: ${fqdn} does not resolve and ${why} - create it manually: A ${fqdn} → ${ip}`)

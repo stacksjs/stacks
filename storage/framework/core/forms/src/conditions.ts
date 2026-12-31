@@ -3,13 +3,16 @@ import type { FieldConditions, FormFieldDefinition, FormFieldType, FormStep } fr
 function toNumericOperand(value: unknown): number | null {
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : null
+
   if (typeof value === 'string') {
     const trimmed = value.trim()
     if (!trimmed)
       return null
+
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? parsed : null
   }
+
   return null
 }
 
@@ -27,6 +30,7 @@ export function evaluateConditions(conditions: FieldConditions | null | undefine
 
   const results = conditions.rules.map((rule) => {
     const actual = Object.hasOwn(values, rule.field) ? values[rule.field] : undefined
+
     switch (rule.op) {
       case 'eq': return String(actual ?? '') === String(rule.value ?? '')
       case 'neq': return String(actual ?? '') !== String(rule.value ?? '')
@@ -75,6 +79,7 @@ export function normalizeFieldValue(type: FormFieldType | (string & {}) | undefi
     return typeof value === 'string' ? value.trim() : undefined
   if (Array.isArray(value))
     return value.length && value.every(item => typeof item === 'string') ? [...value] : undefined
+
   return typeof value === 'object' ? undefined : value
 }
 
@@ -102,11 +107,13 @@ export function resolveVisibility<T extends VisibilityField>(
   const resolving = new Set<string>()
   function matches(condition?: FieldConditions | null): boolean {
     const controllers: Record<string, unknown> = Object.create(null)
+
     for (const rule of condition?.rules ?? []) {
       const controller = byName.get(rule.field)
       if (controller && visible(controller) && Object.hasOwn(values, rule.field))
         controllers[rule.field] = normalizeFieldValue(controller.type, values[rule.field])
     }
+
     return evaluateConditions(condition, controllers)
   }
   function stepVisible(step: FormStep): boolean {
@@ -115,6 +122,7 @@ export function resolveVisibility<T extends VisibilityField>(
   const visible = (field: T): boolean => {
     if (visibility.has(field.name)) return visibility.get(field.name)!
     if (resolving.has(field.name)) throw new RangeError('Form conditions contain a cycle')
+
     resolving.add(field.name)
     const group = owners.get(field.name)
     const result = (!group || group.some(stepVisible)) && matches(field.conditions)

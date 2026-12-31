@@ -118,10 +118,12 @@ const PERMISSIONS_POLICY_DEFAULT: Record<string, string> = {
  */
 export function servesHttpsPublicly(appUrl: string | undefined): boolean {
   if (!appUrl) return false
+
   let url: URL
   try { url = new URL(appUrl.includes('://') ? appUrl : `https://${appUrl}`) }
   catch { return false }
   if (url.protocol !== 'https:') return false
+
   const host = url.hostname.replace(/^\[|\]$/g, '')
   return !(host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.test') || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host))
 }
@@ -186,16 +188,19 @@ export function allowCspSources(rules: ViewSecurityRules, sources: CspSources | 
 
   const effective: Record<string, readonly string[] | false> = { ...PAGE_CSP_DEFAULTS, ...csp.directives }
   const added: Record<string, readonly string[]> = {}
+
   for (const [name, wanted] of Object.entries(sources)) {
     const clean = wanted.map(sanitizeCspToken).filter(Boolean)
     const base = effective[name] || effective['default-src']
     if (clean.length === 0 || !base)
       continue
+
     if (base.some(source => source.toLowerCase() === "'none'")) {
       const warn = options.onWarning ?? ((message: string) => log.warn(message))
       warn(`[security] The page Content-Security-Policy sets ${effective[name] ? name : 'default-src'} to 'none', so the browser will block ${options.what ?? 'what the framework adds to the page'} (${clean.join(' ')}). List the sources in server.security.csp.directives, or turn the feature off.`)
       continue
     }
+
     const missing = clean.filter(source => !base.includes(source))
     if (missing.length > 0)
       added[name] = [...base, ...missing]
@@ -203,6 +208,7 @@ export function allowCspSources(rules: ViewSecurityRules, sources: CspSources | 
 
   if (Object.keys(added).length === 0)
     return rules
+
   const nextWidening: CspWidening = {
     added,
     applies: options.applies ?? (() => true),
@@ -224,13 +230,16 @@ function resolveDirectivesForPath(csp: ResolvedPageCsp, pathname: string): CspDi
 
   const active: CspWidening[] = []
   let cacheKey = ''
+
   for (let i = 0; i < widenings.length; i++) {
     const widening = widenings[i]!
+
     if (widening.applies(pathname)) {
       active.push(widening)
       cacheKey += cacheKey ? `,${i}` : `${i}`
     }
   }
+
   if (active.length === 0)
     return csp.directives
 
@@ -239,21 +248,27 @@ function resolveDirectivesForPath(csp: ResolvedPageCsp, pathname: string): CspDi
     return cached
 
   const merged: CspDirectives = { ...csp.directives }
+
   for (const widening of active) {
     for (const [name, sources] of Object.entries(widening.added)) {
       const existing = merged[name]
+
       if (!existing) {
         merged[name] = [...sources]
         continue
       }
+
       const next = [...existing]
+
       for (const source of sources) {
         if (!next.includes(source))
           next.push(source)
       }
+
       merged[name] = next
     }
   }
+
   csp.widenedCache?.set(cacheKey, merged)
   return merged
 }
@@ -319,10 +334,13 @@ function compilePageCspTemplate(directives: CspDirectives, embeddable: boolean, 
 
   for (const [rawName, sources] of Object.entries(merged)) {
     if (sources === false) continue
+
     const name = sanitizeCspToken(rawName)
     if (!name || !/^[a-z0-9-]+$/i.test(name)) continue
+
     const cleanSources = sources.map(sanitizeCspToken).filter(Boolean)
     const skipNonce = name === 'script-src' && cleanSources.some(s => s.toLowerCase() === "'none'")
+
     if (name === 'script-src' && !skipNonce) {
       hasNonceSlot = true
       noncePrefixPart = cleanSources.length > 0 ? `${name} ${cleanSources.join(' ')}` : name
@@ -337,6 +355,7 @@ function compilePageCspTemplate(directives: CspDirectives, embeddable: boolean, 
   }
 
   const safeReportUri = reportUri ? sanitizeCspToken(reportUri) : ''
+
   if (safeReportUri) {
     if (hasNonceSlot)
       afterParts.push(`report-uri ${safeReportUri}`)
@@ -360,6 +379,7 @@ function compilePageCspTemplate(directives: CspDirectives, embeddable: boolean, 
     byKey = new Map()
     cspTemplateCache.set(directives, byKey)
   }
+
   byKey.set(key, compiled)
   return compiled
 }
@@ -368,9 +388,11 @@ export function pageContentSecurityPolicy(directives: CspDirectives, nonce: stri
   const template = compilePageCspTemplate(directives, embeddable, reportUri)
   if (!template.hasNonceSlot)
     return template.prefix
+
   const safeNonce = sanitizeCspNonce(nonce)
   if (!safeNonce)
     return `${template.prefix}${template.suffix}`
+
   return `${template.prefix} 'nonce-${safeNonce}'${template.suffix}`
 }
 
@@ -386,6 +408,7 @@ function newNonce(): string {
  */
 function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boolean, pathname: string): Response {
   const header = csp.reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy'
+
   if (!/^text\/html\b/i.test(response.headers.get('Content-Type') ?? '')
     || response.headers.has('Content-Security-Policy') || response.headers.has('Content-Security-Policy-Report-Only'))
     return response
@@ -418,6 +441,7 @@ let _isDisabledCache: boolean | undefined
 function isDisabled(): boolean {
   if (_isDisabledCache !== undefined)
     return _isDisabledCache
+
   _isDisabledCache = securityHeadersDisabled()
   if (!_isDisabledCache && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true')
     log.warn('[security] STACKS_SECURITY_HEADERS_DISABLE is ignored: the compliance profile keeps the security headers on wherever the app is deployed (stacksjs/stacks#3616).')
@@ -483,13 +507,16 @@ export function isEmbeddablePath(pathname: string, rules: EmbeddableRules): bool
  */
 function fastPathname(url: string): string {
   const schemeIdx = url.indexOf('://')
+
   if (schemeIdx === -1) {
     const q = url.search(/[?#]/)
     return q === -1 ? url : url.slice(0, q)
   }
+
   const slashIdx = url.indexOf('/', schemeIdx + 3)
   if (slashIdx === -1)
     return '/'
+
   const qIdx = url.indexOf('?', slashIdx)
   const hIdx = url.indexOf('#', slashIdx)
   let end = url.length
@@ -531,6 +558,7 @@ export function applyViewSecurityHeaders(
 
   const missing = wanted.filter(([name]) => !response.headers.has(name))
   let secured: Response | undefined
+
   if (missing.length > 0) {
     try {
       for (const [name, value] of missing)

@@ -49,6 +49,7 @@ export function useImage(options: UseImageOptions): UseImageReturn {
 
   img.onerror = (e) => {
     isLoading.value = false
+
     if (typeof e === 'string') {
       error.value = e
     }

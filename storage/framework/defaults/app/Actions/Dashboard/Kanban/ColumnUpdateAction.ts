@@ -39,10 +39,13 @@ export default new Action({
       if (!name || name.length > 80) {
         return kanbanError('`name` must be 1-80 characters.', 400)
       }
+
       set.name = name
     }
+
     if (typeof body.color === 'string' && body.color)
       set.color = body.color
+
     if (body.cardLimit !== undefined) {
       if (body.cardLimit === null) {
         set.cardLimit = null
@@ -52,6 +55,7 @@ export default new Action({
         if (!Number.isSafeInteger(n) || n < 0) {
           return kanbanError('`cardLimit` must be a non-negative integer or null.', 400)
         }
+
         set.cardLimit = n
       }
     }
@@ -64,6 +68,7 @@ export default new Action({
       const column = await BoardColumn.find(id)
       if (!column)
         return kanbanError('Column not found', 404)
+
       const updated = await refreshModel(await column.update(set))
 
       return {

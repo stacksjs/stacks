@@ -16,6 +16,7 @@ export function computeSriIntegrity(content: string | Uint8Array, algorithm: Sri
 export function verifySriIntegrity(content: string | Uint8Array, expectedIntegrity: string): boolean {
   const match = /^(sha256|sha384|sha512)-([A-Za-z0-9+/=]+)$/.exec(expectedIntegrity.trim())
   if (!match) return false
+
   const computed = computeSriIntegrity(content, match[1] as SriAlgorithm)
   const a = Buffer.from(computed, 'utf8')
   const b = Buffer.from(expectedIntegrity.trim(), 'utf8')

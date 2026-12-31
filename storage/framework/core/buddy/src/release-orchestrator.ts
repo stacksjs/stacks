@@ -247,6 +247,7 @@ function stableJson(value: unknown): string {
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(item => stableJson(item)).join(',')}]`
+
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -263,6 +264,7 @@ export function isReleasePlatform(value: string): value is ReleasePlatform {
 
 export function canonicalizePackageDigests(packages: readonly ReleasePackageDigest[] = []): ReleasePackageDigest[] {
   const seen = new Map<string, ReleasePackageDigest>()
+
   for (const pkg of packages) {
     const name = String(pkg.name ?? '').trim()
     const version = String(pkg.version ?? '').trim()
@@ -272,6 +274,7 @@ export function canonicalizePackageDigests(packages: readonly ReleasePackageDige
         `Each package digest must include a non-empty name and version (got ${JSON.stringify(pkg)}).`,
       )
     }
+
     const normalized: ReleasePackageDigest = {
       name,
       version,
@@ -280,6 +283,7 @@ export function canonicalizePackageDigests(packages: readonly ReleasePackageDige
     }
     seen.set(`${name}@${version}`, normalized)
   }
+
   return Array.from(seen.values()).sort((a, b) =>
     a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
   )
@@ -291,6 +295,7 @@ export function computeReleaseIdentity(input: {
   source: ReleaseSourceBinding
   packages?: readonly ReleasePackageDigest[]
 }): ReleaseIdentity {
+
   const version = String(input.version ?? '').trim()
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
     throw new ReleaseOrchestrationError(
@@ -346,10 +351,12 @@ export function buildArtifactRecord(
   if (!existsSync(filePath)) {
     throw new ReleaseOrchestrationError('invalid-input', `Artifact file does not exist on disk: ${filePath}`)
   }
+
   const stats = statSync(filePath)
   if (!stats.isFile()) {
     throw new ReleaseOrchestrationError('invalid-input', `Artifact path is not a regular file: ${filePath}`)
   }
+
   const { sha256, bytes } = sha256File(filePath)
   return {
     kind,
@@ -368,6 +375,7 @@ export function computeUnifiedReceiptSha256(receipt: Omit<UnifiedReleaseReceipt,
 export function writeUnifiedReleaseReceipt(receiptPath: string, receipt: UnifiedReleaseReceipt): void {
   mkdirSync(dirname(receiptPath), { recursive: true })
   const tempPath = `${receiptPath}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(tempPath, `${JSON.stringify(receipt, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
     renameSync(tempPath, receiptPath)
@@ -382,10 +390,12 @@ export function writeUnifiedReleaseReceipt(receiptPath: string, receipt: Unified
 export function readUnifiedReleaseReceipt(receiptPath: string): UnifiedReleaseReceipt | null {
   if (!existsSync(receiptPath))
     return null
+
   try {
     const raw = JSON.parse(readFileSync(receiptPath, 'utf8')) as UnifiedReleaseReceipt
     if (!raw || typeof raw !== 'object' || raw.schemaVersion !== UNIFIED_RELEASE_SCHEMA_VERSION)
       return null
+
     return raw
   }
   catch {
@@ -414,6 +424,7 @@ export function deriveAggregateReleaseStatus(
   if (mode === 'plan') {
     if (failedCount > 0 || storeFailed || (options.errors && options.errors.length > 0))
       return succeededOrReused + plannedCount > 0 ? 'partial' : 'failed'
+
     return 'planned'
   }
 
@@ -437,6 +448,7 @@ function summarizeJobs(platforms: readonly PlatformReleaseJobResult[]): UnifiedR
 
   for (const job of platforms) {
     artifacts += job.artifacts.length
+
     switch (job.outcome) {
       case 'succeeded': succeeded++; break
       case 'reused': reused++; break
@@ -479,19 +491,23 @@ function checkArtifactReusability(
     for (const artifact of job.artifacts) {
       if (!artifact.path || !existsSync(artifact.path))
         return { reusable: false, reason: `retained artifact missing: ${artifact.path || '(empty path)'}` }
+
       const actualSha = lstatSync(artifact.path).isDirectory()
         ? computePathDigest(artifact.path)
         : sha256File(artifact.path).sha256
       if (actualSha !== artifact.sha256)
         return { reusable: false, reason: `artifact digest drifted for ${artifact.path}` }
     }
+
     if (job.subReceiptPath) {
       if (!existsSync(job.subReceiptPath))
         return { reusable: false, reason: `sub-receipt missing: ${job.subReceiptPath}` }
+
       if (job.subReceiptSha256) {
         const subRaw = readFileSync(job.subReceiptPath, 'utf8')
         const fileSha = sha256Text(subRaw)
         let embeddedSha: string | null = null
+
         try {
           const parsed = JSON.parse(subRaw) as { receiptSha256?: unknown }
           if (typeof parsed?.receiptSha256 === 'string')
@@ -500,6 +516,7 @@ function checkArtifactReusability(
         catch {
           return { reusable: false, reason: `sub-receipt at ${job.subReceiptPath} is not valid JSON` }
         }
+
         if (job.subReceiptSha256 !== fileSha && job.subReceiptSha256 !== embeddedSha)
           return { reusable: false, reason: `sub-receipt digest mismatch for ${job.subReceiptPath}` }
       }
@@ -522,18 +539,21 @@ export function adaptIosDeliveryReceipt(
   const errors = [...receipt.errors]
 
   const receiptCommit = receipt.source.commitSha?.trim().toLowerCase() ?? ''
+
   if (!receiptCommit) {
     errors.push(`iOS receipt is missing source.commitSha (expected ${identity.source.commit}).`)
   }
   else if (receiptCommit !== identity.source.commit) {
     errors.push(`iOS receipt commit (${receipt.source.commitSha}) does not match release identity commit (${identity.source.commit}).`)
   }
+
   if (receipt.status === 'blocked' && errors.length === 0) {
     errors.push('iOS delivery receipt status is blocked.')
   }
 
   const artifacts: ReleaseArtifactRecord[] = []
   const ipaVal = receipt.signing.ipaValidation
+
   if (ipaVal?.ipaPath && ipaVal.sha256) {
     artifacts.push({
       kind: 'ipa',
@@ -614,18 +634,21 @@ export function adaptAndroidDeliveryReceipt(
   const errors = [...receipt.errors]
 
   const receiptCommit = receipt.source.commitSha?.trim().toLowerCase() ?? ''
+
   if (!receiptCommit) {
     errors.push(`Android receipt is missing source.commitSha (expected ${identity.source.commit}).`)
   }
   else if (receiptCommit !== identity.source.commit) {
     errors.push(`Android receipt commit (${receipt.source.commitSha}) does not match release identity commit (${identity.source.commit}).`)
   }
+
   if (receipt.status === 'blocked' && errors.length === 0) {
     errors.push('Android delivery receipt status is blocked.')
   }
 
   const artifacts: ReleaseArtifactRecord[] = []
   const aabVal = receipt.signing.aabValidation
+
   if (aabVal?.aabPath && aabVal.sha256) {
     artifacts.push({
       kind: 'aab',
@@ -644,6 +667,7 @@ export function adaptAndroidDeliveryReceipt(
       signed: Boolean(aabVal?.valid ?? true),
     })
   }
+
   if (receipt.signing.mappingPath && receipt.signing.mappingSha256) {
     const bytes = existsSync(receipt.signing.mappingPath) ? statSync(receipt.signing.mappingPath).size : 0
     artifacts.push({
@@ -735,15 +759,18 @@ export function adaptDesktopDeliveryReceipt(
     errors.push(...integrity.errors)
 
   const receiptCommit = receipt.source?.commitSha?.trim().toLowerCase() ?? ''
+
   if (!receiptCommit) {
     errors.push(`Desktop receipt is missing source.commitSha (expected ${identity.source.commit}).`)
   }
   else if (receiptCommit !== identity.source.commit) {
     errors.push(`Desktop receipt commit (${receipt.source.commitSha}) does not match release identity commit (${identity.source.commit}).`)
   }
+
   if (receipt.app?.version && receipt.app.version !== identity.version) {
     errors.push(`Desktop receipt version (${receipt.app.version}) does not match release identity version (${identity.version}).`)
   }
+
   if (receipt.status === 'blocked' && errors.length === 0) {
     errors.push('Desktop distribution receipt status is blocked.')
   }
@@ -818,12 +845,15 @@ export async function orchestrateUnifiedRelease(
     throw new ReleaseOrchestrationError('invalid-input', `Invalid release mode: ${String(mode)}`)
 
   const uniquePlatforms: ReleasePlatform[] = []
+
   for (const p of options.platforms) {
     if (!isReleasePlatform(p))
       throw new ReleaseOrchestrationError('invalid-input', `Unsupported release platform: ${String(p)}`)
+
     if (!uniquePlatforms.includes(p))
       uniquePlatforms.push(p)
   }
+
   if (uniquePlatforms.length === 0)
     throw new ReleaseOrchestrationError('invalid-input', 'At least one target platform must be specified.')
 
@@ -849,8 +879,10 @@ export async function orchestrateUnifiedRelease(
 
   // Load prior receipt for idempotent retry & artifact reuse
   let priorReceipt: UnifiedReleaseReceipt | null = null
+
   if (options.receiptPath && options.resume !== false && existsSync(options.receiptPath)) {
     priorReceipt = readUnifiedReleaseReceipt(options.receiptPath)
+
     if (priorReceipt) {
       const priorCheck = verifyUnifiedReleaseReceipt(priorReceipt, { verifyArtifactsOnDisk: false })
       if (!priorCheck.valid) {
@@ -859,6 +891,7 @@ export async function orchestrateUnifiedRelease(
           `Existing receipt at ${options.receiptPath} failed integrity verification: ${priorCheck.errors.join('; ')}`,
         )
       }
+
       if (priorReceipt.identity.releaseId !== identity.releaseId) {
         warnings.push(
           `Prior receipt identity ${priorReceipt.identity.releaseId} differs from current ${identity.releaseId}; starting fresh without artifact reuse.`,
@@ -903,6 +936,7 @@ export async function orchestrateUnifiedRelease(
 
   if (testsFailed) {
     errors.push(`Release test gate failed (${tests?.command ?? 'tests'}). No platform release jobs were executed.`)
+
     for (const platform of uniquePlatforms) {
       const ts = now().toISOString()
       results.push({
@@ -921,6 +955,7 @@ export async function orchestrateUnifiedRelease(
         warnings: ['Skipped because the release test gate failed.'],
       })
     }
+
     return persistIfConfigured(false)
   }
 
@@ -974,6 +1009,7 @@ export async function orchestrateUnifiedRelease(
     // Attempt idempotent reuse when prior platform job succeeded and artifacts/digests remain valid
     if (priorJob && !options.force && !forceSet.has(platform)) {
       const reuseCheck = checkArtifactReusability(priorJob, identity, verifyReused)
+
       if (reuseCheck.reusable) {
         options.onEvent?.(`[${platform}] Reusing verified result & ${priorJob.artifacts.length} artifact(s) for ${identity.releaseId}`)
         results.push({
@@ -991,6 +1027,7 @@ export async function orchestrateUnifiedRelease(
     }
 
     const runner = options.runners[platform]
+
     if (!runner) {
       const msg = `No release runner configured for platform "${platform}".`
       errors.push(msg)
@@ -1017,6 +1054,7 @@ export async function orchestrateUnifiedRelease(
     }
 
     options.onEvent?.(`[${platform}] Executing ${mode} release for ${identity.releaseId}...`)
+
     try {
       const output = await runner({
         identity,
@@ -1046,6 +1084,7 @@ export async function orchestrateUnifiedRelease(
 
       if (jobResult.outcome === 'cancelled')
         cancelled = true
+
       if (jobResult.outcome === 'failed') {
         errors.push(`[${platform}] ${jobResult.error || 'Platform release job failed.'}`)
         if (options.failFast)
@@ -1133,6 +1172,7 @@ export function verifyUnifiedReleaseReceipt(
       errors.push(`Source commit mismatch: expected ${options.expectedCommit}, got ${receipt.identity.source.commit}.`)
     if (options.expectedVersion && receipt.identity.version !== options.expectedVersion.trim())
       errors.push(`Version mismatch: expected ${options.expectedVersion}, got ${receipt.identity.version}.`)
+
     if (options.expectedPackages) {
       const expectedPkgDigest = sha256Text(stableJson(canonicalizePackageDigests(options.expectedPackages)))
       if (expectedPkgDigest !== receipt.identity.packagesDigest)
@@ -1158,10 +1198,12 @@ export function verifyUnifiedReleaseReceipt(
           warnings.push(`[${job.platform}] artifact (${artifact.kind}) has no local path for on-disk digest verification.`)
           continue
         }
+
         if (!existsSync(artifact.path)) {
           errors.push(`[${job.platform}] missing artifact on disk: ${artifact.path}`)
           continue
         }
+
         if (lstatSync(artifact.path).isDirectory()) {
           const actualSha = computePathDigest(artifact.path)
           if (actualSha !== artifact.sha256)

@@ -170,6 +170,7 @@ export function integrationGate(
     return { enabled: false, environment, reason: 'environment-unknown' }
 
   const permitted = new Set<string>()
+
   for (const entry of allowlist) {
     const name = normalizeEnvironmentName(entry)
     if (name !== undefined)

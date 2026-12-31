@@ -13,6 +13,7 @@ import { CHAT_STYLE_GROUP } from './chat-db'
 export function conversationKey(chat: Pick<ChatRow, 'style' | 'identifier' | 'groupId' | 'guid'>): string {
   if (chat.style === CHAT_STYLE_GROUP)
     return `group:${chat.groupId || chat.guid}`
+
   return `direct:${chat.identifier}`
 }
 
@@ -42,6 +43,7 @@ export function groupChats(chats: ChatRow[]): LiveConversation[] {
   for (const chat of chats) {
     const key = conversationKey(chat)
     const existing = byKey.get(key)
+
     if (!existing) {
       byKey.set(key, {
         key,
@@ -71,10 +73,12 @@ export function groupChats(chats: ChatRow[]): LiveConversation[] {
     existing.unreadCount += chat.unreadCount
     if (!existing.services.includes(chat.service))
       existing.services.push(chat.service)
+
     for (const handle of chat.participants) {
       if (existing.kind === 'group' && !existing.participants.includes(handle))
         existing.participants.push(handle)
     }
+
     if ((chat.lastMessageAt ?? 0) > (existing.lastMessageAt ?? 0)) {
       existing.lastMessageAt = chat.lastMessageAt
       existing.lastMessageRowId = chat.lastMessageRowId
@@ -96,8 +100,10 @@ export function groupChats(chats: ChatRow[]): LiveConversation[] {
 export function messagesUrl(conversation: Pick<LiveConversation, 'kind' | 'groupId' | 'participants'>): string | null {
   if (conversation.kind === 'group')
     return conversation.groupId ? `sms://open?groupid=${encodeURIComponent(conversation.groupId)}` : null
+
   const handle = conversation.participants[0]
   if (!handle || !isAddressable(handle))
     return null
+
   return `sms:${handle}`
 }

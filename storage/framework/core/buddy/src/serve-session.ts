@@ -25,6 +25,7 @@ export async function servingPort(configured: string | number | undefined, web: 
     if (Number.isInteger(port) && port >= 0 && port <= 65535)
       return port
   }
+
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
   return web ? (config.ports?.frontend || 3000) : (config.ports?.api || 3008)
@@ -50,9 +51,11 @@ export function serveReadyTimeoutMs(
   const configured = Number(env.STACKS_SERVE_READY_TIMEOUT_MS)
   if (Number.isFinite(configured) && configured > 0)
     return configured
+
   const budget = Number(warmupBudgetMs)
   if (Number.isFinite(budget) && budget > 0)
     return Math.max(DEFAULT_SERVE_READY_TIMEOUT_MS, budget + WARMUP_HEADROOM_MS)
+
   return DEFAULT_SERVE_READY_TIMEOUT_MS
 }
 
@@ -62,6 +65,7 @@ async function resolveServeReadyTimeout(web: boolean): Promise<number> {
     return configured
   if (!web)
     return DEFAULT_SERVE_READY_TIMEOUT_MS
+
   try {
     const { config, overridesReady } = await import('@stacksjs/config')
     await overridesReady
@@ -75,6 +79,7 @@ async function resolveServeReadyTimeout(web: boolean): Promise<number> {
 
 async function waitForWebServer(port: number, token: string, signal: AbortSignal): Promise<number> {
   const url = `http://127.0.0.1:${port}${serveReadyPath}`
+
   while (!signal.aborted) {
     const response = await fetch(url, {
       method: 'HEAD',
@@ -87,6 +92,7 @@ async function waitForWebServer(port: number, token: string, signal: AbortSignal
 
     await Bun.sleep(100)
   }
+
   throw new Error('The web server did not become ready.')
 }
 
@@ -96,6 +102,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
   const runtime = Bun.which('bun', { cwd: root }) ?? (compiled ? undefined : process.execPath)
   if (!runtime)
     throw new Error('Could not find Bun to start the app.')
+
   const bun: string = runtime
   const web = command === 'serve'
   const configuredPort = options?.port !== undefined && options.port !== '' ? options.port : process.env.PORT
@@ -149,6 +156,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
       stopGraceMs: grace,
       ipc(message) {
         target?.onMessage(message)
+
         if (!web && message && typeof message === 'object' && 'type' in message && message.type === 'stacks:api-ready'
           && 'port' in message && typeof message.port === 'number' && Number.isInteger(message.port)
           && message.port > 0 && message.port <= 65535) {
@@ -164,6 +172,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
       children.delete(child)
       if (shutdown.signal.aborted || worker?.child !== child)
         return
+
       if (code)
         fail(new Error(`Buddy ${command} exited with status ${code}.`))
       else
@@ -173,10 +182,12 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
       if (!shutdown.signal.aborted && worker?.child === child)
         fail(error)
     })
+
     return { child, token, apiReady: apiReady.promise, privatePort, target: relayTarget }
   }
 
   const readyTimeoutMs = await resolveServeReadyTimeout(web)
+
   async function ready({ child, token, apiReady, privatePort }: ServeWorker): Promise<void> {
     const wait = new AbortController()
     const signal = AbortSignal.any([wait.signal, shutdown.signal, AbortSignal.timeout(readyTimeoutMs)])
@@ -187,6 +198,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
       else
         signal.addEventListener('abort', abort, { once: true })
     })
+
     try {
       const port = await Promise.race([
         child.started.then(() => web ? waitForWebServer(privatePort, token, signal) : apiReady),
@@ -205,6 +217,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
     const previous = worker!
     shutdown.signal.throwIfAborted()
     const candidate = await startWorker()
+
     try {
       await ready(candidate)
       shutdown.signal.throwIfAborted()
@@ -215,6 +228,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
       await candidate.child.stop()
       throw error
     }
+
     await retireRelayWorker(previous.child, previous.target, grace)
   }
 
@@ -228,12 +242,14 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
   const signals = ['SIGINT', 'SIGTERM'] as const
   for (const signal of signals)
     process.on(signal, stop)
+
   try {
     await relay.listening
     worker = await startWorker()
     await ready(worker)
     relay.promote(worker.target)
     log.info(`Buddy ${command} is listening on port ${publicPort}.`)
+
     try {
       closeControl = serveAppRestart(root, 'serve', () => {
         restarting ??= restart().finally(() => { restarting = undefined })
@@ -243,6 +259,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
     catch {
       log.warn(`Buddy could not register ${command} for Software Update restarts.`)
     }
+
     await finished
   }
   finally {

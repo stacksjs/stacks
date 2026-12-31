@@ -43,10 +43,12 @@ async function checkProp(definition: BlockDefinition, prop: string, value: unkno
     return `unknown prop "${prop}"`
 
   const rule = propDef.rule
+
   if (typeof rule === 'function') {
     const result = rule(value)
     if (result === true)
       return null
+
     return typeof result === 'string' ? result : `invalid value for "${prop}"`
   }
 
@@ -76,6 +78,7 @@ export async function validateBlocks(input: unknown): Promise<ValidateBlocksResu
     const candidate = raw as Record<string, unknown>
     const type = typeof candidate.type === 'string' ? candidate.type : ''
     const definition = type ? getBlock(type) : undefined
+
     if (!definition) {
       errors.push({ index, type, message: type ? `unknown block type "${type}"` : 'block is missing a type' })
       continue
@@ -110,6 +113,7 @@ export async function validateBlocks(input: unknown): Promise<ValidateBlocksResu
  */
 export function parseStoredBlocks(stored: unknown): PageBlock[] {
   let value = stored
+
   if (typeof value === 'string' && value) {
     try {
       value = JSON.parse(value)

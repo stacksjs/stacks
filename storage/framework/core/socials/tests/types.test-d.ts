@@ -26,6 +26,7 @@ type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y 
 
 // isVerifiedSocialEmail acts as a type guard narrowing emailVerified to literal `true`
 declare const user: SocialUser | null
+
 if (isVerifiedSocialEmail(user)) {
   type _Verified = Expect<Equal<typeof user.emailVerified, true>>
   const _ok: _Verified = true
@@ -34,6 +35,7 @@ if (isVerifiedSocialEmail(user)) {
 
 // isSocialProviderConfigured acts as a type guard narrowing unknown to SocialProviderName
 declare const rawProvider: unknown
+
 if (isSocialProviderConfigured(rawProvider)) {
   type _Narrowed = Expect<Equal<typeof rawProvider, SocialProviderName>>
   const _ok: _Narrowed = true

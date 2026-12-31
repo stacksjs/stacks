@@ -79,7 +79,9 @@ export const BACKUP_DIR_MODE = 0o700
 export function ensureBackupDir(dir: string): void {
   if (existsSync(dir))
     return
+
   mkdirSync(dirname(dir), { recursive: true })
+
   try {
     mkdirSync(dir, { mode: BACKUP_DIR_MODE })
     // The umask can only take bits away, and a directory its owner cannot
@@ -104,15 +106,20 @@ export function ensureBackupDir(dir: string): void {
 export function tightenBackups(dir: string): string[] {
   if (!existsSync(dir))
     return []
+
   const tightened: string[] = []
+
   for (const name of readdirSync(dir)) {
     if (!isBackupFileName(name))
       continue
+
     const path = join(dir, name)
+
     try {
       const stat = lstatSync(path)
       if (!stat.isFile() || (stat.mode & 0o077) === 0)
         continue
+
       chmodSync(path, BACKUP_FILE_MODE)
       tightened.push(name)
     }
@@ -120,6 +127,7 @@ export function tightenBackups(dir: string): string[] {
       // Another user's file, or one pruned meanwhile: not this backup's to fail over.
     }
   }
+
   return tightened
 }
 
@@ -260,6 +268,7 @@ export function isCompressedBackup(name: string): boolean {
 export function clientTls(target: BackupTarget): { args: string[], env: Record<string, string> } {
   if (!target.ssl)
     return { args: [], env: {} }
+
   return target.engine === 'postgres'
     ? { args: [], env: { PGSSLMODE: 'require' } }
     : { args: ['--ssl-mode=REQUIRED'], env: {} }
@@ -531,6 +540,7 @@ function pipelineOutcome(stdout: string): { said: string, codes: number[] | null
   const last = lines[lines.length - 1] ?? ''
   if (!/^\d+ \d+$/.test(last))
     return { said: lines.join('\n'), codes: null }
+
   return { said: lines.slice(0, -1).join('\n'), codes: last.split(' ').map(Number) }
 }
 
@@ -579,11 +589,13 @@ export async function writeDump(
   const timeoutMs = options.timeoutMs ?? DEFAULT_DUMP_TIMEOUT_SECONDS * 1000
   if (options.encrypt && options.via === 'pipe')
     throw new Error('An encrypted dump is written in-process; the kernel pipe cannot encrypt it.')
+
   const piped = !options.encrypt && (options.via ? options.via === 'pipe' : canPipe())
 
   // A partial left by a dump that was killed keeps the mode it was made with,
   // and opening it again would not change that.
   rmSync(partial, { force: true })
+
   try {
     if (piped)
       await pipeDump(command, partial, timeoutMs, password)
@@ -681,6 +693,7 @@ async function compressDump(command: DumpCommand, partial: string, timeoutMs: nu
   const deadline = setTimeout(expire, timeoutMs)
 
   let failure: unknown
+
   try {
     if (encryptor)
       writeAll(encryptor.header())
@@ -693,12 +706,15 @@ async function compressDump(command: DumpCommand, partial: string, timeoutMs: nu
     let batch: Uint8Array[] = []
     let batched = 0
     let members = 0
+
     for (;;) {
       const { done, value } = await reader.read()
       if (done)
         break
+
       batch.push(value)
       batched += value.length
+
       if (batched >= GZIP_BATCH_BYTES) {
         flush(batch)
         members++
@@ -758,6 +774,7 @@ export async function readDump(
   if (isEncryptedBackup(source)) {
     if (!options.key)
       throw new Error(`${source} is encrypted. Set DB_BACKUP_KEY to the backup key it was made with.`)
+
     await decryptRestore(command, source, options.key, password)
     return
   }
@@ -772,6 +789,7 @@ export async function readDump(
     const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
     if (code !== 0)
       throw toolError(command, stderr, code, password)
+
     return
   }
 
@@ -824,6 +842,7 @@ async function inflateRestore(command: DumpCommand, source: string, password?: s
 
   let inflating = true
   let failure: unknown
+
   try {
     // Iterating takes one chunk at a time and the flush waits for the tool to
     // have read it, so the inflated dump never accumulates here.
@@ -887,6 +906,7 @@ async function decryptRestore(command: DumpCommand, source: string, key: BackupK
 
   let decryptFailure: unknown
   let writing = false
+
   async function* frames(): AsyncGenerator<Buffer> {
     try {
       yield* decryptedChunks(source, key)
@@ -898,6 +918,7 @@ async function decryptRestore(command: DumpCommand, source: string, key: BackupK
   }
 
   let failure: unknown
+
   try {
     await pipeline(
       Readable.from(frames()),
@@ -979,15 +1000,18 @@ export async function dumpSqlite(source: string, destination: string, key?: Back
   const staging = mkdtempSync(`${destination}.snapshot-`)
   const snapshot = join(staging, 'snapshot.sqlite')
   const partial = `${destination}.partial`
+
   try {
     chmodSync(staging, BACKUP_DIR_MODE)
     const database = new Database(source, { readonly: true })
+
     try {
       database.exec(`VACUUM INTO '${snapshot.replace(/'/g, '\'\'')}'`)
     }
     finally {
       database.close()
     }
+
     chmodSync(snapshot, BACKUP_FILE_MODE)
     // Counted from the snapshot, so the counts are exactly what the dump holds.
     const tables = await countSqliteRows(snapshot)
@@ -1000,6 +1024,7 @@ export async function dumpSqlite(source: string, destination: string, key?: Back
     else {
       renameSync(snapshot, destination)
     }
+
     return tables
   }
   finally {
@@ -1025,14 +1050,17 @@ export async function restoreSqlite(source: string, live: string, stamp: number,
   // An encrypted dump is decrypted in full before the live file is touched,
   // so a wrong key or a damaged file leaves the database where it was.
   let restored = source
+
   if (isEncryptedBackup(source)) {
     if (!key)
       throw new Error(`${source} is encrypted. Set DB_BACKUP_KEY to the backup key it was made with.`)
+
     restored = `${live}.restoring-${stamp}`
     await decryptFile(source, restored, key)
   }
 
   let displaced: string | null = null
+
   if (existsSync(live)) {
     displaced = `${live}.replaced-${stamp}`
     renameSync(live, displaced)
@@ -1053,13 +1081,16 @@ export async function restoreSqlite(source: string, live: string, stamp: number,
 function copyFileWithMode(source: string, destination: string, mode: number): void {
   const input = openSync(source, 'r')
   let output: number | undefined
+
   try {
     output = openSync(destination, 'wx', mode)
     const buffer = Buffer.alloc(1024 * 1024)
+
     for (;;) {
       const got = readSync(input, buffer, 0, buffer.length, null)
       if (got === 0)
         break
+
       for (let offset = 0; offset < got;)
         offset += writeSync(output, buffer, offset, got - offset)
     }
@@ -1112,6 +1143,7 @@ export function toolFailureDetail(stderr: string | Buffer, bin?: string): string
     return lines[lines.length - 1] ?? ''
 
   const kept = [lines[errorAt]]
+
   for (const line of lines.slice(errorAt + 1)) {
     if (/^(?:detail|hint):/i.test(line))
       kept.push(line)
@@ -1213,9 +1245,11 @@ export function resolveBackupRetain(
   for (const [name, value] of sources) {
     if (value === undefined || value === null || String(value).trim() === '')
       continue
+
     const count = Number(String(value).trim())
     if (!Number.isInteger(count) || count < 1)
       throw new Error(`${name} must be a whole number of dumps to keep, at least 1; got ${JSON.stringify(value)}.`)
+
     return count
   }
 
@@ -1246,9 +1280,11 @@ export function resolveBackupTimeout(
   for (const [name, value] of sources) {
     if (value === undefined || value === null || String(value).trim() === '')
       continue
+
     const seconds = Number(String(value).trim())
     if (!Number.isFinite(seconds) || seconds <= 0)
       throw new Error(`${name} must be a number of seconds greater than 0; got ${JSON.stringify(value)}.`)
+
     return Math.round(seconds * 1000)
   }
 
@@ -1290,10 +1326,12 @@ export function resolveBackupDir(
   flag?: string,
 ): string {
   const configured = (databaseConfig as { backups?: { dir?: unknown } } | null | undefined)?.backups?.dir
+
   for (const candidate of [flag, env.DB_BACKUP_DIR, configured]) {
     if (typeof candidate === 'string' && candidate.trim())
       return candidate.trim()
   }
+
   return DEFAULT_BACKUP_DIR
 }
 
@@ -1336,18 +1374,21 @@ export function backupPolicyProblems(
   state: { hasKey: boolean, hasDestination: boolean, production: boolean },
 ): string[] {
   const problems: string[] = []
+
   if (policy.encrypt && !state.hasKey) {
     problems.push(
       'Backups must be encrypted (`backups.encrypt`, on under a compliance profile), and no backup key is set. '
       + 'Make one with `buddy db:backup-key`, keep a copy somewhere other than the backups, and set it as DB_BACKUP_KEY.',
     )
   }
+
   if (policy.requireDestination && state.production && !state.hasDestination) {
     problems.push(
       'Production backups must be copied offsite (`backups.requireDestination`, on under a compliance profile), and no destination is set. '
       + 'Set `backups.destination` in config/database.ts, or DB_BACKUP_DESTINATION, to s3://bucket/prefix or disk://name/prefix.',
     )
   }
+
   return problems
 }
 
@@ -1425,6 +1466,7 @@ export interface BackupBucketConfig {
 export function backupBucketConfig(destination: BackupDestination, s3: BackupS3Settings | undefined): BackupBucketConfig {
   if (destination.kind !== 's3')
     throw new TypeError(`${destination.kind}://${destination.target} names a disk, not a bucket.`)
+
   const credentials = s3?.credentials
   return {
     bucket: destination.target,
@@ -1457,11 +1499,13 @@ export interface OffsiteDiskOptions {
 export async function offsiteDisk(destination: BackupDestination, options: OffsiteDiskOptions = {}): Promise<OffsiteDiskLike> {
   if (options.disk)
     return options.disk
+
   const { createS3Storage, Storage } = await import('@stacksjs/storage')
   if (destination.kind === 'disk')
     return Storage.disk(destination.target) as unknown as OffsiteDiskLike
 
   let s3 = options.s3
+
   if (!s3) {
     const { filesystems, overridesReady } = await import('@stacksjs/config')
     // Before the app's own config is layered in, a read answers the framework
@@ -1560,6 +1604,7 @@ export async function listOffsiteBackups(
 
     const key = backupObjectKey(destination, name)
     let size = entry.size ?? entry.fileSize
+
     if (size === undefined && typeof disk.fileSize === 'function') {
       try {
         size = await disk.fileSize(key)
@@ -1611,6 +1656,7 @@ export async function pruneOffsiteBackups(
   for (const name of toRemove) {
     const dumpKey = backupObjectKey(destination, name)
     await deleteObject(dumpKey)
+
     try {
       await deleteObject(backupObjectKey(destination, `${name}.json`))
     }
@@ -1625,6 +1671,7 @@ export async function pruneOffsiteBackups(
 async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: string): Promise<void> {
   const fd = openSync(targetPath, 'w', BACKUP_FILE_MODE)
   const reader = stream.getReader()
+
   try {
     for (;;) {
       const { done, value } = await reader.read()
@@ -1632,6 +1679,7 @@ async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: stri
         break
       if (!value || value.length === 0)
         continue
+
       for (let offset = 0; offset < value.length;)
         offset += writeSync(fd, value, offset)
     }
@@ -1678,12 +1726,14 @@ export async function downloadOffsiteBackup(
   }
 
   let resolvedName = fileName
+
   if (resolvedName === 'latest') {
     const listed = await listOffsiteBackups(destination, { disk })
     const newest = listed[listed.length - 1]
     if (!newest) {
       throw new Error(`No backups found at ${formatOffsiteUri(destination, destination.prefix)}.`)
     }
+
     resolvedName = newest.name
   }
 
@@ -1693,6 +1743,7 @@ export async function downloadOffsiteBackup(
   const stageDir = mkdtempSync(join(options.tempDir ?? tmpdir(), 'stacks-restore-'))
   const cleanup = (): void => {
     process.off('exit', cleanup)
+
     try {
       rmSync(stageDir, { recursive: true, force: true })
     }
@@ -1705,12 +1756,14 @@ export async function downloadOffsiteBackup(
   process.once('exit', cleanup)
 
   let manifest: import('./backup-manifest').BackupManifest | null = null
+
   try {
     const localFile = join(stageDir, resolvedName)
     const dumpStream = await disk.getStream(dumpKey)
     await streamToFile(dumpStream, localFile)
 
     let hasManifest = false
+
     if (typeof disk.fileExists === 'function') {
       hasManifest = await disk.fileExists(manifestKey).catch(() => false)
     }
@@ -1741,6 +1794,7 @@ export async function downloadOffsiteBackup(
           `Offsite backup integrity check failed for ${resolvedName}: expected ${manifest.bytes} bytes per manifest, got ${actualBytes} bytes.`,
         )
       }
+
       const actualSha = await fileSha256(localFile)
       if (actualSha !== manifest.sha256) {
         throw new Error(

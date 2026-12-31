@@ -40,15 +40,19 @@ export default new Action({
     if (!Array.isArray(body.order) || body.order.length === 0) {
       return kanbanError('`order` must be a non-empty array of board ids.', 400)
     }
+
     if (body.order.length > 200) {
       return kanbanError('`order` cannot exceed 200 board ids.', 422)
     }
+
     const ids: number[] = []
+
     for (const v of body.order) {
       const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0) {
         return kanbanError('`order` contains an invalid id.', 400)
       }
+
       ids.push(n)
     }
     // Reject duplicates — they'd cause the same row to be written
@@ -72,6 +76,7 @@ export default new Action({
 
         const params: number[] = []
         const cases: string[] = []
+
         for (let i = 0; i < ids.length; i++) {
           const idParam = param(params.length + 1)
           params.push(ids[i]!)
@@ -79,11 +84,13 @@ export default new Action({
           params.push(i)
           cases.push(`WHEN ${idParam} THEN ${posParam}`)
         }
+
         const inPlaceholders = ids.map((id) => {
           const p = param(params.length + 1)
           params.push(id)
           return p
         }).join(',')
+
         await qb.unsafe(
           `UPDATE boards SET position = CASE id ${cases.join(' ')} END WHERE id IN (${inPlaceholders})`,
           params,
@@ -92,6 +99,7 @@ export default new Action({
       })
       if (!reordered)
         return kanbanError('A board was archived or deleted. Reload the board list and try again.', 409)
+
       return { reordered: ids.length }
     }
     catch (err) {

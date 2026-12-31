@@ -74,6 +74,7 @@ export async function redeemSessionHandoff(code: unknown, secret: string | null 
   const flow = await consumeOAuthFlow(code, { purpose: SESSION_HANDOFF_PURPOSE, browserSecret: secret })
   if (!flow || flow.userId === null)
     return null
+
   return { userId: flow.userId, data: flow.data }
 }
 

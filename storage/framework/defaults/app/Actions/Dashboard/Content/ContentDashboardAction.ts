@@ -63,9 +63,11 @@ function normalizedStatus(value: string | null): string {
 function monthKey(value: string | null): string | null {
   if (!value)
     return null
+
   const date = new Date(value)
   if (Number.isNaN(date.getTime()))
     return null
+
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
@@ -89,9 +91,11 @@ export function buildContentOverview(input: ContentOverviewInput) {
   }
 
   const commentCountsByPost = new Map<number, number>()
+
   for (const comment of input.comments) {
     if (comment.post_id == null)
       continue
+
     const postId = Number(comment.post_id)
     commentCountsByPost.set(postId, (commentCountsByPost.get(postId) || 0) + 1)
   }
@@ -148,14 +152,17 @@ export function buildContentOverview(input: ContentOverviewInput) {
     }))
 
   const viewsByMonth = new Map<string, number>()
+
   for (const content of [...posts, ...pages]) {
     const key = monthKey(content.published_at || content.created_at)
     if (key)
       viewsByMonth.set(key, (viewsByMonth.get(key) || 0) + content.views)
   }
+
   const viewKeys = [...viewsByMonth.keys()].sort()
 
   const categoryCounts = new Map<string, number>()
+
   for (const post of posts) {
     const names = (categoryIdsByPost.get(post.id) || [])
       .map(categoryId => categories.get(categoryId))
@@ -164,6 +171,7 @@ export function buildContentOverview(input: ContentOverviewInput) {
     for (const name of resolved)
       categoryCounts.set(name, (categoryCounts.get(name) || 0) + 1)
   }
+
   const categoryRows = [...categoryCounts.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
 
   return {
@@ -194,6 +202,7 @@ function requestedDays(request: RequestInstance): number {
   const value = Number(request.get('days') || 30)
   if (value === 0)
     return 0
+
   return ALLOWED_RANGES.has(value) ? value : 30
 }
 
@@ -203,6 +212,7 @@ const WHERE_IN_CHUNK_SIZE = 400
 function threshold(days: number): string | null {
   if (days === 0)
     return null
+
   const date = new Date()
   date.setUTCDate(date.getUTCDate() - days)
   return sqlDateTime(date)
@@ -245,6 +255,7 @@ export default new Action({
 
       const postIds = posts.map(post => Number(post.id)).filter(Number.isSafeInteger)
       const categoryRelations: ContentOverviewRelationRow[] = []
+
       for (let i = 0; i < postIds.length; i += WHERE_IN_CHUNK_SIZE) {
         const chunk = postIds.slice(i, i + WHERE_IN_CHUNK_SIZE)
         const rows = await db

@@ -23,6 +23,7 @@ export function onAccount(handlers: {
   updated?: WebhookHandler
   deauthorized?: WebhookHandler
 }): void {
+
   if (handlers.updated) onWebhookEvent('account.updated', handlers.updated)
   if (handlers.deauthorized) onWebhookEvent('account.application.deauthorized', handlers.deauthorized)
 }
@@ -37,6 +38,7 @@ export function onPayout(handlers: {
   paid?: WebhookHandler
   failed?: WebhookHandler
 }): void {
+
   if (handlers.created) onWebhookEvent('payout.created', handlers.created)
   if (handlers.paid) onWebhookEvent('payout.paid', handlers.paid)
   if (handlers.failed) onWebhookEvent('payout.failed', handlers.failed)

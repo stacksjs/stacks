@@ -15,6 +15,7 @@ export function escapeDashboardCsvCell(value: unknown): string {
 export function triggerCsvBlobDownload(lines: string[], filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined')
     return
+
   const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' })
   const objectUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -30,6 +31,7 @@ export function triggerCsvBlobDownload(lines: string[], filename: string): void 
 export function triggerJsonBlobDownload(payload: unknown, filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined')
     return
+
   const serialized = `${JSON.stringify(payload, null, 2)}\n`
   const blob = new Blob([serialized], { type: 'application/json;charset=utf-8' })
   const objectUrl = URL.createObjectURL(blob)
@@ -46,6 +48,7 @@ export function triggerJsonBlobDownload(payload: unknown, filename: string): voi
 export function triggerTextBlobDownload(content: string, filename: string, mimeType = 'text/plain;charset=utf-8'): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined')
     return
+
   const blob = new Blob([content], { type: mimeType })
   const objectUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -61,6 +64,7 @@ export function triggerTextBlobDownload(content: string, filename: string, mimeT
 export async function copyToClipboard(text: string): Promise<boolean> {
   if (!text)
     return false
+
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
       await navigator.clipboard.writeText(text)
@@ -70,8 +74,10 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       // Fall through to legacy selection copy for non-HTTPS local origins.
     }
   }
+
   if (typeof document === 'undefined')
     return false
+
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
@@ -81,12 +87,14 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   document.body.appendChild(textarea)
   textarea.select()
   let copied = false
+
   try {
     copied = document.execCommand('copy')
   }
   catch {
     copied = false
   }
+
   textarea.remove()
   return copied
 }
@@ -98,14 +106,18 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 export function safeHttpUrl(value: unknown): string {
   if (typeof value !== 'string')
     return ''
+
   const trimmed = value.trim()
   if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return ''
+
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\'))
       return ''
+
     return trimmed
   }
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : ''

@@ -69,9 +69,11 @@ export function holdBackDestructiveChanges(
     const table = statement.match(DROP_TABLE)
     if (table?.[1] && heldTables.has(lower(table[1])))
       return false
+
     const column = statement.match(DROP_COLUMN)
     if (column?.[1] && column[2] && heldColumns.has(`${lower(column[1])}.${lower(column[2])}`))
       return false
+
     return true
   })
 
@@ -120,6 +122,7 @@ export function planKeepingHeldBackChanges(
     if (operation.kind === 'rebuild_table') {
       // The table is as the previous snapshot describes it until the rebuild runs.
       const position = index.get(name)
+
       if (position === undefined) {
         index.set(name, tables.length)
         tables.push(old)
@@ -134,6 +137,7 @@ export function planKeepingHeldBackChanges(
       const position = index.get(name)
       if (position === undefined)
         continue
+
       const table = tables[position]!
       const column = old.columns.find(candidate => lower(candidate.name) === lower(operation.column))
       if (column && !table.columns.some(candidate => lower(candidate.name) === lower(column.name)))
@@ -152,5 +156,6 @@ export function describeHeldBackChange(operation: MigrationOperation): string {
     return `column "${operation.table}"."${operation.column}" (not dropped; its data is untouched)`
   if (operation.kind === 'rebuild_table')
     return `table "${operation.table}" (not rebuilt, because rebuilding it would drop a held-back column)`
+
   return `${operation.kind} on "${operation.table}"`
 }

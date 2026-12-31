@@ -45,6 +45,7 @@ function toMs(value: string | number | Date | null | undefined): number | null {
     return Number.isFinite(value.getTime()) ? value.getTime() : null
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : null
+
   const parsed = new Date(value).getTime()
   return Number.isFinite(parsed) ? parsed : null
 }
@@ -92,6 +93,7 @@ export function evaluateStepUpRequirement(
   }
 
   const verifiedMs = toMs(session.lastVerifiedAt)
+
   if (verifiedMs === null || !session.verifiedFactor) {
     return {
       allowed: false,
@@ -115,6 +117,7 @@ export function evaluateStepUpRequirement(
   }
 
   const ageSeconds = (now.getTime() - verifiedMs) / 1000
+
   if (ageSeconds < -30 || ageSeconds > maxAgeSeconds) {
     return {
       allowed: false,

@@ -30,6 +30,7 @@ export function matchesPermission(granted: string, required: string): boolean {
     const prefix = granted.slice(0, -1)
     if (!required.startsWith(prefix) || required.length <= prefix.length)
       return false
+
     return !required.slice(prefix.length).split(sep).some(seg => seg.length === 0)
   }
 
@@ -51,11 +52,13 @@ export function matchesPermission(granted: string, required: string): boolean {
   for (let i = 0; i < grantedParts.length; i++) {
     const pattern = grantedParts[i]!
     const segment = requiredParts[i]!
+
     if (pattern === '*') {
       if (!segment)
         return false
       continue
     }
+
     if (pattern !== segment)
       return false
   }
@@ -95,6 +98,7 @@ export function defineRolePermissions<const TRole extends string, const TPermiss
   grants: RolePermissionMap<TRole, TPermission>,
 ): RolePermissions<TRole, TPermission> {
   const frozenGrants = Object.create(null) as RolePermissionMap<TRole, TPermission>
+
   for (const [role, permissions] of Object.entries(grants)) {
     frozenGrants[role as TRole] = Object.freeze([...(permissions as readonly TPermission[])])
   }

@@ -3,22 +3,28 @@
  */
 function stripLeadingComments(sql: string): string {
   let pos = 0
+
   while (pos < sql.length) {
     while (pos < sql.length && /\s/.test(sql[pos]!)) pos++
+
     if (sql.startsWith('--', pos)) {
       const nl = sql.indexOf('\n', pos)
       if (nl === -1) return ''
+
       pos = nl + 1
       continue
     }
+
     if (sql.startsWith('/*', pos)) {
       const end = sql.indexOf('*/', pos + 2)
       if (end === -1) return ''
+
       pos = end + 2
       continue
     }
     break
   }
+
   return sql.slice(pos)
 }
 

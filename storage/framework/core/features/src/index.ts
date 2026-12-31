@@ -291,12 +291,16 @@ export function migrationTable(filename: string): string | null {
   const name = migrationBasename(filename)
   const inMatch = name.match(/[-_]index-in-([a-z0-9_]+)\.sql$/i)
   if (inMatch) return inMatch[1]?.toLowerCase() ?? null
+
   const createMatch = name.match(/-create-([a-z0-9_]+)-table\.sql$/i)
   if (createMatch) return createMatch[1]?.toLowerCase() ?? null
+
   const alignMatch = name.match(/-align-([a-z0-9_]+)-table\.sql$/i)
   if (alignMatch) return alignMatch[1]?.toLowerCase() ?? null
+
   const alterMatch = name.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
   if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
+
   const backfillMatch = name.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
   if (backfillMatch) return backfillMatch[1]?.toLowerCase() ?? null
   // `<ts>-rebuild-<table>.sql` is what the generator names a SQLite table
@@ -304,6 +308,7 @@ export function migrationTable(filename: string): string | null {
   // the weaker of the two answers.
   const rebuildMatch = name.match(/-rebuild-([a-z0-9_]+)\.sql$/i)
   if (rebuildMatch) return rebuildMatch[1]?.toLowerCase() ?? null
+
   return null
 }
 
@@ -341,17 +346,23 @@ export function migrationSqlTables(sql: string): string[] {
   // ON UPDATE, DO UPDATE and ON DUPLICATE KEY UPDATE are clauses on the
   // previous target, not separate writes to a table named CASCADE or SET.
   const pattern = /\b(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?|(?<!\b(?:ON(?:\s+DUPLICATE\s+KEY)?|DO)\s+)UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|(?:INSERT(?:\s+OR\s+\w+)?|REPLACE)\s+INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+(?:["`]?(\w+)["`]?\s*\.\s*)?["`]?([a-zA-Z0-9_]+)["`]?/gi
+
   for (const match of stripped.matchAll(pattern)) {
     const schema = match[1]?.toLowerCase()
     if (schema === 'temp') continue
+
     const raw = match[2]!.toLowerCase()
+
     if (schema && schema !== 'main' && schema !== 'public') {
       tables.add(`${schema}.${raw}`)
       continue
     }
+
     if (raw === 'sqlite_sequence' || raw === 'add') continue
+
     tables.add(raw.replace(/^_qb_tmp_/, ''))
   }
+
   return [...tables]
 }
 
@@ -375,16 +386,20 @@ export function migrationFeatureFromSql(sql: string): FeatureName | null {
     if (!match[2]!.toLowerCase().startsWith('_qb_tmp_'))
       return null
   }
+
   const tables = migrationSqlTables(sql)
   if (tables.length === 0) return null
 
   let owner: FeatureName | null = null
+
   for (const table of tables) {
     const feature = TABLE_TO_FEATURE.get(table)
     if (!feature) return null
     if (owner !== null && owner !== feature) return null
+
     owner = feature
   }
+
   return owner
 }
 
@@ -397,19 +412,24 @@ export function migrationFeature(filename: string, sql?: string): FeatureName | 
   for (const [pattern, feature] of MULTI_TABLE_FEATURE_MIGRATIONS) {
     if (pattern.test(filename)) return feature
   }
+
   const table = migrationTable(filename)
+
   if (table) {
     const owner = TABLE_TO_FEATURE.get(table.toLowerCase())
     if (owner) return owner
   }
+
   if (sql !== undefined)
     return migrationFeatureFromSql(sql)
+
   return null
 }
 
 /** Whether a project file is still the unmodified copy of its template. */
 function isPublishedTemplate(file: string, template: string): boolean {
   if (!existsSync(template)) return false
+
   try {
     return readFileSync(file).equals(readFileSync(template))
   }
@@ -422,21 +442,27 @@ function isPublishedTemplate(file: string, template: string): boolean {
 export function appModelFiles(root: string = projectPath(), templateRoot: string = frameworkPath('defaults')): string[] {
   const modelsDir = join(root, 'app/Models')
   if (!existsSync(modelsDir)) return []
+
   const featureModelPaths = FEATURE_NAMES.flatMap(feature => FEATURE_FILES[feature])
     .filter(path => path.startsWith('app/Models/'))
   const files: string[] = []
   const collect = (directory: string, relative: string): void => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (entry.name.startsWith('.') || /^index\.[cm]?[jt]s$/.test(entry.name)) continue
+
       const file = join(directory, entry.name)
       const rel = `${relative}/${entry.name}`
+
       if (entry.isDirectory()) {
         collect(file, rel)
         continue
       }
+
       if (!entry.isFile() || /\.d\.[cm]?ts$/.test(entry.name) || !/\.[cm]?[jt]s$/.test(entry.name)) continue
+
       const scaffold = featureModelPaths.some(path => path.endsWith('/') ? rel.startsWith(path) : rel === path)
       if (scaffold && isPublishedTemplate(file, join(templateRoot, rel))) continue
+
       files.push(file)
     }
   }
@@ -453,15 +479,19 @@ export function appModelClaimsTable(table: string, root: string = projectPath(),
   return appModelFiles(root, templateRoot).some((file) => {
     let previous = ''
     let key = ''
+
     for (const [part] of readFileSync(file, 'utf8').matchAll(token)) {
       if (part.startsWith('//') || part.startsWith('/*')) continue
+
       if (previous === ':' && (key === 'table' || key === '"table"' || key === "'table'")) {
         if (/^['"`]/.test(part) && part.slice(1, -1) === table && !(part.startsWith('`') && part.includes('${')))
           return true
       }
+
       key = previous
       previous = part
     }
+
     return false
   })
 }
@@ -500,12 +530,15 @@ export const CMS_SUBSYSTEM_MODELS: Record<CmsSubsystem, readonly string[]> = {
  */
 export function cmsTablesForSubsystems(enabled: Readonly<Record<CmsSubsystem, boolean>>): string[] {
   const tables = new Set<string>()
+
   for (const subsystem of CMS_SUBSYSTEMS) {
     if (!enabled[subsystem])
       continue
+
     for (const table of CMS_SUBSYSTEM_TABLES[subsystem])
       tables.add(table)
   }
+
   if (enabled.pages || enabled.posts)
     tables.add('authors')
   if (enabled.taxonomy && enabled.posts)
@@ -523,10 +556,12 @@ export function cmsDisabledTables(enabled: Readonly<Record<CmsSubsystem, boolean
 export function cmsModelAllowed(modelName: string, enabled: Readonly<Record<CmsSubsystem, boolean>>): boolean {
   if (modelName === 'Author')
     return Boolean(enabled.pages || enabled.posts)
+
   for (const subsystem of CMS_SUBSYSTEMS) {
     if (CMS_SUBSYSTEM_MODELS[subsystem].includes(modelName))
       return Boolean(enabled[subsystem])
   }
+
   return true
 }
 
@@ -538,9 +573,11 @@ export function normalizeCmsTablePrefix(prefix: unknown): string {
     return ''
   if (typeof prefix !== 'string')
     throw new TypeError(`[cms] config.cms.tablePrefix must be a string, received ${typeof prefix}.`)
+
   const trimmed = prefix.trim()
   if (!VALID_TABLE_PREFIX.test(trimmed))
     throw new RangeError(`[cms] Invalid config.cms.tablePrefix "${prefix}". Use ASCII letters, digits, and underscores starting with a letter (for example "cms_").`)
+
   return trimmed
 }
 
@@ -608,6 +645,7 @@ export function rewriteCmsMigrationForPrefix(
   for (const match of code.matchAll(tablePattern)) {
     const name = match[5]!
     const replacement = prefixedTable(name)
+
     if (name !== replacement) {
       const start = match.indices![5]![0]
       edits.push({ start, name, replacement })

@@ -24,6 +24,7 @@ async function dependencySnapshot(): Promise<DependencySnapshot> {
   const lockPath = join(projectRoot, 'bun.lock')
 
   let lockStat
+
   try {
     lockStat = await stat(lockPath)
   }
@@ -64,31 +65,40 @@ async function dependencySnapshot(): Promise<DependencySnapshot> {
   for (const wsKey of Object.keys(workspaces)) {
     const ws = workspaces[wsKey]
     if (!ws) continue
+
     const allDeps = { ...ws.dependencies, ...ws.devDependencies }
+
     for (const depName of Object.keys(allDeps)) {
       if (declaredSet.has(depName)) continue
+
       declaredSet.add(depName)
       const version = allDeps[depName]
       const isWorkspace = workspaceNames.has(depName)
       declared.push({ name: depName, version, isWorkspace, isScoped: depName.includes('/') })
     }
   }
+
   declared.sort((a, b) => String(a.name).localeCompare(String(b.name)))
 
   const transitiveSet = new Set<string>()
+
   for (const value of Object.values(lockfile.packages || {})) {
     const resolution = value[0]
     if (resolution.includes('@workspace:')) continue
+
     const versionSeparator = resolution.startsWith('@')
       ? resolution.indexOf('@', 1)
       : resolution.lastIndexOf('@')
     if (versionSeparator <= 0) continue
+
     const name = resolution.slice(0, versionSeparator)
     const version = resolution.slice(versionSeparator + 1)
     if (declaredSet.has(name) || transitiveSet.has(name)) continue
+
     transitiveSet.add(name)
     transitive.push({ name, version, isScoped: name.includes('/') })
   }
+
   transitive.sort((a, b) => String(a.name).localeCompare(String(b.name)))
 
   const workspaceCount = declared.filter(p => p.isWorkspace).length

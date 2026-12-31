@@ -183,6 +183,7 @@ const CSR_PATTERN = /-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----[\s\S]+-----END
 
 function assertNotAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return
+
   throw new AppleProvisioningError({
     code: 'cancelled',
     severity: 'error',
@@ -225,6 +226,7 @@ export function evaluateExpiry(
   }
 
   const timestamp = Date.parse(raw)
+
   if (!Number.isFinite(timestamp)) {
     return {
       resource: input.resource,
@@ -355,6 +357,7 @@ function plistDate(xml: string, key: string): string | null {
 function plistStringArray(xml: string, key: string): string[] {
   const block = new RegExp(`<key>${key}</key>\\s*<array>([\\s\\S]*?)</array>`).exec(xml)
   if (!block?.[1]) return []
+
   return [...block[1].matchAll(/<string>([^<]*)<\/string>/g)].map(m => m[1]!.trim()).filter(Boolean)
 }
 
@@ -362,6 +365,7 @@ function applicationIdentifierMatches(declared: string, expectedTeamId: string, 
   const target = `${expectedTeamId}.${expectedBundleId}`
   if (declared === target) return true
   if (!declared.endsWith('.*')) return false
+
   const prefix = declared.slice(0, -1) // keeps trailing `.`
   return target.startsWith(prefix)
 }
@@ -428,6 +432,7 @@ export function inspectProvisioningProfilePlist(
 
 function certificateSha1(base64Content: string | undefined): string | null {
   if (!base64Content) return null
+
   return createHash('sha1').update(Buffer.from(base64Content, 'base64')).digest('hex').toUpperCase()
 }
 
@@ -468,6 +473,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       remediation: 'Use platform "IOS" or "MAC_OS".',
     })
   }
+
   if (!BUNDLE_ID_PATTERN.test(options.bundleId.trim())) {
     throw new AppleProvisioningError({
       code: 'invalid-input',
@@ -476,6 +482,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       remediation: 'Supply a reverse-DNS bundle identifier such as com.example.app.',
     })
   }
+
   if (!options.appName.trim()) {
     throw new AppleProvisioningError({
       code: 'invalid-input',
@@ -484,6 +491,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       remediation: 'Pass a non-empty appName.',
     })
   }
+
   const mode = options.mode ?? 'plan'
   if (mode !== 'plan' && mode !== 'apply') {
     throw new AppleProvisioningError({
@@ -493,6 +501,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       remediation: 'Use mode "plan" or "apply".',
     })
   }
+
   if (options.expiryWarningDays !== undefined && (!Number.isFinite(options.expiryWarningDays) || options.expiryWarningDays < 0)) {
     throw new AppleProvisioningError({
       code: 'invalid-input',
@@ -501,6 +510,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       remediation: 'Pass 0 or a positive number of days.',
     })
   }
+
   for (const capability of options.capabilities ?? []) {
     if (!CAPABILITY_PATTERN.test(capability.trim())) {
       throw new AppleProvisioningError({
@@ -511,6 +521,7 @@ function validateOptions(options: ReconcileAppleResourcesOptions): void {
       })
     }
   }
+
   for (const [certType, csr] of Object.entries(options.csrs ?? {})) {
     if (csr !== undefined && !CSR_PATTERN.test(csr)) {
       throw new AppleProvisioningError({
@@ -563,6 +574,7 @@ export async function reconcileAppleSigningResources(
 
   const wrapCall = async <T>(fn: () => Promise<T>): Promise<T> => {
     assertNotAborted(options.signal)
+
     try {
       return await fn()
     }
@@ -570,6 +582,7 @@ export async function reconcileAppleSigningResources(
       const diagnosed = diagnoseAppleApiError(error)
       if (diagnosed)
         throw new AppleProvisioningError(diagnosed, { cause: error })
+
       throw error
     }
   }
@@ -615,6 +628,7 @@ export async function reconcileAppleSigningResources(
     bundleRow = created?.data
     if (!bundleRow?.id)
       throw new Error(`App Store Connect did not return an id when registering bundle id ${bundleId}`)
+
     bundleIdentifier = {
       id: String(bundleRow.id),
       identifier: bundleId,
@@ -627,6 +641,7 @@ export async function reconcileAppleSigningResources(
 
   // 2. Reconcile Bundle ID Capabilities
   const capabilities: AppleCapabilityPlan[] = []
+
   if (requestedCapabilities.length > 0) {
     const existingCapabilities = bundleIdentifier.id
       ? await wrapCall(() =>
@@ -636,6 +651,7 @@ export async function reconcileAppleSigningResources(
 
     for (const capabilityType of requestedCapabilities) {
       const existing = existingCapabilities.find(row => row?.attributes?.capabilityType === capabilityType)
+
       if (existing) {
         capabilities.push({ capabilityType, id: String(existing.id), action: 'reuse' })
       }
@@ -694,12 +710,15 @@ export async function reconcileAppleSigningResources(
         const aLocal = a.sha1 && localSha1Set.has(a.sha1) ? 1 : 0
         const bLocal = b.sha1 && localSha1Set.has(b.sha1) ? 1 : 0
         if (aLocal !== bLocal) return bLocal - aLocal
+
         return String(b.expiresAt ?? '').localeCompare(String(a.expiresAt ?? ''))
       })
 
     const selected = validCandidates[0]
+
     if (selected) {
       expiryDiagnostics.push(selected.diag)
+
       if (selected.diag.status === 'expiring-soon') {
         prerequisites.push({
           code: 'expiring-certificate',
@@ -708,6 +727,7 @@ export async function reconcileAppleSigningResources(
           remediation: `Rotate the ${spec.type} certificate before ${selected.diag.expiresAt?.slice(0, 10) ?? 'expiry'}.`,
         })
       }
+
       certificates.push({
         type: spec.type,
         id: String(selected.row.id),
@@ -737,6 +757,7 @@ export async function reconcileAppleSigningResources(
     }
 
     const csr = options.csrs?.[spec.type]
+
     if (!csr) {
       certificates.push({
         type: spec.type,
@@ -784,6 +805,7 @@ export async function reconcileAppleSigningResources(
     const row = created?.data
     if (!row?.id)
       throw new Error(`App Store Connect did not return an id when creating ${spec.type} certificate`)
+
     const content = typeof row.attributes?.certificateContent === 'string' ? row.attributes.certificateContent : undefined
     const sha1 = certificateSha1(content)
     const expiresAt = typeof row.attributes?.expirationDate === 'string' ? row.attributes.expirationDate : null
@@ -817,6 +839,7 @@ export async function reconcileAppleSigningResources(
     )
 
     const matchingProfiles = profileRows.filter(row => row?.attributes?.profileType === profileType)
+
     for (const row of matchingProfiles) {
       const pName = String(row?.attributes?.name ?? profileName)
       const pState = String(row?.attributes?.profileState ?? '')
@@ -831,6 +854,7 @@ export async function reconcileAppleSigningResources(
         const linkedCerts = await wrapCall(() =>
           client.pages(`/v1/profiles/${encodeURIComponent(String(row.id))}/certificates?limit=200&fields[certificates]=serialNumber`, options.signal),
         )
+
         if (linkedCerts.some(cert => String(cert.id) === appDistributionCertId)) {
           reusedProfile = { row, diag }
           continue
@@ -864,6 +888,7 @@ export async function reconcileAppleSigningResources(
   if (reusedProfile) {
     const { row, diag } = reusedProfile
     expiryDiagnostics.push(diag)
+
     if (diag.status === 'expiring-soon') {
       prerequisites.push({
         code: 'expiring-profile',
@@ -872,6 +897,7 @@ export async function reconcileAppleSigningResources(
         remediation: `Regenerate provisioning profile "${diag.name}" before ${diag.expiresAt?.slice(0, 10) ?? 'expiry'}.`,
       })
     }
+
     profile = {
       id: String(row.id),
       name: String(row.attributes?.name ?? profileName),
@@ -881,6 +907,7 @@ export async function reconcileAppleSigningResources(
       expirationDate: diag.expiresAt,
       action: 'reuse',
     }
+
     if (typeof row.attributes?.profileContent === 'string') {
       artifacts.profile = {
         id: String(row.id),
@@ -919,6 +946,7 @@ export async function reconcileAppleSigningResources(
       await wrapCall(() => client.request(`/v1/profiles/${encodeURIComponent(staleId)}`, { method: 'DELETE', signal: options.signal }))
       mutations.push({ resource: 'profile', action: 'deleted', id: staleId, detail: `stale managed profile ${profileName}` })
     }
+
     const created = await wrapCall(() =>
       client.request('/v1/profiles', {
         method: 'POST',
@@ -938,6 +966,7 @@ export async function reconcileAppleSigningResources(
     const row = created?.data
     if (!row?.id || typeof row.attributes?.profileContent !== 'string')
       throw new Error(`App Store Connect created no usable ${profileType} profile for ${bundleId}`)
+
     const expiresAt = typeof row.attributes?.expirationDate === 'string' ? row.attributes.expirationDate : null
     const diag = evaluateExpiry(
       { resource: 'profile', id: String(row.id), name: String(row.attributes?.name ?? profileName), profileState: String(row.attributes?.profileState ?? 'ACTIVE'), expiresAt },
@@ -1025,11 +1054,13 @@ export function enrichProvisioningReport(
 
   for (const cert of report.certificates ?? []) {
     if (!cert.expirationDate) continue
+
     const diag = evaluateExpiry(
       { resource: 'certificate', id: cert.id, name: cert.displayName ?? cert.name ?? cert.type ?? 'Apple Certificate', certificateType: cert.type, expiresAt: cert.expirationDate },
       options,
     )
     expiryDiagnostics.push(diag)
+
     if (diag.status === 'expired') {
       prerequisites.push({
         code: 'expired-certificate',
@@ -1054,6 +1085,7 @@ export function enrichProvisioningReport(
       options,
     )
     expiryDiagnostics.push(diag)
+
     if (diag.status === 'expired') {
       prerequisites.push({
         code: 'expired-profile',
@@ -1098,10 +1130,12 @@ export function formatAppleProvisioningSummary(receipt: AppleProvisioningReceipt
     lines.push(`  certificate ${cert.type}: ${cert.action}${cert.id ? ` (${cert.id})` : ''}`)
   lines.push(`  profile ${receipt.profile.name}: ${receipt.profile.action}${receipt.profile.id ? ` (${receipt.profile.id})` : ''}`)
   lines.push(`  appRecord: ${receipt.appRecord.exists ? `present (${receipt.appRecord.id})` : 'missing'}`)
+
   for (const diag of receipt.expiryDiagnostics) {
     if (diag.status === 'expired' || diag.status === 'expiring-soon')
       lines.push(`  expiry [${diag.status}]: ${diag.message}`)
   }
+
   for (const prereq of receipt.prerequisites)
     lines.push(`  prerequisite [${prereq.severity}/${prereq.code}]: ${prereq.message}`)
   lines.push(`  receiptSha256: ${receipt.receiptSha256}`)

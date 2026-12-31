@@ -52,6 +52,7 @@ function json(body: unknown, status = 200): Response {
     'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'Referrer-Policy': 'no-referrer',
   } })
 }
+
 const invalid = () => json({ error: 'invalid_request' }, 400)
 
 /**
@@ -63,12 +64,14 @@ const invalid = () => json({ error: 'invalid_request' }, 400)
 export function createOAuthAuthorizationServer(options: OAuthAuthorizationServerOptions): OAuthAuthorizationServer {
   if (!/^\/(?!\/)[^?#\\]*$/.test(options.consentPage) || /[\u0000-\u0020]/.test(options.consentPage))
     throw new TypeError('OAuth consentPage must be a local absolute path.')
+
   const provider = () => typeof options.provider === 'function' ? options.provider() : options.provider
   const identity = async (request: Request) => {
     const subject = await options.authenticate(request)
     if (subject instanceof Response) return subject
     if (!subject || !/^[A-Za-z0-9_.:-]{1,255}$/.test(subject.type) || !Number.isSafeInteger(subject.id) || subject.id <= 0 || !subject.label.trim())
       return json({ error: 'authentication_required' }, 401)
+
     return subject
   }
   const method = (request: Request, expected: string) => request.method !== expected
@@ -76,9 +79,11 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
   const wire = async (request: Request, handler: (body: string) => Promise<Response>) => {
     const denied = method(request, 'POST')
     if (denied) return denied
+
     try { return await handler(await readTextBody(request, 16_384)) }
     catch (error) {
       if (error instanceof RequestBodyError) return json({ error: 'invalid_request' }, error.status)
+
       throw error
     }
   }
@@ -92,48 +97,60 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
           : options.oidc.jwksKeys
         return createJwksResponse(keys)
       }
+
       if (options.oidc?.signingKey) {
         const key = typeof options.oidc.signingKey === 'function'
           ? await options.oidc.signingKey()
           : options.oidc.signingKey
         return createJwksResponse([key])
       }
+
       return createJwksResponse()
     },
     async register(request: Request): Promise<Response> {
       const denied = method(request, 'POST')
       if (denied) return denied
+
       try { return await handleDynamicOAuthRegistration(provider(), await readJsonBody(request, 16_384)) }
       catch (error) {
         if (error instanceof RequestBodyError) return json({ error: 'invalid_client_metadata' }, error.status)
+
         throw error
       }
     },
     async begin(request: Request): Promise<Response> {
       const denied = method(request, 'GET')
       if (denied) return denied
+
       const resolved = provider()
       const browser = oauthAuthorizationBrowserSession(request, resolved)
+
       try {
         const result = await beginOAuthAuthorizationRequest({ provider: resolved, query: new URL(request.url).searchParams, browserSessionId: browser.id })
         return new Response(null, { status: 302, headers: { Location: `${options.consentPage}?request_id=${encodeURIComponent(result.requestId)}`, 'Set-Cookie': browser.cookie, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
       }
       catch (error) {
         if (!(error instanceof OAuthAuthorizationRequestError)) throw error
+
         return oauthAuthorizationRequestErrorResponse(error, resolved.issuer) ?? invalid()
       }
     },
     async consent(request: Request): Promise<Response> {
       if (!['GET', 'POST'].includes(request.method)) return method(request, 'GET, POST')!
+
       const subject = await identity(request)
       if (subject instanceof Response) return subject
+
       const resolved = provider()
       if (request.method === 'POST') return handleOAuthAuthorizationConsentRequest({ provider: resolved, request, subjectType: subject.type, subjectId: subject.id, workspaceId: subject.workspaceId, resolveWorkspaceId: subject.resolveWorkspaceId })
+
       const params = new URL(request.url).searchParams
       if (params.getAll('request_id').length !== 1 || [...params.keys()].some(key => key !== 'request_id')) return invalid()
       if (resolved.consent.resolveWorkspace && !await bindOAuthAuthorizationRequestWorkspace(params.get('request_id')!, oauthAuthorizationBrowserSession(request, resolved).id, subject.workspaceId ?? null)) return invalid()
+
       const consent = await loadOAuthAuthorizationConsentView({ provider: resolved, requestId: params.get('request_id')!, browserSessionId: oauthAuthorizationBrowserSession(request, resolved).id })
       if (!consent) return invalid()
+
       return json({ consent, user: { id: subject.id, name: subject.label } })
     },
     token: (request: Request) => wire(request, (body) => {
@@ -148,19 +165,24 @@ export function createOAuthAuthorizationServer(options: OAuthAuthorizationServer
     async connections(request: Request): Promise<Response> {
       const denied = method(request, 'GET')
       if (denied) return denied
+
       const subject = await identity(request)
       if (subject instanceof Response) return subject
+
       const connections = (await listOAuthConnections(subject.type, subject.id)).filter(connection => !options.connectionAudience || connection.audiences.includes(options.connectionAudience))
       return json({ connections })
     },
     async disconnect(request: Request, grantId: string): Promise<Response> {
       const denied = method(request, 'DELETE')
       if (denied) return denied
+
       const subject = await identity(request)
       if (subject instanceof Response) return subject
+
       const connections = await listOAuthConnections(subject.type, subject.id)
       if (!connections.some(connection => connection.grantId === grantId && (!options.connectionAudience || connection.audiences.includes(options.connectionAudience))))
         return json({ disconnected: false })
+
       return json({ disconnected: await disconnectOAuthGrant(subject.type, subject.id, grantId) })
     },
   }

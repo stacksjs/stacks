@@ -44,6 +44,7 @@ export function nominatimPrecision(entry: Record<string, unknown>): NominatimPre
     return 'postal'
   if (['city', 'town', 'village', 'suburb', 'neighbourhood'].includes(addressType))
     return 'locality'
+
   return 'unknown'
 }
 
@@ -53,16 +54,19 @@ const RELEVANCE: Record<NominatimPrecision, number> = { rooftop: 1, street: 0.8,
 function coordinate(value: unknown): number {
   if (typeof value === 'number')
     return value
+
   return typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
 }
 
 function toResult(entry: Record<string, unknown> | null): GeocodingResult | null {
   if (!entry)
     return null
+
   const lat = coordinate(entry.lat)
   const lng = coordinate(entry.lon)
   if (!isValidLatLng({ lat, lng }))
     return null
+
   const precision = nominatimPrecision(entry)
   const box = Array.isArray(entry.boundingbox) ? (entry.boundingbox as unknown[]).map(coordinate) : []
   return {
@@ -100,6 +104,7 @@ function postalMatches(requested: string, returned: string): boolean {
     return true
   if (/^\d{9}$/.test(req) && /^\d{5}$/.test(ret) && req.startsWith(ret))
     return true
+
   return false
 }
 
@@ -111,6 +116,7 @@ function cityMatches(requested: string, found: Record<string, string>): boolean 
   const req = normalizeLocality(requested)
   if (!req)
     return true
+
   const candidates = [
     found.city,
     found.town,
@@ -125,6 +131,7 @@ function cityMatches(requested: string, found: Record<string, string>): boolean 
 
   if (candidates.length === 0)
     return true
+
   return candidates.includes(req)
 }
 
@@ -147,11 +154,13 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
 
   const get = (url: URL, signal?: AbortSignal) => {
     const cacheKey = `nominatim:GET:${url.href}`
+
     if (cache) {
       const cached = cache.get(cacheKey)
       if (cached !== undefined)
         return Promise.resolve(cached)
     }
+
     return limited(() => getJson<unknown>('nominatim', url, {
       headers: { 'user-agent': userAgent },
       signal,
@@ -165,12 +174,14 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
   async function search(query: string, opts: GeocodeOptions): Promise<GeocodingResult[]> {
     if (!query.trim())
       return []
+
     const url = new URL(`${base}/search`)
     url.searchParams.set('q', query)
     url.searchParams.set('limit', String(opts.limit ?? 5))
     common(url, opts)
     if (opts.countries?.length)
       url.searchParams.set('countrycodes', opts.countries.map(c => c.toLowerCase()).join(','))
+
     if (opts.bbox) {
       url.searchParams.set('viewbox', opts.bbox.join(','))
       url.searchParams.set('bounded', '1')
@@ -180,6 +191,7 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
       // Unbounded viewbox biases Nominatim ranking toward the proximity area
       url.searchParams.set('viewbox', proximityViewbox(opts.proximity))
     }
+
     const body = await get(url, opts.signal)
     return (Array.isArray(body) ? body : []).map(entry => toResult(entry as Record<string, unknown>)).filter((r): r is GeocodingResult => r !== null)
   }
@@ -211,6 +223,7 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
         const precision = candidate.properties?.precision as NominatimPrecision | undefined
         if (precision !== 'rooftop' && precision !== 'street')
           return false
+
         const found = (candidate.properties?.address ?? {}) as Record<string, string>
         if (houseNumber && found.house_number && houseNumber.toLowerCase() !== String(found.house_number).trim().toLowerCase())
           return false
@@ -218,6 +231,7 @@ export function nominatimDriver(options: NominatimDriverOptions = {}): Geocoding
           return false
         if (address.city && !cityMatches(address.city, found))
           return false
+
         return true
       })
 

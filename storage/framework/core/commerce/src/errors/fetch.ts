@@ -61,6 +61,7 @@ async function inspectErrorsSchema(): Promise<ErrorsSchemaState> {
   const exists = await tableExists('errors')
   if (!exists)
     return { exists: false, hasResolution: false }
+
   const hasResolution = await tableHasColumn('errors', 'resolution')
   return { exists: true, hasResolution }
 }
@@ -72,6 +73,7 @@ function decodeLegacyResolution(row: { resolution?: unknown, status?: unknown })
     return 'resolved'
   if (Number(row.status) === 2)
     return 'ignored'
+
   return 'unresolved'
 }
 
@@ -88,6 +90,7 @@ function normalizeErrorRecord(row: Record<string, unknown>): ErrorRecord {
 export async function fetchById(id: number): Promise<ErrorRecord | undefined> {
   if (!(await tableExists('errors')))
     return undefined
+
   const row = await db
     .selectFrom('errors')
     .where('id', '=', id)
@@ -102,6 +105,7 @@ export async function fetchById(id: number): Promise<ErrorRecord | undefined> {
 export async function fetchAll(): Promise<ErrorRecord[]> {
   if (!(await tableExists('errors')))
     return []
+
   const rows = await db
     .selectFrom('errors')
     .selectAll()
@@ -285,10 +289,12 @@ export async function fetchGroupedPage(query: ErrorGroupQuery): Promise<GroupedE
   // The type and the message are the same for every row of a group, so these
   // filter rows without splitting one.
   const rowFilters: string[] = []
+
   if (query.search) {
     const term = `%${query.search}%`
     rowFilters.push(`(LOWER(type) LIKE LOWER(${bind(term)}) OR LOWER(message) LIKE LOWER(${bind(term)}))`)
   }
+
   if (query.type)
     rowFilters.push(`type = ${bind(query.type)}`)
 
@@ -357,6 +363,7 @@ const STACK_BATCH = 500
 /** The stack of each of these errors, by id. */
 async function fetchStacks(ids: number[]): Promise<Map<number, string | null>> {
   const stacks = new Map<number, string | null>()
+
   for (let start = 0; start < ids.length; start += STACK_BATCH) {
     const rows = await db
       .selectFrom('errors')
@@ -366,6 +373,7 @@ async function fetchStacks(ids: number[]): Promise<Map<number, string | null>> {
     for (const row of rows)
       stacks.set(Number(row.id), row.stack ?? null)
   }
+
   return stacks
 }
 
@@ -379,6 +387,7 @@ export async function fetchByGroup(
 ): Promise<ErrorRecord[]> {
   if (!(await tableExists('errors')))
     return []
+
   const page = Math.max(1, Math.trunc(options?.page ?? 1))
   const perPage = Math.min(100, Math.max(1, Math.trunc(options?.perPage ?? 100)))
   const offset = (page - 1) * perPage
@@ -434,6 +443,7 @@ export async function fetchStats(): Promise<ErrorStats> {
   let total = 0
   let resolved = 0
   let ignored = 0
+
   for (const row of byResolution) {
     const count = Number(row.count)
     total += count

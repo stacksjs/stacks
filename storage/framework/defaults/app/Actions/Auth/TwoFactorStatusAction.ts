@@ -16,6 +16,7 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')
+
     const userId = Number(user.id)
     const { enabled } = await getTwoFactorState(userId)
     return response.json({

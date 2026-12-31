@@ -41,12 +41,14 @@ export function normalizeHostUrl(raw: string, fallback = 'https://analyticshq.or
   const trimmed = String(raw || '').trim()
   if (!trimmed)
     return fallback
+
   const withScheme = /^https?:\/\//i.test(trimmed)
     ? trimmed
     : (/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(trimmed) ? `http://${trimmed}` : `https://${trimmed}`)
   const parsed = new URL(withScheme)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error(`Unsupported host protocol: ${parsed.protocol}`)
+
   return parsed.origin
 }
 
@@ -97,10 +99,12 @@ export function parseUsageMeters(payload: unknown): HqUsageMeter[] {
     : (Array.isArray(root?.meters) ? root.meters : (Array.isArray(root?.usage) ? root.usage : []))
 
   const meters: HqUsageMeter[] = []
+
   for (const entry of list) {
     const row = asRecord(entry)
     if (!row)
       continue
+
     const meter = asString(row.meter) || asString(row.key) || asString(row.name) || 'meter'
     const label = asString(row.label) || asString(row.name) || meter
     const rawLimit = row.limit
@@ -116,6 +120,7 @@ export function parseUsageMeters(payload: unknown): HqUsageMeter[] {
       ...(upgradeUrl ? { upgradeUrl } : {}),
     })
   }
+
   return meters
 }
 
@@ -127,6 +132,7 @@ export function extractConnectGrant(payload: unknown): ExtractedConnectGrant | n
   const body = asRecord(payload)
   if (!body)
     return null
+
   const readKey = asString(body.readKey) || asString(body.licenseKey)
   if (!readKey)
     return null

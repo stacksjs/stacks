@@ -110,6 +110,7 @@ export function createFrameReader(): {
         return { stray: line }
       }
     }
+
     return { stray: line }
   }
   return {
@@ -122,6 +123,7 @@ export function createFrameReader(): {
     flush() {
       if (!pending)
         return []
+
       const rest = pending
       pending = ''
       return [read(rest)]
@@ -149,11 +151,13 @@ function writeAllFd(fd: number, text: string): void {
   const buf = Buffer.from(text, 'utf8')
   let offset = 0
   let retries = 0
+
   while (offset < buf.length) {
     try {
       const written = writeSync(fd, buf.subarray(offset))
       if (written <= 0)
         throw new Error('stdout pipe closed while writing frame')
+
       offset += written
       retries = 0
     }
@@ -161,11 +165,13 @@ function writeAllFd(fd: number, text: string): void {
       const code = (error as NodeJS.ErrnoException)?.code
       if (code === 'EINTR')
         continue
+
       if ((code === 'EAGAIN' || code === 'EWOULDBLOCK') && retries < 250) {
         retries++
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(20, retries * 2))
         continue
       }
+
       throw error
     }
   }
@@ -212,16 +218,20 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
 
   const drainPending = async (deadlineMs?: number): Promise<boolean> => {
     if (pendingWork.size === 0) return true
+
     if (deadlineMs === undefined) {
       while (pendingWork.size > 0)
         await Promise.all([...pendingWork])
       return true
     }
+
     const deadline = Date.now() + deadlineMs
+
     while (pendingWork.size > 0) {
       const remaining = deadline - Date.now()
       if (remaining <= 0)
         return false
+
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
         Promise.all([...pendingWork]),
@@ -233,6 +243,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       if (timer)
         clearTimeout(timer)
     }
+
     return true
   }
 
@@ -241,7 +252,9 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   const handle = async (line: string): Promise<boolean> => {
     if (!line.trim())
       return true
+
     let request: TinkerRequest
+
     try {
       request = JSON.parse(line) as TinkerRequest
     }
@@ -266,11 +279,13 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
       // so an uncancellable Promise can never spin forever.
       if (pendingWork.size > 0) {
         const drainedGracefully = await drainPending(150)
+
         if (!drainedGracefully && pendingWork.size > 0) {
           session.cancel()
           await drainPending(350)
         }
       }
+
       return false
     }
 
@@ -321,6 +336,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -332,6 +348,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -343,6 +360,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -354,6 +372,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -365,6 +384,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -391,6 +411,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -402,6 +423,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -413,6 +435,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -428,6 +451,7 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
@@ -439,12 +463,14 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
         catch (error) {
           send({ type: 'protocol-error', ...withId(request.id), message: error instanceof Error ? error.message : String(error) })
         }
+
         return
       }
 
       const reqId = typeof (request as { id?: unknown }).id === 'string' ? (request as { id: string }).id : undefined
       send({ type: 'protocol-error', ...withId(reqId), message: `unknown request: ${String((request as { op?: unknown }).op)}` })
     })
+
     return true
   }
 
@@ -454,10 +480,12 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     while (newline !== -1) {
       const line = buffered.slice(0, newline)
       buffered = buffered.slice(newline + 1)
+
       if (!(await handle(line))) {
         stopped = true
         break outer
       }
+
       newline = buffered.indexOf('\n')
     }
   }

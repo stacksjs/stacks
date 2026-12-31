@@ -95,7 +95,9 @@ export function isInTransaction(): boolean {
 export function enqueueAfterCommit(callback: AfterCommitCallback): boolean {
   const scope = transactionStorage.getStore()
   if (!scope) return false
+
   let outermost = scope
+
   for (let owner: TransactionScope | undefined = scope; owner; owner = owner.parent) {
     // Consume rather than return false: false tells the dispatcher to execute
     // immediately, which would let rolled-back work escape the buffer entirely.
@@ -104,8 +106,10 @@ export function enqueueAfterCommit(callback: AfterCommitCallback): boolean {
       console.warn('[transaction-context] dropped after-commit work started in a transaction that rolled back. Await what a transaction starts, so it is done before the transaction ends.')
       return true
     }
+
     outermost = owner
   }
+
   if (!outermost.accepting) {
     // Committed: there is nothing left to wait for. Not `false` either, since
     // the caller is still in the closed transaction's context, where database
@@ -114,6 +118,7 @@ export function enqueueAfterCommit(callback: AfterCommitCallback): boolean {
     void (outermost.outside ? outermost.outside(run) : run())
     return true
   }
+
   scope.pending.push({ callback, owner: scope })
   return true
 }
@@ -153,9 +158,11 @@ function reportCallbackError(err: unknown, index: number, onError: TransactionSc
 export function enqueueAfterTransaction(callback: AfterCommitCallback): boolean {
   const scope = transactionStorage.getStore()
   if (!scope) return false
+
   let outermost = scope
   while (outermost.parent) outermost = outermost.parent
   if (!outermost.accepting) return false
+
   scope.pending.push({ callback, owner: scope, always: true })
   return true
 }
@@ -246,6 +253,7 @@ function discardScope(scope: TransactionScope): void {
   for (let i = scope.pending.length - 1; i >= 0; i--) {
     if (scope.pending[i]!.always)
       continue
+
     let owner: TransactionScope | undefined = scope.pending[i]!.owner
     while (owner && owner !== scope)
       owner = owner.parent
@@ -278,6 +286,7 @@ function flushScope(scope: TransactionScope): void | Promise<void> {
 export async function __flushAfterCommitNow(): Promise<number> {
   const scope = transactionStorage.getStore()
   if (!scope) return 0
+
   const count = scope.pending.length
   await flushScope(scope)
   return count

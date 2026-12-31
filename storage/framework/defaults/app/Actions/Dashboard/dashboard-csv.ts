@@ -21,6 +21,7 @@ export function escapeCsvCell(value: unknown, options: { alwaysQuote?: boolean }
     return options.alwaysQuote ? '""' : ''
 
   let raw: string
+
   if (value instanceof Date) {
     raw = value.toISOString()
   }

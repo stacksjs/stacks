@@ -65,6 +65,7 @@ export default new Action({
           refused: true,
         }, error.status)
       }
+
       return dashboardOperationalError(error, 'Quarantined file could not be restored.', 'QuarantineRestoreAction')
     }
   },

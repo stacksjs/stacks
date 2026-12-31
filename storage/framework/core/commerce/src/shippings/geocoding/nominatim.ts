@@ -17,6 +17,7 @@ function precisionOf(result: GeocodingResult): GeocodePrecision {
   const reported = result.properties?.precision
   if (typeof reported === 'string' && reported in PRECISION_RANK)
     return reported as GeocodePrecision
+
   switch (result.placeType) {
     case 'address': return 'street'
     case 'postcode': return 'postal'
@@ -33,12 +34,15 @@ export function fromMapsDriver(driver: MapsGeocodingDriver): GeocodingDriver {
     async geocode(query: GeocodeQuery): Promise<GeocodeResult | null> {
       if (!driver.search)
         throw new UnsupportedGeocodingOperationError(driver.name, 'search')
+
       const search = formatQuery(query)
       if (!search)
         return null
+
       const [first] = await driver.search(search, { limit: 1, ...(query.country ? { countries: [query.country] } : {}) })
       if (!first)
         return null
+
       const precision = precisionOf(first)
       return {
         latitude: first.center.lat,

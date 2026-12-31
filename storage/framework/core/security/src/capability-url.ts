@@ -87,6 +87,7 @@ export function verifyCapabilityToken<TData = Record<string, unknown>>(
     return { valid: false, reason: 'Invalid capability token signature.' }
 
   let claims: CapabilityClaims<TData>
+
   try {
     claims = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as CapabilityClaims<TData>
   }

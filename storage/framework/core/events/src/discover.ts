@@ -248,6 +248,7 @@ async function dispatchQueuedListener(
     || (modulePath ? basename(modulePath, extname(modulePath)) : 'QueuedListener')
 
   let queueMod: OptionalQueueModule
+
   try {
     // Keep the optional peer specifier non-literal so `bun build --minify`
     // does not statically bundle `@stacksjs/queue` (and its email/cloud deps)
@@ -286,11 +287,13 @@ async function dispatchQueuedListener(
   // validate containment and resolve across release directories / containers.
   if (modulePath && (driver === 'database' || driver === 'redis' || driver === 'sqs')) {
     let serializedListenerPath = modulePath
+
     try {
       const { relative, resolve, sep } = await import('node:path')
       const { appPath, frameworkPath } = await import('@stacksjs/path')
       const absModule = resolve(modulePath)
       const roots = [resolve(appPath('Listeners')), resolve(frameworkPath('defaults/app/Listeners'))]
+
       for (const root of roots) {
         if (absModule.startsWith(`${root}${sep}`)) {
           serializedListenerPath = relative(root, absModule).split('\\').join('/')
@@ -307,12 +310,15 @@ async function dispatchQueuedListener(
       event: eventName,
       payload,
     } as never)
+
     if (listener.queue) builder.onQueue(listener.queue)
     if (listener.delay && listener.delay > 0) builder.delay(listener.delay)
     if (listener.tries) builder.tries(listener.tries)
+
     if (listener.backoff !== undefined) {
       builder.backoff(Array.isArray(listener.backoff) ? listener.backoff : [listener.backoff])
     }
+
     if (listener.afterCommit === true) builder.afterCommit()
     else if (listener.afterCommit === false) builder.withoutCommit()
 
@@ -376,6 +382,7 @@ export function registerListener<T extends EventSubscription>(
               modulePath,
             )
           }
+
           return listener.handle(payload as never, String(firedEvent) as MatchingEventName<T>)
         }
       : baseCallback
@@ -463,6 +470,7 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
   if (files.length === 0) return 0
 
   let registered = 0
+
   for (const filepath of files) {
     try {
       const mod = await import(filepath)
@@ -510,6 +518,7 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
                     filepath,
                   )
                 }
+
                 return exported.handle(payload as never, String(firedEvent) as EventName)
               }
             : baseCallback) as never,
@@ -536,27 +545,33 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
  */
 function collectFiles(dir: string, extensions: string[], visited: Set<string> = new Set()): string[] {
   let canonicalDir: string
+
   try {
     canonicalDir = realpathSync(dir)
   }
   catch {
     return []
   }
+
   if (visited.has(canonicalDir))
     return []
+
   visited.add(canonicalDir)
 
   const out: string[] = []
   const entries = readdirSync(dir)
+
   for (const name of entries) {
     const full = join(dir, name)
     let st
+
     try {
       st = statSync(full)
     }
     catch {
       continue
     }
+
     if (st.isDirectory()) {
       out.push(...collectFiles(full, extensions, visited))
     }
@@ -564,6 +579,7 @@ function collectFiles(dir: string, extensions: string[], visited: Set<string> = 
       out.push(full)
     }
   }
+
   return out
 }
 
@@ -682,6 +698,7 @@ export function bootAppListeners(options: RegisterOptions = {}): Promise<number>
 
     if (registered === 0) {
       const declared = await declaredListenerCount(base)
+
       if (declared > 0) {
         const warn = options.log?.warn ?? ((msg: string) => console.warn(msg))
         warn(`[events] app/Events.ts declares ${declared} listener${declared === 1 ? '' : 's'}, but none could be registered in this process, so the events they handle will reach nobody. See the errors above.`)
@@ -864,6 +881,7 @@ async function registerFromMap(
       const isPattern = event === '*' || event.includes('*')
       const invokeResolved = (actualEvent: string, payload: unknown): unknown => {
         warnOnPayloadMismatch(actualEvent, name, payload, validations, logger)
+
         if (queuedMeta?.shouldQueue === true) {
           return dispatchQueuedListener(
             { ...queuedMeta, name: queuedMeta.name ?? name, handle },
@@ -872,6 +890,7 @@ async function registerFromMap(
             resolved.id,
           )
         }
+
         return handle(payload, actualEvent)
       }
       listen(

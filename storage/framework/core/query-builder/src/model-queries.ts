@@ -69,6 +69,7 @@ export function setModelDatabaseResolver(resolver: () => unknown): void {
 export function ensureModelQueryObservation(): void {
   if (observers === 0 || !resolveModelDatabase)
     return
+
   try {
     noteModelDatabase(resolveModelDatabase())
   }
@@ -88,6 +89,7 @@ function publish(sql: string, params: unknown[], started: number, rowCount?: num
 function timed<T>(sql: string, params: unknown[], method: string, run: () => T): T {
   const started = performance.now()
   let result: T
+
   try {
     result = run()
   }
@@ -95,6 +97,7 @@ function timed<T>(sql: string, params: unknown[], method: string, run: () => T):
     publish(sql, params, started, undefined, error)
     throw error
   }
+
   const rowCount = method === 'run'
     ? (result as { changes?: number } | undefined)?.changes
     : Array.isArray(result) ? result.length : result == null ? 0 : 1
@@ -108,11 +111,13 @@ function observedStatement(statement: SqliteStatement, sql: string): SqliteState
       const value = Reflect.get(target, property, target)
       if (typeof value !== 'function')
         return value
+
       if (typeof property === 'string' && EXECUTING.has(property)) {
         return (...params: unknown[]) => modelQueryChannel.hasSubscribers
           ? timed(sql, params, property, () => value.apply(target, params))
           : value.apply(target, params)
       }
+
       return value.bind(target)
     },
   })
@@ -128,6 +133,7 @@ export function instrumentSqliteDatabase(database: unknown): void {
   const raw = database as SqliteDatabase | undefined
   if (!raw || typeof raw.query !== 'function' || typeof raw.run !== 'function' || instrumented.has(raw))
     return
+
   instrumented.add(raw)
 
   const query = raw.query
@@ -158,6 +164,7 @@ export function instrumentSqliteDatabase(database: unknown): void {
 export function noteModelDatabase(database: unknown): void {
   if (!database || typeof database !== 'object')
     return
+
   lastDatabase = new WeakRef(database)
   if (observers > 0)
     instrumentSqliteDatabase(database)
@@ -193,6 +200,7 @@ export function observeModelQueries(listener: ModelQueryListener): () => void {
   return () => {
     if (stopped)
       return
+
     stopped = true
     observers--
     unsubscribe(MODEL_QUERY_CHANNEL, handle)

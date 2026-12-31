@@ -596,6 +596,7 @@ export class Blueprint {
   public enum(column: string, allowed: readonly string[]): ColumnDefinition {
     if (!allowed.length)
       throw new Error(`[database] Enum column "${column}" on "${this.tableName}" requires at least one allowed value.`)
+
     return this.addColumn(column, 'enum', { allowed: [...allowed] })
   }
 
@@ -759,6 +760,7 @@ export class Blueprint {
 export function quoteSchemaIdentifier(name: string, dialect: SchemaDialect): string {
   if (dialect === 'mysql')
     return `\`${name.replace(/`/g, '``')}\``
+
   return `"${name.replace(/"/g, '""')}"`
 }
 
@@ -774,11 +776,13 @@ export function inferReferencedTable(columnName: string): string {
   const base = columnName.replace(/_(?:id|uuid|ulid)$/i, '')
   if (!base)
     return columnName
+
   return plural(base)
 }
 
 function normalizeFkAction(action: string): ForeignKeyAction {
   const upper = action.trim().toUpperCase()
+
   switch (upper) {
     case 'CASCADE':
     case 'SET NULL':
@@ -803,11 +807,13 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
     case 'bigIncrements':
       if (dialect === 'postgres') return 'BIGSERIAL'
       if (dialect === 'mysql') return 'BIGINT UNSIGNED'
+
       return 'INTEGER'
 
     case 'increments':
       if (dialect === 'postgres') return 'SERIAL'
       if (dialect === 'mysql') return 'INT UNSIGNED'
+
       return 'INTEGER'
 
     case 'string': {
@@ -838,30 +844,36 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
     case 'tinyInteger':
       if (dialect === 'mysql') return `TINYINT${unsigned}`
       if (dialect === 'postgres') return 'SMALLINT'
+
       return 'INTEGER'
 
     case 'smallInteger':
       if (dialect === 'mysql') return `SMALLINT${unsigned}`
       if (dialect === 'postgres') return 'SMALLINT'
+
       return 'INTEGER'
 
     case 'mediumInteger':
       if (dialect === 'mysql') return `MEDIUMINT${unsigned}`
+
       return 'INTEGER'
 
     case 'bigInteger':
       if (dialect === 'mysql') return `BIGINT${unsigned}`
       if (dialect === 'postgres') return 'BIGINT'
+
       return 'INTEGER'
 
     case 'float':
       if (dialect === 'postgres') return spec.precision ? `FLOAT(${spec.precision})` : 'REAL'
       if (dialect === 'mysql') return `FLOAT${unsigned}`
+
       return 'REAL'
 
     case 'double':
       if (dialect === 'postgres') return 'DOUBLE PRECISION'
       if (dialect === 'mysql') return `DOUBLE${unsigned}`
+
       return 'REAL'
 
     case 'decimal': {
@@ -881,6 +893,7 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
 
     case 'dateTimeTz':
       if (dialect === 'postgres') return 'TIMESTAMPTZ'
+
       return 'DATETIME'
 
     case 'time':
@@ -888,11 +901,13 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
 
     case 'timestamp':
       if (dialect === 'sqlite') return 'DATETIME'
+
       return 'TIMESTAMP'
 
     case 'timestampTz':
       if (dialect === 'postgres') return 'TIMESTAMPTZ'
       if (dialect === 'sqlite') return 'DATETIME'
+
       return 'TIMESTAMP'
 
     case 'year':
@@ -904,6 +919,7 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
     case 'jsonb':
       if (dialect === 'postgres') return 'JSONB'
       if (dialect === 'mysql') return 'JSON'
+
       return 'TEXT'
 
     case 'binary':
@@ -912,6 +928,7 @@ function compileColumnType(spec: ColumnSpec, dialect: SchemaDialect): string {
     case 'uuid':
       if (dialect === 'postgres') return 'UUID'
       if (dialect === 'mysql') return 'CHAR(36)'
+
       return 'TEXT'
 
     case 'ulid':
@@ -935,12 +952,14 @@ function compileDefault(value: ColumnDefaultValue, dialect: SchemaDialect): stri
     return dialect === 'postgres' ? (value ? 'TRUE' : 'FALSE') : (value ? '1' : '0')
   if (typeof value === 'number')
     return String(value)
+
   return quoteLiteral(String(value))
 }
 
 function currentTimestamp(spec: ColumnSpec, dialect: SchemaDialect): string {
   if (spec.useCurrent === 'utc' && !(dialect === 'postgres' && (spec.type === 'timestampTz' || spec.type === 'dateTimeTz')))
     return sqlHelpers(dialect).utcNow
+
   return 'CURRENT_TIMESTAMP'
 }
 
@@ -992,6 +1011,7 @@ function compileColumnDefinition(
     parts.push(`CHECK (${spec.check})`)
 
   const inlineFk = options.inlineForeignKey
+
   if (inlineFk?.on) {
     const qRefTable = quoteSchemaIdentifier(inlineFk.on, dialect)
     const qRefCols = inlineFk.references.map(c => quoteSchemaIdentifier(c, dialect)).join(', ')
@@ -1054,9 +1074,11 @@ function compileCreateIndex(
     return sql
   if (dialect === 'mysql')
     throw new Error(`[database] MySQL does not support partial indexes (${idxName}).`)
+
   const predicate = options.where.trim().replace(/^WHERE\b\s*/i, '')
   if (!predicate)
     throw new Error(`[database] Partial index "${idxName}" requires a predicate.`)
+
   return `${sql} WHERE ${predicate}`
 }
 
@@ -1104,10 +1126,12 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
       if (typeof col.spec.unique === 'string') {
         postStatements.push(compileCreateIndex(table, [col.spec.name], dialect, { unique: true, name: col.spec.unique }))
       }
+
       if (col.spec.index) {
         const idxName = typeof col.spec.index === 'string' ? col.spec.index : undefined
         postStatements.push(compileCreateIndex(table, [col.spec.name], dialect, { name: idxName }))
       }
+
       if (col.spec.comment && dialect === 'postgres') {
         postStatements.push(`COMMENT ON COLUMN ${qTable}.${quoteSchemaIdentifier(col.spec.name, dialect)} IS ${quoteLiteral(col.spec.comment)}`)
       }
@@ -1156,6 +1180,7 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
 
   if (dialect === 'sqlite') {
     const addedNames = new Set(blueprint.columns.filter(c => !c.spec.change).map(c => c.spec.name))
+
     for (const cmd of blueprint.commands) {
       if (cmd.kind === 'foreign' && cmd.spec.columns.length === 1 && addedNames.has(cmd.spec.columns[0]!)) {
         sqliteInlineFks.set(cmd.spec.columns[0]!, cmd.spec)
@@ -1178,10 +1203,12 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
       const idxName = typeof col.spec.unique === 'string' ? col.spec.unique : undefined
       statements.push(compileCreateIndex(table, [col.spec.name], dialect, { unique: true, name: idxName }))
     }
+
     if (col.spec.index) {
       const idxName = typeof col.spec.index === 'string' ? col.spec.index : undefined
       statements.push(compileCreateIndex(table, [col.spec.name], dialect, { name: idxName }))
     }
+
     if (col.spec.comment && dialect === 'postgres') {
       statements.push(`COMMENT ON COLUMN ${qTable}.${quoteSchemaIdentifier(col.spec.name, dialect)} IS ${quoteLiteral(col.spec.comment)}`)
     }
@@ -1212,6 +1239,7 @@ export function compileBlueprint(blueprint: Blueprint, dialect: SchemaDialect = 
       case 'foreign':
         if (dialect === 'sqlite')
           throw new Error(`[database] SQLite cannot add a foreign key constraint to an existing column via ALTER TABLE on "${table}". Add the column and foreign key together or rebuild the table.`)
+
         statements.push(`ALTER TABLE ${qTable} ADD ${compileForeignKeyConstraint(table, cmd.spec, dialect)}`)
         break
       case 'dropColumn':

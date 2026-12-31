@@ -32,6 +32,7 @@ export function uploadedType(file: { type?: string, bytes?: Uint8Array }): strin
   const detected = file.bytes ? detectMimeFromMagicBytes(file.bytes) : null
   if (detected)
     return detected
+
   const claimed = (file.type ?? '').split(';')[0]!.trim().toLowerCase()
   return claimed.startsWith('image/') && claimed !== 'image/svg+xml' ? '' : claimed
 }
@@ -74,6 +75,7 @@ export function uploadAccepts(accept: string | undefined, file: { type?: string,
   const entries = (accept ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean)
   if (entries.length === 0)
     return !isBlockedActive
+
   return entries.some((entry) => {
     if (entry.startsWith('.')) {
       if (IMAGE_EXTENSIONS[entry])
@@ -86,6 +88,7 @@ export function uploadAccepts(accept: string | undefined, file: { type?: string,
         return false
       if (entry === '.pdf' && file.bytes)
         return hasPdfMagicBytes(file.bytes)
+
       return true
     }
     // Wildcard families (image/*, text/*, application/*) always reject active web content.
@@ -99,6 +102,7 @@ export function uploadAccepts(accept: string | undefined, file: { type?: string,
       return false
     if (BLOCKED_ACTIVE_EXTENSIONS.has(ext))
       return (entry === 'image/svg+xml' && ext === '.svg') || BLOCKED_ACTIVE_MIMES.has(entry)
+
     return true
   })
 }
@@ -108,6 +112,7 @@ export function describeAccept(accept: string): string {
   const entries = accept.split(',').map(entry => entry.trim()).filter(Boolean)
   if (entries.length === 1 && entries[0]!.toLowerCase() === 'image/*')
     return 'an image'
+
   return `one of: ${entries.join(', ')}`
 }
 

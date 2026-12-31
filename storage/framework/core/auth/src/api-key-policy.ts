@@ -49,6 +49,7 @@ export function apiKeyMaxLifetimeMs(
     return 0
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= API_KEY_MAX_LIFETIME_LIMIT_MS)
     return value
+
   throw new Error(`[auth] auth.apiKeys.maxLifetime must be a whole number of milliseconds, up to 100 years (90 * 24 * 60 * 60_000 is 90 days), or false for no maximum, got ${shown(value)}.`)
 }
 
@@ -65,5 +66,6 @@ export function describeLifetime(ms: number): string {
       return `${count} ${unit}${count === 1 ? '' : 's'}`
     }
   }
+
   return `${ms} milliseconds`
 }

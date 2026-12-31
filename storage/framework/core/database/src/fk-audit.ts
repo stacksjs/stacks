@@ -21,13 +21,16 @@ import { dialectCapabilities, isKnownDialect, resolvedDatabaseDriver, toSqlIntro
  */
 export async function disabledFeatureTableSet(): Promise<Set<string>> {
   const disabled = new Set<string>()
+
   try {
     const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
     const { feature, overridesReady } = await import('@stacksjs/config')
     await overridesReady.catch(() => {})
+
     for (const name of FEATURE_NAMES) {
       if (feature(name))
         continue
+
       for (const table of FEATURE_TABLES[name])
         disabled.add(table.toLowerCase())
     }
@@ -36,6 +39,7 @@ export async function disabledFeatureTableSet(): Promise<Set<string>> {
     // Best-effort: if config or features are unavailable in an isolated test,
     // fall back to including every declared default model.
   }
+
   return disabled
 }
 
@@ -45,6 +49,7 @@ export function safeGlob(pattern: string): string[] {
   const metaIdx = pattern.search(/[*?[]/)
   const root = metaIdx === -1 ? dirname(pattern) : dirname(pattern.slice(0, metaIdx))
   if (!existsSync(root)) return []
+
   try {
     return globSync(pattern, { absolute: true })
   }
@@ -138,6 +143,7 @@ export function getDeclaredFKsFromModels(models: Model[]): DeclaredFK[] {
   const push = (fk: DeclaredFK): void => {
     const key = `${fk.fromTable}.${fk.fromColumn}→${fk.toTable}.${fk.toColumn}`.toLowerCase()
     if (seen.has(key)) return
+
     seen.add(key)
     declared.push(fk)
   }
@@ -207,6 +213,7 @@ export function getDeclaredFKsFromModels(models: Model[]): DeclaredFK[] {
         continue
 
       const related = meta.get(modelNameForColumn(fromColumn))
+
       if (related) {
         push({ fromTable, fromColumn, toTable: related.table, toColumn: related.primaryKey, model: modelName })
       }
@@ -215,6 +222,7 @@ export function getDeclaredFKsFromModels(models: Model[]): DeclaredFK[] {
     for (const entry of relations) {
       const relatedName = typeof entry === 'string' ? entry : String((entry as { model?: string }).model ?? '')
       if (!relatedName) continue
+
       const fromColumn = typeof entry === 'object' && (entry as { foreignKey?: string }).foreignKey
         ? String((entry as { foreignKey: string }).foreignKey)
         : `${snakeCase(relatedName)}_id`
@@ -222,6 +230,7 @@ export function getDeclaredFKsFromModels(models: Model[]): DeclaredFK[] {
       // in the migration planner.
       if (Object.keys(attributes).some(attribute => snakeCase(attribute) === fromColumn) || polymorphic(fromColumn))
         continue
+
       const related = meta.get(relatedName)
       if (related)
         push({ fromTable, fromColumn, toTable: related.table, toColumn: related.primaryKey, model: modelName })
@@ -254,8 +263,10 @@ export async function getDeclaredFKs(): Promise<DeclaredFK[]> {
   const disabledTables = usingDefaults ? await disabledFeatureTableSet() : new Set<string>()
 
   const models: Model[] = []
+
   for (const modelFile of modelFiles) {
     let model: Model
+
     try {
       model = (await import(modelFile)).default as Model
     }
@@ -265,12 +276,15 @@ export async function getDeclaredFKs(): Promise<DeclaredFK[]> {
       // checks (typecheck, lint) will catch the underlying issue.
       continue
     }
+
     if (!model || typeof model !== 'object') continue
+
     if (usingDefaults) {
       const table = ((model.table as string) || plural(snakeCase((model.name as string) || ''))).toLowerCase()
       if (disabledTables.has(table))
         continue
     }
+
     models.push(model)
   }
 
@@ -440,12 +454,15 @@ export async function findFkOrphans(dialect?: 'sqlite' | 'mysql' | 'postgres' | 
 
   // Cache `foreign_key_list` per table so we resolve fkid → column once.
   const fkListCache = new Map<string, unknown[]>()
+
   async function fkListFor(table: string): Promise<unknown[]> {
     if (fkListCache.has(table)) return fkListCache.get(table)!
+
     if (!/^[a-z_]\w*$/i.test(table)) {
       fkListCache.set(table, [])
       return []
     }
+
     const list = await db.unsafe(`PRAGMA foreign_key_list("${table}")`).execute()
     const arr = Array.isArray(list) ? list : []
     fkListCache.set(table, arr)
@@ -454,17 +471,21 @@ export async function findFkOrphans(dialect?: 'sqlite' | 'mysql' | 'postgres' | 
 
   // Group by table+parent+fkid; accumulate counts and sample rowids.
   const grouped = new Map<string, FkOrphan>()
+
   for (const raw of checkRows) {
     const r = raw as { table?: string, rowid?: number, parent?: string, fkid?: number }
     const table = String(r.table ?? '')
     const parent = String(r.parent ?? '')
     if (!table || !parent) continue
+
     const fkid = Number(r.fkid ?? 0)
 
     let column = ''
     const fkList = await fkListFor(table)
+
     for (const fk of fkList) {
       const f = fk as { id?: number, from?: string }
+
       if (Number(f.id) === fkid && f.from) {
         column = String(f.from)
         break
@@ -473,10 +494,12 @@ export async function findFkOrphans(dialect?: 'sqlite' | 'mysql' | 'postgres' | 
 
     const key = `${table}\0${parent}\0${fkid}`
     let entry = grouped.get(key)
+
     if (!entry) {
       entry = { table, column, parent, count: 0, sampleRowids: [] }
       grouped.set(key, entry)
     }
+
     entry.count++
     if (entry.sampleRowids.length < 5 && typeof r.rowid === 'number')
       entry.sampleRowids.push(r.rowid)
@@ -491,6 +514,7 @@ function currentDialect(): 'sqlite' | 'mysql' | 'postgres' | 'other' {
   const driver = resolvedDatabaseDriver().toLowerCase()
   if (!isKnownDialect(driver) || !dialectCapabilities(driver).supportsForeignKeys)
     return 'other'
+
   return toSqlIntrospectionDialect(driver)
 }
 
@@ -508,15 +532,20 @@ async function getSqliteLiveFKs(db: UnsafeQueryRunner): Promise<LiveFK[]> {
   const fks: LiveFK[] = []
   const primaryKeys = new Map<string, string | undefined>()
   const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`
+
   for (const row of rows) {
     const fromTable = (row as { name?: string }).name
     if (!fromTable) continue
+
     const fkRows = await db.unsafe(`PRAGMA foreign_key_list(${identifier(fromTable)})`)
+
     for (const fk of (Array.isArray(fkRows) ? fkRows : [])) {
       const r = fk as { from?: string, to?: string, table?: string, seq?: number }
       if ((r.seq ?? 0) !== 0) continue
       if (!r.from || !r.table) continue
+
       let toColumn = r.to
+
       if (!toColumn) {
         // REFERENCES teams can omit (id). SQLite then targets the primary key.
         if (!primaryKeys.has(r.table)) {
@@ -524,12 +553,15 @@ async function getSqliteLiveFKs(db: UnsafeQueryRunner): Promise<LiveFK[]> {
           const primary = (columns as { name: string, pk: number }[]).filter(column => column.pk > 0)
           primaryKeys.set(r.table, primary.length === 1 ? primary[0]!.name : undefined)
         }
+
         toColumn = primaryKeys.get(r.table)
       }
+
       if (toColumn)
         fks.push({ fromTable, fromColumn: r.from, toTable: r.table, toColumn })
     }
   }
+
   return fks
 }
 

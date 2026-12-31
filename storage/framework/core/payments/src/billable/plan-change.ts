@@ -37,11 +37,13 @@ export async function planPrices(pricingKey: string): Promise<PlanPrices> {
     throw new Error(`[payments] "${pricingKey}" is not a pricing key of any plan in config/saas.ts.`)
   if (entry.meter)
     throw new Error(`[payments] "${pricingKey}" is a metered price; subscribe to the plan's licensed price instead.`)
+
   const interval = entry.interval ?? 'month'
   const lookup = async (key: string): Promise<Stripe.Price> => {
     const price = await managePrice.retrieveByLookupKey(key)
     if (!price)
       throw new Error(`[payments] Stripe has no price with lookup key "${key}"; run \`buddy stripe:setup\`.`)
+
     return price
   }
   // Stripe bills every price on a subscription on one interval, so only the
@@ -77,12 +79,15 @@ export function itemsForPlan(current: readonly Stripe.SubscriptionItem[], prices
   for (const extra of licensedItems.slice(1)) {
     items.push({ id: extra.id, deleted: true })
   }
+
   const unmatched = prices.metered.slice()
+
   for (const item of current) {
     if (!isMetered(item.price))
       continue
     // The same meter at the new plan's rate keeps its item; a meter the new plan does not bill is dropped.
     const at = unmatched.findIndex(price => price.id === item.price.id || (meterOf(price) !== null && meterOf(price) === meterOf(item.price)))
+
     if (at >= 0) {
       items.push({ id: item.id, price: unmatched[at]!.id })
       unmatched.splice(at, 1)
@@ -91,6 +96,7 @@ export function itemsForPlan(current: readonly Stripe.SubscriptionItem[], prices
       items.push({ id: item.id, deleted: true })
     }
   }
+
   for (const price of unmatched)
     items.push({ price: price.id })
   return items
@@ -108,6 +114,7 @@ function periodEndOf(subscription: Stripe.Subscription): number {
   const end = item?.current_period_end ?? (subscription as unknown as { current_period_end?: number }).current_period_end
   if (typeof end !== 'number')
     throw new Error(`[payments] Subscription ${subscription.id} has no current period end.`)
+
   return end
 }
 
@@ -150,10 +157,12 @@ export async function changePlan(
   const phase = schedule.phases.find(p => p.start_date <= Math.floor(Date.now() / 1000) && p.end_date > Math.floor(Date.now() / 1000)) ?? schedule.phases[0]
   if (!phase)
     throw new Error(`[payments] Subscription schedule ${schedule.id} has no current phase.`)
+
   const phaseItem = (item: Stripe.SubscriptionSchedule.Phase.Item): Stripe.SubscriptionScheduleUpdateParams.Phase.Item => {
     const price = typeof item.price === 'string' ? item.price : item.price.id
     return item.quantity === undefined || item.quantity === null ? { price } : { price, quantity: item.quantity }
   }
+
   const currentLicensed = subscription.items.data.find(item => !isMetered(item.price))
   const seatQuantity = currentLicensed?.quantity ?? 1
   await stripe.subscriptionSchedules.update(schedule.id, {
@@ -233,11 +242,13 @@ export async function pendingPlanChange(providerId: string): Promise<{ pricingKe
   const scheduleId = scheduleIdOf(subscription)
   if (!scheduleId)
     return null
+
   const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId, { expand: ['phases.items.price'] })
   const now = Math.floor(Date.now() / 1000)
   const next = schedule.phases.find(phase => phase.start_date > now)
   if (!next)
     return null
+
   const licensed = next.items.map(item => item.price).find(price => typeof price === 'object' && !isMetered(price as Stripe.Price)) as Stripe.Price | undefined
   return { pricingKey: licensed?.lookup_key ?? null, at: new Date(next.start_date * 1000) }
 }
@@ -248,6 +259,7 @@ export async function cancelPendingPlanChange(providerId: string, options: { ide
   const scheduleId = scheduleIdOf(subscription)
   if (!scheduleId)
     return false
+
   await stripe.subscriptionSchedules.release(scheduleId, {}, { idempotencyKey: options.idempotencyKey ?? freshIdempotencyKey('subscription.release_schedule', providerId) })
   return true
 }

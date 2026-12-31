@@ -18,6 +18,7 @@ export async function installBinaryAtomically(source: string, destination: strin
   const destinationDir = dirname(destination)
   await fs.promises.mkdir(destinationDir, { recursive: true })
   const tempTarget = `${destination}.tmp-${process.pid}-${Date.now()}`
+
   try {
     await fs.promises.copyFile(source, tempTarget)
     await fs.promises.chmod(tempTarget, 0o755)
@@ -31,6 +32,7 @@ export async function installBinaryAtomically(source: string, destination: strin
 
 async function runUpgradeBinary(): Promise<void> {
   const options = parseOptions()
+
   if (options.dryRun) {
     print(upgradeToolPreview(Action.UpgradeBinary))
     process.exit(ExitCode.Success)

@@ -35,6 +35,7 @@ function publicRoot(): string | undefined {
     const parent = dirname(dir)
     if (parent === dir)
       break
+
     dir = parent
   }
 

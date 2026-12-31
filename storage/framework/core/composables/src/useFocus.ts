@@ -76,9 +76,11 @@ export function useFocus(
   watch(focused, (val) => {
     if (syncingFromEvent)
       return
+
     const element = resolveElementTarget(target)
     if (!element)
       return
+
     if (val)
       element.focus()
     else

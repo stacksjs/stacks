@@ -13,6 +13,7 @@ export function isEncryptedPayload(payload: string): boolean {
 
 async function deriveAesKey(rawKey: string | Uint8Array): Promise<CryptoKey> {
   let keyBytes: Uint8Array
+
   if (rawKey instanceof Uint8Array) {
     keyBytes = rawKey
   }
@@ -21,6 +22,7 @@ async function deriveAesKey(rawKey: string | Uint8Array): Promise<CryptoKey> {
     if (!trimmed) {
       throw new SettingsEncryptionError('Settings encryption key must not be empty.')
     }
+
     if (/^base64:/i.test(trimmed)) {
       const decoded = Buffer.from(trimmed.slice(7).trim(), 'base64')
       keyBytes = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength)
@@ -87,6 +89,7 @@ export async function decryptSettingPayload(
   if (!isEncryptedPayload(envelope)) {
     throw new SettingsEncryptionError(`Setting "${aadContext}" is marked encrypted but has an unrecognized payload format.`)
   }
+
   if (!key) {
     throw new SettingsEncryptionError(
       `APP_KEY or a settings encryption key is required to decrypt setting "${aadContext}".`,

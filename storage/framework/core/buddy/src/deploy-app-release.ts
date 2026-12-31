@@ -11,6 +11,7 @@ export function resolveAppRelease(root: string, fallback: string | undefined = p
   catch {
     // Release archives can be deployed without Git metadata or a Git binary.
   }
+
   return isCommitSha(fallback) ? fallback.toLowerCase() : undefined
 }
 
@@ -24,6 +25,7 @@ export function applyAppReleaseMetadata<T extends Record<string, ReleaseSite | n
   return Object.fromEntries(Object.entries(sites).map(([name, site]) => {
     if (!site?.start)
       return [name, site]
+
     const sha = commits.get(name)
     // Use the new release directory. `.env` is shared, so writing there would
     // relabel a rolled-back service (or the old process during a cutover).

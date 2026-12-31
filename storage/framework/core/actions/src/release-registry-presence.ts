@@ -23,15 +23,21 @@ export type RegistryLookup = (name: string) => Promise<'present' | 'missing' | '
 export function frameworkPackages(root: string): RegistryPackage[] {
   const core = join(root, 'storage/framework/core')
   if (!existsSync(core)) return []
+
   const found: RegistryPackage[] = []
+
   for (const entry of readdirSync(core, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
+
     const manifestPath = join(core, entry.name, 'package.json')
     if (!existsSync(manifestPath)) continue
+
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: string, version?: string, private?: boolean }
     if (!manifest.name || !manifest.version || manifest.private) continue
+
     found.push({ name: manifest.name, dir: `storage/framework/core/${entry.name}` })
   }
+
   return found.sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -54,6 +60,7 @@ export const npmRegistryLookup: RegistryLookup = async (name) => {
       signal: AbortSignal.timeout(15_000),
     })
     if (response.status === 404) return 'missing'
+
     return response.ok ? 'present' : 'unknown'
   }
   catch {
@@ -121,9 +128,11 @@ export function isolatedNpmSession(base: NodeJS.ProcessEnv = process.env): NpmSe
   writeFileSync(userconfig, '', { mode: 0o600 })
   writeFileSync(globalconfig, '', { mode: 0o600 })
   const env: NodeJS.ProcessEnv = {}
+
   for (const [key, value] of Object.entries(base)) {
     if (!NPM_TOKEN_ENV.test(key)) env[key] = value
   }
+
   env.npm_config_userconfig = userconfig
   env.npm_config_globalconfig = globalconfig
   return { dir, env, dispose: () => rmSync(dir, { recursive: true, force: true }) }
@@ -136,6 +145,7 @@ export function isolatedNpmSession(base: NodeJS.ProcessEnv = process.env): NpmSe
  */
 export async function githubRepositoryLocation(repository: string): Promise<string | undefined> {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+
   try {
     const response = await fetch(`https://api.github.com/repos/${repository}`, {
       headers: { 'accept': 'application/vnd.github+json', 'user-agent': 'stacks-release', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -143,6 +153,7 @@ export async function githubRepositoryLocation(repository: string): Promise<stri
       signal: AbortSignal.timeout(10_000),
     })
     if (!response.ok) return undefined
+
     const body = await response.json() as { full_name?: unknown }
     return typeof body.full_name === 'string' ? body.full_name : undefined
   }
@@ -188,6 +199,7 @@ export interface BootstrapStep { package: string, action: 'publish-placeholder' 
 export function parseTrustedPublishers(stdout: string): TrustedPublisher[] {
   const text = stdout.trim()
   if (!text) return []
+
   const parsed = JSON.parse(text) as TrustedPublisher | TrustedPublisher[]
   return (Array.isArray(parsed) ? parsed : [parsed]).filter(entry => entry && typeof entry.id === 'string')
 }
@@ -203,6 +215,7 @@ const npmTrustedPublishers = async (name: string, session: NpmSession): Promise<
   })
   const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()])
   if (exitCode !== 0) return 'unknown'
+
   try {
     return parseTrustedPublishers(stdout)
   }
@@ -243,20 +256,27 @@ export function bootstrapSteps(options: Pick<BootstrapOptions, 'packages' | 'rep
 export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<BootstrapStep[]> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(options.repository)) throw new Error(`Expected a GitHub owner/name, got "${options.repository}"`)
   if (!/^[\w.-]+\.ya?ml$/.test(options.workflow)) throw new Error(`Expected a workflow file name like release.yml, got "${options.workflow}"`)
+
   const steps = bootstrapSteps(options)
   if (options.dryRun || !steps.length) return steps
+
   const run = options.run ?? interactive
   const session = options.session ?? isolatedNpmSession()
+
   try {
     const signedIn = options.signedIn ?? (s => spawnSync('npm', ['whoami'], { cwd: s.dir, env: s.env, stdio: 'ignore' }).status === 0)
     if (!signedIn(session) && run('npm', ['login', '--auth-type=web'], { cwd: session.dir, env: session.env }) !== 0)
       throw new Error('npm sign-in did not complete')
+
     await settleExistingTrust(steps, options, session)
+
     for (const pkg of options.packages) {
       const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-bootstrap-'))
+
       try {
         writeFileSync(join(dir, 'package.json'), `${JSON.stringify(placeholderManifest(pkg, options.repository), null, 2)}\n`)
         writeFileSync(join(dir, 'README.md'), `Reserved for ${options.repository}. Real releases are published by its release workflow.\n`)
+
         for (const step of steps.filter(step => step.package === pkg.name && step.action !== 'already-trusted')) {
           if (run(step.command[0]!, step.command.slice(1), { cwd: dir, env: session.env }) !== 0)
             throw new Error(`${step.command.join(' ')} failed for ${pkg.name}`)
@@ -270,6 +290,7 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
   finally {
     if (!options.session) session.dispose()
   }
+
   return steps
 }
 
@@ -286,6 +307,7 @@ async function settleExistingTrust(steps: BootstrapStep[], options: BootstrapOpt
   // Query trusted publishers with bounded concurrency instead of serial blocking spawnSync calls.
   const CONCURRENCY = 4
   const trustedResults = new Map<string, TrustedPublisher[] | 'unknown'>()
+
   for (let i = 0; i < existing.length; i += CONCURRENCY) {
     const chunk = existing.slice(i, i + CONCURRENCY)
     const settled = await Promise.all(chunk.map(async pkg => ({ name: pkg.name, trusted: await listTrusted(pkg.name, session) })))
@@ -296,11 +318,14 @@ async function settleExistingTrust(steps: BootstrapStep[], options: BootstrapOpt
   for (const pkg of existing) {
     const trusted = trustedResults.get(pkg.name) ?? 'unknown'
     if (trusted === 'unknown') continue
+
     const step = steps.find(step => step.package === pkg.name && step.action === 'trust')!
+
     if (trusted.some(publisher => trustsWorkflow(publisher, options.repository, options.workflow))) {
       step.action = 'already-trusted'
       continue
     }
+
     const other = trusted.find(publisher => publisher.type === 'github')
     // The same workflow in a repository that has since moved to this one.
     if (other?.repository && other.file === options.workflow && !other.environment
@@ -308,6 +333,7 @@ async function settleExistingTrust(steps: BootstrapStep[], options: BootstrapOpt
       steps.splice(steps.indexOf(step), 0, { package: pkg.name, action: 'revoke-moved', command: ['npm', 'trust', 'revoke', pkg.name, `--id=${other.id}`, '--yes'] })
       continue
     }
+
     if (other)
       throw new Error(`${pkg.name} already trusts ${other.repository ?? 'another repository'}/${other.file ?? 'a workflow'}${other.environment ? ` (environment ${other.environment})` : ''}, not ${options.repository}/${options.workflow}. Remove it with \`npm trust revoke ${pkg.name} --id=${other.id}\` if the release workflow should publish it instead, then run this again.`)
   }

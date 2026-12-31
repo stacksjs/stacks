@@ -22,6 +22,7 @@
   function success(event){
     try{
       if(event&&typeof event==='object'&&event===lastEvent)return;
+
       lastEvent=event;
       if(event&&typeof event==='object')setTimeout(function(){if(lastEvent===event)lastEvent=null;},0);
       var form=event&&event.target;if(!isForm(form))return;
@@ -35,9 +36,11 @@
   function nativeConfirmations(){
     try{
       var forms=document.querySelectorAll('form.forminator-custom-form:not(.forminator_ajax)');
+
       for(var i=0;i<forms.length;i++){
         var form=forms[i],message=form.querySelector('.forminator-response-message.forminator-success');
         if(!message||!message.getClientRects().length||confirmedForms.indexOf(form)!==-1)continue;
+
         confirmedForms.push(form);
         success({target:form});
       }
@@ -45,6 +48,7 @@
   }
   function watchNative(){
     nativeConfirmations();
+
     if(window.MutationObserver&&document.documentElement){
       new MutationObserver(nativeConfirmations).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
     }
@@ -55,8 +59,10 @@
   function hook(){
     try{
       if(window.__ctForminatorSuccessHooked)return true;
+
       var jq=window.jQuery||(typeof jQuery!=='undefined'?jQuery:(typeof $!=='undefined'?$:null));
       if(!jq)return false;
+
       window.__ctForminatorSuccessHooked=true;
       jq(document).on('forminator:form:submit:success',success);return true;
     }catch(e){return false;}

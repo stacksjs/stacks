@@ -38,10 +38,12 @@ class MemorySettingsCache implements SettingsCache {
   get<T = unknown>(key: string): T | undefined {
     const entry = this.entries.get(key)
     if (!entry) return undefined
+
     if (entry.expiresAt > 0 && Date.now() >= entry.expiresAt) {
       this.entries.delete(key)
       return undefined
     }
+
     return entry.value as T
   }
 
@@ -77,6 +79,7 @@ function isCustomSchema<T extends Record<string, unknown>>(
 
 function cloneValue<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
+
   return structuredClone(value)
 }
 
@@ -92,6 +95,7 @@ function serializeValue(group: string, key: string, value: unknown): string {
   catch {
     // Cycles and BigInt are validation errors too.
   }
+
   throw new SettingsValidationError(group, [`"${key}" must be JSON-serializable without data loss`])
 }
 
@@ -99,10 +103,13 @@ function getDefaults<T extends Record<string, unknown>>(def: SettingsDefinition<
   if (isCustomSchema(def.schema)) {
     return cloneValue(def.schema.defaults)
   }
+
   const out: Record<string, unknown> = {}
+
   for (const [key, field] of Object.entries(def.schema as SettingsFieldMap)) {
     out[key] = cloneValue(field.default)
   }
+
   return out as T
 }
 
@@ -114,6 +121,7 @@ function validateField(key: string, value: unknown, field: SettingFieldSchema): 
   switch (field.type) {
     case 'string':
       if (typeof value !== 'string') return `"${key}" must be a string`
+
       {
         // Characters, as the message says and a database column counts them:
         // `.length` counts UTF-16 units, so ten emoji failed a max of 10.
@@ -168,12 +176,15 @@ function validateGroupValues<T extends Record<string, unknown>>(
   if (isCustomSchema(def.schema)) {
     if (typeof def.schema.safeParse === 'function') {
       const parsed = def.schema.safeParse(merged)
+
       if (!parsed.success) {
         const msg = parsed.error instanceof Error ? parsed.error.message : String(parsed.error)
         throw new SettingsValidationError(def.group, [msg])
       }
+
       return parsed.data
     }
+
     if (typeof def.schema.parse === 'function') {
       try {
         return def.schema.parse(merged)
@@ -182,20 +193,26 @@ function validateGroupValues<T extends Record<string, unknown>>(
         throw new SettingsValidationError(def.group, [err instanceof Error ? err.message : String(err)])
       }
     }
+
     if (typeof def.schema.validate === 'function') {
       const res = def.schema.validate(merged)
+
       if (res && typeof res === 'object' && 'valid' in res) {
         const outcome = res as { valid: boolean, errors?: unknown, data?: T }
+
         if (!outcome.valid) {
           const issues = Array.isArray(outcome.errors)
             ? outcome.errors.map(String)
             : [outcome.errors ? String(outcome.errors) : 'Schema validation failed']
           throw new SettingsValidationError(def.group, issues)
         }
+
         return (outcome.data ?? merged) as T
       }
+
       return res as T
     }
+
     return merged as T
   }
 
@@ -207,6 +224,7 @@ function validateGroupValues<T extends Record<string, unknown>>(
       issues.push(`unknown setting "${key}"`)
       continue
     }
+
     const field = fieldMap[key]!
     const problem = validateField(key, merged[key], field)
     if (problem) issues.push(problem)
@@ -279,6 +297,7 @@ export class SettingsManager {
     this.cacheNamespace = namespace
     this.cacheRevision++
     const cache = this.cache
+
     if (cache.clear) {
       void this.clearCache().then(() => {
         if (this.cacheNamespace === namespace) this.cacheNamespace = ''
@@ -346,12 +365,15 @@ export class SettingsManager {
       if (!this.definitions.has(groupOrDef.group)) {
         this.definitions.set(groupOrDef.group, groupOrDef)
       }
+
       return groupOrDef
     }
+
     const found = this.definitions.get(groupOrDef)
     if (!found) {
       throw new SettingsError(`Settings group "${groupOrDef}" is not registered. Call defineSettings() or Settings.register() first.`)
     }
+
     return found as SettingsDefinition<string, T>
   }
 
@@ -360,8 +382,10 @@ export class SettingsManager {
       if (!tenantId || !tenantId.trim()) {
         throw new SettingsError(`Settings group "${def.group}" is tenant-scoped and requires a non-empty tenantId.`)
       }
+
       return tenantId.trim()
     }
+
     return tenantId ? tenantId.trim() : ''
   }
 
@@ -409,11 +433,13 @@ export class SettingsManager {
     }
 
     const result = await this.readStore(store, def, tenantId, this.resolveKey(options.encryptionKey))
+
     if (revision === this.cacheRevision && def.cacheTtl > 0) {
       await cache.set(cKey, cloneValue(result), def.cacheTtl)
       // An asynchronous cache fill may itself finish after invalidation.
       if (revision !== this.cacheRevision) await cache.delete(cKey)
     }
+
     return cloneValue(result)
   }
 
@@ -428,10 +454,13 @@ export class SettingsManager {
 
     for (const record of records) {
       if (UNSAFE_KEYS.has(record.name)) continue
+
       let rawJson = record.payload
+
       if (record.encrypted || isEncryptedPayload(rawJson)) {
         rawJson = await decryptSettingPayload(rawJson, encKey, this.aadContext(tenantId, def.group, record.name))
       }
+
       try {
         merged[record.name] = JSON.parse(rawJson)
       }
@@ -501,13 +530,16 @@ export class SettingsManager {
     options: SettingsReadOptions = {},
   ): Promise<unknown> {
     const groupValues = await this.all(groupOrDef as SettingsDefinition<string, Record<string, unknown>, false>, options)
+
     if (key === undefined) {
       return groupValues
     }
+
     const def = this.resolveDefinition(groupOrDef)
     if (!isCustomSchema(def.schema) && !Object.hasOwn(def.schema, key)) {
       throw new SettingsError(`Unknown setting key "${key}" in group "${def.group}".`)
     }
+
     return groupValues[key]
   }
 
@@ -541,22 +573,26 @@ export class SettingsManager {
     }
 
     let snapshot: Partial<T>
+
     try {
       snapshot = cloneValue(values)
     }
     catch {
       throw new SettingsValidationError(def.group, ['Values must be JSON-serializable'])
     }
+
     const encKey = this.resolveKey(options.encryptionKey)
     const actor = options.actor
     const scope = JSON.stringify([tenantId, def.group])
     const { validated, now } = await this.withWriteLock(scope, async () => {
       const current = await this.readStore(store, def, tenantId, encKey)
       const candidate: Record<string, unknown> = { ...current }
+
       for (const key of keys) {
         if (UNSAFE_KEYS.has(key)) {
           throw new SettingsValidationError(def.group, [`unsafe setting key "${key}"`])
         }
+
         candidate[key] = snapshot[key]
       }
 
@@ -635,6 +671,7 @@ export class SettingsManager {
     const scope = JSON.stringify([tenantId, def.group])
     const forgottenKeys = await this.withWriteLock(scope, async () => {
       let keys: string[]
+
       if (key !== undefined) {
         await store.delete(def.group, key, tenantId)
         keys = [key]
@@ -651,6 +688,7 @@ export class SettingsManager {
     })
 
     const redactedValues: Record<string, unknown> = {}
+
     for (const k of forgottenKeys) {
       redactedValues[k] = def.encryptedSet.has(k) ? REDACTED_VALUE : undefined
     }
@@ -672,9 +710,11 @@ export class SettingsManager {
     keys: string[],
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {}
+
     for (const key of keys) {
       out[key] = def.encryptedSet.has(key) ? REDACTED_VALUE : cloneValue(values[key])
     }
+
     return out
   }
 
@@ -682,6 +722,7 @@ export class SettingsManager {
     for (const listener of [...this.listeners]) {
       await listener(cloneValue(event))
     }
+
     if (this.eventDispatcher) {
       await this.eventDispatcher('settings.updated', event)
     }

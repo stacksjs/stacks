@@ -48,13 +48,16 @@ function dashboardFilterKey(opts: Pick<DashboardOptions, 'orgs' | 'ignoreRepos' 
 
 function entryFor(path: string, filterKey: string): CacheEntry {
   let byFilter = caches.get(path)
+
   if (!byFilter) {
     while (caches.size >= MAX_CACHE_PATHS) {
       const oldestPath = caches.keys().next().value
       if (oldestPath === undefined)
         break
+
       caches.delete(oldestPath)
     }
+
     byFilter = new Map<string, CacheEntry>()
     caches.set(path, byFilter)
   }
@@ -65,13 +68,16 @@ function entryFor(path: string, filterKey: string): CacheEntry {
   }
 
   let e = byFilter.get(filterKey)
+
   if (!e) {
     while (byFilter.size >= MAX_FILTERS_PER_PATH) {
       const oldestKey = byFilter.keys().next().value
       if (oldestKey === undefined)
         break
+
       byFilter.delete(oldestKey)
     }
+
     e = { data: null, savedAt: 0, inflight: null, diskLoaded: false }
     byFilter.set(filterKey, e)
   }
@@ -79,30 +85,39 @@ function entryFor(path: string, filterKey: string): CacheEntry {
     byFilter.delete(filterKey)
     byFilter.set(filterKey, e)
   }
+
   return e
 }
 
 async function loadCacheFromDisk(entry: CacheEntry, path: string, filterKey: string): Promise<void> {
   if (entry.diskLoaded)
     return
+
   entry.diskLoaded = true
+
   try {
     const file = Bun.file(path)
     if (!(await file.exists()))
       return
+
     const stored = await file.json() as DiskCachePayload
     if (stored.version !== DASHBOARD_CACHE_VERSION)
       return
+
     if (stored.entries && typeof stored.entries === 'object') {
       const matched = Object.hasOwn(stored.entries, filterKey) ? stored.entries[filterKey] : undefined
+
       if (matched) {
         entry.data = matched.data
         entry.savedAt = matched.savedAt
       }
+
       return
     }
+
     if (stored.filterKey !== undefined && stored.filterKey !== filterKey)
       return
+
     if (stored.data && typeof stored.savedAt === 'number') {
       entry.data = stored.data
       entry.savedAt = stored.savedAt
@@ -127,9 +142,11 @@ function saveCacheToDisk(path: string, filterKey: string, data: DashboardData, s
   const previous = diskWriteQueue.get(path) ?? Promise.resolve()
   const writeOp = previous.catch(() => {}).then(async () => {
     let tmpPath: string | null = null
+
     try {
       let entries: Record<string, { data: DashboardData, savedAt: number }> = {}
       const file = Bun.file(path)
+
       if (await file.exists()) {
         try {
           const existing = await file.json() as DiskCachePayload
@@ -140,6 +157,7 @@ function saveCacheToDisk(path: string, filterKey: string, data: DashboardData, s
         }
         catch {}
       }
+
       entries[filterKey] = { data, savedAt }
       const bounded = trimDiskEntries(entries)
       await mkdir(dirname(path), { recursive: true })
@@ -187,6 +205,7 @@ async function buildDashboardData(opts: DashboardOptions): Promise<DashboardData
   )
   const buddyBotCounts = new Map<string, number>()
   const actionsCounts = new Map<string, number>()
+
   for (const { type, map } of prCountMaps) {
     const target = type === 'buddy-bot' ? buddyBotCounts : actionsCounts
     for (const [k, v] of map) target.set(k, (target.get(k) ?? 0) + v)
@@ -210,6 +229,7 @@ async function buildDashboardData(opts: DashboardOptions): Promise<DashboardData
   const runners: Record<string, { running: number, queued: number, cap: number }> = {}
   for (const org of orgs)
     runners[org] = { running: 0, queued: 0, cap: runnerCaps[org] ?? defaultRunnerCap }
+
   for (const c of runnerCounts) {
     if (!runners[c.owner])
       runners[c.owner] = { running: 0, queued: 0, cap: runnerCaps[c.owner] ?? defaultRunnerCap }
@@ -271,6 +291,7 @@ export async function getDashboardData(opts: DashboardOptions): Promise<Dashboar
         .finally(() => { entry.inflight = null })
       entry.inflight.catch(err => console.warn('[github/dashboard] refresh failed:', err))
     }
+
     return entry.data
   }
 
@@ -284,6 +305,7 @@ export async function getDashboardData(opts: DashboardOptions): Promise<Dashboar
       })
       .finally(() => { entry.inflight = null })
   }
+
   return entry.inflight
 }
 

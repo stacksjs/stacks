@@ -23,6 +23,7 @@ export default new Action({
 
   async handle(request) {
     let mailbox: string
+
     try {
       mailbox = dashboardMailbox(request)
     }
@@ -48,6 +49,7 @@ export default new Action({
           unconfigured: true,
         }
       }
+
       return inboxActionError(err, 'Inbox messages could not be loaded.')
     }
   },

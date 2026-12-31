@@ -43,6 +43,7 @@ export function collectModels(root: string, origin: ModelSource['origin'], owner
     // loop below needs for `.name` and `.isDirectory()`. The binding used to
     // be declared as the plain overload's return and cast back twice.
     let entries: Dirent[]
+
     try {
       entries = readdirSync(dir, { withFileTypes: true })
     }
@@ -52,10 +53,12 @@ export function collectModels(root: string, origin: ModelSource['origin'], owner
 
     for (const entry of entries) {
       const full = join(dir, entry.name)
+
       if (entry.isDirectory()) {
         walk(full)
         continue
       }
+
       if (!entry.name.endsWith('.ts'))
         continue
       if (entry.name.startsWith('.') || entry.name.startsWith('index'))
@@ -82,6 +85,7 @@ export function collectModels(root: string, origin: ModelSource['origin'], owner
  */
 export function declaredTableName(source: ModelSource): string {
   let contents = ''
+
   try {
     contents = readFileSync(source.file, 'utf8')
   }

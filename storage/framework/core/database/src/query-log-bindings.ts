@@ -155,11 +155,13 @@ const JWT_HEADER = /(?:^|-)eyJ[\w-]{8}/
 function hasJwt(text: string): boolean {
   for (const [run] of text.matchAll(JWT_RUN)) {
     const segments = run.split('.')
+
     for (let at = 0; at + 2 < segments.length; at++) {
       if (segments[at + 1]!.length >= 8 && JWT_HEADER.test(segments[at]!))
         return true
     }
   }
+
   return false
 }
 
@@ -177,10 +179,12 @@ const OPAQUE_RUN = /[\w-]{32,}/g
 export function looksLikeCredential(text: string): boolean {
   if (CREDENTIAL_PATTERNS.some(pattern => pattern.test(text)) || hasJwt(text))
     return true
+
   for (const [run] of text.matchAll(OPAQUE_RUN)) {
     if (/[A-Z]/.test(run) && /[a-z]/.test(run) && /\d/.test(run))
       return true
   }
+
   return false
 }
 
@@ -223,6 +227,7 @@ function hasSensitiveKey(text: string): boolean {
   for (const { index: end } of text.matchAll(KEY_END)) {
     const escapes = escapesBefore(text, end)
     const floor = Math.max(0, end - escapes - MAX_KEY_LENGTH)
+
     for (let start = end - escapes - 1; start >= floor; start--) {
       if (text[start] !== '"' || escapesBefore(text, start) !== escapes)
         continue
@@ -231,6 +236,7 @@ function hasSensitiveKey(text: string): boolean {
       break
     }
   }
+
   return false
 }
 
@@ -305,32 +311,40 @@ function scanSql(sql: string): ScannedSql {
   const push = (token: SqlToken): void => {
     // `"users"."password"` and `excluded.token` are the column they end in.
     const dot = tokens.at(-1)
+
     if ((token.kind === 'name' || token.kind === 'word') && dot?.kind === 'op' && dot.text === '.' && isName(tokens.at(-2))) {
       const qualifier = tokens.at(-2)!.text
       tokens.splice(-2, 2)
       token = { kind: 'name', text: token.text, qualifier }
     }
+
     tokens.push(token)
   }
 
   // The text up to `quote`, where a doubled quote stands for itself.
   const quoted = (quote: string, backslashEscapes: boolean): string => {
     let text = ''
+
     for (at++; at < sql.length; at++) {
       const char = sql[at]!
+
       if (backslashEscapes && char === '\\') {
         text += sql[++at] ?? ''
         continue
       }
+
       if (char === quote) {
         if (sql[at + 1] !== quote) {
           at++
           return text
         }
+
         at++
       }
+
       text += char
     }
+
     complete = false
     return text
   }
@@ -345,6 +359,7 @@ function scanSql(sql: string): ScannedSql {
 
   while (at < sql.length) {
     const char = sql[at]!
+
     if (/\s/.test(char)) {
       at++
     }
@@ -366,17 +381,20 @@ function scanSql(sql: string): ScannedSql {
     }
     else if (char === '$') {
       const numbered = sticky(/\$(\d+)/y)
+
       if (numbered) {
         push({ kind: 'param', text: numbered[0], param: Number(numbered[1]) - 1 })
         continue
       }
       // PostgreSQL dollar quoting: $$...$$ or $tag$...$tag$.
       const dollar = sticky(/\$([A-Z_a-z]\w*)?\$/y)
+
       if (!dollar) {
         push({ kind: 'op', text: char })
         at++
         continue
       }
+
       const end = sql.indexOf(dollar[0], at)
       if (end < 0)
         complete = false
@@ -385,6 +403,7 @@ function scanSql(sql: string): ScannedSql {
     }
     else if (char === '?') {
       const numbered = sticky(/\?(\d+)/y)
+
       if (numbered) {
         push({ kind: 'param', text: numbered[0], param: Number(numbered[1]) - 1 })
       }
@@ -436,11 +455,13 @@ interface Statement {
 function pairParentheses(tokens: SqlToken[]): number[] {
   const openers: number[] = []
   const open: number[] = []
+
   for (const [index, token] of tokens.entries()) {
     openers.push((token.kind === ')' ? open.pop() : open.at(-1)) ?? -1)
     if (token.kind === '(')
       open.push(index)
   }
+
   return openers
 }
 
@@ -457,6 +478,7 @@ function operandColumn({ tokens, openers }: Statement, at: number): SqlToken | u
   const token = tokens[at]
   if (token?.kind !== ')')
     return isName(token) ? token : undefined
+
   return tokens.slice(openers[at]! + 1, at).find(inner => isName(inner))
 }
 
@@ -513,6 +535,7 @@ function insertColumns(tokens: SqlToken[]): Map<number, SqlToken | undefined> {
   const names: Array<SqlToken | undefined> = []
   let index = into + 3
   let expectName = true
+
   for (; index < tokens.length && tokens[index]!.kind !== ')'; index++) {
     const token = tokens[index]!
     if (token.kind === ',')
@@ -528,8 +551,10 @@ function insertColumns(tokens: SqlToken[]): Map<number, SqlToken | undefined> {
 
   let depth = 0
   let item = 0
+
   for (index += 2; index < tokens.length; index++) {
     const token = tokens[index]!
+
     if (token.kind === '(') {
       if (depth++ === 0)
         item = 0
@@ -547,6 +572,7 @@ function insertColumns(tokens: SqlToken[]): Map<number, SqlToken | undefined> {
       break
     }
   }
+
   return columns
 }
 
@@ -570,9 +596,11 @@ const LISTED_PART = /^[\p{L}\p{N}_$-]+$/u
 export function parseSensitiveColumn(entry: unknown): ListedColumn | undefined {
   if (typeof entry !== 'string')
     return undefined
+
   const parts = entry.split('.').map(part => part.trim().replace(/^(["`])(.*)\1$/, '$2').toLowerCase())
   if (parts.length > 3 || !parts.every(part => LISTED_PART.test(part)))
     return undefined
+
   return parts.length === 1 ? { column: parts[0]! } : { table: parts.at(-2)!, column: parts.at(-1)! }
 }
 
@@ -588,17 +616,21 @@ export function parseSensitiveColumn(entry: unknown): ListedColumn | undefined {
 function listedColumnTest(tokens: SqlToken[], listed: readonly ListedColumn[]): (column: SqlToken) => boolean {
   if (listed.length === 0)
     return () => false
+
   const named = new Set<string>()
   const tables = new Set<string>()
   const aliases = new Map<string, string>()
+
   for (const [index, token] of tokens.entries()) {
     if (!isName(token))
       continue
+
     named.add(token.text.toLowerCase())
     if (token.qualifier)
       named.add(token.qualifier.toLowerCase())
     if (!TABLE_KEYWORDS.has(keyword(tokens[index - 1]) ?? '') || isWord(tokens[index - 2], 'key'))
       continue
+
     const table = token.text.toLowerCase()
     tables.add(table)
     const at = isWord(tokens[index + 1], 'as') ? index + 2 : index + 1
@@ -643,9 +675,11 @@ function bindingContext(sql: string, listed: readonly ListedColumn[]): BindingCo
 
   const statement = { tokens, openers: pairParentheses(tokens) }
   const inserted = insertColumns(tokens)
+
   for (const [index, token] of tokens.entries()) {
     if (token.kind !== 'param' || token.param === undefined)
       continue
+
     const column = inserted.get(index) ?? valueColumn(statement, index, index)
     const seen = columns.get(token.param) ?? []
     seen.push(column)
@@ -679,6 +713,7 @@ function typeTag(value: unknown): string {
     return '<date>'
   if (isBytes(value))
     return '<bytes>'
+
   return `<${typeof value}>`
 }
 
@@ -699,9 +734,11 @@ const TOO_LONG: unique symbol = Symbol('longer than the limit')
  */
 function jsonText(value: unknown): string | undefined
 function jsonText(value: unknown, limit: number): string | undefined | typeof TOO_LONG
+
 function jsonText(value: unknown, limit = Number.POSITIVE_INFINITY): string | undefined | typeof TOO_LONG {
   let written = 0
   let root = true
+
   function count(this: unknown, key: string, item: unknown): unknown {
     // The root and an array's items are written without a key.
     const member = !root && !Array.isArray(this)
@@ -710,13 +747,16 @@ function jsonText(value: unknown, limit = Number.POSITIVE_INFINITY): string | un
     const omitted = item === undefined || typeof item === 'function' || typeof item === 'symbol'
     if (member && omitted)
       return item
+
     written += (member ? key.length + 3 : 0) + (omitted
       ? 4
       : typeof item === 'string' ? item.length + 2 : typeof item === 'object' && item !== null ? 2 : String(item).length)
     if (written > limit)
       throw TOO_LONG
+
     return item
   }
+
   try {
     return JSON.stringify(value, limit === Number.POSITIVE_INFINITY ? undefined : count)
   }
@@ -753,6 +793,7 @@ export function parseCaptureBindings(setting: unknown): boolean | null | undefin
     return setting
   if (setting === undefined || setting === null)
     return undefined
+
   const text = String(setting).trim().toLowerCase()
   if (text === '')
     return undefined
@@ -760,6 +801,7 @@ export function parseCaptureBindings(setting: unknown): boolean | null | undefin
     return true
   if (SWITCH_OFF.has(text))
     return false
+
   return null
 }
 
@@ -786,6 +828,7 @@ function keptValue(context: BindingContext, value: unknown, index: number): unkn
     const unresolved = columns.every(column => column === undefined)
     if (context.sensitiveTable || (unresolved && context.sensitiveMention))
       return REDACTED_BINDING
+
     const text = typeof value === 'string' ? value : jsonText(value)
     if (text === undefined)
       return typeTag(value)
@@ -892,10 +935,12 @@ function bytesOf(value: ArrayBuffer | ArrayBufferView): Uint8Array {
  */
 function mysqlPrintable(bytes: Uint8Array, limit: number): string {
   let text = ''
+
   for (let at = 0; at < bytes.length && text.length <= limit; at++) {
     const byte = bytes[at]!
     text += byte >= 0x20 && byte < 0x7F ? String.fromCharCode(byte) : `\\x${byte.toString(16).toUpperCase().padStart(2, '0')}`
   }
+
   return text
 }
 
@@ -931,6 +976,7 @@ const MAX_MYSQL_PRINTED_LENGTH = 512
  */
 function printedText(text: string, whole: boolean, limit: number): PrintedValue[] {
   const forms = [upTo(text, whole, limit)]
+
   if (/[^\x20-\x7E]/.test(text)) {
     // Each MySQL form gives at least one character for every two of `text`,
     // so a longer text still gives a form past the limit, which is cut and
@@ -939,12 +985,14 @@ function printedText(text: string, whole: boolean, limit: number): PrintedValue[
     const head = text.slice(0, 2 * mysqlLimit + 2)
     const key = head.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '?')
     const nul = key.indexOf('\0')
+
     for (const form of [nul < 0 ? key : key.slice(0, nul), mysqlPrintable(utf8.encode(head), mysqlLimit)]) {
       const printed = upTo(form, whole, mysqlLimit)
       if (!forms.some(known => known.text === printed.text))
         forms.push(printed)
     }
   }
+
   return forms
 }
 
@@ -955,12 +1003,15 @@ function printedText(text: string, whole: boolean, limit: number): PrintedValue[
 function printedItem(value: unknown, limit: number, json: (value: object) => string | undefined): PrintedValue[] {
   if (typeof value === 'string')
     return printedText(value.slice(0, limit), value.length <= limit, limit)
+
   if (isBytes(value)) {
     const bytes = bytesOf(value as ArrayBuffer | ArrayBufferView)
     return [upTo(mysqlPrintable(bytes.subarray(0, limit), limit), bytes.length <= limit, limit)]
   }
+
   if (typeof value === 'number' || typeof value === 'bigint')
     return typeof value === 'bigint' || Number.isFinite(value) ? [{ text: String(value), whole: true, number: true }] : []
+
   if (isStructured(value)) {
     const text = json(value)
     return text === undefined ? [] : printedText(text.slice(0, limit), text.length <= limit, limit)
@@ -1000,6 +1051,7 @@ function printedValue(value: unknown, limit: number, budget: PrintBudget): Print
       forms.push(form)
       budget.characters -= form.text.length
     }
+
     return budget.characters >= 0
   }
   if (--budget.items < 0)
@@ -1017,20 +1069,26 @@ function printedValue(value: unknown, limit: number, budget: PrintBudget): Print
       array.text = item === undefined ? undefined : `${array.text}${array.next > 1 ? ',' : ''}${item}`
   }
   const open: Open[] = [{ items: value, next: 0, text: '[' }]
+
   while (open.length > 0) {
     const array = open.at(-1)!
+
     if (array.next < array.items.length) {
       const item = array.items[array.next++]
       if (--budget.items < 0)
         return undefined
+
       if (Array.isArray(item)) {
         if (open.length >= MAX_PRINTED_DEPTH)
           return undefined
+
         open.push({ items: item, next: 0, text: '[' })
         continue
       }
+
       if (!add(printedItem(item, limit, json)))
         return undefined
+
       if (array.text !== undefined && array.text.length <= limit) {
         // As JSON.stringify writes an array's item, only as much as can matter.
         append(array, typeof item === 'string'
@@ -1041,6 +1099,7 @@ function printedValue(value: unknown, limit: number, budget: PrintBudget): Print
       }
       continue
     }
+
     open.pop()
     const text = array.text === undefined ? undefined : `${array.text}]`
     const around = open.at(-1)
@@ -1049,6 +1108,7 @@ function printedValue(value: unknown, limit: number, budget: PrintBudget): Print
     else if (text !== undefined && !add(printedText(text.slice(0, limit), text.length <= limit, limit)))
       return undefined
   }
+
   return forms
 }
 
@@ -1076,8 +1136,10 @@ function addCopy(root: CopyNode, { text, whole }: PrintedValue, marker: string):
   const redacted = marker === REDACTED_BINDING
   let node = root
   let depth = 0
+
   for (;;) {
     node.redacted ||= redacted
+
     if (depth === text.length) {
       // The same copy of two values: it counts as whole only if both are,
       // and as redacted if either is.
@@ -1086,15 +1148,19 @@ function addCopy(root: CopyNode, { text, whole }: PrintedValue, marker: string):
         : { text, whole, marker }
       return
     }
+
     const children = node.children ??= new Map()
     const child = children.get(text.charCodeAt(depth))
+
     if (!child) {
       children.set(text.charCodeAt(depth), { source: text, depth: text.length, end: { text, whole, marker }, redacted, marker })
       return
     }
+
     let at = depth + 1
     while (at < child.depth && at < text.length && text.charCodeAt(at) === child.source.charCodeAt(at))
       at++
+
     if (at < child.depth) {
       // The copy leaves this edge part way along it, so the edge is split.
       node = { source: child.source, depth: at, children: new Map([[child.source.charCodeAt(at), child]]), redacted: child.redacted, marker: child.marker }
@@ -1103,6 +1169,7 @@ function addCopy(root: CopyNode, { text, whole }: PrintedValue, marker: string):
     else {
       node = child
     }
+
     depth = at
   }
 }
@@ -1134,10 +1201,12 @@ function scanForValues(text: string, root: CopyNode): Span[] {
   for (let at = 0; at < text.length; at++)
     words[at] = WORD_CHAR.test(text[at]!) ? 1 : 0
   const word = (at: number): boolean => words[at] === 1
+
   for (let start = 0; start < text.length; start++) {
     // A copy that starts inside a longer word is part of that word.
     if (word(start) && word(start - 1))
       continue
+
     let end = start
     let marker: string | undefined
     let node = root
@@ -1146,6 +1215,7 @@ function scanForValues(text: string, root: CopyNode): Span[] {
     // The node below which every copy shares the first CUT_VALUE_LENGTH
     // characters with the text here, once the walk gets that far.
     let cut: CopyNode | undefined
+
     for (;;) {
       const whole = node.end
       // A shorter copy counts where it is all of the value and ends a word.
@@ -1153,9 +1223,11 @@ function scanForValues(text: string, root: CopyNode): Span[] {
         end = start + depth
         marker = marker === REDACTED_BINDING ? marker : whole.marker
       }
+
       const child = start + depth < text.length ? node.children?.get(text.charCodeAt(start + depth)) : undefined
       if (!child)
         break
+
       let at = depth + 1
       while (at < child.depth && start + at < text.length && text.charCodeAt(start + at) === child.source.charCodeAt(at))
         at++
@@ -1164,16 +1236,20 @@ function scanForValues(text: string, root: CopyNode): Span[] {
         cut = child
       if (at < child.depth)
         break
+
       node = child
       depth = at
     }
+
     if (cut) {
       end = start + matched
       marker = marker === REDACTED_BINDING || cut.redacted ? REDACTED_BINDING : cut.marker
     }
+
     if (marker !== undefined && end > start)
       spans.push({ start, end, marker })
   }
+
   return spans
 }
 
@@ -1214,14 +1290,18 @@ export function queryLogError(
   const root: CopyNode = { source: '', depth: 0, redacted: false, marker: '' }
   const budget: PrintBudget = { items: MAX_PRINTED_ITEMS, characters: MAX_PRINTED_CHARACTERS }
   let copies = 0
+
   for (const [index, value] of parameters.entries()) {
     const entry = entries[index]
     if (typeof entry !== 'string' || entry === value || (typeof value === 'bigint' && entry === String(value)))
       continue
+
     const printed = printedValue(value, text.length, budget)
     if (printed === undefined)
       return entry
+
     let isSecret: boolean | undefined
+
     for (const copy of printed) {
       // In production every number is a type, and taking out each id and
       // limit would turn "at row 1" into "at row <number>"; a copy this short
@@ -1231,10 +1311,12 @@ export function queryLogError(
         if (!isSecret || copy.text.length === 0)
           continue
       }
+
       addCopy(root, copy, entry)
       copies++
     }
   }
+
   const spans = copies > 0 ? scanForValues(text, root) : []
 
   // Overlapping copies become one marker, `<redacted>` if any of them is.
@@ -1242,16 +1324,20 @@ export function queryLogError(
   const limit = truncated ? MAX_QUERY_LOG_ERROR_LENGTH : text.length
   let kept = ''
   let at = 0
+
   for (let index = 0; index < spans.length && spans[index]!.start < limit;) {
     let { start, end, marker } = spans[index]!
+
     for (index++; index < spans.length && spans[index]!.start < end; index++) {
       end = Math.max(end, spans[index]!.end)
       if (spans[index]!.marker === REDACTED_BINDING)
         marker = REDACTED_BINDING
     }
+
     kept += text.slice(at, start) + marker
     at = end
   }
+
   if (!truncated)
     return kept + text.slice(at)
   // A copy running past the limit is replaced whole, and the text after it
@@ -1276,6 +1362,7 @@ function secretValues(sql: string, values: readonly unknown[], options: QueryLog
     const value = values[index]
     if (typeof value === 'string' ? value.length > MAX_JUDGED_LENGTH : isStructured(value) && jsonText(value, MAX_JUDGED_LENGTH) === TOO_LONG)
       return true
+
     context ??= bindingContext(sql, listedColumns(options))
     return keptValue(context, value, index) === REDACTED_BINDING
   }
@@ -1294,10 +1381,12 @@ export interface PersistedQueryLogValues {
  */
 export function persistQueryLogValues(sql: string, parameters: unknown, error: string | undefined, options: QueryLogBindingOptions): PersistedQueryLogValues {
   const values = Array.isArray(parameters) ? parameters : [parameters]
+
   try {
     const entries = queryLogBindings(sql, values, options)
     if (error === undefined)
       return { bindings: JSON.stringify(entries) }
+
     const secret = options.captureValues ? undefined : secretValues(sql, values, options)
     return { bindings: JSON.stringify(entries), error: queryLogError(error, values, entries, secret) }
   }

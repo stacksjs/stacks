@@ -54,6 +54,7 @@ export function numberToDecimalString(value: number): string {
     return `0.${'0'.repeat(-point)}${digits}`
   if (point >= digits.length)
     return `${digits}${'0'.repeat(point - digits.length)}`
+
   return `${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
@@ -66,5 +67,6 @@ export function numberToMinor(value: number | string | null | undefined, exponen
     return null
   if (typeof value === 'string')
     return decimalToMinor(value, exponent)
+
   return decimalToMinor(numberToDecimalString(value), exponent)
 }

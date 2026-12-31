@@ -116,25 +116,31 @@ function deepEqual(a: unknown, b: unknown): boolean {
     return false
   if (a instanceof Date && b instanceof Date)
     return a.getTime() === b.getTime()
+
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
       return false
+
     for (let i = 0; i < a.length; i++) {
       if (!deepEqual(a[i], b[i]))
         return false
     }
+
     return true
   }
+
   const keysA = Object.keys(a as Record<string, unknown>)
   const keysB = Object.keys(b as Record<string, unknown>)
   if (keysA.length !== keysB.length)
     return false
+
   for (const k of keysA) {
     if (!Object.hasOwn(b, k))
       return false
     if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
       return false
   }
+
   return true
 }
 
@@ -161,30 +167,37 @@ export function useForm<TValues extends Record<string, unknown>>(
 
   function firstMessage(result: ReturnType<FormValidator['validate']>): string {
     if (result.valid) return ''
+
     if (Array.isArray(result.errors)) {
       return result.errors[0]?.message ?? 'Invalid'
     }
+
     for (const list of Object.values(result.errors)) {
       if (list.length > 0) return list[0]?.message ?? 'Invalid'
     }
+
     return 'Invalid'
   }
 
   function validateField<K extends keyof TValues>(name: K): boolean {
     const v = opts.schema?.[name]
     if (!v) return true
+
     const result = v.validate(values.value[name])
     const message = firstMessage(result)
+
     if (message) {
       errors.value = { ...errors.value, [name as string]: message }
       isValid.value = false
       return false
     }
+
     if (errors.value[name as string]) {
       const rest = { ...errors.value }
       delete rest[name as string]
       errors.value = rest
     }
+
     isValid.value = Object.keys(errors.value).length === 0
     return true
   }
@@ -224,11 +237,13 @@ export function useForm<TValues extends Record<string, unknown>>(
           value: values.value[name],
           onInput: (eventOrValue: unknown) => {
             let next: unknown = eventOrValue
+
             if (eventOrValue && typeof eventOrValue === 'object' && 'target' in eventOrValue) {
               const target = (eventOrValue as { target: { type?: string, checked?: boolean, value: unknown } | null }).target
               if (target)
                 next = target.type === 'checkbox' ? Boolean(target.checked) : target.value
             }
+
             setFieldValue(name, next as TValues[K])
           },
           onBlur,
@@ -241,9 +256,11 @@ export function useForm<TValues extends Record<string, unknown>>(
 
   function validateAll(): boolean {
     let ok = true
+
     for (const name of Object.keys(opts.schema ?? {}) as Array<keyof TValues>) {
       if (!validateField(name)) ok = false
     }
+
     return ok
   }
 
@@ -256,13 +273,17 @@ export function useForm<TValues extends Record<string, unknown>>(
     const next = { ...errors.value }
     let changed = false
     const list = Object.entries(errorMap) as Array<[string, string | string[] | undefined]>
+
     for (const [key, msg] of list) {
       if (msg == null) continue
+
       const message = Array.isArray(msg) ? msg[0] : msg
       if (message == null || message === '') continue
+
       next[key] = message
       changed = true
     }
+
     errors.value = next
     if (changed) isValid.value = false
   }
@@ -273,6 +294,7 @@ export function useForm<TValues extends Record<string, unknown>>(
       isValid.value = true
       return
     }
+
     const rest = { ...errors.value }
     delete rest[name as string]
     errors.value = rest
@@ -297,6 +319,7 @@ export function useForm<TValues extends Record<string, unknown>>(
     }
 
     isSubmitting.value = true
+
     try {
       await opts.onSubmit(values.value)
     }
@@ -332,6 +355,7 @@ export function useForm<TValues extends Record<string, unknown>>(
     for (const k of Object.keys(initial) as Array<keyof TValues>) {
       if (errors.value[k as string]) return k
     }
+
     return null
   }
 

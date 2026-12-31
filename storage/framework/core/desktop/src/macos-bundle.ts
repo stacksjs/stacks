@@ -89,11 +89,14 @@ function assertPathWithinRoot(rootReal: string, source: string, label: string): 
   const targetReal = realpathSync(source)
   if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${sep}`))
     throw new Error(`${label} escapes the project root: ${source}`)
+
   const stat = lstatSync(targetReal)
+
   if (stat.isDirectory()) {
     for (const entry of readdirSync(targetReal)) {
       const child = join(targetReal, entry)
       if (!isAllowedBundleResourcePath(child)) continue
+
       assertPathWithinRoot(rootReal, child, `${label}/${entry}`)
     }
   }
@@ -102,11 +105,13 @@ function assertPathWithinRoot(rootReal: string, source: string, label: string): 
 function collectBundledAssets(resourcesRoot: string, target: string, entries: BundledMacosAsset[]): void {
   const stat = lstatSync(target)
   if (stat.isSymbolicLink()) return
+
   if (stat.isDirectory()) {
     for (const entry of readdirSync(target).sort())
       collectBundledAssets(resourcesRoot, join(target, entry), entries)
     return
   }
+
   if (stat.isFile()) {
     const bytes = readFileSync(target)
     entries.push({
@@ -125,12 +130,14 @@ function collectBundledAssets(resourcesRoot: string, target: string, entries: Bu
 function ensureBundleTreeReadable(target: string): void {
   const stat = lstatSync(target)
   if (stat.isSymbolicLink()) return
+
   if (stat.isDirectory()) {
     chmodSync(target, 0o755)
     for (const entry of readdirSync(target))
       ensureBundleTreeReadable(join(target, entry))
     return
   }
+
   if (stat.isFile())
     chmodSync(target, (stat.mode & 0o111) !== 0 ? 0o755 : 0o644)
 }
@@ -140,6 +147,7 @@ export function makeIcns(png: string, output: string, scratch: string, run: Bund
   if (run === runBundleCommand) {
     const iconScratch = join(scratch, 'icon-opt-scratch')
     rmSync(iconScratch, { recursive: true, force: true })
+
     try {
       buildOptimizedIcns(png, output, iconScratch)
       return
@@ -148,6 +156,7 @@ export function makeIcns(png: string, output: string, scratch: string, run: Bund
       rmSync(iconScratch, { recursive: true, force: true })
     }
   }
+
   const iconset = join(scratch, 'AppIcon.iconset')
   rmSync(iconset, { recursive: true, force: true })
   mkdirSync(iconset, { recursive: true })
@@ -183,12 +192,14 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     copyFileSync(options.host, join(macos, AGENT_HOST_EXECUTABLE))
     chmodSync(join(macos, AGENT_HOST_EXECUTABLE), 0o755)
     const manifest: DesktopAgentManifest = { ...options.agent.manifest, host: `../MacOS/${AGENT_HOST_EXECUTABLE}`, nativeBundle: 'native-screen.js' }
+
     if (options.agent.manifest.staticDir) {
       const webDir = join(resources, 'web')
       cpSync(options.agent.manifest.staticDir, webDir, { recursive: true, filter: isAllowedBundleResourcePath })
       ensureBundleTreeReadable(webDir)
       manifest.staticDir = 'web'
     }
+
     if (options.agent.manifest.resources) {
       for (const [name, source] of Object.entries(options.agent.manifest.resources)) {
         if (!name || name === '.' || name === '..' || name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0'))
@@ -196,15 +207,20 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
         if (!existsSync(source)) throw new Error(`macos.agent.resources.${name} does not exist: ${source}`)
         if (!isAllowedBundleResourcePath(source) || !isAllowedBundleResourcePath(name))
           throw new Error(`macos.agent.resources.${name} points to private key or local env material that cannot be bundled into an app`)
+
         const resourceTarget = resolve(resources, name)
         if (!resourceTarget.startsWith(`${resolve(resources)}/`))
           throw new Error(`Invalid macos.agent.resources target outside Contents/Resources: ${name}`)
+
         cpSync(source, resourceTarget, { recursive: true, dereference: true, filter: isAllowedBundleResourcePath })
         ensureBundleTreeReadable(resourceTarget)
       }
+
       manifest.resources = Object.fromEntries(Object.keys(options.agent.manifest.resources).map(name => [name, name]))
     }
+
     writeFileSync(join(resources, AGENT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`)
+
     if (options.agent.launcherBundleZst) {
       const bundlePath = join(resources, 'launcher.bundle.js.zst')
       writeFileSync(bundlePath, options.agent.launcherBundleZst)
@@ -214,42 +230,51 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
   else {
     copyFileSync(options.host, join(macos, config.executable))
   }
+
   chmodSync(join(macos, config.executable), 0o755)
   copyFileSync(options.nativeBundle, join(resources, 'native-screen.js'))
   writeFileSync(join(resources, 'craft-app.json'), renderHostConfig(config, options.distribution))
   writeFileSync(join(resources, 'PrivacyInfo.xcprivacy'), renderPrivacyManifest(config))
 
   const bundledAssets: BundledMacosAsset[] = []
+
   if (config.assets && Object.keys(config.assets).length > 0) {
     const rootReal = realpathSync(resolve(options.root))
     const resourcesReal = resolve(resources)
     const agentResourceNames = new Set(Object.keys(options.agent?.manifest.resources ?? {}))
+
     for (const name of Object.keys(config.assets).sort()) {
       const configuredPath = config.assets[name]!
       if (!/^[\w-][\w.-]*$/.test(name) || RESERVED_RESOURCES.has(name) || agentResourceNames.has(name))
         throw new Error(`Invalid macos.assets name "${name}": must be a single non-reserved path segment inside Contents/Resources`)
       if (!configuredPath.trim())
         throw new Error(`macos.assets.${name} must be a non-empty path`)
+
       const source = resolve(options.root, configuredPath)
       if (!existsSync(source))
         throw new Error(`macos.assets.${name} does not exist: ${source}`)
       if (!isAllowedBundleResourcePath(source) || !isAllowedBundleResourcePath(name))
         throw new Error(`macos.assets.${name} points to private key or local env material that cannot be bundled into an app`)
+
       assertPathWithinRoot(rootReal, source, `macos.assets.${name}`)
       const assetTarget = resolve(resources, name)
       if (!assetTarget.startsWith(`${resourcesReal}${sep}`))
         throw new Error(`Invalid macos.assets target outside Contents/Resources: ${name}`)
+
       cpSync(source, assetTarget, { recursive: true, dereference: true, filter: isAllowedBundleResourcePath })
       ensureBundleTreeReadable(assetTarget)
       collectBundledAssets(resources, assetTarget, bundledAssets)
     }
+
     bundledAssets.sort((a, b) => a.path.localeCompare(b.path))
   }
 
   let iconFile: string | undefined
+
   if (config.icon) {
     const icon = resolve(options.root, config.icon)
     if (!existsSync(icon)) throw new Error(`macos.icon does not exist: ${icon}`)
+
     if (icon.endsWith('.icns')) copyFileSync(icon, join(resources, 'AppIcon.icns'))
     else makeIcns(icon, join(resources, 'AppIcon.icns'), options.output, run)
     iconFile = 'AppIcon'
@@ -261,6 +286,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
 
   if (options.distribution === 'app-store') {
     if (!options.provisioningProfile) throw new Error('A Mac App Store build needs a provisioning profile')
+
     const embedded = join(contents, 'embedded.provisionprofile')
     copyFileSync(options.provisioningProfile, embedded)
     // copyFileSync keeps the source's mode, and a downloaded profile is kept
@@ -269,6 +295,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     // with error 90255 because the code signature then cannot be verified.
     chmodSync(embedded, 0o644)
   }
+
   const identity = options.signingIdentity || '-'
   if (options.distribution === 'developer-id' && identity === '-' && !options.rehearsal)
     throw new Error('A Developer ID build needs a Developer ID Application identity: Gatekeeper refuses an ad hoc signature on every other Mac.')
@@ -287,6 +314,7 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
       '--entitlements', hostEntitlements, ...(options.keychain ? ['--keychain', options.keychain] : []), '--sign', identity, join(macos, AGENT_HOST_EXECUTABLE),
     ])
   }
+
   run([
     'codesign', '--force', '--options', 'runtime', ...(identity === '-' ? [] : ['--timestamp']),
     '--entitlements', entitlementsPath, ...(options.keychain ? ['--keychain', options.keychain] : []), '--sign', identity, appPath,
@@ -304,6 +332,7 @@ export function parseDevelopmentIdentity(output: string): string | undefined {
     const match = /^\s*\d+\)\s+([0-9A-F]{40})\s+"Apple Development:/.exec(line)
     if (match) return match[1]
   }
+
   return undefined
 }
 
@@ -317,6 +346,7 @@ export function parseDeveloperIdIdentity(output: string): string | undefined {
     const match = /^\s*\d+\)\s+([0-9A-F]{40})\s+"Developer ID Application:/.exec(line)
     if (match) return match[1]
   }
+
   return undefined
 }
 
@@ -367,6 +397,7 @@ export function macosBuildRecordFile(output: string, appName: string): string {
 export function readMacosBuildRecord(output: string, appName: string): MacosBuildRecord | null {
   const file = macosBuildRecordFile(output, appName)
   if (!existsSync(file)) return null
+
   try {
     const record = JSON.parse(readFileSync(file, 'utf8')) as Partial<MacosBuildRecord>
     return typeof record.version === 'string' && typeof record.distribution === 'string' && typeof record.architecture === 'string' ? record as MacosBuildRecord : null

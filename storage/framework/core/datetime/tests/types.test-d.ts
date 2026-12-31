@@ -48,10 +48,12 @@ type _WeekStart = Expect<Equal<typeof weekStart, CalendarDate>>
 type _Local = Expect<Equal<typeof local, LocalDateTimeResult>>
 
 declare const raw: unknown
+
 if (isCalendarDate(raw)) {
   const _d: CalendarDate = raw
   void _d
 }
+
 if (isTimeZone(raw)) {
   const _t: CalendarDate = todayIn(raw)
   void _t

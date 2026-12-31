@@ -317,15 +317,18 @@ function ownValue(object: object, key: PropertyKey): unknown {
 function callbackArray(value: unknown): boolean {
   if (!Array.isArray(value))
     return false
+
   for (let index = 0; index < value.length; index++) {
     if (typeof ownValue(value, String(index)) !== 'function')
       return false
   }
+
   return true
 }
 
 function processGateState(): GateProcessState {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, GATE_PROCESS_STATE)
+
   if (!descriptor) {
     const created: GateProcessState = {
       version: 1,
@@ -340,9 +343,11 @@ function processGateState(): GateProcessState {
   }
 
   const candidate: unknown = 'value' in descriptor ? descriptor.value : undefined
+
   if (candidate && typeof candidate === 'object' && ownValue(candidate, 'version') === 1) {
     const gates = ownValue(candidate, 'gates'), policies = ownValue(candidate, 'policies')
     const responses = ownValue(candidate, 'responses')
+
     try {
       // Intrinsic brand checks reject duck objects and wrapped collections.
       Map.prototype.has.call(gates, '')
@@ -353,6 +358,7 @@ function processGateState(): GateProcessState {
     }
     catch { /* An incompatible process owner must fail closed. */ }
   }
+
   throw new TypeError('[gate] Incompatible shared Gate process state')
 }
 
@@ -457,6 +463,7 @@ export async function any(abilities: readonly Ability[], user: UserModel | null,
       return true
     }
   }
+
   return false
 }
 
@@ -469,11 +476,13 @@ export async function any(abilities: readonly Ability[], user: UserModel | null,
 export async function all(abilities: readonly Ability[], user: UserModel | null, ...args: unknown[]): Promise<boolean> {
   if (abilities.length === 0)
     return false
+
   for (const ability of abilities) {
     if (!(await check(ability, user, ...args))) {
       return false
     }
   }
+
   return true
 }
 
@@ -511,10 +520,12 @@ export async function inspect<const A extends Ability>(ability: A, user: UserMod
   // after callbacks below (Laravel parity).
   for (const callback of state.beforeCallbacks) {
     const beforeResult = await callback(user, ability, args)
+
     if (beforeResult === true) {
       response = AuthorizationResponse.allow()
       break
     }
+
     if (beforeResult === false) {
       response = AuthorizationResponse.deny()
       break
@@ -548,8 +559,10 @@ export async function inspect<const A extends Ability>(ability: A, user: UserMod
 async function resolveAbility(ability: string, user: UserModel | null, args: unknown[]): Promise<AuthorizationResponse> {
   // Check for policy first (if model is passed)
   const model = args[0]
+
   if (model && typeof model === 'object') {
     const policyClass = state.policies.get(model.constructor?.name)
+
     if (policyClass) {
       const response = await runPolicy(policyClass, ability, user, args)
       if (response)
@@ -655,10 +668,12 @@ export async function inspectFor(
 
   for (const callback of state.beforeCallbacks) {
     const beforeResult = await callback(user, ability, args)
+
     if (beforeResult === true) {
       response = AuthorizationResponse.allow()
       break
     }
+
     if (beforeResult === false) {
       response = AuthorizationResponse.deny()
       break
@@ -723,18 +738,21 @@ function normalizeResponse(result: boolean | AuthorizationResponse): Authorizati
     const message = Object.getOwnPropertyDescriptor(result, 'message')
     const code = Object.getOwnPropertyDescriptor(result, 'code')
     const status = Object.getOwnPropertyDescriptor(result, 'status')
+
     if (allowed && 'value' in allowed && typeof allowed.value === 'boolean'
       && message && 'value' in message && (message.value === undefined || typeof message.value === 'string')
       && code && 'value' in code && (code.value === undefined || typeof code.value === 'string')
       && (!status || ('value' in status && (status.value === undefined || typeof status.value === 'number'))))
       return result
   }
+
   if (typeof result !== 'boolean') {
     throw new TypeError(
       `[gate] Policy must return boolean or AuthorizationResponse; got ${typeof result}. `
       + 'If you returned a model/value by mistake, return `true`/`false` instead.',
     )
   }
+
   return result ? AuthorizationResponse.allow() : AuthorizationResponse.deny()
 }
 

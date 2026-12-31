@@ -12,6 +12,7 @@ export async function jobRowId(table: 'jobs' | 'failed_jobs' | 'dead_letter_jobs
   // Rows waiting in `jobs` have no uuid.
   if (table === 'jobs' || !id)
     return undefined
+
   const row = await db.selectFrom(table).select(['id']).where('uuid', '=', id).executeTakeFirst()
   return row ? Number(row.id) : undefined
 }

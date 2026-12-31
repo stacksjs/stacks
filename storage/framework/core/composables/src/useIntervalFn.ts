@@ -30,11 +30,13 @@ export function useIntervalFn(
       clearInterval(intervalId)
       intervalId = null
     }
+
     isActive.value = false
   }
 
   function resume(): void {
     if (intervalId !== null) return
+
     isActive.value = true
     intervalId = setInterval(cb, interval)
   }

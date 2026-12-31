@@ -23,8 +23,10 @@ export type JsonlFilePath = `${string}${JsonlFileExtension}` | (string & {})
 export function jsonlFileStream(path: JsonlFilePath): ReadableStream<Uint8Array> {
   if (!/\.(?:jsonl|ndjson)(?:\.(?:zstd?|gz))?$/i.test(path))
     throw new TypeError(`[search] ${path}: expected a .jsonl or .ndjson file, optionally .zst or .gz compressed`)
+
   const source = createReadStream(path)
   let stream: Readable = source
+
   if (/\.zstd?$/i.test(path) || /\.gz$/i.test(path)) {
     const decompressor = /\.zstd?$/i.test(path) ? createZstdDecompress() : createGunzip()
     // Node `pipe()` does not propagate source errors; forward them so missing/unreadable
@@ -35,6 +37,7 @@ export function jsonlFileStream(path: JsonlFilePath): ReadableStream<Uint8Array>
     })
     stream = source.pipe(decompressor)
   }
+
   return Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>
 }
 

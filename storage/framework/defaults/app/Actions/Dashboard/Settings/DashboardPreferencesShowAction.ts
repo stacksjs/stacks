@@ -11,6 +11,7 @@ export default new Action({
   async handle(request) {
     const viewer = await dashboardPreferenceViewer(request)
     if (viewer === undefined) return response.json({ message: 'Sign in to view your dashboard preferences.' }, 401)
+
     try {
       return response.json(await readDashboardPreferences(viewer), { headers: { 'Cache-Control': 'private, no-store' } })
     }

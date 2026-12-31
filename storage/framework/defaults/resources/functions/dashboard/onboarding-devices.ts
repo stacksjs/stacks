@@ -7,6 +7,7 @@ export function dashboardOnboardingDevices(viewer: 'local' | number | undefined,
   if (viewer === undefined || !configuredUrl?.trim()) return null
 
   let url: URL
+
   try {
     const value = configuredUrl.trim()
     url = new URL(value.includes('://') ? value : `https://${value}`)
@@ -16,11 +17,13 @@ export function dashboardOnboardingDevices(viewer: 'local' | number | undefined,
   }
 
   const host = url.hostname.replace(/\.$/, '')
+
   if (!['http:', 'https:'].includes(url.protocol) || isLoopbackHost(host)
     || /^127\.(?:\d+\.){2}\d+$/.test(host) || host.startsWith('[::ffff:7f') || host === '0.0.0.0' || host === '[::]') return null
 
   // The code opens the configured dashboard, never a request-specific link.
   const destination = `${url.origin}${url.pathname}`
+
   try {
     const svg = toSvg(destination, { size: 208, title: 'Open the dashboard' })
     return { mode: 'deployed', url: destination, qr: `data:image/svg+xml,${encodeURIComponent(svg)}` }

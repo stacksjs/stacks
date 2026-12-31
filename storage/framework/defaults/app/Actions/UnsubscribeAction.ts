@@ -32,6 +32,7 @@ export default new Action({
     // UUIDs are universally unique so the lookups never collide.
     try {
       const result = await unsubscribe(token)
+
       if (result.ok && result.listId) {
         const list = await EmailList.find(result.listId)
         const listName = list?.name ?? 'this list'

@@ -14,10 +14,12 @@ function hashIndices(item: string, bitCount: number, hashCount: number): number[
   const h1 = digest.readUInt32BE(0)
   const h2 = digest.readUInt32BE(4) || 0x9e3779b9
   const indices: number[] = []
+
   for (let i = 0; i < hashCount; i++) {
     const combined = (h1 + Math.imul(i, h2)) >>> 0
     indices.push(combined % bitCount)
   }
+
   return indices
 }
 
@@ -39,18 +41,22 @@ export function createBloomRevocationFilter(options: {
     if (raw.length !== byteLen) {
       throw new RangeError(`Bloom filter base64 payload byte length (${raw.length}) does not match expected ${byteLen} bytes for bitCount=${bitCount}`)
     }
+
     bits.set(raw)
   }
 
   function popcountBits(): number {
     let count = 0
+
     for (let i = 0; i < bits.length; i++) {
       let b = bits[i]!
+
       while (b !== 0) {
         b &= b - 1
         count += 1
       }
     }
+
     return count
   }
 
@@ -58,6 +64,7 @@ export function createBloomRevocationFilter(options: {
     for (const idx of hashIndices(item.trim(), bitCount, hashCount)) {
       bits[idx >> 3]! |= 1 << (idx & 7)
     }
+
     added += 1
   }
 
@@ -65,17 +72,20 @@ export function createBloomRevocationFilter(options: {
     for (const idx of hashIndices(item.trim(), bitCount, hashCount)) {
       if ((bits[idx >> 3]! & (1 << (idx & 7))) === 0) return false
     }
+
     return true
   }
 
   function estimatedItemCount(): number {
     if (!options.initialBase64)
       return added
+
     const setBits = popcountBits()
     if (setBits === 0)
       return 0
     if (setBits >= bitCount)
       return Math.ceil(bitCount / hashCount)
+
     return Math.max(added, Math.round(-(bitCount / hashCount) * Math.log(1 - setBits / bitCount)))
   }
 

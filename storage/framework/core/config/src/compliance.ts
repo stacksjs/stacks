@@ -312,6 +312,7 @@ export function complianceProfile(): ComplianceProfile {
   const profile = (config as { compliance?: { profile?: unknown } }).compliance?.profile ?? false
   if (profile === false || profile === 'soc2' || profile === 'hipaa' || profile === 'gdpr')
     return profile
+
   throw new Error(`[config] compliance.profile must be false, 'soc2', 'hipaa' or 'gdpr', got ${JSON.stringify(profile)}.`)
 }
 
@@ -330,6 +331,7 @@ export function complianceDefault<K extends keyof ComplianceDefaults>(
 ): ComplianceDefaults[K] {
   if (explicit !== undefined)
     return explicit
+
   return profile === false ? fallback : COMPLIANCE_PROFILES[profile][key]
 }
 
@@ -364,6 +366,7 @@ export function isDeployedEnvironment(appEnv: string | undefined, appUrl?: strin
     return true
 
   const url = (appUrl ?? '').trim()
+
   if (url) {
     try {
       return !isDevelopmentHost(new URL(url.includes('://') ? url : `https://${url}`).hostname)
@@ -400,12 +403,15 @@ export function deployedComplianceProfile(env: Record<string, string | undefined
 export function isLocalHost(host: string | undefined): boolean {
   if (!host) return false
   if (host.startsWith('/') && !host.startsWith('//')) return true
+
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
   if (bare === 'localhost' || bare === '::1') return true
+
   const parts = bare.split('.')
   if (parts.length === 4 && parts[0] === '127') {
     return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)
   }
+
   return false
 }
 
@@ -418,5 +424,6 @@ export function isLocalHost(host: string | undefined): boolean {
 export function securityHeadersDisabled(env: Record<string, string | undefined> = process.env, profile?: ComplianceProfile): boolean {
   if (env.STACKS_SECURITY_HEADERS_DISABLE !== 'true')
     return false
+
   return deployedComplianceProfile(env, profile) === false
 }

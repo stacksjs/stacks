@@ -7,6 +7,7 @@ export function staleRecoveryProviders(status: BackupStatus, project: string, pr
     const receipt = status.projects?.[project]?.[provider]
     if (!receipt || typeof receipt === 'string' || !receipt.restore_verified || !receipt.snapshot || receipt.databases !== 1)
       return true
+
     const source = receipt.source_timestamp
     return typeof source !== 'number' || !Number.isSafeInteger(source) || source > now || now - source > recoveryPointSeconds
   })

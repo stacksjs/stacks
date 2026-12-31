@@ -98,10 +98,12 @@ async function defaultDrainDeferred(timeoutMs: number): Promise<void> {
       drainDeferredCallbacks?: (timeoutMs?: number) => Promise<boolean | void>
       runDeferredCallbacks?: (hadError?: boolean) => Promise<void>
     }
+
     if (typeof routerMod.drainDeferredCallbacks === 'function') {
       await routerMod.drainDeferredCallbacks(timeoutMs)
       return
     }
+
     if (typeof routerMod.runDeferredCallbacks === 'function') {
       await routerMod.runDeferredCallbacks(false)
       return
@@ -116,6 +118,7 @@ async function defaultDrainDeferred(timeoutMs: number): Promise<void> {
       drainDeferredCallbacks?: (timeoutMs?: number) => Promise<boolean | void>
       runDeferredCallbacks?: (hadError?: boolean) => Promise<void>
     }
+
     if (typeof utilsMod.drainDeferredCallbacks === 'function') {
       await utilsMod.drainDeferredCallbacks(timeoutMs)
     }
@@ -239,6 +242,7 @@ export async function registerServerPulseQueryBridge(): Promise<(() => void) | n
         : pulse.enabled !== false
       if (!active)
         return
+
       pulse.recordQuery!({
         sql: entry.sql,
         durationMs: entry.durationMs,
@@ -280,6 +284,7 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
   const finishExit = (code: number): void => {
     if (exited)
       return
+
     exited = true
     exit(code)
   }

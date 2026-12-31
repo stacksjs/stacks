@@ -38,6 +38,7 @@ export default new Action({
       return response.json({ message: 'A message body is required.' }, 422)
 
     let result
+
     try {
       [result] = await notify(
         { email: to },

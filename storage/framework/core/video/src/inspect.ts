@@ -29,10 +29,12 @@ const AUDIO_CODECS: Record<string, VideoAudioCodec> = { aac: 'aac', mp3: 'mp3', 
 export async function inspectVideo(bytes: Uint8Array | ArrayBuffer): Promise<VideoInspection | null> {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   const input = new Input({ source: new BufferSource(data), formats: [new Mp4InputFormat(), new MovInputFormat(), new WebmInputFormat()] })
+
   try {
     const track = await input.getPrimaryVideoTrack()
     if (!track)
       return null
+
     const audio = await input.getPrimaryAudioTrack().catch(() => null)
     const format = await input.getFormatName().catch(() => '')
     const duration = await input.getDuration().catch(() => Number.NaN)

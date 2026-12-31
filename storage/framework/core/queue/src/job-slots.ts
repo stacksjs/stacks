@@ -35,6 +35,7 @@ export class JobSlots {
       await Promise.race(this.running)
       return
     }
+
     let timer: ReturnType<typeof setTimeout> | undefined
     const pause = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) })
     try { await Promise.race([pause, ...this.running]) }

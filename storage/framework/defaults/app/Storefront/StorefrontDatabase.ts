@@ -66,6 +66,7 @@ export async function readStorefrontAsync<T>(
  */
 export function readStorefront<T>(page: string, fallback: T, read: (db: Database) => T): T {
   const connection = (process.env.DB_CONNECTION || 'sqlite').toLowerCase()
+
   if (connection !== 'sqlite') {
     warnOnce(`[storefront] ${page} shows no cart: sync readStorefront only supports sqlite (DB_CONNECTION=${connection}); use readStorefrontAsync.`)
     return fallback
@@ -73,6 +74,7 @@ export function readStorefront<T>(page: string, fallback: T, read: (db: Database
 
   const file = resolve(process.cwd(), process.env.DB_DATABASE_PATH || 'database/stacks.sqlite')
   let db: Database | undefined
+
   try {
     db = new Database(file, { readwrite: true, create: false })
     db.run('PRAGMA query_only = ON')

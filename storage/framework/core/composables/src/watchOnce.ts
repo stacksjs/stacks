@@ -23,6 +23,7 @@ export function watchOnce<T>(source: Ref<T>, callback: (value: T) => void): () =
 
   const unwatch = watch(source, (newValue) => {
     if (stopped) return
+
     stopped = true
     unwatch()
     callback(newValue)

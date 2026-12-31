@@ -228,6 +228,7 @@ const tableNames = ['categorizables', 'categorizable_models', 'taggable_models',
  */
 export async function refreshDatabase(): Promise<void> {
   await forceConfig()
+
   for (const table of tableNames) {
     await db.unsafe(`DELETE FROM ${table}`).execute()
   }

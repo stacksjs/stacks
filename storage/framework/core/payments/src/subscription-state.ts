@@ -22,6 +22,7 @@ function stripeIdOf(value: unknown): string | null {
   if (typeof value === 'string') return value || null
   if (value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string')
     return (value as { id: string }).id || null
+
   return null
 }
 
@@ -31,6 +32,7 @@ export function subscriptionPeriod(subscription: {
   current_period_end?: number
   items?: { data?: Array<{ current_period_start?: number, current_period_end?: number }> }
 }): PeriodBounds {
+
   const item = subscription.items?.data?.[0]
   return {
     start: isoFromUnix(subscription.current_period_start ?? item?.current_period_start),
@@ -46,6 +48,7 @@ export function subscriptionPeriod(subscription: {
  */
 export function invoiceSubscriptionId(invoice: unknown): string | null {
   if (!invoice || typeof invoice !== 'object') return null
+
   const record = invoice as Record<string, unknown>
   const parent = record.parent && typeof record.parent === 'object'
     ? record.parent as Record<string, unknown>
@@ -77,6 +80,7 @@ export function invoiceSubscriptionId(invoice: unknown): string | null {
 /** Read the billing period covered by a Stripe Invoice, preferring line-item periods over invoice-level bounds. */
 export function invoicePeriod(invoice: unknown): PeriodBounds {
   if (!invoice || typeof invoice !== 'object') return { start: null, end: null }
+
   const record = invoice as Record<string, unknown>
   const lines = record.lines && typeof record.lines === 'object'
     ? (record.lines as { data?: Array<{ period?: { start?: number, end?: number } }> }).data
@@ -116,8 +120,10 @@ export interface InvoiceOutcome {
 export function invoiceOutcome(event: { type: string, data?: { object?: unknown } } | null | undefined): InvoiceOutcome | null {
   if (!event || typeof event.type !== 'string') return null
   if (event.type !== 'invoice.paid' && event.type !== 'invoice.payment_failed') return null
+
   const invoice = event.data?.object
   if (!invoice || typeof invoice !== 'object') return null
+
   const record = invoice as Record<string, unknown>
   if (typeof record.id !== 'string' || !record.id) return null
 

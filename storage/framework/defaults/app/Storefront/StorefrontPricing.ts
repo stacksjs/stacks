@@ -96,6 +96,7 @@ function defaultTaxRate(rows: readonly (TaxRateRow & { is_default?: unknown })[]
 export async function storefrontTaxRates(db: typeof runtimeDb): Promise<TaxRateRow[]> {
   if (!await tableExists('tax_rates', db))
     return configuredTaxRates()
+
   return defaultTaxRate(await db.selectFrom('tax_rates').where('status', '=', 'active').selectAll().execute() as unknown as TaxRateRow[])
 }
 
@@ -121,6 +122,7 @@ export function readDiscountRules(db: Database, codes: readonly string[] = []): 
     catch (error) {
       if (isMissingTableError(error))
         return []
+
       throw error
     }
   }
@@ -166,6 +168,7 @@ export function readCartLines(db: Database, cartId: number): StorefrontLine[] {
   `).all(cartId)
 
   let rows: CartLineRow[]
+
   try {
     rows = query('p.category_id')
   }
@@ -227,6 +230,7 @@ export function storefrontCartSummary(db: Database, cartId: number, currency: st
 export async function storefrontCartSummaryAsync(db: typeof runtimeDb, cartId: number, currency: string): Promise<StorefrontPricedSummary | null> {
   try {
     let codes: string[] = []
+
     try {
       const codeRow = await db.selectFrom('carts').select(['discount_code']).where('id', '=', cartId).executeTakeFirst()
       if (codeRow?.discount_code)
@@ -237,6 +241,7 @@ export async function storefrontCartSummaryAsync(db: typeof runtimeDb, cartId: n
     }
 
     let lineRows: CartLineRow[] = []
+
     try {
       lineRows = await db
         .selectFrom('cart_items as ci')

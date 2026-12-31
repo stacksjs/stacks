@@ -16,6 +16,7 @@ export function commerceIdentifier(
       error: response.json({ message: `${resource} id must be a positive integer.` }, 422),
     }
   }
+
   return { id }
 }
 
@@ -47,9 +48,11 @@ export function commerceMinorAmountError(
   options: CommerceMinorAmountOptions = {},
 ): Response | undefined {
   const raw = request.get(field) as unknown
+
   if (raw === undefined || raw === null || raw === '') {
     if (!options.required)
       return undefined
+
     return commerceFieldError(field, `${label} is required.`)
   }
 
@@ -81,25 +84,32 @@ export function commerceMinorAmountAliasError(
   options: CommerceMinorAmountOptions = {},
 ): Response | undefined {
   let seenValue: number | undefined
+
   for (const field of fields) {
     const raw = request.get(field) as unknown
     if (raw === undefined)
       continue
+
     if (raw === null || raw === '') {
       if (options.rejectEmpty)
         return commerceFieldError(field, `${label} cannot be empty.`)
       continue
     }
+
     const err = commerceMinorAmountError(request, field, label, options)
     if (err)
       return err
+
     const numeric = Number(raw)
     if (seenValue !== undefined && seenValue !== numeric)
       return commerceFieldError(fields[0], `Conflicting values provided for ${label}.`)
+
     seenValue = numeric
   }
+
   if (seenValue === undefined && options.required)
     return commerceFieldError(fields[0], `${label} is required.`)
+
   return undefined
 }
 
@@ -123,10 +133,12 @@ export function commerceOrderStatusError(request: RequestInstance): Response | u
   const raw = request.get('status') as unknown
   if (raw === undefined)
     return undefined
+
   if (typeof raw !== 'string' || !VALID_ORDER_STATUSES.has(raw.trim().toUpperCase())) {
     const message = 'Order status is not a recognized status value.'
     return response.json({ message, errors: { status: [message] } }, 422)
   }
+
   return undefined
 }
 
@@ -143,6 +155,7 @@ function resolveAliasedValue(
       continue
     if (seen && String(resolved) !== String(raw))
       return { value: undefined, error: commerceFieldError(fields[0], `Conflicting values provided for ${label}.`) }
+
     seen = true
     resolved = raw
   }
@@ -156,6 +169,7 @@ export function commerceCouponBoundsError(
   const typeAlias = resolveAliasedValue(request, ['discount_type', 'discountType'], 'Discount type')
   if (typeAlias.error)
     return typeAlias.error
+
   const valueAlias = resolveAliasedValue(request, ['discount_value', 'discountValue'], 'Discount value')
   if (valueAlias.error)
     return valueAlias.error
@@ -185,12 +199,14 @@ export function commerceCouponBoundsError(
   const startAlias = resolveAliasedValue(request, ['start_date', 'startDate'], 'Start date')
   if (startAlias.error)
     return startAlias.error
+
   const endAlias = resolveAliasedValue(request, ['end_date', 'endDate'], 'End date')
   if (endAlias.error)
     return endAlias.error
 
   const rawStart = startAlias.value ?? existing?.start_date
   const rawEnd = endAlias.value ?? existing?.end_date
+
   if (rawStart && rawEnd) {
     const startMs = new Date(String(rawStart)).getTime()
     const endMs = new Date(String(rawEnd)).getTime()
@@ -213,6 +229,7 @@ export function resolveIndexPagination(
       return undefined
     if (typeof request.get === 'function')
       return request.get(key)
+
     try {
       const url = (request as { url?: string }).url
       return url ? new URL(url).searchParams.get(key) ?? undefined : undefined
@@ -260,6 +277,7 @@ export function commerceAliasError(request: RequestInstance, fields: string[], i
       continue
     if (isId && left !== null && right !== null && positiveIdOrNull(left) === positiveIdOrNull(right))
       continue
+
     return commerceFieldError(column, `Conflicting values provided for ${column}.`)
   }
 }
@@ -269,6 +287,7 @@ export function normalizeCommerceCurrency(data: Record<string, unknown>): Respon
     return
   if (typeof data.currency !== 'string' || !/^[a-z]{3}$/i.test(data.currency.trim()))
     return commerceFieldError('currency', 'Currency must be a three-letter code.')
+
   data.currency = data.currency.trim().toUpperCase()
 }
 
@@ -277,6 +296,7 @@ export function normalizeOrderFields(data: Record<string, unknown>): Response | 
     const status = data.status.trim().toUpperCase()
     data.status = status === 'CANCELED' ? 'CANCELLED' : status
   }
+
   return normalizeCommerceCurrency(data)
 }
 
@@ -302,10 +322,12 @@ export function commerceReviewError(data: { rating?: unknown, title?: unknown, c
 
 export function commerceReceiptError(request: RequestInstance): Response | undefined {
   const pages = request.get<unknown>('pages')
+
   if (pages !== undefined && pages !== 0 && pages !== '0') {
     const count = positiveIdOrNull(pages)
     if (count === null || count > 50)
       return commerceFieldError('pages', 'Pages must be a whole number from 0 to 50.')
   }
+
   return commerceAliasError(request, [], ['print_device_id'])
 }

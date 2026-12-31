@@ -110,9 +110,11 @@ function buildBuckets(range: ActivityRange, now: Date): Bucket[] {
 function timestamp(value: string | null | undefined): number {
   if (!value)
     return Number.NaN
+
   const text = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
     return Date.parse(`${text.replace(' ', 'T')}Z`)
+
   return new Date(text).getTime()
 }
 
@@ -124,6 +126,7 @@ function inPeriod(value: string | null | undefined, start: Date, end: Date): boo
 function percentChange(current: number, previous: number): number | null {
   if (previous === 0)
     return current === 0 ? 0 : null
+
   return Number((((current - previous) / previous) * 100).toFixed(1))
 }
 
@@ -139,12 +142,14 @@ export default new Action({
       ? requestedRange as ActivityRange
       : 'week'
     let mailbox: string
+
     try {
       mailbox = dashboardMailbox(request)
     }
     catch (error) {
       return inboxActionError(error, 'Inbox activity could not be loaded.')
     }
+
     const buckets = buildBuckets(range, new Date())
     const periodStart = buckets[0]!.start
     const periodEnd = buckets.at(-1)!.end
@@ -153,15 +158,18 @@ export default new Action({
 
     let inbox
     let deliveryRows: DeliveryRow[]
+
     try {
       const readInbox = emailSDK.getInbox(mailbox, { limit: 1000 }).catch((error) => {
         if (isUnprovisionedInboxError(error))
           return []
+
         throw error
       })
       const readDeliveries = (async (): Promise<DeliveryRow[]> => {
         if (!(await tableExists('notification_deliveries')))
           return []
+
         return await db
           .selectFrom('notification_deliveries')
           .select(['id', 'recipient', 'subject', 'status', 'sent_at', 'created_at'])
@@ -192,19 +200,24 @@ export default new Action({
     const bucketIndexFor = (time: number): number => {
       if (!Number.isFinite(time) || time < periodStart.getTime() || time >= periodEnd.getTime())
         return -1
+
       for (let i = 0; i < buckets.length; i++) {
         if (time >= buckets[i]!.start.getTime() && time < buckets[i]!.end.getTime())
           return i
       }
+
       return -1
     }
+
     for (const email of currentInbound) {
       const idx = bucketIndexFor(timestamp(email.date))
       if (idx >= 0)
         series[idx]!.received++
     }
+
     for (const delivery of currentOutbound) {
       const idx = bucketIndexFor(timestamp(delivery.sent_at || delivery.created_at))
+
       if (idx >= 0) {
         series[idx]!.sent++
         if (delivery.status === 'failed')

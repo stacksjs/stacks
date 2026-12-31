@@ -14,6 +14,7 @@ export function scaffoldTvosApp(root: string, identity: AppIdentity): void {
     const start = /^export default \{/m
     if (!start.test(mobile))
       throw new Error('Expected the generated mobile config to export an object in config/mobile.ts')
+
     const target = `export default {
   tvos: {
     appName: ${JSON.stringify(identity.displayName)},

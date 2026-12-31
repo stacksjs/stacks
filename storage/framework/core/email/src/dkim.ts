@@ -66,17 +66,21 @@ function parse(raw: string): ParsedMessage {
   const body = split === -1 ? '' : text.slice(split + 4)
 
   const headers: ParsedMessage['headers'] = []
+
   for (const line of head.split('\r\n')) {
     // A line that starts with white space continues the field before it.
     if (/^[ \t]/.test(line) && headers.length > 0) {
       headers[headers.length - 1]!.raw += `\r\n${line}`
       continue
     }
+
     const colon = line.indexOf(':')
     if (colon < 1)
       continue
+
     headers.push({ name: line.slice(0, colon).trim().toLowerCase(), raw: line })
   }
+
   return { headers, body }
 }
 
@@ -108,15 +112,18 @@ function bodyHash(body: string): string {
 function pick(headers: ParsedMessage['headers'], names: readonly string[]): string[] {
   const used = new Set<number>()
   const picked: string[] = []
+
   for (const name of names) {
     for (let i = headers.length - 1; i >= 0; i--) {
       if (used.has(i) || headers[i]!.name !== name)
         continue
+
       used.add(i)
       picked.push(canonicalHeader(headers[i]!.raw))
       break
     }
   }
+
   return picked
 }
 
@@ -137,6 +144,7 @@ function cleanDomain(value: string): string {
 export function signDkim(raw: string, options: DkimSigningOptions): string {
   const domain = cleanDomain(options.domain)
   const selector = options.selector.trim().toLowerCase()
+
   if (
     !/^[a-z0-9.-]+$/.test(domain)
     || domain.startsWith('.')
@@ -195,9 +203,11 @@ export function signDkim(raw: string, options: DkimSigningOptions): string {
  */
 export function signDkimMulti(raw: string, signatures: readonly DkimSigningOptions[]): string {
   let out = raw
+
   for (const sig of signatures) {
     out = signDkim(out, sig)
   }
+
   return out
 }
 
@@ -223,16 +233,20 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
 
   const value = field.raw.slice(field.raw.indexOf(':') + 1).replace(/\r\n/g, '')
   const tags = new Map<string, string>()
+
   for (const part of value.split(';')) {
     const trimmedPart = part.trim()
     if (!trimmedPart)
       continue
+
     const eq = trimmedPart.indexOf('=')
     if (eq <= 0)
       return { ok: false, reason: 'malformed DKIM tag' }
+
     const key = trimmedPart.slice(0, eq).trim()
     if (tags.has(key))
       return { ok: false, reason: `duplicate DKIM tag: ${key}`, domain: tags.get('d'), selector: tags.get('s') }
+
     tags.set(key, trimmedPart.slice(eq + 1).trim())
   }
 
@@ -251,6 +265,7 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
     return { ok: false, reason: 'unsupported DKIM canonicalization', domain, selector }
 
   const expiryRaw = tags.get('x')
+
   if (expiryRaw !== undefined) {
     const expiry = Number(expiryRaw)
     if (!Number.isFinite(expiry) || Math.floor(Date.now() / 1000) > expiry)
@@ -260,6 +275,7 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   const signature = (tags.get('b') ?? '').replace(/\s+/g, '')
   if (!signature)
     return { ok: false, reason: 'missing signature value', domain, selector }
+
   const presentedBh = Buffer.from((tags.get('bh') ?? '').replace(/\s+/g, ''), 'utf8')
   const computedBh = Buffer.from(bodyHash(message.body), 'utf8')
   if (presentedBh.length !== computedBh.length || !timingSafeEqual(presentedBh, computedBh))
@@ -275,6 +291,7 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   const signed = `${pick(others, names).map(header => `${header}\r\n`).join('')}${canonicalHeader(emptied)}`
 
   let ok = false
+
   try {
     if (algorithm === 'ed25519-sha256') {
       const pubObj = createPublicKey(publicKey)
@@ -287,6 +304,7 @@ export function verifyDkim(raw: string, publicKey: string): DkimVerification {
   catch {
     return { ok: false, reason: 'invalid public key', domain, selector }
   }
+
   return ok ? { ok, domain, selector } : { ok, reason: 'the signature does not match', domain, selector }
 }
 
@@ -304,12 +322,14 @@ export interface DkimKeyPair {
 /** The TXT value that publishes a public key: `v=DKIM1; k=rsa; p=…` or `v=DKIM1; k=ed25519; p=…`. */
 export function dkimRecord(publicKey: string): string {
   const pubObj = createPublicKey(publicKey)
+
   if (pubObj.asymmetricKeyType === 'ed25519') {
     const spki = pubObj.export({ type: 'spki', format: 'der' })
     // RFC 8463: Ed25519 DKIM TXT `p=` holds the raw 32-byte public key (last 32 bytes of SPKI DER).
     const rawKey = Buffer.from(spki).subarray(-32)
     return `v=DKIM1; k=ed25519; p=${rawKey.toString('base64')}`
   }
+
   const der = pubObj.export({ type: 'spki', format: 'der' })
   return `v=DKIM1; k=rsa; p=${Buffer.from(der).toString('base64')}`
 }
@@ -340,10 +360,12 @@ export function importDkimPrivateKey(pem: string): DkimKeyPair & { algorithm: Dk
   if (keyType !== 'rsa' && keyType !== 'ed25519') {
     throw new TypeError(`[dkim] Unsupported DKIM key type: ${String(keyType)} (expected RSA or Ed25519)`)
   }
+
   const bits = privObj.asymmetricKeyDetails?.modulusLength
   if (keyType === 'rsa' && bits !== undefined && bits < 1024) {
     throw new RangeError(`[dkim] RSA DKIM key must be at least 1024 bits (received ${bits})`)
   }
+
   const pubObj = createPublicKey(privObj)
   const publicKey = pubObj.export({ type: 'spki', format: 'pem' }).toString()
   const privateKey = privObj.export({ type: 'pkcs8', format: 'pem' }).toString()

@@ -46,6 +46,7 @@
 
       var now = new Date().getTime();
       if (number === lastNumber && (now - lastAt) < DEDUPE_MS) return;
+
       lastNumber = number;
       lastAt = now;
 

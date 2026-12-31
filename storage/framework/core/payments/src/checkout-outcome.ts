@@ -72,11 +72,13 @@ const PAID: readonly string[] = ['paid', 'no_payment_required']
 function idOf(value: unknown): string | null {
   if (typeof value === 'string') return value || null
   if (value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string') return (value as { id: string }).id || null
+
   return null
 }
 
 function cleanField(value: unknown): string | null {
   if (typeof value !== 'string') return null
+
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
 }
@@ -88,6 +90,7 @@ function cleanField(value: unknown): string | null {
  */
 export function checkoutShippingDetails(session: unknown): CheckoutShippingDetails | null {
   if (!session || typeof session !== 'object') return null
+
   const record = session as Record<string, unknown>
   const collected = record.collected_information && typeof record.collected_information === 'object'
     ? (record.collected_information as Record<string, unknown>).shipping_details
@@ -102,6 +105,7 @@ export function checkoutShippingDetails(session: unknown): CheckoutShippingDetai
     ?? customerDetails
 
   if (!candidate || typeof candidate !== 'object') return null
+
   const shippingObj = candidate as Record<string, unknown>
   const rawAddress = shippingObj.address && typeof shippingObj.address === 'object'
     ? shippingObj.address as Record<string, unknown>
@@ -138,12 +142,14 @@ export function checkoutShippingDetails(session: unknown): CheckoutShippingDetai
  */
 export function checkoutOutcome(event: { type: string, data?: { object?: unknown } } | null | undefined): CheckoutOutcome | null {
   if (!event || typeof event.type !== 'string' || !event.type.startsWith('checkout.session.')) return null
+
   const session = event.data?.object as Stripe.Checkout.Session | undefined
   if (!session || typeof session !== 'object' || typeof session.id !== 'string') return null
   if (session.mode !== 'payment' && session.mode !== 'subscription') return null
 
   const paymentStatus = String(session.payment_status ?? '')
   let status: CheckoutOutcomeStatus | null = null
+
   switch (event.type) {
     case 'checkout.session.completed':
       status = PAID.includes(paymentStatus) ? 'paid' : paymentStatus === 'unpaid' ? 'processing' : null
@@ -158,6 +164,7 @@ export function checkoutOutcome(event: { type: string, data?: { object?: unknown
       status = 'expired'
       break
   }
+
   if (!status) return null
 
   return {

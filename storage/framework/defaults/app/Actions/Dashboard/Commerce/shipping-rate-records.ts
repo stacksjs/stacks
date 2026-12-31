@@ -40,32 +40,38 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   const id = commerceNumber(input, source, field, { integer: true, min: 1 })
   if (!Number.isSafeInteger(id))
     throw new TypeError(`${source}.${field} must be a safe positive integer.`)
+
   return id
 }
 
 export function indexShippingRateMethods(records: readonly unknown[]): Map<number, ShippingRateMethod> {
   const result = new Map<number, ShippingRateMethod>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')
     const source = `ShippingMethod ${id}`
     if (result.has(id))
       throw new TypeError(`Duplicate ShippingMethod ${id}.`)
+
     result.set(id, {
       id,
       name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
       status: commerceEnum(commerceValue(record, 'status'), source, 'status', shippingMethodStatuses),
     })
   }
+
   return result
 }
 
 export function indexShippingRateZones(records: readonly unknown[]): Map<number, ShippingRateZone> {
   const result = new Map<number, ShippingRateZone>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingZone')
     const source = `ShippingZone ${id}`
     if (result.has(id))
       throw new TypeError(`Duplicate ShippingZone ${id}.`)
+
     result.set(id, {
       id,
       name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
@@ -77,6 +83,7 @@ export function indexShippingRateZones(records: readonly unknown[]): Map<number,
       ),
     })
   }
+
   return result
 }
 
@@ -103,6 +110,7 @@ export function normalizeShippingRateRecord(
     throw new TypeError(`${source}.shipping_method_id references missing ShippingMethod ${methodId}.`)
   if (!zone)
     throw new TypeError(`${source}.shipping_zone_id references missing ShippingZone ${zoneId}.`)
+
   if (zone.shippingMethodId !== methodId) {
     throw new TypeError(
       `${source}.shipping_zone_id references ShippingZone ${zoneId} assigned to ShippingMethod ${zone.shippingMethodId}.`,

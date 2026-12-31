@@ -53,6 +53,7 @@ function repoPath(owner: string, repo: string): string {
   ) {
     throw new Error('GitHub owner and repository names contain invalid characters')
   }
+
   return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
 }
 
@@ -79,8 +80,10 @@ function validateFiles(files: RepositoryFileChange[]): void {
     throw new Error('At least one file change is required')
   if (files.length > 100)
     throw new Error('A pull request may change at most 100 files')
+
   const seen = new Set<string>()
   let bytes = 0
+
   for (const file of files) {
     if (
       !file.path
@@ -92,11 +95,14 @@ function validateFiles(files: RepositoryFileChange[]): void {
     ) {
       throw new Error(`Unsafe repository path: ${file.path}`)
     }
+
     if (seen.has(file.path))
       throw new Error(`Duplicate repository path: ${file.path}`)
+
     seen.add(file.path)
     bytes += Buffer.byteLength(file.content)
   }
+
   if (bytes > 5 * 1024 * 1024)
     throw new Error('Combined file content exceeds the 5 MiB safety limit')
 }
@@ -130,14 +136,17 @@ export async function fetchRepositoryFile(
   )
   if (payload.type !== 'file' || payload.encoding !== 'base64' || typeof payload.content !== 'string')
     throw new Error(`GitHub path is not a base64 encoded file: ${path}`)
+
   const maxBytes = options.maxBytes ?? 256 * 1024
   if (!Number.isFinite(maxBytes) || maxBytes < 0)
     throw new RangeError(`Invalid maxBytes limit: ${String(maxBytes)}`)
   if ((payload.size ?? 0) > maxBytes)
     throw new Error(`GitHub file exceeds the ${maxBytes} byte safety limit: ${path}`)
+
   const content = Buffer.from(payload.content.replace(/\n/g, ''), 'base64')
   if (content.byteLength > maxBytes)
     throw new Error(`Decoded GitHub file exceeds the ${maxBytes} byte safety limit: ${path}`)
+
   return content.toString('utf8')
 }
 
@@ -161,10 +170,12 @@ export async function createPullRequestWithFiles(options: CreatePullRequestWithF
   }
 
   let base = options.base
+
   if (!base) {
     const repository = await githubJson<{ default_branch: string }>(basePath, {}, client)
     base = repository.default_branch
   }
+
   if (!base)
     throw new Error('GitHub repository has no default branch')
 

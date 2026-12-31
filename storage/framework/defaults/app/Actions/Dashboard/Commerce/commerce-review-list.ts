@@ -117,6 +117,7 @@ export function reviewFilter(query: Pick<ReviewListQuery, 'search' | 'product' |
     clauses.push(isTrue('r.is_featured', dialect))
   if (query.moderation === 'verified')
     clauses.push(isTrue('r.is_verified_purchase', dialect))
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -128,6 +129,7 @@ export function reviewFilter(query: Pick<ReviewListQuery, 'search' | 'product' |
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -140,6 +142,7 @@ function orderBy(query: Pick<ReviewListQuery, 'sort' | 'direction'>, dialect: Qu
   // remaining tie, so pages never repeat or skip a review.
   if (query.sort === 'created' || query.sort === 'id')
     return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, r.id ${direction}`
+
   return ` ORDER BY ${unrated}${sortExpression(query.sort, dialect)} ${direction}, r.created_at DESC, r.id DESC`
 }
 
@@ -147,6 +150,7 @@ function orderBy(query: Pick<ReviewListQuery, 'sort' | 'direction'>, dialect: Qu
 async function recordsFor(reviews: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<ReviewRecord[]> {
   if (reviews.length === 0)
     return []
+
   const productIds = referencedIds(reviews, 'product_id')
   const customerIds = referencedIds(reviews, 'customer_id')
   const [products, customers] = await Promise.all([

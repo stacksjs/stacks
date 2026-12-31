@@ -56,6 +56,7 @@ function flag(name: string): string {
   const value = index === -1 ? undefined : process.argv[index + 1]
   if (!value)
     throw new Error(`--${name} <path> is required`)
+
   return resolve(value)
 }
 
@@ -98,10 +99,13 @@ function* bundleEntries(dir: string, prefix = ''): Generator<{ relativePath: str
 function sha256(path: string): { sha256: string, kind: 'file' | 'tree' } {
   if (!lstatSync(path).isDirectory())
     return { sha256: digestFile(path), kind: 'file' }
+
   const hash = createHash('sha256')
+
   for (const { relativePath, absolutePath } of bundleEntries(path)) {
     const stats = lstatSync(absolutePath)
     hash.update(relativePath)
+
     if (stats.isSymbolicLink()) {
       hash.update('\u0002')
       hash.update(readlinkSync(absolutePath))
@@ -111,6 +115,7 @@ function sha256(path: string): { sha256: string, kind: 'file' | 'tree' } {
       hash.update(readFileSync(absolutePath))
     }
   }
+
   return { sha256: hash.digest('hex'), kind: 'tree' }
 }
 
@@ -125,25 +130,30 @@ async function command(name: string, argv: string[], expected: string[] = [], ex
   ])
   const output = `${stdout}${stderr}`.trim()
   entry.output = scrub(output)
+
   if (expectFailure) {
     if (exitCode === 0) {
       entry.error = `expected ${argv[0]} to fail; it exited 0`
       throw new Error(`${name}: ${entry.error}`)
     }
+
     entry.output = scrub(`exit ${exitCode} (expected non-zero)\n${output}`)
     entry.status = 'passed'
     return output
   }
+
   if (exitCode !== 0) {
     entry.error = `${argv[0]} exited with ${exitCode}`
     throw new Error(`${name}: ${entry.error}\n${output}`)
   }
+
   for (const needle of expected) {
     if (!output.includes(needle)) {
       entry.error = `expected output to include ${JSON.stringify(needle)}`
       throw new Error(`${name}: ${entry.error}; got ${JSON.stringify(output)}`)
     }
   }
+
   entry.status = 'passed'
   return output
 }
@@ -208,6 +218,7 @@ async function createPackages(version: string, binaryPath: string, runtime: stri
   const failures = results.filter(result => !result.success)
   if (failures.length)
     throw new Error(failures.map(result => `${result.format}: ${result.error}`).join('\n'))
+
   steps.push({ name: `package fixture ${version}`, status: 'passed', output: scrub(results.map(result => result.outputPath).join('\n')) })
   return results
 }
@@ -216,6 +227,7 @@ function artifact(results: PackageResult[], format: string): string {
   const result = results.find(candidate => candidate.format === format)
   if (!result?.success || !result.outputPath || !existsSync(result.outputPath))
     throw new Error(`packager did not produce a ${format}`)
+
   return result.outputPath
 }
 
@@ -273,6 +285,7 @@ async function exerciseDmg(v1: PackageResult[], v2: PackageResult[], publishedBi
   const copy = async (label: string, dmg: string): Promise<void> => {
     mkdirSync(mount, { recursive: true })
     await command(`dmg: attach (${label})`, ['hdiutil', 'attach', dmg, '-readonly', '-nobrowse', '-mountpoint', mount])
+
     try {
       if (existsSync(app))
         await command(`dmg: remove previous bundle (${label})`, ['rm', '-rf', app])
@@ -296,12 +309,14 @@ async function exerciseDmg(v1: PackageResult[], v2: PackageResult[], publishedBi
 async function main(): Promise<void> {
   if (existsSync(app))
     throw new Error(`${app} already exists; refusing to overwrite it`)
+
   rmSync(workDir, { recursive: true, force: true })
   mkdirSync(workDir, { recursive: true })
 
   let error: string | undefined
   let packages: PackageResult[] = []
   const provenance: Record<string, unknown> = {}
+
   try {
     const archiveSha256 = digestFile(archive)
     const listed = manifest.assets.find(asset => asset.name === archiveName)?.sha256
@@ -384,6 +399,7 @@ async function main(): Promise<void> {
   writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`)
   for (const step of steps)
     console.log(`${step.status === 'passed' ? '✓' : step.status === 'failed' ? '✗' : '-'} ${step.name}`)
+
   if (error) {
     console.error(error)
     process.exit(1)

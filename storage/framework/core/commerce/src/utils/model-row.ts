@@ -31,6 +31,7 @@ function toDeclaredSpelling(column: string): string {
  */
 export function asModelRow<T>(row: unknown): T
 export function asModelRow<T>(row: unknown, allowUndefined: true): T | undefined
+
 export function asModelRow<T>(row: unknown): T | undefined {
   if (row === null || typeof row !== 'object')
     return row as T | undefined

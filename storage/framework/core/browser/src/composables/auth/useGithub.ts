@@ -40,6 +40,7 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
       return
 
     const state = generateState()
+
     try {
       if (typeof sessionStorage !== 'undefined')
         sessionStorage.setItem(STATE_STORAGE_KEY, state)
@@ -47,6 +48,7 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
     catch {
       // sessionStorage may be unavailable in restricted contexts
     }
+
     const params = new URLSearchParams({
       client_id: String(clientId),
       redirect_uri: redirectUri,
@@ -91,8 +93,10 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
     const params = new URLSearchParams(window.location.search)
     const code = params.get('code')
     const returnedState = params.get('state')
+
     if (code) {
       let expectedState: string | null = null
+
       try {
         if (typeof sessionStorage !== 'undefined') {
           expectedState = sessionStorage.getItem(STATE_STORAGE_KEY)
@@ -102,10 +106,12 @@ export function useGitHubOAuth(): GitHubOAuthReturn {
       catch {
         expectedState = null
       }
+
       if (!expectedState || !returnedState || returnedState !== expectedState) {
         error.value = 'Invalid OAuth state parameter'
         return
       }
+
       await fetchAccessToken(code, returnedState)
     }
   }

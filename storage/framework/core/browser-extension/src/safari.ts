@@ -25,6 +25,7 @@ export function safariAppName(config: ExtensionConfig): string {
   const name = config.name.replace(/[^a-z0-9]+/gi, '')
   if (!name)
     throw new Error('[browser-extension] cannot derive an app name from the extension name; set one without spaces')
+
   return name
 }
 
@@ -42,6 +43,7 @@ export function resolveSafariPlatforms(config: ExtensionConfig, platforms?: Safa
 function safariPlatformFlag(platforms: SafariPlatform[]): string | undefined {
   if (platforms.length !== 1)
     return undefined
+
   return platforms[0] === 'ios' ? '--ios-only' : '--macos-only'
 }
 
@@ -120,14 +122,17 @@ export function migrateSafariResourceBuildPhase(project: string, appName: string
       safariResourceCopyBuildPhase(appName),
     )
   }
+
   if (project.includes('SCRIPT_INPUT_FILE_LIST_0'))
     return project
+
   if (project.includes('0D0000000000000000000023 /* Copy Web Extension Resources */')) {
     return project.replace(
       /\/\* Begin PBXShellScriptBuildPhase section \*\/[\s\S]*?\/\* End PBXShellScriptBuildPhase section \*\/\n/,
       safariResourceCopyBuildPhase(appName),
     )
   }
+
   if (!project.includes('0C0000000000000000000023 /* Resources in Resources */'))
     return project
 
@@ -190,13 +195,16 @@ export async function scaffoldSafariApp(config: ExtensionConfig, options: Safari
 
   const written: string[] = []
   const skipped: string[] = []
+
   for (const rel of walk(templateRoot())) {
     const outRel = fillTemplate(rel, vars)
     const out = join(dir, outRel)
+
     if (existsSync(out) && !options.force) {
       skipped.push(outRel)
       continue
     }
+
     await mkdir(dirname(out), { recursive: true })
     await Bun.write(out, fillTemplate(await Bun.file(join(templateRoot(), rel)).text(), vars))
     written.push(outRel)
@@ -223,6 +231,7 @@ async function generateAppIcons(config: ExtensionConfig, dir: string, vars: Scaf
     config.public ? join(resolve(cwd, config.public), 'icons') : undefined,
   ].filter(Boolean) as string[]
   const source = candidates.find(d => existsSync(d))
+
   if (!source) {
     console.warn('[browser-extension] no icons directory found; add PNGs to the asset catalog manually.')
     return
@@ -231,13 +240,16 @@ async function generateAppIcons(config: ExtensionConfig, dir: string, vars: Scaf
   // Largest available source icon.
   let largest: string | undefined
   let largestSize = 0
+
   for (const file of readdirSync(source)) {
     const match = /(\d+)\.png$/.exec(file)
+
     if (match && Number(match[1]) > largestSize) {
       largestSize = Number(match[1])
       largest = join(source, file)
     }
   }
+
   if (!largest) {
     console.warn(`[browser-extension] no icon PNGs in ${source}; add them to the asset catalog manually.`)
     return
@@ -258,6 +270,7 @@ async function generateAppIcons(config: ExtensionConfig, dir: string, vars: Scaf
     try {
       const proc = Bun.spawn(['sips', '-z', String(t.size), String(t.size), largest, '--out', join(t.dir, t.name)], { stdout: 'ignore', stderr: 'pipe' })
       const [exitCode] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
+
       if (exitCode !== 0) {
         console.warn(`[browser-extension] sips failed for ${t.name} (macOS only). Generate the icon PNGs on a Mac.`)
         return
@@ -286,14 +299,17 @@ async function mirrorSafariResources(config: ExtensionConfig, outdir: string, re
     await Bun.write(join(resources, '.gitkeep'), '')
 
   const synced: string[] = []
+
   for (const rel of walk(outdir)) {
     if (exclude.has(rel) || rel.split('/').includes('.DS_Store'))
       continue
+
     const dest = join(resources, rel)
     await mkdir(dirname(dest), { recursive: true })
     cpSync(join(outdir, rel), dest)
     synced.push(rel)
   }
+
   return synced
 }
 
@@ -312,6 +328,7 @@ export async function syncSafariResources(config: ExtensionConfig, options: Safa
   const appName = safariAppName(config)
   const projectDir = safariProjectDir(cwd, options.dir)
   const projectPath = join(projectDir, `${appName}.xcodeproj`, 'project.pbxproj')
+
   if (existsSync(projectPath)) {
     const project = await Bun.file(projectPath).text()
     const migrated = migrateSafariResourceBuildPhase(project, appName)
@@ -349,9 +366,11 @@ export interface SafariUniversalProject {
 /** Generate a clean Apple-supported Safari project for macOS, iOS, or both. */
 export async function createSafariUniversalProject(config: ExtensionConfig, options: SafariUniversalProjectOptions = {}): Promise<SafariUniversalProject> {
   const cwd = options.cwd ?? process.cwd()
+
   if (options.build !== false) {
     if (!options.version)
       throw new Error('[browser-extension] createSafariUniversalProject needs a version to build the extension')
+
     await buildExtension(config, { target: 'safari', version: options.version, cwd })
   }
 
@@ -363,6 +382,7 @@ export async function createSafariUniversalProject(config: ExtensionConfig, opti
   const bundleId = config.safariBundleId
   if (!bundleId)
     throw new Error('[browser-extension] universal Safari packaging needs safariBundleId in config/extension.ts')
+
   const platforms = resolveSafariPlatforms(config, options.platforms)
   if (!platforms.length)
     throw new Error('[browser-extension] universal Safari packaging needs at least one platform')
@@ -384,6 +404,7 @@ export async function createSafariUniversalProject(config: ExtensionConfig, opti
   const project = join(dir, `${appName}.xcodeproj`)
   if (!existsSync(project))
     throw new Error(`[browser-extension] Safari packager did not create ${project}`)
+
   return { dir, project, resources, platforms }
 }
 
@@ -428,6 +449,7 @@ export async function buildSafariUniversalApp(config: ExtensionConfig, options: 
     const exitCode = await child.exited
     if (exitCode !== 0)
       throw new Error(`[browser-extension] Safari ${platform} app build failed (${exitCode})`)
+
     const products = ios ? `${configuration}-iphonesimulator` : configuration
     appPaths[platform] = join(derivedData, 'Build', 'Products', products, `${appName}.app`)
   }
@@ -459,6 +481,7 @@ export async function buildSafariApp(config: ExtensionConfig, options: SafariApp
   if (options.build !== false) {
     if (!options.version)
       throw new Error('[browser-extension] buildSafariApp needs a version to build the extension')
+
     await buildExtension(config, { target: 'safari', version: options.version, cwd })
   }
 
@@ -474,6 +497,7 @@ export async function buildSafariApp(config: ExtensionConfig, options: SafariApp
   // xcodebuild needs full Xcode, not just the Command Line Tools. DEVELOPER_DIR
   // overrides xcode-select (e.g. /Applications/Xcode-beta.app/Contents/Developer).
   let rawDeveloperDir = process.env.DEVELOPER_DIR
+
   if (!rawDeveloperDir) {
     try {
       rawDeveloperDir = (await Bun.$`xcode-select -p`.quiet().text()).trim()
@@ -482,7 +506,9 @@ export async function buildSafariApp(config: ExtensionConfig, options: SafariApp
       rawDeveloperDir = ''
     }
   }
+
   const developerDir = rawDeveloperDir.replace(/\/$/, '')
+
   if (!developerDir.includes('.app/Contents/Developer')) {
     console.error(`[browser-extension] full Xcode is required to build the app (active developer directory: ${developerDir}).`)
     console.error('Install Xcode, then: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer')
@@ -573,6 +599,7 @@ export function resolveAppStoreConnectAuth(options: AppStoreConnectAuth): Requir
     throw new Error(`[browser-extension] missing App Store Connect credentials: ${missing.join(', ')}`)
   if (!existsSync(resolve(keyPath!)))
     throw new Error(`[browser-extension] App Store Connect API key not found: ${resolve(keyPath!)}`)
+
   return { keyId: keyId!, issuerId: issuerId!, keyPath: resolve(keyPath!) }
 }
 
@@ -670,10 +697,12 @@ export async function publishSafariApp(config: ExtensionConfig, options: SafariP
   const teamId = options.teamId ?? config.safariTeamId
   if (!teamId)
     throw new Error('[browser-extension] Safari publishing needs safariTeamId in config/extension.ts or --team-id')
+
   const auth = resolveAppStoreConnectAuth(options)
   const buildNumber = options.buildNumber ?? process.env.GITHUB_RUN_NUMBER ?? String(Math.floor(Date.now() / 1000))
   if (!/^\d+(?:\.\d+){0,2}$/.test(buildNumber))
     throw new Error(`[browser-extension] invalid Safari build number ${buildNumber}; use one to three dot-separated integers`)
+
   const platforms = resolveSafariPlatforms(config, options.platforms)
   if (!platforms.length)
     throw new Error('[browser-extension] Safari publishing needs at least one platform')
@@ -727,6 +756,7 @@ export async function publishSafariApp(config: ExtensionConfig, options: SafariP
   const universal = publishablePlatforms.includes('ios')
   let project: string
   let projectCwd: string
+
   if (universal) {
     const generated = await createSafariUniversalProject(config, {
       ...options,
@@ -747,6 +777,7 @@ export async function publishSafariApp(config: ExtensionConfig, options: SafariP
 
   const method = options.validateOnly ? 'validation' : 'app-store-connect'
   const artifacts: SafariPublishedArtifact[] = []
+
   for (const platform of publishablePlatforms) {
     const suffix = universal ? `-${platform}` : ''
     const archivePath = join(buildDir, `${appName}${suffix}.xcarchive`)

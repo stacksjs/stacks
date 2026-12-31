@@ -7,9 +7,11 @@ import { createCsrfCookie } from '@stacksjs/router/csrf'
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   const current = getCurrentRequest() as unknown as Request | undefined
   if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
     return current
+
   return new Request('http://localhost/')
 }
 
@@ -39,6 +41,7 @@ export default new Action({
     // delete-on-read semantics in passkey.ts (stacksjs/stacks#1866).
     const result = await withTwoFactorChallenge(challengeToken, async (userId, challenge) => {
       if (!await verifyTwoFactorCredential(userId, code)) return null
+
       const policy = resolveBrowserSessionPolicy(challenge.remembered)
       return Auth.loginUsingId(userId, {
         expiresInMinutes: policy.expiresInMinutes,

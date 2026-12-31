@@ -33,15 +33,18 @@ function readAcceptHeader(request?: Request | RequestContext): string {
     return ''
   if (request instanceof Request)
     return request.headers.get('accept') ?? ''
+
   const headers = request.headers
   if (!headers)
     return ''
   if (typeof (headers as unknown as Headers).get === 'function')
     return (headers as unknown as Headers).get('accept') ?? ''
+
   for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase() === 'accept' && typeof v === 'string')
       return v
   }
+
   return ''
 }
 
@@ -59,9 +62,12 @@ function negotiateExplicitAcceptFormat(request?: Request | RequestContext): Http
     const type = rawType.trim()
     if (!type)
       continue
+
     let q = 1
+
     for (const param of params) {
       const trimmed = param.trim()
+
       if (trimmed.startsWith('q=')) {
         const parsed = Number(trimmed.slice(2).trim())
         q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
@@ -85,15 +91,18 @@ function negotiateExplicitAcceptFormat(request?: Request | RequestContext): Http
     return 'problem'
   if (bestJsonQ > 0 && bestJsonQ >= bestHtmlQ)
     return 'json'
+
   return 'html'
 }
 
 function withErrorHeaders(response: Response): Response {
   const headers = new Headers(response.headers)
+
   for (const [k, v] of Object.entries(ERROR_RESPONSE_HEADERS)) {
     if (!headers.has(k))
       headers.set(k, v)
   }
+
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -105,6 +114,7 @@ function extractRequestPathname(request?: Request | RequestContext): string | un
   const url = request?.url
   if (!url)
     return undefined
+
   try {
     return new URL(url).pathname
   }

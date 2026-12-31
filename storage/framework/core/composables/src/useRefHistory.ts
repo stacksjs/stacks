@@ -26,6 +26,7 @@ export interface UseRefHistoryReturn<T> {
 
 function cloneValue<T>(val: T, shouldClone: boolean): T {
   if (!shouldClone) return val
+
   return cloneSnapshot(val)
 }
 
@@ -77,6 +78,7 @@ export function useRefHistory<T>(
     if (undoStack.value.length <= 1) return
 
     isUndoRedoing = true
+
     try {
       const current = undoStack.value[undoStack.value.length - 1]
       const newUndoStack = undoStack.value.slice(0, -1)
@@ -98,6 +100,7 @@ export function useRefHistory<T>(
     if (redoStack.value.length === 0) return
 
     isUndoRedoing = true
+
     try {
       const next = redoStack.value[redoStack.value.length - 1]
       redoStack.value = redoStack.value.slice(0, -1)

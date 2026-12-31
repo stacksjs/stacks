@@ -52,6 +52,7 @@ export const defaultStripeOperations: StripeOperations = {
     const item = licensedItem(current)
     if (!item?.id)
       throw new Error(`Stripe subscription ${subscriptionId} has no subscription item to update quantity on.`)
+
     return stripe.subscriptions.update(subscriptionId, {
       items: [{
         id: item.id,
@@ -85,6 +86,7 @@ const custom = new Map<string, DriverFactory>()
 export function registerPaymentDriver(name: string, factory: DriverFactory): void {
   if ((BUILT_IN_DRIVERS as readonly string[]).includes(name))
     throw new Error(`"${name}" is a built-in payment driver and cannot be replaced.`)
+
   custom.set(name, factory)
 }
 
@@ -146,6 +148,7 @@ export function configuredPaymentDriver(): PaymentDriverName {
  */
 export function isPaymentDriverConfigured(name: PaymentDriverName = configuredPaymentDriver()): boolean {
   const settings = ((config as { payment?: PaymentSettings }).payment ?? {})
+
   switch (name) {
     case 'stripe':
       return isStripeConfigured()
@@ -191,10 +194,12 @@ export function paymentDriver(name?: PaymentDriverName): PaymentDriver {
       webhookTolerance: settings.stripe?.webhookTolerance ?? settings.webhook?.tolerance,
     })
   }
+
   if (chosen === 'adyen') {
     const appUrl = (config as { app?: { url?: string } }).app?.url
     return new AdyenDriver({ ...adyenConfig(settings.adyen), ...(appUrl ? { appUrl } : {}) })
   }
+
   if (chosen === 'paddle') {
     const appUrl = (config as { app?: { url?: string } }).app?.url
     return new PaddleDriver({ ...paddleConfig(settings.paddle), ...(appUrl ? { appUrl } : {}) })
@@ -208,5 +213,6 @@ export function paymentDriver(name?: PaymentDriverName): PaymentDriver {
   const factory = custom.get(chosen)
   if (!factory)
     throw new Error(`No payment driver named "${chosen}". Built in: ${BUILT_IN_DRIVERS.join(', ')}${custom.size ? `; registered: ${[...custom.keys()].join(', ')}` : ''}.`)
+
   return factory()
 }

@@ -67,12 +67,15 @@ export function onKeyStroke(
     if (typeof keyDef === 'function') {
       return keyDef
     }
+
     if (typeof keyDef === 'string') {
       return (event: KeyboardEvent) => event.key === keyDef
     }
+
     if (Array.isArray(keyDef)) {
       return (event: KeyboardEvent) => keyDef.includes(event.key)
     }
+
     return () => true
   }
 
@@ -80,6 +83,7 @@ export function onKeyStroke(
 
   function listener(event: Event): void {
     const keyEvent = event as KeyboardEvent
+
     if (filter(keyEvent)) {
       handler(keyEvent)
     }

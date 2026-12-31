@@ -52,11 +52,14 @@ const globCharacters = /[*?[\]{}!]/
 function baseOf(pattern: string): string {
   const segments = pattern.split('/')
   const literal: string[] = []
+
   for (const segment of segments.slice(0, -1)) {
     if (globCharacters.test(segment))
       break
+
     literal.push(segment)
   }
+
   return literal.join('/') || (pattern.startsWith('/') ? '/' : '')
 }
 
@@ -128,6 +131,7 @@ export function globSync(patterns: string | string[], options?: Omit<GlobOptions
 
   for (const pattern of patternArray) {
     const { pattern: effective, scan, keep } = plan(pattern, options)
+
     try {
       for (const match of new BunGlob(effective).scanSync(scan)) {
         if (keep(match))
@@ -149,6 +153,7 @@ export async function glob(patterns: string | string[], options?: Omit<GlobOptio
 
   for (const pattern of patternArray) {
     const { pattern: effective, scan, keep } = plan(pattern, options)
+
     try {
       for await (const match of new BunGlob(effective).scan(scan)) {
         if (keep(match))

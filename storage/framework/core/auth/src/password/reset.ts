@@ -90,6 +90,7 @@ function getResetThrottleMilliseconds(): number {
   const seconds = config.auth.passwordReset?.throttle ?? 60
   if (seconds === 0)
     return 0
+
   const milliseconds = seconds * 1000
   return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : 60_000
 }
@@ -97,6 +98,7 @@ function getResetThrottleMilliseconds(): number {
 function resetRequestIsThrottled(createdAt: unknown, throttleMs: number): boolean {
   if (throttleMs === 0)
     return false
+
   const created = parseSqlDateTime(createdAt)
   return created != null && created.getTime() + throttleMs > Date.now()
 }
@@ -112,6 +114,7 @@ function isWithinExpiry(row: Record<string, unknown>): boolean {
   const explicit = row.expires_at
   if (explicit != null)
     return (parseSqlDateTime(explicit)?.getTime() ?? 0) > Date.now()
+
   const created = parseSqlDateTime(row.created_at)
   const expireMinutes = getTokenExpireMinutes()
   return created != null && Number.isFinite(expireMinutes) && expireMinutes > 0
@@ -134,6 +137,7 @@ export function describeLinkLifetime(minutes: number): string {
     return `${whole / 1440} days`
   if (whole >= 120 && whole % 60 === 0)
     return `${whole / 60} hours`
+
   return whole === 1 ? '1 minute' : `${whole} minutes`
 }
 
@@ -199,6 +203,7 @@ export function passwordResets(value: string): PasswordResetActions {
         .where('email', '=', email).select(['token']).execute()
       if (stored.length !== 1 || stored[0]?.token !== hashedToken)
         throw new Error('Password reset could not replace its token')
+
       return true
     // Reserve SQLite's writer before reading the claim. Hashing and external
     // delivery remain outside the transaction and its retry boundary.
@@ -229,8 +234,10 @@ export function passwordResets(value: string): PasswordResetActions {
     const userId = Number(user.id)
     if (!Number.isSafeInteger(userId) || userId <= 0)
       return false
+
     const issued = await createResetToken(userId, options.expiresAt)
     if (!issued) return false
+
     const delivery: PasswordResetDelivery = {
       purpose,
       userId,
@@ -273,6 +280,7 @@ export function passwordResets(value: string): PasswordResetActions {
 
     let html: string | undefined
     let text: string | undefined
+
     try {
       // One template for both: `purpose` switches its wording for a setup link.
       const rendered = await template('password-reset', {
@@ -365,11 +373,14 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
       return { success: false, message: problem.message, reason: 'password-policy', rule: problem.rule }
 
     const owner = await findAuthUserRowByEmail(email)
+
     if (!owner) {
       await verifyHash(token, DUMMY_RESET_HASH)
       return { success: false, message: 'Invalid or expired reset token' }
     }
+
     const ownerId = Number(owner.id)
+
     if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
       await verifyHash(token, DUMMY_RESET_HASH)
       return { success: false, message: 'Invalid or expired reset token' }
@@ -443,6 +454,7 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
         .execute()
       if (mutationCount(updated) !== 1)
         throw new Error('Password reset could not update its owner')
+
       await rememberReplacedPassword(Number(user.id), user.password, policy)
 
       // Delete the used reset token
@@ -501,7 +513,9 @@ let warnedDefaultResetPage = false
 async function warnIfDefaultResetPageMissing(): Promise<void> {
   if (warnedDefaultResetPage)
     return
+
   warnedDefaultResetPage = true
+
   try {
     await overridesReady
     if (mountedDefaultRouteBundles(feature).has('auth'))
@@ -510,5 +524,6 @@ async function warnIfDefaultResetPageMissing(): Promise<void> {
   catch {
     return
   }
+
   log.warn('[PasswordReset] Reset links point at the default /password/reset/{token} page, which needs the auth route bundle, and it is not mounted (it mounts with the dashboard, or with STACKS_DEFAULT_ROUTES=auth). Set config.auth.passwordReset.url to your own reset page, or mount the bundle.')
 }

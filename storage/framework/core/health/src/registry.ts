@@ -14,10 +14,13 @@ const DEFAULT_CHECK_TIMEOUT_MS = 5000
 
 function computeOverallStatus(results: readonly HealthCheckResult[]): HealthStatus {
   let hasWarning = false
+
   for (const result of results) {
     if (result.status === 'failed') return 'failed'
+
     if (result.status === 'warning') hasWarning = true
   }
+
   return hasWarning ? 'warning' : 'ok'
 }
 
@@ -122,12 +125,14 @@ export class HealthRegistry {
    */
   register(check: HealthCheck): this {
     const idx = this.registered.findIndex(existing => existing.name === check.name)
+
     if (idx >= 0) {
       this.registered[idx] = check
     }
     else {
       this.registered.push(check)
     }
+
     this.reportCache.clear()
     this.inFlight.clear()
     return this
@@ -194,7 +199,9 @@ export class HealthRegistry {
       // Timeouts and subsets have independent caches, but publish to the same history.
       const previous = this.lastCheckStatuses.get(result.name)
       if (previous && previous.sequence > sequence) continue
+
       const prev = previous?.status ?? null
+
       if (prev !== result.status) {
         changedChecks.push({
           name: result.name,
@@ -203,6 +210,7 @@ export class HealthRegistry {
           result,
         })
       }
+
       this.lastCheckStatuses.set(result.name, { sequence, status: result.status })
     }
 
@@ -237,10 +245,12 @@ export class HealthRegistry {
     // Canonicalize `options.only` against registered check names so arbitrary
     // caller query strings cannot cause unbounded reportCache memory growth.
     let validOnly: string[] | null = null
+
     if (options.only) {
       const registered = new Set(this.registered.map(c => c.name))
       validOnly = [...new Set(options.only)].filter(name => registered.has(name)).sort()
     }
+
     const cacheKey = JSON.stringify([options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS, validOnly])
     const cacheTtlMs = options.cacheTtlMs ?? this.defaultCacheTtlMs
 
@@ -249,6 +259,7 @@ export class HealthRegistry {
       if (cached && Date.now() < cached.expiresAt) {
         return cached.report
       }
+
       if (cached)
         this.reportCache.delete(cacheKey)
     }
@@ -266,6 +277,7 @@ export class HealthRegistry {
     const runPromise = this.executeRun(options, isCurrent).then((report) => {
       if (isCurrent() && cacheTtlMs > 0) {
         const now = Date.now()
+
         if (!this.reportCache.has(cacheKey) && this.reportCache.size >= 128) {
           for (const [k, entry] of this.reportCache) {
             if (entry.expiresAt <= now || this.reportCache.size >= 128)
@@ -274,11 +286,13 @@ export class HealthRegistry {
               break
           }
         }
+
         this.reportCache.set(cacheKey, {
           report,
           expiresAt: now + cacheTtlMs,
         })
       }
+
       return report
     }).finally(() => {
       if (isCurrent()) {

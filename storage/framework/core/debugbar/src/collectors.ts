@@ -64,6 +64,7 @@ function attach(registration: Registration, context: CollectorContext): void {
   const { collector } = registration
   if (!collector.install)
     return
+
   try {
     const result = collector.install(context)
     const keep = (detach: void | (() => void)): void => {
@@ -89,6 +90,7 @@ function attach(registration: Registration, context: CollectorContext): void {
 function detach(name: string): void {
   const stop = detachers.get(name)
   detachers.delete(name)
+
   try {
     stop?.()
   }
@@ -124,6 +126,7 @@ export function registerCollector(collector: Collector): () => void {
   return () => {
     if (registry.get(collector.name) !== registration)
       return
+
     detach(collector.name)
     registry.delete(collector.name)
   }
@@ -137,6 +140,7 @@ export function collectors(): Collector[] {
 export function installCollectors(config: ResolvedDebugbarConfig, process: DebugbarProcess): void {
   if (installedContext)
     return
+
   installedContext = { config, process, current: currentCollection }
   for (const registration of registry.values())
     attach(registration, installedContext)
@@ -157,9 +161,11 @@ export function collectorsInstalled(): boolean {
 export function beginCollectors(collection: Collection): void {
   if (!installedContext)
     return
+
   for (const { collector } of registry.values()) {
     if (!collector.begin)
       continue
+
     try {
       collector.begin(collection)
     }
@@ -171,13 +177,16 @@ export function beginCollectors(collection: Collection): void {
 export async function runCollectors(collection: Collection, response: ResponseSnapshot): Promise<{ sections: Record<string, unknown>, labels: Record<string, string> }> {
   const sections: Record<string, unknown> = {}
   const labels: Record<string, string> = {}
+
   for (const { collector } of registry.values()) {
     if (!collector.collect)
       continue
+
     try {
       const section = await collector.collect(collection, response)
       if (section === undefined || section === null)
         continue
+
       sections[collector.name] = section
       if (collector.label)
         labels[collector.name] = collector.label
@@ -186,5 +195,6 @@ export async function runCollectors(collection: Collection, response: ResponseSn
       sections[collector.name] = { error: error instanceof Error ? error.message : String(error) }
     }
   }
+
   return { sections, labels }
 }

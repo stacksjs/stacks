@@ -66,6 +66,7 @@ export default new Action({
       const placed = await orders.findOrderByIdempotencyKey(`storefront-cart-${cart.id}`)
       if (placed?.tracking_token)
         return { ok: true, order_id: Number(placed.id), key: String(placed.tracking_token), total: Number(placed.total_amount) }
+
       return refuse('Your cart is empty.', { status: 400 })
     }
 
@@ -105,14 +106,17 @@ export default new Action({
     // catalog `products.price` rather than a potentially stale `cart_items.unit_price`.
     const currency = storefrontCurrency(cart.currency)
     const lines: StorefrontLine[] = []
+
     for (const item of items) {
       const product = products.get(String(item.product_sku ?? ''))!
       const quantity = Number(item.quantity)
       if (!Number.isInteger(quantity) || quantity <= 0)
         return refuse('Your cart contains an invalid item quantity.', { status: 400 })
+
       const catalogPrice = Math.round(Number(product.price))
       if (!Number.isFinite(catalogPrice) || catalogPrice < 0)
         return refuse(`${item.product_name || 'An item in your cart'} has an invalid price.`, { status: 400 })
+
       lines.push({
         id: Number(item.id),
         productId: Number(product.id),
@@ -127,12 +131,14 @@ export default new Action({
       const original = items[index]!
       return line.unitPrice === Number(original.unit_price) ? [] : [{ line, original }]
     })
+
     if (changed.length) {
       await db.transaction(async (tx) => {
         // Match cart edits' lock order and leave converted carts untouched.
         const current = await lockRow(tx, 'carts', { id: cart.id, session_token: token, status: 'active' })
         if (!current)
           return
+
         for (const { line, original } of changed) {
           await tx.updateTable('cart_items')
             .set({ unit_price: line.unitPrice, total_price: line.unitPrice * line.quantity })
@@ -143,6 +149,7 @@ export default new Action({
             .where('quantity', '=', line.quantity)
             .execute()
         }
+
         await refreshCartTotals(tx, cart.id)
       })
       return refuse('A price changed. Review your updated cart before placing the order.', { status: 409 })
@@ -150,6 +157,7 @@ export default new Action({
 
     const codes: string[] = cart.discount_code ? [String(cart.discount_code)] : []
     let rules: DiscountRule[] = []
+
     try {
       rules = await discounts.fetchRules({ codes })
     }
@@ -159,16 +167,19 @@ export default new Action({
       console.error(`[PlaceOrderAction] discounts could not be read: ${error instanceof Error ? error.message : String(error)}`)
       return refuse('We could not check the discounts on your order. You have not been charged; please try again in a moment.', { status: 503 })
     }
+
     const priced = priceStorefront(lines, rules, currency, new Date(), codes, await storefrontTaxRates(db))
 
     // The code was good when it was applied; it can have expired or run out
     // since. Say so and take it off, rather than charge a price the shopper
     // was not shown.
     const rejected = priced.result.rejectedCodes[0]
+
     if (rejected) {
       await db.updateTable('carts').set({ discount_code: null, updated_at: sqlDateTime() }).where('id', '=', cart.id).execute()
       return refuse(`${DISCOUNT_CODE_MESSAGES[rejected.reason]} We took it off your cart; check the new total and place your order again.`, { status: 409 })
     }
+
     const discountTitle = priced.result.applied.filter(a => a.class !== 'shipping').map(a => a.title).join(', ')
 
     // One customer per email — repeat shoppers reuse the same row so
@@ -239,6 +250,7 @@ export default new Action({
           [cart.id],
         )
         const byId = new Map(rows.map(row => [String(row.id), row]))
+
         if (rows.length !== items.length || items.some((item: Record<string, unknown>) => {
           const row = byId.get(String(item.id))
           return !row || row.product_sku !== item.product_sku
@@ -252,6 +264,7 @@ export default new Action({
         const converted = await lockRow(trx, 'carts', { id: cart.id, session_token: token, status: 'converted', checkout_step: 'placed' })
         if (!converted)
           throw new CartChanged()
+
         if (priced.result.applied.length) {
           const outcomes = await discounts.redeemApplied(priced.result.applied)
           if (outcomes.some(outcome => !outcome.ok))
@@ -275,6 +288,7 @@ export default new Action({
     if (!placed.ok) {
       if (placed.reason === 'out-of-stock')
         return refuse('Sorry, part of your order just sold out. Check your cart and try again.', { status: 409 })
+
       throw placed.error instanceof Error ? placed.error : new Error(`Order placement failed: ${placed.reason}`)
     }
 

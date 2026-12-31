@@ -41,6 +41,7 @@ export function compareSemver(a: string, b: string): number {
   }
   const pa = splitVer(a)
   const pb = splitVer(b)
+
   for (let i = 0; i < 3; i++) {
     const diff = (pa.nums[i] ?? 0) - (pb.nums[i] ?? 0)
     if (diff !== 0)
@@ -53,6 +54,7 @@ export function compareSemver(a: string, b: string): number {
     return 1
   if (pa.prerelease !== pb.prerelease)
     return pa.prerelease < pb.prerelease ? -1 : 1
+
   return 0
 }
 

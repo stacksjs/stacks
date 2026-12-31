@@ -151,6 +151,7 @@ export async function send(message: ExpoPushMessage): Promise<PushResult<{ ticke
 
   // Validate tokens
   const invalidTokens = messages.filter(token => !isExpoPushToken(token))
+
   if (invalidTokens.length > 0) {
     log.warn(`Invalid Expo push tokens found: ${invalidTokens.join(', ')}`)
   }
@@ -182,6 +183,7 @@ export async function send(message: ExpoPushMessage): Promise<PushResult<{ ticke
     // up front so the caller gets a clear error rather than a confusing
     // 200-OK-but-no-delivery experience. Per-message check, not whole-batch.
     const EXPO_PER_MESSAGE_LIMIT = 4096
+
     for (const msg of payload) {
       const size = new TextEncoder().encode(JSON.stringify(msg)).length
       if (size > EXPO_PER_MESSAGE_LIMIT) {
@@ -196,8 +198,10 @@ export async function send(message: ExpoPushMessage): Promise<PushResult<{ ticke
     const headers = await requestHeaders({ 'Accept-Encoding': 'gzip, deflate' })
     const sent: ExpoPushTicket[] = []
     let firstFailure: string | undefined
+
     for (let start = 0; start < payload.length; start += MAX_MESSAGES_PER_REQUEST) {
       const chunk = payload.slice(start, start + MAX_MESSAGES_PER_REQUEST)
+
       try {
         const response = await fetch(EXPO_PUSH_URL, {
           method: 'POST',
@@ -240,6 +244,7 @@ export async function send(message: ExpoPushMessage): Promise<PushResult<{ ticke
 
     // Check for errors in tickets
     const errors = tickets.filter(t => t.status === 'error')
+
     if (errors.length > 0) {
       log.warn(`Some push notifications failed: ${JSON.stringify(errors)}`)
     }
@@ -289,6 +294,7 @@ export async function getReceipts(ticketIds: readonly string[]): Promise<Record<
     }
 
     const result = await response.json() as { data?: Record<string, ExpoPushReceipt> }
+
     if (result?.data && typeof result.data === 'object') {
       Object.assign(receipts, result.data)
     }

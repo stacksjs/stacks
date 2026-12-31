@@ -17,6 +17,7 @@ export default new Action({
     const user = await accountHolder(request, 'list connected accounts')
     if (user instanceof Response)
       return user
+
     const { isSocialProviderConfigured, SOCIAL_PROVIDERS } = await import('@stacksjs/socials')
     const providers = Object.keys(SOCIAL_PROVIDERS).filter(provider => isSocialProviderConfigured(provider))
     return response.json({ data: await socialAccounts(user.id), providers })

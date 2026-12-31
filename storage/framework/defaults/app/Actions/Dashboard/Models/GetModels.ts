@@ -22,6 +22,7 @@ export default new Action({
         const candidate = (await import(path.userModelsPath(file))).default as Model
         const model = await resolveDashboardModel(candidate.name || '', candidate, sources)
         if (!model) continue
+
         if (model.dashboard?.highlight !== undefined && model.dashboard?.highlight !== false)
           displayModels.push(model)
       }
@@ -32,6 +33,7 @@ export default new Action({
           const candidate = (await import(path.userModelsPath(file))).default as Model
           const model = await resolveDashboardModel(candidate.name || '', candidate, sources)
           if (!model) continue
+
           displayModels.push(model)
         }
       }

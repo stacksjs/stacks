@@ -19,6 +19,7 @@ export function useTextareaAutosize(
   function triggerResize(): void {
     const el = textarea.value
     if (!el) return
+
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }

@@ -89,29 +89,38 @@ const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'tr
 export function resolveOpenApiReference<T extends object>(value: T | OpenApiReference, document: OpenApiDocument): T {
   const visited = new Set<string>()
   let current: unknown = value
+
   while (current && typeof current === 'object' && '$ref' in current) {
     const ref = (current as OpenApiReference).$ref
     if (!ref.startsWith('#/') || visited.has(ref)) throw new TypeError(`Unsupported or cyclic OpenAPI reference: ${ref}`)
+
     visited.add(ref)
     let target: unknown = document
+
     for (const key of decodeURIComponent(ref.slice(2)).split('/').map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'))) {
       if (!target || typeof target !== 'object' || !Object.hasOwn(target, key)) throw new TypeError(`Missing OpenAPI reference: ${ref}`)
+
       target = (target as Record<string, unknown>)[key]
     }
+
     current = target
   }
+
   if (!current || typeof current !== 'object' || Array.isArray(current)) throw new TypeError('OpenAPI reference must resolve to an object')
+
   return current as T
 }
 
 /** Parameters are unique by location and name; operation declarations override inherited ones. */
 export function operationParameters(item: OpenApiPathItem, operation: OpenApiOperation, document: OpenApiDocument): OpenApiParameter[] {
   const parameters = new Map<string, OpenApiParameter>()
+
   for (const entry of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
     const parameter = resolveOpenApiReference<OpenApiParameter>(entry, document)
     const name = parameter.in === 'header' ? parameter.name.toLowerCase() : parameter.name
     parameters.set(`${parameter.in}:${name}`, parameter)
   }
+
   return [...parameters.values()]
 }
 
@@ -121,9 +130,12 @@ function literal(value: unknown, ancestors = new Set<object>()): string {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   if (typeof value === 'boolean') return String(value)
   if (!value || typeof value !== 'object' || ancestors.has(value)) throw new TypeError('OpenAPI enums must contain finite JSON values')
+
   ancestors.add(value)
+
   try {
     if (Array.isArray(value)) return `[${value.map(item => literal(item, ancestors)).join(', ')}]`
+
     return `{ ${Object.entries(value).map(([key, item]) => `${JSON.stringify(key)}: ${literal(item, ancestors)}`).join('; ')} }`
   }
   finally { ancestors.delete(value) }
@@ -141,19 +153,24 @@ export function schemaType(schema?: SchemaObject, options: SchemaTypeOptions = {
 function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptions, ancestors: Set<object>): string {
   if (!schema) return 'unknown'
   if (ancestors.has(schema)) throw new TypeError('Recursive schemas must use component references')
+
   ancestors.add(schema)
   const render = (value?: SchemaObject) => renderSchema(value, options, ancestors)
+
   try {
     if (schema.$ref) {
       if (!options.document || !schema.$ref.startsWith('#/components/schemas/')) throw new TypeError(`Unsupported schema reference: ${schema.$ref}`)
+
       resolveOpenApiReference<SchemaObject>(schema, options.document)
       const pointer = decodeURIComponent(schema.$ref.slice('#/components/schemas/'.length))
       if (pointer.includes('/')) return render(resolveOpenApiReference<SchemaObject>(schema, options.document))
+
       const name = pointer.replace(/~1/g, '/').replace(/~0/g, '~')
       return `components[${JSON.stringify(options.direction === 'request' ? 'requestSchemas' : 'schemas')}][${JSON.stringify(name)}]`
     }
     // An enum still constrains nullable schemas: null must itself be an enum member.
     if (schema.enum?.length) return union(schema.enum.map(value => literal(value)))
+
     const renderObjectShape = (): string => {
       const required = new Set(schema.required ?? [])
       const properties = Object.entries(schema.properties ?? {}).filter(([, value]) => {
@@ -162,6 +179,7 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
       })
       const propertyTypes = properties.map(([name, value]) => ({ name, type: render(value), optional: !required.has(name) }))
       const fields = propertyTypes.map(({ name, type, optional }) => `${JSON.stringify(name)}${optional ? '?' : ''}: ${type}`)
+
       if (schema.additionalProperties) {
         const extra = schema.additionalProperties === true ? 'unknown' : render(schema.additionalProperties)
         // TypeScript index signatures also cover named fields. Widen the index
@@ -169,8 +187,10 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
         const index = union([extra, ...propertyTypes.map(field => field.type), ...(propertyTypes.some(field => field.optional) ? ['undefined'] : [])])
         fields.push(`[key: string]: ${index}`)
       }
+
       return fields.length ? `{ ${fields.join('; ')} }` : schema.additionalProperties === false ? 'Record<string, never>' : 'Record<string, unknown>'
     }
+
     const renderSingleType = (singleType: string): string | undefined => {
       if (singleType === 'string') return schema.format === 'binary' ? 'Blob' : 'string'
       if (singleType === 'number' || singleType === 'integer') return 'number'
@@ -178,9 +198,12 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
       if (singleType === 'null') return 'null'
       if (singleType === 'array') return `Array<${render(schema.items)}>`
       if (singleType === 'object') return renderObjectShape()
+
       return undefined
     }
+
     let base: string | undefined
+
     if (Array.isArray(schema.type)) {
       const variants = schema.type.map(renderSingleType).filter((t): t is string => t !== undefined)
       if (variants.length) base = union(variants)
@@ -191,11 +214,14 @@ function renderSchema(schema: SchemaObject | undefined, options: SchemaTypeOptio
     else if (schema.properties || schema.additionalProperties !== undefined) {
       base = renderObjectShape()
     }
+
     const composed: string[] = []
     if (base) composed.push(base)
+
     for (const variants of [schema.oneOf, schema.anyOf]) {
       if (variants?.length) composed.push(union(variants.map(render)))
     }
+
     if (schema.allOf?.length) composed.push(...schema.allOf.map(render))
     const result = composed.length > 1 ? composed.map(type => `(${type})`).join(' & ') : composed[0] ?? 'unknown'
     return schema.nullable && schema.type ? union([result, 'null']) : result
@@ -214,6 +240,7 @@ function parameterGroups(parameters: OpenApiParameter[], document: OpenApiDocume
   const groups = ['query', 'header', 'path', 'cookie'].map((location) => {
     const entries = parameters.filter(parameter => parameter.in === location)
     if (!entries.length) return `      ${location}?: never`
+
     const required = (parameter: OpenApiParameter) => parameter.in === 'path' || parameter.required
     const fields = entries.map(parameter => `${JSON.stringify(parameter.name)}${required(parameter) ? '' : '?'}: ${schemaType(parameter.schema, { document, direction: 'request' })}`)
     return `      ${location}${entries.every(parameter => !required(parameter)) ? '?' : ''}: { ${fields.join('; ')} }`
@@ -223,6 +250,7 @@ function parameterGroups(parameters: OpenApiParameter[], document: OpenApiDocume
 
 function contentTypes(content: Record<string, OpenApiMedia> | undefined, document: OpenApiDocument, direction: 'request' | 'response'): string {
   if (!content || !Object.keys(content).length) return 'never'
+
   return `{ ${Object.entries(content).map(([type, value]) => `${JSON.stringify(type)}: ${schemaType(value.schema, { document, direction })}`).join('; ')} }`
 }
 

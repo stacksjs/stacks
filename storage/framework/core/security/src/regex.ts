@@ -81,5 +81,6 @@ export function matchBoundedRegex(source: string, input: string, options: Bounde
     return null
   if (!response.match || typeof response.match.value !== 'string' || !Number.isInteger(response.match.index))
     throw new Error('Invalid isolated regex response')
+
   return response.match
 }

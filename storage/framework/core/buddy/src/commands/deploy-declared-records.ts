@@ -25,19 +25,25 @@ export async function reconcileCloudDnsRecords(
   const declared = cloud.infrastructure?.dns?.records ?? []
   if (declared.length === 0)
     return
+
   const zone = cloud.infrastructure?.dns?.domain
+
   if (!zone) {
     logger.warn('DNS records (config/cloud.ts): infrastructure.dns.domain is not set, so its records have no zone.')
     return
   }
+
   try {
     const provider = await resolveProvider(zone)
+
     if (!provider) {
       logger.warn(`DNS records (config/cloud.ts): no configured DNS provider manages ${zone}.`)
       return
     }
+
     const { reconcileDeclaredRecords, resolveDeclaredRecords } = await import('@stacksjs/ts-cloud')
     const report = await reconcileDeclaredRecords({ provider, zone, records: resolveDeclaredRecords(declared, zone) })
+
     for (const { record, action, message } of report.outcomes) {
       const label = `  DNS: ${record.type} ${record.name} → ${record.content.slice(0, 60)}`
       if (action === 'failed')
@@ -47,6 +53,7 @@ export async function reconcileCloudDnsRecords(
       else
         logger.success(`${label} (${action})`)
     }
+
     for (const warning of report.warnings)
       logger.warn(`  DNS: ${warning}`)
   }

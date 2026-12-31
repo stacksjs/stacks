@@ -37,12 +37,15 @@ export default new Job({
 
   async handle(payload?: CleanupAbandonedCartsJobPayload) {
     const olderThanDays = payload?.olderThanDays ?? await configuredRetention()
+
     if (olderThanDays === false) {
       log.debug('[commerce] CleanupAbandonedCartsJob skipped: commerce.cartRetentionDays is false')
       return { deleted: 0, skipped: true }
     }
+
     if (typeof olderThanDays !== 'number' || !Number.isFinite(olderThanDays) || olderThanDays < 1)
       throw new RangeError(`commerce.cartRetentionDays must be false or a number of days from 1 up; got ${JSON.stringify(olderThanDays)}`)
+
     if (!await jobTablesExist('carts', 'cart_items')) {
       log.debug('[commerce] CleanupAbandonedCartsJob skipped: cart tables not migrated yet')
       return { deleted: 0, skipped: true }
@@ -51,12 +54,14 @@ export default new Job({
     const limit = payload?.batchSize ?? 1000
     const maxBatches = payload?.maxBatches ?? 100
     let deleted = 0
+
     for (let batch = 0; batch < maxBatches; batch++) {
       const result = await cleanupAbandonedCarts({ olderThanDays, limit })
       deleted += result.deleted
       if (result.deleted < limit)
         break
     }
+
     if (deleted > 0)
       log.info(`[commerce] deleted ${deleted} cart(s) untouched for ${olderThanDays} days`)
     return { deleted }

@@ -30,6 +30,7 @@ export default class PruneModelsJob {
     const { olderThanDays } = options
     if (olderThanDays !== undefined && (!Number.isFinite(olderThanDays) || olderThanDays < 0))
       throw new RangeError('[PruneModels] olderThanDays must be a finite, non-negative number')
+
     PruneModelsJob.prunableModels.push({ ...options, table })
   }
 

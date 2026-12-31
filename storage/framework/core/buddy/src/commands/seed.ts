@@ -112,9 +112,11 @@ export function seed(buddy: CLI): void {
     .alias('roles:seed')
     .action(async () => {
       const perf = await intro('buddy seed:roles')
+
       try {
         const { seedDefaultRoles } = await import('@stacksjs/auth')
         const result = await seedDefaultRoles()
+
         if (result.created.length === 0 && result.skipped.length > 0) {
           await outro(
             `All ${result.skipped.length} default role packs already exist - nothing to do.`,
@@ -128,6 +130,7 @@ export function seed(buddy: CLI): void {
             { startTime: perf, useSeconds: true },
           )
         }
+
         process.exit(ExitCode.Success)
       }
       catch (err) {
@@ -149,6 +152,7 @@ export function seed(buddy: CLI): void {
     .alias('admins:seed')
     .action(async () => {
       const perf = await intro('buddy seed:admins')
+
       try {
         const { provisionAdmins } = await import('@stacksjs/auth')
         const result = await provisionAdmins()

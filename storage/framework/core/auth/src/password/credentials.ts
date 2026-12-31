@@ -70,6 +70,7 @@ async function mysqlPasswordStampMatches(userId: number, stamp: string): Promise
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_changed_at'
   `).execute() as Array<{ kind: unknown, stamp_precision: unknown }>
   const column = columns[0]
+
   if (columns.length !== 1 || !column || !['datetime', 'timestamp'].includes(String(column.kind))
     || !/^[0-6]$/.test(String(column.stamp_precision)))
     throw new Error('[auth] Cannot verify password_changed_at temporal precision.')
@@ -87,6 +88,7 @@ async function mysqlPasswordStampMatches(userId: number, stamp: string): Promise
 /** Old installations may not offer password recovery; other storage errors fail the sweep. */
 async function revokePendingPasswordResets(email: unknown): Promise<void> {
   if (typeof email !== 'string' || !email) return
+
   try {
     await db.transaction(async () => {
       await deletePasswordResetCredentials(email)
@@ -96,6 +98,7 @@ async function revokePendingPasswordResets(email: unknown): Promise<void> {
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
       ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?password_resets|relation "password_resets" does not exist|Table '(?:[^'.]+\.)?password_resets' doesn't exist)$/i.test(message)) return
+
     throw error
   }
 }
@@ -112,6 +115,7 @@ async function revokeUserRememberTokens(userId: number): Promise<void> {
     const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
       ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?remember_tokens|relation "remember_tokens" does not exist|Table '(?:[^'.]+\.)?remember_tokens' doesn't exist)$/i.test(message)) return
+
     throw error
   }
 }
@@ -138,15 +142,18 @@ export async function revokeAccountCredentials(userId: number, options: RevokeAc
 
     let passwordChangedAt: Date | null = null
     const stampValue = sqlDateTime(new Date())
+
     if (Object.hasOwn(owner, 'password_changed_at')) {
       const stamped = await db.updateTable('users')
         .set({ password_changed_at: stampValue } as never)
         .where('id', '=', userId)
         .execute()
       const changed = mutationCount(stamped)
+
       if (changed !== 1 && !(changed === 0 && getDatabaseDialect() === 'mysql'
         && await mysqlPasswordStampMatches(userId, stampValue)))
         throw new Error('[auth] revokeAccountCredentials could not stamp password_changed_at.')
+
       passwordChangedAt = parseSqlDateTime(stampValue)
     }
     else {
@@ -163,6 +170,7 @@ export async function revokeAccountCredentials(userId: number, options: RevokeAc
     await revokeUserRememberTokens(userId)
 
     let keptTokenId: number | null = null
+
     if (options.exceptTokenId !== undefined && passwordChangedAt) {
       // The stamp refuses every token created before it, the kept one too.
       // Re-bind it (and its live refresh tokens) to the stamp so it is the
@@ -174,6 +182,7 @@ export async function revokeAccountCredentials(userId: number, options: RevokeAc
         .where('tokenable_type', '=', DEFAULT_TOKENABLE_TYPE)
         .where('revoked', '=', false)
         .execute()
+
       if (mutationCount(rebound) === 1) {
         await db.updateTable('oauth_refresh_tokens')
           .set({ created_at: stampValue } as never)
@@ -238,6 +247,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
     return { success: false, reason: 'invalid-current-password' }
 
   const storedHash = typeof user.password === 'string' ? user.password : ''
+
   if (typeof currentPassword !== 'string' || !storedHash || !await verifyHash(currentPassword, storedHash)) {
     await RateLimiter.recordFailedAttempt(rlKey)
     return { success: false, reason: 'invalid-current-password' }
@@ -246,6 +256,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
   // locked it by now.
   if (await RateLimiter.isRateLimited(rlKey))
     return { success: false, reason: 'invalid-current-password' }
+
   await RateLimiter.resetAttempts(rlKey)
 
   // A required change to the same password would be no change, whatever the
@@ -260,6 +271,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
     const updated = await db.updateTable('users').set({ password: hashed, ...(Object.hasOwn(user, 'updated_at') ? { updated_at: sqlDateTime() } : {}), ...passwordChanged(user) } as never).where('id', '=', userId).execute()
     if (mutationCount(updated) !== 1)
       throw new Error('[auth] changePassword could not update the password.')
+
     await rememberReplacedPassword(userId, storedHash, policy)
     return revokeAccountCredentials(userId, {
       ...(options.keepTokenId !== undefined && { exceptTokenId: options.keepTokenId }),
@@ -270,6 +282,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
     return { success: false, reason: 'invalid-current-password' }
 
   const notify = options.notify ?? true
+
   if (notify !== false && user.email) {
     const recipient = { id: Number(user.id), email: String(user.email), ...(user.name ? { name: String(user.name) } : {}) }
     const send = async () => {

@@ -13,6 +13,7 @@ export default new Action({
       const denied = await requireDashboardFileDiskAccess(request, disk)
       if (denied)
         return denied
+
       const result = await setDashboardFileTags({
         disk,
         path: request.get('path'),

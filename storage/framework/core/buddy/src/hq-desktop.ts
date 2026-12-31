@@ -97,6 +97,7 @@ export function normalizeServiceUrl(raw: string | undefined, fallback: string): 
   const trimmed = String(raw ?? '').trim().replace(/\/+$/, '')
   if (!trimmed)
     return fallback
+
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
 }
 
@@ -109,6 +110,7 @@ export function profileIdFor(service: HqDesktopService, url: string, project?: s
 export function readHqDesktopRegistry(registryFile: string = hqDesktopRegistryPath()): HqDesktopRegistry {
   if (!existsSync(registryFile))
     return { version: 1, profiles: [] }
+
   try {
     const parsed = JSON.parse(readFileSync(registryFile, 'utf8')) as Partial<HqDesktopRegistry>
     const profiles = Array.isArray(parsed.profiles) ? parsed.profiles.filter(p => p && typeof p.readKey === 'string' && typeof p.service === 'string') : []
@@ -122,6 +124,7 @@ export function readHqDesktopRegistry(registryFile: string = hqDesktopRegistryPa
 export function writeHqDesktopRegistry(registry: HqDesktopRegistry, registryFile: string = hqDesktopRegistryPath()): void {
   mkdirSync(dirname(registryFile), { recursive: true })
   writeFileSync(registryFile, `${JSON.stringify(registry, null, 2)}\n`, { mode: 0o600 })
+
   try {
     chmodSync(registryFile, 0o600)
   }
@@ -209,6 +212,7 @@ export function syncProjectHqProfiles(
       continue
     if ((item.service === 'bughq' || item.service === 'analyticshq' || item.service === 'loghq') && !item.project?.trim())
       continue
+
     const app = HQ_DESKTOP_APPS[item.service]
     synced.push(recordHqDesktopProfile({
       service: item.service,
@@ -236,6 +240,7 @@ export function buildHqDeepLink(service: HqDesktopService, profile?: HqDesktopPr
 export function findInstalledDesktopApp(service: HqDesktopService, extraRoots: string[] = []): string | null {
   if (process.platform !== 'darwin')
     return null
+
   const appBundle = `${HQ_DESKTOP_APPS[service].appName}.app`
   const home = homedir()
   const candidates = [
@@ -244,9 +249,11 @@ export function findInstalledDesktopApp(service: HqDesktopService, extraRoots: s
     ...extraRoots.map(root => join(root, 'storage/framework/desktop/webview/darwin-arm64', appBundle)),
     ...extraRoots.map(root => join(root, 'storage/framework/desktop/webview/darwin-x64', appBundle)),
   ]
+
   for (const candidate of candidates) {
     if (existsSync(candidate))
       return candidate
   }
+
   return null
 }

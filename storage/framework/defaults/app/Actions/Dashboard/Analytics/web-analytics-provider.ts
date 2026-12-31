@@ -66,6 +66,7 @@ export function emptyWebAnalyticsPayload(
 function isWebAnalyticsPayload(payload: unknown): boolean {
   if (!payload || typeof payload !== 'object')
     return false
+
   const candidate = payload as Partial<DashboardWebAnalyticsPayload>
   return Boolean(candidate.overview)
     && Array.isArray(candidate.traffic)
@@ -111,6 +112,7 @@ const SCOPE_PREFIXES: Record<Exclude<AnalyticsScope, 'all'>, string[]> = {
 function matchesAnalyticsScope(path: string, scope: AnalyticsScope): boolean {
   if (scope === 'all')
     return true
+
   return SCOPE_PREFIXES[scope].some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
 

@@ -94,13 +94,16 @@ export async function awaitDatabaseConfig(): Promise<RuntimeConfig> {
   // a no-db context (CLI tools, doc generators) and let the caller make
   // the call regardless.
   const deadline = Date.now() + 5000
+
   while (!globalScope[DB_READY] && Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 25))
   }
+
   if (!globalScope[DB_READY]) {
     // eslint-disable-next-line no-console
     console.warn('[config] awaitDatabaseConfig() timed out - database driver did not signal readiness within 5s')
   }
+
   return config
 }
 

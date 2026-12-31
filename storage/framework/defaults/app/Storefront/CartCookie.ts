@@ -38,6 +38,7 @@ function getKey(): string | null {
     return null
   if (raw.startsWith('base64:'))
     return raw.slice('base64:'.length) || null
+
   return raw
 }
 
@@ -45,6 +46,7 @@ function requireKey(): string {
   const key = getKey()
   if (!key)
     throw new Error('[storefront] APP_KEY must be configured to sign cart cookies')
+
   return key
 }
 
@@ -63,6 +65,7 @@ function sign(token: string): string {
  */
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false
+
   let diff = 0
   for (let i = 0; i < a.length; i++)
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i)

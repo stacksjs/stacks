@@ -16,11 +16,13 @@ function readCachedFileValue(filePath: string, parse: (source: string) => string
     fileReadCache.delete(filePath)
     return null
   }
+
   try {
     const stats = statSync(filePath)
     const cached = fileReadCache.get(filePath)
     if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size)
       return cached.value
+
     const value = parse(readFileSync(filePath, 'utf8'))
     fileReadCache.set(filePath, { mtimeMs: stats.mtimeMs, size: stats.size, value })
     return value
@@ -36,6 +38,7 @@ export function parseEnvAppName(source: string): string | null {
     return null
 
   let parsed: string
+
   if (rawValue.startsWith('"')) {
     const quoted = rawValue.match(/^"((?:[^"\\]|\\.)*)"/)
     parsed = quoted?.[1]?.replace(/\\(["\\])/g, '$1').trim() ?? ''
@@ -49,6 +52,7 @@ export function parseEnvAppName(source: string): string | null {
   // Ignore encrypted or template placeholder values.
   if (!parsed || parsed.startsWith('enc:') || parsed.startsWith('${'))
     return null
+
   return parsed
 }
 

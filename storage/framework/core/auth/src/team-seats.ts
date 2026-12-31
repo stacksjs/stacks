@@ -77,6 +77,7 @@ export async function assertTeamSeatAvailable(teamId: number, connection: Databa
   const usage = await teamSeatUsage(teamId, connection, options)
   if (usage.limit !== null && usage.used + 1 > usage.limit)
     throw new TeamSeatLimitError(usage)
+
   return usage
 }
 
@@ -88,6 +89,7 @@ export async function assertTeamSeatAvailable(teamId: number, connection: Databa
 export async function confirmUserPassword(userId: number | string, password: unknown): Promise<boolean> {
   if (typeof password !== 'string' || password.length === 0)
     return false
+
   const { RateLimiter } = await import('./rate-limiter')
   const rlKey = `confirm-password:${userId}`
   if (await RateLimiter.isRateLimited(rlKey))
@@ -100,6 +102,7 @@ export async function confirmUserPassword(userId: number | string, password: unk
     .executeTakeFirst()
   const hash = typeof row?.password === 'string' ? row.password : ''
   const ok = hash ? await verifyHash(password, hash) : false
+
   if (!ok) {
     await RateLimiter.recordFailedAttempt(rlKey)
     return false
@@ -108,6 +111,7 @@ export async function confirmUserPassword(userId: number | string, password: unk
   // locked it by now.
   if (await RateLimiter.isRateLimited(rlKey))
     return false
+
   await RateLimiter.resetAttempts(rlKey)
   return true
 }

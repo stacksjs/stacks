@@ -10,12 +10,15 @@ const recorded = new WeakMap<Collection, WeakSet<object>>()
 export function recordException(collection: Collection, thrown: unknown, context?: unknown): void {
   const error = thrown instanceof Error ? thrown : new Error(typeof thrown === 'string' ? thrown : 'Non-error value thrown')
   let seen = recorded.get(collection)
+
   if (!seen) {
     seen = new WeakSet()
     recorded.set(collection, seen)
   }
+
   if (seen.has(error))
     return
+
   seen.add(error)
   collection.push<ExceptionEntry>('exceptions', {
     name: error.name || 'Error',
@@ -44,11 +47,13 @@ export const exceptionsCollector: Collector = {
     const exceptions = collection.list<ExceptionEntry>('exceptions')
     if (exceptions.length === 0)
       return undefined
+
     for (const exception of exceptions) {
       const frame = exception.frames.find(candidate => candidate.app && candidate.line)
       if (frame)
         exception.excerpt = await sourceExcerpt(frame.file, frame.line!)
     }
+
     return exceptions
   },
 }

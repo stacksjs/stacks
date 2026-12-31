@@ -34,12 +34,15 @@ function afterCommonTableExpressions(statement: string): string {
     return statement
 
   let depth = 0
+
   for (let index = 0; index < statement.length; index++) {
     const char = statement[index]
+
     if (char === '(') {
       depth++
       continue
     }
+
     if (char !== ')')
       continue
 
@@ -50,6 +53,7 @@ function afterCommonTableExpressions(statement: string): string {
     const rest = statement.slice(index + 1)
     if (/^\s*,/.test(rest))
       continue
+
     return rest
   }
 
@@ -133,6 +137,7 @@ export function withoutRuntimeOwnedTableSql(
   const kept = statements.filter((statement) => {
     if (!generatedStatementTables(statement).some(table => ownedSet.has(table)))
       return true
+
     removed.push(statement)
     return false
   })
@@ -166,11 +171,14 @@ export function withoutProtectedTableDropSql(
       removed.push(statement)
       return false
     }
+
     const match = statement.match(DROP_TABLE_RE)
+
     if (match?.[1] && excluded.has(match[1].toLowerCase())) {
       removed.push(statement)
       return false
     }
+
     return true
   })
 
@@ -256,17 +264,21 @@ export function withoutGatedStatements(sql: string, gated: ReadonlySet<string>):
     .map(statement => statementTable(statement))
     .filter((table): table is string => table !== null))
   let changed = true
+
   while (changed) {
     changed = false
+
     for (const statement of statements) {
       const table = statementTable(statement)
       if (!table || !temporary.has(table) || excluded.has(table)) continue
+
       if ([...excluded].some(source => statementReferencesTable(statement, source))) {
         excluded.add(table)
         changed = true
       }
     }
   }
+
   const kept = statements.filter((statement) => {
     const table = rebuiltTable(statement) ?? statementTable(statement)
     if (table && excluded.has(table))
@@ -294,25 +306,31 @@ export function idempotentSql(sql: string): string {
   const stmts = sqlStatementsOf(sql.slice(header.length))
   if (stmts.length === 0)
     return sql
+
   const out: string[] = []
+
   for (const raw of stmts) {
     const stmt = raw
       .replace(/\bADD\s+COLUMN\s+(?!IF\s+NOT\s+EXISTS\b)/gi, 'ADD COLUMN IF NOT EXISTS ')
       .replace(/\bDROP\s+COLUMN\s+(?!IF\s+EXISTS\b)/gi, 'DROP COLUMN IF EXISTS ')
     const m = /^ALTER\s+TABLE\s+("?\w+"?)\s+ADD\s+CONSTRAINT\s+("?\w+"?)/i.exec(stmt)
+
     if (m) {
       const drops = [`ALTER TABLE ${m[1]} DROP CONSTRAINT IF EXISTS ${m[2]}`]
       const fk = /\bFOREIGN\s+KEY\s*\(\s*"?(\w+)"?\s*\)/i.exec(stmt)
+
       if (fk) {
         const table = m[1]!.replace(/"/g, '')
         drops.push(`ALTER TABLE ${m[1]} DROP CONSTRAINT IF EXISTS "${table}_${fk[1]}_fkey"`)
       }
 
       const already = new Set<string>()
+
       for (let i = out.length - 1; i >= 0; i--) {
         const previous = out[i]!
         if (!/^ALTER\s+TABLE\s+"?\w+"?\s+DROP\s+CONSTRAINT\b/i.test(previous))
           break
+
         already.add(previous.toUpperCase())
       }
 
@@ -321,8 +339,10 @@ export function idempotentSql(sql: string): string {
           out.push(drop)
       }
     }
+
     out.push(stmt)
   }
+
   return `${header}${out.join(';\n')};\n`
 }
 
@@ -337,5 +357,6 @@ export function normalizePostgresMigrationSql(sql: string): string {
     || /\bALTER\s+COLUMN\b[^\n]*\bTYPE\b/i.test(sql)
   if (!touchable)
     return sql
+
   return orderPostgresColumnTypeChanges(guardPostgresEnumTypes(idempotentSql(sql)))
 }

@@ -37,16 +37,19 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   const id = commerceNumber(input, source, field, { integer: true, min: 1 })
   if (!Number.isSafeInteger(id))
     throw new TypeError(`${source}.${field} must be a safe positive integer.`)
+
   return id
 }
 
 export function indexDeliveryRouteCouriers(records: readonly unknown[]): Map<number, DeliveryRouteCourier> {
   const result = new Map<number, DeliveryRouteCourier>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'Courier')
     const source = `Courier ${id}`
     if (result.has(id))
       throw new TypeError(`Duplicate Courier ${id}.`)
+
     result.set(id, {
       id,
       name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
@@ -58,6 +61,7 @@ export function indexDeliveryRouteCouriers(records: readonly unknown[]): Map<num
       status: commerceEnum(commerceValue(record, 'status'), source, 'status', courierStatuses),
     })
   }
+
   return result
 }
 

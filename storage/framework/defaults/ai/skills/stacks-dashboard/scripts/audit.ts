@@ -83,6 +83,7 @@ function discoveredViewRoutes(): { dynamic: string[], static: string[], excluded
     for (const path of files(root)) {
       if (!path.endsWith('.stx') || relative(root, path).startsWith(`layouts${sep}`))
         continue
+
       const route = viewRoute(root, path)
       if (route !== '/[...all]')
         routes.set(route, !exclusions.some(excluded => path === excluded || path.startsWith(`${excluded}${sep}`)))
@@ -121,6 +122,7 @@ async function validatePageResponse(
     })
     return
   }
+
   if (!body.trim()) {
     failures.push({ path, kind: `${kind}-empty`, status: response.status })
     return
@@ -131,6 +133,7 @@ async function validatePageResponse(
     .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
 
   const isFullDocument = /<!doctype\s+html|<html[\s>]/i.test(body)
+
   if (kind === 'full-page' && !isFullDocument) {
     failures.push({
       path,
@@ -150,6 +153,7 @@ async function validatePageResponse(
 
   const unresolved = renderedMarkup
     .match(/<\/?[A-Z][A-Za-z0-9]*(?:\s|>|\/>)/)?.[0]
+
   if (unresolved) {
     failures.push({
       path,
@@ -160,6 +164,7 @@ async function validatePageResponse(
   }
 
   const leakedDirective = renderedMarkup.match(/@(?:if|elseif|else|endif|foreach|endforeach)\b/)?.[0]
+
   if (leakedDirective) {
     failures.push({
       path,
@@ -180,12 +185,14 @@ async function validatePageResponse(
 
   const seenIds = new Set<string>()
   const duplicateIds: string[] = []
+
   for (const match of renderedMarkup.matchAll(/(?:^|\s)id="([^"]+)"/g)) {
     const id = match[1]!
     if (seenIds.has(id))
       duplicateIds.push(id)
     seenIds.add(id)
   }
+
   if (duplicateIds.length > 0) {
     failures.push({
       path,
@@ -213,6 +220,7 @@ async function auditPage(path: string): Promise<void> {
       headers: { 'X-STX-Router': 'true', Accept: 'text/html' },
     })
     const fragmentHeader = fragment.headers.get('x-stx-fragment')
+
     if (fragment.status !== 200 || fragmentHeader !== 'true') {
       failures.push({
         path,
@@ -235,6 +243,7 @@ async function json(path: string): Promise<Record<string, any>> {
     const response = await request(path)
     if (!response.ok)
       return {}
+
     return await response.json() as Record<string, any>
   }
   catch {
@@ -284,21 +293,26 @@ async function discoverDynamicPages(
   }
 
   const resolved: string[] = []
+
   for (const template of templates) {
     if (template === '/models/[model]')
       continue
+
     if (template === '/models/[model]/create') {
       resolved.push(`/models/${firstModelSlug}/create`)
       continue
     }
+
     if (template === '/models/[model]/[id]') {
       resolved.push(`/models/${firstModelSlug}/1`)
       continue
     }
+
     if (template === '/models/[model]/[id]/edit') {
       resolved.push(`/models/${firstModelSlug}/1/edit`)
       continue
     }
+
     const replacement = replacements[template] || 'missing'
     resolved.push(template.replace(/\[[^\]]+\]/g, replacement))
   }
@@ -329,6 +343,7 @@ function concreteApiPath(
       .replace('{slug}', modelSlug)
       .replace('{id}', '1')
   }
+
   if (path.startsWith('/api/dashboard/rbac/roles/{name}'))
     return path.replace('{name}', 'admin')
   if (path === '/api/dashboard/servers/{id}')
@@ -373,9 +388,11 @@ async function auditApi(
 
       if (isStream) {
         await response.body?.cancel()
+
         if (status >= 500 || status === 405) {
           failures.push({ path, kind: 'api-status', status })
         }
+
         return
       }
 
@@ -390,15 +407,18 @@ async function auditApi(
         })
         return
       }
+
       if (contentType.includes('text/html')) {
         failures.push({ path, kind: 'api-content', status, contentType })
         return
       }
+
       if (status !== 200 || !contentType.includes('json'))
         return
 
       try {
         const payload = JSON.parse(body)
+
         if (
           payload
           && typeof payload === 'object'
@@ -430,6 +450,7 @@ async function auditApi(
 
 await overridesReady
 const views = discoveredViewRoutes()
+
 if (views.static.length === 0) {
   failures.push({
     path: projectRoot,
@@ -437,11 +458,13 @@ if (views.static.length === 0) {
     error: 'No dashboard route views were discovered',
   })
 }
+
 const modelIndex = await json('/api/dashboard/models') as ModelIndex
 const modelRoutes = (modelIndex.categoryGroups || [])
   .flatMap(group => group.models || [])
   .map(model => model.href)
   .filter(Boolean)
+
 if (!Array.isArray(modelIndex.categoryGroups)) {
   failures.push({
     path: '/api/dashboard/models',
@@ -449,6 +472,7 @@ if (!Array.isArray(modelIndex.categoryGroups)) {
     error: 'The model index did not return category groups',
   })
 }
+
 const dynamicPages = await discoverDynamicPages(views.dynamic, modelRoutes)
 
 await runBounded(views.static, concurrency, auditPage)
@@ -467,6 +491,7 @@ await runBounded(views.excluded, concurrency, async (path) => {
 
 // Verify catch-all 404 for both full-page and STX fragment requests
 const missingPath = '/__dashboard-audit-not-found-check__'
+
 try {
   const fullMissing = await request(missingPath)
   await fullMissing.body?.cancel()
@@ -486,6 +511,7 @@ catch (error) {
 
 // Verify mutating endpoint rejects missing CSRF token
 const csrfProbePath = '/api/dashboard/settings/update'
+
 try {
   const csrfProbe = await request(csrfProbePath, {
     method: 'POST',
@@ -501,6 +527,7 @@ catch (error) {
 }
 
 const apiRoutes = dashboardApiRoutes()
+
 if (apiRoutes.length === 0) {
   failures.push({
     path: '/api/dashboard',
@@ -508,6 +535,7 @@ if (apiRoutes.length === 0) {
     error: 'No GET dashboard API routes were discovered',
   })
 }
+
 const statuses = await auditApi(apiRoutes, dynamicPages, modelRoutes)
 const remainingDynamicCount = dynamicPages.length - modelRoutes.length
 

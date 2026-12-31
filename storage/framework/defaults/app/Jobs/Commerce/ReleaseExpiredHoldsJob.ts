@@ -42,6 +42,7 @@ export default new Job({
         log.debug('[commerce] ReleaseExpiredHoldsJob skipped: inventory_holds table not migrated yet')
         return { released: 0, holdIds: [], skipped: true }
       }
+
       throw err
     }
   },

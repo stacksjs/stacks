@@ -59,6 +59,7 @@ export async function claimPendingJobs(options: ClaimOptions): Promise<DatabaseJ
 
     for (const job of fresh) {
       if (claimed.length >= options.limit || !options.isRunning()) break
+
       tried.add(job.id)
       const payload = await options.stampPayload(String(job.payload))
       const updated = await options.write(async (runner) => {
@@ -81,6 +82,7 @@ export async function claimPendingJobs(options: ClaimOptions): Promise<DatabaseJ
     if (rows.length < candidates) break
     // Others are working on the same jobs: look past the ones they are taking.
     if (fresh.length === 0 && candidates === MAX_CANDIDATES) break
+
     candidates = Math.min(candidates * 2, MAX_CANDIDATES)
   }
 

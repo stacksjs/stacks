@@ -21,7 +21,9 @@ export function oauthProtectedResourceMetadata(options: OAuthProtectedResourceOp
     if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) || url.username || url.password || url.hash || url.search)
       throw new TypeError('OAuth resource metadata requires canonical HTTPS URLs, or HTTP loopback URLs.')
   }
+
   if (!options.authorizationServers.length) throw new TypeError('An OAuth resource needs an authorization server.')
+
   return {
     resource: options.resource, authorization_servers: [...options.authorizationServers], bearer_methods_supported: ['header'],
     ...(options.scopesSupported ? { scopes_supported: [...options.scopesSupported] } : {}),

@@ -52,6 +52,7 @@ export function localTime(at: Date, timezone: string): LocalClockTime {
     return cached
 
   let clock = localClocks.get(timezone)
+
   if (!clock) {
     clock = new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
@@ -136,6 +137,7 @@ export function openStatus(
 
   const clock = localTime(at, timezone)
   let remaining = openMinutesRemaining(intervals, clock)
+
   if (remaining > 0) {
     while (remaining < 7 * MINUTES_PER_DAY) {
       const boundary = clock.minuteOfDay + remaining
@@ -145,8 +147,10 @@ export function openStatus(
       })
       if (nextShift === 0)
         return { state: 'open', closesInMinutes: remaining }
+
       remaining += nextShift
     }
+
     return { state: 'open' }
   }
 

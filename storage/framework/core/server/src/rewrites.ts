@@ -87,6 +87,7 @@ export function resolveRewriteRules(input: RewriteConfig = {}): RewriteRules {
     // `/blog/*`) from clobbering each other in the map, while preserving plain
     // `rules.get(from)` lookups when only one is declared.
     const existing = rules.get(from)
+
     if (!existing) {
       rules.set(from, rule)
     }
@@ -124,6 +125,7 @@ const rewriteIndexCache = new WeakMap<RewriteRules, RewritePrefixIndex>()
 function rewriteFirstSegment(path: string): string {
   if (path.length <= 1)
     return ''
+
   const nextSlash = path.indexOf('/', 1)
   return nextSlash === -1 ? path.slice(1) : path.slice(1, nextSlash)
 }
@@ -140,20 +142,25 @@ function getRewriteIndex(rules: RewriteRules): RewritePrefixIndex {
   for (const rule of rules.values()) {
     if (!rule.prefix)
       continue
+
     if (!slashBoundaryRules.has(rule)) {
       nonBoundary.push(rule)
       continue
     }
+
     if (rule.from === '/') {
       rootRules.push(rule)
       continue
     }
+
     const seg = rewriteFirstSegment(rule.from)
     let bucket = byFirstSegment.get(seg)
+
     if (!bucket) {
       bucket = []
       byFirstSegment.set(seg, bucket)
     }
+
     bucket.push(rule)
   }
 
@@ -184,9 +191,11 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
   let best: RewriteRule | undefined
 
   const bucket = index.byFirstSegment.get(rewriteFirstSegment(path))
+
   if (bucket) {
     for (let i = 0; i < bucket.length; i++) {
       const rule = bucket[i]!
+
       if (path === rule.from || path.startsWith(`${rule.from}/`)) {
         best = rule
         break
@@ -198,6 +207,7 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
     const rule = index.nonBoundary[i]!
     if (best && rule.from.length <= best.from.length)
       break
+
     if (path.startsWith(rule.from)) {
       best = rule
       break
@@ -215,6 +225,7 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
     return best.to
   if (best.to === '/' && remainder.startsWith('/'))
     return remainder
+
   return `${best.to.endsWith('/') && remainder.startsWith('/') ? best.to.slice(0, -1) : best.to}${remainder}`
 }
 

@@ -66,6 +66,7 @@ export default new Action({
         : null
       let cart = existingCart
       const newToken = existingCart ? null : randomUUIDv7()
+
       if (newToken) {
         await tx
           .insertInto('carts')
@@ -108,6 +109,7 @@ export default new Action({
         const newQty = Number(existingItem.quantity) + quantity
         if (newQty > 99)
           return null
+
         const unitPrice = Number(product.price)
         await tx
           .updateTable('cart_items')
@@ -140,6 +142,7 @@ export default new Action({
 
     if (!result)
       return refuse('Your cart can hold up to 99 of this item.', { field: 'quantity' })
+
     if (result.newToken)
       writeCartCookie(request, CART_COOKIE, result.newToken, COOKIE_OPTS)
 

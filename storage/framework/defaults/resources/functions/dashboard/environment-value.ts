@@ -25,9 +25,11 @@ function findUnescapedQuote(text: string, quote: '"' | '\''): number {
       i++
       continue
     }
+
     if (text[i] === quote)
       return i
   }
+
   return -1
 }
 
@@ -45,15 +47,18 @@ export function parseEnvironmentEntries(content: string): ParsedEnvironmentEntry
   const entries: ParsedEnvironmentEntry[] = []
 
   let i = 0
+
   while (i < lines.length) {
     const sourceLine = lines[i] ?? ''
     const trimmed = sourceLine.trim()
+
     if (!trimmed || trimmed.startsWith('#')) {
       i++
       continue
     }
 
     const separator = sourceLine.indexOf('=')
+
     if (separator < 1) {
       i++
       continue
@@ -61,6 +66,7 @@ export function parseEnvironmentEntries(content: string): ParsedEnvironmentEntry
 
     const rawKey = sourceLine.slice(0, separator)
     const key = stripExportPrefix(rawKey)
+
     if (!key) {
       i++
       continue
@@ -74,8 +80,10 @@ export function parseEnvironmentEntries(content: string): ParsedEnvironmentEntry
       const quote = leadingTrimmed[0] as '"' | '\''
       const rest = leadingTrimmed.slice(1)
       let rawValue = leadingTrimmed
+
       if (findUnescapedQuote(rest, quote) === -1) {
         const parts = [leadingTrimmed]
+
         while (i + 1 < lines.length) {
           i++
           const nextLine = lines[i] ?? ''
@@ -83,8 +91,10 @@ export function parseEnvironmentEntries(content: string): ParsedEnvironmentEntry
           if (findUnescapedQuote(nextLine, quote) !== -1)
             break
         }
+
         rawValue = parts.join('\n')
       }
+
       entries.push({ key, rawKey: rawKey.trim(), rawValue, startLine, endLine: i })
       i++
       continue
@@ -105,6 +115,7 @@ export function hasEnvironmentVariable(content: string, key: string): boolean {
   const normalizedKey = key.trim()
   if (!normalizedKey)
     return false
+
   return parseEnvironmentEntries(content).some(entry => entry.key === normalizedKey)
 }
 
@@ -119,9 +130,11 @@ export function formatEnvironmentContent(content: string): string {
   let consecutiveBlanks = 0
 
   let i = 0
+
   while (i < lines.length) {
     const sourceLine = lines[i] ?? ''
     const trimmed = sourceLine.trim()
+
     if (!trimmed) {
       consecutiveBlanks++
       if (consecutiveBlanks <= 1)
@@ -129,6 +142,7 @@ export function formatEnvironmentContent(content: string): string {
       i++
       continue
     }
+
     consecutiveBlanks = 0
 
     if (trimmed.startsWith('#')) {
@@ -138,6 +152,7 @@ export function formatEnvironmentContent(content: string): string {
     }
 
     const separator = sourceLine.indexOf('=')
+
     if (separator < 1) {
       output.push(sourceLine.trimEnd())
       i++
@@ -151,8 +166,10 @@ export function formatEnvironmentContent(content: string): string {
     if (leadingTrimmed.startsWith('"') || leadingTrimmed.startsWith('\'')) {
       const quote = leadingTrimmed[0] as '"' | '\''
       const rest = leadingTrimmed.slice(1)
+
       if (findUnescapedQuote(rest, quote) === -1) {
         output.push(`${rawKey}=${leadingTrimmed}`)
+
         while (i + 1 < lines.length) {
           i++
           const nextLine = lines[i] ?? ''
@@ -160,6 +177,7 @@ export function formatEnvironmentContent(content: string): string {
           if (findUnescapedQuote(nextLine, quote) !== -1)
             break
         }
+
         i++
         continue
       }

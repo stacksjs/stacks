@@ -155,12 +155,15 @@ export function summarizePaddleSubscription(subscription: PaddleSubscription): S
 export function parsePaddleSignature(header: string): { timestamp: number, signatures: string[] } | null {
   let timestamp: number | null = null
   const signatures: string[] = []
+
   for (const part of header.split(';')) {
     const separator = part.indexOf('=')
     if (separator === -1)
       continue
+
     const key = part.slice(0, separator).trim()
     const value = part.slice(separator + 1).trim()
+
     if (key === 'ts' && /^\d+$/.test(value)) {
       const parsed = Number(value)
       if (Number.isSafeInteger(parsed))
@@ -169,6 +172,7 @@ export function parsePaddleSignature(header: string): { timestamp: number, signa
     else if (key === 'h1' && value)
       signatures.push(value)
   }
+
   return timestamp === null || signatures.length === 0 ? null : { timestamp, signatures }
 }
 
@@ -285,8 +289,10 @@ export class PaddleDriver implements PaymentDriver {
 
     if (response.status === 204)
       return undefined as T
+
     const text = await response.text()
     let body: unknown
+
     if (text) {
       try {
         body = JSON.parse(text)
@@ -294,29 +300,35 @@ export class PaddleDriver implements PaymentDriver {
       catch {
         if (!response.ok)
           throw new PaymentProviderError('paddle', response.status, response.statusText || text.slice(0, 200), null)
+
         throw new PaymentProviderError('paddle', response.status, 'Invalid JSON response from Paddle API', null)
       }
     }
+
     if (!response.ok) {
       const error = (body as { error?: { code?: string, detail?: string } } | undefined)?.error
       throw new PaymentProviderError('paddle', response.status, error?.detail ?? response.statusText, error?.code ?? null)
     }
+
     return (body as { data: T }).data
   }
 
   /** Refuse a success page off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
+
     try {
       target = new URL(url)
     }
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl || !this.config.appUrl.trim())
       throw new TypeError(`${label} cannot be verified because payment.paddle.appUrl (APP_URL) is not configured`)
+
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -328,6 +340,7 @@ export class PaddleDriver implements PaymentDriver {
       throw new TypeError(`Checkout line "${name}" quantity must be a positive safe integer (>= 1).`)
     if (!Number.isSafeInteger(amount.amount) || amount.amount < 0)
       throw new TypeError(`Checkout line "${name}" unitAmount must be a non-negative safe integer (>= 0).`)
+
     if (amount.amount > 0)
       assertMoney(amount)
     else if (typeof amount.currency !== 'string' || !/^[a-z]{3}$/i.test(amount.currency))
@@ -371,6 +384,7 @@ export class PaddleDriver implements PaymentDriver {
         : undefined
       if (!existing)
         throw error
+
       const customer = await this.request<PaddleCustomer>('GET', `/customers/${existing}`)
       return { id: customer.id, email: customer.email, name: customer.name ?? null }
     }
@@ -431,11 +445,14 @@ export class PaddleDriver implements PaymentDriver {
       // refund adjustments so a second partial refund never re-targets a spent line.
       const refundedByItem = new Map<string, number>()
       const fullRefundedItems = new Set<string>()
+
       for (const adj of transaction.adjustments ?? []) {
         if (adj.action !== 'refund') continue
         if (adj.status === 'rejected' || adj.status === 'reversed') continue
+
         for (const item of adj.items ?? []) {
           if (!item.item_id) continue
+
           if (item.type === 'full') {
             fullRefundedItems.add(item.item_id)
           }
@@ -449,11 +466,13 @@ export class PaddleDriver implements PaymentDriver {
 
       const items: Array<{ item_id: string, type: 'full' | 'partial', amount?: string }> = []
       let left = options.amount.amount
+
       for (const line of transaction.details?.line_items ?? []) {
         if (left <= 0)
           break
         if (fullRefundedItems.has(line.id))
           continue
+
         const originalTotal = Number(line.totals?.total ?? 0)
         const adjustedTotal = line.adjusted_totals?.total !== undefined ? Number(line.adjusted_totals.total) : undefined
         const previouslyRefunded = refundedByItem.get(line.id) ?? 0
@@ -462,14 +481,17 @@ export class PaddleDriver implements PaymentDriver {
           : Math.max(0, originalTotal - previouslyRefunded)
         if (remaining <= 0)
           continue
+
         const take = Math.min(left, remaining)
         items.push(take === originalTotal && previouslyRefunded === 0
           ? { item_id: line.id, type: 'full' }
           : { item_id: line.id, type: 'partial', amount: String(take) })
         left -= take
       }
+
       if (left > 0)
         throw new TypeError(`The refund of ${options.amount.amount} is more than the transaction's ${options.amount.amount - left}.`)
+
       body = { action: 'refund', transaction_id: paymentId, reason, type: 'partial', tax_mode: 'internal', items }
     }
 
@@ -511,8 +533,10 @@ export class PaddleDriver implements PaymentDriver {
         const quantity = line.quantity ?? 1
         if (!Number.isSafeInteger(quantity) || quantity < 1)
           throw new TypeError(`Checkout line "${line.price}" quantity must be a positive safe integer (>= 1).`)
+
         return { price_id: line.price, quantity }
       }
+
       if (request.mode === 'subscription')
         throw new TypeError('A Paddle subscription checkout needs catalog prices (pri_...) with a billing cycle: a line priced here has none.')
       if (!request.currency)
@@ -521,6 +545,7 @@ export class PaddleDriver implements PaymentDriver {
         throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1).`)
       if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount < 0)
         throw new TypeError(`Checkout line "${line.name}" unitAmount must be a non-negative safe integer (>= 0).`)
+
       return this.pricedLine(line.name, { amount: line.unitAmount, currency: request.currency }, line.quantity)
     })
 
@@ -544,6 +569,7 @@ export class PaddleDriver implements PaymentDriver {
 
     if (!transaction.checkout?.url)
       throw new Error('Paddle returned no payment link: set a default payment link in Paddle (Checkout > Checkout settings), pointing at /payments/checkout.')
+
     return { id: transaction.id, url: transaction.checkout.url, expiresAt: null, raw: transaction }
   }
 
@@ -555,10 +581,12 @@ export class PaddleDriver implements PaymentDriver {
   async checkoutSuccessUrl(transactionId: string): Promise<string | null> {
     if (!TRANSACTION_ID.test(transactionId))
       throw new TypeError('Not a Paddle transaction id.')
+
     const transaction = await this.request<PaddleTransaction>('GET', `/transactions/${transactionId}`)
     const successUrl = transaction.custom_data?.[PADDLE_SUCCESS_URL_KEY]
     if (typeof successUrl !== 'string')
       return null
+
     this.assertReturnUrl(successUrl, 'successUrl')
     return successUrl
   }
@@ -624,6 +652,7 @@ export class PaddleDriver implements PaymentDriver {
     if (!url) {
       throw new Error('Paddle portal session response did not include an overview URL.')
     }
+
     return { id: session.id, url, raw: session }
   }
 
@@ -636,9 +665,11 @@ export class PaddleDriver implements PaymentDriver {
       customer_id: customer.id,
       status: 'completed,billed',
     }
+
     if (options.limit) {
       query.per_page = String(Math.min(Math.max(Math.floor(options.limit), 1), 200))
     }
+
     const transactions = await this.request<PaddleTransaction[]>('GET', '/transactions', { query })
     return (transactions ?? []).map(txn => ({
       id: txn.id,
@@ -666,6 +697,7 @@ export class PaddleDriver implements PaymentDriver {
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new TypeError(`Subscription quantity must be a positive integer, got ${quantity}`)
     }
+
     const current = await this.request<PaddleSubscription>('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
     const items = current.items ?? []
     if (items.length === 0) {
@@ -676,11 +708,14 @@ export class PaddleDriver implements PaymentDriver {
     const updatedItems = items.map((item, idx) => {
       const priceId = item.price?.id
       if (!priceId) throw new Error(`Paddle subscription ${subscriptionId} item is missing a price id.`)
+
       const isTarget = options.priceId ? priceId === options.priceId : idx === 0
+
       if (isTarget) {
         matched = true
         return { price_id: priceId, quantity }
       }
+
       return { price_id: priceId, quantity: item.quantity ?? 1 }
     })
 
@@ -714,6 +749,7 @@ export class PaddleDriver implements PaymentDriver {
     if (!discountId || !discountId.trim()) {
       throw new TypeError('Paddle applyCoupon requires a discount id (dsc_...).')
     }
+
     const updated = await this.request<PaddleSubscription>('PATCH', `/subscriptions/${encodeURIComponent(subscriptionId)}`, {
       body: {
         discount: {
@@ -732,6 +768,7 @@ export class PaddleDriver implements PaymentDriver {
     const header = headerOf(request.headers, 'paddle-signature')
     if (!header)
       throw new WebhookSignatureError('paddle', 'there is no Paddle-Signature header')
+
     const signature = parsePaddleSignature(header)
     if (!signature)
       throw new WebhookSignatureError('paddle', 'the Paddle-Signature header is not ts=...;h1=...')
@@ -758,12 +795,14 @@ export class PaddleDriver implements PaymentDriver {
       [key: string]: unknown
     }
     let notification: { event_id: string, event_type: string, data: PaddleWebhookData }
+
     try {
       notification = JSON.parse(request.payload) as { event_id: string, event_type: string, data: PaddleWebhookData }
     }
     catch {
       throw new WebhookSignatureError('paddle', 'the body is not JSON')
     }
+
     return [this.translate(notification)]
   }
 

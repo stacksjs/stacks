@@ -126,12 +126,14 @@ export function pickIdentity(socials: SocialsShape, identity?: string): string {
   if (identity) {
     if (!names.includes(identity))
       throw new SocialIdentityError(`Unknown social identity '${identity}'. config/socials.ts declares: ${names.length ? names.join(', ') : 'none'}.`)
+
     return identity
   }
 
   if (socials.default) {
     if (!names.includes(socials.default))
       throw new SocialIdentityError(`config/socials.ts sets default: '${socials.default}', which is not one of its identities: ${names.length ? names.join(', ') : 'none'}.`)
+
     return socials.default
   }
 
@@ -189,6 +191,7 @@ export function pickCredentials<P extends SocialCredentialPlatform>(
   const resolved = readCredentials(socials, platform, name, env) as Record<string, string>
 
   const missing = REQUIRED_SOCIAL_CREDENTIALS[platform].filter(field => !resolved[field])
+
   if (missing.length) {
     const vars = missing.map(field => envName(name, platform, field)).join(', ')
     throw new SocialIdentityError(

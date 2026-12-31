@@ -23,9 +23,11 @@ export function verifyTwilioSignature(input: TwilioSignatureInput): boolean {
   if (!input.authToken || !allowedScheme.test(input.url) || !/^[A-Za-z0-9+/]{27}=$/.test(input.signature)) return false
   // Repeated values follow the official twilio-node helper: unique, sorted values per name.
   let payload = input.url
+
   for (const key of [...new Set(input.fields.keys())].sort()) {
     for (const value of [...new Set(input.fields.getAll(key))].sort()) payload += key + value
   }
+
   const expected = createHmac('sha1', input.authToken).update(payload).digest()
   const actual = Buffer.from(input.signature, 'base64')
   return actual.length === expected.length && timingSafeEqual(actual, expected)
@@ -44,14 +46,19 @@ export interface VoiceWebhook {
 /** Verify before trusting fields. Bind the account here; bind CallSid to the application workspace before any action. */
 export function parseVoiceWebhook(input: ParseVoiceWebhookInput): VoiceWebhook {
   if (!verifyTwilioSignature(input) || input.fields.get('AccountSid') !== input.accountSid) throw new TelephonyError('invalid_signature', 'Voice callback authentication failed.')
+
   const one = (key: string, required: boolean = true): string | undefined => {
     const values = input.fields.getAll(key)
     if (values.length > 1 || (required && !values[0])) throw new TelephonyError('validation', 'Voice callback fields are invalid.')
+
     return values[0]
   }
+
   const status = one('CallStatus') as CallStatus
   if (!callStatuses.includes(status)) throw new TelephonyError('validation', 'Voice callback status is invalid.')
+
   const sequence = one('SequenceNumber', false)
   if (sequence !== undefined && (!/^\d+$/.test(sequence) || !Number.isSafeInteger(Number(sequence)))) throw new TelephonyError('validation', 'Voice callback sequence is invalid.')
+
   return { accountSid: sid(one('AccountSid')!, 'AC'), callSid: sid(one('CallSid')!, 'CA'), from: one('From')!, to: one('To')!, status, direction: one('Direction', false), sequenceNumber: sequence === undefined ? undefined : Number(sequence) }
 }

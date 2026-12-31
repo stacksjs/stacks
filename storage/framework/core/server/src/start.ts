@@ -72,12 +72,14 @@ injectGlobalAutoImports()
       // literal one is resolved while transpiling, and an unresolvable literal
       // fails the module rather than the import.
       const ormRoutesPackage = '@stacksjs/orm/routes'
+
       try {
         await import(ormRoutesPackage)
       }
       catch {
         await import('../../orm/routes')
       }
+
       console.log('[START] ORM routes loaded successfully')
     }
     catch (ormError) {
@@ -113,6 +115,7 @@ injectGlobalAutoImports()
     await registerServerPulseQueryBridge()
 
     console.log('[START] Calling serve()...')
+
     try {
       const serverCfg = config.server as {
         port: number

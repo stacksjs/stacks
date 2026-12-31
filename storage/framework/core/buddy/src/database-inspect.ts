@@ -88,6 +88,7 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
@@ -107,6 +108,7 @@ function normalizeDriver(raw: string): string {
   const lower = raw.trim().toLowerCase()
   if (lower === 'postgresql' || lower === 'pg')
     return 'postgres'
+
   return lower || 'sqlite'
 }
 
@@ -174,6 +176,7 @@ export function createSqlClientAdapter(client: {
   unsafe: (sql: string, params?: unknown[]) => Promise<unknown>
   close?: () => Promise<void> | void
 }): ServerSqlClient {
+
   return {
     async query(sql: string, params?: unknown[]) {
       const rows = params && params.length > 0
@@ -195,6 +198,7 @@ async function openServerSqlClient(conn: ResolvedDbConnection): Promise<ServerSq
       close?: () => Promise<void> | void
     }
   }
+
   if (typeof bunWithSql.SQL !== 'function') {
     throw new Error(`Bun.SQL is unavailable in this runtime to inspect ${conn.driver} connections.`)
   }
@@ -211,6 +215,7 @@ function inspectSqliteDatabase(dbPath: string, includeCounts: boolean): Database
   }
 
   const sqlite = new Database(dbPath, { readonly: dbPath !== ':memory:' })
+
   try {
     const versionRow = sqlite.query('SELECT sqlite_version() AS version').get() as { version?: string } | null
     const pageCountRow = sqlite.query('PRAGMA page_count').get() as { page_count?: number } | null
@@ -224,6 +229,7 @@ function inspectSqliteDatabase(dbPath: string, includeCounts: boolean): Database
 
     // Best-effort per-table size via sqlite dbstat virtual table if compiled in.
     const tableSizes = new Map<string, number>()
+
     try {
       const sizeRows = sqlite.query('SELECT name, SUM(pgsize) AS bytes FROM dbstat GROUP BY name').all() as Array<{ name: string, bytes: number }>
       for (const r of sizeRows)
@@ -235,6 +241,7 @@ function inspectSqliteDatabase(dbPath: string, includeCounts: boolean): Database
 
     const tables: DatabaseTableSummary[] = tableRows.map(({ name }) => {
       let rows: number | null = null
+
       if (includeCounts) {
         try {
           const countRow = sqlite.query(`SELECT COUNT(*) AS count FROM ${quoteSqliteIdent(name)}`).get() as { count?: number } | null
@@ -244,6 +251,7 @@ function inspectSqliteDatabase(dbPath: string, includeCounts: boolean): Database
           rows = null
         }
       }
+
       return {
         name,
         rows,
@@ -272,10 +280,12 @@ function inspectSqliteTable(dbPath: string, tableName: string): DatabaseTableInf
   }
 
   const sqlite = new Database(dbPath, { readonly: dbPath !== ':memory:' })
+
   try {
     const exists = sqlite.query(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
     ).get(tableName) as { name?: string } | null
+
     if (!exists) {
       throw new Error(`Table "${tableName}" does not exist in SQLite database ${dbPath}.`)
     }
@@ -370,15 +380,19 @@ export async function inspectDatabase(options: {
         "SELECT tablename AS name, pg_total_relation_size(quote_ident(schemaname) || '.' || quote_ident(tablename)) AS size_bytes FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
       )
       const tables: DatabaseTableSummary[] = []
+
       for (const row of tableRows) {
         const name = String(row.name)
         let count: number | null = null
+
         if (includeCounts) {
           const [cRow] = await client.query(`SELECT COUNT(*)::int AS count FROM ${quotePgIdent(name)}`)
           count = Number(cRow?.count ?? 0)
         }
+
         tables.push({ name, rows: count, sizeBytes: row.size_bytes !== undefined ? Number(row.size_bytes) : null })
       }
+
       return {
         driver: 'postgres',
         database: conn.database,
@@ -398,17 +412,21 @@ export async function inspectDatabase(options: {
       )
       let totalSize = 0
       const tables: DatabaseTableSummary[] = []
+
       for (const row of tableRows) {
         const name = String(row.name)
         const sizeBytes = row.size_bytes !== undefined && row.size_bytes !== null ? Number(row.size_bytes) : null
         if (sizeBytes !== null) totalSize += sizeBytes
         let count: number | null = null
+
         if (includeCounts) {
           const [cRow] = await client.query(`SELECT COUNT(*) AS count FROM ${quoteMysqlIdent(name)}`)
           count = Number(cRow?.count ?? 0)
         }
+
         tables.push({ name, rows: count, sizeBytes })
       }
+
       return {
         driver: 'mysql',
         database: conn.database,
@@ -447,6 +465,7 @@ export async function inspectDatabaseTable(
     return inspectSqliteTable(conn.database, tableName)
 
   const client = await (options.openClient ?? openServerSqlClient)(conn)
+
   try {
     if (conn.driver === 'postgres') {
       const colRows = await client.query(
@@ -528,10 +547,12 @@ export async function inspectDatabaseTable(
 
       const idxRows = await client.query(`SHOW INDEX FROM ${quoteMysqlIdent(tableName)}`)
       const idxMap = new Map<string, TableIndexInfo>()
+
       for (const r of idxRows) {
         const name = String(r.Key_name)
         const existing = idxMap.get(name)
         const col = String(r.Column_name)
+
         if (existing) {
           existing.columns.push(col)
         }
@@ -598,6 +619,7 @@ export async function monitorDatabases(options: {
   for (const name of targets) {
     const started = performance.now()
     const conn = resolveDbConnection(dbConfig, name, env, options.cwd)
+
     try {
       const info = await inspectDatabase({
         counts: false,

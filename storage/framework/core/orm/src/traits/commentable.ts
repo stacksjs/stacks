@@ -86,6 +86,7 @@ export function createCommentableMethods(tableName: string) {
      */
     async addComment(id: number, comment: NewComment, options: AddCommentOptions = {}): Promise<Record<string, unknown> | undefined> {
       assertId(id, 'addComment')
+
       if (!comment || typeof comment.body !== 'string' || comment.body.trim().length === 0) {
         throw new Error('[orm/commentable] addComment requires a non-empty comment.body')
       }
@@ -110,6 +111,7 @@ export function createCommentableMethods(tableName: string) {
         created_at: sqlDateTime(),
         updated_at: sqlDateTime(),
       }
+
       for (const key of ['author_name', 'author_email', 'user_id'] as const) {
         if (comment[key] != null)
           values[key] = comment[key]

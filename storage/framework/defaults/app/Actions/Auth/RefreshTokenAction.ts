@@ -48,6 +48,7 @@ export default new Action({
       // tell the person (stacksjs/stacks#3602).
       if (error instanceof SessionEndedError)
         throw error
+
       return response.unauthorized((error instanceof Error ? error.message : '') || 'Invalid or expired refresh token')
     }
   },

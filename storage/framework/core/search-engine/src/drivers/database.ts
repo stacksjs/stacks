@@ -58,21 +58,28 @@ function isSensitiveColumn(name: string): boolean {
 
 function stripSensitiveRowColumns(row: Record<string, unknown>, explicitDisplayed?: Set<string>): Record<string, unknown> {
   let hasSensitive = false
+
   for (const key of Object.keys(row)) {
     if (isSensitiveColumn(key) && !explicitDisplayed?.has(key)) {
       hasSensitive = true
       break
     }
   }
+
   if (!hasSensitive) return row
+
   const cleaned: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(row)) {
     if (isSensitiveColumn(key) && !explicitDisplayed?.has(key))
       continue
+
     cleaned[key] = value
   }
+
   return cleaned
 }
+
 const tableAliases = new Map<string, string>()
 const presets = new Map<string, SearchPreset>()
 let taskCounter = 0
@@ -90,6 +97,7 @@ export function quoteDatabaseSearchIdent(ident: string, dialect: string = getDat
   assertSafeIdent(ident, 'identifier')
   if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess')
     return `\`${ident.replace(/`/g, '``')}\``
+
   return `"${ident.replace(/"/g, '""')}"`
 }
 
@@ -138,6 +146,7 @@ function toColumn(field: string): string {
 async function visibleColumns(source: SearchSource | undefined, table: string): Promise<string[] | null> {
   if (!source)
     return null
+
   const hidden = new Set(source.hidden)
   const declared = new Set(['id', ...source.fields])
   const columns = await introspectNonSensitiveColumns(table)
@@ -152,31 +161,38 @@ function resolveTable(index: string): string {
 
 function getSettingsState(index: string): Settings {
   let state = indexSettings.get(index)
+
   if (!state) {
     state = {}
     indexSettings.set(index, state)
   }
+
   return state
 }
 
 async function runSql(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
   const dialect = getDatabaseDialect()
+
   if (dialect === 'sqlite') {
     let sqliteDb: ReturnType<typeof getDatabase> | undefined
+
     try {
       sqliteDb = getDatabase()
     }
     catch {
       // Direct ORM sqlite handle unavailable — fall through to db.unsafe
     }
+
     if (sqliteDb && typeof sqliteDb.query === 'function')
       return sqliteDb.query(sql).all(...(params as Parameters<ReturnType<typeof sqliteDb.query>['all']>)) as Record<string, unknown>[]
   }
+
   const adapted = toDialectPlaceholders(sql, dialect as 'sqlite' | 'postgres' | 'mysql')
   const raw = await db.unsafe(adapted, params).execute()
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -202,6 +218,7 @@ async function introspectNonSensitiveColumns(table: string): Promise<string[]> {
 
   try {
     let cols: string[]
+
     if (dialect === 'sqlite') {
       const rows = await runSql(`PRAGMA table_info(${quoteDatabaseSearchIdent(table, 'sqlite')})`)
       cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
@@ -220,6 +237,7 @@ async function introspectNonSensitiveColumns(table: string): Promise<string[]> {
       )
       cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
+
     if (cols.length > 0)
       introspectedAllColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
     return cols
@@ -239,6 +257,7 @@ async function introspectTextColumns(table: string): Promise<string[]> {
 
   try {
     let cols: string[]
+
     if (dialect === 'sqlite') {
       const rows = await runSql(`PRAGMA table_info(${quoteDatabaseSearchIdent(table, 'sqlite')})`)
       const textCols = rows
@@ -266,6 +285,7 @@ async function introspectTextColumns(table: string): Promise<string[]> {
       )
       cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
+
     if (cols.length > 0)
       introspectedColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
     return cols
@@ -292,10 +312,12 @@ function tokenizeFilter(input: string): FilterToken[] {
 
   while (i < len) {
     const ch = input[i]!
+
     if (/\s/.test(ch)) {
       i++
       continue
     }
+
     if (ch === '(') { tokens.push({ type: 'lparen' }); i++; continue }
     if (ch === ')') { tokens.push({ type: 'rparen' }); i++; continue }
     if (ch === '[') { tokens.push({ type: 'lbracket' }); i++; continue }
@@ -308,34 +330,42 @@ function tokenizeFilter(input: string): FilterToken[] {
       i++
       let val = ''
       let closed = false
+
       while (i < len) {
         const c = input[i]!
+
         if (c === '\\' && i + 1 < len) {
           val += input[i + 1]!
           i += 2
           continue
         }
+
         if (c === quote) {
           if (i + 1 < len && input[i + 1] === quote) {
             val += quote
             i += 2
             continue
           }
+
           i++
           closed = true
           break
         }
+
         val += c
         i++
       }
+
       if (!closed)
         throw new Error(`[search-engine/database] Unterminated quoted string in filter expression: ${input}`)
+
       tokens.push({ type: 'string', value: val })
       continue
     }
 
     // Two-character operators
     const two = input.slice(i, i + 2)
+
     if (two === ':=' || two === '!=' || two === '<>' || two === '>=' || two === '<=' || two === '&&') {
       tokens.push({ type: 'op', value: two })
       i += 2
@@ -351,12 +381,15 @@ function tokenizeFilter(input: string): FilterToken[] {
 
     // Bare word / identifier / number
     let word = ''
+
     while (i < len && !/[\s()[\],=<>!:'"&]/.test(input[i]!)) {
       word += input[i]!
       i++
     }
+
     if (!word)
       throw new Error(`[search-engine/database] Unexpected character '${ch}' in filter expression: ${input}`)
+
     tokens.push({ type: 'word', value: word })
   }
 
@@ -372,8 +405,10 @@ function convertBareWordLiteral(word: string): unknown {
   if (lower === 'true') return true
   if (lower === 'false') return false
   if (lower === 'null') return null
+
   const num = Number(word)
   if (word !== '' && Number.isFinite(num)) return num
+
   return word
 }
 
@@ -388,11 +423,13 @@ function buildFilterSql(
 
   const pushClause = (declared: string, op: string, value: unknown): string => {
     const field = source ? toColumn(declared) : declared
+
     if (field === '__soft_deleted') {
       const isDeleted = value === true || value === 1 || value === 'true' || value === '1'
       const deletedAtCol = quoteDatabaseSearchIdent('deleted_at', dialect)
       return isDeleted ? `${deletedAtCol} IS NOT NULL` : `${deletedAtCol} IS NULL`
     }
+
     assertSafeField('database', field)
     assertSafeIdent(field, 'filter column')
     if (source?.hidden.includes(field))
@@ -401,17 +438,22 @@ function buildFilterSql(
       throw new Error(`[search/database] Field "${field}" is not filterable`)
     if (!allowedFields && isSensitiveColumn(field))
       throw new Error(`[search/database] Refusing filter on sensitive column "${field}"`)
+
     const col = quoteDatabaseSearchIdent(field, dialect)
+
     if (value === null) {
       return op === '=' ? `${col} IS NULL` : `${col} IS NOT NULL`
     }
+
     if (Array.isArray(value)) {
       if (value.length === 0) return op === 'NOT IN' ? '1 = 1' : '1 = 0'
+
       const placeholders = value.map(() => '?').join(', ')
       for (const v of value)
         params.push(typeof v === 'boolean' ? bindBoolean(v, dialect) : v)
       return `${col} ${op === 'NOT IN' ? 'NOT IN' : 'IN'} (${placeholders})`
     }
+
     params.push(typeof value === 'boolean' ? bindBoolean(value, dialect) : value)
     return `${col} ${op} ?`
   }
@@ -419,6 +461,7 @@ function buildFilterSql(
   const parseStringExpr = (expr: string): string | null => {
     const trimmed = expr.trim()
     if (!trimmed) return null
+
     const tokens = tokenizeFilter(trimmed)
     if (tokens.length === 0) return null
 
@@ -428,6 +471,7 @@ function buildFilterSql(
       const tok = tokens[pos]
       if (!tok)
         throw new Error(`[search-engine/database] Unexpected end of filter expression: ${expr}`)
+
       pos++
       return tok
     }
@@ -438,26 +482,31 @@ function buildFilterSql(
       const tok = consume()
       if (tok.type === 'string') return tok.value
       if (tok.type === 'word') return convertBareWordLiteral(tok.value)
+
       throw new Error(`[search-engine/database] Expected literal value in filter expression: ${expr}`)
     }
 
     const parseOr = (): string => {
       let left = parseAnd()
+
       while (isKeyword(peek(), 'OR')) {
         consume()
         const right = parseAnd()
         left = `(${left} OR ${right})`
       }
+
       return left
     }
 
     const parseAnd = (): string => {
       let left = parseNot()
+
       while (isKeyword(peek(), 'AND') || (peek()?.type === 'op' && (peek() as { value: string }).value === '&&')) {
         consume()
         const right = parseNot()
         left = `(${left} AND ${right})`
       }
+
       return left
     }
 
@@ -467,6 +516,7 @@ function buildFilterSql(
         const inner = parseNot()
         return `(NOT (${inner}))`
       }
+
       return parsePrimary()
     }
 
@@ -481,6 +531,7 @@ function buildFilterSql(
         const closing = peek()
         if (!closing || closing.type !== 'rparen')
           throw new Error(`[search-engine/database] Unbalanced parentheses in filter expression: ${expr}`)
+
         consume()
         return `(${inner})`
       }
@@ -494,41 +545,51 @@ function buildFilterSql(
       if (isKeyword(peek(), 'IS')) {
         consume()
         let negated = false
+
         if (isKeyword(peek(), 'NOT')) {
           consume()
           negated = true
         }
+
         if (!isKeyword(peek(), 'NULL'))
           throw new Error(`[search-engine/database] Expected NULL after IS in filter expression: ${expr}`)
+
         consume()
         return pushClause(field.value, negated ? '!=' : '=', null)
       }
 
       // `field [NOT] IN [a, b, c]`
       let negatedIn = false
+
       if (isKeyword(peek(), 'NOT')) {
         consume()
         negatedIn = true
         if (!isKeyword(peek(), 'IN'))
           throw new Error(`[search-engine/database] Expected IN after NOT in filter expression: ${expr}`)
       }
+
       if (isKeyword(peek(), 'IN')) {
         consume()
         const openBracket = peek()
         if (!openBracket || (openBracket.type !== 'lbracket' && openBracket.type !== 'lparen'))
           throw new Error(`[search-engine/database] Expected '[' or '(' after IN in filter expression: ${expr}`)
+
         const closeType = openBracket.type === 'lbracket' ? 'rbracket' : 'rparen'
         consume()
         const items: unknown[] = []
+
         if (peek()?.type !== closeType) {
           items.push(parseLiteral())
+
           while (peek()?.type === 'comma') {
             consume()
             items.push(parseLiteral())
           }
         }
+
         if (peek()?.type !== closeType)
           throw new Error(`[search-engine/database] Unterminated IN list in filter expression: ${expr}`)
+
         consume()
         return pushClause(field.value, negatedIn ? 'NOT IN' : 'IN', items)
       }
@@ -536,6 +597,7 @@ function buildFilterSql(
       const opTok = peek()
       if (!opTok || opTok.type !== 'op' || opTok.value === '&&')
         throw new Error(`[search-engine/database] Expected comparison operator after '${field.value}' in filter expression: ${expr}`)
+
       consume()
       const sqlOp = opTok.value === ':=' || opTok.value === ':' ? '=' : opTok.value
       const value = parseLiteral()
@@ -545,6 +607,7 @@ function buildFilterSql(
     const sql = parseOr()
     if (pos < tokens.length)
       throw new Error(`[search-engine/database] Unexpected trailing token in filter expression: ${expr}`)
+
     return sql
   }
 
@@ -553,6 +616,7 @@ function buildFilterSql(
 
   if (Array.isArray(filter)) {
     const clauses: string[] = []
+
     for (const entry of filter) {
       if (Array.isArray(entry)) {
         const sub = entry.map(parseStringExpr).filter((x): x is string => Boolean(x))
@@ -563,14 +627,17 @@ function buildFilterSql(
         if (parsed) clauses.push(parsed)
       }
     }
+
     return clauses.length > 0 ? clauses.join(' AND ') : null
   }
 
   if (isObjectFilter(filter)) {
     const clauses: string[] = []
+
     for (const [field, value] of Object.entries(filter)) {
       clauses.push(pushClause(field, '=', value))
     }
+
     return clauses.length > 0 ? clauses.join(' AND ') : null
   }
 
@@ -658,6 +725,7 @@ const databaseDriver: SearchEngineDriver = {
     if (tokens.length > 0) {
       let columns: string[] = []
       const rawQueryBy = params.query_by ?? params.queryBy
+
       if (typeof rawQueryBy === 'string' && rawQueryBy.trim()) {
         columns = rawQueryBy.split(',').map(s => s.trim()).filter(Boolean)
       }
@@ -683,15 +751,19 @@ const databaseDriver: SearchEngineDriver = {
         .filter((col) => {
           if (!SAFE_SQL_IDENT.test(col)) return false
           if (configuredSearchable) return visible ? [...configuredSearchable].some(name => toColumn(name) === col) : configuredSearchable.has(col)
+
           return !isSensitiveColumn(col)
         })
         .slice(0, MAX_SEARCH_COLUMNS)
+
       if (validColumns.length === 0 && visible) {
         // Nothing to look in is no match, not every row.
         whereClauses.push('1 = 0')
       }
+
       if (validColumns.length > 0) {
         const textType = dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess' ? 'CHAR' : 'TEXT'
+
         for (const token of tokens) {
           const pattern = `%${escapeLike(token)}%`
           const orParts = validColumns.map((col) => {
@@ -714,6 +786,7 @@ const databaseDriver: SearchEngineDriver = {
     for (const rule of sortList) {
       const [declared, dir] = rule.split(':').map(s => s.trim())
       if (!declared) continue
+
       const col = source ? toColumn(declared) : declared
       assertSafeIdent(col, 'sort column')
       if (source?.hidden.includes(col))
@@ -722,6 +795,7 @@ const databaseDriver: SearchEngineDriver = {
         throw new Error(`[search/database] Field "${col}" is not sortable`)
       if (!configuredSortable && isSensitiveColumn(col))
         throw new Error(`[search/database] Refusing sort on sensitive column "${col}"`)
+
       orderParts.push(`${quoteDatabaseSearchIdent(col, dialect)} ${dir?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`)
     }
     const orderSql = orderParts.length > 0 ? ` ORDER BY ${orderParts.join(', ')}` : ''
@@ -733,6 +807,7 @@ const databaseDriver: SearchEngineDriver = {
       const safeCols = displayed
         .map(c => visible ? toColumn(c) : c)
         .filter(c => SAFE_SQL_IDENT.test(c) && (!visible || visible.includes(c)))
+
       if (safeCols.length > 0) {
         if (!safeCols.includes('id')) safeCols.unshift('id')
         explicitDisplayed = new Set(safeCols)
@@ -770,6 +845,7 @@ const databaseDriver: SearchEngineDriver = {
     const results = await Promise.all(
       searches.map(async (entry) => {
         const { index, ...own } = entry
+
         try {
           const res = await databaseDriver.search(index, { ...(common ?? {}), ...own })
           return { ...res, index }

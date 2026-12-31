@@ -169,6 +169,7 @@ function resourcesOf(template: CfTemplate | undefined, type: string): Array<[str
   const resources = template?.Resources
   if (!resources || typeof resources !== 'object')
     return []
+
   return Object.entries(resources).filter(([, res]) => res?.Type === type)
 }
 
@@ -176,6 +177,7 @@ function resourcesOf(template: CfTemplate | undefined, type: string): Array<[str
 function referencedLogicalId(value: unknown): string | null {
   if (!value || typeof value !== 'object')
     return null
+
   const record = value as Record<string, unknown>
   if (typeof record.Ref === 'string')
     return record.Ref
@@ -183,30 +185,36 @@ function referencedLogicalId(value: unknown): string | null {
     return record['Fn::GetAtt'][0]
   if (typeof record['Fn::GetAtt'] === 'string')
     return record['Fn::GetAtt'].split('.')[0] ?? null
+
   return null
 }
 
 function findBucket(template: CfTemplate, refValue: unknown): [string, CfResource] | null {
   const buckets = resourcesOf(template, 'AWS::S3::Bucket')
   const logicalId = referencedLogicalId(refValue)
+
   if (logicalId) {
     const found = buckets.find(([id]) => id === logicalId)
     if (found) return found
   }
+
   if (typeof refValue === 'string') {
     const found = buckets.find(([, res]) => res.Properties?.BucketName === refValue)
     if (found) return found
   }
+
   return null
 }
 
 function findLogGroup(template: CfTemplate, arnValue: unknown): [string, CfResource] | null {
   const groups = resourcesOf(template, 'AWS::Logs::LogGroup')
   const logicalId = referencedLogicalId(arnValue)
+
   if (logicalId) {
     const found = groups.find(([id]) => id === logicalId)
     if (found) return found
   }
+
   return null
 }
 
@@ -225,12 +233,14 @@ function bucketSseAlgorithm(bucket: CfResource): string | null {
   const rules = bucket.Properties?.BucketEncryption?.ServerSideEncryptionConfiguration
   if (!Array.isArray(rules) || rules.length === 0)
     return null
+
   const alg = rules[0]?.ServerSideEncryptionByDefault?.SSEAlgorithm
   return typeof alg === 'string' ? alg : null
 }
 
 function hasTlsOnlyBucketPolicy(template: CfTemplate, bucketId: string, bucketName: unknown): boolean {
   const policies = resourcesOf(template, 'AWS::S3::BucketPolicy')
+
   for (const [, policy] of policies) {
     const target = policy.Properties?.Bucket
     const targetId = referencedLogicalId(target)
@@ -239,13 +249,16 @@ function hasTlsOnlyBucketPolicy(template: CfTemplate, bucketId: string, bucketNa
 
     const statements = policy.Properties?.PolicyDocument?.Statement
     if (!Array.isArray(statements)) continue
+
     for (const stmt of statements) {
       if (stmt?.Effect !== 'Deny') continue
+
       const secureTransport = stmt?.Condition?.Bool?.['aws:SecureTransport']
       if (secureTransport === 'false' || secureTransport === false)
         return true
     }
   }
+
   return false
 }
 
@@ -279,6 +292,7 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
   }
   else {
     const kmsId = referencedLogicalId(props.KMSKeyId)
+
     if (kmsId) {
       const kmsKey = template.Resources?.[kmsId]
       if (kmsKey?.Type === 'AWS::KMS::Key' && kmsKey.Properties?.EnableKeyRotation !== true)
@@ -288,11 +302,13 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
 
   const minimumRetention = COMPLIANCE_PROFILES[profile].cloudTrailLogRetentionDays
   let retentionNote = 'kept indefinitely'
+
   if (!props.CloudWatchLogsLogGroupArn || !props.CloudWatchLogsRoleArn) {
     problems.push('trail does not deliver to CloudWatch Logs (CloudWatchLogsLogGroupArn / CloudWatchLogsRoleArn)')
   }
   else {
     const logGroupEntry = findLogGroup(template, props.CloudWatchLogsLogGroupArn)
+
     if (!logGroupEntry) {
       problems.push('trail CloudWatch Logs group resource is missing from the template')
     }
@@ -303,6 +319,7 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
       if (logGroup.DeletionPolicy !== 'Retain')
         problems.push('CloudTrail log group is not retained on stack delete')
       const retention = logGroup.Properties?.RetentionInDays
+
       if (retention !== undefined) {
         if (typeof retention !== 'number' || retention < minimumRetention)
           problems.push(`CloudTrail log group retains logs for ${retention} days; ${STANDARD_NAMES[profile]} asks for at least ${minimumRetention}`)
@@ -313,6 +330,7 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
   }
 
   const trailBucketEntry = findBucket(template, props.S3BucketName)
+
   if (!trailBucketEntry) {
     problems.push('trail S3 bucket resource is missing from the template')
   }
@@ -330,11 +348,13 @@ export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, pro
       problems.push('trail S3 bucket policy does not deny insecure HTTP transport')
 
     const destination = trailBucket.Properties?.LoggingConfiguration?.DestinationBucketName
+
     if (!destination) {
       problems.push('trail S3 bucket does not enable server access logging')
     }
     else {
       const accessBucketEntry = findBucket(template, destination)
+
       if (!accessBucketEntry) {
         problems.push('trail server access-logs bucket resource is missing from the template')
       }
@@ -375,6 +395,7 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
   if (!logGroupEntry) {
     return fail('CloudTrail does not deliver to a CloudWatch Logs group in the synthesized template, so none of the 14 CIS metric filters can watch it.', enableFix)
   }
+
   const [logGroupId, logGroup] = logGroupEntry
   const logGroupName = logGroup.Properties?.LogGroupName
 
@@ -385,9 +406,11 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
   })
 
   const filteredMetrics = new Set<string>()
+
   for (const [, filter] of metricFilters) {
     const transforms = filter.Properties?.MetricTransformations
     if (!Array.isArray(transforms)) continue
+
     for (const t of transforms) {
       if (typeof t?.MetricName === 'string' && typeof t?.MetricNamespace === 'string')
         filteredMetrics.add(`${t.MetricNamespace}/${t.MetricName}`)
@@ -402,6 +425,7 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
   for (const [, alarm] of alarms) {
     const actions = alarm.Properties?.AlarmActions
     if (!Array.isArray(actions) || actions.length === 0) continue
+
     const metricName = alarm.Properties?.MetricName
     const namespace = alarm.Properties?.Namespace
     if (typeof metricName === 'string' && typeof namespace === 'string')
@@ -409,6 +433,7 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
 
     for (const action of actions) {
       const topicId = referencedLogicalId(action)
+
       if (topicId) {
         const topic = template.Resources?.[topicId]
         if (topic?.Type === 'AWS::SNS::Topic' && !topic.Properties?.KmsMasterKeyId)
@@ -419,6 +444,7 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
 
   const missingFilters: string[] = []
   const missingAlarms: string[] = []
+
   for (const control of REQUIRED_CIS_CLOUDTRAIL_CONTROLS) {
     const hasFilter = [...filteredMetrics].some(key => key.endsWith(`/${control.metricName}`))
     const hasAlarm = [...alarmedMetrics].some(key => key.endsWith(`/${control.metricName}`))
@@ -446,16 +472,20 @@ export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): Com
 
 function hasEventBridgePublishTopicPolicy(template: CfTemplate, topicId: string): boolean {
   const policies = resourcesOf(template, 'AWS::SNS::TopicPolicy')
+
   for (const [, policy] of policies) {
     const topics = policy.Properties?.Topics
     if (!Array.isArray(topics)) continue
+
     const matchesTopic = topics.some(target => referencedLogicalId(target) === topicId)
     if (!matchesTopic) continue
 
     const statements = policy.Properties?.PolicyDocument?.Statement
     if (!Array.isArray(statements)) continue
+
     for (const stmt of statements) {
       if (stmt?.Effect !== 'Allow') continue
+
       const service = stmt?.Principal?.Service
       const allowsEvents = service === 'events.amazonaws.com'
         || (Array.isArray(service) && service.includes('events.amazonaws.com'))
@@ -466,6 +496,7 @@ function hasEventBridgePublishTopicPolicy(template: CfTemplate, topicId: string)
         return true
     }
   }
+
   return false
 }
 
@@ -479,8 +510,10 @@ function checkAlertTargets(template: CfTemplate, targets: unknown, label: string
     const arn = (target as Record<string, unknown> | null)?.Arn
     const topicId = referencedLogicalId(arn)
     if (!topicId) continue
+
     const topic = template.Resources?.[topicId]
     if (topic?.Type !== 'AWS::SNS::Topic') continue
+
     if (!topic.Properties?.KmsMasterKeyId)
       problems.push(`alert SNS topic ${topicId} lacks KMS encryption`)
     if (!hasEventBridgePublishTopicPolicy(template, topicId))
@@ -509,6 +542,7 @@ export function evaluateGuardDutyTemplate(template: CfTemplate | undefined): Com
 
   const rules = resourcesOf(template, 'AWS::Events::Rule').filter(([, rule]) => {
     if (rule.Properties?.State === 'DISABLED') return false
+
     const pattern = rule.Properties?.EventPattern
     const sources = pattern?.source
     const detailTypes = pattern?.['detail-type']
@@ -552,6 +586,7 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
     problems.push('AWS Config recorder does not record global resource types (IncludeGlobalResourceTypes)')
 
   const channels = resourcesOf(template, 'AWS::Config::DeliveryChannel')
+
   if (channels.length === 0) {
     problems.push('the synthesized template has no AWS::Config::DeliveryChannel resource')
   }
@@ -562,6 +597,7 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
       problems.push('AWS Config delivery channel does not encrypt deliveries with KMS (S3KmsKeyArn)')
 
     const configBucketEntry = findBucket(template, channelProps.S3BucketName)
+
     if (!configBucketEntry) {
       problems.push('AWS Config delivery S3 bucket resource is missing from the template')
     }
@@ -579,11 +615,13 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
         problems.push('AWS Config delivery bucket policy does not deny insecure HTTP transport')
 
       const destination = configBucket.Properties?.LoggingConfiguration?.DestinationBucketName
+
       if (!destination) {
         problems.push('AWS Config delivery bucket does not enable server access logging')
       }
       else {
         const accessBucketEntry = findBucket(template, destination)
+
         if (!accessBucketEntry) {
           problems.push('AWS Config server access-logs bucket resource is missing from the template')
         }
@@ -604,6 +642,7 @@ export function evaluateAwsConfigTemplate(template: CfTemplate | undefined): Com
 
   const rules = resourcesOf(template, 'AWS::Events::Rule').filter(([, rule]) => {
     if (rule.Properties?.State === 'DISABLED') return false
+
     const pattern = rule.Properties?.EventPattern
     const sources = pattern?.source
     return Array.isArray(sources) && sources.includes('aws.config')
@@ -634,6 +673,7 @@ export function evaluateVpcFlowLogsTemplate(template: CfTemplate | undefined, pr
   const vpcIds = new Set(vpcs.map(([id]) => id))
   const flowLogs = resourcesOf(template, 'AWS::EC2::FlowLog').filter(([, fl]) => {
     if (fl.Properties?.ResourceType !== 'VPC') return false
+
     const refId = referencedLogicalId(fl.Properties?.ResourceId)
     return refId !== null && vpcIds.has(refId)
   })
@@ -655,6 +695,7 @@ export function evaluateVpcFlowLogsTemplate(template: CfTemplate | undefined, pr
     if (!props.DeliverLogsPermissionArn)
       problems.push('VPC flow log has no DeliverLogsPermissionArn IAM role')
     const logGroupEntry = findLogGroup(template, props.LogGroupName)
+
     if (!logGroupEntry) {
       problems.push('VPC flow log CloudWatch Logs group resource is missing from the template')
     }
@@ -665,6 +706,7 @@ export function evaluateVpcFlowLogsTemplate(template: CfTemplate | undefined, pr
       if (logGroup.DeletionPolicy !== 'Retain')
         problems.push('VPC flow log CloudWatch Logs group is not retained on stack delete')
       const retention = logGroup.Properties?.RetentionInDays
+
       if (retention !== undefined) {
         if (typeof retention !== 'number' || retention < minimumRetention)
           problems.push(`VPC flow log group retains logs for ${retention} days; ${STANDARD_NAMES[profile]} asks for at least ${minimumRetention}`)
@@ -689,26 +731,32 @@ function privateSubnetIds(template: CfTemplate): Set<string> {
   for (const [, route] of resourcesOf(template, 'AWS::EC2::Route')) {
     const gwId = referencedLogicalId(route.Properties?.GatewayId)
     const rtId = referencedLogicalId(route.Properties?.RouteTableId)
+
     if (gwId && igwIds.has(gwId) && rtId) {
       publicRouteTables.add(rtId)
     }
   }
 
   const publicSubnets = new Set<string>()
+
   for (const [, assoc] of resourcesOf(template, 'AWS::EC2::SubnetRouteTableAssociation')) {
     const subnetId = referencedLogicalId(assoc.Properties?.SubnetId)
     const rtId = referencedLogicalId(assoc.Properties?.RouteTableId)
+
     if (subnetId && rtId && publicRouteTables.has(rtId)) {
       publicSubnets.add(subnetId)
     }
   }
 
   const privates = new Set<string>()
+
   for (const [id, subnet] of resourcesOf(template, 'AWS::EC2::Subnet')) {
     if (subnet.Properties?.MapPublicIpOnLaunch === true) continue
     if (publicSubnets.has(id)) continue
+
     privates.add(id)
   }
+
   return privates
 }
 
@@ -730,9 +778,11 @@ export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined)
   for (const [serviceId, service] of resourcesOf(template, 'AWS::ECS::Service')) {
     const awsvpc = service.Properties?.NetworkConfiguration?.AwsvpcConfiguration
     if (!awsvpc) continue
+
     if (awsvpc.AssignPublicIp !== 'DISABLED')
       problems.push(`ECS service ${serviceId} sets AssignPublicIp to ${JSON.stringify(awsvpc.AssignPublicIp ?? 'ENABLED')} instead of DISABLED`)
     const subnets = Array.isArray(awsvpc.Subnets) ? awsvpc.Subnets : []
+
     for (const subnet of subnets) {
       const refId = referencedLogicalId(subnet)
       if (refId && !privates.has(refId))
@@ -742,6 +792,7 @@ export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined)
 
   for (const [groupId, group] of resourcesOf(template, 'AWS::RDS::DBSubnetGroup')) {
     const subnets = Array.isArray(group.Properties?.SubnetIds) ? group.Properties.SubnetIds : []
+
     for (const subnet of subnets) {
       const refId = referencedLogicalId(subnet)
       if (refId && !privates.has(refId))
@@ -756,6 +807,7 @@ export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined)
 
   for (const [groupId, group] of resourcesOf(template, 'AWS::ElastiCache::SubnetGroup')) {
     const subnets = Array.isArray(group.Properties?.SubnetIds) ? group.Properties.SubnetIds : []
+
     for (const subnet of subnets) {
       const refId = referencedLogicalId(subnet)
       if (refId && !privates.has(refId))
@@ -773,6 +825,7 @@ export function evaluatePrivateSubnetsTemplate(template: CfTemplate | undefined)
 /** Check that no security group opens SSH port 22 to 0.0.0.0/0 or ::/0. */
 export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined): ComplianceFinding {
   const fix = 'Leave `allowSsh` unset (use SSM Session Manager) or set `infrastructure.compute.sshCidrs` to specific operator/CI CIDRs instead of 0.0.0.0/0.'
+
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', fix)
   }
@@ -782,6 +835,7 @@ export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined):
 
   const inspectRule = (owner: string, rule: CfIngressRule | undefined): void => {
     if (!rule || typeof rule !== 'object') return
+
     const proto = String(rule.IpProtocol ?? '').toLowerCase()
     const from = typeof rule.FromPort === 'number' ? rule.FromPort : undefined
     const to = typeof rule.ToPort === 'number' ? rule.ToPort : undefined
@@ -789,6 +843,7 @@ export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined):
     if (!coversSsh) return
 
     const cidr = typeof rule.CidrIp === 'string' ? rule.CidrIp : (typeof rule.CidrIpv6 === 'string' ? rule.CidrIpv6 : undefined)
+
     if (cidr === '0.0.0.0/0' || cidr === '::/0') {
       worldOpen.push(`${owner} (${cidr})`)
     }
@@ -799,6 +854,7 @@ export function evaluateSshRestrictedTemplate(template: CfTemplate | undefined):
 
   for (const [sgId, sg] of resourcesOf(template, 'AWS::EC2::SecurityGroup')) {
     const ingress = sg.Properties?.SecurityGroupIngress
+
     if (Array.isArray(ingress)) {
       for (const rule of ingress) inspectRule(sgId, rule)
     }
@@ -829,12 +885,14 @@ function applicationLoadBalancers(template: CfTemplate | undefined): Array<[stri
 function albAttribute(lb: CfResource, key: string): unknown {
   const attrs = lb.Properties?.LoadBalancerAttributes
   if (!Array.isArray(attrs)) return undefined
+
   const found = attrs.find(entry => entry?.Key === key)
   return found?.Value
 }
 
 function hasElbAccessLogDeliveryPolicy(template: CfTemplate, bucketId: string, bucketName: unknown): boolean {
   const policies = resourcesOf(template, 'AWS::S3::BucketPolicy')
+
   for (const [, policy] of policies) {
     const target = policy.Properties?.Bucket
     const targetId = referencedLogicalId(target)
@@ -843,8 +901,10 @@ function hasElbAccessLogDeliveryPolicy(template: CfTemplate, bucketId: string, b
 
     const statements = policy.Properties?.PolicyDocument?.Statement
     if (!Array.isArray(statements)) continue
+
     for (const stmt of statements) {
       if (stmt?.Effect !== 'Allow') continue
+
       const action = stmt?.Action
       const allowsPut = action === 's3:PutObject' || (Array.isArray(action) && action.includes('s3:PutObject'))
       if (!allowsPut) continue
@@ -859,12 +919,14 @@ function hasElbAccessLogDeliveryPolicy(template: CfTemplate, bucketId: string, b
         return true
     }
   }
+
   return false
 }
 
 /** Check that every Application Load Balancer has a regional WAFv2 Web ACL with AWSManagedRulesCommonRuleSet. */
 export function evaluateAlbWafTemplate(template: CfTemplate | undefined): ComplianceFinding {
   const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.waf: true` in config/cloud.ts.'
+
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -879,28 +941,36 @@ export function evaluateAlbWafTemplate(template: CfTemplate | undefined): Compli
 
   for (const [albId] of albs) {
     const assoc = associations.find(([, a]) => referencedLogicalId(a.Properties?.ResourceArn) === albId)
+
     if (!assoc) {
       problems.push(`ALB ${albId} has no AWS::WAFv2::WebACLAssociation`)
       continue
     }
+
     const webAclId = referencedLogicalId(assoc[1].Properties?.WebACLArn)
+
     if (!webAclId) {
       problems.push(`ALB ${albId} WebACLAssociation does not reference a WebACL ARN`)
       continue
     }
+
     const webAcl = template.Resources?.[webAclId]
+
     if (!webAcl || webAcl.Type !== 'AWS::WAFv2::WebACL') {
       problems.push(`ALB ${albId} WebACL resource ${webAclId} is missing from the template`)
       continue
     }
+
     if (webAcl.Properties?.Scope !== 'REGIONAL') {
       problems.push(`WAFv2 Web ACL ${webAclId} must use Scope: REGIONAL for an ALB (got ${JSON.stringify(webAcl.Properties?.Scope)})`)
     }
+
     const rules = Array.isArray(webAcl.Properties?.Rules) ? webAcl.Properties.Rules : []
     const coreRule = rules.find(r =>
       r?.Statement?.ManagedRuleGroupStatement?.VendorName === 'AWS'
       && r?.Statement?.ManagedRuleGroupStatement?.Name === 'AWSManagedRulesCommonRuleSet',
     )
+
     if (!coreRule) {
       problems.push(`WAFv2 Web ACL ${webAclId} does not include AWSManagedRulesCommonRuleSet`)
     }
@@ -919,6 +989,7 @@ export function evaluateAlbWafTemplate(template: CfTemplate | undefined): Compli
 /** Check that every Application Load Balancer delivers access logs to an SSE-S3, retained, TLS-only logs bucket. */
 export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined): ComplianceFinding {
   const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.accessLogs: true` in config/cloud.ts.'
+
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -929,19 +1000,23 @@ export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined):
   }
 
   const problems: string[] = []
+
   for (const [albId, alb] of albs) {
     const enabled = albAttribute(alb, 'access_logs.s3.enabled')
     const bucketVal = albAttribute(alb, 'access_logs.s3.bucket')
+
     if (enabled !== 'true') {
       problems.push(`ALB ${albId} does not enable access_logs.s3.enabled`)
       continue
     }
+
     if (!bucketVal) {
       problems.push(`ALB ${albId} does not specify access_logs.s3.bucket`)
       continue
     }
 
     const bucketEntry = findBucket(template, bucketVal)
+
     if (bucketEntry) {
       const [bucketId, bucket] = bucketEntry
       if (bucketSseAlgorithm(bucket) !== 'AES256')
@@ -967,6 +1042,7 @@ export function evaluateAlbAccessLogsTemplate(template: CfTemplate | undefined):
 /** Check that deletion protection is enabled on every Application Load Balancer. */
 export function evaluateAlbDeletionProtectionTemplate(template: CfTemplate | undefined): ComplianceFinding {
   const enableFix = 'Set `profile: \'soc2\'`, `profile: \'hipaa\'` or `profile: \'gdpr\'` in config/compliance.ts, or set `infrastructure.loadBalancer.deletionProtection: true` in config/cloud.ts.'
+
   if (!template) {
     return fail('No synthesized CloudFormation template was provided.', enableFix)
   }
@@ -977,6 +1053,7 @@ export function evaluateAlbDeletionProtectionTemplate(template: CfTemplate | und
   }
 
   const problems: string[] = []
+
   for (const [albId, alb] of albs) {
     if (albAttribute(alb, 'deletion_protection.enabled') !== 'true') {
       problems.push(`ALB ${albId} does not set deletion_protection.enabled to "true"`)
@@ -1003,6 +1080,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateCloudTrailTemplate(cloud.template as CfTemplate | undefined, profile)
     },
   },
@@ -1017,6 +1095,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateCisAlarmsTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1031,6 +1110,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateGuardDutyTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1045,6 +1125,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateAwsConfigTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1059,6 +1140,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateVpcFlowLogsTemplate(cloud.template as CfTemplate | undefined, profile)
     },
   },
@@ -1073,6 +1155,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluatePrivateSubnetsTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1087,6 +1170,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateSshRestrictedTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1101,6 +1185,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateAlbWafTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1115,6 +1200,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateAlbAccessLogsTemplate(cloud.template as CfTemplate | undefined)
     },
   },
@@ -1129,6 +1215,7 @@ export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
       if (cloud.synthesisError)
         return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+
       return evaluateAlbDeletionProtectionTemplate(cloud.template as CfTemplate | undefined)
     },
   },

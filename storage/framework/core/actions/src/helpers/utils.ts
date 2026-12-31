@@ -48,14 +48,17 @@ type Action = RunnableActionName | (string & {})
 export function isValidActionName(action: string): boolean {
   if (typeof action !== 'string')
     return false
+
   const trimmed = action.trim()
   if (!trimmed || trimmed !== action)
     return false
   if (action.includes('\0') || action.includes('\\') || action.startsWith('/'))
     return false
+
   const segments = action.split('/')
   if (segments.some(seg => !seg || seg === '.' || seg === '..'))
     return false
+
   return true
 }
 
@@ -188,6 +191,7 @@ export async function resolveActionFile(action: string, projectRoot?: string): P
   for (const candidate of candidates) {
     if (await Bun.file(candidate).exists()) return candidate
   }
+
   return null
 }
 
@@ -208,6 +212,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   if (action === 'dev/views') {
     try {
       const nodePath = actionNodePath(p.projectPath(), process.env.NODE_PATH)
+
       if (process.env.NODE_PATH !== nodePath) {
         process.env.NODE_PATH = nodePath
         require('module').Module._initPaths?.()
@@ -223,6 +228,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
         p.frameworkPath('actions/src/dev/views.ts'),
         ...publishedActionCandidates('dev/views'),
       ]
+
       for (const entry of viewsEntries) {
         if (existsSync(entry)) {
           await import(entry)
@@ -259,6 +265,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // site is not wrapped — an uncaught rejection kills the CLI. A project
   // without `app/Actions` simply has no user actions to match.
   const unloadable: string[] = []
+
   if (!isLikelyCoreAction && existsSync(userActionsBase)) {
     // Only scan user actions if it's NOT likely a core action
     const glob = new Bun.Glob('**/*.{ts,js}')
@@ -301,6 +308,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
     // reserve name-based discovery for application actions.
     for (const file of coreActionNames.has(action) ? [] : matchingFiles) {
       let mod: ActionType
+
       try {
         const imported = await import(file)
         mod = (imported?.default ?? imported) as ActionType
@@ -333,12 +341,14 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
   // Bun resolves either an absolute path or a `bun .../foo.ts` arg the same
   // way, so we just pick the first existing candidate and hand it to `bun`.
   const path = await resolveActionFile(action, normalizedCwd)
+
   if (!path) {
     const broken = unloadable.length > 0
       ? `. ${unloadable.length === 1 ? 'This file' : 'These files'} in app/Actions could not be loaded and may be it:\n${unloadable.join('\n')}`
       : ''
     return err(new Error(`Action '${action}' not found in app/Actions, storage/framework/core/actions/src or @stacksjs/actions${broken}`))
   }
+
   log.debug(`[action] Resolved: ${action} → ${path}`)
 
   // STX dashboard and desktop actions own their source watcher and HMR server.
@@ -414,6 +424,7 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
 export function developmentWatchFlag(action: Action): string {
   if (!action.startsWith('dev/'))
     return ''
+
   return action === 'dev/dashboard' || action === 'dev/desktop' ? '' : '--watch'
 }
 

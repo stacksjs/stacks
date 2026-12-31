@@ -16,6 +16,7 @@ export async function runPostSyncAiRefresh(options: {
   projectRoot: string
   spawn: PostSyncSpawn
 }): Promise<void> {
+
   for (const provider of detectProjectAiProviders(options.projectRoot)) {
     const child = options.spawn({
       cmd: [...options.cli, 'setup:ai', provider, '--force'],
@@ -76,6 +77,7 @@ export function resolveDependencyRefreshCommand(options: {
   bunExecutable: string
   pantryExecutable: string
 }): string[] {
+
   const executable = options.installer === 'pantry'
     ? options.pantryExecutable
     : options.bunExecutable

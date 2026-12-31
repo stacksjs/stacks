@@ -7,6 +7,7 @@
 export async function runTool(run: () => void | Promise<void>, ...flags: string[]): Promise<void> {
   const saved = process.argv
   process.argv = [saved[0] ?? 'bun', saved[1] ?? 'buddy', ...flags]
+
   try {
     await run()
   }

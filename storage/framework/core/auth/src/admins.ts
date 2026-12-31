@@ -39,11 +39,14 @@ export interface AdminRole { name: string, guard?: string }
 export function adminEmails(list: unknown = config.auth?.admins): string[] {
   if (list === undefined || list === null) return []
   if (!Array.isArray(list)) throw new TypeError('auth.admins must be a list of email addresses')
+
   const emails = list.map(value => normalizeAuthEmail(String(value ?? '')))
   const invalid = emails.find(email => email.length > 254 || !EMAIL.test(email))
   if (invalid !== undefined) throw new TypeError(`auth.admins lists an invalid email address: "${invalid}"`)
+
   const repeated = emails.find((email, index) => emails.indexOf(email) !== index)
   if (repeated) throw new TypeError(`auth.admins lists ${repeated} twice`)
+
   return emails
 }
 
@@ -73,6 +76,7 @@ export const databaseAdminAccounts: AdminAccountStore = {
     }).execute()
     const row = await findAuthUserRowByEmail(email)
     if (!row) throw new Error(`Could not read back the account created for ${email}`)
+
     return Number(row.id)
   },
 }
@@ -104,17 +108,21 @@ export async function provisionAdmins(options: ProvisionAdminsOptions = {}): Pro
     await createRole(role.name, role.guard, 'Administrators named in config.auth.admins')
 
   const results: ProvisionedAdmin[] = []
+
   for (const email of emails) {
     const existing = await accounts.findUserId(email)
     const userId = existing ?? await accounts.createUser({ email, name: nameFromEmail(email) })
     let changed = false
+
     if (role && !await hasFreshRole(userId, role.name, role.guard)) {
       await assignRole(userId, role.name, role.guard)
       changed = true
     }
+
     if (options.afterEach && await options.afterEach({ userId, email, created: existing === null }) === true)
       changed = true
     results.push({ email, userId, outcome: existing === null ? 'created' : changed ? 'granted' : 'unchanged' })
   }
+
   return results
 }

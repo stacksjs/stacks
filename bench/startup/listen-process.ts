@@ -43,6 +43,7 @@ function sha256(value: string): string {
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([
       promise,
@@ -61,13 +62,16 @@ async function readFirstLine(stream: ReadableStream<Uint8Array>, timeoutMs: numb
   const decoder = new TextDecoder()
   let buffer = ''
   const deadline = performance.now() + timeoutMs
+
   while (true) {
     const remaining = deadline - performance.now()
     if (remaining <= 0)
       throw new Error(`Router process did not report readiness within ${timeoutMs}ms`)
+
     const result = await withTimeout(reader.read(), remaining, `Router process did not report readiness within ${timeoutMs}ms`)
     if (result.done)
       throw new Error('Router process exited before reporting readiness')
+
     buffer += decoder.decode(result.value, { stream: true })
     const newline = buffer.indexOf('\n')
     if (newline >= 0) {
@@ -83,28 +87,34 @@ async function readFirstLine(stream: ReadableStream<Uint8Array>, timeoutMs: numb
 async function drain(reader: ReadableStreamDefaultReader<Uint8Array>, initial: string): Promise<string> {
   const decoder = new TextDecoder()
   let output = initial
+
   while (true) {
     const result = await reader.read()
     if (result.done) return output + decoder.decode()
+
     output += decoder.decode(result.value, { stream: true })
   }
 }
 
 export function parseListenHandshake(line: string): ListenHandshake {
   let parsed: unknown
+
   try {
     parsed = JSON.parse(line)
   }
   catch {
     throw new Error(`Router process produced a malformed readiness handshake: ${line}`)
   }
+
   if (!parsed || typeof parsed !== 'object')
     throw new Error('Router readiness handshake must be an object')
+
   const handshake = parsed as Partial<ListenHandshake>
   if (!Number.isSafeInteger(handshake.port) || handshake.port! < 1 || handshake.port! > 65_535)
     throw new Error('Router readiness handshake contains an invalid port')
   if (!Number.isSafeInteger(handshake.rssBytes) || handshake.rssBytes! <= 0)
     throw new Error('Router readiness handshake contains an invalid RSS value')
+
   return { port: handshake.port!, rssBytes: handshake.rssBytes! }
 }
 
@@ -126,12 +136,14 @@ export async function measureListenProcess(options: ListenProcessOptions): Promi
   let measurement: Omit<ListenSample, keyof PairedSample> | undefined
   let failure: unknown
   let terminatedByParent = false
+
   try {
     firstLine = await readFirstLine(child.stdout, timeoutMs)
     const handshake = parseListenHandshake(firstLine.line)
     const listenMs = performance.now() - started
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
+
     try {
       const response = await fetch(`http://127.0.0.1:${handshake.port}${path}`, {
         headers: options.headers,
@@ -141,6 +153,7 @@ export async function measureListenProcess(options: ListenProcessOptions): Promi
       const mediaType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
       if (response.status !== expectedStatus || mediaType !== expectedMediaType || body !== expectedBody)
         throw new Error(`Router readiness probe returned ${response.status} ${mediaType || '(no media type)'} ${JSON.stringify(body)}`)
+
       measurement = {
         listenMs,
         firstResponseMs: performance.now() - started,
@@ -167,6 +180,7 @@ export async function measureListenProcess(options: ListenProcessOptions): Promi
   }
 
   let exitCode: number
+
   try {
     exitCode = await withTimeout(child.exited, 2_000, 'Router process did not stop after SIGTERM')
   }
@@ -175,6 +189,7 @@ export async function measureListenProcess(options: ListenProcessOptions): Promi
     await child.exited
     throw error
   }
+
   const [stderr, trailingStdout] = await Promise.all([
     stderrPromise,
     firstLine ? drain(firstLine.reader, firstLine.remainder) : Promise.resolve(''),
@@ -188,5 +203,6 @@ export async function measureListenProcess(options: ListenProcessOptions): Promi
     throw new Error(`Router process exited with code ${exitCode}`)
   if (!measurement)
     throw new Error('Router process completed without a readiness measurement')
+
   return measurement
 }

@@ -67,6 +67,7 @@ async function loadFeatureFlags(): Promise<FeatureFlagsModule | null> {
       .then(mod => mod as FeatureFlagsModule)
       .catch(() => null)
   }
+
   return featureFlagsPromise
 }
 
@@ -77,6 +78,7 @@ async function loadDebugbar(): Promise<DebugbarModule | null> {
       .then(mod => mod as DebugbarModule)
       .catch(() => null)
   }
+
   return debugbarPromise
 }
 
@@ -130,6 +132,7 @@ export async function recordJobObservability(input: JobObservabilityInput): Prom
   // Telescope records full job entries only when debugbar is active or enabled.
   try {
     const active = Boolean(debugbar.debugbarRuntime?.()) || Boolean(debugbar.debugbarEnabled?.())
+
     if (active && typeof debugbar.recordJobExecution === 'function') {
       await debugbar.recordJobExecution({
         name: input.name,

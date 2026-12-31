@@ -197,9 +197,11 @@ function toGroupedError(row: Awaited<ReturnType<typeof errors.fetchGroupedPage>>
 export function localErrorId(id: string | number): number | undefined {
   if (typeof id === 'number')
     return Number.isSafeInteger(id) && id > 0 ? id : undefined
+
   const text = String(id).trim()
   if (!/^[1-9]\d*$/.test(text))
     return undefined
+
   const numeric = Number(text)
   return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined
 }
@@ -255,6 +257,7 @@ export function hqErrorsProvider(client: Pick<HqClient, 'issues'>, now: () => nu
     const result = await client.issues.list(status ? { status } : {})
     if (!result.ok)
       throw new DashboardProviderUnavailableError(hqUnavailableReason(result))
+
     return result.data
   }
 
@@ -263,6 +266,7 @@ export function hqErrorsProvider(client: Pick<HqClient, 'issues'>, now: () => nu
     const b = Date.parse(right ?? '')
     if (Number.isNaN(a) || Number.isNaN(b))
       return Number(Number.isNaN(a)) - Number(Number.isNaN(b))
+
     return (a - b) * direction
   }
 
@@ -309,6 +313,7 @@ export function hqErrorsProvider(client: Pick<HqClient, 'issues'>, now: () => nu
       matching.sort((a, b) => {
         if (query.sort === 'last_seen')
           return compareSeen(a.last_seen, b.last_seen, direction)
+
         const left = key(a)
         const right = key(b)
         return (left < right ? -1 : left > right ? 1 : 0) * direction
@@ -390,6 +395,7 @@ async function readErrors<T>(
       catch (error) {
         if (error instanceof DashboardProviderUnavailableError)
           return { data: empty, unavailable: error.reason }
+
         throw error
       }
     },

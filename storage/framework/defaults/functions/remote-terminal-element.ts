@@ -39,6 +39,7 @@ interface Xterm {
 function ensureStyles(styles: string): void {
   if (document.getElementById(STYLE_ID))
     return
+
   const style = document.createElement('style')
   style.id = STYLE_ID
   style.textContent = styles
@@ -99,6 +100,7 @@ function defineElement(xterm: Xterm) {
       const host = this.getAttribute('host')
       if (this.running !== undefined || !this.isConnected || !host)
         return
+
       this.running = host
       const generation = ++this.generation
       this.abort = new AbortController()
@@ -129,6 +131,7 @@ function defineElement(xterm: Xterm) {
       this.fit = fit
 
       let id: string
+
       try {
         id = (await openTerminalSession(host, terminal.cols, terminal.rows)).id
       }
@@ -144,6 +147,7 @@ function defineElement(xterm: Xterm) {
         void closeTerminalSession(id).catch(() => {})
         return
       }
+
       this.session = id
 
       terminal.onData(data => this.type(data))
@@ -190,10 +194,12 @@ function defineElement(xterm: Xterm) {
       const session = this.session!
       const current = () => generation === this.generation && !this.ended
       let failures = 0
+
       while (current()) {
         try {
           for await (const event of streamTerminal(session, this.seq, signal)) {
             failures = 0
+
             if (event.type === 'output') {
               this.seq = event.seq
               this.terminal?.write(event.data)
@@ -207,6 +213,7 @@ function defineElement(xterm: Xterm) {
         catch (error) {
           if (signal.aborted || !current())
             return
+
           if (error instanceof DashboardApiError && error.status === 404) {
             this.finish('ended', null)
             return
@@ -215,10 +222,12 @@ function defineElement(xterm: Xterm) {
 
         if (!current())
           return
+
         if (++failures > MAX_RECONNECTS) {
           this.finish('disconnected', null, 'The connection to the server was lost.')
           return
         }
+
         await new Promise(resolve => setTimeout(resolve, Math.min(500 * 2 ** failures, 8000)))
       }
     }
@@ -227,6 +236,7 @@ function defineElement(xterm: Xterm) {
     private type(data: string): void {
       if (this.ended || !this.session)
         return
+
       this.pending += data
       if (!this.sending)
         void this.flush()
@@ -236,16 +246,19 @@ function defineElement(xterm: Xterm) {
       const generation = this.generation
       const session = this.session!
       this.sending = true
+
       try {
         while (this.pending && !this.ended && generation === this.generation) {
           const data = this.pending
           this.pending = ''
+
           try {
             await sendTerminalInput(session, data)
           }
           catch (error) {
             if (generation !== this.generation)
               return
+
             if (error instanceof DashboardApiError && error.status === 404) {
               this.finish('ended', null)
             }
@@ -265,6 +278,7 @@ function defineElement(xterm: Xterm) {
     private finish(reason: string, exitCode: number | null, message?: string): void {
       if (this.ended)
         return
+
       this.ended = true
       this.abort.abort()
       const note = message ?? (exitCode === null ? `session ${reason}` : `session ${reason}, exit ${exitCode}`)
@@ -284,6 +298,7 @@ let registering: Promise<void> | undefined
 export function registerRemoteTerminal(): Promise<void> {
   if (typeof customElements === 'undefined')
     return Promise.resolve()
+
   registering ??= (async () => {
     const [{ Terminal }, { FitAddon }, styles] = await Promise.all([
       import('@xterm/xterm'),
@@ -293,5 +308,6 @@ export function registerRemoteTerminal(): Promise<void> {
     if (!customElements.get('stacks-remote-terminal'))
       customElements.define('stacks-remote-terminal', defineElement({ Terminal, FitAddon, styles }))
   })()
+
   return registering
 }

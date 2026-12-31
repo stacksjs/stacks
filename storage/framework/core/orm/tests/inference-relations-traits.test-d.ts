@@ -30,6 +30,7 @@ const Mission = defineModel({
 })
 
 const mission = Mission.find(1)
+
 if (mission) {
   mission.assignees().syncWithoutDetaching([1, 3])
   mission.pivot('assignees').sync({ 1: {} })
@@ -186,24 +187,28 @@ async function polymorphicCardinalityContracts(): Promise<void> {
   const model = await Polymorphic.with('heroImage', 'attachments', 'tag', 'post').firstOrFail()
 
   const heroImage = model.getRelation('heroImage')
+
   if (heroImage) {
     // @ts-expect-error morphOne is to-one
     heroImage.length
   }
 
   const attachments = model.getRelation('attachments')
+
   if (attachments) {
     const count: number = attachments.length
     void count
   }
 
   const tags = model.getRelation('tag')
+
   if (tags) {
     const count: number = tags.length
     void count
   }
 
   const posts = model.getRelation('post')
+
   if (posts) {
     const count: number = posts.length
     void count
@@ -221,36 +226,42 @@ async function relationCardinalityContracts(): Promise<void> {
   ).firstOrFail()
 
   const farm = mission.getRelation('farm')
+
   if (farm) {
     // @ts-expect-error belongsTo is to-one
     farm.length
   }
 
   const observations = mission.getRelation('observations')
+
   if (observations) {
     const count: number = observations.length
     void count
   }
 
   const report = mission.getRelation('report')
+
   if (report) {
     // @ts-expect-error hasOne is to-one
     report.length
   }
 
   const assignees = mission.getRelation('assignees')
+
   if (assignees) {
     const count: number = assignees.length
     void count
   }
 
   const events = mission.getRelation('events')
+
   if (events) {
     const count: number = events.length
     void count
   }
 
   const summary = mission.getRelation('summary')
+
   if (summary) {
     // @ts-expect-error hasOneThrough is to-one
     summary.length
@@ -318,6 +329,7 @@ function softDeleteStaticContracts() {
   Minimal.restore(1)
   void [ordinaryPurge, deleted, restored, purged, objectRestored, aliasRestored, fallbackRestored]
 }
+
 void softDeleteStaticContracts
 
 type RestoreReturnIsBoolean = Expect<Equal<ReturnType<typeof TraitModel.restore>, Promise<boolean>>>
@@ -335,30 +347,37 @@ function belongsToManyRecordConsistency(): void {
   function fromWhereIn(): Build | null {
     return Mission.whereIn('name', ['alpha', 'beta']).orderBy('id', 'desc').first() ?? null
   }
+
   function fromWhereTwoArg(): Build | null {
     return Mission.where('owner_id', 1).first() ?? null
   }
+
   function fromWhereThreeArg(): Build | null {
     return Mission.where('id', '>', 5).where('name', 'in', ['alpha', 'beta']).firstOrFail()
   }
+
   function fromOrderByGet(): Build[] {
     return Mission.orderBy('id', 'desc').get()
   }
+
   function fromDynamicWhere(): Build | null {
     return Mission.whereName('alpha').last() ?? null
   }
+
   function fromWhereGroupAndWhen(): Build | null {
     return Mission.query()
       .whereGroup(q => q.where('owner_id', 1))
       .when(true, q => q.limit(1))
       .sole()
   }
+
   function fromWithAndSelect(): void {
     const withRel: Build = Mission.with('assignees').firstOrFail()
     withRel.assignees().syncWithoutDetaching([1])
     withRel.pivot('assignees').detach([1])
 
     const selected = Mission.select('id', 'name').first()
+
     if (selected) {
       const selectedName: string = selected.name
       selected.assignees().attach([2])
@@ -366,6 +385,7 @@ function belongsToManyRecordConsistency(): void {
       void selectedName
     }
   }
+
   function fromOtherStatics(): void {
     const many: Build[] = Mission.findMany([1, 2])
     const last: Build | undefined = Mission.last()
@@ -411,6 +431,7 @@ function belongsToManyRecordConsistency(): void {
 
   // Models without belongsToMany must not gain a pivot accessor.
   const plain = Minimal.where('value', 'x').first()
+
   if (plain) {
     // @ts-expect-error Minimal has no belongsToMany relation
     plain.pivot
@@ -418,6 +439,7 @@ function belongsToManyRecordConsistency(): void {
 
   void [fromWhereIn, fromWhereTwoArg, fromWhereThreeArg, fromOrderByGet, fromDynamicWhere, fromWhereGroupAndWhen, fromWithAndSelect, fromOtherStatics]
 }
+
 void belongsToManyRecordConsistency
 
 const ArrayPivotAsyncModel = defineModel({
@@ -444,4 +466,5 @@ async function arrayPivotAsyncConsistency(): Promise<void> {
   created.tag().sync([1])
   fromChain?.pivot('tag').attach([2])
 }
+
 void arrayPivotAsyncConsistency

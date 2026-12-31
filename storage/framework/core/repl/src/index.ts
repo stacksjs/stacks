@@ -76,9 +76,11 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
   // Kept separate from `config.eval` so interactive sessions run setup and
   // then open the prompt instead of exiting immediately.
   const setupParts: string[] = []
+
   if (config.loadFile) {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
+
     try {
       setupParts.push(readFileSync(resolve(config.cwd ?? process.cwd(), config.loadFile), 'utf-8'))
     }
@@ -86,10 +88,12 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
       console.error(`Failed to load file: ${config.loadFile}`, err)
     }
   }
+
   if (config.bootstrap)
     setupParts.push(config.bootstrap)
   if (typeof config.setup === 'string' && config.setup.length > 0)
     setupParts.push(config.setup)
+
   if (config.showRoutes) {
     // Print the route table once the REPL globals are wired up.
     setupParts.push(`try {
@@ -126,6 +130,7 @@ export async function startRepl(config: ReplConfig = {}): Promise<{ exitCode: nu
   finally {
     try {
       const { stdin } = await import('node:process')
+
       if (stdin.isTTY && typeof stdin.setRawMode === 'function') {
         stdin.setRawMode(false)
       }

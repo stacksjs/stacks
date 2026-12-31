@@ -26,6 +26,7 @@ function toggleStartMenu() {
 document.addEventListener('click', (e) => {
   if (startMenu && startMenu.style.display === 'block') {
     const target = e.target as HTMLElement
+
     if (!target.closest('.start-menu') && !target.closest('.start-button')) {
       startMenu.style.display = 'none'
     }
@@ -60,6 +61,7 @@ const desktopIconData: Record<string, { section?: string; url?: string; left: st
 // Apply icon data attributes on page load
 document.querySelectorAll('.desktop-icon').forEach((icon) => {
   const id = (icon as HTMLElement).dataset.iconId
+
   if (id && desktopIconData[id]) {
     const data = desktopIconData[id]
     if (data.section) (icon as HTMLElement).dataset.iconSection = data.section
@@ -82,6 +84,7 @@ function showLoginScreen() {
 
 // Show email login form
 const emailLoginBtn = document.getElementById('email-login-btn')
+
 if (emailLoginBtn) {
   emailLoginBtn.addEventListener('click', () => {
     if (loginScreen)
@@ -99,6 +102,7 @@ if (emailLoginBtn) {
 
 // Show license login form
 const licenseLoginBtn = document.getElementById('license-login-btn')
+
 if (licenseLoginBtn) {
   licenseLoginBtn.addEventListener('click', () => {
     if (loginScreen)
@@ -234,10 +238,12 @@ function updateClock() {
   const day = now.getDate()
   const year = now.getFullYear()
   const clockElement = document.getElementById('clock')
+
   if (clockElement) {
     clockElement.textContent = `${hours}:${minutes} ${ampm} ${month}/${day}/${year}`
   }
 }
+
 updateClock()
 setInterval(updateClock, 1000) // Update every second
 
@@ -474,6 +480,7 @@ function initializeIcons() {
 
       // Update selectedIcon to last selected if any
       const selected = document.querySelectorAll('.desktop-icon.selected')
+
       if (selected.length > 0) {
         selectedIcon = selected[selected.length - 1] as HTMLElement
       }
@@ -587,6 +594,7 @@ function initializeIcons() {
     const desktopIcons = document.querySelector('.desktop-icons')
     if (!desktopIcons)
       return
+
     const desktopRect = desktopIcons.getBoundingClientRect()
 
     const x = e.clientX - desktopRect.left - iconDragOffset.x
@@ -649,6 +657,7 @@ else {
 function openWindow(windowId, fromTaskbarButton = null) {
   console.log('Opening window:', windowId)
   const windowEl = document.getElementById(`window-${windowId}`)
+
   if (!windowEl) {
     console.warn('window not found:', windowId)
     return
@@ -753,6 +762,7 @@ function closeWindow(windowId) {
     return
 
   windowEl.classList.remove('active', 'minimized', 'maximized')
+
   if (activewindow === windowEl) {
     activewindow = null
   }
@@ -785,6 +795,7 @@ function minimizeWindow(windowId) {
     taskbarButtons.forEach((btn) => {
       const btnText = btn.querySelector('.taskbar-task-label')?.textContent
       const windowTitle = windowEl.querySelector('.window-title')?.textContent
+
       if (btnText === windowTitle) {
         targetButton = btn
       }
@@ -884,6 +895,7 @@ function toggleMaximizeWindow(windowId) {
 function updateTaskbar() {
   const taskbarTasks = document.getElementById('taskbar-windows')
   if (!taskbarTasks) return
+
   taskbarTasks.replaceChildren()
 
   const windows = document.querySelectorAll('.window')
@@ -1231,6 +1243,7 @@ function showFeature(section, featureId) {
   const contentEl = document.getElementById(`${section}-feature-content`)
   if (!contentEl)
     return
+
   const heading = document.createElement('h3')
   heading.textContent = String(content.title ?? '')
   const codeBlock = document.createElement('div')
@@ -1281,6 +1294,7 @@ async function subscribeEmail(email: string): Promise<{ success: boolean, messag
   const data = await response.json().catch(() => ({})) as { success?: boolean, message?: string }
   if (response.ok && data.success === true)
     return { success: true }
+
   return { success: false, message: data.message || 'Failed to subscribe. Please try again later.' }
 }
 
@@ -1377,6 +1391,7 @@ document.addEventListener('contextmenu', (e) => {
     if (selectedIcon && selectedIcon !== icon) {
       selectedIcon.classList.remove('selected')
     }
+
     icon.classList.add('selected')
     selectedIcon = icon
 
@@ -1442,6 +1457,7 @@ function shareVia(platform) {
       })
       break
   }
+
   contextMenu.style.display = 'none'
 }
 
@@ -1477,12 +1493,14 @@ function changeBackgroundImage() {
 
   // Get the desktop element
   const desktop = document.querySelector('.desktop') as HTMLElement
+
   if (desktop) {
     desktop.style.backgroundImage = `url('${newBackground}')`
   }
 
   // Close context menu
   const contextMenu = document.getElementById('context-menu')
+
   if (contextMenu) {
     contextMenu.style.display = 'none'
   }
@@ -1534,6 +1552,7 @@ function exitEditMode(save: boolean = true) {
 
   if (save) {
     const newName = activeEditInput.value.trim()
+
     if (newName) {
       activeEditLabel.textContent = newName
     }
@@ -1611,6 +1630,7 @@ function renameIcon() {
   const currentName = labelElement.textContent || ''
 
   const newName = prompt('Enter new name:', currentName)
+
   if (newName && newName.trim()) {
     labelElement.textContent = newName.trim()
   }
@@ -1650,12 +1670,15 @@ function formatExpiry(input: HTMLInputElement) {
 
     // Validate month
     const monthNum = Number.parseInt(month)
+
     if (monthNum > 12) {
       month = '12'
     }
+
     if (monthNum < 1 && month.length === 2) {
       month = '01'
     }
+
     if (monthNum === 0 && month.length === 2) {
       month = '01'
     }
@@ -1673,6 +1696,7 @@ function formatCVV(input: HTMLInputElement) {
 
 function togglePaymentSection() {
   const paymentForm = document.getElementById('payment-form')
+
   if (paymentForm) {
     paymentForm.style.display = paymentForm.style.display === 'none' ? 'block' : 'none'
   }
@@ -1712,6 +1736,7 @@ function validatePaymentForm(): boolean {
   // Determine if the year is meant to be 20XX or 19XX
   // Assume years 00-49 are 2000-2049, and 50-99 are 1950-1999
   let fullYear = year
+
   if (year >= 0 && year <= 49) {
     fullYear = 2000 + year
   }
@@ -1780,6 +1805,7 @@ function purchaseLicense() {
 
     // Determine pricing based on edition and interval
     let planAmount: string
+
     if (selectedEdition === 'hobby') {
       planAmount = selectedInterval === 'lifetime' ? '$179' : '$9/month'
     }
@@ -1822,6 +1848,7 @@ function purchaseLicense() {
   else {
     // Fall back to sponsorship page
     const confirmed = confirm('This will open the Stacks.js sponsorship page in a new window. Continue?')
+
     if (confirmed) {
       window.open('https://github.com/sponsors/chrisbbreuer', '_blank')
     }
@@ -1874,6 +1901,7 @@ function showEcosystemTab(tabName) {
 
   // Show selected tab
   const selectedTab = document.getElementById(`tab-${tabName}`)
+
   if (selectedTab) {
     selectedTab.style.display = 'block'
   }
@@ -1989,6 +2017,7 @@ function selectPlan(planType: string) {
       if (priceDiv)
         priceDiv.textContent = '🎉 Lifetime Access - $179'
     }
+
     if (monthlyRadioLabel) {
       const priceDiv = monthlyRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
@@ -2010,6 +2039,7 @@ function selectPlan(planType: string) {
       if (priceDiv)
         priceDiv.textContent = '🎉 Lifetime Access - $279'
     }
+
     if (monthlyRadioLabel) {
       const priceDiv = monthlyRadioLabel.querySelector('div > div:first-child') as HTMLElement
       if (priceDiv)
@@ -2038,6 +2068,7 @@ function selectPlan(planType: string) {
       let licenseButton = null
       taskbarButtons.forEach((btn) => {
         const btnText = btn.querySelector('.taskbar-task-label')?.textContent
+
         if (btnText && btnText.includes('License')) {
           licenseButton = btn
         }
@@ -2045,6 +2076,7 @@ function selectPlan(planType: string) {
 
       // Now remove minimized and open with animation from the button
       licenseWindow.classList.remove('minimized')
+
       if (licenseButton) {
         openWindow('license', licenseButton)
       }
@@ -2090,8 +2122,10 @@ function decreaseZoom() {
 
 function setZoomFromInput() {
   const zoomInput = document.getElementById('zoom-level') as HTMLInputElement
+
   if (zoomInput) {
     const value = Number.parseInt(zoomInput.value)
+
     if (!Number.isNaN(value)) {
       setZoom(value)
     }
@@ -2167,12 +2201,14 @@ function closeTaskbarContextMenu() {
     taskbarContextMenu.remove()
     taskbarContextMenu = null
   }
+
   document.removeEventListener('click', closeTaskbarContextMenu)
 }
 
 function taskbarContextRestore() {
   if (!taskbarContextWindowId)
     return
+
   const windowEl = document.getElementById(`window-${taskbarContextWindowId}`)
   if (!windowEl)
     return
@@ -2190,12 +2226,14 @@ function taskbarContextRestore() {
   else {
     minimizeWindow(taskbarContextWindowId)
   }
+
   closeTaskbarContextMenu()
 }
 
 function taskbarContextMaximize() {
   if (!taskbarContextWindowId)
     return
+
   toggleMaximizeWindow(taskbarContextWindowId)
   closeTaskbarContextMenu()
 }
@@ -2203,6 +2241,7 @@ function taskbarContextMaximize() {
 function taskbarContextClose() {
   if (!taskbarContextWindowId)
     return
+
   closeWindow(taskbarContextWindowId)
   closeTaskbarContextMenu()
 }
@@ -2210,6 +2249,7 @@ function taskbarContextClose() {
 // Toggle notification popup
 function toggleNotificationPopup() {
   const notification = document.getElementById('notification-popup')
+
   if (notification) {
     notification.classList.toggle('hidden')
   }

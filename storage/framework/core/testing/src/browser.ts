@@ -97,11 +97,14 @@ export function isReportable(error: unknown): error is Error {
 export async function waitFor<T>(read: () => Promise<T> | T, timeoutMs: number = 12_000, options: { intervalMs?: number, label?: string } = {}): Promise<NonNullable<T>> {
   const started = Date.now()
   let value = await read()
+
   while (!value && Date.now() - started < timeoutMs) {
     await Bun.sleep(options.intervalMs ?? 100)
     value = await read()
   }
+
   if (!value) throw reportable(new Error(`Timed out after ${timeoutMs}ms${options.label ? ` waiting for ${options.label}` : ''}`))
+
   return value as NonNullable<T>
 }
 
@@ -122,12 +125,15 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
   let finish: ((value: Receipt) => void) | undefined
   const off = cdp.on('Runtime.bindingCalled', (event) => {
     if (event.name !== binding) return
+
     const value = JSON.parse(event.payload) as Receipt
     if (value.attempt !== attempt) return
+
     receipt = value
     if (value.clicked || value.blocked) finish?.(value)
   })
   const stop = (cancel = false) => cdp.evaluate(`window[${JSON.stringify(cleanup)}]?.(${cancel})`)
+
   try {
     let registered = false
     await waitFor(async () => {
@@ -135,6 +141,7 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
         await cdp.send('Runtime.addBinding', { name: binding })
         registered = true
       }
+
       attempt++
       receipt = undefined
       const point = await cdp.evaluate<{ x: number, y: number } | null>(`(async () => {
@@ -195,8 +202,10 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
     return { x, y }
   })()`)
       if (!point) return null
+
       let released = false
       let timer: ReturnType<typeof setTimeout> | undefined
+
       try {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
@@ -218,6 +227,7 @@ export async function click(cdp: Cdp, target: string | { selector: string, text?
           await stop(true).catch(() => {})
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 }).catch(() => {})
         }
+
         throw error
       }
       finally {
@@ -401,6 +411,7 @@ const FETCH_ANSWERS = new Set(['Fetch.continueRequest', 'Fetch.fulfillRequest', 
  */
 export function matchesUrlPattern(pattern: string, url: string): boolean {
   let source = ''
+
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index]!
     if (char === '\\' && index + 1 < pattern.length) source += escapeRegExp(pattern[++index]!)
@@ -408,6 +419,7 @@ export function matchesUrlPattern(pattern: string, url: string): boolean {
     else if (char === '?') source += '[\\s\\S]'
     else source += escapeRegExp(char)
   }
+
   return new RegExp(`^${source}$`).test(url)
 }
 
@@ -420,6 +432,7 @@ export function pausedRequestMatches(pattern: FetchPattern, paused: Pick<PausedR
   const stage = paused.responseStatusCode != null || paused.responseErrorReason != null ? 'Response' : 'Request'
   if ((pattern.requestStage ?? 'Request') !== stage) return false
   if (pattern.resourceType && pattern.resourceType !== paused.resourceType) return false
+
   return matchesUrlPattern(pattern.urlPattern ?? '*', paused.request?.url ?? '')
 }
 
@@ -525,7 +538,9 @@ export class Cdp {
 
   private enqueue(item: { kind: 'message', raw: string } | { kind: 'close', cause: CdpRemoteCloseCause }): void {
     if (this.closed) return
+
     this.inbound.push(item)
+
     if (this.drainHandle === undefined) {
       this.drainHandle = setImmediate(() => this.drainInbound())
     }
@@ -533,6 +548,7 @@ export class Cdp {
 
   private drainInbound(): void {
     this.drainHandle = undefined
+
     while (!this.closed && this.inbound.length > 0) {
       const next = this.inbound.shift()!
       if (next.kind === 'message') this.receive(next.raw)
@@ -543,6 +559,7 @@ export class Cdp {
   private closedError(): Error {
     const cause = this.closeCause
     let detail: string | undefined
+
     if (cause instanceof Error) {
       detail = cause.message
     }
@@ -555,6 +572,7 @@ export class Cdp {
           : undefined,
       })
     }
+
     return new Error(`Chrome closed the connection${detail ? `: ${detail}` : ''}`, { cause })
   }
 
@@ -562,47 +580,59 @@ export class Cdp {
     // A caller's disconnect is followed by a socket close event. Preserve the
     // initiating cause so a late transport event cannot erase its call stack.
     if (this.closed) return
+
     this.closed = true
     this.closeCause = cause
+
     if (this.drainHandle !== undefined) {
       clearImmediate(this.drainHandle)
       this.drainHandle = undefined
     }
+
     this.inbound.length = 0
     this.frameLoaders.clear()
     this.requestLoaders.clear()
+
     for (const [id, pending] of this.pending) {
       clearTimeout(pending.timer)
       pending.reject(this.closedError())
       this.pending.delete(id)
     }
+
     for (const listener of this.closeListeners) {
       try { listener() } catch {}
     }
+
     this.closeListeners.clear()
   }
 
   private receive(raw: string): void {
     let message: CdpMessage
+
     try {
       message = JSON.parse(raw) as CdpMessage
     }
     catch {
       return
     }
+
     if (message.id) {
       const pending = this.pending.get(message.id)
       if (!pending) return
+
       this.pending.delete(message.id)
       clearTimeout(pending.timer)
       if (message.error) pending.reject(new Error(message.error.message))
       else pending.resolve(message.result as never)
       return
     }
+
     if (!message.method) return
+
     const params = message.params ?? {}
     this.track(message.method, params)
     if (message.method === 'Fetch.requestPaused' && !this.routePaused(params as PausedRequest)) return
+
     this.dispatch(message.method, params)
   }
 
@@ -624,6 +654,7 @@ export class Cdp {
   private routePaused(paused: PausedRequest): boolean {
     this.remember(paused.requestId, false)
     const claimed = this.interceptors.filter(interceptor => interceptor.patterns.some(pattern => pausedRequestMatches(pattern, paused)))
+
     for (const interceptor of claimed) {
       try {
         const result = interceptor.handler(paused, this)
@@ -634,6 +665,7 @@ export class Cdp {
         this.errors.push(`Fetch handler threw: ${(error as Error)?.message ?? String(error)}`)
       }
     }
+
     const listening = (this.listeners.get('Fetch.requestPaused')?.size ?? 0) > 0
     // Patterns this matcher reads differently from Chrome still reach the
     // listeners: only a request an interceptor claimed is kept from them.
@@ -662,6 +694,7 @@ export class Cdp {
   private async applyFetch(): Promise<Record<string, unknown>> {
     const patterns = [...this.interceptors.flatMap(interceptor => interceptor.patterns), ...(this.ownFetch?.patterns ?? [])]
     if (!patterns.length) return await this.command('Fetch.disable')
+
     return await this.command('Fetch.enable', { ...this.ownFetch?.params, patterns })
   }
 
@@ -691,6 +724,7 @@ export class Cdp {
     let removed = false
     return async () => {
       if (removed) return
+
       removed = true
       this.interceptors = this.interceptors.filter(item => item !== interceptor)
       if (!this.closed) await this.applyFetch()
@@ -744,6 +778,7 @@ export class Cdp {
     }
     else if (method === 'Page.frameNavigated') {
       const params = rawParams as Partial<CdpEventMap['Page.frameNavigated']>
+
       if (params.frame?.id && params.frame?.loaderId) {
         const { id, loaderId } = params.frame
         const previous = this.frameLoaders.get(id)
@@ -753,6 +788,7 @@ export class Cdp {
     }
     else if (method === 'Page.frameDetached') {
       const params = rawParams as Partial<CdpEventMap['Page.frameDetached']>
+
       if (params.reason === 'remove' && params.frameId) {
         this.frameLoaders.delete(params.frameId)
         this.retireFrameRequests(params.frameId)
@@ -810,22 +846,27 @@ export class Cdp {
   once<T = Record<string, unknown>>(method: string, match: (params: T) => boolean = () => true, timeoutMs: number = this.commandTimeoutMs): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (this.closed) return reject(this.closedError())
+
       const cleanup = () => {
         clearTimeout(timer)
         this.closeListeners.delete(onClose)
         off()
       }
+
       const onClose = () => {
         cleanup()
         reject(this.closedError())
       }
+
       const timer = setTimeout(() => {
         cleanup()
         reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${method}`))
       }, timeoutMs)
+
       timer.unref?.()
       const off = this.on<T>(method, (params: T) => {
         if (!match(params)) return
+
         cleanup()
         resolve(params)
       })
@@ -854,6 +895,7 @@ export class Cdp {
     }
     if (FETCH_ANSWERS.has(method) && typeof params.requestId === 'string') {
       if (this.answered.get(params.requestId) === true) return Promise.resolve({} as T)
+
       if (this.answered.has(params.requestId)) this.remember(params.requestId, true)
     }
     return this.command<T>(method, params)
@@ -863,12 +905,15 @@ export class Cdp {
     const id = ++this.id
     return new Promise<T>((resolve, reject) => {
       if (this.closed) return reject(this.closedError())
+
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`Chrome command timed out: ${method}`))
       }, this.commandTimeoutMs)
+
       timer.unref?.()
       this.pending.set(id, { resolve, reject, timer })
+
       try {
         this.socket.send(JSON.stringify({ id, method, params }))
       }
@@ -884,12 +929,14 @@ export class Cdp {
   async evaluate<T = unknown>(expression: string): Promise<T> {
     const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text)
+
     return result.result?.value as T
   }
 
   /** Close the socket (Chrome keeps running; `launch()`'s `close` stops it). */
   disconnect(): void {
     this.markClosed(new Error('CDP session disconnected by caller'))
+
     try {
       this.socket.close()
     }
@@ -918,6 +965,7 @@ export async function connect(url: string, options: CdpOptions = {}): Promise<Cd
       socket.removeEventListener('open', opened)
       socket.removeEventListener('error', failed)
       socket.removeEventListener('close', failed)
+
       if (error) {
         try { socket.close() }
         catch {}
@@ -1100,6 +1148,7 @@ export class ChromeLaunchError extends Error {
 
 async function finishesWithin(promise: Promise<unknown>, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([promise.then(() => true), new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs) })])
   }
@@ -1109,6 +1158,7 @@ async function finishesWithin(promise: Promise<unknown>, timeoutMs: number): Pro
 /** Only a small prefix belongs in a startup diagnostic, even for a corrupt file. */
 function portEvidence(path: string): string | null {
   let fd: number | undefined
+
   try {
     fd = openSync(path, 'r')
     const buffer = Buffer.alloc(1024)
@@ -1171,6 +1221,7 @@ export const LIVE_RELOAD_PATTERNS: readonly string[] = ['*/_stx/hmr*']
  */
 export async function quietLiveReload(cdp: Cdp, patterns: readonly string[] = LIVE_RELOAD_PATTERNS): Promise<() => Promise<void>> {
   if (!patterns.length) return async () => {}
+
   return await cdp.intercept(patterns.map(urlPattern => ({ urlPattern })), (paused, session) => {
     session.send('Fetch.fulfillRequest', {
       requestId: paused.requestId,
@@ -1186,19 +1237,24 @@ const preparedMacExecutables = new Map<string, string>()
 function resolveChrome(options: LaunchOptions): string {
   const named = options.chromePath ?? process.env.CHROME_PATH
   if (named) return named
+
   const found = findChrome()
   if (!found) throw new Error('No Chrome found: install Google Chrome or Chromium, or set CHROME_PATH')
+
   const stable = options.stableMacChrome ?? true
+
   if (stable && process.platform === 'darwin' && chromeHasUpdater(found)) {
     const prepared = preparedMacExecutables.get(found)
     // A live shared process already owns its validated, immutable generation.
     // Additional browsers and contexts can use that same bundle until its
     // owner stops; preparing it again would reverify gigabytes of live code.
     if (prepared && [...sharedProcesses.values()].some(chrome => chrome.chromePath === prepared && !chrome.exited())) return prepared
+
     const executable = prepareMacChrome({ source: found }).executable
     preparedMacExecutables.set(found, executable)
     return executable
   }
+
   return found
 }
 
@@ -1224,6 +1280,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
   startupPhase(progress, 'process-start')
   const resourcesAtStart = chromeHostResources()
   if (!existsSync(chromePath)) throw new Error(`Chrome was not found at ${chromePath}`)
+
   const profile = options.profile || mkdtempSync(join(tmpdir(), 'stacks-browser-'))
   // A kept profile still names the last launch's port.
   rmSync(join(profile, 'DevToolsActivePort'), { force: true })
@@ -1232,6 +1289,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
   let pid: number | null = null
   let commandExit: { code: number, signal: string | null } | undefined
   let ownerFailure: unknown
+
   try {
     owner = spawnOwnedProcess([
       chromePath,
@@ -1273,6 +1331,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
   }
   catch (error) {
     let cleanupError: string | null = null
+
     try {
       await owner?.stop()
       if (!options.profile) rmSync(profile, { recursive: true, force: true })
@@ -1284,6 +1343,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
       : {}
     throw new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs: Date.now() - started, phase: progress.phase, phaseStartedMs: { ...progress.phaseStartedMs }, resourcesAtStart, resourcesAtFailure, ...linuxIo, exitCodeBeforeCleanup: null, signalCodeBeforeCleanup: null, exitCode: null, signalCode: null, portFileExisted: false, portFileContents: null, stderrTail: '', stderrTruncated: false, cleanupError })
   }
+
   const chrome = owner
 
   let stderrTail = ''
@@ -1295,6 +1355,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
   const close = (): Promise<void> => closing ??= (async () => {
     let processOff = false
     const failures: string[] = []
+
     try {
       await chrome.stop()
       processOff = true
@@ -1309,6 +1370,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
         if (!await finishesWithin(stderrDone, 100) && reader) {
           if (!await finishesWithin(reader.cancel(), 100)) throw new Error('Chrome stderr cancellation did not finish')
         }
+
         if (!await finishesWithin(stderrDone, 100)) throw new Error('Chrome stderr reader did not finish')
       }
       catch (error) { failures.push(String(error)) }
@@ -1320,6 +1382,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
         }
       }
     }
+
     if (failures.length) throw new Error(`Chrome cleanup failed: ${failures.join('; ')}`)
   })()
   let portFileObservedMs: number | null = null
@@ -1329,6 +1392,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
     const value = timeoutMs - (Date.now() - started)
     if (value <= 0) throw new Error(`Timed out after ${timeoutMs}ms starting Chrome`)
     if (exited()) throw new Error('Chrome exited during startup')
+
     return value
   }
   const failure = async (error: unknown, cleanup: boolean, observation = progress): Promise<ChromeLaunchError> => {
@@ -1348,10 +1412,12 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
       ? { linuxProcessIo: processIo?.parsed ?? null, linuxDiskstatsDelta: diffLinuxDiskstats(observation.diskstatsAtStart ?? null, diskstatsAtFailure) }
       : {}
     let cleanupError: string | null = null
+
     if (cleanup) {
       try { await close() }
       catch (failed) { cleanupError = failed instanceof Error ? failed.message : String(failed) }
     }
+
     return new ChromeLaunchError(error, { pid, chromePath, profile, temporaryProfile: !options.profile, elapsedMs, phase, phaseStartedMs, exitCodeBeforeCleanup, signalCodeBeforeCleanup, exitCode: commandExit?.code ?? null, signalCode: commandExit?.signal ?? null, portFileExisted, portFileContents, portFileModifiedAfterStartMs, portFileObservedMs, maxPortPollGapMs, resourcesAtStart, resourcesAtFailure, ...linuxIo, stderrTail, stderrTruncated, cleanupError })
   }
 
@@ -1360,6 +1426,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
     const stderrReader = reader
     stderrDone = (async () => {
       const decoder = new TextDecoder()
+
       for (;;) {
         const { value, done } = await stderrReader.read()
         const text = decoder.decode(value, { stream: !done })
@@ -1383,6 +1450,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
     const [portLine, browserPath = ''] = (portEvidence(portFile) ?? '').split('\n')
     const port = Number(portLine)
     if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('Chrome wrote an invalid DevToolsActivePort')
+
     return { pid, chromePath, profile, port, browserPath: browserPath.trim(), remaining, close, failure, exited }
   }
   catch (error) {
@@ -1393,6 +1461,7 @@ async function startChrome(options: LaunchOptions, chromePath: string, started: 
 /** Reject with `label` unless `promise` settles within `ms`. */
 async function within<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([promise, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms ${label}`)), ms) })])
   }
@@ -1462,24 +1531,30 @@ export async function closeSharedBrowsers(): Promise<void> {
 
 async function acquireShared(key: string, options: LaunchOptions, chromePath: string, started: number, timeoutMs: number, progress: StartupProgress): Promise<SharedChrome> {
   const existing = sharedChromes.get(key)
+
   if (existing) {
     const remainingMs = timeoutMs - (Date.now() - started)
     if (remainingMs <= 0) throw new Error(`Timed out after ${timeoutMs}ms starting Chrome`)
     // A caller with a short budget must not inherit another caller's longer
     // cold start. Timing out this wait does not stop the process it borrows.
     const shared = await within(existing.catch(() => null), remainingMs, 'waiting for shared Chrome')
+
     if (shared && !shared.browser.closed && !shared.chrome.exited()) {
       clearTimeout(shared.linger)
       shared.sessions++
       return shared
     }
+
     if (sharedChromes.get(key) === existing) sharedChromes.delete(key)
   }
+
   const starting = (async (): Promise<SharedChrome> => {
     const chrome = await startChrome(options, chromePath, started, timeoutMs, progress)
     if (chrome.pid !== null) sharedProcesses.set(chrome.pid, { profile: chrome.profile, chromePath: chrome.chromePath, exited: chrome.exited })
+
     try {
       if (!chrome.browserPath.startsWith('/devtools/browser/')) throw new Error('Chrome wrote no browser endpoint in DevToolsActivePort')
+
       startupPhase(progress, 'browser-connect')
       const browser = await connect(`ws://127.0.0.1:${chrome.port}${chrome.browserPath}`, { ...options, connectTimeoutMs: Math.min(options.connectTimeoutMs ?? 30_000, chrome.remaining()) })
       return { chrome, browser, sessions: 0 }
@@ -1489,7 +1564,9 @@ async function acquireShared(key: string, options: LaunchOptions, chromePath: st
       throw await chrome.failure(error, true)
     }
   })()
+
   sharedChromes.set(key, starting)
+
   try {
     const shared = await starting
     shared.sessions++
@@ -1505,19 +1582,23 @@ async function acquireShared(key: string, options: LaunchOptions, chromePath: st
 function releaseShared(key: string, shared: SharedChrome, immediately = false): Promise<void> {
   shared.sessions = Math.max(0, shared.sessions - 1)
   if (shared.sessions > 0) return Promise.resolve()
+
   const stop = async () => {
     if (shared.sessions > 0) return
+
     const entry = sharedChromes.get(key)
     const registered = entry && await entry.catch(() => null)
     // Clearing a timer cannot cancel a retirement already suspended above.
     // A borrower may have acquired a lease while that promise was resolving.
     if (shared.sessions > 0) return
+
     if (registered === shared && sharedChromes.get(key) === entry) sharedChromes.delete(key)
     shared.browser.disconnect()
     await shared.chrome.close()
     if (shared.chrome.pid !== null) sharedProcesses.delete(shared.chrome.pid)
   }
   if (immediately) return stop()
+
   clearTimeout(shared.linger)
   shared.linger = setTimeout(() => { stop().catch(() => {}) }, SHARED_CHROME_LINGER_MS)
   return Promise.resolve()
@@ -1530,6 +1611,7 @@ async function launchShared(options: LaunchOptions, chromePath: string, started:
   const left = () => {
     const value = timeoutMs - (Date.now() - started)
     if (value <= 0) throw new Error(`Timed out after ${timeoutMs}ms starting Chrome`)
+
     return value
   }
   let contextId: string | undefined
@@ -1538,6 +1620,7 @@ async function launchShared(options: LaunchOptions, chromePath: string, started:
     if (contextId && !shared.browser.closed)
       await shared.browser.send('Target.disposeBrowserContext', { browserContextId: contextId }).catch(() => {})
   }
+
   try {
     // Its own cookies, storage, cache and service workers: nothing a journey
     // signs in to or stores reaches the next one, or one running beside it.
@@ -1581,6 +1664,7 @@ async function launchDedicated(options: LaunchOptions, chromePath: string, start
     await chrome.close()
   })()
   const startupTimer = setTimeout(() => cdp?.disconnect(), Math.max(1, timeoutMs - (Date.now() - started)))
+
   try {
     const port = chrome.port
     startupPhase(progress, 'target-discovery')
@@ -1590,6 +1674,7 @@ async function launchDedicated(options: LaunchOptions, chromePath: string, start
     }, Math.min(12_000, chrome.remaining()), { label: 'a page target' })
     const page = targets.find(target => target.type === 'page' && target.url === 'about:blank') || targets.find(target => target.type === 'page')
     if (!page) throw new Error('Chrome did not expose a page target')
+
     startupPhase(progress, 'page-connect')
     cdp = await connect(page.webSocketDebuggerUrl, { ...options, connectTimeoutMs: Math.min(options.connectTimeoutMs ?? 30_000, chrome.remaining()) })
     chrome.remaining()
@@ -1625,6 +1710,7 @@ async function launchDedicated(options: LaunchOptions, chromePath: string, start
 export async function launch(options: LaunchOptions = {}): Promise<LaunchedChrome> {
   const timeoutMs = options.startTimeoutMs ?? 30_000
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('startTimeoutMs must be positive and finite')
+
   const chromePath = resolveChrome(options)
   const started = Date.now()
   const progress: StartupProgress = {
@@ -1663,8 +1749,10 @@ export async function settle(cdp: Cdp, options: SettleOptions = {}): Promise<boo
   const timeoutMs = options.timeoutMs ?? 15_000
   const started = Date.now()
   let quietSince = 0
+
   while (Date.now() - started < timeoutMs) {
     if (cdp.closed) throw new Error('Chrome closed the connection')
+
     const requests = options.includeSpeculative === false ? cdp.foregroundInFlight : cdp.inFlight
     const busy = requests.size > 0 || await cdp.evaluate<boolean>(`document.readyState !== 'complete'`).catch(() => true)
     if (busy) quietSince = 0
@@ -1672,6 +1760,7 @@ export async function settle(cdp: Cdp, options: SettleOptions = {}): Promise<boo
     else if (Date.now() - quietSince >= quietMs) return true
     await Bun.sleep(100)
   }
+
   return false
 }
 
@@ -1679,6 +1768,7 @@ export async function settle(cdp: Cdp, options: SettleOptions = {}): Promise<boo
 export async function navigate(cdp: Cdp, url: string, options: SettleOptions = {}): Promise<boolean> {
   const result = await cdp.send('Page.navigate', { url })
   if (result?.errorText) throw new Error(`Could not open ${url}: ${result.errorText}`)
+
   return await settle(cdp, options)
 }
 
@@ -1790,28 +1880,34 @@ function pathOf(url: string): string {
 export function splitPageLoads(url: string, events: readonly PageAuditEvent[], mode: 'navigation' | 'visit' = 'navigation'): PageLoad[] {
   const loads: Array<{ url: string, apiRequests: string[] }> = [{ url, apiRequests: [] }]
   let committed = false
+
   for (const event of events) {
     const current = loads.at(-1)!
+
     if (event.type === 'request') {
       current.apiRequests.push(event.request)
       continue
     }
+
     const opensLoad = mode === 'navigation' && committed
       && (event.sameDocument ? pathOf(event.url) !== pathOf(current.url) : true)
     committed = true
     if (opensLoad) loads.push({ url: event.url, apiRequests: [] })
     else current.url = event.url
   }
+
   return loads.map(load => ({ ...load, duplicates: duplicateRequests(load.apiRequests) }))
 }
 
 /** The highest count each request reached in any one load. */
 export function loadDuplicates(loads: readonly PageLoad[]): Record<string, number> {
   const duplicates: Record<string, number> = {}
+
   for (const load of loads) {
     for (const [request, count] of Object.entries(load.duplicates))
       duplicates[request] = Math.max(duplicates[request] ?? 0, count)
   }
+
   return duplicates
 }
 
@@ -1846,11 +1942,13 @@ export async function auditPage(url: string, options: PageAuditOptions = {}): Pr
   const finish = async (settled: boolean, extraErrors: string[] = []): Promise<PageAuditReport> => {
     const loads = splitPageLoads(url, events, options.pageLoads)
     let finalUrl = lastUrl
+
     if (cdp && !cdp.closed) {
       const here = await cdp.evaluate<string>('location.href').catch(() => null)
       // A failed navigation leaves Chrome's own error page, which is nowhere.
       if (here && here !== 'about:blank' && !here.startsWith('chrome-error:')) finalUrl = here
     }
+
     return {
       url,
       finalUrl,
@@ -1870,9 +1968,11 @@ export async function auditPage(url: string, options: PageAuditOptions = {}): Pr
       launched = await launch(options.launch)
       cdp = launched.cdp
     }
+
     const session = cdp
     removers.push(session.on('Network.requestWillBeSent', (params) => {
       const request = new URL(params.request.url)
+
       if (request.origin === origin && isApi(request, params.request.method)) {
         const entry = `${params.request.method} ${request.pathname}${request.search}`
         const event: PageAuditEvent = { type: 'request', request: entry }
@@ -1882,16 +1982,19 @@ export async function auditPage(url: string, options: PageAuditOptions = {}): Pr
     }))
     removers.push(session.on('Network.responseReceived', (params) => {
       const response = new URL(params.response.url)
+
       if (params.response.mimeType === 'text/event-stream') {
         const event = apiEvents.get(params.requestId)
         if (event) events.splice(events.indexOf(event), 1)
         apiEvents.delete(params.requestId)
       }
+
       if (response.origin === origin && params.response.status >= 400)
         failed.push(`${params.response.status} ${response.pathname}`)
     }))
     removers.push(session.on('Page.frameNavigated', (params) => {
       if (params.frame?.parentId) return
+
       mainFrame = params.frame?.id ?? mainFrame
       // A page that failed to load commits Chrome's error page; `unreachableUrl` is the one asked for.
       lastUrl = params.frame?.unreachableUrl || `${params.frame?.url ?? lastUrl}${params.frame?.urlFragment ?? ''}`
@@ -1899,6 +2002,7 @@ export async function auditPage(url: string, options: PageAuditOptions = {}): Pr
     }))
     removers.push(session.on('Page.navigatedWithinDocument', (params) => {
       if (mainFrame && params.frameId !== mainFrame) return
+
       lastUrl = params.url
       events.push({ type: 'navigated', url: params.url, sameDocument: true })
     }))
@@ -2157,6 +2261,7 @@ export function createCdpBrowserDriver(cdp: Cdp, onClose?: () => Promise<void>):
       })
       if (!queried?.nodeId)
         throw new Error(`Unable to locate file input: ${selector}`)
+
       await cdp.send('DOM.setFileInputFiles', {
         nodeId: queried.nodeId,
         files: [resolve(filePath)],
@@ -2165,8 +2270,10 @@ export function createCdpBrowserDriver(cdp: Cdp, onClose?: () => Promise<void>):
 
     async keys(selector: string, keyList: readonly string[]): Promise<void> {
       await focusElement(selector)
+
       for (const rawKey of keyList) {
         const mapped = KEY_CODES[rawKey]
+
         if (mapped) {
           await cdp.send('Input.dispatchKeyEvent', {
             type: 'keyDown',
@@ -2267,6 +2374,7 @@ export function createCdpBrowserDriver(cdp: Cdp, onClose?: () => Promise<void>):
 function normalizeBrowserPath(raw: string): string {
   if (!raw.startsWith('/'))
     return `/${raw}`
+
   return raw
 }
 
@@ -2316,6 +2424,7 @@ export class Browser {
       return url
     if (!this.baseUrl)
       return url
+
     return `${this.baseUrl}${url.startsWith('/') ? url : `/${url}`}`
   }
 
@@ -2418,6 +2527,7 @@ export class Browser {
     if (!body.includes(text)) {
       throw new Error(`Did not see expected text ${JSON.stringify(text)} on the page.`)
     }
+
     return this
   }
 
@@ -2426,6 +2536,7 @@ export class Browser {
     if (body.includes(text)) {
       throw new Error(`Saw unexpected text ${JSON.stringify(text)} on the page.`)
     }
+
     return this
   }
 
@@ -2434,9 +2545,11 @@ export class Browser {
     if (content === null) {
       throw new Error(`Element "${selector}" was not found on the page.`)
     }
+
     if (!content.includes(text)) {
       throw new Error(`Did not see expected text ${JSON.stringify(text)} within "${selector}" (found ${JSON.stringify(content)}).`)
     }
+
     return this
   }
 
@@ -2446,9 +2559,11 @@ export class Browser {
     const matched = normalized.includes('*')
       ? matchesUrlPattern(normalized, current)
       : current === normalized
+
     if (!matched) {
       throw new Error(`Expected current path to be "${normalized}", got "${current}".`)
     }
+
     return this
   }
 
@@ -2458,6 +2573,7 @@ export class Browser {
     if (!current.startsWith(normalized)) {
       throw new Error(`Expected current path "${current}" to begin with "${normalized}".`)
     }
+
     return this
   }
 
@@ -2466,12 +2582,14 @@ export class Browser {
     if (!parsed.searchParams.has(key)) {
       throw new Error(`Expected query string to contain key "${key}", got "${parsed.search}".`)
     }
+
     if (value !== undefined) {
       const actual = parsed.searchParams.get(key)
       if (actual !== value) {
         throw new Error(`Expected query parameter "${key}" to equal ${JSON.stringify(value)}, got ${JSON.stringify(actual)}.`)
       }
     }
+
     return this
   }
 
@@ -2480,6 +2598,7 @@ export class Browser {
     if (parsed.searchParams.has(key)) {
       throw new Error(`Expected query string not to contain key "${key}", but found ${JSON.stringify(parsed.searchParams.get(key))}.`)
     }
+
     return this
   }
 
@@ -2488,6 +2607,7 @@ export class Browser {
     if (actual !== expectedTitle) {
       throw new Error(`Expected page title to be ${JSON.stringify(expectedTitle)}, got ${JSON.stringify(actual)}.`)
     }
+
     return this
   }
 
@@ -2496,6 +2616,7 @@ export class Browser {
     if (!actual.includes(text)) {
       throw new Error(`Expected page title ${JSON.stringify(actual)} to contain ${JSON.stringify(text)}.`)
     }
+
     return this
   }
 
@@ -2503,6 +2624,7 @@ export class Browser {
     if (!(await this.driver.isVisible(selector))) {
       throw new Error(`Expected element "${selector}" to be visible, but it was not.`)
     }
+
     return this
   }
 
@@ -2510,6 +2632,7 @@ export class Browser {
     if (await this.driver.isVisible(selector)) {
       throw new Error(`Expected element "${selector}" to be missing, but it was visible.`)
     }
+
     return this
   }
 
@@ -2518,9 +2641,11 @@ export class Browser {
     if (actual === null) {
       throw new Error(`Input element "${selector}" was not found on the page.`)
     }
+
     if (actual !== expectedValue) {
       throw new Error(`Expected input "${selector}" to have value ${JSON.stringify(expectedValue)}, got ${JSON.stringify(actual)}.`)
     }
+
     return this
   }
 
@@ -2529,9 +2654,11 @@ export class Browser {
     if (checked === null) {
       throw new Error(`Checkbox/radio element "${selector}" was not found on the page.`)
     }
+
     if (!checked) {
       throw new Error(`Expected "${selector}" to be checked, but it was not.`)
     }
+
     return this
   }
 
@@ -2540,9 +2667,11 @@ export class Browser {
     if (checked === null) {
       throw new Error(`Checkbox/radio element "${selector}" was not found on the page.`)
     }
+
     if (checked) {
       throw new Error(`Expected "${selector}" not to be checked, but it was.`)
     }
+
     return this
   }
 
@@ -2557,6 +2686,7 @@ export class Browser {
     if (!result.passed) {
       throw new Error(formatA11yViolations(result.violations))
     }
+
     return this
   }
 
@@ -2572,6 +2702,7 @@ export class Browser {
       await this.onClose()
       return
     }
+
     if (this.driver.close)
       await this.driver.close()
   }
@@ -2586,6 +2717,7 @@ export async function browse<T>(
   options: LaunchOptions & BrowserOptions = {},
 ): Promise<T> {
   const browser = await Browser.launch(options)
+
   try {
     return await callback(browser)
   }

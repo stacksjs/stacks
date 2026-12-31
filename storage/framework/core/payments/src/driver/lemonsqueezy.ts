@@ -177,6 +177,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
       throw new Error('The Lemon Squeezy payment driver needs an API key: set LEMONSQUEEZY_API_KEY or payment.lemonsqueezy.apiKey.')
     if (!config.storeId)
       throw new Error('The Lemon Squeezy payment driver needs a store: set LEMONSQUEEZY_STORE_ID or payment.lemonsqueezy.storeId.')
+
     this.config = config
     this.fetch = options.fetch ?? fetch
   }
@@ -213,6 +214,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
       catch {
         if (!response.ok)
           throw new PaymentProviderError('lemonsqueezy', response.status, response.statusText || text.slice(0, 200), null)
+
         throw new PaymentProviderError('lemonsqueezy', response.status, 'Invalid JSON response from Lemon Squeezy API', null)
       }
     }
@@ -226,6 +228,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
   /** Every page of a list, a hundred at a time, capped to prevent runaway pagination. */
   private async list<A>(path: string, filters: Record<string, string>, maxPages = 100): Promise<Array<Resource<A>>> {
     const all: Array<Resource<A>> = []
+
     for (let page = 1; page <= maxPages; page++) {
       const result = await this.request<Array<Resource<A>>>('GET', path, { query: { ...filters, 'page[number]': String(page), 'page[size]': '100' } })
       const items = result.data ?? []
@@ -234,6 +237,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
       if (items.length === 0 || page >= lastPage)
         return all
     }
+
     return all
   }
 
@@ -244,16 +248,19 @@ export class LemonSqueezyDriver implements PaymentDriver {
   /** Refuse a success page off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
+
     try {
       target = new URL(url)
     }
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl || !this.config.appUrl.trim())
       throw new TypeError(`${label} cannot be verified because payment.lemonsqueezy.appUrl (APP_URL) is not configured`)
+
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -312,11 +319,13 @@ export class LemonSqueezyDriver implements PaymentDriver {
    */
   async refund(paymentId: string, options: RefundOptions = {}): Promise<RefundResult> {
     const attributes: Record<string, number> = {}
+
     if (options.amount) {
       assertMoney(options.amount, 'refund amount')
       const order = await this.request<Resource<OrderAttributes>>('GET', `/orders/${encodeURIComponent(paymentId)}`)
       if (order.data.attributes.currency.toLowerCase() !== options.amount.currency.toLowerCase())
         throw new TypeError(`The refund is in ${options.amount.currency.toUpperCase()}, but the order is in ${order.data.attributes.currency.toUpperCase()}.`)
+
       attributes.amount = options.amount.amount
     }
 
@@ -373,11 +382,13 @@ export class LemonSqueezyDriver implements PaymentDriver {
         throw new TypeError('A Lemon Squeezy subscription checkout needs a subscription variant: a line priced here has no billing interval.')
       if (!this.config.customPriceVariantId)
         throw new TypeError('A checkout line priced here needs a variant to sell it as: set LEMONSQUEEZY_VARIANT_ID or payment.lemonsqueezy.customPriceVariantId.')
+
       const currency = await this.currency()
       if (request.currency && request.currency.toLowerCase() !== currency)
         throw new TypeError(`The checkout is in ${request.currency.toUpperCase()}, but the Lemon Squeezy store sells in ${currency.toUpperCase()}.`)
       if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount <= 0)
         throw new TypeError(`Checkout line "${line.name}" unitAmount must be a positive safe integer in minor units, got ${String(line.unitAmount)}`)
+
       const total: Money = { amount: line.unitAmount * line.quantity, currency }
       assertMoney(total, 'checkout amount')
       variantId = this.config.customPriceVariantId
@@ -449,6 +460,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
   async cancelSubscription(subscriptionId: string, options: { atPeriodEnd?: boolean } = {}): Promise<SubscriptionSummary> {
     if (!options.atPeriodEnd)
       throw new PaymentUnsupportedError('lemonsqueezy', 'an immediate cancellation', 'Lemon Squeezy cancels at the end of the billing period: pass { atPeriodEnd: true }')
+
     const result = await this.request<Resource<SubscriptionAttributes>>('DELETE', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
     return summarizeLemonSqueezySubscription(result.data)
   }
@@ -457,6 +469,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
   async subscriptions(payer: Payer): Promise<SubscriptionSummary[]> {
     if (!payer.email)
       throw new TypeError('Lemon Squeezy finds a payer\'s subscriptions by email: the payer has none.')
+
     const subscriptions = await this.list<SubscriptionAttributes>('/subscriptions', {
       'filter[store_id]': String(this.config.storeId),
       'filter[user_email]': payer.email,
@@ -479,6 +492,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
     if (!customer || !portalUrl) {
       throw new Error('Lemon Squeezy customer portal URL is unavailable for this payer.')
     }
+
     return { id: String(customer.id), url: portalUrl, raw: customer }
   }
 
@@ -519,6 +533,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new TypeError(`Subscription quantity must be a positive integer, got ${quantity}`)
     }
+
     const current = await this.request<Resource<SubscriptionAttributes>>('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`)
     const itemId = current.data.attributes.first_subscription_item?.id
     if (itemId === undefined || itemId === null) {
@@ -526,6 +541,7 @@ export class LemonSqueezyDriver implements PaymentDriver {
     }
 
     const attributes: Record<string, unknown> = { quantity }
+
     if (options.proration === 'always_invoice') {
       attributes.invoice_immediately = true
     }
@@ -567,12 +583,14 @@ export class LemonSqueezyDriver implements PaymentDriver {
     const given = headerOf(request.headers, 'x-signature')
     if (!given)
       throw new WebhookSignatureError('lemonsqueezy', 'there is no X-Signature header')
+
     const expected = Buffer.from(lemonSqueezySignature(request.payload, this.config.webhookSecret))
     const actual = Buffer.from(given.trim())
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
       throw new WebhookSignatureError('lemonsqueezy', 'it is signed with another secret')
 
     let notification: { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, unknown>> }
+
     try {
       notification = JSON.parse(request.payload) as { meta?: { event_name?: string, custom_data?: Record<string, unknown> | null }, data?: Resource<Record<string, unknown>> }
     }

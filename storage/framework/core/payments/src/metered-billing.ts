@@ -136,6 +136,7 @@ export interface UpcomingInvoiceInput<TPlan extends string = string> {
 function toTimestampMs(value: string | Date | null | undefined): number {
   if (value === null || value === undefined || value === '')
     return Number.NaN
+
   return value instanceof Date ? value.getTime() : parseSqlTimestamp(value).getTime()
 }
 
@@ -167,6 +168,7 @@ export function normalizeSpendCapCents(value: unknown): number | null {
     return null
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
     throw new RangeError('spendCapCents must be null or a non-negative integer.')
+
   return value
 }
 
@@ -294,6 +296,7 @@ export function buildUpcomingInvoicePreview<TPlan extends string = string>(
   ]
 
   const overage = calculateOverage(input.usedUnits, input.pricing)
+
   if (overage.amountCents > 0) {
     lineItems.push({
       code: input.overageItem?.code ?? 'usage.overage',

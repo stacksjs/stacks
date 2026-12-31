@@ -7,14 +7,17 @@ function normalizedColumns(
   aliases: ShippingColumnAliases,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+
   for (const [column, candidates] of Object.entries(aliases)) {
     for (const candidate of candidates) {
       if (!Object.prototype.hasOwnProperty.call(input, candidate) || input[candidate] === undefined)
         continue
+
       result[column] = input[candidate]
       break
     }
   }
+
   return result
 }
 

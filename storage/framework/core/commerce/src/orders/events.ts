@@ -79,6 +79,7 @@ const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
  */
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   if (from === to) return true // no-op
+
   return TRANSITIONS[from]?.includes(to) ?? false
 }
 
@@ -91,8 +92,10 @@ async function emitOrderEvent(eventName: string, payload: Record<string, unknown
   try {
     const mod = await import('@stacksjs/events').catch(() => null)
     if (!mod) return
+
     const dispatch = (mod as { dispatch?: (t: string, p: unknown) => void }).dispatch
     if (typeof dispatch !== 'function') return
+
     dispatch(eventName, payload)
   }
   catch {

@@ -14,6 +14,7 @@ export default new Action({
     const result = await licensing.deactivateLicense({ key: request.get('key'), deviceHash: request.get('deviceHash') })
     if (!result.ok)
       return refusal('not-found', 'That license key was not found.')
+
     return response.json({ ok: true, released: result.released })
   },
 })

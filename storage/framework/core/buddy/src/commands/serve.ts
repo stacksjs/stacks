@@ -35,6 +35,7 @@ export function serveApi(buddy: CLI): void {
         await runServeSession('serve:api', options)
         return
       }
+
       if (options?.port)
         process.env.PORT = String(options.port)
       process.env.APP_ENV = process.env.APP_ENV || 'production'
@@ -75,6 +76,7 @@ export function preview(buddy: CLI): void {
         async fetch(req) {
           const url = new URL(req.url)
           let pathname: string
+
           try {
             pathname = decodeURIComponent(url.pathname)
           }

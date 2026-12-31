@@ -17,10 +17,12 @@ export default new Action({
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'The offer id must be a positive whole number.' }, 422)
+
     try {
       const result = await deleteUpsellOffer(id)
       if (!result.ok)
         return response.json({ message: result.message }, result.status)
+
       return response.json({ ok: true })
     }
     catch (error) {

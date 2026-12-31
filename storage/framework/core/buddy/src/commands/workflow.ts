@@ -12,6 +12,7 @@ export function workflow(buddy: CLI): void {
     .action(async (options: { force?: boolean, check?: boolean }) => {
       const root = process.cwd()
       const config = await loadWorkflowConfig(root)
+
       if (options.check) {
         const { renderReviewOsWorkflow } = await import('../workflow-template')
         const file = join(root, '.reviewos/workflows/ci.yml')

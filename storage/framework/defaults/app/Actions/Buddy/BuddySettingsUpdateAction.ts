@@ -21,10 +21,12 @@ export default new Action({
         apiKeys.anthropic = newKeys.anthropic || undefined
         console.log(`Anthropic API key ${newKeys.anthropic ? 'set' : 'cleared'}`)
       }
+
       if (newKeys.openai !== undefined) {
         apiKeys.openai = newKeys.openai || undefined
         console.log(`OpenAI API key ${newKeys.openai ? 'set' : 'cleared'}`)
       }
+
       if (newKeys.claudeCliHost !== undefined) {
         apiKeys.claudeCliHost = newKeys.claudeCliHost || undefined
         console.log(`Claude CLI Host ${newKeys.claudeCliHost ? `set to ${newKeys.claudeCliHost}` : 'cleared'}`)

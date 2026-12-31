@@ -134,6 +134,7 @@ function native(): Record<string, ((...args: unknown[]) => unknown) | undefined>
   const craft = craftRoot()
   const bridge = craft?.scheduledWorkouts
   if (!bridge || typeof bridge !== 'object' || craft?.capabilities?.scheduledWorkouts !== true) return undefined
+
   return bridge as Record<string, ((...args: unknown[]) => unknown) | undefined>
 }
 
@@ -149,8 +150,10 @@ function authorizationOf(value: unknown): ScheduledWorkoutsAuthorization {
 /** A row of `list()`, or null for one that is not a scheduled plan. */
 export function normalizeScheduledWorkout(value: unknown): ScheduledWorkout | null {
   if (!value || typeof value !== 'object') return null
+
   const row = value as Record<string, unknown>
   if (typeof row.id !== 'string' || !row.id || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return null
+
   const out: ScheduledWorkout = { id: row.id.toLowerCase(), date: row.date, complete: row.complete === true }
   if (typeof row.hour === 'number' && Number.isFinite(row.hour)) out.hour = row.hour
   if (typeof row.minute === 'number' && Number.isFinite(row.minute)) out.minute = row.minute
@@ -161,6 +164,7 @@ function call<T>(method: ScheduledWorkoutsMethod, normalize: (value: unknown) =>
   return afterBridge(async () => {
     const bridge = native()
     if (typeof bridge?.[method] !== 'function') throw scheduledWorkoutsUnsupported()
+
     return normalize(await bridge[method](...args))
   })
 }
@@ -171,6 +175,7 @@ export const scheduledWorkouts: ScheduledWorkoutsApi = {
   isSupported: () => afterBridge(async () => {
     const bridge = native()
     if (typeof bridge?.isSupported !== 'function') return false
+
     try {
       return await bridge.isSupported() === true
     }
@@ -186,6 +191,7 @@ export const scheduledWorkouts: ScheduledWorkoutsApi = {
   schedule: (plan) => {
     if (!plan || typeof plan !== 'object' || typeof plan.id !== 'string')
       return Promise.reject(Object.assign(new Error('schedule needs a plan with an id'), { code: 'INVALID_ARGUMENT' }))
+
     return call('schedule', (value) => {
       const row = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
       const out: ScheduleWorkoutResult = { id: (typeof row.id === 'string' ? row.id : plan.id).toLowerCase() }

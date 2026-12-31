@@ -82,6 +82,7 @@ async function osascript(script: string, args: string[], timeoutMs = OSASCRIPT_T
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
+
     try {
       child.kill()
     }
@@ -90,10 +91,12 @@ async function osascript(script: string, args: string[], timeoutMs = OSASCRIPT_T
     }
   }, timeoutMs)
   timer.unref?.()
+
   try {
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     if (timedOut)
       return { ok: false, output: `osascript timed out after ${timeoutMs}ms` }
+
     return { ok: code === 0, output: (code === 0 ? stdout : stderr).trim() }
   }
   finally {
@@ -169,10 +172,12 @@ export class IMessageDriver implements InboxDriver {
     const files = message.files ?? []
     if (!text && files.length === 0)
       throw new Error('Nothing to send.')
+
     const target = this.open((db) => {
       const conversation = this.find(db, conversationId)
       if (!conversation)
         return null
+
       const [latest] = db.messages(conversation.chatGuids, { newestFirst: true, limit: 1 })
       return {
         chatGuid: latest?.chatGuid ?? conversation.chatGuids[0] ?? '',
@@ -183,9 +188,11 @@ export class IMessageDriver implements InboxDriver {
     })
     if (!target || (!target.chatGuid && !target.handle))
       throw new Error('Messages has no chat for this conversation.')
+
     const result = await this.runScript(SEND_SCRIPT, [target.chatGuid, target.handle, target.service, text, ...files.map(f => f.path)])
     if (!result.ok)
       throw new Error(`Messages did not send it: ${result.output || 'no reason given'}`)
+
     return { id: null, sentAt: Date.now() }
   }
 
@@ -217,6 +224,7 @@ export class IMessageDriver implements InboxDriver {
       this.contacts = Contacts.load(this.addressBookDir)
       this.contactsLoadedAt = Date.now()
     }
+
     return this.contacts
   }
 
@@ -237,20 +245,24 @@ export class IMessageDriver implements InboxDriver {
       const file = this.open(db => db.attachmentFile(ref.slice('group:'.length)))
       if (!file)
         return imageResponse(null)
+
       try {
         const root = realpathSync(dirname(this.databasePath))
         const resolved = realpathSync(file)
         if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
           return imageResponse(null)
+
         const stat = statSync(resolved)
         if (!stat.isFile() || stat.size > 10 * 1024 * 1024)
           return imageResponse(null)
+
         return imageResponse(new Uint8Array(readFileSync(resolved)))
       }
       catch {
         return imageResponse(null)
       }
     }
+
     return imageResponse(this.names().photo(ref))
   }
 
@@ -283,6 +295,7 @@ export class IMessageDriver implements InboxDriver {
   async status(): Promise<InboxStatus> {
     if (this.platform !== 'darwin')
       return { connected: false, detail: 'iMessage is only available on a Mac.', needs: 'unsupported-platform' }
+
     try {
       this.open(() => undefined)
       return { connected: true, detail: 'Reading Messages on this Mac.' }
@@ -290,6 +303,7 @@ export class IMessageDriver implements InboxDriver {
     catch (error) {
       if (error instanceof MessagesAccessError && error.needsFullDiskAccess && existsSync(dirname(this.databasePath)))
         return { connected: false, detail: 'Grant Full Disk Access in System Settings > Privacy & Security.', needs: 'full-disk-access' }
+
       return { connected: false, detail: 'Sign in to Messages on this Mac.', needs: 'messages-signed-out' }
     }
   }
@@ -375,6 +389,7 @@ export class IMessageDriver implements InboxDriver {
       return { mode: 'confirm', removed: true, detail: 'Already gone from Messages.' }
 
     const names = this.rowNames(conversation)
+
     if (this.controller && names.length > 0) {
       const result = await this.controller.remove(names, url, this.confirmDeletes)
       return {
@@ -404,9 +419,11 @@ export class IMessageDriver implements InboxDriver {
   async unarchive(conversationId: string): Promise<void> {
     if (!this.controller)
       return
+
     const conversation = this.open(db => this.find(db, conversationId))
     if (!conversation || conversation.messageCount > 0)
       return
+
     const names = this.rowNames(conversation)
     if (names.length > 0)
       await this.controller.recover(names)
@@ -415,17 +432,21 @@ export class IMessageDriver implements InboxDriver {
   async attachment(attachment: InboxAttachment): Promise<Response> {
     if (!attachment.path)
       return new Response('Not found', { status: 404 })
+
     let safePath: string
+
     try {
       const root = realpathSync(dirname(this.databasePath))
       const resolved = realpathSync(attachment.path)
       if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
         return new Response('Not found', { status: 404 })
+
       safePath = resolved
     }
     catch {
       return new Response('Not found', { status: 404 })
     }
+
     return new Response(Bun.file(safePath), {
       headers: {
         'content-type': attachment.mimeType ?? 'application/octet-stream',

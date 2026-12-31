@@ -268,6 +268,7 @@ export function isPrivateHost(host: string): boolean {
     return true
 
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value)
+
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])]
     if (a === 10 || a === 127 || a === 0)
@@ -281,6 +282,7 @@ export function isPrivateHost(host: string): boolean {
       return true
     if (a === 169 && b === 254)
       return true
+
     return false
   }
 
@@ -290,6 +292,7 @@ export function isPrivateHost(host: string): boolean {
     // Unique-local fc00::/7 and link-local fe80::/10.
     if (/^f[cd]/.test(value) || /^fe[89ab]/.test(value))
       return true
+
     return false
   }
 
@@ -334,6 +337,7 @@ export function dnsPublishingAllowed(input: {
   sites?: Record<string, { domain?: string | string[] } | null | undefined>
   env?: NodeJS.ProcessEnv
 }): boolean {
+
   if (input.provider !== 'ssh')
     return true
 
@@ -371,10 +375,12 @@ export function mergeSshStatePin(
     return next
 
   const merged: Record<string, unknown> = { ...existing }
+
   for (const [key, value] of Object.entries(next)) {
     if (value !== undefined && value !== null && value !== '')
       merged[key] = value
   }
+
   return merged
 }
 
@@ -387,6 +393,7 @@ export function sshStatePin(input: {
   lanIp?: string
   bootstrapVersion?: number
 }): Record<string, unknown> {
+
   return {
     provider: 'ssh',
     stackName: input.stackName,
@@ -524,6 +531,7 @@ function normalizeSshRole(raw?: string): SshHostRole {
   const role = String(raw ?? '').trim().toLowerCase()
   if (role === 'worker' || role === 'web' || role === 'cron' || role === 'app')
     return role
+
   return 'app'
 }
 
@@ -574,6 +582,7 @@ export function resolveSshFleetTargets(
     const dedupeKey = `${host}:${port}:${role}`
     if (seen.has(dedupeKey))
       continue
+
     seen.add(dedupeKey)
 
     const key = entry.privateKeyPath || env.TS_CLOUD_SSH_KEY
@@ -599,6 +608,7 @@ export function resolveSshFleetTargets(
   // Single-host env-var override fallback when no host array is declared.
   if (all.length === 0) {
     const single = resolveSshTarget(cloudConfig, env)
+
     if (single) {
       const target: SshFleetTarget = { ...single, role: 'app' }
       all.push(target)
@@ -633,6 +643,7 @@ export function planFleetRollingDeploy(
       return options.healthCheckUrl.trim()
     if (target.role === 'app' || target.role === 'web')
       return `http://${target.host}/up`
+
     return undefined
   }
 
@@ -774,6 +785,7 @@ export async function executeFleetRollingDeploy(
     const url = target.healthCheckUrl
     if (!url)
       return { ok: true }
+
     const response = await fetch(url, { headers: healthCheckHeaders(), signal: AbortSignal.timeout(5000) })
     return {
       ok: response.ok,
@@ -787,6 +799,7 @@ export async function executeFleetRollingDeploy(
 
     // Process each batch with concurrency bounded by plan.maxConcurrency.
     const batchSize = Math.max(1, plan.maxConcurrency)
+
     for (let offset = 0; offset < batch.targets.length; offset += batchSize) {
       const slice = batch.targets.slice(offset, offset + batchSize)
       const sliceOutcomes = await Promise.all(
@@ -817,6 +830,7 @@ export async function executeFleetRollingDeploy(
       outcomes.push(...sliceOutcomes)
 
       const failed = sliceOutcomes.find(entry => entry.health && !entry.health.healthy)
+
       if (failed && failed.health) {
         const label = failed.target.name ? `${failed.target.name} (${failed.target.host})` : failed.target.host
         const rollbackNote = failed.health.rolledBack

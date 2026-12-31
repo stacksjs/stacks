@@ -5,6 +5,7 @@ export function assertSafeSqlIdentifier(identifier: string, label = 'identifier'
   if (!SAFE_SQL_IDENT_RE.test(trimmed)) {
     throw new Error(`Unsafe SQL ${label}: ${identifier}`)
   }
+
   return trimmed
 }
 
@@ -31,6 +32,7 @@ export function resolveSafePagination(input: {
   maxPerPage?: number
   maxPage?: number
 }): { page: number, perPage: number, offset: number } {
+
   const maxPerPage = Math.max(1, input.maxPerPage ?? 100)
   const defaultPerPage = Math.min(maxPerPage, Math.max(1, input.defaultPerPage ?? 25))
   const maxPage = Math.max(1, input.maxPage ?? 10_000)

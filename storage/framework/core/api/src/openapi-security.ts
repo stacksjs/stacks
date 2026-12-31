@@ -116,6 +116,7 @@ function parseReference(reference: string): ParsedReference | undefined {
   // `!auth` removes inherited middleware; it adds no requirement.
   if (!trimmed || trimmed.startsWith('!'))
     return undefined
+
   const colon = trimmed.indexOf(':')
   const name = (colon === -1 ? trimmed : trimmed.slice(0, colon)).toLowerCase()
   const params = colon === -1 ? [] : trimmed.slice(colon + 1).split(',').map(param => param.trim()).filter(Boolean)
@@ -141,20 +142,25 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
   const scopes: string[] = []
   let authorized = false
   let throttled = false
+
   for (const reference of middleware ?? []) {
     const parsed = parseReference(reference)
     if (!parsed)
       continue
+
     const exact = referenceKey(parsed)
     const schemes = exact !== parsed.name && exact in mapping ? mapping[exact] : mapping[parsed.name]
+
     if (schemes && schemes.length > 0) {
       const dedupedSchemes = [...new Set(schemes)]
       const key = dedupedSchemes.join('|')
+
       if (!seenRequirementKeys.has(key)) {
         seenRequirementKeys.add(key)
         requirements.push(dedupedSchemes)
       }
     }
+
     if (AUTHORIZING.has(parsed.name))
       authorized = true
     // `abilities:a,b` (token abilities) and `api:a,b` (API key scopes).
@@ -163,17 +169,21 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
       if (parsed.name === 'api' && parsed.params.length > 0)
         authorized = true
     }
+
     if (THROTTLING.has(parsed.name))
       throttled = true
   }
 
   let security: Array<Record<string, string[]>> = [{}]
+
   for (const alternatives of requirements) {
     const next: Array<Record<string, string[]>> = []
+
     for (const combination of security) {
       for (const scheme of alternatives)
         next.push({ ...combination, [scheme]: [] })
     }
+
     security = next
   }
 

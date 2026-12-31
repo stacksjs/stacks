@@ -33,6 +33,7 @@ export function summarizeBuiltGraph(files: readonly BuiltGraphFile[]): BuiltGrap
 export function validateBuiltGraph(graph: BuiltGraph, label: string): void {
   if (!graph || !Array.isArray(graph.files) || graph.files.length === 0)
     throw new Error(`${label} has no retained built files`)
+
   for (const file of graph.files) {
     if (!isSafePortableRelativePath(file.path) || extname(file.path) !== '.js')
       throw new Error(`${label} contains an invalid built-file path`)
@@ -41,9 +42,11 @@ export function validateBuiltGraph(graph: BuiltGraph, label: string): void {
     if (!/^[a-f\d]{64}$/.test(file.sha256))
       throw new Error(`${label} contains an invalid built-file SHA-256`)
   }
+
   const paths = graph.files.map(file => file.path)
   if (new Set(paths).size !== paths.length)
     throw new Error(`${label} contains duplicate built-file paths`)
+
   const sortedPaths = [...paths].sort((left, right) => left.localeCompare(right))
   if (paths.some((path, index) => path !== sortedPaths[index]))
     throw new Error(`${label} built-file paths are not sorted`)
@@ -68,6 +71,7 @@ function resolveLocalImport(importer: string, specifier: string, root: string): 
     throw new Error(`Cannot resolve local built import ${specifier} from ${relative(root, importer)}`)
   if (extname(match) !== '.js')
     throw new Error(`Built graph contains a non-JavaScript local import: ${relative(root, match)}`)
+
   const canonical = realpathSync(match)
   assertInside(root, canonical)
   return canonical
@@ -87,8 +91,10 @@ export async function readBuiltGraph(entry: string, graphRoot: string): Promise<
   while (pending.length > 0) {
     const file = pending.pop()!
     if (visited.has(file)) continue
+
     visited.add(file)
     const source = await Bun.file(file).text()
+
     for (const imported of transpiler.scanImports(source)) {
       if (imported.path.startsWith('.'))
         pending.push(resolveLocalImport(file, imported.path, root))
@@ -103,5 +109,6 @@ export async function readBuiltGraph(entry: string, graphRoot: string): Promise<
       sha256: sha256(contents),
     }
   }))
+
   return summarizeBuiltGraph(files)
 }

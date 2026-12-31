@@ -54,12 +54,15 @@ export function parseScaffoldName(
     const parts = trimmed.split('/')
     if (parts.length !== 2)
       throw new Error(`Invalid scoped package name "${rawName}".`)
+
     const [scope, pkg] = parts
     if (!scope || !pkg || !/^@[A-Za-z0-9._-]+$/.test(scope) || !/^[A-Za-z0-9._-]+$/.test(pkg) || pkg === '.' || pkg === '..' || pkg.includes('..'))
       throw new Error(`Invalid scoped package name "${rawName}".`)
+
     const className = toPascal(pkg)
     if (!className)
       throw new Error(`Invalid scoped package name "${rawName}".`)
+
     return {
       className,
       relDir: scope,
@@ -125,11 +128,13 @@ export function resolveScaffoldPath(targetDir: string, relativeFile: string): st
 export function pluralizeWord(word: string): string {
   if (!word)
     return word
+
   const lower = word.toLowerCase()
   if (lower.endsWith('s') || lower.endsWith('x') || lower.endsWith('z') || lower.endsWith('ch') || lower.endsWith('sh'))
     return `${word}es`
   if (lower.endsWith('y') && !/[aeiou]y$/.test(lower))
     return `${word.slice(0, -1)}ies`
+
   return `${word}s`
 }
 
@@ -170,6 +175,7 @@ export function stubPlaceholders(stubName: string, cwd?: string): Set<string> {
   const customPath = join(cwd ?? projectPath(), 'stubs', `${stubName}.stub`)
   if (!existsSync(customPath))
     return new Set()
+
   return new Set([...readFileSync(customPath, 'utf8').matchAll(/\{\{(\w+)\}\}/g)].map(match => match[1]!))
 }
 

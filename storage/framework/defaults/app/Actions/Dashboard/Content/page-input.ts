@@ -21,6 +21,7 @@ export function parsePageInput(inputRequest: RequestInstance): { data: PageInput
   catch (error) {
     if (error instanceof InputValidationError)
       return { message: error.message }
+
     throw error
   }
 

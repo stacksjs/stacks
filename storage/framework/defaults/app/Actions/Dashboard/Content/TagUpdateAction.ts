@@ -80,6 +80,7 @@ export default new Action({
     catch (error) {
       if (isUniqueViolation(error))
         return response.json({ message: 'A tag with that name or slug already exists.' }, 422)
+
       return dashboardOperationalError(error, 'Tag could not be updated.', 'TagUpdateAction', 500)
     }
   },

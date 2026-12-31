@@ -59,9 +59,11 @@ export interface ResolvedAndroidMobileConfig extends Omit<AndroidMobileConfig, '
 function normalizeUrlCandidate(rawUrl: string | undefined): string | undefined {
   const trimmed = rawUrl?.trim()
   if (!trimmed) return undefined
+
   try {
     const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined
+
     return parsed.toString().replace(/\/+$/, '')
   }
   catch {
@@ -77,6 +79,7 @@ export function deriveMobileReverseDnsId(
 ): string | undefined {
   const cleanSuffix = (suffix || 'app').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'app'
   const normalized = normalizeUrlCandidate(url)
+
   if (normalized) {
     try {
       const host = new URL(normalized).hostname.toLowerCase().replace(/^www\./, '')
@@ -84,6 +87,7 @@ export function deriveMobileReverseDnsId(
         || host.endsWith('.localhost')
         || host.endsWith('.local')
         || /^\d+(?:\.\d+){3}$/.test(host)
+
       if (!isLocal && host.includes('.')) {
         const reversed = host.split('.').filter(Boolean).reverse()
         const safe = reversed.map(part => part.replace(/[^a-z0-9]/g, '')).filter(Boolean)
@@ -92,8 +96,10 @@ export function deriveMobileReverseDnsId(
     }
     catch {}
   }
+
   const cleanSlug = (slug ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   if (!cleanSlug) return undefined
+
   return `com.stacks.${cleanSlug}`
 }
 
@@ -101,6 +107,7 @@ export function deriveMobileReverseDnsId(
 export function deriveMobileUrlScheme(nameOrSlug: string | undefined): string | undefined {
   const compact = (nameOrSlug ?? '').trim().replace(/^@[^/]+\//, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   if (!compact || !/^[a-z]/.test(compact)) return undefined
+
   return compact
 }
 
@@ -109,6 +116,7 @@ function mergeCapabilities(
   platform: MobileCapabilities | undefined,
 ): MobileCapabilities | undefined {
   if (!shared && !platform) return undefined
+
   return { ...(shared ?? {}), ...(platform ?? {}) }
 }
 
@@ -117,14 +125,18 @@ function mergeNativeAssets(
   platform: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
   if (!shared && !platform) return undefined
+
   const merged: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(shared ?? {})) {
     if (value) merged[key] = value
   }
+
   for (const [key, value] of Object.entries(platform ?? {})) {
     if (!value) delete merged[key]
     else merged[key] = value
   }
+
   return Object.keys(merged).length > 0 ? merged : undefined
 }
 
@@ -140,10 +152,12 @@ function inferRenderer(
 ): 'web' | 'native' | undefined {
   if (explicit !== undefined) return explicit
   if (options.webAssets || options.remoteSiteSelection) return undefined
+
   const screenKeys = Object.keys(options.nativeScreens ?? {})
   if (!screenKeys.length) return undefined
   if (!options.url) return 'native'
   if (options.tabs?.length) return 'native'
+
   return undefined
 }
 
@@ -152,6 +166,7 @@ function resolveSplashWithPreloadRoutes(
   tabs: Array<{ id: string, title: string, symbol?: string }> | undefined,
 ): MobileSplashConfig | false | undefined {
   if (splash === false || splash === undefined) return splash
+
   if (splash.waitsForReady && splash.preloadRoutes === undefined && tabs?.length) {
     const inferredRoutes = tabs
       .map(tab => tab.id)
@@ -159,15 +174,18 @@ function resolveSplashWithPreloadRoutes(
     if (inferredRoutes.length > 0)
       return { ...splash, preloadRoutes: [...new Set(inferredRoutes)] }
   }
+
   return splash
 }
 
 function parsePositiveInt(value: string | number | undefined): number | undefined {
   if (typeof value === 'number') return Number.isInteger(value) && value > 0 ? value : undefined
+
   if (typeof value === 'string' && value.trim()) {
     const parsed = Number.parseInt(value.trim(), 10)
     return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
   }
+
   return undefined
 }
 

@@ -182,10 +182,12 @@ export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise
   await Promise.all([
     (async () => {
       if (!destinations.email.length) return
+
       try {
         const html = await alertHtml(alert, appName)
         const sent = await (deps.sendEmail ?? defaultSendEmail)({ to: [...destinations.email], subject, text: body, html })
         if (!sent.success) throw new Error(sent.message || 'the mailer refused it')
+
         result.mailed = true
       }
       catch (error) {
@@ -194,11 +196,13 @@ export async function sendAlert(alert: Alert, deps: SendAlertDeps = {}): Promise
     })(),
     (async () => {
       if (!destinations.discordWebhookUrl) return
+
       try {
         // The subject becomes the embed title (256 at most) and the body its
         // description (4096 at most), which Discord shows as one card.
         const posted = await (deps.postDiscord ?? defaultPostDiscord)({ subject: subject.slice(0, 256), content: body.slice(0, 4000) }, destinations.discordWebhookUrl)
         if (!posted.success) throw new Error(posted.message || 'Discord refused it')
+
         result.posted = true
       }
       catch (error) {

@@ -9,6 +9,7 @@ class InterruptedWorkflowRead extends Error {}
 /** Only retry recognized interruptions, before interpreting any workflow evidence. */
 export function isInterruptedWorkflowRead(error: unknown): boolean {
   if (!(error instanceof Error)) return false
+
   const failure = error as Error & { code?: string, cause?: { code?: string } }
   return error instanceof InterruptedWorkflowRead
     || error.name === 'TimeoutError'
@@ -19,6 +20,7 @@ export function isInterruptedWorkflowRead(error: unknown): boolean {
 /** The installed CLI owns interactive authentication; CI supplies a scoped key. */
 export function projectWorkflowClient(config: WorkflowConfig): ReturnType<typeof reviewOsWorkflows> {
   if (process.env.REVIEWOS_TOKEN) return reviewOsWorkflows({ origin: config.origin, repository: config.repository, token: process.env.REVIEWOS_TOKEN })
+
   const instance = config.origin.replace(/\/$/, '')
   return reviewOsWorkflows({ origin: config.origin, repository: config.repository, fetch: async (input, init) => {
     const url = new URL(String(input))
@@ -30,11 +32,13 @@ export function projectWorkflowClient(config: WorkflowConfig): ReturnType<typeof
     init?.signal?.addEventListener('abort', abort, { once: true })
     try {
       const [body, error, code] = await Promise.all([boundedBody(new Response(child.stdout), 1_048_576), boundedBody(new Response(child.stderr), 65536), child.exited])
+
       if (code !== 0) {
         const diagnostics = new TextDecoder().decode(error).trim()
         const firstLine = diagnostics.split('\n', 1)[0] ?? ''
         const connectionPrefix = `Could not reach ${instance}: `
         const connectionCode = firstLine.startsWith(connectionPrefix) ? firstLine.slice(connectionPrefix.length).split(':', 1)[0] ?? '' : ''
+
         if ((init?.method ?? 'GET') === 'GET' && (
           retryableConnectionCodes.has(connectionCode)
           || /^The server answered (502|503|504)$/.test(firstLine)
@@ -43,6 +47,7 @@ export function projectWorkflowClient(config: WorkflowConfig): ReturnType<typeof
         )) throw new InterruptedWorkflowRead(firstLine || 'ReviewOS workflow read timed out')
         throw new Error(`ReviewOS refused the workflow request. ${diagnostics} Use the current ReviewOS CLI and reviewos login.`)
       }
+
       return new Response(new TextDecoder().decode(body), { headers: { 'content-type': 'application/json' } })
     }
     finally {

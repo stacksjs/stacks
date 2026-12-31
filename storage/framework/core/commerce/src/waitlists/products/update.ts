@@ -4,6 +4,7 @@ import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
 import { type WaitlistProductWriteData, productWaitlistWriteData } from './write-data'
+
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
 type WaitlistProductUpdate = WaitlistProductWriteData<UpdateModelData<typeof WaitlistProduct>>
 

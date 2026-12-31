@@ -17,6 +17,7 @@ export default new Action({
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)
+
     try {
       return response.json({ delivery: serializeWebhookDelivery(await sendTestWebhook(id)) }, 202)
     }

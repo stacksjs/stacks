@@ -52,10 +52,12 @@ function projectRootFor(cwd: string): string {
 function storageAncestors(directory: string): string[] {
   const segments = directory.split(sep)
   const candidates: string[] = []
+
   for (let i = segments.length - 1; i > 0; i--) {
     if (segments[i] === 'storage')
       candidates.push(segments.slice(0, i).join(sep) || sep)
   }
+
   return candidates
 }
 
@@ -181,6 +183,7 @@ export function findProjectRoot(from: string = process.cwd()): string | null {
     const parent = dirname(directory)
     if (parent === directory)
       return null
+
     directory = parent
   }
 }
@@ -277,6 +280,7 @@ export function localDefaultsRoot(projectRoot: string): string | null {
     if (existsSync(join(candidate, 'package.json')) && !isUnbuiltDefaults(candidate))
       return candidate
   }
+
   return null
 }
 
@@ -308,6 +312,7 @@ export function packagedDefaultsRoot(projectRoot: string = projectPath()): strin
   // config/deps.ts before installing anything) keeps answering "not
   // installed" afterwards. Not memoised while missing, for the same reason.
   const local = localDefaultsRoot(projectRoot)
+
   if (local) {
     packagedDefaultsRoots.set(projectRoot, local)
     return local
@@ -319,6 +324,7 @@ export function packagedDefaultsRoot(projectRoot: string = projectPath()): strin
     return null
 
   let root: string | null = null
+
   try {
     const resolved = dirname(Bun.resolveSync('@stacksjs/defaults/package.json', projectRoot))
     if (isInstalledDefaultsRoot(resolved) && existsSync(join(resolved, 'package.json')))
@@ -371,6 +377,7 @@ export function linkPackagedDefaults(projectRoot: string = projectPath()): boole
   const link = join(projectRoot, 'storage', VENDORED_DEFAULTS)
 
   let existing: ReturnType<typeof lstatSync> | undefined
+
   try {
     existing = lstatSync(link)
   }

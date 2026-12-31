@@ -154,6 +154,7 @@ const PROCESS_DECOY_KEY = randomBytes(32).toString('hex')
 function parseTransports(stored: string | undefined): PublicKeyCredentialDescriptorJSON['transports'] {
   if (!stored)
     return undefined
+
   try {
     const parsed = JSON.parse(stored)
     const known = knownTransports(parsed)
@@ -255,6 +256,7 @@ export async function updatePasskeyCounter(
         query = query.lockForUpdate()
       const current = await query.executeTakeFirst()
       if (!current) return false
+
       await db.updateTable('passkeys')
         .set({ last_used_at: sqlDateTime() } as never)
         .where('id', '=', passkeyId)
@@ -291,11 +293,14 @@ export async function setCurrentRegistrationOptions(
   // a "passkey" that nothing can ever match. Reject up front so the
   // caller sees a clear error instead of a soft-fail at next login.
   if (!verified.verified) throw new Error('[auth/passkey] Registration is not verified')
+
   const credentialId = verified.registrationInfo?.credential.id
   const credentialPublicKey = verified.registrationInfo?.credential.publicKey
+
   if (!credentialId) {
     throw new Error('[auth/passkey] WebAuthn registration response is missing credential.id')
   }
+
   if (!credentialPublicKey) {
     throw new Error('[auth/passkey] WebAuthn registration response is missing credential.publicKey')
   }
@@ -411,6 +416,7 @@ export async function consumeWebAuthnChallenge(
     .execute()
 
   if (mutationCount(claimed) !== 1) return null
+
   const expiresAt = parseSqlDateTime(row.expires_at)?.getTime() ?? 0
   if (Date.now() >= expiresAt) return null
 

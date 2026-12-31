@@ -109,6 +109,7 @@ function canonicalizeValue(value: unknown, seen = new WeakSet<object>()): string
     return 'null'
   if (value === undefined)
     return 'undefined'
+
   const type = typeof value
   if (type === 'string' || type === 'number' || type === 'boolean')
     return JSON.stringify(value)
@@ -130,15 +131,18 @@ function canonicalizeValue(value: unknown, seen = new WeakSet<object>()): string
     return '"[AbortSignal]"'
 
   seen.add(obj)
+
   try {
     if (Array.isArray(obj))
       return `[${obj.map(item => canonicalizeValue(item, seen)).join(',')}]`
+
     if (obj instanceof Map) {
       const entries = [...obj.entries()]
         .map(([k, v]) => `${canonicalizeValue(k, seen)}:${canonicalizeValue(v, seen)}`)
         .sort()
       return `Map{${entries.join(',')}}`
     }
+
     if (obj instanceof Set) {
       const items = [...obj.values()].map(v => canonicalizeValue(v, seen)).sort()
       return `Set[${items.join(',')}]`
@@ -147,12 +151,15 @@ function canonicalizeValue(value: unknown, seen = new WeakSet<object>()): string
     const record = obj as Record<string, unknown>
     const keys = Object.keys(record).sort()
     const parts: string[] = []
+
     for (const k of keys) {
       const v = record[k]
       if (v === undefined)
         continue
+
       parts.push(`${JSON.stringify(k)}:${canonicalizeValue(v, seen)}`)
     }
+
     return `{${parts.join(',')}}`
   }
   finally {
@@ -194,9 +201,12 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
   function evictIfNeeded(): void {
     if (entries.size <= maxEntries)
       return
+
     const timestamp = now()
+
     if (nextExpiry <= timestamp) {
       nextExpiry = Number.POSITIVE_INFINITY
+
       for (const [hash, entry] of entries) {
         if (isExpired(entry, timestamp))
           entries.delete(hash)
@@ -204,10 +214,12 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
           nextExpiry = Math.min(nextExpiry, entry.expiresAt)
       }
     }
+
     while (entries.size > maxEntries) {
       const oldestKey = entries.keys().next().value
       if (oldestKey === undefined)
         break
+
       entries.delete(oldestKey)
       evictions++
     }
@@ -218,6 +230,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
       return provided
     if (!embedder)
       return undefined
+
     return await embedder(key)
   }
 
@@ -231,6 +244,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
     // 1. O(1) exact-hash fast path (never calls embedder!)
     const exact = entries.get(hash)
+
     if (exact) {
       if (isExpired(exact, timestamp)) {
         entries.delete(hash)
@@ -249,6 +263,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
     // 2. Cosine-similarity lookup across cached embeddings within the SAME scope
     const queryEmbedding = await resolveEmbedding(key, getOptions.embedding)
+
     if (queryEmbedding && queryEmbedding.length > 0) {
       const threshold = getOptions.threshold !== undefined && Number.isFinite(getOptions.threshold)
         ? getOptions.threshold
@@ -263,11 +278,14 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
           expiredHashes.push(entry.hash)
           continue
         }
+
         if (entry.scope !== scope)
           continue
         if (!entry.embedding || entry.embedding.length !== queryEmbedding.length)
           continue
+
         const sim = cosineSimilarity(queryEmbedding, entry.embedding)
+
         if (sim >= threshold && sim > bestSimilarity) {
           bestSimilarity = sim
           bestEntry = entry
@@ -340,6 +358,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
 
       let cacheKey: string
       let effectiveScope = baseScope
+
       if (wrapOptions.keyExtractor) {
         cacheKey = wrapOptions.keyExtractor(prompt, ...rest)
       }
@@ -358,6 +377,7 @@ export function createSemanticCache<T = string>(options: SemanticCacheOptions = 
       const hash = hashPrompt(effectiveScope, cacheKey)
       const timestamp = now()
       const exact = entries.get(hash)
+
       if (exact && !isExpired(exact, timestamp)) {
         touch(exact)
         exactHits++

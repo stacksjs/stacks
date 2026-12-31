@@ -58,6 +58,7 @@ export default defineValidator({
 
     if (value < min)
       return min === 0
+
         ? `The ${field} must be 0 or greater.`
         : `The ${field} must be at least ${min}.`
 

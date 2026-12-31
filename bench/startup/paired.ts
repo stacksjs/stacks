@@ -48,6 +48,7 @@ export function summarizePairedMetric<T extends PairedSample>(
   value: (sample: T) => number,
 ): PairedMetricSummary {
   validatePairedSamples(samples, pairs)
+
   for (const sample of samples) {
     const measurement = value(sample)
     if (!Number.isFinite(measurement) || measurement <= 0)

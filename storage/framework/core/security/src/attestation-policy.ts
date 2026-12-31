@@ -40,8 +40,10 @@ const STRICT_SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-
 
 function parseSemver(v: string): ParsedSemver | null {
   if (typeof v !== 'string') return null
+
   const m = STRICT_SEMVER_RE.exec(v.trim())
   if (!m) return null
+
   return {
     major: Number(m[1]),
     minor: Number(m[2]),
@@ -57,20 +59,25 @@ function compareSemver(a: ParsedSemver, b: ParsedSemver): number {
   if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0
   if (a.prerelease.length === 0) return 1
   if (b.prerelease.length === 0) return -1
+
   const len = Math.max(a.prerelease.length, b.prerelease.length)
+
   for (let i = 0; i < len; i++) {
     const ai = a.prerelease[i]
     const bi = b.prerelease[i]
     if (ai === undefined) return -1
     if (bi === undefined) return 1
     if (ai === bi) continue
+
     const aNum = /^\d+$/.test(ai)
     const bNum = /^\d+$/.test(bi)
     if (aNum && bNum) return Number(ai) - Number(bi)
     if (aNum) return -1
     if (bNum) return 1
+
     return ai < bi ? -1 : 1
   }
+
   return 0
 }
 
@@ -86,6 +93,7 @@ export function evaluateAttestationPolicy(
 
   const actualVer = parseSemver(claim.firmwareVersion)
   const minVer = parseSemver(policy.minFirmwareVersion)
+
   if (!actualVer || !minVer) {
     failures.push(`Invalid firmware semver "${claim.firmwareVersion}" (minimum "${policy.minFirmwareVersion}")`)
   }
@@ -94,6 +102,7 @@ export function evaluateAttestationPolicy(
   }
 
   const normalizedAllowed = new Set(policy.allowedMeasurementsSha256.map(h => h.trim().toLowerCase()))
+
   if (!normalizedAllowed.has(claim.measurementSha256.trim().toLowerCase())) {
     failures.push('Device PCR/boot measurement digest is not in trusted allowlist')
   }
@@ -117,6 +126,7 @@ export function evaluateAttestationPolicy(
   }
   else {
     const ageMs = nowMs - claim.attestedAtMs
+
     if (ageMs > maxAgeMs || ageMs < -30_000) {
       failures.push(`Attestation timestamp stale or skewed (age ${Math.round(ageMs / 1000)} s, max ${Math.round(maxAgeMs / 1000)} s)`)
     }

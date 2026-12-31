@@ -10,24 +10,30 @@ export type _PausedRequestIndexNotAny = AssertTrue<IsAny<PausedRequest[string]> 
 // Cdp.send narrows known CDP command return types without explicit type args
 type GetVersionResult = Awaited<ReturnType<typeof sendGetVersion>>
 declare const cdp: Cdp
+
 function sendGetVersion() {
   return cdp.send('Browser.getVersion')
 }
+
 export type _GetVersionNarrowed = AssertTrue<GetVersionResult['userAgent'] extends string ? true : false>
 export type _GetVersionMatchesMap = AssertTrue<GetVersionResult extends CdpCommandResultMap['Browser.getVersion'] ? true : false>
 
 // Cdp.evaluate defaults to unknown, never any
 type DefaultEval = Awaited<ReturnType<typeof evalDefault>>
+
 function evalDefault() {
   return cdp.evaluate('1 + 1')
 }
+
 export type _EvalDefaultNotAny = AssertTrue<IsAny<DefaultEval> extends false ? true : false>
 
 // Cdp.once narrows known event payloads via CdpEventMap
 type PausedEvent = Awaited<ReturnType<typeof oncePaused>>
+
 function oncePaused() {
   return cdp.once('Fetch.requestPaused')
 }
+
 export type _OncePausedNarrowed = AssertTrue<PausedEvent extends CdpEventMap['Fetch.requestPaused'] ? true : false>
 
 // FactoryBuilder.for / .has / .hasAttached accept strongly-typed interfaces without any

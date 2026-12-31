@@ -55,6 +55,7 @@ function flattenAddresses(addresses: Address[] | undefined): Mailbox[] {
   return (addresses || []).flatMap((address) => {
     if ('group' in address && Array.isArray(address.group))
       return address.group
+
     return [address as Mailbox]
   })
 }
@@ -64,6 +65,7 @@ function mailbox(address: Address | undefined): Mailbox | undefined {
     return undefined
   if ('group' in address && Array.isArray(address.group))
     return address.group[0]
+
   return address as Mailbox
 }
 
@@ -76,6 +78,7 @@ export function inboundAttachmentName(filename: string | null | undefined, index
 
   if (!normalized || normalized === '.' || normalized === '..')
     return `attachment-${index + 1}`
+
   return normalized
 }
 
@@ -90,6 +93,7 @@ export function inboundMessageStorageId(messageId: string): string {
     .slice(0, 240)
   if (!normalized || normalized === '.' || normalized === '..')
     throw new TypeError('Inbound email object has no safe message identifier.')
+
   return normalized
 }
 
@@ -105,10 +109,13 @@ export function sesMarkedInfected(metadata: { virusVerdict?: unknown } | null | 
 async function scanAttachments(attachments: ParsedInboundAttachment[], options: ParseInboundEmailOptions): Promise<void> {
   const enabled = options.scan ?? scanEnabled('email')
   if (!enabled) return
+
   const failClosed = malwareConfig().failClosed
+
   for (const attachment of attachments) {
     const result = await scan(attachment.content)
     attachment.verdict = result.verdict
+
     if (result.verdict === 'infected' || result.verdict === 'suspicious') {
       attachment.withheld = true
       attachment.signature = result.signature
@@ -191,11 +198,13 @@ export interface ParsedMailbox {
 export function parseMailbox(raw: string): ParsedMailbox | null {
   if (typeof raw !== 'string')
     return null
+
   const trimmed = raw.replace(/[\r\n]+/g, ' ').trim()
   if (!trimmed || trimmed.length > 512)
     return null
 
   const angleMatch = trimmed.match(/^(.*?)<\s*([^<>\s@]+@[^<>\s@]+\.[^<>\s@]+)\s*>\s*$/)
+
   if (angleMatch) {
     const rawName = (angleMatch[1] ?? '').trim().replace(/^"(.*)"$/, '$1').replace(/\\(["\\])/g, '$1').trim()
     const address = angleMatch[2]!.trim().toLowerCase()

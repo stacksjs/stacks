@@ -89,6 +89,7 @@ function cacheKey(passphrase: string, salt: Uint8Array, iterations: number): str
 function storeDerivedKeyInCache(key: string, derived: CryptoKey): void {
   derivedKeyCache.delete(key)
   derivedKeyCache.set(key, { key: derived, hits: 1 })
+
   if (derivedKeyCache.size > DERIVED_KEY_CACHE_MAX) {
     const oldest = derivedKeyCache.keys().next().value
     if (oldest !== undefined) derivedKeyCache.delete(oldest)
@@ -194,6 +195,7 @@ async function decryptV2(encrypted: string, keyMaterial: Uint8Array): Promise<st
   const cipher = new Uint8Array(combined.subarray(1 + SALT_BYTES + IV_BYTES))
 
   const key = await deriveKeyV2(keyMaterial, salt)
+
   try {
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher))
   }
@@ -234,11 +236,14 @@ async function decryptV1(encrypted: string, passphrase: string): Promise<string 
   // Do NOT populate the derived-key cache until AES-GCM tag verification succeeds,
   // preventing unauthenticated/forged salts from evicting legitimate cached keys.
   const { key, cacheId, fromCache } = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS_V1, { cacheOnMiss: false })
+
   try {
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher)
+
     if (!fromCache) {
       storeDerivedKeyInCache(cacheId, key)
     }
+
     return new TextDecoder().decode(plain)
   }
   catch {
@@ -275,6 +280,7 @@ function getPreviousAppKeys(explicitKeys?: readonly string[]): string[] {
   }
 
   const raw = process.env.APP_PREVIOUS_KEYS
+
   if (raw !== undefined) {
     return raw
       .split(',')
@@ -286,6 +292,7 @@ function getPreviousAppKeys(explicitKeys?: readonly string[]): string[] {
   if (Array.isArray(configured)) {
     return configured.map(key => String(key).trim()).filter(Boolean)
   }
+
   if (typeof configured === 'string') {
     return configured.split(',').map(key => key.trim()).filter(Boolean)
   }
@@ -358,6 +365,7 @@ async function decryptWithSingleKey(
   // without deriving anything, so reading a V2 ciphertext never pays V1's
   // 600k iterations.
   const keyMaterial = randomKeyMaterial(passphrase)
+
   if (keyMaterial) {
     const v2 = await decryptV2(encrypted, keyMaterial)
     if (v2 !== null) return v2
@@ -386,6 +394,7 @@ async function decryptWithSingleKey(
   if (decodedLegacy.length < SALT_BYTES + IV_BYTES + 16) {
     throw new Error('Failed to decrypt ciphertext: invalid or truncated payload')
   }
+
   try {
     return await cryptoDecrypt(encrypted, normalized)
   }
@@ -399,6 +408,7 @@ async function decryptWithSingleKey(
       }
       catch { /* fall through to the original error */ }
     }
+
     throw firstErr
   }
 }
@@ -431,6 +441,7 @@ async function decrypt(
   const { primaryKey, previousKeys, allowLegacyFallbackForV2, allowLegacyFallbackForV1 } = parseDecryptArgs(customPassphraseOrOptions, options)
 
   let primaryError: unknown
+
   try {
     return await decryptWithSingleKey(encrypted, primaryKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
   }
@@ -440,6 +451,7 @@ async function decrypt(
 
   for (const previousKey of previousKeys) {
     if (previousKey === primaryKey) continue
+
     try {
       return await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
     }
@@ -481,6 +493,7 @@ async function needsReencryption(
 
   for (const previousKey of previousKeys) {
     if (previousKey === primaryKey) continue
+
     try {
       await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
       return true

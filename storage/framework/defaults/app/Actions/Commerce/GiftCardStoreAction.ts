@@ -22,6 +22,7 @@ export default new Action({
     const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1, required: true })
     if (initialErr)
       return initialErr
+
     const currentErr = commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })
     if (currentErr)
       return currentErr

@@ -79,6 +79,7 @@ async function optionalFile(path: string): Promise<{ content: string, exists: bo
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return { content: '', exists: false, updatedAt: null }
+
     throw error
   }
 }
@@ -108,19 +109,24 @@ function hasClosingQuote(source: string, startIndex: number, quote: string): boo
     return source.includes(quote, startIndex)
 
   let escaped = false
+
   for (let i = startIndex; i < source.length; i++) {
     const ch = source[i]
+
     if (escaped) {
       escaped = false
       continue
     }
+
     if (ch === '\\') {
       escaped = true
       continue
     }
+
     if (ch === quote)
       return true
   }
+
   return false
 }
 
@@ -136,6 +142,7 @@ export async function withEnvironmentLock<T>(cwd: string, task: () => Promise<T>
   })
   envWriteQueues.set(envPath, current)
   await previous
+
   try {
     return await task()
   }
@@ -187,6 +194,7 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
 
   for (const [index, sourceLine] of lines.entries()) {
     const lineNumber = index + 1
+
     if (multilineQuote) {
       if (hasClosingQuote(sourceLine, 0, multilineQuote))
         multilineQuote = ''
@@ -198,12 +206,14 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
       continue
 
     const separator = line.indexOf('=')
+
     if (separator < 1) {
       issues.push({ line: lineNumber, message: 'Expected KEY=value.' })
       continue
     }
 
     const key = line.slice(0, separator).trim().replace(/^export\s+/, '')
+
     if (!ENV_KEY_PATTERN.test(key)) {
       issues.push({
         line: lineNumber,
@@ -213,6 +223,7 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
     }
 
     const previousLine = seen.get(key)
+
     if (previousLine) {
       issues.push({
         line: lineNumber,
@@ -224,6 +235,7 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
     seen.set(key, lineNumber)
     const rawValue = line.slice(separator + 1).trimStart()
     const quote = rawValue[0]
+
     if ((quote === '"' || quote === "'") && !hasClosingQuote(rawValue, 1, quote)) {
       multilineQuote = quote
       multilineStartLine = lineNumber
@@ -257,8 +269,10 @@ export function parseEnvironmentEntries(content: string): Record<string, string>
 
     let rawValue = sourceLine.slice(sourceLine.indexOf('=') + 1).trimStart()
     const quote = rawValue[0]
+
     if ((quote === '"' || quote === "'") && !hasClosingQuote(rawValue, 1, quote)) {
       const parts = [rawValue]
+
       while (i + 1 < lines.length) {
         i++
         const nextLine = lines[i] ?? ''
@@ -266,6 +280,7 @@ export function parseEnvironmentEntries(content: string): Record<string, string>
         if (hasClosingQuote(nextLine, 0, quote))
           break
       }
+
       rawValue = parts.join('\n')
     }
 

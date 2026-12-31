@@ -138,12 +138,14 @@ function extractUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input
   if (input instanceof URL) return input.toString()
   if (input instanceof Request) return input.url
+
   return String(input)
 }
 
 function extractMethod(input: RequestInfo | URL, init?: RequestInit): string {
   if (init?.method) return init.method.toUpperCase()
   if (input instanceof Request) return input.method.toUpperCase()
+
   return 'GET'
 }
 
@@ -178,6 +180,7 @@ function resolveDelayMs(rule: InternalFaultRule): number {
 function shouldFail(rule: InternalFaultRule): boolean {
   if (rule.errorRate <= 0) return false
   if (rule.errorRate >= 1) return true
+
   return rule.nextRandom() < rule.errorRate
 }
 
@@ -185,9 +188,11 @@ function buildInjectedError(rule: InternalFaultRule, ctx: FaultContext): Error {
   if (typeof rule.error === 'function') return rule.error(ctx)
   if (rule.error instanceof Error) return rule.error
   if (typeof rule.error === 'string') return new Error(rule.error)
+
   if (rule.status !== undefined) {
     return new Error(`Injected fault (${rule.target}) with status ${rule.status}`)
   }
+
   return new Error(`Injected fault for target "${rule.target}" (rule: ${rule.id})`)
 }
 
@@ -216,15 +221,18 @@ function buildSyntheticResponse(rule: InternalFaultRule): Response {
 
 function sleepMs(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve()
+
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 function registerSafeAfterEachRestore(): void {
   if (afterEachHookRegistered) return
+
   try {
     // Dynamically probe bun:test; if invoked outside a test lifecycle, safely ignore.
     // eslint-disable-next-line ts/no-require-imports
     const bunTest = require('bun:test') as { afterEach?: (fn: () => void) => void }
+
     if (typeof bunTest.afterEach === 'function') {
       bunTest.afterEach(() => {
         Faults.restore()
@@ -275,6 +283,7 @@ export const Faults: FaultsController = {
 
     // Replace existing rule with same ID if re-injected
     const existingIdx = activeRules.findIndex(r => r.id === id)
+
     if (existingIdx >= 0) {
       activeRules.splice(existingIdx, 1, rule)
     }
@@ -296,6 +305,7 @@ export const Faults: FaultsController = {
   remove(id: string): boolean {
     const idx = activeRules.findIndex(r => r.id === id)
     if (idx === -1) return false
+
     activeRules.splice(idx, 1)
     return true
   },
@@ -347,12 +357,15 @@ export const Faults: FaultsController = {
 
         if (shouldFail(rule)) {
           rule.failures++
+
           if (rule.error !== undefined) {
             throw buildInjectedError(rule, ctx)
           }
+
           if (rule.status !== undefined) {
             return buildSyntheticResponse(rule)
           }
+
           throw buildInjectedError(rule, ctx)
         }
       }
@@ -389,6 +402,7 @@ export const Faults: FaultsController = {
       globalThis.fetch = savedGlobalFetch
       savedGlobalFetch = null
     }
+
     activeRules.length = 0
   },
 

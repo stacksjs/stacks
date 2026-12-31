@@ -56,6 +56,7 @@ export async function hasWebviewDesktop(root: string): Promise<boolean> {
 export async function loadWebviewDesktop(root: string, packageVersion = '0.0.0'): Promise<ResolvedWebviewDesktop | null> {
   const config = await loadDesktopConfig(root)
   if (!config?.webview) return null
+
   const inferred = inferDesktopProjectDefaults(root)
   return resolveWebviewDesktop(config.webview, packageVersion, process.env, { shared: extractSharedDesktopConfig(config), inferred })
 }
@@ -104,11 +105,14 @@ export function validateWebviewDesktop(config: ResolvedWebviewDesktop): string[]
   if (!versionValid) errors.push(`webview.version must be a semantic version (got ${JSON.stringify(config.version)})`)
   // A build number taken from an invalid version would only repeat that error.
   if ((versionValid || config.buildNumber !== config.version) && !/^\d+(\.\d+){0,2}$/.test(config.buildNumber)) errors.push(`webview.buildNumber must be one to three dot-separated integers, as CFBundleVersion is (got ${JSON.stringify(config.buildNumber)})`)
+
   for (const scheme of config.urlSchemes ?? []) {
     if (!/^[a-z][a-z0-9+.-]*$/i.test(scheme)) errors.push(`webview.urlSchemes: ${JSON.stringify(scheme)} is not a URL scheme`)
   }
+
   if (config.updates) errors.push(...desktopUpdatesProblems(config.updates, 'webview.updates'))
   const database = config.agent.database
+
   if (database && typeof database === 'object') {
     if (database.filename !== undefined && !validWebviewDatabaseFilename(database.filename))
       errors.push('webview.agent.database.filename must be a filename within the app data directory')
@@ -117,6 +121,7 @@ export function validateWebviewDesktop(config: ResolvedWebviewDesktop): string[]
     if (database.migrations !== undefined && (typeof database.migrations !== 'string' || !database.migrations.trim()))
       errors.push('webview.agent.database.migrations must be a folder, relative to the project root')
   }
+
   return errors
 }
 
@@ -128,12 +133,15 @@ export function hostDesktopTarget(): DesktopTargetName {
 export function parseDesktopTargets(input: string | undefined, host: DesktopTargetName = hostDesktopTarget()): DesktopTargetName[] {
   if (!input?.trim()) return [host]
   if (input.trim() === 'all') return [...DESKTOP_TARGETS]
+
   const targets = input.split(',').map(part => part.trim()).filter(Boolean).map((part) => {
     // The names people reach for: macos, windows.
     const name = part.replace(/^macos-/, 'darwin-').replace(/^windows-/, 'win32-')
     if (!(DESKTOP_TARGETS as readonly string[]).includes(name)) throw new Error(`Unknown desktop target ${JSON.stringify(part)}. Targets: ${DESKTOP_TARGETS.join(', ')}, or all.`)
+
     return name as DesktopTargetName
   })
+
   return [...new Set(targets)]
 }
 
@@ -171,12 +179,14 @@ export function webviewCompileArgs(options: { entry: string, outfile: string, ta
 export function webviewRuntimeFor(config: Pick<WebviewDesktopConfig, 'runtime'>, target: DesktopTargetName, options: { root: string, env?: Record<string, string | undefined>, host?: DesktopTargetName, hostRuntime?: () => string }): string {
   const configured = configuredWebviewRuntime(config, target, options)
   if (configured) return configured
+
   throw new Error(`No Craft runtime for ${target}. Unpack that platform's Craft release and name its binary in desktop.webview.runtime['${target}'] or CRAFT_BIN_${target.replace('-', '_').toUpperCase()}.`)
 }
 
 /** Whether a file is a script (`#!`) rather than a native binary (reads only 2 bytes, never the whole binary). */
 export function isWrapperScript(file: string): boolean {
   const fd = openSync(file, 'r')
+
   try {
     const header = Buffer.allocUnsafe(2)
     const bytesRead = readSync(fd, header, 0, 2, 0)
@@ -202,11 +212,13 @@ export function nativeHostRuntime(hostRuntime: () => string): string {
   if (isWrapperScript(found)) throw new Error(`The Craft on this machine is a wrapper script, not a native binary: ${found}. Name the native binary in CRAFT_BIN, or let the build fetch the published runtime.`)
   // Prefer the dedicated webview-only Craft binary (~2 MB vs ~15 MB full Craft) when it sits beside `craft`.
   const siblingName = process.platform === 'win32' ? 'craft-webview.exe' : 'craft-webview'
+
   if (basename(found).toLowerCase() !== siblingName) {
     const webviewSibling = join(dirname(found), siblingName)
     if (existsSync(webviewSibling) && !isWrapperScript(webviewSibling))
       return webviewSibling
   }
+
   return found
 }
 
@@ -220,12 +232,16 @@ export function configuredWebviewRuntime(config: Pick<WebviewDesktopConfig, 'run
   const env = options.env ?? process.env
   const variable = `CRAFT_BIN_${target.replace('-', '_').toUpperCase()}`
   const named = config.runtime?.[target] ?? env[variable]
+
   if (named) {
     const file = isAbsolute(named) ? named : resolve(options.root, named)
     if (!existsSync(file)) throw new Error(`The Craft runtime for ${target} does not exist: ${file}`)
+
     return file
   }
+
   if (target === (options.host ?? hostDesktopTarget()) && options.hostRuntime) return options.hostRuntime()
+
   return null
 }
 
@@ -243,12 +259,15 @@ export function probeCraftFlags(runtime: string, flags: readonly string[] = OPTI
 /** What the launcher reads, from the config. `runtime` says where the Craft binary will be. */
 export function webviewManifest(config: ResolvedWebviewDesktop, options: { runtime: string, runtimeFlags?: string[], platform?: NodeJS.Platform, development?: boolean, sourceRevision?: string }): WebviewAppManifest {
   const windowArguments = [...(config.window.arguments ?? [])]
+
   if ((options.platform ?? process.platform) === 'darwin' && config.window.keepRunning !== undefined) {
     const flag = config.window.keepRunning ? '--keep-running' : '--quit-on-close'
     if (!options.runtimeFlags?.includes(flag))
       throw new Error(`webview.window.keepRunning requires a macOS Craft runtime that supports ${flag}. Update the runtime or remove the setting.`)
+
     windowArguments.push(flag)
   }
+
   return {
     appName: config.appName,
     appId: config.appId,
@@ -283,6 +302,7 @@ export function collectViewFiles(directory: string): Record<string, string> {
   const walk = (current: string): void => {
     for (const entry of readdirSync(current).sort()) {
       if (entry === '.DS_Store') continue
+
       const file = join(current, entry)
       if (statSync(file).isDirectory()) walk(file)
       else files[`/${relative(directory, file).split(sep).join('/')}`] = file
@@ -362,20 +382,27 @@ export function stageStaticViews(sourceDir: string, targetDir: string, compress:
   let savedBytes = 0
   const walk = (src: string, dst: string): void => {
     mkdirSync(dst, { recursive: true })
+
     for (const entry of readdirSync(src).sort()) {
       if (entry === '.DS_Store') continue
+
       const from = join(src, entry)
       const to = join(dst, entry)
+
       if (statSync(from).isDirectory()) {
         walk(from, to)
         continue
       }
+
       files++
       const ext = extname(entry).toLowerCase()
+
       if (compress && COMPRESSIBLE_VIEW_EXTENSIONS.has(ext)) {
         const raw = readFileSync(from)
+
         if (raw.byteLength > 4096) {
           const gz = gzipSync(raw, { level: 9 })
+
           if (gz.byteLength + 128 < raw.byteLength) {
             writeFileSync(`${to}.gz`, gz)
             bytes += gz.byteLength
@@ -383,10 +410,12 @@ export function stageStaticViews(sourceDir: string, targetDir: string, compress:
             continue
           }
         }
+
         writeFileSync(to, raw)
         bytes += raw.byteLength
         continue
       }
+
       copyFileSync(from, to)
       bytes += statSync(to).size
     }
@@ -421,17 +450,21 @@ export function assembleWebviewMacosApp(options: AssembleWebviewMacosAppOptions)
   if (options.launcherBundleZst) {
     writeFileSync(join(resources, 'launcher.bundle.js.zst'), options.launcherBundleZst)
   }
+
   if (options.nativeManifestJson) {
     writeFileSync(join(resources, 'webview-native.json'), options.nativeManifestJson)
   }
+
   const staticViews = options.staticViewsDir
     ? stageStaticViews(options.staticViewsDir, join(resources, 'views'), options.compressStaticViews !== false)
     : undefined
 
   let iconFile: string | undefined
+
   if (config.icon) {
     const icon = resolve(options.root, config.icon)
     if (!existsSync(icon)) throw new Error(`webview.icon does not exist: ${icon}`)
+
     if (icon.endsWith('.icns')) copyFileSync(icon, join(resources, 'AppIcon.icns'))
     else if (!options.run) {
       const scratch = join(options.output, '.icns-scratch')
@@ -474,6 +507,7 @@ export function webviewPackageConfig(config: ResolvedWebviewDesktop, target: Des
     ...(staged.icon ? { iconPath: staged.icon } : {}),
     outDir: staged.outDir,
   }
+
   if (platform === 'win32') {
     return {
       ...base,
@@ -488,6 +522,7 @@ export function webviewPackageConfig(config: ResolvedWebviewDesktop, target: Des
       },
     }
   }
+
   return {
     ...base,
     platforms: ['linux'],
@@ -512,6 +547,7 @@ export function nativeBuildSteps(target: DesktopTargetName): string {
   const { platform } = splitDesktopTarget(target)
   if (platform === 'darwin') return 'The .app is assembled and signed with codesign, notarized with notarytool and imaged with hdiutil: macOS only.'
   if (platform === 'win32') return 'The MSI is built with WiX (candle, light) and signed with signtool: Windows only.'
+
   return 'The AppImage (appimagetool), deb (dpkg-deb) and rpm (rpmbuild) are built with Linux tools: Linux only.'
 }
 
@@ -545,6 +581,7 @@ export function releaseArtifactNames(config: Pick<ResolvedWebviewDesktop, 'appNa
   // downloads: what a person takes, the usual choice first. On Linux and Windows the first is also what the app updates from.
   if (platform === 'darwin') return { update: `${base}.zip`, downloads: [`${base}.dmg`] }
   if (platform === 'win32') return { update: `${base}.msi`, downloads: [`${base}.msi`] }
+
   return { update: `${base}.AppImage`, downloads: [`${base}.AppImage`, `${base}.deb`, `${base}.rpm`] }
 }
 
@@ -562,8 +599,10 @@ export function releaseArtifactFormat(name: string): string {
 export function signingIdentityNote(identity: string, chosen: boolean): string | undefined {
   // An identity the build was told to use is the developer's call, whatever it is.
   if (chosen) return undefined
+
   const fix = 'Set DESKTOP_SIGNING_IDENTITY (or pass --identity) to a Developer ID Application certificate to build what a release can notarize; `buddy release:desktop --identity` signs it again otherwise.'
   if (identity === '-') return `Signed ad hoc: it runs on this Mac only. ${fix}`
+
   return `Signed with the Apple Development certificate found on this Mac: it runs here, and cannot be notarized. ${fix}`
 }
 
@@ -576,14 +615,18 @@ export function resignWebviewMacosApp(options: { appPath: string, config: Pick<R
   const run = options.run ?? runBundleCommand
   const runtime = join(options.appPath, 'Contents', 'MacOS', WEBVIEW_RUNTIME_NAME)
   if (!existsSync(runtime)) throw new Error(`${options.appPath} has no ${WEBVIEW_RUNTIME_NAME}: it is not a web view app this build made.`)
+
   const plist = readFileSync(join(options.appPath, 'Contents', 'Info.plist'), 'utf8')
   const identifier = /<key>CFBundleIdentifier<\/key>\s*<string>([a-z0-9.-]+)<\/string>/i.exec(plist)?.[1]
   if (!identifier) throw new Error(`${options.appPath} has no valid CFBundleIdentifier in its Info.plist.`)
+
   let entitlements = options.entitlementsPath
+
   if (!entitlements || !existsSync(entitlements)) {
     entitlements = join(dirname(options.appPath), `${basename(options.appPath, '.app')}.entitlements`)
     writeFileSync(entitlements, renderWebviewEntitlements(options.config))
   }
+
   run(codesignArgs({ identity: options.signingIdentity, target: runtime, identifier }))
   run(codesignArgs({ identity: options.signingIdentity, target: options.appPath, entitlements }))
 }
@@ -596,9 +639,11 @@ export function resignWebviewMacosApp(options: { appPath: string, config: Pick<R
  */
 export function releaseVersionProblem(version: string, published: string | null | undefined, compare: (left: string, right: string) => number): string | undefined {
   if (!published) return undefined
+
   const order = compare(version, published)
   if (order === 0) return `${version} is already published. Bump the version; a published build is never replaced under the same number.`
   if (order < 0) return `${published} is already published, which is newer than ${version}.`
+
   return undefined
 }
 

@@ -132,6 +132,7 @@ export function normalizeInboxPreview(preview: string, maxLength = 200): string 
   let result = preview.trim().replace(/^[-=_]{2,}[^\s]*\s+/, '')
 
   let declared = false
+
   for (let pass = 0; pass < 6; pass++) {
     const next = result
       .replace(/^content-transfer-encoding:\s*\S+\s*/i, (header) => {
@@ -143,6 +144,7 @@ export function normalizeInboxPreview(preview: string, maxLength = 200): string 
       .replace(/^content-type:\s*[^\s;]+(?:;\s*(?:charset|boundary|name)\s*=\s*(?:"[^"]*"|[^\s]+))*\s*/i, '')
     if (next === result)
       break
+
     result = next
   }
 
@@ -154,7 +156,9 @@ export function normalizeInboxPreview(preview: string, maxLength = 200): string 
     .replace(/(?:=[0-9a-f]{2})+/gi, (run) => {
       if (!declared && !/=[89a-f]/i.test(run))
         return run
+
       const bytes = run.slice(1).split('=').map(hex => Number.parseInt(hex, 16))
+
       try {
         return decoder.decode(Uint8Array.from(bytes))
       }
@@ -201,6 +205,7 @@ export async function fetchDashboardInboxBody(messageId: string, mailbox?: strin
   const data = await dashboardApi<DashboardInboxBodyResponse>(`/api/dashboard/email/inbox/${encodeURIComponent(messageId)}${query}`)
   if (data.error)
     throw new Error(data.error)
+
   return {
     bodyHtml: data.html || '',
     bodyText: data.text || '',
@@ -315,10 +320,12 @@ export function useInbox() {
     const version = ++refreshVersion
     isLoading.value = true
     error.value = null
+
     try {
       const data = await fetchCapturedMail()
       if (version !== refreshVersion)
         return
+
       emails.value = (data.messages || []).map(message => ({
         id: message.id,
         source: message.source,
@@ -337,6 +344,7 @@ export function useInbox() {
     catch (e) {
       if (version !== refreshVersion)
         return
+
       error.value = 'Failed to load inbox.'
       console.error('Failed to fetch inbox:', e)
     }
@@ -350,10 +358,12 @@ export function useInbox() {
     const version = ++selectionVersion
     selected.value = null
     error.value = null
+
     try {
       const message = await fetchCapturedMailMessage(id)
       if (version !== selectionVersion)
         return
+
       selected.value = {
         id: message.id,
         from: message.from,
@@ -369,6 +379,7 @@ export function useInbox() {
     catch (e) {
       if (version !== selectionVersion)
         return
+
       error.value = 'Failed to open email.'
       selected.value = null
       console.error('Failed to fetch email:', e)

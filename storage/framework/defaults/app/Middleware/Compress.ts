@@ -105,6 +105,7 @@ function pickEncoding(acceptEncoding: string | null): Encoding {
   const zstdOk = isZstdAvailable()
   if (acceptEncoding === lastAcceptEncoding && zstdOk === lastZstdAvailable)
     return lastEncoding
+
   const encoding = parseEncoding(acceptEncoding, zstdOk)
   lastAcceptEncoding = acceptEncoding
   lastZstdAvailable = zstdOk
@@ -122,6 +123,7 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
   let gzip: number | undefined
   let identity = 0
   let wildcard = 0
+
   for (const part of header.split(',')) {
     const separator = part.indexOf(';')
     const token = (separator < 0 ? part : part.slice(0, separator)).trim().toLowerCase()
@@ -130,10 +132,12 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
       continue
 
     let quality = 1
+
     if (separator >= 0) {
       const weight = /^;[\t ]*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)[\t ]*$/i.exec(part.slice(separator))
       quality = weight ? Number(weight[1]) : 0
     }
+
     if (name === 'zstd')
       zstd = quality
     else if (name === 'br')
@@ -145,6 +149,7 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
     else
       wildcard = quality
   }
+
   const zstdWeight = zstdSupported ? (zstd ?? 0) : 0
   const brWeight = br ?? wildcard
   const gzipWeight = gzip ?? wildcard
@@ -157,6 +162,7 @@ function parseEncoding(header: string | null, zstdSupported: boolean): Encoding 
     return 'br'
   if (gzipWeight > 0)
     return 'gzip'
+
   return null
 }
 
@@ -169,13 +175,16 @@ function varyByEncoding(headers: Headers): void {
 /** Heuristic: is this content type worth compressing? */
 function shouldCompressContentType(contentType: string | null): boolean {
   if (!contentType) return true // unknown → assume text-like
+
   const separator = contentType.indexOf(';')
   const ct = (separator < 0 ? contentType : contentType.slice(0, separator)).trim().toLowerCase()
   if (COMPRESSIBLE_CONTENT_TYPE_EXCEPTIONS.has(ct))
     return true
+
   for (const prefix of SKIP_CONTENT_TYPE_PREFIXES) {
     if (ct.startsWith(prefix)) return false
   }
+
   return true
 }
 
@@ -225,6 +234,7 @@ export async function applyCompression(
   if (!shouldCompressContentType(contentType)) return response
 
   const encoding = pickEncoding(request.headers.get('accept-encoding'))
+
   if (!encoding) {
     // An identity response also varies by the client's encoding offer.
     try {
@@ -234,6 +244,7 @@ export async function applyCompression(
     catch (error) {
       // Fetch responses can have immutable headers.
       if (!(error instanceof TypeError)) throw error
+
       const headers = new Headers(response.headers)
       varyByEncoding(headers)
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
@@ -266,8 +277,10 @@ export async function applyCompression(
         break
       if (!value || value.byteLength === 0)
         continue
+
       chunks.push(value)
       totalBytes += value.byteLength
+
       if (totalBytes > maxCompressBytes) {
         exceeded = true
         break
@@ -287,12 +300,15 @@ export async function applyCompression(
           controller.enqueue(chunks[chunkIndex++]!)
           return
         }
+
         const { done, value } = await reader.read()
+
         if (done) {
           reader.releaseLock()
           controller.close()
           return
         }
+
         if (value && value.byteLength > 0)
           controller.enqueue(value)
       },
@@ -325,6 +341,7 @@ export async function applyCompression(
   }
 
   let compressed: Uint8Array<ArrayBuffer>
+
   if (encoding === 'zstd') {
     compressed = Bun.zstdCompressSync(bodyBuf, { level: 3 }) as Uint8Array<ArrayBuffer>
   }

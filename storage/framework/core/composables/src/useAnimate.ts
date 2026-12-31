@@ -60,6 +60,7 @@ export function useAnimate(
         anim.removeEventListener?.('cancel', syncState)
         anim.cancel?.()
         const current = animate.value as (Animation & { __v_raw?: Animation }) | undefined
+
         if (current === anim || current?.__v_raw === anim) {
           animate.value = undefined
           syncState()

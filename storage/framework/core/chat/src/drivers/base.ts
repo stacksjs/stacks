@@ -25,6 +25,7 @@ export abstract class BaseChatDriver implements ChatDriver {
       return to?.trim()
     if (to.length !== 1)
       throw new Error('Send each chat recipient separately to track its delivery')
+
     return to[0]?.trim()
   }
 

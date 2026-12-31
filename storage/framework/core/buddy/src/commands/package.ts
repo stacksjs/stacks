@@ -15,6 +15,7 @@ export function packageCommands(buddy: CLI): void {
 
       if (count > 0) {
         log.success(`Discovered ${count} Stacks package${count === 1 ? '' : 's'}:`)
+
         for (const name of Object.keys(manifest.packages)) {
           log.info(`  - ${name}`)
         }

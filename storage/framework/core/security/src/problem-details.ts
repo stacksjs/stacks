@@ -28,6 +28,7 @@ export function buildProblemDetails(input: {
   requestId?: string
   errors?: Record<string, unknown>
 }): ProblemDetails {
+
   const safeCode = input.code.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_') || 'internal_error'
   const base = (input.typeBaseUrl ?? 'https://stacksjs.org/problems').replace(/\/+$/, '')
   const rawStatus = Number.isFinite(input.status) ? Math.floor(input.status) : 500
@@ -43,12 +44,14 @@ export function buildProblemDetails(input: {
 
   if (input.instance)
     problem.instance = scrubSecretsFromString(input.instance.replace(/\?.*$/s, '').slice(0, 200))
+
   if (input.requestId) {
     // eslint-disable-next-line no-control-regex
     const cleanId = input.requestId.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 64)
     if (cleanId)
       problem.requestId = cleanId
   }
+
   if (input.errors)
     problem.errors = scrubSecretsFromObject(input.errors)
 

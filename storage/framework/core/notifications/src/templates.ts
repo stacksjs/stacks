@@ -97,6 +97,7 @@ export function defineNotificationTemplates<const T extends Record<string, Notif
 export function interpolateNotificationText(text: string, variables: NotificationTemplateVariables = {}): string {
   return text.replace(PLACEHOLDER, (_, key: string) => {
     if (!Object.hasOwn(variables, key)) return ''
+
     const value = variables[key]
     return value == null ? '' : String(value)
   })
@@ -110,25 +111,32 @@ export function notificationTemplateVariables(text: string): string[] {
 /** The language a template is rendered in: exact, then the base language, then the fallback, then its first. */
 export function resolveNotificationLocale(available: readonly string[], locale?: string | null, fallbackLocale = 'en'): string {
   const wanted = String(locale || '').trim()
+
   if (wanted) {
     if (available.includes(wanted))
       return wanted
+
     const normalizedWanted = wanted.replace(/_/g, '-').toLowerCase()
     const ciMatch = available.find(candidate => candidate.replace(/_/g, '-').toLowerCase() === normalizedWanted)
     if (ciMatch)
       return ciMatch
   }
+
   const base = wanted.split(/[-_]/)[0]?.toLowerCase()
+
   if (base) {
     const baseMatch = available.find(candidate => candidate.toLowerCase() === base)
     if (baseMatch)
       return baseMatch
   }
+
   if (available.includes(fallbackLocale))
     return fallbackLocale
+
   const first = available[0]
   if (!first)
     throw new Error('A notification template needs copy in at least one language')
+
   return first
 }
 
@@ -137,25 +145,33 @@ const SINGLE_PLACEHOLDER_PATH = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/i
 function interpolateNotificationPath(template: string, variables: NotificationTemplateVariables): string {
   const trimmed = template.trim()
   const single = SINGLE_PLACEHOLDER_PATH.exec(trimmed)
+
   if (single) {
     const key = single[1]!
     const raw = Object.hasOwn(variables, key) && variables[key] != null ? String(variables[key]).trim() : ''
+
     if (/^https?:\/\//i.test(raw)) {
       // Explicit full-URL placeholder (e.g. `{{set_password_url}}`): validate as a clean http(s) URL.
       const parsed = new URL(raw)
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
         throw new Error('[notifications] Notification action URL must use http:// or https://')
+
       return parsed.toString()
     }
+
     if (raw.startsWith('//') || raw.startsWith('\\') || /^[a-z][a-z0-9+.-]*:/i.test(raw))
       throw new Error('[notifications] Notification action URL must use http:// or https://')
+
     return raw
   }
+
   return template.replace(PLACEHOLDER, (_match, key: string) => {
     if (!Object.hasOwn(variables, key)) return ''
+
     const value = variables[key]
     if (value === undefined || value === null)
       return ''
+
     return encodeURIComponent(String(value))
   })
 }
@@ -165,21 +181,27 @@ function joinUrl(baseUrl: string | undefined, path: string): string {
   // Reject protocol-relative (`//evil.com`), backslash (`\\evil.com`), and non-http(s) schemes (`javascript:`, `data:`)
   if (trimmed.startsWith('//') || trimmed.startsWith('\\'))
     throw new Error('[notifications] Notification action path must not be protocol-relative')
+
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
     if (!/^https?:\/\//i.test(trimmed))
       throw new Error('[notifications] Notification action URL must use http:// or https://')
+
     return trimmed
   }
+
   const base = String(baseUrl || '').trim().replace(/\/+$/, '')
   if (!trimmed)
     return base
+
   const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+
   if (base) {
     try {
       const baseParsed = new URL(base)
       const resolved = new URL(normalized, `${baseParsed.origin}/`)
       if (resolved.origin !== baseParsed.origin)
         throw new Error('[notifications] Notification action path escaped baseUrl origin')
+
       return `${base}${normalized}`
     }
     catch (err) {
@@ -187,6 +209,7 @@ function joinUrl(baseUrl: string | undefined, path: string): string {
         throw err
     }
   }
+
   return `${base}${normalized}`
 }
 
@@ -204,9 +227,11 @@ export function renderNotificationTemplate(
     body: interpolateNotificationText(copy.body, variables),
   }
   const action = definition.action
+
   if (action) {
     const missing = notificationTemplateVariables(action.path).some(key => variables[key] == null || variables[key] === '')
     const label = action.label[language] ?? action.label[fallbackLocale] ?? Object.values(action.label)[0]
+
     if (!missing && label) {
       // Encode interpolated variables inside action.path so user-supplied values
       // cannot inject `..`, `//evil.com`, or arbitrary URL schemes.
@@ -214,6 +239,7 @@ export function renderNotificationTemplate(
       rendered.action = { label, url: joinUrl(options.baseUrl, encodedPath) }
     }
   }
+
   return rendered
 }
 
@@ -248,6 +274,7 @@ export function createNotificationTemplates<const T extends Record<string, Notif
       const definition = templates[name]
       if (!definition)
         throw new Error(`Unknown notification template "${String(name)}"`)
+
       return renderNotificationTemplate(definition, variables, { locale, fallbackLocale: options.fallbackLocale, baseUrl: baseUrl() })
     },
   }

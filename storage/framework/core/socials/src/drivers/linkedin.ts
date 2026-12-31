@@ -45,6 +45,7 @@ export function linkedInVersionSunset(version: string): Date {
 export function resolveLinkedInVersion(wanted: unknown, nowMs: number = Date.now()): string {
   const version = String(wanted ?? '').trim()
   if (!/^\d{6}$/.test(version)) return LINKEDIN_API_VERSION
+
   return linkedInVersionSunset(version).getTime() > nowMs ? version : LINKEDIN_API_VERSION
 }
 
@@ -371,9 +372,11 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     }
 
     const images: Array<{ id: string, altText?: string }> = []
+
     for (const item of (post.media ?? []).slice(0, this.maxImages)) {
       const image = await resolvePostImage(item, url => this.fetchImage(url))
       if (!image) continue
+
       const id = await this.uploadImage(identity.accessToken, author, image.bytes, image.mimeType)
       const altText = item.altText?.trim()
       images.push({ id, ...(altText ? { altText: limitAltText(altText, LINKEDIN_MAX_ALT_TEXT) } : {}) })
@@ -395,6 +398,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     const warnings: string[] = []
     if (images.length && post.external)
       warnings.push('LinkedIn published the attached images and omitted the link card.')
+
     if (images.length === 1) {
       record.content = { media: images[0] }
     }
@@ -407,6 +411,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         title: post.external.title,
         description: post.external.description || '',
       }
+
       if (post.external.thumb?.bytes?.length) {
         try {
           article.thumbnail = await this.uploadImage(identity.accessToken, author, post.external.thumb.bytes, post.external.thumb.mimeType)
@@ -415,6 +420,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
           warnings.push('LinkedIn did not take the link card\'s picture, so the card went out without it.')
         }
       }
+
       record.content = { article }
     }
 
@@ -432,6 +438,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     })
 
     const text = await response.text()
+
     if (!response.ok) {
       throw new LinkedInApiError(...apiFailure('LinkedIn API', response, text))
     }
@@ -461,6 +468,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    */
   async createComment(identity: SocialIdentityCredentials, postUrn: string, text: string): Promise<string | null> {
     if (!identity.accessToken) throw new Error('LinkedIn access token is missing for this identity.')
+
     const actor = identity.did
     if (!actor || !/^urn:li:(?:person:[\w-]{1,128}|organization(?:Brand)?:[0-9]{1,32})$/.test(actor))
       throw new Error('A LinkedIn author URN for a member or organization is required to comment.')
@@ -468,6 +476,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     const object = postUrn.trim()
     if (!/^urn:li:(?:share|ugcPost):[0-9]{1,32}$/.test(object))
       throw new Error('A LinkedIn share or UGC post URN is required to comment.')
+
     const message = text.trim()
     if (!message) throw new Error('LinkedIn comment text is required.')
 
@@ -489,10 +498,12 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     }
 
     const header = response.headers.get('x-restli-id')
+
     if (header && /^[0-9]{1,32}$/.test(header)) {
       await response.body?.cancel().catch(() => {})
       return header
     }
+
     const data = await response.json().catch(() => null) as { id?: string } | null
     return typeof data?.id === 'string' && /^[0-9]{1,32}$/.test(data.id) ? data.id : null
   }
@@ -518,6 +529,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     // `did` carries the author URN, a member's or a company Page's.
     const author = identity.did
     if (!author) throw new Error('LinkedIn author URN is required to list posts.')
+
     const permission = author.startsWith('urn:li:organization:') ? 'r_organization_social' : 'r_member_social'
 
     const count = Math.min(Math.max(query.limit || 50, 1), 100)
@@ -529,6 +541,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     url.searchParams.set('start', String(start))
 
     let payload: { elements?: Array<{ id?: string, commentary?: string, createdAt?: number }>, paging?: { total?: number } }
+
     try {
       payload = await this.request(url.toString(), {
         headers: {
@@ -547,6 +560,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
           error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs },
         )
       }
+
       throw error
     }
 
@@ -581,15 +595,18 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    */
   async metrics(identity: SocialIdentityCredentials, uris: string[]): Promise<PostMetrics[]> {
     if (!identity.accessToken) throw new Error('LinkedIn access token is missing for this identity.')
+
     const permission = String(identity.did || '').startsWith('urn:li:organization:') ? 'r_organization_social_feed' : 'r_member_social_feed'
     const wanted = [...new Set(uris.map(uri => String(uri || '').trim()).filter(Boolean))]
 
     const metrics: PostMetrics[] = []
+
     for (let start = 0; start < wanted.length; start += 20) {
       const chunk = wanted.slice(start, start + 20)
       // Rest.li 2.0: each URN encoded inside List(...), the list itself not.
       const url = `${this.apiBase}/rest/socialMetadata?ids=List(${chunk.map(urn => encodeURIComponent(urn)).join(',')})`
       let payload: { results?: Record<string, LinkedInSocialMetadata> }
+
       try {
         payload = await this.request(url, {
           headers: {
@@ -608,13 +625,16 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
             error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs },
           )
         }
+
         throw error
       }
 
       const results = payload.results || {}
+
       for (const urn of chunk) {
         const entry = results[urn] ?? results[encodeURIComponent(urn)]
         if (!entry) continue
+
         const likes = Object.values(entry.reactionSummaries || {}).reduce((total, reaction) => total + (Number(reaction?.count) || 0), 0)
         metrics.push({
           uri: urn,
@@ -623,6 +643,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
         })
       }
     }
+
     return metrics
   }
 
@@ -638,6 +659,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    */
   async listOrganizations(accessToken: string): Promise<LinkedInOrganization[]> {
     if (!accessToken) throw new Error('LinkedIn access token is required to list organizations.')
+
     const headers = {
       'authorization': `Bearer ${accessToken}`,
       'linkedin-version': this.apiVersion,
@@ -660,6 +682,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       url.searchParams.set('count', String(count))
 
       let page: AclPage
+
       try {
         page = await this.request<AclPage>(url.toString(), { headers })
       }
@@ -671,15 +694,18 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
             error.body,
           )
         }
+
         throw error
       }
 
       const elements = page.elements || []
+
       for (const element of elements) {
         const urn = element.organizationTarget || element.organization
         const role = element.role || ''
         if (!urn?.startsWith('urn:li:organization:') || !LINKEDIN_POSTING_ROLES.includes(role) || found.has(urn))
           continue
+
         found.set(urn, { urn, id: urn.slice('urn:li:organization:'.length), role })
       }
 
@@ -689,6 +715,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
     }
 
     const organizations = [...found.values()]
+
     for (const organization of organizations) {
       // The name is a nicety: a Page LinkedIn will not describe is still listed.
       const name = await this.request<{ localizedName?: string }>(
@@ -697,6 +724,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
       ).then(details => details.localizedName, () => undefined)
       if (name) organization.name = name
     }
+
     return organizations
   }
 
@@ -706,6 +734,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
    */
   async deletePost(identity: SocialIdentityCredentials, ref: RemotePostRef): Promise<void> {
     if (!identity.accessToken) throw new Error('LinkedIn access token is missing for this identity.')
+
     const urn = String(ref.uri || '').trim()
     if (!urn) throw new Error('A LinkedIn post URN is required to delete a post.')
 
@@ -751,6 +780,7 @@ export class LinkedInPublishingDriver implements SocialPublishingDriver, SocialD
 export function escapeLinkedInText(text: string): string {
   return text.replace(/[\\|{}@[\]()<>#*_~]/g, (char, offset: number) => {
     if (char === '#' && startsHashtag(text, offset)) return char
+
     return `\\${char}`
   })
 }
@@ -758,6 +788,7 @@ export function escapeLinkedInText(text: string): string {
 function startsHashtag(text: string, offset: number): boolean {
   const before = offset === 0 ? '' : text[offset - 1]!
   if (before && /[\p{L}\p{N}_#&/]/u.test(before)) return false
+
   const word = /^[\p{L}\p{N}_]+/u.exec(text.slice(offset + 1))?.[0]
   // A tag needs a letter: "#1" is a number, not a hashtag.
   return Boolean(word && /\p{L}/u.test(word))

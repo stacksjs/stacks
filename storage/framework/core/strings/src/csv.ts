@@ -7,6 +7,7 @@ export interface CsvOptions {
 /** RFC 4180 escaping, CRLF lines and optional UTF-8 BOM. Numeric negatives stay numeric. */
 export function csvCell(value: unknown, options: CsvOptions = {}): string {
   if (value === null || value === undefined) return ''
+
   let text = String(value)
   const isNumericOrBoolean = typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
   // eslint-disable-next-line no-control-regex
@@ -14,6 +15,7 @@ export function csvCell(value: unknown, options: CsvOptions = {}): string {
     text = `'${text}`
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
+
 export function toCsv(header: readonly string[], rows: readonly (readonly unknown[])[], options: CsvOptions = {}): string {
   return (options.bom ? '\uFEFF' : '') + [header, ...rows].map((row) => {
     const record = row.map(cell => csvCell(cell, options)).join(',')

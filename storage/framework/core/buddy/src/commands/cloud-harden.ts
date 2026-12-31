@@ -86,10 +86,12 @@ export function formatHardeningPlan(plan: AccountHardeningPlan): string {
   const sections: string[][] = [[`AWS account ${oneLine(plan.accountId)}`]]
   if (plan.inPlace.length)
     sections.push(['Already in place', ...plan.inPlace.map(line => `  - ${oneLine(line)}`)])
+
   if (plan.changes.length) {
     sections.push(['Changes', ...plan.changes.flatMap(changeLines)])
     sections.push(['None of these creates, changes or deletes a password, an access key or an MFA device.'])
   }
+
   if (plan.remaining.length)
     sections.push(['Left for you', ...plan.remaining.flatMap(gapLines)])
   return `${sections.map(section => section.join('\n')).join('\n\n')}\n`
@@ -121,6 +123,7 @@ export function formatHardeningResult(plan: AccountHardeningPlan, result: Accoun
 export function hardeningExitCode(plan: AccountHardeningPlan, result?: AccountHardeningResult | null): number {
   if (result?.failed.length)
     return ExitCode.FatalError
+
   return plan.remaining.some(gap => gap.kind !== 'confirmation') ? ExitCode.FatalError : ExitCode.Success
 }
 
@@ -134,6 +137,7 @@ export function cloudHardenUsageProblem(options: CloudHardenOptions): string | u
   // The name becomes part of a file name: `.env.<environment>`.
   if (options.env !== undefined && !/^[a-z][\w-]*$/i.test(String(options.env)))
     return `"${oneLine(String(options.env))}" is not an environment name, such as production.`
+
   return undefined
 }
 
@@ -145,6 +149,7 @@ export function cloudHardenUsageProblem(options: CloudHardenOptions): string | u
 export function hardenEnvironment(asked: string | undefined): string | undefined {
   if (!asked)
     return undefined
+
   return asked === 'prod' ? 'production' : asked === 'dev' ? 'development' : asked
 }
 
@@ -184,6 +189,7 @@ export function hardeningFailure(error: unknown, environment?: string): string[]
           ]),
     ]
   }
+
   return [oneLine(error instanceof Error ? error.message : String(error))]
 }
 
@@ -231,6 +237,7 @@ export async function runCloudHarden(options: CloudHardenOptions, context: Cloud
   }
 
   const count = plan.changes.length === 1 ? '1 change' : `${plan.changes.length} changes`
+
   if (!options.yes && !await context.confirm(`Make ${count} to AWS account ${plan.accountId}?`)) {
     context.write('\nNothing was changed.\n')
     return ExitCode.Success
@@ -238,6 +245,7 @@ export async function runCloudHarden(options: CloudHardenOptions, context: Cloud
 
   const result = await applyAccountHardening(context.api, plan)
   const exitCode = hardeningExitCode(plan, result)
+
   if (options.json) {
     report(result)
     return exitCode
@@ -260,6 +268,7 @@ async function enterEnvironment(environment: string): Promise<boolean> {
   const { path } = await import('@stacksjs/path')
   const { loadDeploymentEnvironment } = await import('../deploy-environment')
   process.env.APP_ENV = environment
+
   try {
     return await loadDeploymentEnvironment(environment, { projectRoot: path.projectPath() })
   }
@@ -295,12 +304,14 @@ async function configuredRegion(environment?: string): Promise<string | undefine
  */
 export async function cloudHarden(options: CloudHardenOptions, confirm: CloudHardenContext['confirm']): Promise<number> {
   const problem = cloudHardenUsageProblem(options)
+
   if (problem) {
     await log.error(problem)
     return ExitCode.InvalidArgument
   }
 
   const environment = hardenEnvironment(options.env)
+
   try {
     // Before the client is made: it takes its credentials from the process.
     if (environment && !await enterEnvironment(environment))

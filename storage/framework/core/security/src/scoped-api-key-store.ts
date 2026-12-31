@@ -62,6 +62,7 @@ function hashSecret(secret: string): string {
 function safeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length || a.length === 0)
     return false
+
   return timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'))
 }
 
@@ -94,6 +95,7 @@ export function createScopedApiKeyStore(
       if (scopes.length === 0) {
         throw new RangeError('Scoped API key requires at least one scope')
       }
+
       const expiresAt = input.expiresInDays && Number.isFinite(input.expiresInDays) && input.expiresInDays > 0
         ? new Date(nowMs + input.expiresInDays * 86_400_000).toISOString()
         : null
@@ -119,6 +121,7 @@ export function createScopedApiKeyStore(
         if (activeCount >= maxKeysPerTenant) {
           throw new RangeError(`Tenant ${tKey} reached max active scoped API keys (${maxKeysPerTenant})`)
         }
+
         kv.set(namespace, tKey, [...list, record], null, nowMs)
         kv.set(indexNs, record.prefix, { tenantId: tKey, keyId: record.id }, null, nowMs)
       })
@@ -135,6 +138,7 @@ export function createScopedApiKeyStore(
         const idx = list.findIndex(k => k.id === keyId && !k.revokedAt)
         if (idx === -1)
           return null
+
         const existing = list[idx]!
         const secret = randomBytes(24).toString('base64url')
         const plaintextKey = `${existing.prefix}.${secret}`
@@ -158,9 +162,11 @@ export function createScopedApiKeyStore(
         const idx = list.findIndex(k => k.id === keyId)
         if (idx === -1)
           return false
+
         const target = list[idx]!
         if (target.revokedAt)
           return false
+
         const next = [...list]
         next[idx] = {
           ...target,
@@ -184,19 +190,23 @@ export function createScopedApiKeyStore(
       if (dot <= 0 || dot === trimmed.length - 1) {
         return { valid: false, reason: 'malformed' }
       }
+
       const prefix = trimmed.slice(0, dot)
       const indexEntry = kv.get<{ tenantId: string, keyId: string }>(indexNs, prefix, nowMs)
       if (!indexEntry) {
         return { valid: false, reason: 'not_found' }
       }
+
       const list = kv.get<StoredScopedApiKey[]>(namespace, indexEntry.tenantId, nowMs) ?? []
       const record = list.find(k => k.id === indexEntry.keyId)
       if (!record) {
         return { valid: false, reason: 'not_found' }
       }
+
       if (record.revokedAt) {
         return { valid: false, reason: 'revoked' }
       }
+
       if (record.expiresAt) {
         const expMs = Date.parse(record.expiresAt)
         if (!Number.isFinite(expMs) || expMs <= nowMs) {
@@ -207,15 +217,19 @@ export function createScopedApiKeyStore(
       const presentedHash = hashSecret(trimmed)
       const matchedPrimary = safeEqualHex(presentedHash, record.secretHash)
       let matchedPrevious = false
+
       if (!matchedPrimary && record.previousSecretHash && record.previousSecretGraceUntil) {
         const graceMs = Date.parse(record.previousSecretGraceUntil)
+
         if (Number.isFinite(graceMs) && graceMs > nowMs && safeEqualHex(presentedHash, record.previousSecretHash)) {
           matchedPrevious = true
         }
       }
+
       if (!matchedPrimary && !matchedPrevious) {
         return { valid: false, reason: 'invalid_secret' }
       }
+
       if (verifyOpts.requiredScope && !record.scopes.includes('*') && !record.scopes.includes(verifyOpts.requiredScope)) {
         return { valid: false, reason: 'missing_scope', record }
       }

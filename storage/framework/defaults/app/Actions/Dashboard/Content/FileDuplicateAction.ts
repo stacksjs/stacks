@@ -13,6 +13,7 @@ export default new Action({
       const denied = await requireDashboardFileDiskAccess(request, disk)
       if (denied)
         return denied
+
       const duplicated = await duplicateDashboardFile({
         disk,
         path: request.get('path'),

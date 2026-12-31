@@ -128,13 +128,16 @@ export async function syncListSubscribers(
   for (const contact of contacts) {
     const raw = String(contact.email ?? '')
     const email = normalizeEmail(raw)
+
     if (!looksLikeEmail(email)) {
       result.invalid++
       result.skipped.invalid.push(raw)
       continue
     }
+
     if (seen.has(email))
       continue
+
     seen.add(email)
     uniqueContacts.push({
       email,
@@ -159,6 +162,7 @@ export async function syncListSubscribers(
 
     const subsByEmail = new Map<string, Array<{ id: number, status: string | null }>>()
     const allSubscriberIds: number[] = []
+
     for (const row of subscriberRows) {
       const norm = String(row.normalized_email ?? '').trim().toLowerCase()
       const id = Number(row.id)
@@ -173,6 +177,7 @@ export async function syncListSubscribers(
 
     // 2. Batch-fetch all memberships on `listId` for matched subscribers.
     const membershipsBySubId = new Map<number, string[]>()
+
     if (listId > 0 && allSubscriberIds.length > 0) {
       const membershipRows = await db
         .selectFrom('email_list_subscribers')
@@ -186,6 +191,7 @@ export async function syncListSubscribers(
         const st = row.status ? String(row.status) : ''
         if (!st)
           continue
+
         const existing = membershipsBySubId.get(sid)
         if (existing)
           existing.push(st)
@@ -243,6 +249,7 @@ export async function syncListSubscribers(
     if (useDirectBatchInsert) {
       await db.transaction(async (tx) => {
         const missingEmails = toAdd.filter(item => item.existingSubscriberId === null)
+
         if (missingEmails.length > 0) {
           for (const item of missingEmails) {
             await tx.insertInto('subscribers').values({
@@ -253,6 +260,7 @@ export async function syncListSubscribers(
               updated_at: now,
             } as never).execute()
           }
+
           const addedEmails = missingEmails.map(m => m.email)
           const addedPlaceholders = addedEmails.map((_, idx) => helpers.param(idx + 1)).join(', ')
           const createdRows = await tx.unsafe(
@@ -260,11 +268,13 @@ export async function syncListSubscribers(
             addedEmails,
           ) as unknown as Array<{ id: number | string, normalized_email: string }>
           const createdIdByEmail = new Map<string, number>()
+
           for (const row of createdRows) {
             const norm = String(row.normalized_email ?? '').trim().toLowerCase()
             if (!createdIdByEmail.has(norm))
               createdIdByEmail.set(norm, Number(row.id))
           }
+
           for (const item of missingEmails) {
             item.existingSubscriberId = createdIdByEmail.get(item.email) ?? null
           }
@@ -273,6 +283,7 @@ export async function syncListSubscribers(
         for (const item of toAdd) {
           if (item.existingSubscriberId === null)
             continue
+
           await tx.insertInto('email_list_subscribers').values({
             uuid: crypto.randomUUID(),
             email_list_id: listId,
@@ -283,6 +294,7 @@ export async function syncListSubscribers(
             created_at: now,
             updated_at: now,
           } as never).execute()
+
           result.added++
         }
       }, sqliteWriteOptions())
@@ -320,6 +332,7 @@ function computeListStatus(
     return null
 
   const membershipStatuses: string[] = []
+
   for (const sub of subs) {
     const statuses = membershipsBySubId.get(sub.id)
     if (statuses)
@@ -354,15 +367,18 @@ async function batchSuppressedEmails(emails: string[]): Promise<Set<string>> {
 
   const helpers = sqlHelpers(getDatabaseDialect())
   const placeholders = emails.map((_, idx) => helpers.param(idx + 1)).join(', ')
+
   try {
     const rows = await db.unsafe(
       `SELECT lower(email) AS email FROM email_suppressions WHERE lower(email) IN (${placeholders})`,
       emails,
     ) as unknown as Array<{ email?: string | null }>
+
     for (const row of rows) {
       if (row.email)
         result.add(String(row.email).trim().toLowerCase())
     }
+
     return result
   }
   catch {
@@ -379,6 +395,7 @@ async function resolveListRecord(list: string | number): Promise<{ id: number, d
 
   if (!row?.id)
     return null
+
   const optIn = row.double_opt_in === true || row.double_opt_in === 1 || row.double_opt_in === '1' || row.double_opt_in === 'true'
   return { id: Number(row.id), doubleOptIn: optIn }
 }

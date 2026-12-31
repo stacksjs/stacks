@@ -58,6 +58,7 @@ function clampFiniteInt(value: number, min: number, max: number): number {
   const floored = Math.floor(value)
   if (floored < min) return min
   if (floored > max) return max
+
   return floored
 }
 
@@ -227,6 +228,7 @@ function lazyGetCurrentRequest(): { url: string, query?: Record<string, string |
 function readNumericQuery(request: { query?: Record<string, string | string[] | undefined> }, key: string): number | undefined {
   const raw = readStringQuery(request, key)
   if (raw === undefined || raw.trim() === '') return undefined
+
   const n = Number(raw)
   return Number.isFinite(n) ? n : undefined
 }
@@ -234,6 +236,7 @@ function readNumericQuery(request: { query?: Record<string, string | string[] | 
 function readStringQuery(request: { query?: Record<string, string | string[] | undefined> }, key: string): string | undefined {
   const value = request.query?.[key]
   if (value === undefined) return undefined
+
   return Array.isArray(value) ? value[0] : value
 }
 

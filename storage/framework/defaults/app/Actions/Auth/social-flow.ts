@@ -45,12 +45,15 @@ export function configuredSocialReturnSchemes(cfg: Record<string, any> = config 
   ]
 
   const schemes = new Set<string>()
+
   for (const candidate of candidates) {
     if (typeof candidate !== 'string')
       continue
+
     const normalized = candidate.trim().replace(/:$/, '').toLowerCase()
     if (!normalized || BLOCKED_RETURN_SCHEMES.has(normalized) || !SCHEME_PATTERN.test(normalized))
       continue
+
     schemes.add(normalized)
   }
 
@@ -61,6 +64,7 @@ export function configuredSocialReturnSchemes(cfg: Record<string, any> = config 
 export function safeHandoffChallenge(value: unknown): string | null {
   if (typeof value !== 'string')
     return null
+
   const trimmed = value.trim()
   return HANDOFF_CHALLENGE_PATTERN.test(trimmed) ? trimmed : null
 }
@@ -90,6 +94,7 @@ export function safeSocialReturnPath(
       const parsed = new URL(value, 'https://stacks.invalid')
       if (parsed.origin !== 'https://stacks.invalid')
         return null
+
       return `${parsed.pathname}${parsed.search}${parsed.hash}`
     }
     catch {
@@ -105,9 +110,11 @@ export function safeSocialReturnPath(
     const parsed = new URL(value)
     if (parsed.username || parsed.password)
       return null
+
     const scheme = parsed.protocol.replace(/:$/, '').toLowerCase()
     if (BLOCKED_RETURN_SCHEMES.has(scheme) || !SCHEME_PATTERN.test(scheme))
       return null
+
     const allowed = allowedSchemes.some(entry => entry.trim().replace(/:$/, '').toLowerCase() === scheme)
     return allowed ? parsed.toString() : null
   }
@@ -126,5 +133,6 @@ export function safeSocialReturnPath(
 export function handoffLanding(redirectTo: string): string {
   if (!redirectTo.startsWith('/'))
     return redirectTo
+
   return redirectTo === '/' ? '/login' : `/login?redirect=${encodeURIComponent(redirectTo)}`
 }

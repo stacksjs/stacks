@@ -51,12 +51,15 @@ export function parseEnvKeyMap(content: string): Record<string, string> {
     let raw = match[2]!.trim()
 
     const quote = raw[0] === '"' || raw[0] === '\'' ? raw[0] : undefined
+
     if (quote) {
       raw = raw.slice(1)
+
       while (!raw.endsWith(quote) && i + 1 < lines.length) {
         i++
         raw += lines[i]
       }
+
       raw = raw.endsWith(quote) ? raw.slice(0, -1) : raw
     }
     else {
@@ -125,6 +128,7 @@ export function diffEnvFiles(options: EnvDiffInput = {}): EnvDiffSummary {
       missing.push(key)
       continue
     }
+
     const val = (envMap[key] ?? '').trim()
     if (val.length === 0)
       empty.push(key)
@@ -133,6 +137,7 @@ export function diffEnvFiles(options: EnvDiffInput = {}): EnvDiffSummary {
   }
 
   const extra: string[] = []
+
   for (const key of envKeys) {
     if (!exampleSet.has(key)) {
       extra.push(key)
@@ -174,6 +179,7 @@ export function checkEnvParity(options: EnvDiffInput & { readonly verbose?: bool
   }
 
   const totalExample = diff.missing.length + diff.matching.length + diff.empty.filter(k => !diff.extra.includes(k)).length
+
   if (!diff.envExists) {
     return {
       name: '.env parity',
@@ -357,12 +363,15 @@ function collectModelFiles(dir: string, acc: Array<{ path: string, mtimeMs: numb
 
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
+
     if (entry.isDirectory()) {
       collectModelFiles(full, acc)
       continue
     }
+
     if (!entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts') || entry.name.endsWith('.d.ts') || entry.name === 'index.ts')
       continue
+
     try {
       const stat = statSync(full)
       acc.push({ path: full, mtimeMs: stat.mtimeMs })
@@ -401,12 +410,14 @@ export function checkModelSnapshotFreshness(options: ModelSnapshotCheckOptions =
   }
 
   const snapshots: Array<{ name: string, mtimeMs: number }> = []
+
   if (existsSync(databaseDir)) {
     for (const entry of readdirSync(databaseDir, { withFileTypes: true })) {
       if (!entry.isFile())
         continue
       if (!/^model-snapshot(?:\.[a-z0-9_-]+)?\.json$/i.test(entry.name))
         continue
+
       try {
         snapshots.push({ name: entry.name, mtimeMs: statSync(join(databaseDir, entry.name)).mtimeMs })
       }
@@ -539,6 +550,7 @@ export interface ConfigValidationCheckOptions {
 export async function checkConfigValidity(options: ConfigValidationCheckOptions = {}): Promise<DoctorCheckResult> {
   try {
     let issues: ConfigValidationIssueLike[]
+
     if (options.validate && options.config) {
       issues = options.validate(options.config)
     }
@@ -600,6 +612,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
 
   const findings: string[] = []
   let files: string[]
+
   try {
     files = readdirSync(routesDir).filter(f => f.endsWith('.ts')).sort()
   }
@@ -614,6 +627,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
   for (const file of files) {
     const fullPath = join(routesDir, file)
     let content: string
+
     try {
       content = readFileSync(fullPath, 'utf8')
     }
@@ -632,6 +646,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
         .split(/\r?\n/)
         .map(l => l.replace(/\/\/.*$/, '').trim())
         .filter(Boolean)
+
       if (stripped.length === 0) {
         findings.push(`routes/${file}: commented-only scaffold file — remove if unused`)
         continue
@@ -641,6 +656,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
     // Detect multi-line inline route handlers: `route.<method>(..., (req) => { ... })`
     const lines = content.split(/\r?\n/)
     let inlineBlocks = 0
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!
       if (!/^\s*route\.(?:get|post|put|patch|delete|options|any|match)\s*\(/.test(line))
@@ -651,6 +667,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
       let depth = 0
       let started = false
       let endLine = i
+
       for (let j = i; j < lines.length; j++) {
         for (const ch of lines[j]!) {
           if (ch === '{') {
@@ -661,6 +678,7 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
             depth--
           }
         }
+
         endLine = j
         if (started && depth <= 0)
           break
@@ -676,19 +694,23 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
 
     // Detect public auth/password POST routes with no declarative rate limit or throttle middleware.
     const unthrottledAuth: string[] = []
+
     for (const rawLine of lines) {
       const m = /^\s*route\.post\s*\(\s*['"]((?:\/api)?(?:\/auth)?\/(?:login|register|forgot|reset|password\/forgot|password\/reset|verify-two-factor-login|cli\/connect))['"]/.exec(rawLine)
       if (!m)
         continue
+
       if (!/\.rateLimit\s*\(|throttle|signin-limits/.test(rawLine))
         unthrottledAuth.push(m[1]!)
     }
+
     if (unthrottledAuth.length > 0)
       findings.push(`routes/${file}: unthrottled public auth route(s) (${unthrottledAuth.join(', ')}) — chain .rateLimit(...) or throttle middleware`)
   }
 
   // Also check app/Routes.ts for relative storage/framework/defaults imports.
   const appRoutesPath = resolve(cwd, 'app/Routes.ts')
+
   if (existsSync(appRoutesPath)) {
     try {
       const appRoutesContent = readFileSync(appRoutesPath, 'utf8')
@@ -739,6 +761,7 @@ export function checkTestSetupHygiene(options: ProjectHygieneOptions = {}): Doct
   }
 
   let content: string
+
   try {
     content = readFileSync(setupPath, 'utf8')
   }
@@ -799,6 +822,7 @@ export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): Doc
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
   }
+
   try {
     pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
   }
@@ -826,12 +850,14 @@ export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): Doc
   }
 
   const hasBetterDx = 'better-dx' in deps || 'better-dx' in devDeps
+
   if (hasBetterDx) {
     const overlaps = BETTER_DX_BUNDLED_TOOLS.filter(tool => tool in devDeps)
     if (overlaps.length > 0)
       findings.push(`devDependencies overlaps with better-dx (${overlaps.join(', ')}) — remove duplicate dev entries`)
 
     const bunfigPath = resolve(cwd, 'bunfig.toml')
+
     if (existsSync(bunfigPath)) {
       try {
         const bunfig = readFileSync(bunfigPath, 'utf8')
@@ -900,6 +926,7 @@ export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}):
     const fullPath = resolve(cwd, item.relPath)
     if (!existsSync(fullPath))
       continue
+
     try {
       const raw = readFileSync(fullPath, 'utf8')
       const codeOnly = raw
@@ -963,6 +990,7 @@ export function checkAutoImportsParity(options: ProjectHygieneOptions = {}): Doc
 
   const broken: string[] = []
   let files: string[]
+
   try {
     files = readdirSync(autoImportsDir).filter(f => f.endsWith('.ts')).sort()
   }
@@ -975,8 +1003,10 @@ export function checkAutoImportsParity(options: ProjectHygieneOptions = {}): Doc
   }
 
   const specifierRe = /from\s+['"]@stacksjs\/defaults\/([^'"]+)['"]/g
+
   for (const file of files) {
     let content: string
+
     try {
       content = readFileSync(join(autoImportsDir, file), 'utf8')
     }
@@ -1026,6 +1056,7 @@ export function checkStaleSecurityOverrides(options: ProjectHygieneOptions = {})
   const findings: string[] = []
 
   const authMiddlewarePath = resolve(cwd, 'app/Middleware/Auth.ts')
+
   if (existsSync(authMiddlewarePath)) {
     try {
       const code = stripComments(readFileSync(authMiddlewarePath, 'utf8'))
@@ -1038,6 +1069,7 @@ export function checkStaleSecurityOverrides(options: ProjectHygieneOptions = {})
   }
 
   const buddyRoutesPath = resolve(cwd, 'routes/buddy.ts')
+
   if (existsSync(buddyRoutesPath)) {
     try {
       const code = stripComments(readFileSync(buddyRoutesPath, 'utf8'))
@@ -1051,6 +1083,7 @@ export function checkStaleSecurityOverrides(options: ProjectHygieneOptions = {})
   }
 
   const gatesPath = resolve(cwd, 'app/Gates.ts')
+
   if (existsSync(gatesPath)) {
     try {
       const code = stripComments(readFileSync(gatesPath, 'utf8'))

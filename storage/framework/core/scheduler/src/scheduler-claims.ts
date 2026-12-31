@@ -50,6 +50,7 @@ const tablesReady = new WeakMap<SchedulerClaimDb, Promise<void>>()
  */
 function ensureClaimsTable(adminDb: SchedulerClaimDb): Promise<void> {
   let ready = tablesReady.get(adminDb)
+
   if (!ready) {
     ready = (async () => {
       try {
@@ -62,6 +63,7 @@ function ensureClaimsTable(adminDb: SchedulerClaimDb): Promise<void> {
     tablesReady.set(adminDb, ready)
     ready.catch(() => tablesReady.delete(adminDb))
   }
+
   return ready
 }
 
@@ -96,10 +98,12 @@ export async function claimSchedulerSlot(
     `SELECT claimant FROM ${SCHEDULER_CLAIMS_TABLE} WHERE task = '${task}' AND slot = ${at}`,
   )) as { claimant?: unknown } | null
   const won = typeof row?.claimant === 'string' && row.claimant.trim() === claimant
+
   if (won) {
     await adminDb.unsafe(
       `DELETE FROM ${SCHEDULER_CLAIMS_TABLE} WHERE task = '${task}' AND slot < ${at - SCHEDULER_CLAIM_RETENTION_MS}`,
     )
   }
+
   return won
 }

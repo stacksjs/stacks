@@ -65,6 +65,7 @@ function validTokenExpiry(value: unknown): boolean {
   // NULL deliberately means non-expiring. A present but malformed SQLite
   // value can sort after today's ISO timestamp, so SQL ordering is not proof.
   if (value == null) return true
+
   const expiry = parseSqlDateTime(value)
   return expiry != null && expiry.getTime() > Date.now()
 }
@@ -113,6 +114,7 @@ export function verifyRefreshTokenRow(rows: RefreshTokenReadBack[], expected: { 
   const row = rows[0]
   if (rows.length !== 1 || !row)
     throw new HttpError(500, `Failed to persist the requested refresh token: ${rows.length === 0 ? 'no row came back' : `${rows.length} rows came back`}`)
+
   failOnMismatch('refresh token', [
     ['access_token_id', String(row.access_token_id) === String(expected.accessTokenId)],
     ['revoked', row.revoked === false || row.revoked === 0],
@@ -179,6 +181,7 @@ export function verifyAccessTokenInsert(row: AccessTokenRow, expected: {
   scopes: TokenScopes
   expiresAt: Date
 }): void {
+
   failOnMismatch('access token', [
     ['tokenable_id', String(row.tokenable_id) === String(expected.ownerId)],
     ['user_id', String(row.user_id) === String(expected.ownerId)],
@@ -230,6 +233,7 @@ function automaticLogoff(row: Pick<AccessTokenRow, 'session_started_at' | 'acces
     return 'lifetime'
   if (idleTooLong(parseSqlDateTime(row.access_last_used_at ?? row.access_created_at), now))
     return 'idle'
+
   return null
 }
 
@@ -286,6 +290,7 @@ async function refusal(trx: UnsafeSqlExecutor, hashedRefreshToken: string): Prom
 export async function sessionEndOf(plainTextToken: string): Promise<SessionEnd | null> {
   if (!plainTextToken)
     return null
+
   try {
     return await automaticLogoffOf(db, 'access', bearerLookupHash(plainTextToken))
   }
@@ -479,6 +484,7 @@ export async function getTokenOwnerCredentialState(
     const row = rows[0]
     if (!row)
       return ABSENT_OWNER
+
     const value = row.password_changed_at
     return {
       exists: true,
@@ -488,6 +494,7 @@ export async function getTokenOwnerCredentialState(
   }
   const missingOwner = (message: string): boolean =>
     message === `no such table: ${ownerType}` || message === `relation "${ownerType}" does not exist`
+
   try {
     if (isMysql) {
       // These columns are optional on legacy models. Check existence instead
@@ -507,6 +514,7 @@ export async function getTokenOwnerCredentialState(
       const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown, disabled_exists?: unknown }>)[0]
       if (!databaseBoolean(schema?.table_exists))
         return ABSENT_OWNER
+
       return readOwner(wanted.filter(column => databaseBoolean(column === 'disabled_at' ? schema?.disabled_exists : schema?.stamp_exists)))
     }
     else if (isPostgres) {
@@ -526,6 +534,7 @@ export async function getTokenOwnerCredentialState(
       const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown, disabled_exists?: unknown }>)[0]
       if (!databaseBoolean(schema?.table_exists))
         return ABSENT_OWNER
+
       return readOwner(wanted.filter(column => databaseBoolean(column === 'disabled_at' ? schema?.disabled_exists : schema?.stamp_exists)))
     }
     // SQLite: ask for every optional column, and leave out each one the
@@ -533,6 +542,7 @@ export async function getTokenOwnerCredentialState(
     // with reading the owner without it. Losing access to existing credential
     // state must never authorize a token.
     let columns = wanted
+
     for (;;) {
       try {
         return await readOwner(columns)
@@ -542,6 +552,7 @@ export async function getTokenOwnerCredentialState(
         const missing = missingOwnerColumn(message)
         if (!missing || !columns.includes(missing))
           throw error
+
         columns = columns.filter(column => column !== missing)
       }
     }
@@ -550,6 +561,7 @@ export async function getTokenOwnerCredentialState(
     const message = error instanceof Error ? error.message : String(error)
     if (missingOwner(message))
       return ABSENT_OWNER
+
     throw error
   }
 }
@@ -579,9 +591,11 @@ export function isIssuedBeforePasswordChange(createdAt: unknown, changedAt: Date
     return false
   if (createdAt === null || createdAt === undefined)
     return false
+
   const created = parseSqlDateTime(createdAt)
   if (!created)
     return false
+
   return created.getTime() < changedAt.getTime()
 }
 
@@ -680,6 +694,7 @@ export async function findToken(plainTextToken: string): Promise<AccessToken | n
   if (row.oauth_grant_id) {
     const scopes = parseScopes(row.scopes)
     const grantScopes = parseScopes(row.grant_scopes)
+
     if (!scopes.length
       || new Set(scopes).size !== scopes.length
       || scopes.some(scope => typeof scope !== 'string' || !grantScopes.includes(scope)))
@@ -797,6 +812,7 @@ export async function tokenCant(scope: string): Promise<boolean> {
  */
 export async function tokenCanAll(scopes: string[]): Promise<boolean> {
   if (scopes.length === 0) return false
+
   const accessToken = await currentAccessToken()
   if (!accessToken) return false
 
@@ -842,6 +858,7 @@ export async function tokenAbilities(): Promise<string[]> {
 
 async function auditTokenIssuance(row: AccessTokenRow): Promise<void> {
   if (!identityAuditEnabled()) return
+
   const { expires_at_matches, ...values } = row
   await recordModelAudit('PersonalAccessToken', row.id, null, values)
 }
@@ -932,8 +949,10 @@ export async function createToken(
     `, options.clientId === undefined ? [] : [options.clientId])
 
     const client = (clients as unknown as OAuthClientRow[])[0]
+
     if (!client) {
       if (options.clientId !== undefined) throw new HttpError(401, 'Invalid client credentials')
+
       throw new HttpError(500, 'No personal access client found. Run ./buddy auth:setup first.')
     }
 
@@ -988,6 +1007,7 @@ export async function createToken(
     if (!row) {
       throw new HttpError(500, 'Failed to create access token - inserted row not found')
     }
+
     verifyAccessTokenInsert(row, { ownerId: userId, ownerType: tokenableType, clientId: client.id, scopes, expiresAt })
 
     const accessToken: AccessToken = {
@@ -1003,6 +1023,7 @@ export async function createToken(
 
     // Create refresh token if requested
     let refreshTokenPlain: string | undefined
+
     if (withRefreshToken) {
       refreshTokenPlain = generateSecureToken(40)
       const hashedRefreshToken = hashToken(refreshTokenPlain)
@@ -1020,6 +1041,7 @@ export async function createToken(
           VALUES (?, ?, 0, ?, ?, ${appNow()})
         `, [accessToken.id, hashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
       }
+
       await verifyRefreshTokenInsert(trx, hashedRefreshToken, accessToken.id, refreshExpiresAt)
     }
 
@@ -1097,13 +1119,16 @@ export async function refreshToken(
     // concurrent rotations can each block the other's new random hash insert.
     let selector = `r.token = ${param(1)}`
     let bindings: unknown[] = [hashedRefreshToken]
+
     if (isMysql) {
       const candidates = await trx.unsafe('SELECT id FROM oauth_refresh_tokens WHERE token = ? LIMIT 1', [hashedRefreshToken]) as unknown as Array<{ id: number }>
       const candidate = candidates[0]
       if (!candidate) throw new HttpError(401, 'Invalid or expired refresh token')
+
       selector = 'r.id = ? AND r.token = ?'
       bindings = [candidate.id, hashedRefreshToken]
     }
+
     const ownerType = param(bindings.length + 1)
     bindings.push(DEFAULT_TOKENABLE_TYPE)
 
@@ -1176,6 +1201,7 @@ export async function refreshToken(
     // refusal thrown after commit, so a longer setting later cannot revive it.
     const now = Date.now()
     const ended = automaticLogoff(refreshRow, now)
+
     if (ended) {
       await revokeTokenPair({ id: refreshRow.access_token_id })
       return { ended }
@@ -1241,6 +1267,7 @@ export async function refreshToken(
     // what went wrong.
     if (!row)
       throw new HttpError(500, 'Failed to read back the access token that was just created.')
+
     verifyAccessTokenInsert(row, { ownerId: refreshRow.tokenable_id, ownerType: refreshRow.tokenable_type,
       clientId: refreshRow.oauth_client_id, scopes: parseScopes(refreshRow.scopes), expiresAt })
 
@@ -1283,6 +1310,7 @@ export async function refreshToken(
         VALUES (?, ?, 0, ?, ?, ${appNow()})
       `, [accessToken.id, newHashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
     }
+
     await verifyRefreshTokenInsert(trx, newHashedRefreshToken, accessToken.id, refreshExpiresAt)
 
     await auditTokenIssuance(row)
@@ -1296,6 +1324,7 @@ export async function refreshToken(
   markContextWrote()
   if (result.ended)
     throw new SessionEndedError(result.ended)
+
   return result
 }
 
@@ -1487,6 +1516,7 @@ export async function deleteExpiredTokens(): Promise<number> {
   return db.transaction(async (trx) => {
     let deleted = 0
     let cursor: number | string | bigint | undefined
+
     while (true) {
       // Refresh grants have an independent lifetime and still need the
       // expired access row's owner/client/scopes to perform their exchange.
@@ -1504,6 +1534,7 @@ export async function deleteExpiredTokens(): Promise<number> {
         ORDER BY t.id LIMIT 500
       `, cursor === undefined ? [] : [cursor]) as unknown as Array<{ id: number | string | bigint }>
       if (rows.length === 0) return deleted
+
       cursor = rows[rows.length - 1]!.id
       const candidates = rows.map(row => row.id)
       const candidateParams = candidates.map((_, index) => param(index + 1)).join(', ')
@@ -1516,14 +1547,17 @@ export async function deleteExpiredTokens(): Promise<number> {
         ORDER BY id${lock}
       `, candidates) as unknown as Array<{ id: number | string | bigint }>
       if (locked.length === 0) continue
+
       const refreshable = await trx.unsafe(`
         SELECT access_token_id FROM oauth_refresh_tokens
         WHERE access_token_id IN (${candidateParams}) AND revoked = ${boolFalse}
         AND (expires_at IS NULL OR expires_at > ${cutoff})${lock}
       `, candidates) as unknown as Array<{ access_token_id: number | string | bigint }>
+
       const retained = new Set(refreshable.map(row => String(row.access_token_id)))
       const ids = locked.filter(row => !retained.has(String(row.id))).map(row => row.id)
       if (ids.length === 0) continue
+
       const placeholders = ids.map((_, index) => param(index + 1)).join(', ')
       markContextWrote()
       await trx.unsafe(`DELETE FROM oauth_refresh_tokens WHERE access_token_id IN (${placeholders})`, ids)
@@ -1531,6 +1565,7 @@ export async function deleteExpiredTokens(): Promise<number> {
       const count = mutationCount(result)
       if (count !== ids.length)
         throw new HttpError(500, 'Expired token pairs could not be pruned.')
+
       deleted += count
     }
   }, { retries: 2, sqlStates: ['40001', '40P01'] })
@@ -1682,6 +1717,7 @@ export async function revokeClient(clientId: number): Promise<void> {
 export function parseScopes(scopes: string | string[] | null | undefined): TokenScopes {
   if (!scopes) return []
   if (Array.isArray(scopes)) return scopes as TokenScopes
+
   try {
     const parsed = JSON.parse(scopes)
     return Array.isArray(parsed) ? parsed as TokenScopes : []

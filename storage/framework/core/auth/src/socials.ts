@@ -177,7 +177,9 @@ function defaultStore(): SocialSignInStore {
           .where('email', '=', email).executeTakeFirst() as { id?: number | string } | undefined
         if (exact?.id !== undefined)
           return Number(exact.id)
+
         const normalized = email.trim().toLowerCase()
+
         if (normalized !== email) {
           const lower = await queryable.selectFrom('users').select(['id'])
             .where('email', '=', normalized).executeTakeFirst() as { id?: number | string } | undefined
@@ -194,8 +196,10 @@ function defaultStore(): SocialSignInStore {
           if (rows?.[0]?.id !== undefined)
             return Number(rows[0].id)
         }
+
         return undefined
       }
+
       const user = await findAuthUserByEmail(email)
       return user ? Number(user.id) : undefined
     },
@@ -222,6 +226,7 @@ function defaultStore(): SocialSignInStore {
         email: attrs.email,
         password,
       })
+
       if (created?.id) {
         const id = Number(created.id)
         // email_verified_at is not mass-assignable on the default model, so it
@@ -249,6 +254,7 @@ function defaultStore(): SocialSignInStore {
       const id = Number(inserted?.id ?? 0)
       if (!Number.isSafeInteger(id) || id <= 0)
         throw new Error('[auth/socials] the new user could not be read back after insert.')
+
       await withPersonalTeam(id, attrs, tx)
       return id
     },
@@ -301,6 +307,7 @@ export async function resolveSocialSignIn(
   //    module doc for the takeovers they prevent.
   if (matching === 'link' && email) {
     const matchedUserId = await store.findUserIdByEmail(email, tx)
+
     if (matchedUserId !== undefined) {
       if (identity.emailVerified !== true) {
         throw new SocialSignInRefusedError(

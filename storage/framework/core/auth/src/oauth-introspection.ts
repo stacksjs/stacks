@@ -69,6 +69,7 @@ function activeFlag(value: boolean | number | undefined): boolean {
 
 function storedValues(value: string | null): string[] | null {
   if (value == null) return null
+
   try {
     const parsed: unknown = JSON.parse(value)
     return Array.isArray(parsed) && parsed.every(item => typeof item === 'string')
@@ -83,6 +84,7 @@ function storedValues(value: string | null): string[] | null {
 function epochSeconds(value: string | Date | null): number | null {
   const parsed = parseSqlDateTime(value)
   if (!parsed || !Number.isSafeInteger(parsed.getTime())) return null
+
   return Math.floor(parsed.getTime() / 1000)
 }
 
@@ -135,6 +137,7 @@ async function loadToken(
   if (request.tokenTypeHint === 'access_token') {
     const row = await load(access)
     if (row) return { row, tokenType: 'Bearer' }
+
     const fallback = await load(refresh)
     return fallback ? { row: fallback, tokenType: 'refresh_token' } : null
   }
@@ -164,6 +167,7 @@ async function introspectWithClientAuth(
 
       const loaded = await loadToken(input.request)
       if (!loaded) return inactive
+
       const { row, tokenType } = loaded
       const scopes = storedValues(row.scopes)
       const resources = storedValues(row.resources)
@@ -172,6 +176,7 @@ async function introspectWithClientAuth(
       const expiresAt = epochSeconds(tokenType === 'refresh_token' ? row.refresh_expires_at ?? null : row.expires_at)
       const clientId = Number(row.oauth_client_id)
       const subjectId = Number(row.tokenable_id)
+
       if (!activeFlag(row.revoked)
         || !activeFlag(row.client_revoked)
         || row.grant_revoked_at != null
@@ -265,11 +270,13 @@ export async function handleOAuthIntrospectionRequest(
     const result = await introspectWithClientAuth({ provider, request })
     if (result === null)
       return oauthTokenErrorResponse('invalid_client', responseOptions)
+
     return introspectionResponse(result)
   }
   catch (error) {
     if (error instanceof OAuthTokenRequestError)
       return oauthTokenErrorResponse(error.error, responseOptions)
+
     throw error
   }
 }

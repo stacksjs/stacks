@@ -28,6 +28,7 @@ function initializeTestEnvironment(): (() => void) | undefined {
     requestAnimationFrame?: (callback: (time: number) => void) => number
     cancelAnimationFrame?: (id: number) => void
   }
+
   if (typeof host.requestAnimationFrame !== 'function') {
     host.requestAnimationFrame = (callback) => {
       const timer = setTimeout(() => callback(Date.now()), 0)
@@ -36,6 +37,7 @@ function initializeTestEnvironment(): (() => void) | undefined {
     }
     host.cancelAnimationFrame = id => clearTimeout(id)
   }
+
   return isolateStacksHome()
 }
 
@@ -79,6 +81,7 @@ function isolateStacksHome(): (() => void) | undefined {
  */
 export async function bootTestEnvironment(): Promise<void> {
   const cleanup = initializeTestEnvironment()
+
   if (cleanup) {
     // Bun's test runner ends its preload or worker without emitting process exit.
     const { afterAll } = await import('bun:test')
@@ -91,6 +94,7 @@ export async function bootTestEnvironment(): Promise<void> {
   // Before anything loads the app's config: the connection is read from the
   // environment when config/database.ts evaluates.
   const releaseDatabase = await isolateTestDatabase()
+
   if (releaseDatabase) {
     const { afterAll } = await import('bun:test')
     afterAll(releaseDatabase)
@@ -133,6 +137,7 @@ export async function isolateTestDatabase(): Promise<(() => Promise<void>) | und
   const { createDisposableDatabase } = await import('./disposable-database')
   const database = await createDisposableDatabase('sqlite', { prefix: 'stacks_test' })
   const previousPath = sqlite.database
+
   try {
     sqlite.database = database.path!
     // The query builder may already have copied the original path.
@@ -143,6 +148,7 @@ export async function isolateTestDatabase(): Promise<(() => Promise<void>) | und
     await database.drop()
     throw error
   }
+
   Object.assign(process.env, database.env)
   process.env.STACKS_TEST_DATABASE_PATH = database.path!
 
@@ -379,17 +385,22 @@ export interface HttpClient {
 export function queryString(query: Record<string, QueryValue> | undefined): string {
   if (!query)
     return ''
+
   const params = new URLSearchParams()
+
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null)
       continue
+
     if (Array.isArray(value)) {
       for (const item of value)
         params.append(key, String(item))
       continue
     }
+
     params.append(key, String(value))
   }
+
   const rendered = params.toString()
   return rendered ? `?${rendered}` : ''
 }
@@ -406,6 +417,7 @@ export function assertRequestOptions(options: RequestOptions, method: string, pa
   const unknown = Object.keys(options).filter(key => !REQUEST_OPTION_KEYS.has(key))
   if (unknown.length === 0)
     return
+
   throw new TypeError(
     `http.${method.toLowerCase()}('${path}', …) got unknown option(s) ${unknown.map(k => `'${k}'`).join(', ')}. `
     + `Did you mean to send a body? Wrap it: { body: { ${unknown[0]}: … } }. `
@@ -436,17 +448,21 @@ function parseSetCookies(headers: Headers): ParsedCookie[] {
     : (headers.get('set-cookie') ? [headers.get('set-cookie')!] : [])
 
   const parsed: ParsedCookie[] = []
+
   for (const raw of rawList) {
     const parts = raw.split(';').map(p => p.trim())
     const first = parts[0]
     if (!first)
       continue
+
     const eqIdx = first.indexOf('=')
     if (eqIdx <= 0)
       continue
+
     const name = first.slice(0, eqIdx).trim()
     const rawValue = first.slice(eqIdx + 1).trim()
     let value = rawValue
+
     try {
       value = decodeURIComponent(rawValue)
     }
@@ -455,11 +471,13 @@ function parseSetCookies(headers: Headers): ParsedCookie[] {
     }
 
     let expired = false
+
     for (let i = 1; i < parts.length; i++) {
       const attr = parts[i]!
       const attrEq = attr.indexOf('=')
       const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase()
       const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : ''
+
       if (attrName === 'max-age') {
         const seconds = Number(attrVal)
         if (Number.isFinite(seconds) && seconds <= 0)
@@ -489,10 +507,12 @@ function escapeHtml(text: string): string {
 
 function matchesRedirectTarget(location: string, expected: string): boolean {
   if (location === expected) return true
+
   try {
     const parsed = new URL(location)
     if (expected.startsWith('/'))
       return `${parsed.pathname}${parsed.search}${parsed.hash}` === expected
+
     return parsed.href === new URL(expected).href
   }
   catch {
@@ -524,6 +544,7 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (this.status !== expected) {
         throw new Error(`Expected status ${expected}, got ${this.status}`)
       }
+
       return wrapper
     },
     assertOk() {
@@ -554,22 +575,27 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (!REDIRECT_STATUSES.has(this.status)) {
         throw new Error(`Expected a redirect status (301/302/303/307/308), got ${this.status}`)
       }
+
       const location = res.headers.get('location')
       if (location === null) {
         throw new Error(`Expected redirect response to include a 'Location' header, but it was missing.`)
       }
+
       if (uri !== undefined && !matchesRedirectTarget(location, uri)) {
         throw new Error(`Expected redirect to '${uri}', got '${location}'.`)
       }
+
       return wrapper
     },
     assertHeader(name, expected) {
       const value = res.headers.get(name)
       if (value === null) throw new Error(`assertHeader: missing header '${name}'`)
+
       if (expected !== undefined) {
         const ok = typeof expected === 'string' ? value === expected : expected.test(value)
         if (!ok) throw new Error(`assertHeader: expected ${name}=${String(expected)}, got '${value}'`)
       }
+
       return wrapper
     },
     assertCookie(name, value) {
@@ -578,9 +604,11 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (!latest || latest.expired) {
         throw new Error(`assertCookie: expected cookie '${name}' to be set, but it was missing or expired.`)
       }
+
       if (value !== undefined && latest.value !== value) {
         throw new Error(`assertCookie: expected cookie '${name}' to have value '${value}', got '${latest.value}'.`)
       }
+
       return wrapper
     },
     assertCookieMissing(name) {
@@ -589,6 +617,7 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (latest && !latest.expired) {
         throw new Error(`assertCookieMissing: expected cookie '${name}' to be missing, but found value '${latest.value}'.`)
       }
+
       return wrapper
     },
     async assertSee(text, escape = true) {
@@ -597,6 +626,7 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (!body.includes(needle)) {
         throw new Error(`assertSee: failed asserting that response contains ${JSON.stringify(needle)}.`)
       }
+
       return wrapper
     },
     async assertDontSee(text, escape = true) {
@@ -605,11 +635,13 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (body.includes(needle)) {
         throw new Error(`assertDontSee: failed asserting that response does not contain ${JSON.stringify(needle)}.`)
       }
+
       return wrapper
     },
     async assertSeeInOrder(values, escape = true) {
       const body = await readText()
       let cursor = 0
+
       for (const raw of values) {
         const needle = escape ? escapeHtml(raw) : raw
         const idx = body.indexOf(needle, cursor)
@@ -618,30 +650,38 @@ function buildResponse(res: Response): FeatureTestResponse {
             `assertSeeInOrder: failed asserting that ${JSON.stringify(needle)} appears in order after offset ${cursor}.`,
           )
         }
+
         cursor = idx + needle.length
       }
+
       return wrapper
     },
     async assertJson(partialOrCallback) {
       const body = await readJson<unknown>()
+
       if (typeof partialOrCallback === 'function') {
         const assertable = new AssertableJson(body)
         await partialOrCallback(assertable)
         assertable.interacted()
         return wrapper
       }
+
       if (body === null || typeof body !== 'object' || Array.isArray(body)) {
         throw new Error(`assertJson: expected JSON object body, got ${JSON.stringify(body)}`)
       }
+
       const record = body as Record<string, unknown>
+
       for (const [k, v] of Object.entries(partialOrCallback)) {
         if (!Object.hasOwn(record, k)) {
           throw new Error(`assertJson: missing key '${k}'`)
         }
+
         if (!isJsonSubset(record[k], v)) {
           throw new Error(`assertJson: expected ${k}=${JSON.stringify(v)}, got ${JSON.stringify(record[k])}`)
         }
       }
+
       return wrapper
     },
     async assertExactJson(expected) {
@@ -651,6 +691,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           `assertExactJson: response JSON did not match expected.\nExpected: ${JSON.stringify(expected)}\nActual:   ${JSON.stringify(body)}`,
         )
       }
+
       return wrapper
     },
     async assertJsonPath(path, expected) {
@@ -659,19 +700,23 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (!resolved.exists) {
         throw new Error(`assertJsonPath: path '${path}' does not exist in JSON response.`)
       }
+
       if (typeof expected === 'function') {
         if (!(await (expected as AssertableJsonPredicate)(resolved.value))) {
           throw new Error(
             `assertJsonPath: value at '${path}' (${JSON.stringify(resolved.value)}) did not satisfy predicate.`,
           )
         }
+
         return wrapper
       }
+
       if (!deepEqual(resolved.value, expected)) {
         throw new Error(
           `assertJsonPath: expected '${path}' to equal ${JSON.stringify(expected)}, got ${JSON.stringify(resolved.value)}.`,
         )
       }
+
       return wrapper
     },
     async assertJsonMissingPath(path) {
@@ -682,6 +727,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           `assertJsonMissingPath: expected path '${path}' to be missing, but found ${JSON.stringify(resolved.value)}.`,
         )
       }
+
       return wrapper
     },
     async assertJsonStructure(structure) {
@@ -695,16 +741,20 @@ function buildResponse(res: Response): FeatureTestResponse {
       if (!target.exists) {
         throw new Error(`assertJsonCount: path '${key}' does not exist in JSON response.`)
       }
+
       const val = target.value
       const actual = Array.isArray(val)
         ? val.length
         : (val !== null && typeof val === 'object' ? Object.keys(val as Record<string, unknown>).length : null)
+
       if (actual === null) {
         throw new Error(`assertJsonCount: value at '${key ?? '<root>'}' is not countable.`)
       }
+
       if (actual !== count) {
         throw new Error(`assertJsonCount: expected count ${count} at '${key ?? '<root>'}', got ${actual}.`)
       }
+
       return wrapper
     },
     async assertJsonFragment(fragment) {
@@ -714,6 +764,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           `assertJsonFragment: could not find fragment ${JSON.stringify(fragment)} in ${JSON.stringify(body)}.`,
         )
       }
+
       return wrapper
     },
     async assertJsonMissing(fragment) {
@@ -723,6 +774,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           `assertJsonMissing: unexpectedly found fragment ${JSON.stringify(fragment)} in ${JSON.stringify(body)}.`,
         )
       }
+
       return wrapper
     },
     async assertJsonValidationErrors(keys, responseKey = 'errors') {
@@ -730,15 +782,18 @@ function buildResponse(res: Response): FeatureTestResponse {
       const errorsContainer = responseKey === null
         ? body
         : resolveJsonPath(body, responseKey).value
+
       if (errorsContainer === null || typeof errorsContainer !== 'object' || Array.isArray(errorsContainer)) {
         throw new Error(
           `assertJsonValidationErrors: expected validation errors object at '${responseKey ?? '<root>'}', got ${JSON.stringify(errorsContainer)}.`,
         )
       }
+
       const errors = errorsContainer as Record<string, unknown>
 
       if (typeof keys === 'string' || Array.isArray(keys)) {
         const list = Array.isArray(keys) ? keys : [keys]
+
         for (const field of list) {
           if (!Object.prototype.hasOwnProperty.call(errors, field)) {
             throw new Error(
@@ -746,6 +801,7 @@ function buildResponse(res: Response): FeatureTestResponse {
             )
           }
         }
+
         return wrapper
       }
 
@@ -755,9 +811,11 @@ function buildResponse(res: Response): FeatureTestResponse {
             `assertJsonValidationErrors: failed asserting that validation error exists for '${field}'. Present keys: [${Object.keys(errors).join(', ')}].`,
           )
         }
+
         const rawMessages = errors[field]
         const messages = Array.isArray(rawMessages) ? rawMessages.map(String) : [String(rawMessages)]
         const expectedList = Array.isArray(expectedMsg) ? expectedMsg : [expectedMsg]
+
         for (const needle of expectedList) {
           const matched = messages.some(msg => (typeof needle === 'string' ? msg.includes(needle) : needle.test(msg)))
           if (!matched) {
@@ -767,6 +825,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           }
         }
       }
+
       return wrapper
     },
     async assertJsonMissingValidationErrors(keys, responseKey = 'errors') {
@@ -779,16 +838,19 @@ function buildResponse(res: Response): FeatureTestResponse {
         return wrapper
 
       const errors = resolved.value as Record<string, unknown>
+
       if (keys === undefined) {
         if (typeof errors === 'object' && !Array.isArray(errors) && Object.keys(errors).length > 0) {
           throw new Error(
             `assertJsonMissingValidationErrors: expected no validation errors, but found keys [${Object.keys(errors).join(', ')}].`,
           )
         }
+
         return wrapper
       }
 
       const list = Array.isArray(keys) ? keys : [keys]
+
       for (const field of list) {
         if (typeof errors === 'object' && !Array.isArray(errors) && Object.prototype.hasOwnProperty.call(errors, field)) {
           throw new Error(
@@ -796,15 +858,19 @@ function buildResponse(res: Response): FeatureTestResponse {
           )
         }
       }
+
       return wrapper
     },
     async assertMatchesOpenApi(spec, method, path) {
       const contentType = res.headers.get('content-type') ?? undefined
       let body: unknown
+
       if (res.status !== 204 && res.status !== 304) {
         const rawText = await readText()
+
         if (rawText.length > 0) {
           const looksJson = !contentType || contentType.toLowerCase().includes('json')
+
           if (looksJson) {
             try {
               body = JSON.parse(rawText)
@@ -818,6 +884,7 @@ function buildResponse(res: Response): FeatureTestResponse {
           }
         }
       }
+
       assertMatchesOpenApi(spec, {
         method,
         path,
@@ -887,10 +954,12 @@ export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestCl
     // together, a test's `accept: 'text/html'` sat beside this `Accept`, and
     // `Request` joined the two into one header that asked for both.
     const headers: Record<string, string> = {}
+
     for (const given of [{ Accept: 'application/json' }, extraHeaders, spec.headers ?? {}]) {
       for (const [name, value] of Object.entries(given)) {
         if (value === undefined)
           continue
+
         const earlier = Object.keys(headers).find(key => key.toLowerCase() === name.toLowerCase())
         if (earlier)
           delete headers[earlier]
@@ -919,13 +988,16 @@ export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestCl
     if (spec.formData !== undefined) {
       if (spec.body !== undefined)
         throw new TypeError('A request carries either `body` or `formData`, not both.')
+
       const form = new FormData()
       for (const [key, value] of Object.entries(spec.formData))
         form.append(key, value as string | Blob)
       return form
     }
+
     if (spec.body === undefined)
       return undefined
+
     return typeof spec.body === 'string' ? spec.body : JSON.stringify(spec.body)
   }
 

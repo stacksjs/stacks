@@ -26,22 +26,27 @@ export class ExpiringRegistry<V> {
   /** `extraMs` keeps an entry longer, for work that is due later. */
   set(key: string, value: V, extraMs = 0): void {
     const now = Date.now()
+
     if (this.entries.size >= this.options.max) {
       for (const [id, entry] of this.entries) {
         if (entry.expiresAt <= now) this.drop(id)
       }
+
       while (this.entries.size >= this.options.max)
         this.drop(this.entries.keys().next().value!)
     }
+
     this.entries.set(key, { value, expiresAt: now + this.options.ttlMs + extraMs })
   }
 
   get(key: string): V | undefined {
     const entry = this.entries.get(key)
+
     if (entry && entry.expiresAt <= Date.now()) {
       this.drop(key)
       return undefined
     }
+
     return entry?.value
   }
 

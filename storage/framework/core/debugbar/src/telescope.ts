@@ -44,11 +44,13 @@ function getCachedStore(directory: string, maxRequests: number): DebugbarStore {
   const existing = storeCache.get(key)
   if (existing)
     return existing
+
   if (storeCache.size >= MAX_CACHED_STORES) {
     const oldestKey = storeCache.keys().next().value
     if (oldestKey !== undefined)
       storeCache.delete(oldestKey)
   }
+
   const store = createStore({ directory, maxRequests })
   storeCache.set(key, store)
   return store
@@ -191,6 +193,7 @@ function defaultStorageDirectory(): string {
   const active = debugbarRuntime()
   if (active)
     return active.store.directory
+
   try {
     return storagePath('framework/debugbar')
   }
@@ -202,11 +205,13 @@ function defaultStorageDirectory(): string {
 function resolveWriteDirectory(explicit?: string): string | null {
   if (explicit)
     return explicit
+
   const active = debugbarRuntime()
   if (active)
     return active.store.directory
   if (isProductionEnvironment())
     return null
+
   return defaultStorageDirectory()
 }
 
@@ -217,6 +222,7 @@ function toTimestampMs(value?: string | number | Date): number | undefined {
     return Number.isNaN(value.getTime()) ? undefined : value.getTime()
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : undefined
+
   const parsed = Date.parse(value)
   return Number.isNaN(parsed) ? undefined : parsed
 }
@@ -224,23 +230,29 @@ function toTimestampMs(value?: string | number | Date): number | undefined {
 function normalizeTags(tags?: readonly string[]): string[] {
   if (!Array.isArray(tags))
     return []
+
   const seen = new Set<string>()
   const out: string[] = []
+
   for (const raw of tags) {
     if (typeof raw !== 'string')
       continue
+
     const clean = raw.trim()
     if (!clean || seen.has(clean))
       continue
+
     seen.add(clean)
     out.push(clean.slice(0, 100))
   }
+
   return out
 }
 
 function normalizeError(error?: string | Error): { name: string, message: string, stack?: string } | undefined {
   if (!error)
     return undefined
+
   if (error instanceof Error) {
     return {
       name: error.name || 'Error',
@@ -248,6 +260,7 @@ function normalizeError(error?: string | Error): { name: string, message: string
       ...(error.stack ? { stack: redactString(error.stack).slice(0, 4000) } : {}),
     }
   }
+
   const text = redactString(String(error))
   return { name: 'Error', message: text.slice(0, 2000) }
 }
@@ -259,6 +272,7 @@ function memoryMb(): number {
 function buildQueriesSection(queries?: readonly ExecutionQueryInput[]): QueriesSection | undefined {
   if (!Array.isArray(queries) || queries.length === 0)
     return undefined
+
   const statements: QueryEntry[] = queries.map((query, index) => ({
     sql: redactString(query.sql),
     params: redactBindings(query.params),
@@ -278,6 +292,7 @@ function buildQueriesSection(queries?: readonly ExecutionQueryInput[]): QueriesS
 function buildLogsSection(logs?: readonly ExecutionLogInput[]): LogEntry[] | undefined {
   if (!Array.isArray(logs) || logs.length === 0)
     return undefined
+
   return logs.map((entry, index) => ({
     level: entry.level || 'info',
     message: redactString(typeof entry.message === 'string' ? entry.message : String(entry.message)).slice(0, 2000),
@@ -288,13 +303,16 @@ function buildLogsSection(logs?: readonly ExecutionLogInput[]): LogEntry[] | und
 
 async function persistRecord(record: DebugbarRecord, storageDir?: string, maxRequests?: number): Promise<DebugbarRecord | null> {
   const active = debugbarRuntime()
+
   if (!storageDir && active) {
     await active.store.write(record)
     return record
   }
+
   const directory = resolveWriteDirectory(storageDir)
   if (!directory)
     return null
+
   const resolvedMax = maxRequests ?? active?.config.storage.maxRequests ?? DEFAULT_MAX_REQUESTS
   const store = getCachedStore(directory, resolvedMax)
   await store.write(record)
@@ -564,6 +582,7 @@ export async function withExecutionRecording<T>(
 
   const save = async (status: DebugbarEntryStatus, durationMs: number, result?: unknown, thrown?: unknown): Promise<void> => {
     const errorVal = thrown instanceof Error ? thrown : thrown !== undefined ? String(thrown) : undefined
+
     try {
       if (type === 'job') {
         await recordJobExecution({
@@ -668,6 +687,7 @@ export function resolveEntryStatus(record: DebugbarRecord): DebugbarEntryStatus 
     return 'error'
   if ((record.summary?.status ?? 200) >= 400)
     return 'failed'
+
   return 'ok'
 }
 
@@ -699,6 +719,7 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   const collectors = record.collectors ?? {}
 
   const queries = collectors.queries as QueriesSection | undefined
+
   if (queries && Array.isArray(queries.statements)) {
     for (const stmt of queries.statements) {
       push(stmt.sql)
@@ -708,6 +729,7 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   }
 
   const exceptions = collectors.exceptions as ExceptionEntry[] | undefined
+
   if (Array.isArray(exceptions)) {
     for (const ex of exceptions) {
       push(ex.name)
@@ -716,12 +738,14 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   }
 
   const logs = collectors.logs as LogEntry[] | undefined
+
   if (Array.isArray(logs)) {
     for (const entry of logs)
       push(entry.message)
   }
 
   const messages = collectors.messages as Array<{ message?: string, label?: string }> | undefined
+
   if (Array.isArray(messages)) {
     for (const entry of messages) {
       push(entry.message)
@@ -730,6 +754,7 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   }
 
   const job = collectors.job as { name?: string, queue?: string, connection?: string, error?: { message?: string } | string } | undefined
+
   if (job) {
     push(job.name)
     push(job.queue)
@@ -738,6 +763,7 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   }
 
   const schedule = collectors.schedule as { name?: string, expression?: string, command?: string, output?: string, error?: { message?: string } | string } | undefined
+
   if (schedule) {
     push(schedule.name)
     push(schedule.expression)
@@ -747,12 +773,15 @@ function recordSearchHaystack(record: DebugbarRecord): string {
   }
 
   const command = collectors.command as { name?: string, args?: unknown[], output?: string, error?: { message?: string } | string } | undefined
+
   if (command) {
     push(command.name)
+
     if (Array.isArray(command.args)) {
       for (const arg of command.args)
         push(String(arg))
     }
+
     push(command.output)
     push(typeof command.error === 'string' ? command.error : command.error?.message)
   }
@@ -764,11 +793,13 @@ async function listRecordIds(directory: string): Promise<string[]> {
   try {
     const names = await readdir(directory)
     const ids: string[] = []
+
     for (const name of names) {
       const match = RECORD_FILE.exec(name)
       if (match)
         ids.push(match[1]!)
     }
+
     return ids.sort()
   }
   catch {
@@ -780,7 +811,9 @@ async function listRecordIds(directory: string): Promise<string[]> {
 export async function getDebugbarEntry(id: string, storageDir?: string): Promise<DebugbarRecord | null> {
   if (!isRecordId(id))
     return null
+
   const directory = storageDir ?? defaultStorageDirectory()
+
   try {
     const raw = await readFile(join(directory, `${id}.json`), 'utf8')
     const parsed = JSON.parse(raw) as DebugbarRecord
@@ -828,10 +861,12 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
     // Fast path: IDs are already newest-first; only open files for the requested slice.
     const sliceIds = ids.slice(offset, offset + limit + 1)
     const loaded: DebugbarRecord[] = []
+
     for (const id of sliceIds) {
       const record = await getDebugbarEntry(id, directory)
       if (!record)
         continue
+
       loaded.push({
         ...record,
         type: resolveEntryType(record),
@@ -839,6 +874,7 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
         tags: resolveEntryTags(record),
       })
     }
+
     const entries = loaded.slice(0, limit)
     const hasMore = loaded.length > limit || (offset + sliceIds.length < ids.length)
     return { entries, total: ids.length, hasMore }
@@ -850,6 +886,7 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
     // Cheap timestamp pre-filter using fixed-width base-36 ID prefix before reading disk.
     if (sinceMs !== undefined || untilMs !== undefined) {
       const idTs = parseIdTimestamp(id)
+
       if (idTs > 0) {
         if (untilMs !== undefined && idTs > untilMs)
           continue
@@ -929,21 +966,26 @@ export async function pruneDebugbarEntries(options: DebugbarPruneOptions = {}): 
 
   if (options.maxAgeHours !== undefined && Number.isFinite(options.maxAgeHours)) {
     const cutoff = now - Math.max(0, options.maxAgeHours) * 3_600_000
+
     for (const id of ids) {
       // Derive timestamp directly from the fixed-width base-36 ID prefix without reading every file.
       let ts = parseIdTimestamp(id)
+
       if (ts <= 0) {
         const record = await getDebugbarEntry(id, directory)
         ts = record ? (toTimestampMs(record.startedAt) ?? 0) : 0
       }
+
       if (ts < cutoff)
         toDelete.add(id)
     }
   }
 
   const survivors = ids.filter(id => !toDelete.has(id))
+
   if (options.keepLatest !== undefined && Number.isFinite(options.keepLatest)) {
     const keep = Math.max(0, Math.floor(options.keepLatest))
+
     if (survivors.length > keep) {
       const excess = survivors.slice(0, survivors.length - keep)
       for (const id of excess)
@@ -979,6 +1021,7 @@ function entryDisplayName(entry: DebugbarRecord): string {
   const type = resolveEntryType(entry)
   if (type === 'request')
     return `${entry.summary?.method ?? 'GET'} ${entry.summary?.url ?? entry.summary?.path ?? '/'}`
+
   return entry.name ?? entry.summary?.name ?? entry.summary?.url ?? entry.id
 }
 
@@ -1027,15 +1070,19 @@ export function renderTelescopeDashboardHtml(
     else if (activeTab !== 'all' && resolveEntryType(entry) !== activeTab) {
       return false
     }
+
     if (activeStatus !== 'all' && resolveEntryStatus(entry) !== activeStatus)
       return false
+
     if (activeTag) {
       const tags = resolveEntryTags(entry).map(t => t.toLowerCase())
       if (!tags.includes(activeTag.toLowerCase()))
         return false
     }
+
     if (searchQuery && !recordSearchHaystack(entry).includes(searchQuery.toLowerCase()))
       return false
+
     return true
   })
 

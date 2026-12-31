@@ -17,6 +17,7 @@ const scenario = process.env.BENCH_SCENARIO
 const serves = (id: string) => !scenario || scenario === id
 
 let Hono: any
+
 try {
   ;({ Hono } = await import('hono') as any)
 }
@@ -31,6 +32,7 @@ if (serves('static-json'))
   app.get('/bench/json', (c: any) => c.json({ hello: 'world' }))
 if (serves('path-param'))
   app.get('/bench/users/:id', (c: any) => c.json({ id: c.req.param('id') }))
+
 if (serves('post-validate')) {
   const { validator } = await import('hono/validator') as any
   app.post(
@@ -38,6 +40,7 @@ if (serves('post-validate')) {
     validator('json', (value: any, c: any) => {
       if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.name !== 'string' || typeof value.count !== 'number')
         return c.json({ errors: {} }, 422)
+
       return value
     }),
     (c: any) => {

@@ -231,49 +231,64 @@ export function clearStateHistory(): void {
 
 function recordHistoryKey(model: unknown, field: string): string | null {
   if (!model || typeof model !== 'object') return null
+
   const record = model as StateMachineModelRecord
   const def = record._definition
   if (!def) return null
+
   const table = def.table || def.name
   if (!table) return null
+
   const pkName = def.primaryKey || 'id'
   const attrs = record._attributes
   const pkVal = attrs?.[pkName] ?? record[pkName]
   if (pkVal === undefined || pkVal === null) return null
+
   return `${table}:${String(pkVal)}:${field}`
 }
 
 function appendHistoryEntry(model: unknown, field: string, entry: StateTransitionHistoryEntry): void {
   const key = recordHistoryKey(model, field)
+
   if (key) {
     let list = persistedRecordHistory.get(key)
+
     if (!list) {
       if (persistedRecordHistory.size >= MAX_TRACKED_RECORDS) {
         const oldestKey = persistedRecordHistory.keys().next().value
         if (oldestKey !== undefined) persistedRecordHistory.delete(oldestKey)
       }
+
       list = []
       persistedRecordHistory.set(key, list)
     }
+
     list.push(entry)
+
     if (list.length > MAX_HISTORY_PER_FIELD) {
       list.splice(0, list.length - MAX_HISTORY_PER_FIELD)
     }
+
     return
   }
 
   if (model && typeof model === 'object') {
     let byField = transientInstanceHistory.get(model)
+
     if (!byField) {
       byField = new Map<string, StateTransitionHistoryEntry[]>()
       transientInstanceHistory.set(model, byField)
     }
+
     let list = byField.get(field)
+
     if (!list) {
       list = []
       byField.set(field, list)
     }
+
     list.push(entry)
+
     if (list.length > MAX_HISTORY_PER_FIELD) {
       list.splice(0, list.length - MAX_HISTORY_PER_FIELD)
     }
@@ -285,26 +300,32 @@ export function getRecordedStateHistory<TState extends string = string>(
   field: string,
 ): StateTransitionHistoryEntry<TState>[] {
   const key = recordHistoryKey(model, field)
+
   if (key) {
     const entries = persistedRecordHistory.get(key)
     return entries ? entries.map(e => ({ ...e })) as StateTransitionHistoryEntry<TState>[] : []
   }
+
   if (model && typeof model === 'object') {
     const entries = transientInstanceHistory.get(model)?.get(field)
     return entries ? entries.map(e => ({ ...e })) as StateTransitionHistoryEntry<TState>[] : []
   }
+
   return []
 }
 
 function collectKnownStates<TState extends string>(config: Pick<StateMachineConfig<TState, never, never>, 'initial' | 'transitions'>): Set<TState> {
   const known = new Set<TState>()
   if (config.initial !== undefined) known.add(config.initial)
+
   for (const [from, targets] of Object.entries(config.transitions ?? {})) {
     if (from !== '*') known.add(from as TState)
+
     if (Array.isArray(targets)) {
       for (const target of targets) known.add(target)
     }
   }
+
   return known
 }
 
@@ -316,6 +337,7 @@ function allowedTargetsFor<TState extends string>(
   const direct = Object.hasOwn(transitions, from) && Array.isArray(transitions[from]) ? transitions[from]! : []
   const wildcard = Object.hasOwn(transitions, '*') && Array.isArray(transitions['*']) ? transitions['*']! : []
   if (wildcard.length === 0) return [...direct]
+
   return [...new Set([...direct, ...wildcard])]
 }
 
@@ -325,16 +347,21 @@ function matchingGuards<TModel, TContext>(
   to: string,
 ): Array<[string, StateGuardFn<TModel, TContext>]> {
   if (!guards) return []
+
   const candidates = [`${from}->${to}`, `${from}->*`, `*->${to}`, to, '*']
   const matched: Array<[string, StateGuardFn<TModel, TContext>]> = []
   const seen = new Set<string>()
+
   for (const key of candidates) {
     if (seen.has(key)) continue
+
     seen.add(key)
     if (!Object.hasOwn(guards, key)) continue
+
     const fn = guards[key]
     if (typeof fn === 'function') matched.push([key, fn])
   }
+
   return matched
 }
 
@@ -345,35 +372,44 @@ function matchingHooks<TModel, TState extends string, TContext>(
 ): StateTransitionHookFn<TModel, TState, TContext>[] {
   if (!hooks) return []
   if (typeof hooks === 'function') return [hooks]
+
   const candidates = [`${from}->${to}`, `${from}->*`, `*->${to}`, to, '*']
   const matched: StateTransitionHookFn<TModel, TState, TContext>[] = []
   const seen = new Set<string>()
+
   for (const key of candidates) {
     if (seen.has(key)) continue
+
     seen.add(key)
     if (!Object.hasOwn(hooks, key)) continue
+
     const fn = hooks[key]
     if (typeof fn === 'function') matched.push(fn)
   }
+
   return matched
 }
 
 function normalizeGuardResult(result: StateGuardResult): StateTransitionCheckResult {
   if (result === true) return { allowed: true }
   if (result === false) return { allowed: false, reason: 'Transition blocked by guard' }
+
   if (typeof result === 'string') {
     return result.length > 0 ? { allowed: false, reason: result } : { allowed: true }
   }
+
   if (result && typeof result === 'object') {
     return result.allowed
       ? { allowed: true }
       : { allowed: false, reason: result.reason || 'Transition blocked by guard' }
   }
+
   return { allowed: Boolean(result), reason: result ? undefined : 'Transition blocked by guard' }
 }
 
 function readModelStateValue(model: unknown, field: string, fallback?: string): string {
   if (!model || typeof model !== 'object') return fallback ?? ''
+
   const record = model as StateMachineModelRecord
   const attrs = record._attributes
   const snake = snakeCase(field)
@@ -381,24 +417,29 @@ function readModelStateValue(model: unknown, field: string, fallback?: string): 
     ?? record[field]
     ?? (snake !== field ? record[snake] : undefined)
   if (raw === undefined || raw === null) return fallback ?? ''
+
   return String(raw)
 }
 
 function writeModelStateValue(model: unknown, field: string, value: string): void {
   if (!model || typeof model !== 'object') return
+
   const record = model as StateMachineModelRecord
   const attrs = record._attributes
   const snake = snakeCase(field)
+
   if (attrs) {
     if (Object.hasOwn(attrs, field)) {
       record[field] = value
       return
     }
+
     if (snake !== field && Object.hasOwn(attrs, snake)) {
       record[snake] = value
       return
     }
   }
+
   record[field] = value
 }
 
@@ -426,6 +467,7 @@ async function evaluateTransition<TState extends string, TModel, TContext>(
       if (err instanceof InvalidTransitionError) {
         return { allowed: false, reason: err.reason || err.message }
       }
+
       throw err
     }
   }
@@ -454,6 +496,7 @@ async function claimStoredState(model: unknown, field: string, from: string, to:
   const stored = original[column]
   if (stored === to)
     return null
+
   const [table, key, state] = [quoteSqlIdent(def.table), quoteSqlIdent(pk), quoteSqlIdent(column)]
   const moved = await executeOrmWrite(
     `UPDATE ${table} SET ${state} = ? WHERE ${key} = ? AND ${stored == null ? `${state} IS NULL` : `${state} = ?`}`,
@@ -577,13 +620,17 @@ export function resolveDefaultStateField(states: ModelStatesConfig | undefined, 
   if (!states || Object.keys(states).length === 0) {
     throw new Error('[ORM] Model has no declarative state machines configured under `states`')
   }
+
   if (explicitField) {
     if (!Object.hasOwn(states, explicitField)) {
       throw new Error(`[ORM] No state machine configured for field "${explicitField}". Configured fields: ${Object.keys(states).join(', ')}`)
     }
+
     return explicitField
   }
+
   if (Object.hasOwn(states, 'status')) return 'status'
+
   return Object.keys(states)[0]!
 }
 
@@ -601,6 +648,7 @@ export function applyStateDefaultsToPayload(
 
   for (const [field, rawConfig] of Object.entries(states)) {
     if (!rawConfig) continue
+
     const snake = snakeCase(field)
     const hasField = Object.hasOwn(data, field) && data[field] !== undefined
     const hasSnake = snake !== field && Object.hasOwn(data, snake) && data[snake] !== undefined
@@ -615,6 +663,7 @@ export function applyStateDefaultsToPayload(
 
     const provided = hasField ? data[field] : data[snake]
     if (provided === null) continue
+
     const known = collectKnownStates(rawConfig)
     if (known.size > 0 && !known.has(String(provided))) {
       throw new InvalidTransitionError(

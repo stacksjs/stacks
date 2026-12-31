@@ -19,6 +19,7 @@ function marketingVersion(version: string): string {
   const parsed = new SemVer(version)
   if (parsed.prerelease.length || parsed.build.length || parsed.toString() !== version)
     throw new Error('An iOS marketing version must be a stable version such as 1.0.0')
+
   return parsed.toString()
 }
 
@@ -27,6 +28,7 @@ function iosBlock(source: string): { start: number, end: number } | null {
   const start = source.search(/\bios\s*:\s*\{/)
   if (start === -1)
     return null
+
   const after = source.slice(start + 1).search(/\n\s*(?:android|desktop|watch|web)\s*:\s*\{/)
   return { start, end: after === -1 ? source.length : start + 1 + after }
 }
@@ -38,6 +40,7 @@ export function iosVersionIn(source: string): string | null {
   const block = iosBlock(source)
   if (!block)
     return null
+
   return VERSION_ENTRY.exec(source.slice(block.start, block.end))?.[3] ?? null
 }
 
@@ -47,6 +50,7 @@ export function withIosVersion(source: string, version: string): string {
   const block = iosBlock(source)
   if (!block || !VERSION_ENTRY.test(source.slice(block.start, block.end)))
     throw new Error('config/mobile.ts declares no iOS `version`')
+
   const ios = source.slice(block.start, block.end).replace(VERSION_ENTRY, (_, lead, quote) => `${lead}${quote}${version}${quote}`)
   return source.slice(0, block.start) + ios + source.slice(block.end)
 }
@@ -57,6 +61,7 @@ export function bumpedVersion(current: string, bump: string): string {
   if (bump === 'build') return current
   if (['patch', 'minor', 'major'].includes(bump))
     return marketingVersion(incrementVersion(current, bump))
+
   return marketingVersion(bump)
 }
 
@@ -64,12 +69,15 @@ export function bumpedVersion(current: string, bump: string): string {
 export function nextBuildTag(version: string, tags: string[], latestRun?: number): string {
   marketingVersion(version)
   const prefix = `v${version}-build.`
+
   if (latestRun !== undefined) {
     const tag = `${prefix}${nextBuildNumber(latestRun)}`
     if (tags.includes(tag))
       throw new Error(`${tag} already exists, but Xcode Cloud has not allocated that run. Reconcile the release tags with Xcode Cloud before releasing; a larger tag would misidentify the TestFlight build.`)
+
     return tag
   }
+
   const builds = tags
     .filter(tag => tag.startsWith(prefix))
     .map(tag => tag.slice(prefix.length))
@@ -114,6 +122,7 @@ export function pushIosReleaseTag(cwd: string, tag: string): void {
   // An existing tag is never ours to remove, including on a failed retry.
   git('tag', '-a', tag, '-m', tag)
   const createdTag = git('rev-parse', `refs/tags/${tag}`)
+
   try {
     git('push', '--quiet', '--atomic', 'origin', 'main', tag)
   }
@@ -126,6 +135,7 @@ export function pushIosReleaseTag(cwd: string, tag: string): void {
       return
     }
     catch { /* Not on the remote, or the remote is away: the rejection stands. */ }
+
     try {
       // A network error can follow an accepted push. Only a successful remote
       // read proving absence permits removing this invocation's local tag.
@@ -150,6 +160,7 @@ export function iosReleaseSummary(tag: string, options: { numberedByXcodeCloud: 
   const match = /^v(\d+\.\d+\.\d+)-build\.(\d+)$/.exec(tag)
   if (!match)
     throw new Error(`${tag} is not an iOS build tag (v<version>-build.<n>)`)
+
   const [, version, build] = match
   // An uploaded build carries the number the release gave it: the tag's.
   if (options.uploaded) {
@@ -158,6 +169,7 @@ export function iosReleaseSummary(tag: string, options: { numberedByXcodeCloud: 
       body: `Version ${version}, TestFlight build **${build}**: \`buddy release:ios\` archived, signed and uploaded this tag, and its number is the build number TestFlight shows.`,
     }
   }
+
   return {
     name: `${version} (build ${build})`,
     body: options.numberedByXcodeCloud
@@ -176,12 +188,15 @@ export function unreleasableSite(craftConfig: { devServerURL?: unknown }): strin
   const site = craftConfig.devServerURL
   if (typeof site !== 'string' || !site)
     return null
+
   let url: URL
+
   try {
     url = new URL(site)
   }
   catch {
     return `devServerURL ${JSON.stringify(site)} is not a URL`
   }
+
   return isLocalSite(url) ? `devServerURL ${url.origin}${url.pathname} is a local address, which a tester's phone cannot reach` : null
 }

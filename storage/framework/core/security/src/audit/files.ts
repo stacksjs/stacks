@@ -14,6 +14,7 @@ export const MAX_FILE_BYTES = 1_000_000
 
 export function isScannable(path: string): boolean {
   if (SKIPPED_FILES.test(path)) return false
+
   const extension = path.split('.').pop()?.toLowerCase() ?? ''
   return !BINARY_EXTENSIONS.has(extension)
 }
@@ -30,6 +31,7 @@ export function isDocPath(path: string): boolean {
 
 async function walk(root: string, dir: string, out: string[]): Promise<void> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+
   for (const entry of entries) {
     if (entry.isDirectory()) {
       if (!SKIPPED_DIRS.has(entry.name)) await walk(root, join(dir, entry.name), out)
@@ -49,14 +51,17 @@ export async function projectFiles(cwd: string): Promise<{ files: string[], trac
   try {
     const proc = Bun.spawn(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd, stdout: 'pipe', stderr: 'ignore' })
     const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+
     if (code === 0) {
       const files: string[] = []
+
       for (const path of text.split('\0')) {
         if (!path || path.split('/').some(part => SKIPPED_DIRS.has(part))) continue
         // A deleted-but-listed file or a submodule/symlink to a directory has nothing to read.
         const info = await stat(join(cwd, path)).catch(() => null)
         if (info?.isFile()) files.push(path)
       }
+
       return { files: [...new Set(files)].sort(), tracked: true }
     }
   }

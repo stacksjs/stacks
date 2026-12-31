@@ -45,6 +45,7 @@ export function shippingFor(subtotal: number, currency: string): number {
     return 0
   if (subtotal >= freeShippingThreshold(currency))
     return 0
+
   return flatShipping(currency)
 }
 

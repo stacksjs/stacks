@@ -43,14 +43,17 @@ export interface HandWrittenMigrationPolicy {
  */
 export function handWrittenMigrationPolicy(configured?: boolean | readonly string[], envValue: string | undefined = process.env.DB_ALLOW_HAND_WRITTEN_MIGRATIONS): HandWrittenMigrationPolicy {
   const env = envValue?.trim()
+
   if (env) {
     if (/^(?:1|true|yes|on)$/i.test(env))
       return { allowAll: true, allowed: new Set() }
     if (!/^(?:0|false|no|off)$/i.test(env))
       return { allowAll: false, allowed: new Set(env.split(',').map(name => name.trim()).filter(Boolean)) }
   }
+
   if (configured === true)
     return { allowAll: true, allowed: new Set() }
+
   return { allowAll: false, allowed: new Set(Array.isArray(configured) ? configured : []) }
 }
 
@@ -65,6 +68,7 @@ export function findHandWrittenMigrations(dir: string, policy: HandWrittenMigrat
     return []
 
   let files: string[]
+
   try {
     files = readdirSync(dir).filter(file => file.toLowerCase().endsWith('.sql')).sort()
   }
@@ -77,6 +81,7 @@ export function findHandWrittenMigrations(dir: string, policy: HandWrittenMigrat
       return false
     if (policy.allowed.has(file) || policy.allowed.has(logicalName(file)))
       return false
+
     try {
       return !carriesGeneratedMarker(readFileSync(join(dir, file), 'utf8'))
     }
@@ -97,6 +102,7 @@ export async function handWrittenMigrations(): Promise<{ dir: string, files: str
     const dir = await activeMigrationDirectory()
 
     let configured: boolean | readonly string[] | undefined
+
     try {
       const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady.catch(() => {})

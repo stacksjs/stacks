@@ -150,6 +150,7 @@ export async function constructEvent(
   if (tolerance != null && Number.isFinite(tolerance) && tolerance > 0) {
     return await stripe.webhooks.constructEventAsync(payload, signature, secret, tolerance)
   }
+
   return await stripe.webhooks.constructEventAsync(payload, signature, secret)
 }
 
@@ -205,9 +206,11 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
     // workers receiving the same webhook simultaneously can never both execute.
     if (typeof store.claim === 'function') {
       const claimed = await store.claim(eventId)
+
       if (!claimed) {
         if (await store.has(eventId))
           return { handled: true, eventType: event.type, duplicate: true }
+
         return {
           handled: false,
           eventType: event.type,
@@ -218,6 +221,7 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
 
       try {
         const result = await runHandlers(event, eventHandlers)
+
         if (result.errors && result.errors.length > 0) {
           if (typeof store.release === 'function') {
             try {
@@ -236,6 +240,7 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
             log.warn(`[payments/webhook] ${event.type} ${eventId} succeeded but finalization failed: ${completeError instanceof Error ? completeError.message : String(completeError)}`)
           }
         }
+
         return result
       }
       catch (error) {
@@ -247,6 +252,7 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
             log.warn(`[payments/webhook] ${event.type} ${eventId} threw and claim could not be released: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`)
           }
         }
+
         throw error
       }
     }
@@ -255,6 +261,7 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
       return { handled: true, eventType: event.type, duplicate: true }
 
     const result = await runHandlers(event, eventHandlers)
+
     if (!result.errors) {
       try {
         await store.add(eventId)
@@ -265,10 +272,12 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
         log.warn(`[payments/webhook] ${event.type} ${eventId} was handled but could not be recorded, so a retry may run it again: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
+
     return result
   })()
 
   inFlight.set(eventId, attempt)
+
   try {
     return await attempt
   }
@@ -345,6 +354,7 @@ export async function processWebhook(
   config: WebhookConfig,
 ): Promise<ProcessWebhookResult> {
   let event: Stripe.Event
+
   try {
     event = await constructEvent(payload, signature, config.secret, config.tolerance)
   }
@@ -403,6 +413,7 @@ export function onPaymentIntent(handlers: {
   created?: WebhookHandler
   canceled?: WebhookHandler
 }): void {
+
   if (handlers.succeeded) onWebhookEvent('payment_intent.succeeded', handlers.succeeded)
   if (handlers.failed) onWebhookEvent('payment_intent.payment_failed', handlers.failed)
   if (handlers.created) onWebhookEvent('payment_intent.created', handlers.created)
@@ -418,6 +429,7 @@ export function onSubscription(handlers: {
   deleted?: WebhookHandler
   trialWillEnd?: WebhookHandler
 }): void {
+
   if (handlers.created) onWebhookEvent('customer.subscription.created', handlers.created)
   if (handlers.updated) onWebhookEvent('customer.subscription.updated', handlers.updated)
   if (handlers.deleted) onWebhookEvent('customer.subscription.deleted', handlers.deleted)
@@ -435,6 +447,7 @@ export function onInvoice(handlers: {
   /** Stripe's notice that a subscription invoice is about to be drafted, a chance to report the last usage. */
   upcoming?: WebhookHandler
 }): void {
+
   if (handlers.upcoming) onWebhookEvent('invoice.upcoming', handlers.upcoming)
   if (handlers.paid) onWebhookEvent('invoice.paid', handlers.paid)
   if (handlers.paymentFailed) onWebhookEvent('invoice.payment_failed', handlers.paymentFailed)
@@ -449,6 +462,7 @@ export function onCheckout(handlers: {
   completed?: WebhookHandler
   expired?: WebhookHandler
 }): void {
+
   if (handlers.completed) onWebhookEvent('checkout.session.completed', handlers.completed)
   if (handlers.expired) onWebhookEvent('checkout.session.expired', handlers.expired)
 }
@@ -462,6 +476,7 @@ export function onCharge(handlers: {
   refunded?: WebhookHandler
   disputed?: WebhookHandler
 }): void {
+
   if (handlers.succeeded) onWebhookEvent('charge.succeeded', handlers.succeeded)
   if (handlers.failed) onWebhookEvent('charge.failed', handlers.failed)
   if (handlers.refunded) onWebhookEvent('charge.refunded', handlers.refunded)
@@ -479,6 +494,7 @@ export function getPaymentIntent(event: Stripe.Event): Stripe.PaymentIntent | nu
   if (event.type.startsWith('payment_intent.')) {
     return event.data.object as Stripe.PaymentIntent
   }
+
   return null
 }
 
@@ -489,6 +505,7 @@ export function getSubscription(event: Stripe.Event): Stripe.Subscription | null
   if (event.type.startsWith('customer.subscription.')) {
     return event.data.object as Stripe.Subscription
   }
+
   return null
 }
 
@@ -499,6 +516,7 @@ export function getInvoice(event: Stripe.Event): Stripe.Invoice | null {
   if (event.type.startsWith('invoice.')) {
     return event.data.object as Stripe.Invoice
   }
+
   return null
 }
 
@@ -509,6 +527,7 @@ export function getCheckoutSession(event: Stripe.Event): Stripe.Checkout.Session
   if (event.type.startsWith('checkout.session.')) {
     return event.data.object as Stripe.Checkout.Session
   }
+
   return null
 }
 
@@ -519,6 +538,7 @@ export function getCharge(event: Stripe.Event): Stripe.Charge | null {
   if (event.type.startsWith('charge.')) {
     return event.data.object as Stripe.Charge
   }
+
   return null
 }
 
@@ -529,6 +549,7 @@ export function getCustomer(event: Stripe.Event): Stripe.Customer | null {
   if (event.type.startsWith('customer.') && !event.type.includes('subscription')) {
     return event.data.object as Stripe.Customer
   }
+
   return null
 }
 
@@ -581,6 +602,7 @@ export function meteredInvoiceLines(event: Stripe.Event, meteredPriceIds?: reado
   const invoice = getInvoice(event)
   if (!invoice)
     return []
+
   return (invoice.lines?.data ?? [])
     .map(line => ({ line, shaped: line as unknown as { price?: { id?: string, recurring?: { usage_type?: string } }, pricing?: { price_details?: { price?: string } } } }))
     .filter(({ shaped }) => {

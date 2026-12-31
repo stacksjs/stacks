@@ -29,12 +29,15 @@ export function mintMacaroon(location: string, identifier: string, rootKey: stri
   if (typeof rootKey !== 'string' || rootKey.trim().length === 0) {
     throw new RangeError('Macaroon rootKey must be a non-empty string')
   }
+
   if (typeof location !== 'string' || location.trim().length === 0) {
     throw new RangeError('Macaroon location must be a non-empty string')
   }
+
   if (typeof identifier !== 'string' || identifier.trim().length === 0) {
     throw new RangeError('Macaroon identifier must be a non-empty string')
   }
+
   const sig = hmacHex(rootKey, canonicalRootPreimage(location, identifier))
   return {
     location,
@@ -52,11 +55,14 @@ export function addMacaroonCaveat(token: MacaroonToken, caveat: string): Macaroo
   if (!token || typeof token !== 'object' || !Array.isArray(token.caveats) || typeof token.signatureHex !== 'string' || !HEX_SHA256_RE.test(token.signatureHex)) {
     throw new RangeError('Macaroon token must have a valid 64-hex signature and caveats array')
   }
+
   if (token.caveats.length >= MAX_MACAROON_CAVEATS) {
     throw new RangeError(`Macaroon cannot exceed ${MAX_MACAROON_CAVEATS} caveats`)
   }
+
   const clean = typeof caveat === 'string' ? caveat.trim() : ''
   if (!clean) throw new Error('Macaroon caveat must not be empty')
+
   const nextSig = hmacHex(Buffer.from(token.signatureHex, 'hex'), clean)
   return {
     location: token.location,
@@ -74,6 +80,7 @@ export function verifyMacaroon(
   if (typeof rootKey !== 'string' || rootKey.trim().length === 0) {
     return { valid: false, reason: 'invalid_token' }
   }
+
   if (
     !token
     || typeof token !== 'object'
@@ -88,21 +95,26 @@ export function verifyMacaroon(
   }
 
   let expectedSig = hmacHex(rootKey, canonicalRootPreimage(token.location, token.identifier))
+
   for (const caveat of token.caveats) {
     if (typeof caveat !== 'string' || caveat.trim().length === 0) {
       return { valid: false, reason: 'invalid_token' }
     }
+
     expectedSig = hmacHex(Buffer.from(expectedSig, 'hex'), caveat)
   }
+
   const actualDigest = Buffer.from(token.signatureHex, 'hex')
   const expectedDigest = Buffer.from(expectedSig, 'hex')
   if (actualDigest.length !== 32 || expectedDigest.length !== 32 || !timingSafeEqual(actualDigest, expectedDigest)) {
     return { valid: false, reason: 'signature_mismatch' }
   }
+
   for (const caveat of token.caveats) {
     if (!predicateEvaluator(caveat)) {
       return { valid: false, failedCaveat: caveat, reason: 'caveat_failed' }
     }
   }
+
   return { valid: true }
 }

@@ -44,6 +44,7 @@ export function useBattery(): UseBatteryReturn {
     nav.getBattery().then((battery) => {
       if (disposed)
         return
+
       const updateBatteryInfo = (): void => {
         charging.value = battery.charging
         chargingTime.value = battery.chargingTime

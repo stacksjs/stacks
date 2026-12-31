@@ -28,6 +28,7 @@ export class MailgunDriver extends BaseEmailDriver {
       const rawEndpoint = config.services.mailgun?.endpoint ?? 'api.mailgun.net'
       this.endpoint = rawEndpoint.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || 'api.mailgun.net'
     }
+
     return {
       apiKey: this.apiKey,
       domain: this.domain,
@@ -52,8 +53,10 @@ export class MailgunDriver extends BaseEmailDriver {
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
       let textContent: string | undefined
+
       if (message.template) {
         const templ = await templateByName(message.template, options)
+
         if (templ && 'html' in templ) {
           htmlContent = templ.html
           textContent = templ.text
@@ -100,6 +103,7 @@ export class MailgunDriver extends BaseEmailDriver {
       // taken verbatim, so callers writing `{ 'List-Unsubscribe': … }`
       // get the header on the wire as written.
       const safeHeaders = filterStringHeaders(message.headers)
+
       if (safeHeaders) {
         for (const [k, v] of Object.entries(safeHeaders)) {
           formData.append(`h:${k}`, v)
@@ -195,6 +199,7 @@ export class MailgunDriver extends BaseEmailDriver {
         await new Promise(resolve => setTimeout(resolve, retryTimeout))
         return this.sendWithRetry(formData, attempt + 1)
       }
+
       throw error
     }
   }

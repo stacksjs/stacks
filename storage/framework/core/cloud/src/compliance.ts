@@ -98,6 +98,7 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
   const isHetzner = (config as { cloud?: { provider?: string } }).cloud?.provider === 'hetzner'
 
   let result: T = config
+
   if (wantMultiAz) {
     const databases = withMultiAz(config.infrastructure?.databases)
     if (databases)
@@ -140,6 +141,7 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
     const lbOverrides = wantLoadBalancer
       ? withLoadBalancerDefaults(environment?.infrastructure?.loadBalancer, lbDefaults, true, false)
       : undefined
+
     if (dbOverrides || secOverrides || netOverrides || lbOverrides) {
       result = {
         ...result,
@@ -170,8 +172,10 @@ function withMultiAz(databases: Databases | undefined): Databases | undefined {
 
   let changed = false
   const result: Databases = {}
+
   for (const [name, database] of Object.entries(databases)) {
     const relational = database?.engine === 'postgres' || database?.engine === 'mysql'
+
     if (relational && database.multiAZ === undefined) {
       result[name] = { ...database, multiAZ: true }
       changed = true
@@ -180,6 +184,7 @@ function withMultiAz(databases: Databases | undefined): Databases | undefined {
       result[name] = database
     }
   }
+
   return changed ? result : undefined
 }
 
@@ -197,6 +202,7 @@ function resolveToggleDefault<T extends { enabled?: boolean }>(
   if (typeof configured === 'object' && configured !== null) {
     if (configured.enabled !== undefined)
       return { changed: false }
+
     return { changed: true, value: { ...configured, enabled: true } }
   }
   return { changed: false }
@@ -212,6 +218,7 @@ function withSecurityDefaults(
 
   if (defaults.wantCloudTrail) {
     const configured = security?.cloudtrail
+
     if (!(envOnly && configured === undefined)) {
       if (configured === undefined || configured === true) {
         next = { ...(next ?? security), cloudtrail: { enabled: true, logRetentionDays: defaults.retentionDays } }
@@ -256,6 +263,7 @@ function withNetworkDefaults(
 
   if (defaults.wantFlowLogs) {
     const configured = (network as (Network & { flowLogs?: boolean | { enabled?: boolean, logRetentionDays?: number } }) | undefined)?.flowLogs
+
     if (!(envOnly && configured === undefined)) {
       if (configured === undefined || configured === true) {
         next = { ...(next ?? network), flowLogs: { enabled: true, logRetentionDays: defaults.flowLogRetentionDays } } as Network
@@ -277,6 +285,7 @@ function withNetworkDefaults(
 
   if (defaults.wantPrivateSubnets) {
     const configured = (network as (Network & { privateSubnets?: boolean }) | undefined)?.privateSubnets
+
     if (!envOnly && configured === undefined) {
       next = { ...(next ?? network), privateSubnets: true } as Network
     }
@@ -328,8 +337,10 @@ function withLoadBalancerDefaults(
 function withHetznerSshDefault(compute: Compute | undefined): Compute | undefined {
   if (!compute)
     return undefined
+
   const extended = compute as Compute & { sshCidrs?: string[] }
   if (compute.allowSsh !== undefined || extended.sshCidrs !== undefined)
     return undefined
+
   return { ...compute, allowSsh: false }
 }

@@ -154,9 +154,11 @@ export async function installWithRetry(
   const sleep = options.sleep ?? ((ms: number) => Bun.sleep(ms))
 
   let code = await run()
+
   for (const [i, delay] of delays.entries()) {
     if (code === 0)
       break
+
     options.onRetry?.(i + 2, delay)
     await sleep(delay)
     code = await run()
@@ -182,6 +184,7 @@ export async function rewriteSurvivingFrameworkManifests(
 
   const walk = async (dir: string): Promise<void> => {
     let entries
+
     try {
       entries = await readdir(dir, { withFileTypes: true })
     }
@@ -194,23 +197,28 @@ export async function rewriteSurvivingFrameworkManifests(
         continue
 
       const full = join(dir, entry.name)
+
       if (entry.isDirectory()) {
         await walk(full)
         continue
       }
+
       if (!entry.isFile() || entry.name !== 'package.json')
         continue
 
       const raw = await fs.promises.readFile(full, 'utf-8')
       let pkg: Record<string, Record<string, string> | undefined>
+
       try {
         pkg = JSON.parse(raw) as Record<string, Record<string, string> | undefined>
       }
       catch {
         continue
       }
+
       if (!pkg || typeof pkg !== 'object')
         continue
+
       let touched = false
 
       for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
@@ -221,6 +229,7 @@ export async function rewriteSurvivingFrameworkManifests(
         for (const [name, spec] of Object.entries(dependencies)) {
           if (typeof spec !== 'string' || !spec.startsWith('workspace:') || !provided.has(name))
             continue
+
           dependencies[name] = range
           ranges++
           touched = true
@@ -277,9 +286,11 @@ async function* projectFiles(cwd: string): AsyncGenerator<string> {
 
     for (const entry of entries) {
       const full = join(dir, entry.name)
+
       if (entry.isDirectory()) {
         if (SKIPPED_DIRECTORIES.has(entry.name))
           continue
+
         yield* walk(full)
         continue
       }

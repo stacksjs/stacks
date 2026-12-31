@@ -93,6 +93,7 @@ export const CLOCK_SKEW_TOLERANCE_MS: number = 5 * 60 * 1000
 export function generateLicenseSigningKeypair(keyId: string = `license-${new Date().toISOString().slice(0, 10)}`): LicenseSigningKeypair {
   if (!KEY_ID.test(keyId))
     throw new Error('A license signing key id may only use letters, numbers, dots, dashes and underscores')
+
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   return {
     keyId,
@@ -121,9 +122,11 @@ export interface SignLicenseTokenInput {
 function iso(value: Date | string | null | undefined): string | null {
   if (value === null || value === undefined)
     return null
+
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime()))
     throw new Error(`Not a date: ${String(value)}`)
+
   return date.toISOString()
 }
 
@@ -175,12 +178,14 @@ export function verifyLicenseToken(token: string, publicKeys: LicensePublicKeys,
 
   const body = Buffer.from(parts[0]!, 'base64url')
   let payload: LicenseTokenPayload
+
   try {
     payload = JSON.parse(body.toString('utf8'))
   }
   catch {
     throw new LicenseTokenError('malformed', 'The license token payload is not JSON')
   }
+
   if (!payload || typeof payload !== 'object' || payload.v !== 1 || typeof payload.kid !== 'string' || !KEY_ID.test(payload.kid))
     throw new LicenseTokenError('malformed', 'The license token payload is not a version 1 payload')
 
@@ -191,6 +196,7 @@ export function verifyLicenseToken(token: string, publicKeys: LicensePublicKeys,
     throw new LicenseTokenError('unknown-key', 'The license public key has an invalid encoding: expected ed25519-public:<base64url>')
 
   let good = false
+
   try {
     const publicKey = createPublicKey({ key: Buffer.from(encodedKey.slice(PUBLIC_PREFIX.length), 'base64url'), format: 'der', type: 'spki' })
     const signature = Buffer.from(parts[1]!, 'base64url')
@@ -199,6 +205,7 @@ export function verifyLicenseToken(token: string, publicKeys: LicensePublicKeys,
   catch {
     good = false
   }
+
   if (!good)
     throw new LicenseTokenError('bad-signature', 'The license token signature does not verify')
 
@@ -214,6 +221,7 @@ export function verifyLicenseToken(token: string, publicKeys: LicensePublicKeys,
 
   if (deviceHash !== undefined && payload.deviceHash !== deviceHash)
     throw new LicenseTokenError('wrong-device', 'The license token was issued to another device')
+
   return payload
 }
 
@@ -231,6 +239,7 @@ type EntitlementFields = Pick<LicenseTokenPayload, 'tier' | 'updatesUntil'>
 export function isEntitled(license: EntitlementFields, buildDate: Date | string): boolean {
   if (license.tier === 'lifetime' || license.updatesUntil === null)
     return true
+
   const rawBuild = typeof buildDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(buildDate.trim())
     ? `${buildDate.trim()}T00:00:00.000Z`
     : buildDate
@@ -241,6 +250,7 @@ export function isEntitled(license: EntitlementFields, buildDate: Date | string)
   const until = Date.parse(rawUntil)
   if (Number.isNaN(build) || Number.isNaN(until))
     return false
+
   return build <= until
 }
 
@@ -289,9 +299,11 @@ export function tokenStanding(
     // build it does not cover is the free tier, however recent the check.
     return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
   }
+
   if (now > Date.parse(payload.expiresAt!))
     return { licensed: false, pro: false, reason: 'expired', perpetual, recheckDue: true, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
   if (now > Date.parse(payload.checkBy))
     return { licensed: false, pro: false, reason: 'check-overdue', perpetual, recheckDue: true, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
+
   return { licensed: true, pro: entitled, reason: entitled ? 'ok' : 'not-entitled', perpetual, recheckDue, checkBy: payload.checkBy, ...(clockSkewed ? { clockSkewed: true } : {}) }
 }

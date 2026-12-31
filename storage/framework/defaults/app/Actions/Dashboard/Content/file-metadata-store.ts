@@ -98,6 +98,7 @@ async function tagsFor(ids: number[]): Promise<Map<number, string[]>> {
     return byItem
 
   const rows: Array<{ itemId: number, name: string }> = []
+
   for (let i = 0; i < ids.length; i += 500) {
     const chunk = await db
       .selectFrom('taggable_models')
@@ -244,6 +245,7 @@ export const databaseMetadataStore: StorageMetadataStore = {
     const tags = await tagsFor(rows.map(row => row.id))
 
     const records = new Map<string, StorageItemMetadata>()
+
     for (const row of rows) {
       records.set(row.path, {
         favorite: toBoolean(row.favorite),
@@ -268,6 +270,7 @@ export const databaseMetadataStore: StorageMetadataStore = {
     }
 
     let id = existingId
+
     if (id === undefined) {
       await db
         .insertInto('storage_items')
@@ -387,6 +390,7 @@ export const databaseMetadataStore: StorageMetadataStore = {
 
   async tasksUnder(disk, prefix) {
     const byPath = new Map<string, StorageItemTask[]>()
+
     for (const row of await taskRowsUnder(disk, prefix)) {
       const existing = byPath.get(row.path)
       if (existing)
@@ -394,6 +398,7 @@ export const databaseMetadataStore: StorageMetadataStore = {
       else
         byPath.set(row.path, [toTask(row)])
     }
+
     return byPath
   },
 
@@ -435,6 +440,7 @@ export const databaseMetadataStore: StorageMetadataStore = {
 async function deleteTasks(ids: number[]): Promise<void> {
   if (ids.length === 0)
     return
+
   await db.deleteFrom('storage_item_tasks').where('id', 'in', ids).execute()
 }
 

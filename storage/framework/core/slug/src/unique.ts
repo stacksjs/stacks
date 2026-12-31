@@ -101,6 +101,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
       if (!options.claimed?.has(candidate) && !existing?.has(candidate))
         return claim(candidate)
     }
+
     throw new Error('[slug] All random slug candidates were taken')
   }
 
@@ -110,13 +111,16 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
   // is already claimed in this batch.
   if (options.claimed && options.claimed.size >= MAX_ATTEMPTS) {
     let anyUnclaimed = false
+
     for (let c = 1; c <= MAX_ATTEMPTS; c++) {
       const candidate = c === 1 ? baseSlug : `${baseSlug}-${c}`
+
       if (!options.claimed.has(candidate)) {
         anyUnclaimed = true
         break
       }
     }
+
     if (!anyUnclaimed)
       return claimRandom()
   }
@@ -126,6 +130,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
   // in a single query instead of issuing up to 1,000 sequential SELECTs.
   const rootQuery = connection.selectFrom(options.table) as SlugQuery | undefined
   const canBatch = typeof rootQuery?.execute === 'function' || typeof rootQuery?.get === 'function'
+
   if (canBatch) {
     let batchQuery = rootQuery
       .select([options.column])
@@ -139,6 +144,7 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
       : await batchQuery.get?.()
     const rows = Array.isArray(rawRows) ? rawRows : []
     const existingSlugs = new Set<string>()
+
     for (const row of rows) {
       if (row && typeof row === 'object') {
         const val = (row as Record<string, unknown>)[options.column]
@@ -149,12 +155,15 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
 
     let slug = baseSlug
     let counter = 1
+
     while (counter <= MAX_ATTEMPTS) {
       if (!options.claimed?.has(slug) && !existingSlugs.has(slug))
         return claim(slug)
+
       counter++
       slug = `${baseSlug}-${counter}`
     }
+
     return claimRandom(existingSlugs)
   }
 

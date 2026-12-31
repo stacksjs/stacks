@@ -38,17 +38,23 @@ function readLength(bytes: Uint8Array, at: number): { length: number, start: num
   const tag = bytes[at]
   if (tag === undefined)
     return null
+
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
   if (tag === 0x81) {
     if (at + 3 > bytes.length)
       return null
+
     return { length: view.getUint16(at + 1, true), start: at + 3 }
   }
+
   if (tag === 0x82) {
     if (at + 5 > bytes.length)
       return null
+
     return { length: view.getUint32(at + 1, true), start: at + 5 }
   }
+
   return { length: tag, start: at + 1 }
 }
 
@@ -63,12 +69,15 @@ export function decodeAttributedBody(blob: Uint8Array | null | undefined): strin
 
     const searchFrom = classAt + marker.length
     const searchTo = Math.min(blob.length, searchFrom + MAX_FIELD_OFFSET)
+
     for (let i = searchFrom; i < searchTo; i++) {
       if (blob[i] !== PLUS)
         continue
+
       const len = readLength(blob, i + 1)
       if (!len || len.start + len.length > blob.length)
         continue
+
       return decoder.decode(blob.subarray(len.start, len.start + len.length))
     }
   }
@@ -83,6 +92,7 @@ export function decodeAttributedBody(blob: Uint8Array | null | undefined): strin
 export function encodeAttributedBody(text: string): Uint8Array {
   const body = encoder.encode(text)
   let length: number[]
+
   if (body.length < 0x80) {
     length = [body.length]
   }

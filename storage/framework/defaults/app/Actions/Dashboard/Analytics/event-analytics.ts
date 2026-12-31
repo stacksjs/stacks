@@ -50,6 +50,7 @@ export function buildEventAnalytics(
     .sort((left, right) => analyticsTime(right.createdAt) - analyticsTime(left.createdAt))
 
   const eventMap = new Map<string, { name: string, category: string, currency: string, count: number, value: number, lastSeen: string }>()
+
   for (const event of events) {
     const key = `${event.name}:${event.category}:${event.currency}`
     const total = eventMap.get(key) || {
@@ -72,9 +73,11 @@ export function buildEventAnalytics(
     categoryMap.set(event.category, (categoryMap.get(event.category) || 0) + 1)
 
   const valueMap = new Map<string, { currency: string, value: number, events: number }>()
+
   for (const event of events) {
     if (event.value <= 0)
       continue
+
     const total = valueMap.get(event.currency) || { currency: event.currency, value: 0, events: 0 }
     total.value += event.value
     total.events++
@@ -82,6 +85,7 @@ export function buildEventAnalytics(
   }
 
   const timelineMap = new Map<string, number>()
+
   for (const event of events) {
     const key = analyticsDateKey(analyticsTime(event.createdAt), range)
     timelineMap.set(key, (timelineMap.get(key) || 0) + 1)

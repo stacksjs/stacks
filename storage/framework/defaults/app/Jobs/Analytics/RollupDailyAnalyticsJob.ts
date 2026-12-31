@@ -29,6 +29,7 @@ export default new Job({
 
   async handle(payload?: RollupDailyAnalyticsJobPayload) {
     const targetDate = payload?.date ?? previousUtcDate()
+
     if (!payload?.db && !await jobTablesExist('analytics_events')) {
       log.debug('[analytics] RollupDailyAnalyticsJob skipped: analytics_events table not migrated yet')
       return {

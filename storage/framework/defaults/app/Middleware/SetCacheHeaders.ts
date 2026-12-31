@@ -95,6 +95,7 @@ export function parseCacheHeaderDirectives(param?: string): SetCacheHeadersOptio
  */
 export function buildCacheControlHeader(options: SetCacheHeadersOptions): string | null {
   const parts: string[] = []
+
   if (options.noStore) {
     parts.push('no-store')
   }
@@ -118,6 +119,7 @@ export function buildCacheControlHeader(options: SetCacheHeadersOptions): string
     if (options.immutable)
       parts.push('immutable')
   }
+
   return parts.length > 0 ? parts.join(', ') : null
 }
 
@@ -134,6 +136,7 @@ function stripWeakPrefix(tag: string): string {
 export function etagListMatches(headerValue: string | null, currentEtag: string, weak: boolean): boolean {
   if (!headerValue)
     return false
+
   const trimmed = headerValue.trim()
   if (!trimmed)
     return false
@@ -147,6 +150,7 @@ export function etagListMatches(headerValue: string | null, currentEtag: string,
 
   for (const match of candidates) {
     const candidate = match[1]!
+
     if (weak) {
       if (stripWeakPrefix(candidate) === currentOpaque)
         return true
@@ -187,6 +191,7 @@ export async function applySetCacheHeaders(
   // A range cannot identify the complete representation, and event streams may never finish.
   const partial = response.status === 206 || headers.has('content-range')
   const eventStream = /^text\/event-stream\s*(?:;|$)/i.test(headers.get('content-type') ?? '')
+
   if (options.etag && !etag && response.body && !partial && !eventStream) {
     bodyBytes = new Uint8Array(await response.arrayBuffer())
     const digest = createHash('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
@@ -197,6 +202,7 @@ export async function applySetCacheHeaders(
   const ifMatch = request.headers.get('if-match')
   const ifNoneMatch = request.headers.get('if-none-match')
   const failedMatch = ifMatch !== null && etag && !etagListMatches(ifMatch, etag, false)
+
   if (failedMatch || (etag && etagListMatches(ifNoneMatch, etag, true))) {
     if (!response.bodyUsed)
       void response.body?.cancel().catch(() => {})
@@ -206,6 +212,7 @@ export async function applySetCacheHeaders(
     headers.delete('content-type')
     if (!failedMatch && (method === 'GET' || method === 'HEAD'))
       return new Response(null, { status: 304, statusText: 'Not Modified', headers })
+
     return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
   }
 

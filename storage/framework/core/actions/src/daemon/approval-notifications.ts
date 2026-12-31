@@ -32,6 +32,7 @@ async function notifyMac(root: string, files: number, signal: AbortSignal): Prom
 function readDelivery(path: string, id: string): Delivery {
   try {
     const delivery = JSON.parse(readFileSync(path, 'utf8')) as Delivery
+
     if (delivery.id === id && Number.isSafeInteger(delivery.attempts) && delivery.attempts > 0
       && (delivery.retryAt === undefined || Number.isFinite(delivery.retryAt)))
       return delivery
@@ -40,6 +41,7 @@ function readDelivery(path: string, id: string): Delivery {
     if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT')
       throw error
   }
+
   return { id, attempts: 0, retryAt: 0 }
 }
 
@@ -62,6 +64,7 @@ export class ApprovalNotifications {
 
   start(): void {
     const dir = approvalDirectory()
+
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       this.watcher = watch(dir, (_, filename) => {
@@ -80,8 +83,10 @@ export class ApprovalNotifications {
 
   setProject(root: string, enabled: boolean): void {
     const previous = this.names.get(root)
+
     if (enabled && !previous) {
       let name: string
+
       try {
         name = approvalFileName(root)
       }
@@ -89,6 +94,7 @@ export class ApprovalNotifications {
         this.log(`Could not watch approvals for ${root}: ${error instanceof Error ? error.message : error}`)
         return
       }
+
       this.projects.set(name, root)
       this.names.set(root, name)
       this.refresh(name)
@@ -121,9 +127,11 @@ export class ApprovalNotifications {
       return
 
     const file = join(approvalDirectory(), name)
+
     try {
       const proposal = readApproval(file)
       const files = proposal && Object.keys(proposal.files).length
+
       if (!proposal || !files) {
         this.pending.delete(name)
         rmSync(`${file}.delivery`, { force: true })
@@ -141,6 +149,7 @@ export class ApprovalNotifications {
       this.pending.delete(name)
       this.log(`Could not read approval state for ${path}: ${error instanceof Error ? error.message : error}`)
     }
+
     this.pump()
   }
 
@@ -156,6 +165,7 @@ export class ApprovalNotifications {
 
     const [name, entry] = next
     const delay = entry.delivery!.retryAt! - Date.now()
+
     if (delay > 0) {
       this.timer = setTimeout(() => this.pump(), delay)
       return
@@ -174,12 +184,14 @@ export class ApprovalNotifications {
   private async send(name: string, entry: PendingApproval, signal: AbortSignal): Promise<void> {
     const { id, attempts } = entry.delivery!
     const delivery: Delivery = { id, attempts: attempts + 1 }
+
     try {
       await this.notify!(entry.path, entry.files, signal)
     }
     catch (error) {
       if (signal.aborted)
         return
+
       this.log(`Desktop alert for ${entry.path} failed. Buddy will retry: ${error instanceof Error ? error.message : error}`)
       delivery.retryAt = Date.now() + this.retryDelay(delivery.attempts)
     }
@@ -187,7 +199,9 @@ export class ApprovalNotifications {
     const current = this.pending.get(name)
     if (this.closed || current?.delivery?.id !== id)
       return
+
     current.delivery = delivery
+
     try {
       writeApprovalState(join(approvalDirectory(), `${name}.delivery`), delivery)
     }

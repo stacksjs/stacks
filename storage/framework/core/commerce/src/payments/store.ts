@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, Payment } from '@stacksjs/orm'
+
 type PaymentJsonResponse = ModelRow<typeof Payment>
 type NewPayment = NewModelData<typeof Payment>
 import { randomUUIDv7 } from 'bun'
@@ -52,6 +53,7 @@ export async function store(data: NewPayment): Promise<PaymentJsonResponse | und
     // error, and vice versa, so order is safe).
     if (isUniqueViolation(error))
       throw new HttpError(409, 'A payment with this transaction ID already exists')
+
     if (error instanceof Error) {
       // Check for insufficient amount errors or other payment-specific validations
       if (error.message.includes('Insufficient funds')) {

@@ -60,6 +60,7 @@ export function resolveTunnelPort(options?: Pick<TunnelOptions, 'port'>): number
   const port = options?.port ?? 3000
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
     throw new RangeError(`Invalid tunnel port: ${String(port)}. Expected an integer between 1 and 65535.`)
+
   return port
 }
 
@@ -70,12 +71,14 @@ function validateTunnelServer(rawServer: string, allowLoopback = false): void {
 
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
   let parsed: URL
+
   try {
     parsed = new URL(hasScheme ? trimmed : `https://${trimmed}`)
   }
   catch {
     throw new RangeError(`Invalid tunnel server URL: ${JSON.stringify(rawServer)}.`)
   }
+
   if (!['https:', 'http:', 'wss:', 'ws:'].includes(parsed.protocol))
     throw new RangeError(`Unsupported tunnel server protocol: ${parsed.protocol}`)
   if (parsed.username !== '' || parsed.password !== '')

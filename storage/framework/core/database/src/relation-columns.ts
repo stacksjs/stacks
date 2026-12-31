@@ -77,6 +77,7 @@ export function belongsToColumnsOf(model: Model): string[] {
       ))
 
   const columns: string[] = []
+
   for (const entry of entries) {
     const column = belongsToColumn(entry)
     if (column)
@@ -98,10 +99,12 @@ async function loadModelsFrom(dir: string): Promise<Array<{ filePath: string, mo
 
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name)
+
     if (entry.isDirectory()) {
       out.push(...(await loadModelsFrom(fullPath)))
       continue
     }
+
     if (!entry.name.endsWith('.ts'))
       continue
     if (entry.name.startsWith('_') || entry.name.startsWith('index'))

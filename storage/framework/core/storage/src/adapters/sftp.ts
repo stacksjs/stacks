@@ -106,22 +106,28 @@ export class CliSftpTransport implements SftpClientTransport {
     if (!config.host) {
       throw new Error('[storage/sftp] host is required when no custom client transport is provided')
     }
+
     assertSafeSshToken(config.host, 'host')
+
     if (config.username !== undefined && config.username !== '') {
       assertSafeSshToken(config.username, 'username')
     }
+
     const strict = config.strictHostKeyChecking ?? 'accept-new'
     if (!ALLOWED_STRICT_HOST_KEY_CHECKING.has(strict)) {
       throw new Error(`[storage/sftp] Invalid strictHostKeyChecking value '${strict}' (expected 'yes', 'no', or 'accept-new')`)
     }
+
     const port = config.port ?? 22
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw new RangeError(`[storage/sftp] Invalid SFTP port '${String(config.port)}' (expected integer 1-65535)`)
     }
+
     if (config.privateKeyPath !== undefined) {
       if (config.privateKeyPath.includes('\0') || config.privateKeyPath.startsWith('-'))
         throw new Error('[storage/sftp] Invalid privateKeyPath')
     }
+
     this.host = config.host
     this.port = port
     this.username = config.username
@@ -135,6 +141,7 @@ export class CliSftpTransport implements SftpClientTransport {
     if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) {
       throw new RangeError(`[storage/sftp] Invalid POSIX file mode: ${String(mode)}`)
     }
+
     return mode
   }
 
@@ -151,9 +158,11 @@ export class CliSftpTransport implements SftpClientTransport {
       '-o',
       `StrictHostKeyChecking=${this.strictHostKeyChecking}`,
     ]
+
     if (this.privateKeyPath) {
       args.push('-i', this.privateKeyPath)
     }
+
     args.push('--', target, remoteCommand)
     return args
   }
@@ -175,9 +184,11 @@ export class CliSftpTransport implements SftpClientTransport {
         new Response(proc.stderr).text(),
         proc.exited,
       ])
+
       if (timedOut) {
         throw new Error(`[storage/sftp] SSH command timed out after ${this.timeoutMs}ms`)
       }
+
       return {
         stdout: new Uint8Array(stdoutBuf),
         stderr: stderrText.trim(),
@@ -194,6 +205,7 @@ export class CliSftpTransport implements SftpClientTransport {
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to read '${remotePath}': ${stderr || `exit ${exitCode}`}`)
     }
+
     return stdout
   }
 
@@ -239,6 +251,7 @@ export class CliSftpTransport implements SftpClientTransport {
     const { stderr, exitCode } = await this.exec(
       `mkdir -p -- ${shellQuote(dstDir)} && mv -f -- ${shellQuote(fromPath)} ${shellQuote(toPath)}`,
     )
+
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to rename '${fromPath}' to '${toPath}': ${stderr || `exit ${exitCode}`}`)
     }
@@ -251,9 +264,11 @@ export class CliSftpTransport implements SftpClientTransport {
       + `else exit 44; fi`
     const { stdout, stderr, exitCode } = await this.exec(cmd)
     if (exitCode === 44) return null
+
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to stat '${remotePath}': ${stderr || `exit ${exitCode}`}`)
     }
+
     const line = new TextDecoder().decode(stdout).trim()
     const [typeFlag, sizeStr, mtimeStr, modeStr] = line.split(/\s+/)
     return {
@@ -270,12 +285,15 @@ export class CliSftpTransport implements SftpClientTransport {
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to readdir '${remotePath}': ${stderr || `exit ${exitCode}`}`)
     }
+
     const output = new TextDecoder().decode(stdout).trim()
     if (!output) return []
+
     return output.split('\n').filter(Boolean).map((entry) => {
       if (entry.endsWith('/')) {
         return { name: entry.slice(0, -1), type: 'directory' as const }
       }
+
       return { name: entry, type: 'file' as const }
     })
   }
@@ -291,36 +309,45 @@ export class CliSftpTransport implements SftpClientTransport {
 
 async function contentsToUint8Array(contents: FileContents, signal?: AbortSignal): Promise<Uint8Array> {
   signal?.throwIfAborted()
+
   if (typeof contents === 'string') {
     return new TextEncoder().encode(contents)
   }
+
   if (contents instanceof Uint8Array) {
     return new Uint8Array(contents)
   }
+
   const stream = contents as unknown as { getReader?: ReadableStream['getReader'] }
   if (typeof stream.getReader !== 'function') {
     throw new TypeError('[storage/sftp] contents must be a string, Uint8Array, Buffer, or web ReadableStream')
   }
+
   const reader = (contents as ReadableStream<Uint8Array>).getReader()
   const chunks: Uint8Array[] = []
+
   try {
     while (true) {
       signal?.throwIfAborted()
       const { done, value } = await reader.read()
       if (done) break
+
       if (value) chunks.push(new Uint8Array(value))
     }
   }
   finally {
     reader.releaseLock()
   }
+
   const total = chunks.reduce((sum, c) => sum + c.length, 0)
   const out = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     out.set(chunk, offset)
     offset += chunk.length
   }
+
   return out
 }
 
@@ -351,12 +378,15 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (path.includes('\0')) {
       throw new Error('[storage/sftp] Path must not contain null bytes')
     }
+
     const slashed = path.replace(/\\/g, '/')
     if (slashed.split('/').includes('..')) {
       throw new Error(`[storage/sftp] Invalid path traversal: ${path}`)
     }
+
     const normalized = posix.normalize(`/${slashed}`).replace(/^\/+/, '')
     if (normalized === '.' || normalized === '') return ''
+
     return normalized
   }
 
@@ -366,6 +396,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     const normalizedRoot = this.root.endsWith('/') && this.root.length > 1
       ? this.root.slice(0, -1)
       : this.root
+
     if (
       normalizedRoot !== '/'
       && resolved !== normalizedRoot
@@ -373,6 +404,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     ) {
       throw new Error(`[storage/sftp] Path escapes configured root: ${path}`)
     }
+
     return resolved
   }
 
@@ -391,9 +423,11 @@ export class SftpStorageAdapter implements StorageAdapter {
     const remote = this.resolveRemotePath(rel)
     const data = await contentsToUint8Array(contents)
     const parent = posix.dirname(remote)
+
     if (parent && parent !== this.root) {
       await this.transport.mkdir(parent, true)
     }
+
     await this.transport.writeFile(remote, data, this.modeForVisibility(this.defaultVisibility))
     return {
       path: rel,
@@ -453,6 +487,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     const remote = this.resolveRemotePath(path)
     const existing = await this.transport.stat(remote)
     if (!existing) return
+
     await this.transport.deleteFile(remote)
   }
 
@@ -461,12 +496,15 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (!rel) {
       throw new Error('[storage/sftp] Refusing to delete configured storage root directory')
     }
+
     const remote = this.resolveRemotePath(rel)
     if (remote === this.root || remote === '/') {
       throw new Error('[storage/sftp] Refusing to delete configured storage root directory')
     }
+
     const existing = await this.transport.stat(remote)
     if (!existing) return
+
     await this.transport.rmdir(remote, true)
   }
 
@@ -479,12 +517,15 @@ export class SftpStorageAdapter implements StorageAdapter {
     const srcRel = this.normalizeRelPath(from)
     const dstRel = this.normalizeRelPath(to)
     if (srcRel === dstRel) return
+
     const srcRemote = this.resolveRemotePath(srcRel)
     const dstRemote = this.resolveRemotePath(dstRel)
     const dstParent = posix.dirname(dstRemote)
+
     if (dstParent && dstParent !== this.root) {
       await this.transport.mkdir(dstParent, true)
     }
+
     await this.transport.rename(srcRemote, dstRemote)
   }
 
@@ -492,13 +533,16 @@ export class SftpStorageAdapter implements StorageAdapter {
     const srcRel = this.normalizeRelPath(from)
     const dstRel = this.normalizeRelPath(to)
     if (srcRel === dstRel) return
+
     const data = await this.readToUint8Array(srcRel)
     const srcStat = await this.transport.stat(this.resolveRemotePath(srcRel))
     const dstRemote = this.resolveRemotePath(dstRel)
     const dstParent = posix.dirname(dstRemote)
+
     if (dstParent && dstParent !== this.root) {
       await this.transport.mkdir(dstParent, true)
     }
+
     await this.transport.writeFile(dstRemote, data, srcStat?.mode ?? this.modeForVisibility(this.defaultVisibility))
   }
 
@@ -509,6 +553,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (!info) {
       throw new Error(`File not found: ${path}`)
     }
+
     return {
       path: rel,
       type: info.type,
@@ -531,10 +576,13 @@ export class SftpStorageAdapter implements StorageAdapter {
       if (!existing || existing.type !== 'directory') return
 
       const items = await self.transport.readdir(remoteDir)
+
       for (const item of items) {
         if (item.name === '.' || item.name === '..') continue
+
         const childRel = relDir ? `${relDir}/${item.name}` : item.name
         yield { path: childRel, type: item.type }
+
         if (deep && item.type === 'directory') {
           yield* walk(childRel)
         }
@@ -552,6 +600,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (!info) {
       throw new Error(`File not found: ${path}`)
     }
+
     await this.transport.chmod(remote, this.modeForVisibility(visibility))
   }
 
@@ -598,6 +647,7 @@ export class SftpStorageAdapter implements StorageAdapter {
     if (options?.useExtension) {
       return mimeFromExtension(path)
     }
+
     await this.stat(path)
     return mimeFromExtension(path)
   }

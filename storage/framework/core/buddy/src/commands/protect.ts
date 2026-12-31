@@ -22,6 +22,7 @@ async function requestedEnvironment(args: readonly unknown[], option: unknown): 
   const given = args.flat().find(value => typeof value === 'string') ?? option
   if (given === undefined || given === '')
     return undefined
+
   const environment = protectedEnvironmentName(given, await declaredEnvironments())
   if (!environment)
     fail(`'${String(given)}' is not an environment name.`)
@@ -51,6 +52,7 @@ async function choosePassword(fromStdin: boolean): Promise<{ password: string, g
       fail(`${problem} Nothing was changed.`)
     return { password, generated: false }
   }
+
   const typed = process.stdin.isTTY
     ? (await prompts.password({
         message: 'Password (leave empty to generate one):',
@@ -84,10 +86,12 @@ const protectEnvironment = defineCommand({
       if (environments.length === 0)
         console.log('This project has no environment files yet.')
       const width = Math.max(0, ...environments.map(entry => entry.environment.length))
+
       for (const entry of environments) {
         const state = entry.hasPassword ? 'password' : entry.required ? 'MISSING (config/security.ts requires one)' : 'public'
         console.log(`  ${entry.environment.padEnd(width)}  ${state}`)
       }
+
       console.log('\nSet a password with: buddy protect <environment>')
       process.exit(0)
     }
@@ -97,10 +101,12 @@ const protectEnvironment = defineCommand({
     try {
       if (flags.off) {
         const current = listEnvironmentProtection(directory, required).find(entry => entry.file === file)
+
         if (!current?.hasPassword) {
           console.log(`${environment} has no password in ${file}.`)
           process.exit(0)
         }
+
         await writeEnvFileEntries({ APP_ACCESS_PASSWORD: '' }, directory, file)
         console.log(`Removed the ${environment} password from ${file}. ${takesEffect(environment, file)}`)
         if (current.required)
@@ -121,6 +127,7 @@ const protectEnvironment = defineCommand({
     catch (error) {
       fail(error instanceof Error ? error.message : String(error))
     }
+
     process.exit(0)
   },
 })
@@ -140,6 +147,7 @@ const shareLink = defineCommand({
     if (!environment)
       fail('Name the environment, for example: buddy protect:link staging')
     const { directory } = await project()
+
     try {
       const expiresIn = linkLifetime(String(flags.expires ?? '7d'))
       console.log(createAccessLink({ environment, directory, expiresIn, path: flags.path, url: flags.url }))
@@ -148,6 +156,7 @@ const shareLink = defineCommand({
     catch (error) {
       fail(error instanceof Error ? error.message : String(error))
     }
+
     process.exit(0)
   },
 })

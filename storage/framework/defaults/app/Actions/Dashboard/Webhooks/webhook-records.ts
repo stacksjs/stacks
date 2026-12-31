@@ -35,6 +35,7 @@ export function serializeWebhookEndpoint(endpoint: Pick<WebhookEndpoint, 'id' | 
 /** A listing row (snake_case, `events` as stored JSON) as {@link serializeWebhookEndpoint} answers it. */
 export function serializeWebhookEndpointRow(row: Record<string, any>): Record<string, unknown> {
   let events: string[] = []
+
   try {
     const parsed = JSON.parse(String(row.events ?? '[]'))
     events = Array.isArray(parsed) ? parsed.map(String) : []
@@ -85,6 +86,7 @@ export function webhookErrorResponse(error: unknown, message: string, action: st
     const status = error.code === 'not-found' ? 404 : error.code === 'too-large' ? 413 : 422
     return response.json({ message: error.message }, status)
   }
+
   return dashboardOperationalError(error, message, action)
 }
 
@@ -102,6 +104,7 @@ export function eventList(value: unknown): string[] | undefined {
     return value.split(',').map(item => item.trim()).filter(Boolean)
   if (!Array.isArray(value) || !value.every(item => typeof item === 'string' && item.trim()))
     return undefined
+
   return value.map(item => item.trim())
 }
 
@@ -111,5 +114,6 @@ export function webhookOwner(request: RequestInstance): { type: string, id: stri
   const id = dashboardRequestValue(request, 'owner_id')
   if (!type || !id || type.length > 64 || id.length > 64)
     return null
+
   return { type, id }
 }

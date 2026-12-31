@@ -15,10 +15,12 @@ async function drainDeferredWork(timeoutMs: number): Promise<void> {
       drainDeferredCallbacks?: (timeoutMs?: number) => Promise<boolean | void>
       runDeferredCallbacks?: (hadError?: boolean) => Promise<void>
     }
+
     if (typeof routerMod.drainDeferredCallbacks === 'function') {
       await routerMod.drainDeferredCallbacks(timeoutMs)
       return
     }
+
     if (typeof routerMod.runDeferredCallbacks === 'function') {
       await routerMod.runDeferredCallbacks(false)
       return
@@ -58,6 +60,7 @@ export async function shutDownApiServer(server: { stop: () => unknown } | undefi
   const exit = (): void => {
     if (exited)
       return
+
     exited = true
     options.exit(0)
   }

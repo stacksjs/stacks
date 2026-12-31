@@ -93,22 +93,27 @@ function isConfiguredDontFlash(name: string, normalizedWords: string): boolean {
 
   const lower = name.toLowerCase()
   const lastSegment = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : lower
+
   for (const entry of configured) {
     if (typeof entry !== 'string' || entry.length === 0)
       continue
+
     const entryLower = entry.toLowerCase()
     if (lower === entryLower || lastSegment === entryLower)
       return true
+
     const entryWords = normalizeFieldWords(entry)
     if (entryWords && normalizedWords === entryWords)
       return true
   }
+
   return false
 }
 
 export function flashableField(name: string): boolean {
   if (FORBIDDEN_FIELD_KEYS.has(name))
     return false
+
   const words = normalizeFieldWords(name)
   if (!words)
     return false
@@ -116,6 +121,7 @@ export function flashableField(name: string): boolean {
     return false
   if (SECRET_PHRASES.some(phrase => words.includes(phrase)))
     return false
+
   return !isConfiguredDontFlash(name, words)
 }
 
@@ -138,16 +144,19 @@ export function flashableInput(input: Record<string, unknown>): Record<string, s
   for (const [name, value] of Object.entries(input)) {
     if (!flashableField(name))
       continue
+
     if (Array.isArray(value)) {
       const values = value.map(plain)
       if (values.every((entry): entry is string => entry !== null))
         kept[name] = values
       continue
     }
+
     const one = plain(value)
     if (one !== null)
       kept[name] = one
   }
+
   return kept
 }
 
@@ -187,20 +196,24 @@ export function sealFormFlash(flash: FormFlash, key: string | undefined | null):
   }
 
   let value = sealed()
+
   while (value.length > FORM_FLASH_MAX_BYTES && Object.keys(old).length > 0) {
     const longest = Object.keys(old).reduce((a, b) => (weight(old[b]!) > weight(old[a]!) ? b : a))
     delete old[longest]
     value = sealed()
   }
+
   if (value.length > FORM_FLASH_MAX_BYTES) {
     for (const field of Object.keys(errors))
       errors[field] = errors[field]!.slice(0, 1).map(message => message.slice(0, 200))
     value = sealed()
   }
+
   while (value.length > FORM_FLASH_MAX_BYTES && Object.keys(errors).length > 1) {
     delete errors[Object.keys(errors).pop()!]
     value = sealed()
   }
+
   while (value.length > FORM_FLASH_MAX_BYTES && (notice || formError)) {
     if (notice && (!formError || notice.length >= formError.length)) {
       notice = notice.length > 32 ? notice.slice(0, Math.floor(notice.length / 2)) : undefined
@@ -208,13 +221,16 @@ export function sealFormFlash(flash: FormFlash, key: string | undefined | null):
     else if (formError) {
       formError = formError.length > 32 ? formError.slice(0, Math.floor(formError.length / 2)) : undefined
     }
+
     value = sealed()
   }
+
   if (value.length > FORM_FLASH_MAX_BYTES && Object.keys(errors).length > 0) {
     for (const field of Object.keys(errors))
       delete errors[field]
     value = sealed()
   }
+
   return value
 }
 
@@ -239,9 +255,11 @@ function samePage(a: string, b: string): boolean {
 export function openFormFlash(value: string | undefined | null, key: string | undefined | null, path: string, now: number = Date.now()): FormFlash | null {
   if (!value || !key)
     return null
+
   const mark = value.lastIndexOf('.')
   if (mark <= 0)
     return null
+
   const body = value.slice(0, mark)
   const given = Buffer.from(value.slice(mark + 1), 'utf8')
   const expected = Buffer.from(signature(body, key), 'utf8')
@@ -249,15 +267,19 @@ export function openFormFlash(value: string | undefined | null, key: string | un
     return null
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
   }
   catch {
     return null
   }
+
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     return null
+
   const flash = parsed as Partial<FormFlash>
+
   if (
     typeof flash.path !== 'string'
     || typeof flash.expires !== 'number'
@@ -268,24 +290,32 @@ export function openFormFlash(value: string | undefined | null, key: string | un
     return null
   if (!Number.isFinite(now) || flash.expires <= now || !samePage(flash.path, path))
     return null
+
   const safeErrors: Record<string, string[]> = {}
+
   for (const [field, messages] of Object.entries(flash.errors)) {
     if (FORBIDDEN_FIELD_KEYS.has(field))
       continue
     if (!stringList(messages))
       return null
+
     safeErrors[field] = messages
   }
+
   const safeOld: Record<string, string | string[]> = {}
+
   for (const [field, entry] of Object.entries(flash.old)) {
     if (FORBIDDEN_FIELD_KEYS.has(field))
       continue
     if (typeof entry !== 'string' && !stringList(entry))
       return null
+
     safeOld[field] = entry
   }
+
   if ((flash.notice !== undefined && typeof flash.notice !== 'string') || (flash.formError !== undefined && typeof flash.formError !== 'string'))
     return null
+
   const opened: FormFlash = { path: flash.path, errors: safeErrors, old: safeOld, expires: flash.expires }
   if (flash.notice)
     opened.notice = flash.notice
@@ -317,35 +347,42 @@ export function clearShownFormFlash(request: Request, response: Response, key: s
   const method = request.method.toUpperCase()
   if (method !== 'GET' && method !== 'HEAD')
     return response
+
   const cookie = request.headers.get('cookie') ?? ''
   let flashCookieValue: string | undefined
+
   for (const part of cookie.split(';')) {
     const eq = part.indexOf('=')
     if (eq === -1)
       continue
+
     if (part.slice(0, eq).trim() === FORM_FLASH_COOKIE) {
       flashCookieValue = part.slice(eq + 1).trim()
       break
     }
   }
+
   if (!flashCookieValue)
     return response
   if (!(response.headers.get('content-type') ?? '').includes('text/html'))
     return response
 
   let path: string
+
   try {
     path = new URL(request.url).pathname
   }
   catch {
     return response
   }
+
   if (!openFormFlash(flashCookieValue, key, path))
     return response
 
   const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
   const secure = forwardedProto === 'https' || request.url.startsWith('https:')
   const expired = expiredFormFlashCookie(secure)
+
   try {
     response.headers.append('set-cookie', expired)
     return response

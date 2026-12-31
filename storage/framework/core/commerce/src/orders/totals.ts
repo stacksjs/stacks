@@ -91,18 +91,21 @@ export interface RecomputeOrderResult {
  */
 async function fetchProductPrices(ids: number[]): Promise<Map<number, number>> {
   if (ids.length === 0) return new Map()
+
   const rows = await db
     .selectFrom('products')
     .where('id', 'in', ids)
     .select(['id', 'price'])
     .execute() as Array<{ id: number, price: number | string }>
   const out = new Map<number, number>()
+
   for (const r of rows) {
     // Some schemas store price as DECIMAL/string — coerce to cents.
     const cents = Number(r.price)
     if (Number.isFinite(cents))
       out.set(r.id, Math.round(cents))
   }
+
   return out
 }
 
@@ -139,13 +142,16 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
       throw new RangeError(`Invalid item quantity for product ${item.productId}: expected positive integer`)
     }
+
     const unitCents = item.unitPriceCents ?? priceMap.get(item.productId)
     if (unitCents === undefined) {
       throw new Error(`Product ${item.productId} not found`)
     }
+
     if (!Number.isFinite(unitCents) || unitCents < 0) {
       throw new RangeError(`Invalid unit price for product ${item.productId}: expected non-negative finite cents`)
     }
+
     const lineCents = Math.round(unitCents * item.quantity)
     subtotalCents += lineCents
     resolvedItems.push({
@@ -160,15 +166,18 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
   if (input.discountCents !== undefined && (!Number.isFinite(input.discountCents) || input.discountCents < 0)) {
     throw new RangeError(`Invalid discountCents: expected non-negative finite number`)
   }
+
   if (input.shippingCents !== undefined && (!Number.isFinite(input.shippingCents) || input.shippingCents < 0)) {
     throw new RangeError(`Invalid shippingCents: expected non-negative finite number`)
   }
 
   const roundedDiscount = Math.round(input.discountCents ?? 0)
   const roundedShipping = Math.round(input.shippingCents ?? 0)
+
   if (!Number.isSafeInteger(roundedDiscount)) {
     throw new RangeError(`Invalid discountCents: exceeds safe integer range`)
   }
+
   if (!Number.isSafeInteger(roundedShipping)) {
     throw new RangeError(`Invalid shippingCents: exceeds safe integer range`)
   }
@@ -204,6 +213,7 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
   const maxDrift = input.maxDriftCents ?? 5
   let priceChanged = false
   let diffCents = 0
+
   if (input.clientTotalCents != null) {
     diffCents = Math.abs(totalCents - input.clientTotalCents)
     priceChanged = diffCents > maxDrift

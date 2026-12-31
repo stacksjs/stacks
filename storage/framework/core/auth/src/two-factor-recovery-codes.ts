@@ -18,11 +18,14 @@ function recordPendingSetupFailure(key: string): number {
   const next = (pendingSetupAttempts.get(key) ?? 0) + 1
   pendingSetupAttempts.delete(key)
   pendingSetupAttempts.set(key, next)
+
   while (pendingSetupAttempts.size > MAX_TRACKED_PENDING_SECRETS) {
     const oldest = pendingSetupAttempts.keys().next().value
     if (oldest === undefined) break
+
     pendingSetupAttempts.delete(oldest)
   }
+
   return next
 }
 
@@ -32,6 +35,7 @@ async function withOwner<T>(userId: number, work: () => Promise<T>): Promise<T> 
     let owner = db.primary.selectFrom('users').where('id', '=', userId).select('id')
     if (getDatabaseDialect() !== 'sqlite') owner = owner.lockForUpdate()
     if (!await owner.executeTakeFirst()) throw new Error('Account no longer exists')
+
     return work()
   })
 }
@@ -41,6 +45,7 @@ export async function generateTwoFactorRecoveryCodes(userId: number): Promise<st
   return withOwner(userId, async () => {
     const factor = await getTwoFactorState(userId)
     if (!factor.enabled || !factor.secret) throw new Error('Two-factor authentication is not enabled')
+
     const codes = Array.from({ length: 10 }, () => randomBytes(16).toString('hex'))
     await revokeTwoFactorRecoveryCodes(userId)
     await db.insertInto('two_factor_recovery_codes').values(codes.map(code => ({
@@ -53,6 +58,7 @@ export async function generateTwoFactorRecoveryCodes(userId: number): Promise<st
 export async function remainingTwoFactorRecoveryCodes(userId: number): Promise<number> {
   const factor = await getTwoFactorState(userId)
   if (!factor.enabled || !factor.secret) return 0
+
   return (await db.primary.selectFrom('two_factor_recovery_codes').select('code_hash')
     .where('user_id', '=', userId).where('secret_digest', '=', digest(factor.secret)).execute()).length
 }
@@ -65,10 +71,12 @@ export async function verifyTwoFactorRecoveryCode(userId: number, value: string)
   const verified = /^[a-f0-9]{32}$/.test(code) && await withOwner(userId, async () => {
     const factor = await getTwoFactorState(userId)
     if (!factor.enabled || !factor.secret) return false
+
     const claimed = await db.deleteFrom('two_factor_recovery_codes').where('user_id', '=', userId)
       .where('code_hash', '=', digest(code)).where('secret_digest', '=', digest(factor.secret)).execute()
     return mutationCount(claimed) === 1
   })
+
   if (verified) {
     await RateLimiter.resetAttempts(rateKey)
   }
@@ -76,6 +84,7 @@ export async function verifyTwoFactorRecoveryCode(userId: number, value: string)
     await RateLimiter.recordFailedAttempt(rateKey)
     announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
   }
+
   return verified
 }
 
@@ -101,6 +110,7 @@ export async function verifyTwoFactorCredential(userId: number, code: string): P
 export async function disableTwoFactorWithCode(userId: number, code: string): Promise<boolean> {
   return withOwner(userId, async () => {
     if (!await verifyTwoFactorCredential(userId, code)) return false
+
     await disableTwoFactor(userId)
     return true
   })
@@ -109,6 +119,7 @@ export async function disableTwoFactorWithCode(userId: number, code: string): Pr
 export async function regenerateTwoFactorRecoveryCodes(userId: number, code: string): Promise<string[] | null> {
   return withOwner(userId, async () => {
     if (!await verifyTwoFactorCredential(userId, code)) return null
+
     return generateTwoFactorRecoveryCodes(userId)
   })
 }
@@ -121,19 +132,25 @@ export async function confirmTwoFactorSetup(userId: number, code: string): Promi
   await RateLimiter.validateAttempt(rateKey)
   const result = await withOwner<TwoFactorSetupResult>(userId, async () => {
     if ((await getTwoFactorState(userId)).enabled) return { enabled: false, reason: 'already_enabled' }
+
     const pending = await db.primary.selectFrom('two_factor_pending_secrets').select(['secret', 'expires_at'])
       .where('user_id', '=', userId).executeTakeFirst()
     if (!pending || (parseSqlDateTime(pending.expires_at)?.getTime() ?? 0) <= Date.now()) return { enabled: false, reason: 'missing' }
+
     const sealedSecret = String(pending.secret)
     const attemptKey = pendingAttemptKey(userId, sealedSecret)
+
     if (!await enableTwoFactor(userId, await openSealed(sealedSecret), code)) {
       const failures = recordPendingSetupFailure(attemptKey)
+
       if (failures >= MAX_PENDING_SETUP_ATTEMPTS) {
         pendingSetupAttempts.delete(attemptKey)
         await db.deleteFrom('two_factor_pending_secrets').where('user_id', '=', userId).execute()
       }
+
       return { enabled: false, reason: 'invalid' }
     }
+
     pendingSetupAttempts.delete(attemptKey)
     const recoveryCodes = await generateTwoFactorRecoveryCodes(userId)
     await db.deleteFrom('two_factor_pending_secrets').where('user_id', '=', userId).execute()

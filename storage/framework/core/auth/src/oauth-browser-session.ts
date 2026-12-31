@@ -30,6 +30,7 @@ function requestSessionId(request: Request, name: string): string | null {
       const separator = cookie.indexOf('=')
       if (separator <= 0 || cookie.slice(0, separator).trim() !== name)
         return []
+
       return [cookie.slice(separator + 1).trim()]
     })
 

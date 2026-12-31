@@ -65,6 +65,7 @@ function overlay(base: Record<string, unknown>, over: Record<string, unknown>): 
 function clonePlainValue(value: unknown, copies = new WeakMap<object, object>()): unknown {
   if (!Array.isArray(value) && !isPlainObject(value))
     return value
+
   const existing = copies.get(value)
   if (existing)
     return existing
@@ -90,17 +91,21 @@ function applyDirectMutationDiff(
   copies = new WeakMap<object, Record<string, unknown>>(),
 ): void {
   copies.set(current, target)
+
   for (const key of Object.keys(current)) {
     const cur = current[key]
     const base = baseline[key]
     if (Object.is(cur, base))
       continue
+
     if (isPlainObject(cur) && isPlainObject(base)) {
       const existing = copies.get(cur)
+
       if (existing) {
         target[key] = existing
         continue
       }
+
       const childTarget = isPlainObject(target[key]) ? { ...(target[key] as Record<string, unknown>) } : {}
       applyDirectMutationDiff(childTarget, base, cur, copies)
       if (Object.keys(childTarget).length > 0)
@@ -110,6 +115,7 @@ function applyDirectMutationDiff(
       target[key] = cur
     }
   }
+
   for (const key of Object.keys(baseline)) {
     if (!(key in current))
       delete target[key]
@@ -184,6 +190,7 @@ export const config: StacksOptions = new Proxy(proxyTarget, {
       if (!(prop in (overrides as object)) && !(prop in (defaults as object)))
         return configMethodResolver?.(prop)
     }
+
     return readMerged(prop as string)
   },
   set(_t, prop: string | symbol, value: unknown) {
@@ -212,6 +219,7 @@ export const config: StacksOptions = new Proxy(proxyTarget, {
   getOwnPropertyDescriptor(_t, prop) {
     if (typeof prop !== 'string') return undefined
     if (!(prop in (overrides as object)) && !(prop in (defaults as object))) return undefined
+
     return {
       enumerable: true,
       configurable: true,

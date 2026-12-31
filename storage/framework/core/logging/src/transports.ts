@@ -43,6 +43,7 @@ function nonBlank(text: string): string {
 function formatFieldValue(val: unknown): string {
   if (typeof val === 'string') return val.slice(0, 1024)
   if (val === null || val === undefined) return String(val)
+
   try {
     return JSON.stringify(val).slice(0, 1024)
   }
@@ -60,6 +61,7 @@ function safeSerializeArgs(args: unknown[]): unknown[] {
         stack: arg.stack,
       }
     }
+
     return arg
   })
 }
@@ -90,6 +92,7 @@ function alertDelivery(name: string, options: { fetch?: AlertFetch, timeoutMs?: 
     const now = Date.now()
     if (now - lastNotice < FAILURE_NOTICE_INTERVAL_MS)
       return
+
     lastNotice = now
     const line = `[logging] ${lost} ${name} alert${lost === 1 ? '' : 's'} could not be delivered: ${reason}`
     lost = 0
@@ -103,6 +106,7 @@ function alertDelivery(name: string, options: { fetch?: AlertFetch, timeoutMs?: 
         failed(`${MAX_INFLIGHT_ALERTS} are already waiting to be sent`)
         return
       }
+
       const task = Promise.resolve()
         .then(() => post(url, { ...init, signal: AbortSignal.timeout(options.timeoutMs ?? 5000) }))
         .then(async (res) => {
@@ -132,15 +136,18 @@ const DISCORD_EMBED_LIMIT = 6000
 function fieldsWithin<T extends { name: string, value: string }>(fields: T[], budget: number): T[] {
   const kept: T[] = []
   let left = budget
+
   for (const [index, field] of fields.entries()) {
     const share = Math.floor(left / (fields.length - index))
     if (share < 2)
       break
+
     const name = field.name.slice(0, share - 1)
     const value = field.value.slice(0, share - name.length)
     kept.push({ ...field, name, value })
     left -= name.length + value.length
   }
+
   return kept
 }
 
@@ -344,6 +351,7 @@ export function markReportedRecord(record: LogRecord): void {
 function isPlainContextObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Error)
     return false
+
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
@@ -359,32 +367,39 @@ function extractErrorFromArgs(args: readonly unknown[]): {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
+
     if (arg instanceof Error) {
       if (!foundError)
         foundError = arg
       continue
     }
+
     if (i === 0 && typeof arg === 'string' && arg.trim()) {
       label = arg
       continue
     }
+
     if (isPlainContextObject(arg)) {
       if (!foundError) {
         const nested = arg.error instanceof Error
           ? arg.error
           : (arg.err instanceof Error ? arg.err : undefined)
+
         if (nested) {
           foundError = nested
           const rest: Record<string, unknown> = {}
+
           for (const [k, v] of Object.entries(arg)) {
             if (v !== nested)
               rest[k] = v
           }
+
           if (Object.keys(rest).length > 0)
             extraContext = { ...extraContext, ...rest }
           continue
         }
       }
+
       extraContext = { ...extraContext, ...arg }
     }
   }
@@ -397,10 +412,12 @@ function extractErrorFromArgs(args: readonly unknown[]): {
 
 function extractPlainContextFromArgs(args: readonly unknown[]): Record<string, unknown> {
   let out: Record<string, unknown> | undefined
+
   for (const arg of args) {
     if (isPlainContextObject(arg))
       out = { ...out, ...arg }
   }
+
   return out ?? {}
 }
 
@@ -480,6 +497,7 @@ export function createBugHqTransport(options: BugHqTransportOptions = {}): LogTr
     log(record: LogRecord): void {
       if (!shouldSend(record.level, minLevel))
         return
+
       forwardRecordToErrorReporters(record, { includeMessages })
     },
     async flush(): Promise<void> {

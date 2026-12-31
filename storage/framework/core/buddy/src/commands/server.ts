@@ -71,10 +71,12 @@ async function readDiskInfo(device: string): Promise<DiskInfo | null> {
     const match = new RegExp(`<key>${key}</key>\\s*<(true|false)/>`).exec(out)
     return match ? match[1] === 'true' : undefined
   }
+
   const str = (key: string): string | undefined => {
     const match = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(out)
     return match?.[1]
   }
+
   const num = (key: string): number | undefined => {
     const match = new RegExp(`<key>${key}</key>\\s*<integer>(\\d+)</integer>`).exec(out)
     return match ? Number(match[1]) : undefined
@@ -102,11 +104,13 @@ async function listFlashableDisks(): Promise<DiskInfo[]> {
   const whole = [...out.matchAll(/<string>(disk\d+)<\/string>/g)].map(match => match[1] as string)
 
   const found: DiskInfo[] = []
+
   for (const id of [...new Set(whole)]) {
     const info = await readDiskInfo(`/dev/${id}`)
     if (info && flashRefusalReason(info) === null)
       found.push(info)
   }
+
   return found
 }
 
@@ -122,12 +126,14 @@ async function resolveImage(os: ServerOsId): Promise<ServerImage> {
 /** Sanitize a remote image filename so it can never contain path separators or shell metacharacters. */
 export function sanitizeCachedImageFilename(url: string, fallbackId: string): string {
   let pathname = url.split('?')[0] ?? ''
+
   try {
     pathname = new URL(url).pathname
   }
   catch {
     // Non-URL string; use raw path segment
   }
+
   const raw = pathname.endsWith('/') ? '' : basename(pathname)
   const cleaned = raw.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '')
   return cleaned || `${fallbackId.replace(/[^A-Za-z0-9._-]/g, '_')}.img.xz`
@@ -136,9 +142,11 @@ export function sanitizeCachedImageFilename(url: string, fallbackId: string): st
 /** Compute SHA-256 hex digest of a file by streaming chunks (no full-file buffering). */
 async function sha256File(filePath: string): Promise<string> {
   const hash = createHash('sha256')
+
   for await (const chunk of createReadStream(filePath)) {
     hash.update(chunk)
   }
+
   return hash.digest('hex')
 }
 
@@ -149,25 +157,31 @@ async function verifyImageDigest(filePath: string, image: ServerImage, decompres
     if (actual.toLowerCase() !== image.downloadSha256.toLowerCase()) {
       throw new Error(`SHA-256 verification failed for ${filePath}: expected ${image.downloadSha256}, got ${actual}`)
     }
+
     return
   }
+
   if (image.extractSha256 && decompressor && decompressor.length > 0) {
     const proc = Bun.spawn([...decompressor, '--', filePath], { stdout: 'pipe', stderr: 'pipe' })
     const hash = createHash('sha256')
     const reader = proc.stdout.getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (value) hash.update(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     const [exitCode, errText] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
     if (exitCode !== 0)
       throw new Error(`Failed to decompress ${filePath} for SHA-256 verification: ${errText.trim()}`)
+
     const actual = hash.digest('hex')
     if (actual.toLowerCase() !== image.extractSha256.toLowerCase()) {
       throw new Error(`Decompressed SHA-256 verification failed for ${filePath}: expected ${image.extractSha256}, got ${actual}`)
@@ -196,6 +210,7 @@ async function downloadImage(image: ServerImage, decompressor?: string[]): Promi
 
   // Stream into a per-process temp file without a competing WriteStream handle.
   const partPath = `${target}.part.${process.pid}`
+
   try {
     await Bun.write(Bun.file(partPath), response)
     await verifyImageDigest(partPath, image, decompressor)
@@ -328,12 +343,14 @@ async function loadSshApi(): Promise<SshDeployApi> {
 async function loadSshProject(environment: string): Promise<{ config: TsCloudConfig, target: SshTarget }> {
   const { loadTsCloudConfig, resolveProvider } = await import('./deploy')
   const config = await loadTsCloudConfig(environment)
+
   if (!config) {
     log.error('No ts-cloud configuration found. Expected a `tsCloud` export from config/cloud.ts.')
     process.exit(ExitCode.FatalError)
   }
 
   const target = resolveSshTarget(config)
+
   if (!target) {
     log.error('No SSH host configured.')
     log.info("Add one to config/cloud.ts:  ssh: { hosts: [{ host: 'pi-stacks.local', user: 'pi' }] }")
@@ -360,6 +377,7 @@ async function discoverHosts(seconds = 4): Promise<Array<{ name: string, hostnam
 
   const proc = Bun.spawn(['dns-sd', '-B', '_ssh._tcp', 'local.'], { stdout: 'pipe', stderr: 'ignore' })
   const timer = setTimeout(() => proc.kill(), seconds * 1000)
+
   try {
     return parseDnsSdBrowse(await new Response(proc.stdout).text())
   }
@@ -381,6 +399,7 @@ async function reportPreflight(api: SshDeployApi, target: SshTarget, asJson: boo
 
   let facts: SshPreflightFacts | null
   let findings: SshPreflightFinding[]
+
   try {
     ({ facts, findings } = await driver.preflight(target.host))
   }
@@ -402,6 +421,7 @@ async function reportPreflight(api: SshDeployApi, target: SshTarget, asJson: boo
       log.info(unreachable.remediation)
       log.info(detail.split('\n').find(line => line.trim() && !line.startsWith('Remote SSH')) || detail)
     }
+
     return false
   }
 
@@ -427,6 +447,7 @@ async function reportPreflight(api: SshDeployApi, target: SshTarget, asJson: boo
 /** Build the bootstrap, turning a config the host cannot run into one message. */
 function buildBootstrapOrExit(api: SshDeployApi, config: TsCloudConfig, environment: string, sudoUser?: string): string {
   const profile = config.ssh?.profile === 'generic' ? 'generic' : 'raspberry-pi'
+
   try {
     return api.buildSshBootstrapScript({ config, environment, profile, sudoUser, lan: config.ssh?.lan })
   }
@@ -510,6 +531,7 @@ export function server(buddy: CLI): void {
       }
 
       const disks = await listFlashableDisks()
+
       if (options.list) {
         if (disks.length === 0)
           log.info('No removable disks are attached.')
@@ -520,6 +542,7 @@ export function server(buddy: CLI): void {
       }
 
       let image: ServerImage
+
       try {
         image = await resolveImage(options.os)
       }
@@ -536,11 +559,13 @@ export function server(buddy: CLI): void {
       // one candidate we still show it and ask, and with several we refuse to
       // guess. Writing to the wrong device erases it.
       let device = options.device
+
       if (!device) {
         if (disks.length === 0) {
           log.error('No removable disk is attached. Insert the card and try again, or pass --device.')
           process.exit(ExitCode.FatalError)
         }
+
         if (disks.length > 1) {
           log.error('Several removable disks are attached, so buddy will not pick one:')
           for (const disk of disks)
@@ -548,22 +573,26 @@ export function server(buddy: CLI): void {
           log.info('Re-run with --device /dev/diskN naming the one you mean.')
           process.exit(ExitCode.FatalError)
         }
+
         device = disks[0]?.DeviceNode
       }
 
       const info = device ? await readDiskInfo(device) : null
+
       if (!info) {
         log.error(`Could not read ${device}. Check the device path with \`diskutil list\`.`)
         process.exit(ExitCode.FatalError)
       }
 
       const refusal = flashRefusalReason(info)
+
       if (refusal) {
         log.error(refusal)
         process.exit(ExitCode.FatalError)
       }
 
       let decompressor: string[]
+
       try {
         decompressor = await resolveDecompressor()
       }
@@ -573,6 +602,7 @@ export function server(buddy: CLI): void {
       }
 
       log.info(`Target: ${describeDisk(info)}`)
+
       if (options.dryRun) {
         log.info('Dry run: nothing was downloaded and nothing was written.')
         await outro('Exited', { startTime: perf, useSeconds: true })
@@ -590,6 +620,7 @@ export function server(buddy: CLI): void {
         }
 
         const answer = await prompts.confirm({ message: `Erase ${describeDisk(info)} and write ${image.name}?`, initial: false })
+
         if (answer !== true) {
           log.info('Nothing was written.')
           process.exit(ExitCode.Success)
@@ -597,6 +628,7 @@ export function server(buddy: CLI): void {
       }
 
       let download: string
+
       try {
         download = await downloadImage(image, decompressor)
       }
@@ -608,10 +640,12 @@ export function server(buddy: CLI): void {
       // The raw device is an order of magnitude faster than the buffered one,
       // and the card must be unmounted before either will accept a write.
       const raw = (info.DeviceNode as string).replace('/dev/disk', '/dev/rdisk')
+
       if (!/^\/dev\/rdisk\d+$/.test(raw)) {
         log.error(`Refusing to write to unexpected device path: ${raw}`)
         process.exit(ExitCode.FatalError)
       }
+
       log.info(`Unmounting ${info.DeviceNode}...`)
       await Bun.$`diskutil unmountDisk ${info.DeviceNode as string}`.nothrow()
 
@@ -670,6 +704,7 @@ export function server(buddy: CLI): void {
       const { config } = await loadSshProject(options.env)
 
       const keyPath = options.sshKey || join(homedir(), '.ssh', 'id_ed25519.pub')
+
       if (!existsSync(keyPath)) {
         log.error(`No public key at ${keyPath}.`)
         log.info('Generate one with:  ssh-keygen -t ed25519')
@@ -680,17 +715,21 @@ export function server(buddy: CLI): void {
       // The passphrase never reaches argv, where it would sit in shell history
       // and in the process list for anyone on this machine to read.
       let wifi
+
       if (options.wifiSsid) {
         if (!options.wifiCountry) {
           log.error('--wifi-country is required with --wifi-ssid. It sets the radio regulatory domain.')
           process.exit(ExitCode.FatalError)
         }
+
         const passphrase = process.env.WIFI_PASSWORD
           || await prompts.password({ message: `Passphrase for ${options.wifiSsid}` })
+
         if (typeof passphrase !== 'string' || !passphrase) {
           log.error('No wireless passphrase given.')
           process.exit(ExitCode.FatalError)
         }
+
         wifi = { ssid: options.wifiSsid, passphrase, country: String(options.wifiCountry).toUpperCase() }
       }
 
@@ -710,9 +749,11 @@ export function server(buddy: CLI): void {
       )
 
       let destination: string | null | undefined = options.out
+
       if (!destination) {
         const image = await resolveImage(options.os).catch(() => null)
         destination = image ? resolveBootVolume(image, existsSync) : null
+
         if (!destination) {
           log.error('The card does not appear to be mounted.')
           log.info('Insert the freshly written card and try again, or pass --out <dir> to write the files elsewhere.')
@@ -721,8 +762,10 @@ export function server(buddy: CLI): void {
       }
 
       mkdirSync(destination, { recursive: true })
+
       for (const name of Object.keys(bundle.files)) {
         const path = join(destination, name)
+
         if (existsSync(path) && !options.force) {
           log.error(`${path} already exists. Re-run with --force to replace it.`)
           process.exit(ExitCode.FatalError)
@@ -754,6 +797,7 @@ export function server(buddy: CLI): void {
       const { config, target } = await loadSshProject(options.env)
 
       let host_ = host
+
       if (!host_ && options.discover) {
         const found = await discoverHosts()
         if (found.length === 0)
@@ -784,6 +828,7 @@ export function server(buddy: CLI): void {
       const { config, target } = await loadSshProject(options.env)
 
       let host_ = host
+
       if (!host_ && options.discover) {
         const found = await discoverHosts()
         for (const entry of found)
@@ -806,6 +851,7 @@ export function server(buddy: CLI): void {
       }
 
       const driver = api.createCloudDriver({ config, provider: 'ssh' })
+
       if (!driver.provisionComputeInfrastructure) {
         log.error('This ts-cloud cannot bootstrap an SSH host (update @stacksjs/ts-cloud).')
         process.exit(ExitCode.FatalError)
@@ -819,6 +865,7 @@ export function server(buddy: CLI): void {
 
       log.info('Installing the runtime, gateway and service units if they are missing...')
       let outputs: { deployStoragePath?: string } | undefined
+
       try {
         outputs = await driver.provisionComputeInfrastructure({ config, environment: options.env })
       }
@@ -832,12 +879,14 @@ export function server(buddy: CLI): void {
       const dir = join(process.cwd(), 'storage', 'cloud', 'state')
       const statePath = join(dir, `${stackName}.json`)
       let recorded: Record<string, unknown> | null = null
+
       try {
         recorded = existsSync(statePath) ? JSON.parse(await Bun.file(statePath).text()) as Record<string, unknown> : null
       }
       catch {
         recorded = null
       }
+
       mkdirSync(dir, { recursive: true })
       await Bun.write(
         statePath,
@@ -864,14 +913,17 @@ export function server(buddy: CLI): void {
       const { target } = await loadSshProject(options.env)
 
       let host_ = host
+
       if (!host_ && options.discover) {
         const found = await discoverHosts()
         if (found.length === 0 && !asJson)
           log.info('No hosts advertising SSH were found on this network.')
+
         for (const entry of found) {
           if (!asJson)
             log.info(`  ${entry.hostname}`)
         }
+
         host_ = found[0]?.hostname
       }
 
@@ -896,6 +948,7 @@ export function server(buddy: CLI): void {
           if (detail)
             log.info(detail)
         }
+
         process.exit(ExitCode.FatalError)
       }
 
@@ -903,6 +956,7 @@ export function server(buddy: CLI): void {
         log.info(`Reading ${caPath} from ${checked.user}@${checked.host}${checked.port === 22 ? '' : `:${checked.port}`}...`)
 
       const read = await readRemoteCa(checked, caPath)
+
       if ('failure' in read) {
         if (read.failure === 'missing') {
           return fail(
@@ -933,6 +987,7 @@ export function server(buddy: CLI): void {
       const { exportCA, getCertSha256Fingerprint, isCertTrusted, trustInstructions } = await import('@stacksjs/tlsx')
 
       let fingerprint: string
+
       try {
         fingerprint = getCertSha256Fingerprint(pem)
       }
@@ -955,6 +1010,7 @@ export function server(buddy: CLI): void {
         log.success(`Saved the certificate to ${savedPath}`)
 
       let mobileconfigPath: string | undefined
+
       if (options.mobileconfig) {
         try {
           const profile = await exportCA({ caCertPath: savedPath, format: 'mobileconfig' })
@@ -983,6 +1039,7 @@ export function server(buddy: CLI): void {
       }
 
       let trusted = false
+
       try {
         trusted = await isCertTrusted(pem)
       }

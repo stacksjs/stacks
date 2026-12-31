@@ -73,10 +73,12 @@ export async function seedDefaultRoles(): Promise<SeedDefaultRolesResult> {
 
   for (const pack of DEFAULT_ROLE_PACKS) {
     const existing = await findRole(pack.name, pack.guard_name)
+
     if (existing) {
       skipped.push({ name: pack.name, guard_name: pack.guard_name, reason: 'already_exists' })
       continue
     }
+
     const role = await createRole(pack.name, pack.guard_name, pack.description)
     created.push(role)
   }

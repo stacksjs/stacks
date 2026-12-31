@@ -99,10 +99,12 @@ export interface ViewPatternResolution {
  */
 export function withheldDefaultViews(mountedBundles: ReadonlySet<string>): string[] {
   const withheld: string[] = []
+
   for (const [bundle, views] of Object.entries(DEFAULT_VIEW_ROUTE_BUNDLES)) {
     if (!mountedBundles.has(bundle))
       withheld.push(...views)
   }
+
   withheld.push(...DEFAULT_VIEW_TEMPLATES)
   return withheld
 }

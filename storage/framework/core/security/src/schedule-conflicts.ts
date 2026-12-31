@@ -29,20 +29,25 @@ export function detectScheduleConflicts(allocations: readonly ScheduledAllocatio
     const endMs = new Date(item.endsAt).getTime()
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs)
       continue
+
     const list = byResource.get(item.resourceId) ?? []
     list.push({ id: item.id, startMs, endMs })
     byResource.set(item.resourceId, list)
   }
 
   const conflicts: ScheduleConflict[] = []
+
   for (const [resourceId, list] of byResource.entries()) {
     list.sort((a, b) => a.startMs - b.startMs)
+
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!
+
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j]!
         if (b.startMs >= a.endMs)
           break
+
         conflicts.push({
           resourceId,
           firstId: a.id,

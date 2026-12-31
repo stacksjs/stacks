@@ -8,6 +8,7 @@ export function checkSchedule(scheduledAt?: string): string | undefined {
   const due = Date.parse(timestamp)
   if (!Number.isFinite(due)) throw new Error('The scheduled publication time is invalid.')
   if (due > Date.now()) throw new Error('This scheduled post is not due yet.')
+
   return new Date(due).toISOString()
 }
 

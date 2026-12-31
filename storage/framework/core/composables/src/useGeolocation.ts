@@ -82,6 +82,7 @@ export function useGeolocation(
         navigator.geolocation.clearWatch(watchId)
         watchId = null
       }
+
       cleanup = noop
     }
   }

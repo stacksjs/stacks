@@ -88,6 +88,7 @@ async function getAllJsFiles(dir: string): Promise<FileInfo[]> {
 
   try {
     const glob = new Bun.Glob('**/*.{js,mjs,cjs}')
+
     for await (const relative of glob.scan({ cwd: dir, onlyFiles: true })) {
       const normalizedDir = dir.replace(/\/+$/, '')
       files.push({ name: relative, path: `${normalizedDir}/${relative}` })

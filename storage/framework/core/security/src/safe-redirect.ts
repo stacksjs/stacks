@@ -14,13 +14,16 @@ export function validateSafeRedirectUrl(
   options: { allowedHosts?: string[], allowedOrigins?: string[], requireHttps?: boolean, fallbackPath?: string } = {},
 ): SafeRedirectResult {
   const fallback = options.fallbackPath ?? '/'
+
   if (!rawUrl || typeof rawUrl !== 'string') {
     return { safe: true, sanitizedUrl: fallback }
   }
+
   const trimmed = rawUrl.trim()
   if (!trimmed) {
     return { safe: true, sanitizedUrl: fallback }
   }
+
   if (/[\x00-\x1f\x7f\\]/.test(trimmed)) {
     return { safe: false, sanitizedUrl: fallback, reason: 'control_or_backslash_rejected' }
   }
@@ -38,9 +41,11 @@ export function validateSafeRedirectUrl(
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return { safe: false, sanitizedUrl: fallback, reason: 'disallowed_scheme' }
     }
+
     if (options.requireHttps && parsed.protocol !== 'https:') {
       return { safe: false, sanitizedUrl: fallback, reason: 'https_required' }
     }
+
     if (parsed.username || parsed.password) {
       return { safe: false, sanitizedUrl: fallback, reason: 'credentials_in_url_rejected' }
     }
@@ -63,9 +68,11 @@ export function validateSafeRedirectUrl(
       // Match host (hostname + explicit non-default port) to prevent cross-port redirects.
       return entry === parsed.host.toLowerCase()
     })
+
     if (!hostMatched) {
       return { safe: false, sanitizedUrl: fallback, reason: 'untrusted_redirect_host' }
     }
+
     return { safe: true, sanitizedUrl: parsed.toString() }
   }
   catch {

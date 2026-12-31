@@ -29,11 +29,13 @@ export async function runStartupBenchmark(args = process.argv.slice(2)): Promise
     })
     if (child.exitCode !== 0)
       throw new Error(`Startup sample ${scheduled.pair}/${scheduled.variant} failed: ${child.stderr.toString().trim()}`)
+
     samples.push({
       ...scheduled,
       ...parseProcessSample(child.stdout.toString(), child.stderr.toString()),
     })
   }
+
   validateStartupSamples(samples, options.pairs)
   const verified = await verifyStartupContext(context)
   const result = {

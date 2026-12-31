@@ -11,6 +11,7 @@ import { fetchById } from './fetch'
  */
 export async function destroy(id: number): Promise<boolean> {
   const db = await getDb()
+
   try {
     // First check if the post exists
     const post = await fetchById(id)

@@ -38,6 +38,7 @@ export default new Action({
         if (/not active|not reloadable|expired|insufficient/i.test(message))
           return response.json({ error: message }, 422)
       }
+
       console.error('[commerce] GiftCardUpdateBalanceAction failed:', error)
       return response.json({ error: 'Gift card balance could not be updated.' }, 500)
     }

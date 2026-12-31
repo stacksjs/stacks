@@ -95,22 +95,26 @@ const WORKFLOW_HOSTS = /(?:^|\.)(?:api\.powerplatform\.com|api\.powerautomate\.c
  */
 export function assertWebhookUrl(webhookUrl: string): void {
   let parsed: URL
+
   try {
     parsed = new URL(webhookUrl)
   }
   catch {
     throw new Error(`[chat/teams] webhookUrl is not a valid URL: ${webhookUrl}`)
   }
+
   if (parsed.protocol !== 'https:')
     throw new Error('[chat/teams] webhookUrl must use https://')
   if (parsed.username || parsed.password)
     throw new Error('[chat/teams] webhookUrl must not include embedded credentials.')
+
   if (/(?:^|\.)webhook\.office\.com$/i.test(parsed.hostname)) {
     throw new Error(
       '[chat/teams] webhookUrl is an Office 365 connector webhook, which Microsoft retired in May 2026 and no longer delivers. '
       + 'Create one with the Workflows app in Teams ("Post to a channel when a webhook request is received") and use its URL.',
     )
   }
+
   if (!WORKFLOW_HOSTS.test(parsed.hostname))
     throw new Error(`[chat/teams] webhookUrl host "${parsed.hostname}" is not a Teams Workflows (Power Automate) host.`)
 }
@@ -132,6 +136,7 @@ export function configure(options: TeamsConfig): void {
  */
 export async function resolveConfig(): Promise<TeamsConfig> {
   let fromApp: Record<string, unknown> = {}
+
   try {
     fromApp = ((await appServices()).teams ?? {}) as Record<string, unknown>
   }
@@ -176,12 +181,15 @@ class TeamsHttpError extends Error {
 function parseTeamsRetryAfterMs(header: string | null): number | undefined {
   if (!header || !header.trim())
     return undefined
+
   const seconds = Number(header.trim())
   if (Number.isFinite(seconds) && seconds >= 0)
     return Math.min(seconds * 1000, 30_000)
+
   const parsedDate = Date.parse(header)
   if (Number.isFinite(parsedDate))
     return Math.min(Math.max(0, parsedDate - Date.now()), 30_000)
+
   return undefined
 }
 
@@ -232,6 +240,7 @@ export class TeamsDriver extends BaseChatDriver {
   private async sendWithRetry(message: ChatMessage, settings: TeamsConfig, options?: RenderOptions, attempt = 1): Promise<ChatResult> {
     const maxRetries = settings.maxRetries ?? this.config.maxRetries
     const retryTimeout = settings.retryTimeout ?? this.config.retryTimeout
+
     try {
       await this.sendMessage(message, settings, options)
       return this.handleSuccess(message)
@@ -243,6 +252,7 @@ export class TeamsDriver extends BaseChatDriver {
         await new Promise(resolve => setTimeout(resolve, delayMs))
         return this.sendWithRetry(message, settings, options, attempt + 1)
       }
+
       throw error
     }
   }
@@ -252,11 +262,13 @@ export class TeamsDriver extends BaseChatDriver {
 
     if (!webhookUrl)
       throw new Error('Teams webhook URL not configured')
+
     assertWebhookUrl(webhookUrl)
 
     const payload = this.buildPayload(message)
 
     let response: Response
+
     try {
       response = await fetch(webhookUrl, {
         method: 'POST',
@@ -366,14 +378,17 @@ async function readBoundedErrorText(response: Response, maxBytes = 2048): Promis
       return ''
     }
   }
+
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let kept = 0
+
   try {
     while (kept < maxBytes) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value || value.byteLength === 0) continue
+
       const remaining = maxBytes - kept
       const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
       chunks.push(slice)
@@ -389,12 +404,15 @@ async function readBoundedErrorText(response: Response, maxBytes = 2048): Promis
     await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
+
   const combined = new Uint8Array(kept)
   let offset = 0
+
   for (const chunk of chunks) {
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return new TextDecoder().decode(combined)
 }
 
@@ -436,6 +454,7 @@ export async function sendWebhook(
         message: `Webhook failed: ${response.status} - ${errorText}`,
       }
     }
+
     await response.body?.cancel().catch(() => {})
 
     return {
@@ -482,6 +501,7 @@ export async function sendCard(
         message: `Webhook failed: ${response.status} - ${errorText}`,
       }
     }
+
     await response.body?.cancel().catch(() => {})
 
     return {

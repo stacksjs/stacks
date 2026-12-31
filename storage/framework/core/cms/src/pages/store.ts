@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type PageJsonResponse = RowOf<'pages'>
 type NewPage = Partial<PageJsonResponse>
 import { getDb } from '../database'

@@ -29,16 +29,21 @@ export function createChaosFaultInjector(config: ChaosFaultConfig): ChaosFaultIn
     if (!config.enabled) {
       return fn()
     }
+
     calls += 1
+
     if (config.injectLatencyMs && config.injectLatencyMs > 0) {
       await new Promise(resolve => setTimeout(resolve, config.injectLatencyMs))
     }
+
     const rate = Math.max(0, Math.min(1, config.failRate ?? 0))
     const shouldFail = rate >= 1 || (rate > 0 && (config.deterministicCounter ? (calls % Math.max(1, Math.round(1 / rate)) === 0) : Math.random() < rate))
+
     if (shouldFail) {
       faults += 1
       throw new InjectedChaosError(operationName, config.failWithStatus ?? 503)
     }
+
     return fn()
   }
 

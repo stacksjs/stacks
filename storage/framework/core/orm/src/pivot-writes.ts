@@ -37,6 +37,7 @@ function pivotRecords(input: PivotRecords, extra?: PivotValues): Map<string, Piv
   const add = (id: unknown, values: PivotValues) => {
     if (!isPivotId(id))
       throw new TypeError('Pivot records require a related model ID.')
+
     rows.set(String(id), { id, values: { ...extra, ...values } })
   }
   if (isPivotId(input))
@@ -56,6 +57,7 @@ function pivotRecords(input: PivotRecords, extra?: PivotValues): Map<string, Piv
     for (const [id, values] of Object.entries(input))
       add(id, values)
   }
+
   return rows
 }
 
@@ -74,6 +76,7 @@ export function createPivotWrites(parentTable: string, id: unknown, relation: Re
       const timestamp = relation.pivotTimestamps && (field === 'created_at' || field === 'updated_at')
       if (isKey || (!timestamp && relation.pivotWritableColumns && !relation.pivotWritableColumns.includes(field)))
         throw new Error(`Column '${name}' cannot be written on the '${relation.name}' pivot.`)
+
       quote(field)
       return [field, value]
     }))
@@ -82,11 +85,14 @@ export function createPivotWrites(parentTable: string, id: unknown, relation: Re
   function change(operation: 'attach' | 'detach' | 'sync' | 'merge' | 'toggle', input?: PivotRecords, extra?: PivotValues) {
     if (!isPivotId(id))
       throw new Error('Save the parent model before changing its pivot.')
+
     const selected = input === undefined ? undefined : pivotRecords(input, extra)
+
     if (selected) {
       for (const row of selected.values())
         row.values = validateFields(row.values)
     }
+
     const transaction = db.transaction(() => settle(function* () {
       const lock = sql.isPostgres || sql.isMysql ? ' FOR UPDATE' : ''
       const parents = yield* wait(db.unsafe(`SELECT 1 FROM ${quote(parentTable)} WHERE ${quote(relation.localKey)} = ${sql.param(1)}${lock}`, [id]).execute())
@@ -100,6 +106,7 @@ export function createPivotWrites(parentTable: string, id: unknown, relation: Re
         const remove = operation === 'sync' ? !selected?.has(key)
           : operation === 'detach' || operation === 'toggle' ? !selected || selected.has(key)
             : false
+
         if (remove) {
           yield* wait(db.unsafe(`DELETE FROM ${table} WHERE ${parentColumn} = ${sql.param(1)} AND ${relatedColumn} = ${sql.param(2)}`, [id, currentId]).execute())
           changes.detached.push(currentId)
@@ -107,6 +114,7 @@ export function createPivotWrites(parentTable: string, id: unknown, relation: Re
       }
       if (operation !== 'detach') {
         const now = relation.pivotTimestamps ? sqlDateTime() : undefined
+
         for (const [key, record] of selected ?? []) {
           if (!existing.has(key)) {
             const fields = { ...(now && { created_at: now, updated_at: now }), ...record.values, [relation.pivotFkParent!]: id, [relation.pivotFkRelated!]: record.id }

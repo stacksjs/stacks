@@ -285,6 +285,7 @@ function mergePatterns(
 
   for (const category of ['social', 'forums', 'updates', 'promotions'] as const) {
     const customCat = custom[category]
+
     if (customCat) {
       result[category] = {
         domains: customCat.domains || defaults[category].domains,
@@ -308,9 +309,11 @@ function extractSenderDomain(fromLower: string): string {
   const angle = fromLower.match(/<[^>]*@([^>\s]+)>/)
   if (angle?.[1])
     return angle[1]
+
   const plain = fromLower.match(/@([^\s>,;]+)/)
   if (plain?.[1])
     return plain[1]
+
   return fromLower.trim()
 }
 
@@ -320,6 +323,7 @@ function matchesDomainPattern(senderDomain: string, pattern: string): boolean {
     return false
   if (p.endsWith('.'))
     return senderDomain.startsWith(p) || senderDomain.includes(`.${p}`)
+
   return senderDomain === p || senderDomain.endsWith(`.${p}`)
 }
 
@@ -327,6 +331,7 @@ function splitHeaderBody(raw: string): { header: string, body: string } {
   const match = raw.match(/\r?\n\r?\n/)
   if (!match || match.index === undefined)
     return { header: raw, body: '' }
+
   return {
     header: raw.slice(0, match.index),
     body: raw.slice(match.index + match[0].length),
@@ -342,6 +347,7 @@ export function categorizeEmail(
   const senderDomain = extractSenderDomain(fromLower)
   const patterns = mergePatterns(CATEGORY_PATTERNS, customPatterns)
   const normalizedHeaders = new Map<string, string>()
+
   for (const [k, v] of Object.entries(headers)) {
     normalizedHeaders.set(k.toLowerCase(), v)
   }
@@ -367,6 +373,7 @@ export function categorizeEmail(
       for (const [headerName, headerValues] of Object.entries(categoryPatterns.headers)) {
         const lowerName = headerName.toLowerCase()
         const matchedValues: string[] = []
+
         if (lowerName.endsWith('-')) {
           for (const [k, v] of normalizedHeaders) {
             if (k.startsWith(lowerName) && v)
@@ -378,6 +385,7 @@ export function categorizeEmail(
           if (val)
             matchedValues.push(val)
         }
+
         for (const headerValue of matchedValues) {
           // If headerValues is empty, presence of header is enough
           if (headerValues.length === 0 || headerValues[0] === '') {
@@ -531,12 +539,15 @@ export class ImapServer {
     if (this.server) {
       this.server.close()
     }
+
     if (this.tlsServer) {
       this.tlsServer.close()
     }
+
     for (const session of this.sessions.values()) {
       session.socket.destroy()
     }
+
     this.sessions.clear()
   }
 
@@ -547,6 +558,7 @@ export class ImapServer {
     if (!this.cachedTlsCredentials) {
       if (!this.config.tls?.key || !this.config.tls?.cert)
         throw new Error('TLS credentials not configured')
+
       this.cachedTlsCredentials = {
         key: fs.readFileSync(this.config.tls.key),
         cert: fs.readFileSync(this.config.tls.cert),
@@ -572,6 +584,7 @@ export class ImapServer {
     }
     finally {
       release()
+
       if (this.metadataLocks.get(lockKey) === next) {
         this.metadataLocks.delete(lockKey)
       }
@@ -611,6 +624,7 @@ export class ImapServer {
       })
       return
     }
+
     await this.s3.deleteObject(this.config.bucket, key)
   }
 
@@ -646,12 +660,16 @@ export class ImapServer {
   private isAuthRateLimited(ip: string): boolean {
     const rec = this.authFailures.get(ip)
     if (!rec) return false
+
     const now = Date.now()
     if (rec.blockedUntil > now) return true
+
     const windowMs = this.config.authFailureWindowMs ?? this.DEFAULT_AUTH_FAILURE_WINDOW_MS
+
     if (now - rec.windowStart > windowMs) {
       this.authFailures.delete(ip)
     }
+
     return false
   }
 
@@ -662,20 +680,25 @@ export class ImapServer {
     const blockMs = this.config.authBlockMs ?? this.DEFAULT_AUTH_BLOCK_MS
 
     let rec = this.authFailures.get(ip)
+
     if (!rec || now - rec.windowStart > windowMs) {
       rec = { count: 1, windowStart: now, blockedUntil: 0 }
     }
     else {
       rec.count += 1
     }
+
     if (rec.count >= maxFailures) {
       rec.blockedUntil = now + blockMs
     }
+
     this.authFailures.delete(ip)
     this.authFailures.set(ip, rec)
+
     while (this.authFailures.size > this.MAX_AUTH_FAILURE_TRACKED_IPS) {
       const oldestKey = this.authFailures.keys().next().value
       if (oldestKey === undefined) break
+
       this.authFailures.delete(oldestKey)
     }
   }
@@ -687,9 +710,11 @@ export class ImapServer {
   private setBoundedUserCache<V>(cache: Map<string, V>, email: string, value: V): void {
     cache.delete(email)
     cache.set(email, value)
+
     while (cache.size > this.MAX_CACHED_USERS) {
       const oldest = cache.keys().next().value
       if (oldest === undefined) break
+
       cache.delete(oldest)
     }
   }
@@ -703,6 +728,7 @@ export class ImapServer {
       while (true) {
         const idx = nextIdx++
         if (idx >= items.length) return
+
         results[idx] = await fn(items[idx]!)
       }
     })
@@ -712,9 +738,11 @@ export class ImapServer {
 
   private constantTimeEqualUtf8(expected: Buffer, actual: Buffer): boolean {
     const maxLen = Math.max(expected.length, actual.length, 1)
+
     if (expected.length === actual.length && expected.length > 0) {
       return crypto.timingSafeEqual(expected, actual)
     }
+
     const a = Buffer.alloc(maxLen)
     const b = Buffer.alloc(maxLen)
     a.set(expected)
@@ -728,11 +756,13 @@ export class ImapServer {
    */
   private handleConnection(socket: net.Socket): void {
     const maxConnections = this.config.maxConnections ?? this.DEFAULT_MAX_CONNECTIONS
+
     if (this.sessions.size >= maxConnections) {
       if (!socket.destroyed) {
         socket.write('* BYE Too many connections\r\n')
         socket.end()
       }
+
       return
     }
 
@@ -817,6 +847,7 @@ export class ImapServer {
       if (session.pendingLiteral) {
         const pending = session.pendingLiteral
         const bytesToRead = Math.min(buf.length, pending.size - pending.collected)
+
         if (bytesToRead > 0) {
           pending.chunks.push(Buffer.from(buf.subarray(0, bytesToRead)))
           pending.collected += bytesToRead
@@ -829,6 +860,7 @@ export class ImapServer {
           if (buf.length >= 2 && buf[0] === 0x0D && buf[1] === 0x0A) {
             buf = buf.subarray(2)
           }
+
           try {
             await this.completeAppend(session, pending)
           }
@@ -838,11 +870,13 @@ export class ImapServer {
           }
           continue
         }
+
         session.rawBuffer = buf
         return
       }
 
       const lineEnd = buf.indexOf('\r\n')
+
       if (lineEnd === -1) {
         if (buf.length > this.MAX_COMMAND_LINE_BYTES) {
           this.send(session, '* BAD Command line too long')
@@ -855,12 +889,15 @@ export class ImapServer {
           socket.destroy()
           return
         }
+
         const crIdx = buf.indexOf(0x0D)
+
         if (crIdx !== -1 && crIdx < buf.length - 1) {
           this.send(session, '* BAD Bare CR not allowed in command')
           socket.destroy()
           return
         }
+
         session.rawBuffer = buf
         return
       }
@@ -901,6 +938,7 @@ export class ImapServer {
   private send(session: ImapSession, message: string): void {
     if (!session.socket || session.socket.destroyed || !session.socket.writable)
       return
+
     try {
       session.socket.write(`${message}\r\n`)
     }
@@ -926,21 +964,25 @@ export class ImapServer {
         this.send(session, `${session.idleTag} OK IDLE terminated`)
         session.idleTag = undefined
       }
+
       return
     }
 
     // Parse: TAG COMMAND [ARGS...]
     const match = line.match(/^(\S+)\s+(\S+)(?:\s+(.*))?$/)
+
     if (!match) {
       this.send(session, '* BAD Invalid command')
       return
     }
 
     const [, tag = '', command = '', args] = match
+
     if (!this.isValidImapTag(tag)) {
       this.send(session, '* BAD Invalid command tag')
       return
     }
+
     const cmd = command.toUpperCase()
 
     switch (cmd) {
@@ -1046,15 +1088,18 @@ export class ImapServer {
   private async handleCapability(session: ImapSession, tag: string): Promise<void> {
     const capabilities = ['IMAP4rev1']
     const canLogin = Boolean(session.tlsUpgraded || this.config.allowInsecureAuth)
+
     if (!canLogin) {
       if (this.config.tls?.key && !session.tlsUpgraded) {
         capabilities.push('STARTTLS')
       }
+
       capabilities.push('LOGINDISABLED')
     }
     else {
       capabilities.push('AUTH=PLAIN', 'AUTH=LOGIN')
     }
+
     capabilities.push(
       'IDLE',
       'NAMESPACE',
@@ -1088,6 +1133,7 @@ export class ImapServer {
     }
 
     const clientIp = this.getClientIp(session)
+
     if (this.isAuthRateLimited(clientIp)) {
       this.send(session, `${tag} NO [AUTHENTICATIONFAILED] Too many failed login attempts; try again later`)
       return
@@ -1097,12 +1143,14 @@ export class ImapServer {
     const tokenPattern = /"((?:\\.|[^"\\])*)"|([^\s"]+)/g
     const tokens: string[] = []
     let m: RegExpExecArray | null
+
     while ((m = tokenPattern.exec(args)) !== null) {
       const value = m[1] !== undefined
         ? m[1].replace(/\\(["\\])/g, '$1')
         : (m[2] ?? '')
       tokens.push(value)
     }
+
     if (tokens.length !== 2) {
       this.send(session, `${tag} BAD Invalid LOGIN syntax`)
       return
@@ -1160,10 +1208,12 @@ export class ImapServer {
 
     // Parse mailbox name (might be quoted)
     const rawMailbox = args.replace(/^"(.*)"$/, '$1')
+
     if (!this.isValidMailboxName(rawMailbox)) {
       this.send(session, `${tag} BAD Invalid mailbox name`)
       return
     }
+
     const mailbox = rawMailbox.toUpperCase()
 
     session.selectedMailbox = mailbox
@@ -1186,12 +1236,15 @@ export class ImapServer {
 
     this.send(session, `* ${exists} EXISTS`)
     this.send(session, `* ${recent} RECENT`)
+
     if (unseen > 0) {
       this.send(session, `* OK [UNSEEN ${unseen}] First unseen message`)
     }
+
     this.send(session, `* OK [UIDVALIDITY ${uidvalidity}]`)
     this.send(session, `* OK [UIDNEXT ${uidnext}]`)
     this.send(session, `* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)`)
+
     if (readOnly) {
       this.send(session, `* OK [PERMANENTFLAGS ()]`)
       this.send(session, `${tag} OK [READ-ONLY] EXAMINE completed`)
@@ -1223,6 +1276,7 @@ export class ImapServer {
         this.send(session, `* 0 RECENT`)
       }
     }
+
     this.send(session, `${tag} OK NOOP completed`)
   }
 
@@ -1236,6 +1290,7 @@ export class ImapServer {
       const messages = this.getMessagesForFolder(session.email || '', session.selectedMailbox || 'INBOX')
       this.send(session, `* ${messages.length} EXISTS`)
     }
+
     this.send(session, `${tag} OK CHECK completed`)
   }
 
@@ -1250,6 +1305,7 @@ export class ImapServer {
 
     // Parse reference and pattern
     const match = args.match(/^"?([^"]*)"?\s+"?([^"]*)"?$/)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid LIST syntax`)
       return
@@ -1291,18 +1347,23 @@ export class ImapServer {
     else {
       // Check for specific folder patterns
       const upperPattern = pattern.toUpperCase()
+
       if (upperPattern === 'SENT' || upperPattern === '*SENT*') {
         this.send(session, `* LIST (\\HasNoChildren \\Sent) "/" "Sent"`)
       }
+
       if (upperPattern === 'DRAFTS' || upperPattern === '*DRAFT*') {
         this.send(session, `* LIST (\\HasNoChildren \\Drafts) "/" "Drafts"`)
       }
+
       if (upperPattern === 'TRASH' || upperPattern === '*TRASH*') {
         this.send(session, `* LIST (\\HasNoChildren \\Trash) "/" "Trash"`)
       }
+
       if (upperPattern === 'JUNK' || upperPattern === 'SPAM' || upperPattern === '*JUNK*' || upperPattern === '*SPAM*') {
         this.send(session, `* LIST (\\HasNoChildren \\Junk) "/" "Junk"`)
       }
+
       if (upperPattern === 'ARCHIVE' || upperPattern === '*ARCHIVE*') {
         this.send(session, `* LIST (\\HasNoChildren \\Archive) "/" "Archive"`)
       }
@@ -1322,6 +1383,7 @@ export class ImapServer {
 
     // Parse reference and pattern
     const match = args.match(/^"?([^"]*)"?\s+"?([^"]*)"?$/)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid LSUB syntax`)
       return
@@ -1356,12 +1418,14 @@ export class ImapServer {
     }
 
     const match = args.match(/^"?([^"]+)"?\s+\(([^)]+)\)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid STATUS syntax`)
       return
     }
 
     const [, mailbox = '', itemsStr = ''] = match
+
     if (!this.isValidMailboxName(mailbox)) {
       this.send(session, `${tag} BAD Invalid mailbox name`)
       return
@@ -1409,6 +1473,7 @@ export class ImapServer {
 
     // Parse sequence set and items
     const match = args.match(/^(\S+)\s+(.+)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid FETCH syntax`)
       return
@@ -1441,6 +1506,7 @@ export class ImapServer {
     }
 
     const match = args.match(/^(\S+)\s+(.+)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid UID syntax`)
       return
@@ -1480,7 +1546,9 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     const match = args.match(/^(\S+)\s+(.+)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid UID FETCH syntax`)
       return
@@ -1527,6 +1595,7 @@ export class ImapServer {
     else {
       this.send(session, `* SEARCH ${results.join(' ')}`)
     }
+
     this.send(session, `${tag} OK SEARCH completed`)
   }
 
@@ -1549,6 +1618,7 @@ export class ImapServer {
     else {
       this.send(session, `* SEARCH ${results.join(' ')}`)
     }
+
     this.send(session, `${tag} OK UID SEARCH completed`)
   }
 
@@ -1558,20 +1628,25 @@ export class ImapServer {
   private tokenizeSearchArgs(args: string): string[] {
     const tokens: string[] = []
     let i = 0
+
     while (i < args.length) {
       const ch = args[i]!
+
       if (/\s/.test(ch)) {
         i++
         continue
       }
+
       if (ch === '(' || ch === ')') {
         tokens.push(ch)
         i++
         continue
       }
+
       if (ch === '"') {
         let val = ''
         i++
+
         while (i < args.length) {
           if (args[i] === '\\' && i + 1 < args.length) {
             val += args[i + 1]
@@ -1586,15 +1661,20 @@ export class ImapServer {
             i++
           }
         }
+
         tokens.push(val)
         continue
       }
+
       let start = i
+
       while (i < args.length && !/[\s()]/.test(args[i]!)) {
         i++
       }
+
       tokens.push(args.slice(start, i))
     }
+
     return tokens
   }
 
@@ -1604,6 +1684,7 @@ export class ImapServer {
   private parseImapSearchDate(dateStr: string): number | null {
     const match = dateStr.trim().match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/)
     if (!match) return null
+
     const months: Record<string, number> = {
       jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
       jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
@@ -1612,6 +1693,7 @@ export class ImapServer {
     const month = months[match[2]!.toLowerCase()]
     const year = Number.parseInt(match[3]!, 10)
     if (month === undefined || day < 1 || day > 31) return null
+
     return Date.UTC(year, month, day)
   }
 
@@ -1637,12 +1719,16 @@ export class ImapServer {
 
     const parseOne = (): Predicate => {
       if (pos >= tokens.length) return () => true
+
       const rawToken = tokens[pos++]!
+
       if (rawToken === '(') {
         const inner: Predicate[] = []
+
         while (pos < tokens.length && tokens[pos] !== ')') {
           inner.push(parseOne())
         }
+
         if (pos < tokens.length && tokens[pos] === ')') pos++
         return (msg, seq) => inner.every(fn => fn(msg, seq))
       }
@@ -1707,6 +1793,7 @@ export class ImapServer {
           const field = key.toLowerCase()
           return (msg) => {
             if (!msg.raw) return false
+
             const headers = this.parseHeaders(msg.raw)
             return (headers[field] || '').toLowerCase().includes(needle)
           }
@@ -1719,10 +1806,13 @@ export class ImapServer {
               if (field === 'from') return (msg.from || '').toLowerCase().includes(needle)
               if (field === 'to') return (msg.to || '').toLowerCase().includes(needle)
               if (field === 'subject') return (msg.subject || '').toLowerCase().includes(needle)
+
               return false
             }
+
             const headers = this.parseHeaders(msg.raw)
             if (!(field in headers)) return false
+
             return needle === '' || (headers[field] || '').toLowerCase().includes(needle)
           }
         }
@@ -1730,6 +1820,7 @@ export class ImapServer {
           const needle = (tokens[pos++] ?? '').toLowerCase()
           return (msg) => {
             if (!msg.raw) return false
+
             const { body } = splitHeaderBody(msg.raw)
             return body.toLowerCase().includes(needle)
           }
@@ -1738,6 +1829,7 @@ export class ImapServer {
           const needle = (tokens[pos++] ?? '').toLowerCase()
           return (msg) => {
             if (msg.raw) return msg.raw.toLowerCase().includes(needle)
+
             return `${msg.from || ''}\n${msg.to || ''}\n${msg.subject || ''}`.toLowerCase().includes(needle)
           }
         }
@@ -1789,22 +1881,27 @@ export class ImapServer {
     }
 
     const predicates: Predicate[] = []
+
     while (pos < tokens.length) {
       if (tokens[pos] === ')') {
         pos++
         continue
       }
+
       predicates.push(parseOne())
     }
 
     const matched: number[] = []
+
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i]!
       const seqNum = i + 1
+
       if (predicates.every(fn => fn(msg, seqNum))) {
         matched.push(returnUids ? msg.uid : seqNum)
       }
     }
+
     return matched
   }
 
@@ -1818,6 +1915,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -1827,6 +1925,7 @@ export class ImapServer {
     // Example: 1 +FLAGS (\Deleted)
     // Example: 1:* FLAGS.SILENT (\Seen)
     const match = args.trim().match(/^(\S+)\s+([+-]?FLAGS(?:\.SILENT)?)\s+\(([^)]*)\)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid STORE syntax`)
       return
@@ -1838,6 +1937,7 @@ export class ImapServer {
     const indices = this.parseSequenceSet(sequenceSet, messages.length)
     const silent = operation.toUpperCase().includes('.SILENT')
     const flags = flagsStr.split(/\s+/).filter(Boolean)
+
     if (flags.some(flag => !this.isValidImapFlag(flag))) {
       this.send(session, `${tag} BAD Invalid flag syntax`)
       return
@@ -1893,6 +1993,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -1900,6 +2001,7 @@ export class ImapServer {
 
     // Parse: uid-set flags-operation flags
     const match = args.trim().match(/^(\S+)\s+([+-]?FLAGS(?:\.SILENT)?)\s+\(([^)]*)\)$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid UID STORE syntax`)
       return
@@ -1914,6 +2016,7 @@ export class ImapServer {
     const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
     const silent = operation.toUpperCase().includes('.SILENT')
     const flags = flagsStr.split(/\s+/).filter(Boolean)
+
     if (flags.some(flag => !this.isValidImapFlag(flag))) {
       this.send(session, `${tag} BAD Invalid flag syntax`)
       return
@@ -1974,6 +2077,7 @@ export class ImapServer {
 
     // Parse: sequence-set mailbox
     const match = args.match(/^(\S+)\s+"?([^"]+)"?$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid COPY syntax`)
       return
@@ -1981,6 +2085,7 @@ export class ImapServer {
 
     const [, sequenceSet = '', destMailbox = ''] = match
     const destPrefix = this.getWritableFolderPrefix(destMailbox, session.email)
+
     if (!destPrefix) {
       this.send(session, `${tag} NO [CANNOT] Cannot COPY to virtual folder`)
       return
@@ -2032,6 +2137,7 @@ export class ImapServer {
 
     // Parse: uid-set mailbox
     const match = args.match(/^(\S+)\s+"?([^"]+)"?$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid UID COPY syntax`)
       return
@@ -2039,6 +2145,7 @@ export class ImapServer {
 
     const [, uidSet = '', destMailbox = ''] = match
     const destPrefix = this.getWritableFolderPrefix(destMailbox, session.email)
+
     if (!destPrefix) {
       this.send(session, `${tag} NO [CANNOT] Cannot COPY to virtual folder`)
       return
@@ -2090,6 +2197,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -2097,6 +2205,7 @@ export class ImapServer {
 
     // Parse sequence set and destination mailbox
     const match = args.match(/^(\S+)\s+"?([^"]+)"?$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid MOVE syntax`)
       return
@@ -2104,6 +2213,7 @@ export class ImapServer {
 
     const [, sequenceSet = '', destMailbox = ''] = match
     const destPrefix = this.getWritableFolderPrefix(destMailbox, session.email)
+
     if (!destPrefix) {
       this.send(session, `${tag} NO [CANNOT] Cannot MOVE to virtual folder`)
       return
@@ -2144,6 +2254,7 @@ export class ImapServer {
 
     // Send EXPUNGE responses for moved messages (in reverse order per RFC)
     const sortedIndices = [...movedIndices].sort((a, b) => b - a)
+
     for (const idx of sortedIndices) {
       this.send(session, `* ${idx} EXPUNGE`)
     }
@@ -2168,6 +2279,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -2175,6 +2287,7 @@ export class ImapServer {
 
     // Parse UID set and destination mailbox
     const match = args.match(/^(\S+)\s+"?([^"]+)"?$/i)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid UID MOVE syntax`)
       return
@@ -2182,6 +2295,7 @@ export class ImapServer {
 
     const [, uidSet = '', destMailbox = ''] = match
     const destPrefix = this.getWritableFolderPrefix(destMailbox, session.email)
+
     if (!destPrefix) {
       this.send(session, `${tag} NO [CANNOT] Cannot MOVE to virtual folder`)
       return
@@ -2227,6 +2341,7 @@ export class ImapServer {
 
     // Send EXPUNGE responses for moved messages (in reverse order per RFC)
     const sortedIndices = [...movedIndices].sort((a, b) => b - a)
+
     for (const idx of sortedIndices) {
       this.send(session, `* ${idx} EXPUNGE`)
     }
@@ -2251,6 +2366,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -2315,11 +2431,14 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     const email = session.email
     const folder = session.selectedMailbox || 'INBOX'
+
     if (!session.readOnly) {
       const messages = this.getMessagesForFolder(email, folder)
       const toDelete = messages.filter(m => m.flags.includes('\\Deleted'))
+
       if (toDelete.length > 0) {
         for (const msg of toDelete) {
           try {
@@ -2329,10 +2448,12 @@ export class ImapServer {
             console.error(`CLOSE: Failed to expunge ${msg.key}`, err)
           }
         }
+
         const remaining = messages.filter(m => !m.flags.includes('\\Deleted'))
         this.setMessagesForFolder(email, folder, remaining)
       }
     }
+
     const mutableSession: ImapSession = session
     mutableSession.state = 'authenticated'
     mutableSession.selectedMailbox = undefined
@@ -2348,6 +2469,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     const mutableSession: ImapSession = session
     mutableSession.state = 'authenticated'
     mutableSession.selectedMailbox = undefined
@@ -2364,6 +2486,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+
     if (session.readOnly) {
       this.send(session, `${tag} NO Mailbox is read-only`)
       return
@@ -2377,6 +2500,7 @@ export class ImapServer {
     // Find messages marked with \Deleted (in reverse order for correct EXPUNGE responses)
     for (let i = messages.length - 1; i >= 0; i--) {
       const message = messages[i]
+
       if (message?.flags.includes('\\Deleted')) {
         indicesToExpunge.push(i + 1) // 1-indexed
         keysToDelete.push(message.key)
@@ -2418,6 +2542,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must authenticate first`)
       return
     }
+
     session.idling = true
     session.idleTag = tag
     this.send(session, `+ idling`)
@@ -2433,16 +2558,19 @@ export class ImapServer {
       this.send(session, `${tag} BAD TLS already active`)
       return
     }
+
     if (session.state !== 'not_authenticated') {
       this.send(session, `${tag} BAD STARTTLS only allowed before authentication`)
       return
     }
+
     if (!this.config.tls?.key || !this.config.tls?.cert) {
       this.send(session, `${tag} NO TLS not configured`)
       return
     }
 
     let creds: { key: Buffer, cert: Buffer }
+
     try {
       creds = this.getTlsCredentials()
     }
@@ -2495,6 +2623,7 @@ export class ImapServer {
       this.send(session, `${tag} NO Must authenticate first`)
       return
     }
+
     this.send(session, `* NAMESPACE (("" "/")) NIL NIL`)
     this.send(session, `${tag} OK NAMESPACE completed`)
   }
@@ -2554,18 +2683,22 @@ export class ImapServer {
         : [this.getFolderPrefix(folder, email)]
 
       const existingCachedByKey = new Map<string, EmailMessage>()
+
       for (const cachedMsg of this.getMessagesForFolder(email, folder)) {
         existingCachedByKey.set(cachedMsg.key, cachedMsg)
       }
 
       const listedEntries: Array<{ obj: { Key?: string, Size?: number, LastModified?: Date | string }, isSharedIncoming: boolean }> = []
       const seenKeys = new Set<string>()
+
       for (const prefix of prefixes) {
         const objects = await this.listAllObjectsForPrefix(prefix)
         const isShared = prefix === sharedIncomingPrefix
+
         for (const obj of objects) {
           if (!obj.Key || seenKeys.has(obj.Key)) continue
           if (isShared && tombstones.has(obj.Key)) continue
+
           seenKeys.add(obj.Key)
           listedEntries.push({ obj, isSharedIncoming: isShared })
         }
@@ -2587,6 +2720,7 @@ export class ImapServer {
         }
 
         let raw = ''
+
         try {
           raw = await this.s3.getObject(this.config.bucket, key)
         }
@@ -2609,6 +2743,7 @@ export class ImapServer {
 
         const existingUid = this.uidMappingCache.get(email)?.[key]
         const uid = this.getOrAssignUid(email, key)
+
         if (!existingUid) {
           hasNewMessages = true
         }
@@ -2675,19 +2810,23 @@ export class ImapServer {
     ]
 
     const existingCachedByKey = new Map<string, EmailMessage>()
+
     for (const cachedMsg of this.getMessagesForFolder(email, folder)) {
       existingCachedByKey.set(cachedMsg.key, cachedMsg)
     }
 
     const seenKeys = new Set<string>()
     const listedEntries: Array<{ obj: { Key?: string, Size?: number, LastModified?: Date | string }, isSharedIncoming: boolean }> = []
+
     for (const prefix of allPrefixes) {
       try {
         const objects = await this.listAllObjectsForPrefix(prefix)
         const isShared = prefix === sharedIncomingPrefix
+
         for (const obj of objects) {
           if (!obj.Key || seenKeys.has(obj.Key)) continue
           if (isShared && tombstones.has(obj.Key)) continue
+
           seenKeys.add(obj.Key)
           listedEntries.push({ obj, isSharedIncoming: isShared })
         }
@@ -2707,6 +2846,7 @@ export class ImapServer {
       }
 
       let raw = ''
+
       try {
         raw = await this.s3.getObject(this.config.bucket, key)
       }
@@ -2715,6 +2855,7 @@ export class ImapServer {
       }
 
       const headers = this.parseHeaders(raw)
+
       if (isSharedIncoming) {
         if (!this.matchesRecipientHeaders(headers, email)) {
           return null
@@ -2723,6 +2864,7 @@ export class ImapServer {
 
       const existingUid = this.uidMappingCache.get(email)?.[key]
       const uid = this.getOrAssignUid(email, key)
+
       if (!existingUid) {
         hasNewMessages = true
       }
@@ -2821,6 +2963,7 @@ export class ImapServer {
     const loaded = await this.mapWithConcurrency(listedEntries, this.S3_READ_CONCURRENCY, async ({ obj, isSharedIncoming, flags }): Promise<EmailMessage | null> => {
       const key = obj.Key!
       let raw = ''
+
       try {
         raw = await this.s3.getObject(this.config.bucket, key)
       }
@@ -2829,6 +2972,7 @@ export class ImapServer {
       }
 
       const headers = this.parseHeaders(raw)
+
       if (isSharedIncoming) {
         if (!this.matchesRecipientHeaders(headers, email)) {
           return null
@@ -2837,6 +2981,7 @@ export class ImapServer {
 
       const existingUid = this.uidMappingCache.get(email)?.[key]
       const uid = this.getOrAssignUid(email, key)
+
       if (!existingUid) {
         hasNewMessages = true
       }
@@ -2936,6 +3081,7 @@ export class ImapServer {
     const loaded = await this.mapWithConcurrency(listedEntries, this.S3_READ_CONCURRENCY, async ({ obj, isSharedIncoming, flags }): Promise<EmailMessage | null> => {
       const key = obj.Key!
       let raw = ''
+
       try {
         raw = await this.s3.getObject(this.config.bucket, key)
       }
@@ -2944,6 +3090,7 @@ export class ImapServer {
       }
 
       const headers = this.parseHeaders(raw)
+
       if (isSharedIncoming) {
         if (!this.matchesRecipientHeaders(headers, email)) {
           return null
@@ -2952,6 +3099,7 @@ export class ImapServer {
 
       const existingUid = this.uidMappingCache.get(email)?.[key]
       const uid = this.getOrAssignUid(email, key)
+
       if (!existingUid) {
         hasNewMessages = true
       }
@@ -3039,18 +3187,22 @@ export class ImapServer {
         : [this.getFolderPrefix(folder, email)]
 
       const existingCachedByKey = new Map<string, EmailMessage>()
+
       for (const cachedMsg of this.getMessagesForFolder(email, folder)) {
         existingCachedByKey.set(cachedMsg.key, cachedMsg)
       }
 
       const listedEntries: Array<{ obj: { Key?: string, Size?: number, LastModified?: Date | string }, isSharedIncoming: boolean }> = []
       const seenKeys = new Set<string>()
+
       for (const prefix of prefixes) {
         const objects = await this.listAllObjectsForPrefix(prefix)
         const isShared = prefix === sharedIncomingPrefix
+
         for (const obj of objects) {
           if (!obj.Key || seenKeys.has(obj.Key)) continue
           if (isShared && tombstones.has(obj.Key)) continue
+
           seenKeys.add(obj.Key)
           listedEntries.push({ obj, isSharedIncoming: isShared })
         }
@@ -3066,6 +3218,7 @@ export class ImapServer {
         }
 
         let raw = ''
+
         try {
           raw = await this.s3.getObject(this.config.bucket, key)
         }
@@ -3074,6 +3227,7 @@ export class ImapServer {
         }
 
         const headers = this.parseHeaders(raw)
+
         if (isSharedIncoming) {
           if (!this.matchesRecipientHeaders(headers, email)) {
             return null
@@ -3082,6 +3236,7 @@ export class ImapServer {
 
         const existingUid = this.uidMappingCache.get(email)?.[key]
         const uid = this.getOrAssignUid(email, key)
+
         if (!existingUid) {
           hasNewMessages = true
         }
@@ -3137,6 +3292,7 @@ export class ImapServer {
     const multiRecipientHeaders = new Set(['to', 'cc', 'bcc', 'delivered-to', 'x-original-to', 'envelope-to', 'resent-to'])
     const saveHeader = () => {
       const key = currentHeader.toLowerCase()
+
       if (key && key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
         if (multiRecipientHeaders.has(key) && headers[key]) {
           headers[key] = `${headers[key]}, ${currentValue}`
@@ -3159,6 +3315,7 @@ export class ImapServer {
 
         // Parse new header
         const colonIdx = line.indexOf(':')
+
         if (colonIdx > 0) {
           currentHeader = line.substring(0, colonIdx).trim()
           currentValue = line.substring(colonIdx + 1).trim()
@@ -3280,6 +3437,7 @@ export class ImapServer {
     const target = email.trim().toLowerCase()
     if (!target || !header)
       return false
+
     const addresses = header.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []
     return addresses.some(addr => addr.toLowerCase() === target)
   }
@@ -3290,6 +3448,7 @@ export class ImapServer {
       if (val && this.matchesRecipientAddress(val, email))
         return true
     }
+
     return false
   }
 
@@ -3307,12 +3466,14 @@ export class ImapServer {
     for (const part of set.split(',')) {
       const trimmed = part.trim()
       if (!trimmed) continue
+
       if (trimmed.includes(':')) {
         const [start = '', end = ''] = trimmed.split(':')
         const s = start === '*' ? max : Number.parseInt(start, 10)
         const e = end === '*' ? max : Number.parseInt(end, 10)
         if (!Number.isFinite(s) || !Number.isFinite(e))
           continue
+
         const lo = Math.max(1, Math.min(s, e))
         const hi = Math.min(max, Math.max(s, e))
         if (lo <= hi)
@@ -3320,6 +3481,7 @@ export class ImapServer {
       }
       else {
         const n = trimmed === '*' ? max : Number.parseInt(trimmed, 10)
+
         if (Number.isFinite(n) && n > 0 && n <= max) {
           ranges.push({ lo: n, hi: n })
         }
@@ -3331,14 +3493,17 @@ export class ImapServer {
 
     if (existingValues) {
       const matched = new Set<number>()
+
       for (const val of existingValues) {
         if (ranges.some(r => val >= r.lo && val <= r.hi))
           matched.add(val)
       }
+
       return [...matched].sort((a, b) => a - b)
     }
 
     const results = new Set<number>()
+
     for (const { lo, hi } of ranges) {
       for (let i = lo; i <= hi; i++) {
         results.add(i)
@@ -3354,10 +3519,12 @@ export class ImapServer {
   private getUidValidity(email: string): number {
     // Use a hash of the email to generate a stable UID validity
     let hash = 0
+
     for (let i = 0; i < email.length; i++) {
       hash = ((hash << 5) - hash) + email.charCodeAt(i)
       hash = hash & hash // Convert to 32-bit integer
     }
+
     return Math.abs(hash) || 1
   }
 
@@ -3376,9 +3543,11 @@ export class ImapServer {
   private getWritableFolderPrefix(folder: string, email: string): string | null {
     if (!email) return null
     if (this.isVirtualFolder(folder)) return null
+
     if (folder.toUpperCase() === 'INBOX') {
       return this.getPrivateInboxPrefix(email)
     }
+
     const prefix = this.getFolderPrefix(folder, email)
     return prefix || null
   }
@@ -3389,6 +3558,7 @@ export class ImapServer {
   private getFolderPrefix(folder: string, email?: string): string {
     const normalizedFolder = folder.toUpperCase()
     const userScope = email ? `users/${encodeURIComponent(email.toLowerCase())}/` : ''
+
     switch (normalizedFolder) {
       case 'INBOX':
         return this.config.prefix || 'incoming/'
@@ -3486,6 +3656,7 @@ export class ImapServer {
     return this.withUserMetadataLock(email, async () => {
       // Get or create the set of already-categorized keys for this user
       let categorizedKeys = this.categorizedCache.get(email)
+
       if (!categorizedKeys) {
         categorizedKeys = await this.loadCategorizedKeys(email)
         this.setBoundedUserCache(this.categorizedCache, email, categorizedKeys)
@@ -3530,6 +3701,7 @@ export class ImapServer {
    */
   private getCategoryPrefix(email: string, category: EmailCategory): string {
     const userScope = email ? `users/${encodeURIComponent(email.toLowerCase())}/` : ''
+
     switch (category) {
       case 'social':
         return `${userScope}categories/social/`
@@ -3662,6 +3834,7 @@ export class ImapServer {
       // Filter out \Recent from all flag arrays before saving
       // Per IMAP RFC 3501, \Recent should never be persisted
       const persistableFlags: Record<string, string[]> = {}
+
       for (const [key, flagList] of Object.entries(flags)) {
         persistableFlags[key] = flagList.filter(f => f !== '\\Recent')
       }
@@ -3738,6 +3911,7 @@ export class ImapServer {
    */
   private getOrAssignUid(email: string, s3Key: string): number {
     let mapping = this.uidMappingCache.get(email)
+
     if (!mapping) {
       mapping = {}
       this.setBoundedUserCache(this.uidMappingCache, email, mapping)
@@ -3781,6 +3955,7 @@ export class ImapServer {
   private getMessagesForFolder(email: string, folder: string): EmailMessage[] {
     const userCache = this.messageCache.get(email)
     if (!userCache) return []
+
     return userCache.get(folder.toUpperCase()) || []
   }
 
@@ -3791,18 +3966,22 @@ export class ImapServer {
     const normalizedFolder = folder.toUpperCase()
     const key = this.folderCacheKey(email, normalizedFolder)
     let userCache = this.messageCache.get(email)
+
     if (!userCache) {
       userCache = new Map()
       this.messageCache.set(email, userCache)
     }
+
     userCache.set(normalizedFolder, messages)
 
     // Maintain O(1) UID index alongside folder message cache
     const uidIndex = new Map<number, { msg: EmailMessage, seqIdx: number }>()
+
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i]!
       uidIndex.set(msg.uid, { msg, seqIdx: i })
     }
+
     this.uidIndexCache.set(key, uidIndex)
 
     // Refresh LRU order
@@ -3813,11 +3992,13 @@ export class ImapServer {
     while (this.cacheOrder.size > this.MAX_CACHED_FOLDERS) {
       const oldest = this.cacheOrder.entries().next().value
       if (!oldest) break
+
       const [oldestKey, oldestEntry] = oldest
       this.cacheOrder.delete(oldestKey)
       this.cacheTimestamp.delete(oldestKey)
       this.uidIndexCache.delete(oldestKey)
       const targetUserCache = this.messageCache.get(oldestEntry.email)
+
       if (targetUserCache) {
         targetUserCache.delete(oldestEntry.folder)
         if (targetUserCache.size === 0)
@@ -3827,19 +4008,24 @@ export class ImapServer {
 
     // Enforce total raw message body memory budget by shedding cached `raw` from oldest folders first
     let totalRawBytes = 0
+
     for (const entry of this.cacheOrder.values()) {
       const folderMsgs = this.messageCache.get(entry.email)?.get(entry.folder)
       if (!folderMsgs) continue
+
       for (const m of folderMsgs) {
         if (m.raw !== undefined)
           totalRawBytes += Buffer.byteLength(m.raw, 'utf8')
       }
     }
+
     if (totalRawBytes > this.MAX_TOTAL_CACHED_RAW_BYTES) {
       for (const entry of this.cacheOrder.values()) {
         if (totalRawBytes <= this.MAX_TOTAL_CACHED_RAW_BYTES) break
+
         const folderMsgs = this.messageCache.get(entry.email)?.get(entry.folder)
         if (!folderMsgs) continue
+
         for (const m of folderMsgs) {
           if (m.raw !== undefined) {
             totalRawBytes -= Buffer.byteLength(m.raw, 'utf8')
@@ -3857,6 +4043,7 @@ export class ImapServer {
   private getUidCounterForFolder(email: string, folder: string): number {
     const userCounters = this.uidCounter.get(email)
     if (!userCounters) return 0
+
     return userCounters.get(folder.toUpperCase()) || 0
   }
 
@@ -3865,10 +4052,12 @@ export class ImapServer {
    */
   private setUidCounterForFolder(email: string, folder: string, value: number): void {
     let userCounters = this.uidCounter.get(email)
+
     if (!userCounters) {
       userCounters = new Map()
       this.setBoundedUserCache(this.uidCounter, email, userCounters)
     }
+
     const normalized = folder.toUpperCase()
     const current = userCounters.get(normalized) ?? 0
     userCounters.set(normalized, Math.max(current, value))
@@ -3885,6 +4074,7 @@ export class ImapServer {
 
     // Parse reference and pattern
     const match = args.match(/^"?([^"]*)"?\s+"?([^"]*)"?$/)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid XLIST syntax`)
       return
@@ -3976,6 +4166,7 @@ export class ImapServer {
 
     // Don't allow renaming system folders
     const match = args.match(/^"?([^"\s]+)"?\s+"?([^"\s]+)"?$/)
+
     if (!match) {
       this.send(session, `${tag} BAD Invalid RENAME syntax`)
       return
@@ -4010,16 +4201,19 @@ export class ImapServer {
 
     // Extract literal size from {N} at the end
     const literalMatch = args.match(/\{(\d+)\}$/)
+
     if (!literalMatch) {
       this.send(session, `${tag} BAD APPEND requires literal size`)
       return
     }
 
     const literalSize = Number.parseInt(literalMatch[1] || '0', 10)
+
     if (!Number.isSafeInteger(literalSize) || literalSize < 0 || literalSize > this.MAX_APPEND_LITERAL_BYTES) {
       this.send(session, `${tag} NO [TOOBIG] APPEND literal exceeds ${this.MAX_APPEND_LITERAL_BYTES} bytes`)
       return
     }
+
     const argsWithoutLiteral = args.substring(0, args.lastIndexOf('{')).trim()
 
     // Parse mailbox name (may be quoted)
@@ -4028,15 +4222,18 @@ export class ImapServer {
 
     if (argsWithoutLiteral.startsWith('"')) {
       const endQuote = argsWithoutLiteral.indexOf('"', 1)
+
       if (endQuote === -1) {
         this.send(session, `${tag} BAD Invalid mailbox name`)
         return
       }
+
       mailbox = argsWithoutLiteral.substring(1, endQuote)
       rest = argsWithoutLiteral.substring(endQuote + 1).trim()
     }
     else {
       const spaceIdx = argsWithoutLiteral.indexOf(' ')
+
       if (spaceIdx === -1) {
         mailbox = argsWithoutLiteral
         rest = ''
@@ -4061,19 +4258,24 @@ export class ImapServer {
     // Parse optional flags (in parentheses)
     let flags: string[] = []
     const flagsMatch = rest.match(/^\(([^)]*)\)/)
+
     if (flagsMatch) {
       flags = (flagsMatch[1] || '').split(/\s+/).filter(f => f.length > 0)
+
       if (flags.some(flag => !this.isValidImapFlag(flag))) {
         this.send(session, `${tag} BAD Invalid flag syntax`)
         return
       }
+
       rest = rest.substring(flagsMatch[0].length).trim()
     }
 
     // Parse optional date (in quotes)
     let date: string | undefined
+
     if (rest.startsWith('"')) {
       const endQuote = rest.indexOf('"', 1)
+
       if (endQuote !== -1) {
         date = rest.substring(1, endQuote)
       }
@@ -4117,6 +4319,7 @@ export class ImapServer {
 
     // Use tenant-isolated writable prefix (routes INBOX to users/<email>/inbox/ and rejects virtual folders)
     const prefix = this.getWritableFolderPrefix(mailbox, session.email)
+
     if (!prefix) {
       this.send(session, `${tag} NO [CANNOT] Cannot APPEND to virtual folder`)
       return
@@ -4152,6 +4355,7 @@ export class ImapServer {
         allFlags[s3Key] = flags
         await this.saveFlagsLocked(email)
       }
+
       return assignedUid
     })
 

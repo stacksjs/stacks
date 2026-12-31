@@ -90,24 +90,28 @@ export function acceptsOnlyImages(accept: string | undefined): boolean {
  */
 export function readFieldAsking(called: string, settings: Record<string, unknown>, problems: string[], inputs: readonly ModelFieldInput[] = MODEL_FIELD_INPUTS): FieldAsking {
   const asking: FieldAsking = {}
+
   if (settings.label !== undefined) {
     if (typeof settings.label === 'string' && settings.label.trim())
       asking.label = settings.label.trim()
     else
       problems.push(`${called} has a label that is not text`)
   }
+
   if (settings.help !== undefined) {
     if (typeof settings.help === 'string' && settings.help.trim())
       asking.help = settings.help.trim()
     else
       problems.push(`${called} has help that is not text`)
   }
+
   if (settings.input !== undefined) {
     if (inputs.includes(settings.input as ModelFieldInput))
       asking.input = settings.input as ModelFieldInput
     else
       problems.push(`${called} asks for an input the dashboard does not have: '${String(settings.input)}' (it has ${list(inputs)})`)
   }
+
   if (settings.accept !== undefined) {
     const entries = typeof settings.accept === 'string' ? settings.accept.split(',').map(entry => entry.trim()).filter(Boolean) : []
     if (asking.input !== 'upload')
@@ -117,6 +121,7 @@ export function readFieldAsking(called: string, settings: Record<string, unknown
     else
       problems.push(`${called} names the files it accepts in a way that cannot be read: a list such as 'image/*' or 'application/pdf,.csv'`)
   }
+
   return asking
 }
 
@@ -144,18 +149,22 @@ export function modelFieldOverrides(Model: DashboardModelLike | null | undefined
   const result = { fields, problems }
   if (declared === undefined || declared === null)
     return result
+
   if (typeof declared !== 'object' || Array.isArray(declared)) {
     problems.push('dashboard.fields is not an object keyed by field name')
     return result
   }
 
   const relations = belongsToRelations(Model)
+
   for (const [name, settings] of Object.entries(declared as Record<string, any>)) {
     const called = `'${name}'`
+
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
       problems.push(`${called} is not an object of settings`)
       continue
     }
+
     const own = snakeCase(name)
     const relation = relations.find(candidate => candidate.column === own || candidate.column === `${own}_id` || snakeCase(candidate.model) === own)
     const override: ModelFieldOverride = { declared: name, ...readFieldAsking(called, settings, problems) }
@@ -178,6 +187,7 @@ export function modelFieldOverrides(Model: DashboardModelLike | null | undefined
     }
 
     const display = override.display
+
     if (settings.currency !== undefined) {
       if (display?.format !== 'money')
         problems.push(`${called} names a currency, which only \`format: 'money'\` reads`)
@@ -186,6 +196,7 @@ export function modelFieldOverrides(Model: DashboardModelLike | null | undefined
       else
         problems.push(`${called} names a currency that is not a three-letter code: '${String(settings.currency)}'`)
     }
+
     if (settings.currencyField !== undefined) {
       if (display?.format !== 'money')
         problems.push(`${called} names a currency field, which only \`format: 'money'\` reads`)
@@ -194,6 +205,7 @@ export function modelFieldOverrides(Model: DashboardModelLike | null | undefined
       else
         problems.push(`${called} names a currency field that is not a field name`)
     }
+
     if (settings.unit !== undefined) {
       if (display?.format !== 'duration')
         problems.push(`${called} names a unit, which only \`format: 'duration'\` reads`)

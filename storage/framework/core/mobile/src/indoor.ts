@@ -64,10 +64,12 @@ export function indoorVerdict(fixes: IndoorFix[], elapsedS: number): IndoorVerdi
   const accuracies = usable.filter(fix => fix.accuracy != null).map(fix => Number(fix.accuracy)).filter(value => Number.isFinite(value) && value >= 0)
   const accuracy = accuracies.length ? percentile(accuracies, 0.5) : Number.POSITIVE_INFINITY
   let spread = 0
+
   if (usable.length) {
     const middle = { latitude: percentile(usable.map(fix => fix.latitude), 0.5), longitude: percentile(usable.map(fix => fix.longitude), 0.5) }
     spread = percentile(usable.map(fix => metresBetween(middle, fix)), 0.8)
   }
+
   if (usable.length >= 10 && spread > GONE_SOMEWHERE_M && accuracy <= 15)
     return 'outside'
   if (!Number.isFinite(elapsedS) || elapsedS < INDOOR_CHECK_AFTER_S)
@@ -76,6 +78,7 @@ export function indoorVerdict(fixes: IndoorFix[], elapsedS: number): IndoorVerdi
     return 'indoors'
   if (spread < ROOM_M && accuracy > SHARP_ACCURACY_M)
     return 'indoors'
+
   return 'unsure'
 }
 
@@ -85,6 +88,7 @@ export function typedDistanceKm(input: string, options: { defaultUnit?: 'km' | '
   const match = text.match(/^(\d+(?:\.\d*)?|\.\d+)\s*(km|k|m|mi)?$/)
   if (!match)
     return null
+
   const value = Number(match[1])
   const unit = match[2] || options.defaultUnit || (value > 100 ? 'm' : 'km')
   const km = unit === 'm' ? value / 1000 : unit === 'mi' ? value * 1.609344 : value

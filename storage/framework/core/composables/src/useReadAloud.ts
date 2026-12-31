@@ -34,6 +34,7 @@ function resolveLang(locale?: string): string {
   const raw = String(locale ?? 'en').trim()
   if (raw.includes('-'))
     return raw
+
   return BCP47_MAP[raw.slice(0, 2).toLowerCase()] ?? 'en-US'
 }
 
@@ -48,6 +49,7 @@ function splitLongSentence(sentence: string, maxLen: number): string[] {
         parts.push(current)
         current = ''
       }
+
       for (let i = 0; i < word.length; i += maxLen) {
         const piece = word.slice(i, i + maxLen)
         if (piece.length === maxLen)
@@ -59,6 +61,7 @@ function splitLongSentence(sentence: string, maxLen: number): string[] {
     }
 
     const candidate = current ? `${current} ${word}` : word
+
     if (candidate.length <= maxLen) {
       current = candidate
     }
@@ -87,6 +90,7 @@ function chunkSpeechText(text: string, maxLen = 220): string[] {
         chunks.push(current)
         current = ''
       }
+
       const pieces = splitLongSentence(sentence, limit)
       for (let i = 0; i < pieces.length - 1; i++)
         chunks.push(pieces[i]!)
@@ -95,6 +99,7 @@ function chunkSpeechText(text: string, maxLen = 220): string[] {
     }
 
     const candidate = current ? `${current} ${sentence}` : sentence
+
     if (candidate.length <= limit) {
       current = candidate
     }
@@ -104,6 +109,7 @@ function chunkSpeechText(text: string, maxLen = 220): string[] {
       current = sentence
     }
   }
+
   if (current)
     chunks.push(current)
   return chunks
@@ -130,18 +136,21 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
     cancelled = true
     if (typeof globalThis !== 'undefined' && typeof globalThis.removeEventListener === 'function')
       globalThis.removeEventListener('stx:navigate', stop)
+
     if (synth) {
       try {
         synth.cancel()
       }
       catch {}
     }
+
     isSpeaking.value = false
   }
 
   function speak(text: string, overrides: Partial<UseReadAloudOptions> = {}): boolean {
     if (!isSupported.value || !synth || !UtteranceCtor)
       return false
+
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 6000)
     if (!clean)
       return false
@@ -164,6 +173,7 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
         isSpeaking.value = false
         return
       }
+
       const utterance = new UtteranceCtor(chunks[index]!)
       utterance.lang = lang
       utterance.rate = activeRate
@@ -188,9 +198,11 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
   function speakElement(selector = 'main', overrides: Partial<UseReadAloudOptions> = {}): boolean {
     if (typeof document === 'undefined')
       return false
+
     const root = document.querySelector(selector) ?? document.querySelector('main') ?? document.body
     if (!root)
       return false
+
     const clone = root.cloneNode(true) as HTMLElement
     clone.querySelectorAll('script, style, noscript, svg, nav, [aria-hidden="true"], .sr-only').forEach(el => el.remove())
     return speak(clone.textContent ?? '', overrides)

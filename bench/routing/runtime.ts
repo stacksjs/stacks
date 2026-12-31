@@ -131,6 +131,7 @@ const FORWARDED_ENVIRONMENT = ['DB_QUERY_LOGGING_ENABLED'] as const
 
 export function hostEnvironment(source: Record<string, string | undefined> = process.env): Record<string, string> {
   const environment: Record<string, string> = {}
+
   for (const name of [...HOST_ENVIRONMENT, ...FORWARDED_ENVIRONMENT]) {
     const value = source[name]
     if (value != null)
@@ -140,6 +141,7 @@ export function hostEnvironment(source: Record<string, string | undefined> = pro
     if (actual != null && source[actual] != null)
       environment[actual] = source[actual]
   }
+
   return environment
 }
 
@@ -185,6 +187,7 @@ export async function boot(target: Target, withDb: boolean, scenario?: Scenario,
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let ready = false
+
   try {
     while (!controller.signal.aborted) {
       if (proc.exitCode != null) {
@@ -192,12 +195,16 @@ export async function boot(target: Target, withDb: boolean, scenario?: Scenario,
         // 78 is EX_CONFIG: the server said "I am not installed here".
         if (proc.exitCode === 78 || target.optional)
           return { skipped: err.trim().split('\n').pop() || `exited ${proc.exitCode}` }
+
         throw new Error(`${target.id} server exited ${proc.exitCode}:\n${err}`)
       }
+
       try {
         const res = await fetch(url, { ...request, signal: controller.signal })
+
         if (res.ok) {
           await res.arrayBuffer()
+
           if (!controller.signal.aborted) {
             ready = true
             return { proc, pid: proc.pid }
@@ -210,11 +217,13 @@ export async function boot(target: Target, withDb: boolean, scenario?: Scenario,
       catch { /* not listening yet, or the startup deadline expired */ }
       if (!controller.signal.aborted) await Bun.sleep(100)
     }
+
     throw new Error(`${target.id} server did not become ready within ${timeoutMs / 1000}s`)
   }
   finally {
     clearTimeout(timer)
     controller.abort()
+
     if (!ready) {
       // A failed benchmark server must not survive to occupy the port or
       // consume CPU/RSS during the next target's measurements.
@@ -263,21 +272,26 @@ export async function assertResponseParity(target: Target, scenario: Scenario, r
     throw new Error(`${target.id} answered ${res.status} for ${scenario.id}, expected 200: ${body.slice(0, 200)}`)
   if (body !== scenario.expect)
     throw new Error(`${target.id} answered ${body.slice(0, 200)} for ${scenario.id}, expected ${scenario.expect}`)
+
   const mediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (mediaType !== 'application/json')
     throw new Error(`${target.id} answered ${scenario.id} with ${mediaType ?? 'no content type'}, expected application/json`)
+
   return responseParityEvidence(res.status, mediaType, body)
 }
 
 export async function assertProbeResponse(target: Target, scenario: Scenario, probe: ScenarioProbe, res: Response): Promise<ResponseParityEvidence> {
   const probeId = `${scenario.id}/${probe.id}`
+
   if (probe.expected.kind === 'client-error') {
     const body = await res.text()
     if (res.status < 400 || res.status >= 500)
       throw new Error(`${target.id} answered ${res.status} for ${probeId}, expected a client error`)
+
     const mediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? null
     if (mediaType !== 'application/json')
       throw new Error(`${target.id} answered ${probeId} with ${mediaType ?? 'no content type'}, expected application/json`)
+
     try {
       const parsed = JSON.parse(body)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
@@ -286,6 +300,7 @@ export async function assertProbeResponse(target: Target, scenario: Scenario, pr
     catch {
       throw new Error(`${target.id} answered ${probeId} without a JSON error object, expected a JSON error body`)
     }
+
     return responseParityEvidence(res.status, mediaType, body)
   }
 
@@ -305,6 +320,7 @@ export async function assertParity(target: Target, scenario: Scenario): Promise<
   })
   const primary = await assertResponseParity(target, scenario, res)
   const probes: ScenarioParityEvidence['probes'] = []
+
   for (const probe of scenario.probes ?? []) {
     const probeScenario = { ...scenario, body: probe.body }
     const probeResponse = await fetch(`http://127.0.0.1:${PORT}${scenario.path}`, {
@@ -314,6 +330,7 @@ export async function assertParity(target: Target, scenario: Scenario): Promise<
     })
     probes.push({ id: probe.id, response: await assertProbeResponse(target, scenario, probe, probeResponse) })
   }
+
   if (requiresQueryLog)
     await assertFixtureQueryLogged(FIXTURE)
   return { primary, probes }

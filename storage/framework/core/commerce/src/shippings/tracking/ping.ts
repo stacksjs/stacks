@@ -71,6 +71,7 @@ async function withCourierPingLock<T>(courierId: number, work: () => Promise<T>)
   const next = previous.then(work, work)
   const settled = next.then(() => undefined, () => undefined)
   courierPingQueues.set(courierId, settled)
+
   try {
     return await next
   }
@@ -113,6 +114,7 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
     throw new Error(`Unknown courier: ${input.courierId}`)
 
   const existingPing = await findPingByCourierAndTime(input.courierId, recordedAt)
+
   if (existingPing) {
     return {
       pingId: existingPing.id,
@@ -375,6 +377,7 @@ async function insertPing(values: {
   accuracy: number | null
   recordedAt: string
 }): Promise<{ pingId: number | null, routeId: number | null, deduplicated: boolean }> {
+
   const uuid = randomUUIDv7()
 
   try {
@@ -399,6 +402,7 @@ async function insertPing(values: {
       if (existing)
         return { pingId: existing.id, routeId: existing.delivery_route_id, deduplicated: true }
     }
+
     throw error
   }
 

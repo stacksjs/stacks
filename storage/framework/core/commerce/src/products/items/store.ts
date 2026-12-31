@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, Product } from '@stacksjs/orm'
+
 type ProductJsonResponse = ModelRow<typeof Product>
 type NewProduct = NewModelData<typeof Product>
 import { randomUUIDv7 } from 'bun'
@@ -19,10 +20,12 @@ async function productSlug(
   claimed?: Set<string>,
 ): Promise<string> {
   const chosen = (data as { slug?: unknown }).slug
+
   if (typeof chosen === 'string' && chosen.trim()) {
     claimed?.add(chosen.trim())
     return chosen.trim()
   }
+
   return uniqueSlug(String(data.name ?? ''), { table: 'products', column: 'slug', connection, claimed })
 }
 
@@ -86,6 +89,7 @@ export async function bulkStore(data: NewProduct[]): Promise<number> {
   try {
     await db.transaction(async (trx) => {
       const claimed = new Set<string>()
+
       for (const item of data) {
         const itemData = {
           ...item,

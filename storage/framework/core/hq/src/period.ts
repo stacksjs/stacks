@@ -34,9 +34,11 @@ export function dayPeriod(at: Date | string = new Date()): string {
 export function isDayPeriod(value: unknown): value is string {
   if (typeof value !== 'string')
     return false
+
   const match = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(value)
   if (!match)
     return false
+
   return Number(match[3]) <= daysIn(Number(match[1]), Number(match[2]) - 1)
 }
 
@@ -49,6 +51,7 @@ function toDate(at: Date | string): Date {
     : at
   if (Number.isNaN(date.getTime()))
     throw new RangeError(`Invalid date for a metering period: ${String(at)}`)
+
   return date
 }
 
@@ -59,6 +62,7 @@ function daysIn(year: number, month: number): number {
 function checkAnchor(anchorDay: number): number {
   if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31)
     throw new RangeError(`A billing anchor day is 1 to 31, got ${String(anchorDay)}`)
+
   return anchorDay
 }
 
@@ -69,6 +73,7 @@ function anchoredStart(at: Date, anchorDay: number): Date {
   const startThisMonth = Math.min(anchorDay, daysIn(year, month))
   if (at.getUTCDate() >= startThisMonth)
     return new Date(Date.UTC(year, month, startThisMonth))
+
   const prev = new Date(Date.UTC(year, month - 1, 1))
   return new Date(Date.UTC(prev.getUTCFullYear(), prev.getUTCMonth(), Math.min(anchorDay, daysIn(prev.getUTCFullYear(), prev.getUTCMonth()))))
 }
@@ -83,9 +88,11 @@ export function anchoredPeriod(at: Date | string, anchorDay: number): string {
 export function isAnchoredPeriod(value: unknown): value is string {
   if (typeof value !== 'string')
     return false
+
   const match = /^(\d{4})-(0[1-9]|1[0-2])@(0[1-9]|[12]\d|3[01])$/.exec(value)
   if (!match)
     return false
+
   return Number(match[3]) <= daysIn(Number(match[1]), Number(match[2]) - 1)
 }
 
@@ -108,6 +115,7 @@ export function periodFor(spec: PeriodSpec | undefined, at: Date = new Date()): 
     return dayPeriod(at)
   if (typeof spec === 'function')
     return spec(at)
+
   return anchoredPeriod(at, spec.anchorDay)
 }
 
@@ -122,6 +130,7 @@ export function nextPeriodStart(spec?: PeriodName | AnchoredPeriodSpec, at?: Dat
 export function nextPeriodStart(spec: CustomPeriodFn, at?: Date): undefined
 // eslint-disable-next-line pickier/no-unused-vars
 export function nextPeriodStart(spec: PeriodSpec | undefined, at?: Date): Date | undefined
+
 export function nextPeriodStart(spec: PeriodSpec | undefined, at: Date = new Date()): Date | undefined {
   if (spec === undefined || spec === 'month')
     return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
@@ -129,6 +138,7 @@ export function nextPeriodStart(spec: PeriodSpec | undefined, at: Date = new Dat
     return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1))
   if (typeof spec === 'function')
     return undefined
+
   const anchorDay = checkAnchor(spec.anchorDay)
   const start = anchoredStart(at, anchorDay)
   const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1))

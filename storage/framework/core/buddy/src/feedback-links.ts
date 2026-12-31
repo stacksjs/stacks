@@ -38,10 +38,12 @@ export function parseRowRef(value: string | undefined): RowRef | null {
   const input = (value ?? '').trim()
   if (!input)
     return null
+
   if (/^\d+$/.test(input)) {
     const id = Number(input)
     return Number.isSafeInteger(id) && id > 0 ? { kind: 'id', id } : null
   }
+
   return { kind: 'name', name: input }
 }
 

@@ -88,6 +88,7 @@ export function sendingDomainFor(input: { mailFrom?: string, appUrl?: string }):
     // Not somewhere mail can come from.
     if (/(?:^|\.)(?:localhost|test|example|invalid|local)$/.test(name) || /^example\.(?:com|org|net)$/.test(name))
       return undefined
+
     return name
   }
 
@@ -114,14 +115,17 @@ export function parseSendingDomain(body: unknown, domain: string): SendingDomain
   const data = isRecord(body) && isRecord(body.data) ? body.data : body
   if (!isRecord(data) || typeof data.domain !== 'string' || data.domain.toLowerCase() !== domain)
     return null
+
   const status = String(data.status)
   if (!['pending', 'verified', 'failed', 'disabled'].includes(status))
     return null
 
   const records: SendingDomainRecord[] = []
+
   for (const record of Array.isArray(data.records) ? data.records : []) {
     if (!isRecord(record) || record.type !== 'TXT' || typeof record.name !== 'string' || typeof record.content !== 'string')
       continue
+
     const name = record.name.toLowerCase().replace(/\.$/, '')
     // A service is trusted to say what to publish under the app's sending
     // domain and nowhere else in the app's zone.
@@ -129,6 +133,7 @@ export function parseSendingDomain(body: unknown, domain: string): SendingDomain
       continue
     if (!record.content || record.content.length > 2048 || /[\r\n]/.test(record.content))
       continue
+
     records.push({ type: 'TXT', name, content: record.content, purpose: String(record.purpose || 'record') })
   }
 
@@ -170,7 +175,9 @@ export async function setUpSendingDomain(options: SendingDomainOptions, deps: Se
     return { status: 'failed', domain, detail: 'CommsHQ could not be reached' }
   if (registered.status === 404)
     return { status: 'skipped', domain, detail: 'this CommsHQ does not set up sending domains yet' }
+
   const state = parseSendingDomain(registered.body, domain)
+
   if (!state) {
     const error = isRecord(registered.body) && typeof registered.body.error === 'string' ? registered.body.error : `the service answered ${registered.status}`
     return { status: 'failed', domain, detail: error }
@@ -180,27 +187,32 @@ export async function setUpSendingDomain(options: SendingDomainOptions, deps: Se
     say(`Mail is sent from ${domain}, signed with its own key.`)
     return { status: 'verified', domain }
   }
+
   if (state.status === 'disabled')
     return { status: 'failed', domain, detail: `${domain} is disabled in CommsHQ` }
 
   const published = await deps.publish(options.zone || domain, state.records)
+
   if (!published.provider) {
     say(`No DNS provider this project is configured with holds ${domain}. Publish these records, then deploy or run the connect again:`)
     for (const record of state.records)
       say(`  TXT ${record.name}  ${record.content}`)
     return { status: 'pending', domain, detail: 'the DNS records are not published', published }
   }
+
   say(`${domain}: ${published.created} DNS record(s) published through ${published.provider}, ${published.kept} already there.`)
   for (const failure of published.failures)
     say(`  could not publish ${failure.name}: ${failure.reason}`)
 
   const attempts = Math.max(1, options.verifyAttempts ?? 3)
   let checked: SendingDomainState | null = null
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const answer = await call(deps, options, '/api/v1/sending-domain/verify')
     checked = answer ? parseSendingDomain(answer.body, domain) : null
     if (checked?.status === 'verified')
       break
+
     if (attempt < attempts)
       await deps.sleep(options.verifyIntervalMs ?? 5000)
   }

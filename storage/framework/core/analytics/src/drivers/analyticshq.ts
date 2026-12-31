@@ -164,6 +164,7 @@ export async function trackAnalyticsHqEvent(
   // only report a success that did not happen.
   if (!readKey && !input.app)
     return { sent: false, reason: 'missing_read_key' }
+
   const send = options.fetch ?? ((target: string, init?: RequestInit) => fetch(target, init))
 
   const payload: Record<string, unknown> = {

@@ -6,6 +6,7 @@ import { passkeyFailure, passkeyParty } from './passkey-config'
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   return new Request('http://localhost/')
 }
 
@@ -16,6 +17,7 @@ export default new Action({
     const party = passkeyParty()
     if (!party) return new Response(null, { status: 404 })
     if (request.headers.get('origin') !== new URL(party.origin).origin) return new Response(null, { status: 403 })
+
     try {
       const body = request.all()
       const id = await finishPasskeyAuthentication(
@@ -26,6 +28,7 @@ export default new Action({
       const policy = resolveBrowserSessionPolicy(body.remember)
       const session = await Auth.loginUsingId(id, { expiresInMinutes: policy.expiresInMinutes, withRefreshToken: policy.withRefreshToken })
       if (!session) return new Response(null, { status: 401 })
+
       const changePassword = await passwordChangePending(Number(session.user?.id ?? id))
       const res = Response.json({
         access_token: session.token,
@@ -43,6 +46,7 @@ export default new Action({
           'Set-Cookie': authCookieForBrowserSession(session.token, session.expiresIn),
         },
       })
+
       res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
       return res
     }

@@ -37,9 +37,11 @@ export default new Action({
       if (!name || name.length > 60) {
         return kanbanError('`name` must be 1-60 characters.', 400)
       }
+
       set.name = name
       renamingTo = name
     }
+
     if (typeof body.color === 'string' && body.color)
       set.color = body.color
 
@@ -50,6 +52,7 @@ export default new Action({
       const current = await Label.find(id)
       if (!current)
         return kanbanError('Label not found', 404)
+
       const boardId = modelNumber(current, 'boardId', 'board_id')
       const currentName = modelString(current, 'name')
 

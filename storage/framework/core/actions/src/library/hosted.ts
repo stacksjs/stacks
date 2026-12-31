@@ -84,10 +84,12 @@ function publicBase(pkg: { name: string }, value: string): string {
   const path = value.startsWith('https://') ? value.replace(/^https:\/\/[^/]+/, '') || '/' : value
   if (!path.startsWith('/') || path.split('/').some(part => part === '.' || part === '..') || (!value.startsWith('https://') && value.startsWith('//')))
     fail(pkg, 'hosted.base must be an absolute public path or HTTPS URL without traversal.')
+
   if (value.startsWith('https://')) {
     const url = new URL(value)
     if (url.username || url.password) fail(pkg, 'hosted.base cannot contain credentials.')
   }
+
   return value.replace(/\/$/, '')
 }
 
@@ -118,6 +120,7 @@ function browserBoundary(pkg: ResolvedLibraryPackage): Bun.BunPlugin {
         const file = relative(projectPath(), path).replaceAll('\\', '/')
         assertHostedSourcePath(pkg, path)
         if (!/\.[cm]?[jt]sx?$/.test(path)) return
+
         const contents = await Bun.file(path).text()
         // Environment values are build-machine state, never a browser-library input.
         const { readsEnvironment } = await import('./browser-syntax')
@@ -131,12 +134,14 @@ function browserBoundary(pkg: ResolvedLibraryPackage): Bun.BunPlugin {
 
 async function browserBuild(pkg: ResolvedLibraryPackage, source: string, define: Record<string, string> = {}): Promise<Uint8Array> {
   let result: Awaited<ReturnType<typeof Bun.build>>
+
   try {
     result = await Bun.build({ entrypoints: [source], target: 'browser', format: 'esm', minify: true, define, plugins: [browserBoundary(pkg)] })
   }
   catch (error) {
     fail(pkg, `hosted browser compilation failed: ${error instanceof AggregateError ? error.errors.join('\n') : String(error)}`)
   }
+
   if (!result.success || result.outputs.length !== 1 || !result.outputs[0])
     fail(pkg, `hosted browser compilation failed: ${result.logs.join('\n')}`)
   return new Uint8Array(await result.outputs[0].arrayBuffer())
@@ -150,14 +155,17 @@ async function loaderInput(pkg: ResolvedLibraryPackage, loader: NonNullable<Libr
   const available = new Bun.Transpiler({ loader: 'js' }).scan(new TextDecoder().decode(bytes)).exports
   const exports = loader.exports ?? available
   if (!exports.length) fail(pkg, 'hosted loader must export at least one value.')
+
   for (const name of exports) {
     if (!/^(?:default|[A-Za-z_$][\w$]*)$/.test(name) || !available.includes(name))
       fail(pkg, `hosted loader has no export "${name}".`)
   }
+
   for (const [key, value] of Object.entries(loader.define ?? {})) {
     if (!/^[A-Za-z_$][\w$]*$/.test(key) || typeof value !== 'string')
       fail(pkg, 'hosted loader defines must map identifiers to explicit build expressions.')
   }
+
   return { bytes, exports: [...new Set(exports)] }
 }
 
@@ -166,8 +174,10 @@ export async function prepareHostedInputs(packages: ResolvedLibraryPackage[]): P
   const inputs = new Map<string, LibraryHostedInput>()
   const owners: Array<{ path: string, name: string }> = []
   const publicBases = new Map<string, string>()
+
   for (const pkg of packages) {
     if (!pkg.hosted) continue
+
     if (pkg.kind !== 'web-components') fail(pkg, 'hosted output is only supported for web-components packages.')
     const config = { ...pkg.hosted, base: publicBase(pkg, pkg.hosted.base) }
     const outputDir = publicPath(pkg, config.outputDir, 'hosted.outputDir')
@@ -176,6 +186,7 @@ export async function prepareHostedInputs(packages: ResolvedLibraryPackage[]): P
       fail(pkg, 'hosted.entry must be outside outputDir or directly beneath it, away from immutable revision directories.')
     if (extname(entryPath) !== '.js') fail(pkg, 'hosted.entry must end in .js.')
     if (basename(entryPath) === 'bundle.js' && config.loader) fail(pkg, 'hosted loader entry collides with the native bundle.js.')
+
     for (const asset of pkg.assets) {
       plainPath(pkg, asset.dest, 'hosted asset destination')
       if (asset.dest.split('/').some(part => part.startsWith('.'))) fail(pkg, 'hosted assets cannot contain hidden path segments.')
@@ -183,28 +194,36 @@ export async function prepareHostedInputs(packages: ResolvedLibraryPackage[]): P
       if (reserved.some(name => asset.dest === name || asset.dest.startsWith(`${name}/`))) fail(pkg, `hosted asset ${asset.dest} collides with a native hosted output.`)
       assertHostedSourcePath(pkg, assertInsideProject(pkg, projectPath(asset.source)))
     }
+
     const canonicalPaths = [outputDir, entryPath].map(path => assertInsideProject(pkg, path))
+
     for (const owner of owners) {
       if (canonicalPaths.some(path => path === owner.path || path.startsWith(`${owner.path}${sep}`) || owner.path.startsWith(`${path}${sep}`)))
         fail(pkg, `hosted output collides with package "${owner.name}".`)
     }
+
     const baseOwner = publicBases.get(config.base)
     if (baseOwner) fail(pkg, `hosted public base collides with package "${baseOwner}".`)
     publicBases.set(config.base, pkg.name)
     owners.push(...canonicalPaths.map(path => ({ path, name: pkg.name })))
+
     for (const source of config.styles ?? []) {
       const path = plainPath(pkg, source, 'hosted.styles source')
       assertInsideProject(pkg, path)
       if (extname(path) !== '.css') fail(pkg, `hosted stylesheet must name a literal .css file: ${source}`)
     }
+
     if (config.loader) {
       assertInsideProject(pkg, plainPath(pkg, config.loader.source, 'hosted.loader.source'))
+
       for (const [key, value] of Object.entries(config.loader.define ?? {})) {
         if (!/^[A-Za-z_$][\w$]*$/.test(key) || typeof value !== 'string') fail(pkg, 'hosted loader defines must map identifiers to explicit build expressions.')
       }
     }
+
     inputs.set(pkg.name, { pkg, config, outputDir, entryPath, styles: [] })
   }
+
   return inputs
 }
 
@@ -214,12 +233,14 @@ export async function materializeHostedInput(input: LibraryHostedInput): Promise
   publicPath(pkg, config.outputDir, 'hosted.outputDir')
   publicPath(pkg, config.entry, 'hosted.entry')
   const styles: string[] = []
+
   for (const source of config.styles ?? []) {
     const path = plainPath(pkg, source, 'hosted.styles source')
     assertInsideProject(pkg, path)
     if (!await Bun.file(path).exists()) fail(pkg, `hosted stylesheet must name an existing literal .css file: ${source}`)
     styles.push(await Bun.file(path).text())
   }
+
   return { ...input, styles, loader: config.loader ? await loaderInput(pkg, config.loader) : undefined }
 }
 
@@ -230,12 +251,14 @@ export async function validateHostedBrowser(input: LibraryHostedInput): Promise<
 
 async function immutableWrite(pkg: ResolvedLibraryPackage, path: string, bytes: Uint8Array): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
+
   try {
     // wx makes concurrent writers fail closed rather than replacing retained bytes.
     await writeFile(path, bytes, { flag: 'wx' })
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+
     if (!Buffer.from(await readFile(path)).equals(Buffer.from(bytes))) fail(pkg, `Immutable hosted artifact changed at ${path}.`)
   }
 }
@@ -258,6 +281,7 @@ export async function buildHostedOutput(input: LibraryHostedInput, version: stri
   for (const name of assets.keys()) packagePaths.set(name, `dist/${name}`)
   const entryName = loader ? basename(entryPath) : 'bundle.js'
   if (loader) assets.set(entryName, loader.bytes)
+
   for (const asset of packageAssets) {
     const name = relative(resolve(pkg.dir, 'dist'), asset.path).replaceAll('\\', '/')
     plainPath(pkg, name, 'hosted asset destination')
@@ -269,6 +293,7 @@ export async function buildHostedOutput(input: LibraryHostedInput, version: stri
     assets.set(name, await Bun.file(asset.path).bytes())
     packagePaths.set(name, asset.packagePath)
   }
+
   const styles = [...componentStyles, ...input.styles]
   const csp = { styleSrc: [...new Set(styles.map(style => `'sha256-${digest(style, 'sha256', 'base64')}'`))].sort() }
   const identity = JSON.stringify({ schemaVersion: 1, name: pkg.name, version, csp, base: config.base, entry: config.entry, exports: loader?.exports, assets: [...assets].map(([name, bytes]) => [name, digest(bytes, 'sha256', 'hex')]) })

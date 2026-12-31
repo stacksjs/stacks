@@ -35,6 +35,7 @@ function readBoundedPin(
   const point = parseCoordinates(candidate.latitude, candidate.longitude)
   if (!point)
     return null
+
   const { latitude, longitude } = point
 
   // Six decimal places is ~10cm precision, avoiding noisy floating-point tails.

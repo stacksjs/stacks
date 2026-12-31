@@ -73,6 +73,7 @@ export function useWebWorkerFn<T extends (...args: never[]) => unknown>(
         catch (e) {
           reject(e)
         }
+
         return
       }
 

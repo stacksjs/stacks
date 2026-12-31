@@ -123,6 +123,7 @@ function currentDocument(): Document | undefined {
 
 function ensureStyles(doc: Document): void {
   if (doc.getElementById(STYLE_ID)) return
+
   const style = doc.createElement('style')
   style.id = STYLE_ID
   style.textContent = STYLES
@@ -183,6 +184,7 @@ function overlay(doc: Document, variant: string, build: (overlay: Omit<Overlay, 
     let settled = false
     const settle = (value: string | null): void => {
       if (settled) return
+
       settled = true
       root.classList.remove('is-open')
       // Off the stack before resolving, so whatever the caller opens next is
@@ -215,6 +217,7 @@ function overlay(doc: Document, variant: string, build: (overlay: Omit<Overlay, 
 export function presentChoice(options: ChoiceOptions): Promise<string | null> {
   const doc = currentDocument()
   if (!doc?.body) return Promise.resolve(null)
+
   const id = `native-dialog-${++nextId}`
   const cancel = options.actions.find(action => action.style === 'cancel')
   const actions = options.variant === 'sheet'
@@ -232,26 +235,31 @@ export function presentChoice(options: ChoiceOptions): Promise<string | null> {
     panel.tabIndex = -1
 
     const group = element(doc, 'div', 'native-dialog-group')
+
     if (options.title || options.message) {
       const header = element(doc, 'div', 'native-dialog-header')
+
       if (options.title) {
         const title = element(doc, 'p', 'native-dialog-title', options.title)
         title.id = `${id}-title`
         header.appendChild(title)
         panel.setAttribute('aria-labelledby', title.id)
       }
+
       if (options.message) {
         const message = element(doc, 'p', 'native-dialog-message', options.message)
         message.id = `${id}-message`
         header.appendChild(message)
         panel.setAttribute('aria-describedby', message.id)
       }
+
       group.appendChild(header)
     }
 
     const list = element(doc, 'div', 'native-dialog-actions')
     // Two buttons side by side, as iOS lays out a two-choice alert.
     if (options.variant === 'alert' && actions.length === 2) list.classList.add('is-row')
+
     for (const action of actions) {
       const button = element(doc, 'button', `native-dialog-action${action.style === 'destructive' ? ' is-destructive' : ''}${action.style === 'cancel' ? ' is-cancel' : ''}`, action.title)
       button.type = 'button'
@@ -259,6 +267,7 @@ export function presentChoice(options: ChoiceOptions): Promise<string | null> {
       button.addEventListener('click', () => settle(answer(action)))
       list.appendChild(button)
     }
+
     group.appendChild(list)
     panel.appendChild(group)
 
@@ -353,15 +362,18 @@ export function placeMenu(anchor: NativeRect, size: { width: number, height: num
 export function presentContextMenu(options: ContextMenuOptions): Promise<string | null> {
   const doc = currentDocument()
   if (!doc?.body) return Promise.resolve(null)
+
   const host = craftHost() as unknown as { innerWidth?: number, innerHeight?: number } | undefined
 
   return overlay(doc, 'menu', ({ root, settle }) => {
     const menu = element(doc, 'div', 'native-menu native-dialog-panel')
     menu.setAttribute('role', 'menu')
+
     if (options.title) {
       menu.appendChild(element(doc, 'p', 'native-menu-title', options.title))
       menu.setAttribute('aria-label', options.title)
     }
+
     for (const item of options.items) {
       const button = element(doc, 'button', `native-menu-item${item.destructive ? ' is-destructive' : ''}`)
       button.type = 'button'
@@ -369,14 +381,17 @@ export function presentContextMenu(options: ContextMenuOptions): Promise<string 
       button.setAttribute('data-action-id', item.id)
       if (item.disabled) button.disabled = true
       button.appendChild(element(doc, 'span', 'native-menu-label', item.title))
+
       if (item.icon) {
         const icon = element(doc, 'i', `native-menu-icon ${item.icon}`)
         icon.setAttribute('aria-hidden', 'true')
         button.appendChild(icon)
       }
+
       button.addEventListener('click', () => settle(item.id))
       menu.appendChild(button)
     }
+
     root.querySelector('.native-dialog-backdrop')?.addEventListener('click', () => settle(null))
 
     // Measured once in the document; until then a menu has no size.

@@ -19,8 +19,10 @@ const options = parseOptions() as BunUpgradeCliOptions
 const root = options.cwd ? String(options.cwd) : projectPath()
 
 let targetVersion: string | null = null
+
 if (options.version) {
   targetVersion = parseExactBunVersion(String(options.version))
+
   if (!targetVersion) {
     console.error(`Invalid Bun version "${options.version}". Pass an exact semver such as --version 1.4.5.`)
     process.exit(ExitCode.InvalidArgument)
@@ -33,6 +35,7 @@ else {
   catch {
     targetVersion = parseExactBunVersion(Bun.version)
   }
+
   if (!targetVersion) {
     console.error('Could not resolve a stable Bun version. Pass --version <semver> explicitly.')
     process.exit(ExitCode.FatalError)
@@ -41,6 +44,7 @@ else {
 
 if (options.dryRun) {
   const changes = planBunPinChanges(root, targetVersion)
+
   if (changes.length === 0) {
     print(`DRY RUN: Bun pins in ${root} are already at ${targetVersion} (or no pin files present). No changes were made.`)
   }
@@ -49,10 +53,12 @@ if (options.dryRun) {
     for (const change of changes)
       print(`  ${change.file}: ${change.from} -> ${change.to}`)
   }
+
   process.exit(ExitCode.Success)
 }
 
 let applied
+
 try {
   applied = applyBunPinChanges(root, targetVersion, { verifyLockfile: true })
 }

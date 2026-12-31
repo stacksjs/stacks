@@ -61,6 +61,7 @@ export default new Action({
         const created = await findRow('authors', id, trx)
         if (!created)
           throw new Error('Created author could not be loaded.')
+
         return created
       })
 
@@ -72,6 +73,7 @@ export default new Action({
     catch (error) {
       if (isUniqueViolation(error))
         return response.json({ message: 'An author with that email already exists.' }, 422)
+
       return dashboardOperationalError(error, 'Author could not be created.', 'AuthorStoreAction', 500)
     }
   },

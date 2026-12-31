@@ -67,6 +67,7 @@ function validateParanoiaLevel(value: number | undefined): number {
   const level = value ?? 1
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 4)
     throw new RangeError(`security.waf.paranoiaLevel must be an integer between 1 and 4, got ${String(value)}.`)
+
   return level
 }
 
@@ -74,6 +75,7 @@ function validateThreshold(name: 'inboundThreshold' | 'outboundThreshold', value
   const threshold = value ?? fallback
   if (typeof threshold !== 'number' || !Number.isInteger(threshold) || !Number.isFinite(threshold) || threshold < 1)
     throw new RangeError(`security.waf.${name} must be a positive integer, got ${String(value)}.`)
+
   return threshold
 }
 
@@ -94,13 +96,16 @@ export function normalizeBypassPath(raw: string): string | null {
 
   const rawSegments = withoutQuery.split('/')
   const resolved: string[] = []
+
   for (const seg of rawSegments) {
     if (!seg || seg === '.')
       continue
+
     if (seg === '..') {
       resolved.pop()
       continue
     }
+
     resolved.push(seg)
   }
 
@@ -110,6 +115,7 @@ export function normalizeBypassPath(raw: string): string | null {
 function collectRuleIds(ruleSources: string[]): Set<number> {
   const used = new Set<number>()
   const idPattern = /\bid\s*:\s*(\d+)\b/g
+
   for (const src of ruleSources) {
     for (const match of src.matchAll(idPattern)) {
       const id = Number(match[1])
@@ -117,6 +123,7 @@ function collectRuleIds(ruleSources: string[]): Set<number> {
         used.add(id)
     }
   }
+
   return used
 }
 
@@ -159,18 +166,23 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
   ]
 
   const seenBypassPaths = new Set<string>()
+
   for (const rawPath of settings.bypassPaths ?? []) {
     const normalized = normalizeBypassPath(rawPath)
+
     if (!normalized) {
       warnings.push(`Bypass path "${rawPath}" was dropped: empty after normalization.`)
       continue
     }
+
     if (normalized === '/') {
       warnings.push(`Bypass path "${rawPath}" was dropped: "/" would disable the WAF for every route.`)
       continue
     }
+
     if (seenBypassPaths.has(normalized))
       continue
+
     seenBypassPaths.add(normalized)
     const regexEscaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     lines.push(`SecRule REQUEST_FILENAME "@rx ^${escape(regexEscaped)}(?:/|$)" "id:${nextId(IDS.bypass)},phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleEngine=Off"`)
@@ -180,11 +192,13 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
   // rule it removes; an unscoped one is SecRuleRemoveById, which only removes
   // rules already defined, so it goes after the rule files.
   const removeAfter: number[] = []
+
   for (const exclusion of settings.exclusions ?? []) {
     if (!Number.isSafeInteger(exclusion.ruleId) || exclusion.ruleId <= 0 || exclusion.ruleId > 0xFFFFFFFF) {
       warnings.push(`Exclusion for rule "${exclusion.ruleId}" was dropped: the id is not a positive integer.`)
       continue
     }
+
     if (exclusion.pathPattern)
       lines.push(`SecRule REQUEST_FILENAME "@rx ${escape(exclusion.pathPattern)}" "id:${nextId(IDS.exclusion)},phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleRemoveById=${exclusion.ruleId}"`)
     else
@@ -205,6 +219,7 @@ function methods(configured: readonly WafHttpMethod[] | undefined, warnings: str
   const valid = (configured ?? DEFAULT_ALLOWED_METHODS).filter((method) => {
     if (/^[A-Z]+$/.test(method))
       return true
+
     warnings.push(`Allowed method "${method}" was dropped: a method is upper-case letters only.`)
     return false
   })

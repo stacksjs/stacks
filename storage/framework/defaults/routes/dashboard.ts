@@ -316,6 +316,7 @@ route.group({ prefix: '/api/queries', middleware: guarded('/api/queries') }, () 
 // ============================================================================
 
 const hasErrorModel = listModelSources()?.some(model => model.name === 'Error')
+
 if (hasErrorModel || config.dashboard?.providers?.errors?.driver === 'hq') {
   route.group({ prefix: '/api/monitoring', middleware: guarded('/api/monitoring') }, () => {
     route.get('/errors', 'Actions/Monitoring/ErrorIndexAction')
@@ -323,6 +324,7 @@ if (hasErrorModel || config.dashboard?.providers?.errors?.driver === 'hq') {
     route.get('/errors/timeline', 'Actions/Monitoring/ErrorTimelineAction')
     route.get('/errors/group', 'Actions/Monitoring/ErrorGroupAction')
     route.get('/errors/{id}', 'Actions/Monitoring/ErrorShowAction')
+
     if (hasErrorModel) {
       route.patch('/errors/resolve', 'Actions/Monitoring/ErrorResolveAction')
       route.patch('/errors/ignore', 'Actions/Monitoring/ErrorIgnoreAction')

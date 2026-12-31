@@ -15,6 +15,7 @@ const LOOPBACK_V4 = new RegExp(`^127(?:\\.${IPV4_OCTET}){3}$`)
 function normalizeIp(address: string | null | undefined): string {
   if (!address)
     return ''
+
   const value = address.trim().toLowerCase().replace(/^\[|\]$/g, '')
   return value.startsWith('::ffff:') ? value.slice(7) : value
 }
@@ -22,25 +23,31 @@ function normalizeIp(address: string | null | undefined): string {
 export function isLoopbackAddress(address: string | null | undefined): boolean {
   if (!address)
     return false
+
   const value = normalizeIp(address)
   if (value === '::1' || value === 'localhost')
     return true
+
   return LOOPBACK_V4.test(value)
 }
 
 export function isIpAllowed(address: string | null | undefined, allowedIps: readonly string[] | undefined): boolean {
   if (!address || !Array.isArray(allowedIps) || allowedIps.length === 0)
     return false
+
   const normalized = normalizeIp(address)
   if (!normalized)
     return false
+
   for (const candidate of allowedIps) {
     if (typeof candidate !== 'string')
       continue
+
     const normCandidate = normalizeIp(candidate)
     if (normCandidate && normCandidate === normalized)
       return true
   }
+
   return false
 }
 
@@ -48,21 +55,25 @@ function stripPort(host: string): string | null {
   let name = host.trim().toLowerCase()
   if (!name)
     return null
+
   if (name.startsWith('[')) {
     const close = name.indexOf(']')
     if (close === -1)
       return null
+
     name = name.slice(1, close)
   }
   else {
     name = name.replace(/:\d+$/, '')
   }
+
   return name
 }
 
 function isDotTestHost(host: string | null | undefined): boolean {
   if (!host)
     return false
+
   const name = stripPort(host)
   return name !== null && name.endsWith('.test')
 }
@@ -71,11 +82,13 @@ function isDotTestHost(host: string | null | undefined): boolean {
 export function isLocalHostname(host: string | null | undefined, appUrl?: string): boolean {
   if (!host)
     return false
+
   const name = stripPort(host)
   if (!name)
     return false
   if (isLoopbackAddress(name) || name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.test'))
     return true
+
   if (appUrl) {
     try {
       const app = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).hostname.toLowerCase()
@@ -86,6 +99,7 @@ export function isLocalHostname(host: string | null | undefined, appUrl?: string
     }
     catch { /* an unparsable app URL adds nothing */ }
   }
+
   return false
 }
 
@@ -140,14 +154,17 @@ export function isLocalRequest(request: Request, options: LocalRequestOptions = 
 
   // RFC 7239 Forwarded header (`for=...;host=...`)
   const rfcForwarded = request.headers.get('forwarded')
+
   if (rfcForwarded) {
     for (const part of rfcForwarded.split(',')) {
       const forMatch = /\bfor=(?:"([^"]+)"|([^;\s]+))/i.exec(part)
       const forValue = (forMatch?.[1] ?? forMatch?.[2])?.replace(/^\[|\]$/g, '').replace(/:\d+$/, '')
       if (forValue && !isLoopbackAddress(forValue))
         return false
+
       const hostMatch = /\bhost=(?:"([^"]+)"|([^;\s]+))/i.exec(part)
       const hostValue = hostMatch?.[1] ?? hostMatch?.[2]
+
       if (hostValue) {
         if (!isLocalHostname(hostValue, options.appUrl))
           return false
@@ -158,6 +175,7 @@ export function isLocalRequest(request: Request, options: LocalRequestOptions = 
   }
 
   const forwardedHost = request.headers.get('x-forwarded-host')
+
   if (forwardedHost) {
     const entries = forwardedHost.split(',')
     if (!entries.every(entry => isLocalHostname(entry, options.appUrl)))
@@ -168,6 +186,7 @@ export function isLocalRequest(request: Request, options: LocalRequestOptions = 
   }
 
   let host = request.headers.get('host')
+
   if (!host) {
     try {
       host = new URL(request.url).host
@@ -176,11 +195,13 @@ export function isLocalRequest(request: Request, options: LocalRequestOptions = 
       return false
     }
   }
+
   if (!isLocalHostname(host, options.appUrl))
     return false
   // Matching `*.test` requires a verified loopback peer to prevent non-loopback spoofing.
   if (isDotTestHost(host) && !isLoopbackAddress(options.peer))
     return false
+
   return true
 }
 
@@ -247,14 +268,17 @@ export function isSameOriginRequest(request: Request, options: SameOriginOptions
     return false
 
   const origin = request.headers.get('origin')
+
   if (origin) {
     let originHost: string
+
     try {
       originHost = new URL(origin).host.toLowerCase()
     }
     catch {
       return false
     }
+
     const directHost = request.headers.get('host')?.trim().toLowerCase()
     const hosts: string[] = []
     if (directHost)
@@ -265,6 +289,7 @@ export function isSameOriginRequest(request: Request, options: SameOriginOptions
 
     if (proxyTrusted) {
       const forwardedHost = request.headers.get('x-forwarded-host')
+
       if (forwardedHost) {
         for (const entry of forwardedHost.split(',')) {
           const trimmed = entry.trim().toLowerCase()
@@ -273,6 +298,7 @@ export function isSameOriginRequest(request: Request, options: SameOriginOptions
         }
       }
     }
+
     try {
       hosts.push(new URL(request.url).host.toLowerCase())
     }
@@ -280,6 +306,7 @@ export function isSameOriginRequest(request: Request, options: SameOriginOptions
     if (!hosts.includes(originHost))
       return false
   }
+
   return true
 }
 
@@ -287,6 +314,7 @@ export function isSameOriginRequest(request: Request, options: SameOriginOptions
 export function tokensMatch(given: string | null | undefined, expected: string): boolean {
   if (typeof given !== 'string' || given.length !== expected.length || expected.length === 0)
     return false
+
   let difference = 0
   for (let index = 0; index < expected.length; index++)
     difference |= given.charCodeAt(index) ^ expected.charCodeAt(index)

@@ -28,24 +28,28 @@ export function createSingletonPromise<T>(fn: () => Promise<T>): SingletonPromis
   function wrapper() {
     if (!cachedPromise) {
       let current: Promise<T>
+
       try {
         current = fn()
       }
       catch (error) {
         return Promise.reject(error)
       }
+
       cachedPromise = current
       current.catch(() => {
         if (cachedPromise === current)
           cachedPromise = undefined
       })
     }
+
     return cachedPromise
   }
 
   wrapper.reset = async () => {
     const prev = cachedPromise
     cachedPromise = undefined
+
     if (prev) {
       try {
         await prev

@@ -17,19 +17,23 @@ export interface TwilioTelephonyOptions {
 function badResponse(): never {
   throw new TelephonyError('invalid_response', 'Provider returned an invalid response.')
 }
+
 function object(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || !value || Array.isArray(value)) badResponse()
   return value as Record<string, unknown>
 }
+
 function text(value: unknown): string {
   if (typeof value !== 'string') badResponse()
   return value
 }
+
 function resourceSid(value: unknown, prefix: string): string {
   const result = text(value)
   if (!new RegExp(`^${prefix}[a-f0-9]{32}$`, 'i').test(result)) badResponse()
   return result
 }
+
 function matchingResource<T extends { sid: string }>(expectedSid: string, parse: (value: unknown) => T): (value: unknown) => T {
   return (value) => {
     const resource = parse(value)
@@ -37,25 +41,33 @@ function matchingResource<T extends { sid: string }>(expectedSid: string, parse:
     return resource
   }
 }
+
 function optionalSid(value: unknown, prefix: string): string | null { return value == null || value === '' ? null : resourceSid(value, prefix) }
+
 function callbackMethod(value: unknown): 'GET' | 'POST' | null {
   if (value == null) return null
+
   if (value !== 'GET' && value !== 'POST') badResponse()
   return value
 }
+
 function numberResult(value: unknown): PhoneNumber {
   const row = object(value)
   return { sid: resourceSid(row.sid, 'PN'), phoneNumber: text(row.phone_number), voiceUrl: row.voice_url == null ? null : text(row.voice_url), smsUrl: row.sms_url == null ? null : text(row.sms_url), voiceMethod: callbackMethod(row.voice_method), smsMethod: callbackMethod(row.sms_method), voiceApplicationSid: optionalSid(row.voice_application_sid, 'AP'), smsApplicationSid: optionalSid(row.sms_application_sid, 'AP'), trunkSid: optionalSid(row.trunk_sid, 'TK') }
 }
+
 function duration(value: unknown): number | null {
   if (value === undefined || value === null || value === '') return null
+
   if ((typeof value !== 'string' || !/^\d+$/.test(value)) && (typeof value !== 'number' || !Number.isSafeInteger(value))) badResponse()
   const parsed = Number(value)
   if (!Number.isSafeInteger(parsed) || parsed < 0) badResponse()
   return parsed
 }
+
 function price(value: unknown): number | null {
   if (value === undefined || value === null || value === '') return null
+
   if (typeof value !== 'string' || !/^-?\d+(?:\.\d{1,6})?$/.test(value)) badResponse()
   const negative = value.startsWith('-')
   const [whole, fraction = ''] = value.replace(/^-/, '').split('.') as [string, string?]
@@ -64,10 +76,12 @@ function price(value: unknown): number | null {
   const num = Number(micros)
   return negative && num !== 0 ? -num : num
 }
+
 function callLimit(value: number): string {
   if (!Number.isSafeInteger(value) || value < 1 || value > 86400) invalid('Call time limit must be 1 to 86400 seconds.')
   return String(value)
 }
+
 function callResult(value: unknown): Call {
   const row = object(value)
   if (!callStatuses.includes(row.status as CallStatus)) badResponse()
@@ -76,6 +90,7 @@ function callResult(value: unknown): Call {
   if ((priceCurrency !== null && !/^[A-Z]{3}$/.test(priceCurrency)) || (priceMicros !== null && priceCurrency === null)) badResponse()
   return { sid: resourceSid(row.sid, 'CA'), from: text(row.from), to: text(row.to), status: row.status as CallStatus, direction: text(row.direction), parentSid: optionalSid(row.parent_call_sid, 'CA'), durationSeconds: duration(row.duration), priceMicros, priceCurrency, timeLimitSeconds: duration(row.time_limit) }
 }
+
 function rows(value: unknown, key: string): unknown[] {
   const list = object(value)[key]
   if (!Array.isArray(list) || list.length > 50) badResponse()
@@ -93,8 +108,10 @@ export class TwilioTelephony implements Telephony {
   constructor(options: TwilioTelephonyOptions) {
     if (!options.authToken || !/^AC[a-f0-9]{32}$/i.test(options.accountSid)) throw new TelephonyError('configuration', 'Twilio account credentials are required.')
     if (!options.journal) throw new TelephonyError('configuration', 'An operation journal is required.')
+
     const timeout = options.timeoutMs ?? 10000
     if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 120000) throw new TelephonyError('configuration', 'Timeout must be between 1 and 120000 milliseconds.')
+
     this.account = options.accountSid
     this.auth = `Basic ${Buffer.from(`${options.accountSid}:${options.authToken}`).toString('base64')}`
     this.journal = options.journal
@@ -105,6 +122,7 @@ export class TwilioTelephony implements Telephony {
   private async request(path: string, method: 'GET' | 'POST' | 'DELETE', params?: URLSearchParams): Promise<unknown> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+
     try {
       const url = `https://api.twilio.com/2010-04-01/Accounts/${this.account}/${path}${method === 'GET' && params ? `?${params}` : ''}`
       const response = await this.fetcher(url, {
@@ -114,29 +132,36 @@ export class TwilioTelephony implements Telephony {
         redirect: 'error',
         signal: controller.signal,
       })
+
       if (!response.ok) {
         // Extract only safe numeric provider error code and Retry-After header;
         // never expose provider body text (which may echo phone numbers, TwiML, or credentials).
         let providerCode: number | undefined
+
         if (response.body) {
           const reader = response.body.getReader()
           const errChunks: Uint8Array[] = []
           let errSize = 0
+
           try {
             for (;;) {
               const chunk = await reader.read()
               if (chunk.done) break
+
               errSize += chunk.value.byteLength
+
               if (errSize > 8192) {
                 await reader.cancel()
                 errChunks.length = 0
                 break
               }
+
               errChunks.push(chunk.value)
             }
           }
           catch {}
           finally { reader.releaseLock() }
+
           if (errChunks.length > 0) {
             try {
               const parsed = JSON.parse(Buffer.concat(errChunks).toString('utf8')) as { code?: unknown }
@@ -146,9 +171,11 @@ export class TwilioTelephony implements Telephony {
             catch {}
           }
         }
+
         const retryAfterRaw = response.headers.get('retry-after')?.trim()
         const retryAfter = retryAfterRaw && retryAfterRaw.length <= 128 ? retryAfterRaw : undefined
         let retryAfterSeconds: number | undefined
+
         if (retryAfter !== undefined) {
           if (/^\d+$/.test(retryAfter)) {
             const secs = Number(retryAfter)
@@ -161,6 +188,7 @@ export class TwilioTelephony implements Telephony {
               retryAfterSeconds = Math.max(0, Math.ceil((parsedDate - Date.now()) / 1000))
           }
         }
+
         const code = response.status === 401 || response.status === 403 ? 'authentication'
           : response.status === 404 ? 'not_found'
             : response.status === 429 ? 'rate_limited'
@@ -172,21 +200,26 @@ export class TwilioTelephony implements Telephony {
           ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
         })
       }
+
       if (method === 'DELETE' && response.status === 204) return undefined
       // Bound provider responses before JSON allocation; also keep the timeout through body reading.
       if (!response.body) badResponse()
       const reader = response.body.getReader()
       const chunks: Uint8Array[] = []
       let size = 0
+
       try {
         for (;;) {
           const chunk = await reader.read()
           if (chunk.done) break
+
           size += chunk.value.byteLength
+
           if (size > 1048576) {
             await reader.cancel()
             badResponse()
           }
+
           chunks.push(chunk.value)
         }
       }
@@ -196,6 +229,7 @@ export class TwilioTelephony implements Telephony {
     }
     catch (error) {
       if (error instanceof TelephonyError) throw error
+
       throw new TelephonyError('transport', 'Twilio transport failed or timed out.')
     }
     finally { clearTimeout(timeout) }
@@ -260,11 +294,13 @@ export class TwilioTelephony implements Telephony {
     params.set('From', phone(input.from))
     params.set('To', phone(input.to))
     if (input.timeLimitSeconds !== undefined) params.set('TimeLimit', callLimit(input.timeLimitSeconds))
+
     if (input.statusCallback) {
       params.set('StatusCallback', secureUrl(input.statusCallback))
       params.set('StatusCallbackMethod', 'POST')
       for (const event of ['initiated', 'ringing', 'answered', 'completed']) params.append('StatusCallbackEvent', event)
     }
+
     return this.write('Calls.json', 'POST', params, options, (value) => {
       const call = callResult(value)
       if (call.from !== params.get('From') || call.to !== params.get('To')) badResponse()
@@ -289,6 +325,7 @@ export class TwilioTelephony implements Telephony {
     if (parentSid !== undefined) query.set('ParentCallSid', sid(parentSid, 'CA'))
     return rows(await this.request('Calls.json', 'GET', query), 'calls').map((value) => {
       const call = callResult(value)
+
       if ((from !== undefined && call.from !== from) || (to !== undefined && call.to !== to)
         || (parentSid !== undefined && call.parentSid?.toLowerCase() !== parentSid.toLowerCase())) badResponse()
       return call

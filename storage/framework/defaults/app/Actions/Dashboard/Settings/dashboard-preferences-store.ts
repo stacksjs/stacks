@@ -32,6 +32,7 @@ export async function dashboardPreferenceViewer(request: RequestInstance): Promi
   // The app's own theme is one a person can have saved.
   installBrandTheme()
   if (isLocalDeployment()) return 'local'
+
   return dashboardPreferenceUserId((await request.user())?.id)
 }
 
@@ -49,6 +50,7 @@ async function readLocal(path: string): Promise<DashboardPreferences> {
   try { return parseDashboardPreferences(JSON.parse(await readFile(path, 'utf8'))) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+
     throw error
   }
 }
@@ -56,6 +58,7 @@ async function readLocal(path: string): Promise<DashboardPreferences> {
 // The local dashboard runs in a single process. Serialize read/merge/write
 // cycles so two tabs changing different groups preserve one another's edits.
 const localWrites = new Map<string, Promise<DashboardPreferences>>()
+
 async function patchLocal(path: string, patch: DashboardPreferences, initialize: boolean): Promise<DashboardPreferences> {
   const previous = localWrites.get(path)
   const pending = (async () => {
@@ -64,6 +67,7 @@ async function patchLocal(path: string, patch: DashboardPreferences, initialize:
     const next = initialize ? { ...patch, ...current } : { ...current, ...patch }
     await mkdir(dirname(path), { recursive: true, mode: 0o700 })
     const temp = `${path}.${randomUUID()}.tmp`
+
     try {
       await writeFile(temp, `${JSON.stringify(next)}\n`, { flag: 'wx', mode: 0o600 })
       await rename(temp, path)
@@ -78,11 +82,13 @@ async function patchLocal(path: string, patch: DashboardPreferences, initialize:
 
 function decodeRow(row: Partial<Record<typeof PREFERENCE_GROUPS[number], unknown>> | undefined): DashboardPreferences {
   const groups: Record<string, unknown> = {}
+
   for (const group of PREFERENCE_GROUPS) {
     const value = row?.[group]
     if (value !== undefined && value !== null)
       groups[group] = typeof value === 'string' ? JSON.parse(value) : value
   }
+
   try {
     return parseDashboardPreferences(groups)
   }
@@ -90,6 +96,7 @@ function decodeRow(row: Partial<Record<typeof PREFERENCE_GROUPS[number], unknown
     // The app may have renamed or dropped the theme this account had picked.
     if (!(error instanceof InvalidDashboardPreference) || !error.field.startsWith('themes.'))
       throw error
+
     return parseDashboardPreferences({ ...groups, themes: undefined })
   }
 }

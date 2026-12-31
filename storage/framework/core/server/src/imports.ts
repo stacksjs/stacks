@@ -139,8 +139,10 @@ function defaultsModuleSpecifier(): (filePath: string, importerPath: string) => 
 
 function declarationModuleSpecifier(file: string, outputPath: string, mapper = defaultsModuleSpecifier()): string {
   if (!isAbsolute(file) && !file.startsWith('.')) return file
+
   const canonical = mapper(file, outputPath)
   if (canonical) return canonical
+
   const local = relative(dirname(outputPath), file).replace(/\\/g, '/').replace(/\.ts$/, '')
   return local.startsWith('.') ? local : `./${local}`
 }
@@ -150,6 +152,7 @@ function declarationModuleSpecifier(file: string, outputPath: string, mapper = d
  * boot path, and the answer cannot change without a restart.
  */
 let defaultsAreStale: boolean | undefined
+
 function vendoredDefaultsAreStale(): boolean {
   if (defaultsAreStale === undefined)
     defaultsAreStale = path.inspectDefaultsProvenance().status === 'stale'
@@ -222,6 +225,7 @@ async function writeGeneratedFile(outputPath: string, contents: string, guard?: 
   }
 
   const temp = `${outputPath}.${process.pid}.${crypto.randomUUID()}.tmp`
+
   try {
     await Bun.write(temp, contents)
     guard?.beforeWrite(outputPath)
@@ -235,6 +239,7 @@ async function writeGeneratedFile(outputPath: string, contents: string, guard?: 
     catch {
       // Already gone, or never created.
     }
+
     throw error
   }
 }
@@ -263,10 +268,12 @@ function resolveDefaultModelDirs(): string[] {
     return []
 
   const dirs = [root]
+
   for (const [subdir, configPaths] of Object.entries(OPTIONAL_MODEL_MODULES)) {
     if (configEnabled(configPaths))
       dirs.push(`${root}/${subdir}`)
   }
+
   return dirs
 }
 
@@ -296,6 +303,7 @@ function scanDirTopLevel(dir: string): string[] {
 function scanDefineModelExports(dir: string, opts: { recursive?: boolean } = {}): ExportInfo[] {
   const { recursive = true } = opts
   let files: string[] = []
+
   try {
     const pattern = recursive ? `${dir}/**/*.ts` : `${dir}/*.ts`
     files = globSync(pattern, { ignore: ['**/*.d.ts', '**/index.ts', '**/README*'] }).sort()
@@ -309,6 +317,7 @@ function scanDefineModelExports(dir: string, opts: { recursive?: boolean } = {})
 
   for (const file of files) {
     const name = basename(file, '.ts')
+
     if (name && !seen.has(name)) {
       seen.add(name)
       exports.push({ name, file, isDefault: true })
@@ -373,6 +382,7 @@ async function generateDefineModelIndex(entries: ScanEntry[], outputPath: string
     const dir = typeof entry === 'string' ? entry : entry.dir
     const recursive = typeof entry === 'string' ? true : entry.recursive
     let files: string[] = []
+
     try {
       const pattern = recursive ? `${dir}/**/*.ts` : `${dir}/*.ts`
       files = globSync(pattern, { ignore: ['**/*.d.ts', '**/index.ts', '**/README*'] }).sort()
@@ -385,14 +395,17 @@ async function generateDefineModelIndex(entries: ScanEntry[], outputPath: string
       const name = basename(file, '.ts')
       if (!name || seen.has(name))
         continue
+
       seen.add(name)
       const relativePath = moduleSpecifier(file, outputPath)
         ?? relative(dirname(outputPath), file).replace(/\\/g, '/').replace(/\.ts$/, '')
+
       if (GLOBAL_SHADOW_BLOCKLIST.has(name)) {
         lines.push(`// Skipped '${name}' - would shadow a built-in global. Import directly if needed.`)
         lines.push(`// export { default as ${name} } from '${relativePath}'`)
         continue
       }
+
       lines.push(`export { default as ${name} } from '${relativePath}'`)
     }
   }
@@ -447,6 +460,7 @@ async function generatePathIndex(
     const dir = typeof entry === 'string' ? entry : entry.dir
     const recursive = typeof entry === 'string' ? true : entry.recursive
     let files: string[] = []
+
     try {
       for (const extension of extensions) {
         const pattern = recursive ? `${dir}/**/*${extension}` : `${dir}/*${extension}`
@@ -491,6 +505,7 @@ async function generatePathIndex(
       const key = prefix + relative(dir, file).replaceAll('\\', '/').slice(0, extension.length ? -extension.length : undefined)
       if (found.has(key))
         continue
+
       found.set(key, moduleSpecifier(file, outputPath) ?? relative(dirname(outputPath), file).replace(/\\/g, '/'))
     }
   }
@@ -519,6 +534,7 @@ function moduleImportSpecifier(
   const canonical = mapper(file, outputPath)
   if (canonical)
     return canonical
+
   const rel = relative(dirname(outputPath), file).replace(/\\/g, '/')
   return rel.startsWith('.') ? rel : `./${rel}`
 }
@@ -535,6 +551,7 @@ async function generateValidatorRegistry(
     const dir = typeof entry === 'string' ? entry : entry.dir
     const recursive = typeof entry === 'string' ? true : entry.recursive
     let files: string[] = []
+
     try {
       const pattern = recursive ? `${dir}/**/*.ts` : `${dir}/*.ts`
       files = globSync(pattern).map(file => file.replaceAll('\\', '/'))
@@ -553,6 +570,7 @@ async function generateValidatorRegistry(
       const key = relative(dir, file).replaceAll('\\', '/').slice(0, -'.ts'.length)
       if (found.has(key))
         continue
+
       found.set(key, moduleImportSpecifier(file, outputPath, moduleSpecifier))
     }
   }
@@ -563,18 +581,23 @@ async function generateValidatorRegistry(
   // `Auth/UniqueUserEmail` -> `UniqueUserEmail`) in ValidatorTypeMap so
   // TypeScript accepts the same bare references the runtime resolver accepts.
   const bareCounts = new Map<string, number>()
+
   for (const [key] of sortedEntries) {
     const short = basename(key)
     bareCounts.set(short, (bareCounts.get(short) ?? 0) + 1)
   }
+
   const typeEntries = new Map<string, string>(sortedEntries)
+
   for (const [key, spec] of sortedEntries) {
     if (!key.includes('/'))
       continue
+
     const short = basename(key)
     if (!typeEntries.has(short) && bareCounts.get(short) === 1)
       typeEntries.set(short, spec)
   }
+
   const sortedTypeEntries = [...typeEntries.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
 
   const defaultAliasFile = frameworkDefaultsDir('app/Validators.ts')
@@ -674,6 +697,7 @@ export function autoImportsAreStale(): boolean {
     return true
 
   let manifestTime: number
+
   try {
     manifestTime = statSync(manifest).mtimeMs
   }
@@ -689,6 +713,7 @@ export function autoImportsAreStale(): boolean {
   // framework at discovery time, and only when the discovered set actually
   // changed, so its mtime is exactly "when the package set last moved".
   const discovered = path.storagePath('framework/discovered-packages.json')
+
   try {
     if (existsSync(discovered) && statSync(discovered).mtimeMs > manifestTime)
       return true
@@ -747,10 +772,12 @@ export function autoImportsAreStale(): boolean {
 export function autoImportSourceFingerprint(): string {
   const root = path.projectPath()
   const files: string[] = []
+
   for (const dir of autoImportSourceDirs()) {
     for (const file of globSync(`${dir}/**/*.ts`, { ignore: ['**/*.d.ts'] }))
       files.push(relative(root, file))
   }
+
   for (const file of autoImportSourceFiles())
     files.push(relative(root, file))
   files.sort()
@@ -759,6 +786,7 @@ export function autoImportSourceFingerprint(): string {
   // written, which differs on every machine.
   // Missing discovery and a discovered empty set describe the same sources.
   let packages = '[]'
+
   try {
     const manifest = JSON.parse(readFileSync(path.storagePath('framework/discovered-packages.json'), 'utf8')) as { packages?: Record<string, unknown> }
     packages = JSON.stringify(Object.keys(manifest.packages ?? {}).sort().map(name => [name, manifest.packages![name]]))
@@ -809,6 +837,7 @@ async function writeScannedAutoImport(file: string, render: (output: string) => 
   }
 
   const temporary = `${file}.${crypto.randomUUID()}.tmp`
+
   try {
     await render(temporary)
     await writeGeneratedFile(file, readFileSync(temporary, 'utf8'), guard)
@@ -1013,6 +1042,7 @@ export function barrelExportNames(source: string): Map<string, { typeOnly: boole
       continue
 
     const lineIsType = Boolean(match[1])
+
     for (const raw of match[2]!.split(',')) {
       let specifier = raw.trim()
       if (!specifier)
@@ -1054,12 +1084,14 @@ export function combinedBarrel(barrels: { name: string, source: string }[]): str
 
   const owners = new Map<string, string[]>()
   const exported = barrels.map(b => ({ name: b.name, names: barrelExportNames(b.source) }))
+
   for (const barrel of exported) {
     for (const name of barrel.names.keys())
       owners.set(name, [...(owners.get(name) ?? []), barrel.name])
   }
 
   const winners = new Map<string, { value: string[], type: string[] }>()
+
   for (const [name, from] of [...owners].sort(([a], [b]) => a.localeCompare(b))) {
     if (from.length < 2)
       continue
@@ -1074,6 +1106,7 @@ export function combinedBarrel(barrels: { name: string, source: string }[]): str
   if (winners.size > 0) {
     lines.push('')
     lines.push('// Names more than one barrel exports, which `export *` would drop (TS2308).')
+
     for (const barrel of barrels) {
       const entry = winners.get(barrel.name)
       if (entry?.value.length)
@@ -1176,6 +1209,7 @@ export function initiateImports(): void {
   ].filter((exp) => {
     if (seenJobs.has(exp.name))
       return false
+
     seenJobs.add(exp.name)
     return true
   })
@@ -1184,6 +1218,7 @@ export function initiateImports(): void {
   const seen = new Set<string>()
   const uniqueDefineModelExports = defineModelExports.filter(exp => {
     if (seen.has(exp.name)) return false
+
     seen.add(exp.name)
     return true
   })
@@ -1212,6 +1247,7 @@ export function initiateImports(): void {
   const seenControllers = new Set<string>()
   const uniqueControllerExports = controllerExports.filter(exp => {
     if (seenControllers.has(exp.name)) return false
+
     seenControllers.add(exp.name)
     return true
   })
@@ -1283,6 +1319,7 @@ export async function generateServerAutoImportTypes(guard?: GenerationFileGuard)
     .filter(exp => !GLOBAL_SHADOW_BLOCKLIST.has(exp.name))
     .filter((exp) => {
       if (seen.has(exp.name)) return false
+
       seen.add(exp.name)
       return true
     })
@@ -1333,10 +1370,12 @@ export async function generateServerAutoImportTypes(guard?: GenerationFileGuard)
    * rather than by whoever ran last.
    */
   const globals: Record<string, true> = {}
+
   for (const { as } of primitiveAutoImportEntries()) {
     if (!declaredValues.has(as))
       globals[as] = true
   }
+
   for (const exp of valueExports)
     globals[exp.name] = true
 
@@ -1350,24 +1389,30 @@ export async function generateServerAutoImportTypes(guard?: GenerationFileGuard)
   // app-specific inventory outside bundled skills, which can be read-only or
   // copied into an agent directory by setup:ai.
   const groups = primitiveModules.map(([source, names]) => ({ source: `\`${source}\``, names: [...names] as string[] }))
+
   for (const barrel of COMBINED_BARRELS) {
     const file = path.storagePath(`framework/auto-imports/${barrel}.ts`)
     const exported = existsSync(file) ? barrelExportNames(readFileSync(file, 'utf8')) : new Map()
     const names = [...exported].filter(([name, info]) => !info.typeOnly && !GLOBAL_SHADOW_BLOCKLIST.has(name)).map(([name]) => name)
+
     if (barrel === 'models') {
       names.push(...valueExports.filter(exp => !exp.isDefault).map(exp => exp.name))
     }
+
     groups.push({ source: `\`auto-imports/${barrel}.ts\`${barrel === 'models' ? ' + ORM proxies' : ''}`, names })
   }
   // Later barrels win collisions, just as injectGlobalAutoImports assigns them.
   const claimed = new Set<string>()
+
   for (const group of [...groups].reverse()) {
     group.names = group.names.filter((name) => {
       if (claimed.has(name)) return false
+
       claimed.add(name)
       return true
     })
   }
+
   await writeGeneratedFile(
     path.storagePath('framework/auto-imports/RUNTIME.md'),
     renderAutoImportReference(groups, await browserAutoImportSurface()),
@@ -1561,13 +1606,16 @@ let platformGlobalNames: Set<string> | null = null
  */
 export function assignBarrelGlobals(target: Record<string, unknown>, mod: Record<string, unknown>, platformNames: ReadonlySet<string>): string[] {
   const skipped: string[] = []
+
   for (const [name, value] of Object.entries(mod)) {
     if (platformNames.has(name)) {
       skipped.push(name)
       continue
     }
+
     target[name] = value
   }
+
   return skipped
 }
 
@@ -1579,17 +1627,21 @@ export async function injectGlobalAutoImports(): Promise<void> {
   // user model/job/controller into the global namespace and slowly bloat
   // the dev process. Once is enough.
   if ((globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected) return
+
   ;(globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected = true
   const platformGlobalsSymbol = Symbol.for('stacks.platformGlobals')
   const ormGlobalsSymbol = Symbol.for('stacks.ormModelGlobals')
   const sharedPlatformGlobals = (globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol]
+
   if (!platformGlobalNames) {
     platformGlobalNames = sharedPlatformGlobals instanceof Set
       ? (sharedPlatformGlobals as Set<string>)
       : new Set(Object.getOwnPropertyNames(globalThis))
     ;(globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol] = platformGlobalNames
   }
+
   const ormAdded = (globalThis as Record<PropertyKey, unknown>)[ormGlobalsSymbol]
+
   if (ormAdded instanceof Set) {
     for (const name of ormAdded)
       platformGlobalNames.delete(name)
@@ -1615,6 +1667,7 @@ export async function injectGlobalAutoImports(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const pending = import(pkg)
     pending.catch(() => {})
+
     try {
       return await Promise.race([
         pending,
@@ -1637,6 +1690,7 @@ export async function injectGlobalAutoImports(): Promise<void> {
   await Promise.all(primitiveModules.map(async ([pkg, names]) => {
     try {
       const mod = await importWithTimeout(pkg)
+
       for (const name of names) {
         if (mod[name] !== undefined)
           (globalThis as Record<string, unknown>)[name] = mod[name]
@@ -1685,12 +1739,14 @@ export async function injectGlobalAutoImports(): Promise<void> {
     try {
       const mod = await import(barrelPath)
       const kept = assignBarrelGlobals(globalThis as Record<string, unknown>, mod, platformGlobalNames)
+
       if (kept.length) {
         log.warn(
           `[auto-imports] ${kept.join(', ')} from ${barrel}.ts ${kept.length === 1 ? 'is' : 'are'} not global: `
           + `${kept.length === 1 ? 'it' : 'they'} would replace the platform's own, which libraries rely on. Import ${kept.length === 1 ? 'it' : 'them'} where used.`,
         )
       }
+
       injected.push(barrel)
     }
     catch (err) {

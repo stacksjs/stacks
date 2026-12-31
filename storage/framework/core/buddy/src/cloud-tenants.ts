@@ -36,6 +36,7 @@ function parseSlugs(value: unknown): string[] {
 
 function readTenantFile(path: string): string[] {
   if (!existsSync(path)) return []
+
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
     return parseSlugs(Array.isArray(parsed) ? parsed : (parsed as { tenants?: unknown })?.tenants)

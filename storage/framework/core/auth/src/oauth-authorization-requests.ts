@@ -81,6 +81,7 @@ function validValues(values: readonly string[]): boolean {
 
 function storedValues(value: string | null): string[] | null {
   if (value == null) return null
+
   try {
     const parsed: unknown = JSON.parse(value)
     return Array.isArray(parsed)
@@ -108,16 +109,19 @@ function workspaceBindingFromStoredRow(
   const bound = row.workspace_bound === true || row.workspace_bound === 1
   if (!bound && !inactive(row.workspace_bound))
     return null
+
   if (row.workspace_id !== null
     && (!row.workspace_id || row.workspace_id.length > 255 || /[\u0000-\u001F\u007F]/.test(row.workspace_id)))
     return null
   if (!bound && row.workspace_id !== null)
     return null
+
   return { bound, id: row.workspace_id }
 }
 
 function requestFromStoredRow(row: StoredAuthorizationRequest, now: number): ValidatedOAuthAuthorizationRequest | null {
   const clientId = Number(row.client_id)
+
   if (!Number.isSafeInteger(clientId) || clientId <= 0
     || (row.client_type !== 'public' && row.client_type !== 'confidential')
     || !isValidOAuthRedirectUri(row.redirect_uri)
@@ -154,6 +158,7 @@ function policyAllowsRequest(
 ): boolean {
   if (!row || String(row.id) !== request.clientId)
     return false
+
   const redirectUris = storedValues(row.redirect_uris)
   const grantTypes = storedValues(row.grant_types)
   const scopes = storedValues(row.allowed_scopes)
@@ -161,6 +166,7 @@ function policyAllowsRequest(
   const method = row.token_endpoint_auth_method
   if (!redirectUris?.length || !grantTypes?.includes('authorization_code') || !scopes?.length || !resources)
     return false
+
   return row.client_type === request.clientType
     && inactive(row.revoked)
     && inactive(row.personal_access_client)
@@ -195,9 +201,11 @@ export async function createOAuthAuthorizationRequestSession(
     throw new TypeError('OAuth authorization request state must contain 1 to 4096 visible ASCII characters.')
   if (!request.scopes.length || !validValues(request.scopes))
     throw new TypeError('OAuth authorization request scopes must contain unique non-empty values.')
+
   if (!validValues(request.resources) || !validValues(request.audiences)
     || request.resources.length !== request.audiences.length)
     throw new TypeError('OAuth authorization request resources and audiences must contain unique paired values.')
+
   if (!isValidOAuthRedirectUri(request.redirectUri)
     || !isValidS256CodeChallenge(request.codeChallenge)
     || request.codeChallengeMethod !== 'S256'
@@ -205,6 +213,7 @@ export async function createOAuthAuthorizationRequestSession(
     throw new TypeError('OAuth authorization request is invalid.')
 
   const registered = await loadOAuthAuthorizationClient(request.clientId)
+
   if (!registered || registered.revoked
     || registered.type !== request.clientType
     || !registered.redirectUris.includes(request.redirectUri)
@@ -218,13 +227,17 @@ export async function createOAuthAuthorizationRequestSession(
   const expiresAt = new Date(createdAt.getTime() + lifetimeMs)
   if (!Number.isFinite(expiresAt.getTime()))
     throw new TypeError('OAuth authorization request lifetime is outside the supported date range.')
+
   const sql = sqlHelpers(getDatabaseDialect())
+
   if (sql.isMysql) {
     createdAt.setUTCMilliseconds(0)
     expiresAt.setUTCMilliseconds(0)
   }
+
   if (expiresAt.getTime() <= createdAt.getTime())
     throw new TypeError('OAuth authorization request lifetime is below database timestamp precision.')
+
   const values = sql.params(
     requestHash(id),
     browserSessionHash(browserSessionId),
@@ -273,9 +286,11 @@ export async function loadOAuthAuthorizationRequestSession(
   const row = rows[0]
   if (!row)
     return null
+
   const request = requestFromStoredRow(row, Date.now())
   const workspace = workspaceBindingFromStoredRow(row)
   const registered = await loadOAuthAuthorizationClient(String(row.client_id))
+
   if (!request || !workspace || !registered || registered.revoked || registered.type !== request.clientType
     || !registered.redirectUris.includes(request.redirectUri)
     || !registered.grantTypes.includes('authorization_code')
@@ -313,6 +328,7 @@ export async function bindOAuthAuthorizationRequestWorkspace(
     `, [hash, sessionHash]) as unknown as StoredAuthorizationRequest[]
     const row = rows[0]
     const binding = row ? workspaceBindingFromStoredRow(row) : null
+
     if (!row || !binding || row.consumed_at != null
       || (parseSqlDateTime(row.expires_at)?.getTime() ?? 0) <= Date.now())
       return { matches: false, wrote: false }
@@ -328,6 +344,7 @@ export async function bindOAuthAuthorizationRequestWorkspace(
         AND consumed_at IS NULL
         AND expires_at > ${sql.param(4)}
     `, [workspaceId, hash, sessionHash, now])
+
     const wrote = mutationCount(updated) === 1
     return { matches: wrote, wrote }
   })

@@ -33,6 +33,7 @@ export function isTrustedProxyIp(ip: string | null | undefined, proxies?: readon
 function rightmostForwardedValue(header: string | null): string | null {
   if (!header)
     return null
+
   const parts = header.split(',').map(p => p.trim()).filter(Boolean)
   return parts.length > 0 ? parts[parts.length - 1]! : null
 }
@@ -40,12 +41,15 @@ function rightmostForwardedValue(header: string | null): string | null {
 function rightmostUntrustedXff(header: string | null, proxies: readonly string[]): string | null {
   if (!header)
     return null
+
   const hops = header.split(',').map(p => p.trim()).filter(Boolean)
+
   for (let i = hops.length - 1; i >= 0; i--) {
     const hop = hops[i]!
     if (!isTrustedProxyIp(hop, proxies))
       return hop
   }
+
   return hops[0] ?? null
 }
 
@@ -69,6 +73,7 @@ export function normalizeTrustedProxyHeaders(
   let urlHost: string | null = null
   let urlProto: string | null = null
   let urlPort: string | null = null
+
   try {
     const parsed = new URL(request.url)
     urlHost = parsed.host || null

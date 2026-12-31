@@ -127,10 +127,12 @@ export function createCraftWebviewHost(windowManager: CraftWindowManagerLike): W
       })
 
       let set = trackedByProfile.get(profile)
+
       if (!set) {
         set = new Set()
         trackedByProfile.set(profile, set)
       }
+
       set.add(win)
 
       const untrack = () => {
@@ -169,12 +171,14 @@ export function createCraftWebviewHost(windowManager: CraftWindowManagerLike): W
     async removeDataStore(profile) {
       const valid = assertValidBrowserProfileName(profile)
       const active = trackedByProfile.get(valid)
+
       if (active && active.size > 0) {
         const list = [...active]
         trackedByProfile.delete(valid)
         for (const win of list)
           await win.destroy().catch(() => {})
       }
+
       await windowManager.removeDataStore(valid)
     },
   }
@@ -275,19 +279,23 @@ interface ChallengeSnapshot {
 
 function assertHttpUrl(raw: string, allowedOrigins?: readonly string[]): URL {
   let parsed: URL
+
   try {
     parsed = new URL(raw)
   }
   catch {
     throw new Error(`Invalid webview URL: ${JSON.stringify(raw)}`)
   }
+
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error(`Webview URLs must use http: or https:, got ${JSON.stringify(parsed.protocol)}`)
+
   if (allowedOrigins && allowedOrigins.length > 0) {
     const normalized = new Set(allowedOrigins.map(origin => new URL(origin).origin))
     if (!normalized.has(parsed.origin))
       throw new Error(`Webview navigation to disallowed origin ${JSON.stringify(parsed.origin)} was blocked`)
   }
+
   return parsed
 }
 
@@ -300,6 +308,7 @@ function serializePattern(pattern: string | RegExp): SerializedPattern {
 function matchesPattern(value: string, pattern: string | RegExp): boolean {
   if (typeof pattern === 'string')
     return value.includes(pattern)
+
   const re = new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
   return re.test(value)
 }
@@ -311,29 +320,35 @@ function matchesResponseFilter(res: CapturedWebviewResponse, filter?: WebviewRes
     return false
   if (filter.method && res.method.toUpperCase() !== filter.method.toUpperCase())
     return false
+
   if (filter.status !== undefined) {
     const statuses = Array.isArray(filter.status) ? filter.status : [filter.status]
     if (!statuses.includes(res.status))
       return false
   }
+
   return true
 }
 
 function uint8ToBase64(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined')
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+
   const chunkSize = 0x2000
   let binary = ''
+
   for (let i = 0; i < bytes.length; i += chunkSize) {
     const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length))
     binary += String.fromCharCode(...slice)
   }
+
   return btoa(binary)
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted)
     return Promise.reject(signal.reason ?? new Error('Webview operation aborted'))
+
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer)
@@ -393,6 +408,7 @@ export class WebviewSession {
   async getHold(): Promise<BrowserSessionHold | null> {
     if (!this.holdStore)
       return null
+
     return await this.holdStore.get(this.profile)
   }
 
@@ -467,6 +483,7 @@ export class WebviewSession {
       if (!matched && rule.responseStatuses?.length) {
         captured ??= await this.readCapturedResponsesRaw()
         const statusSet = new Set(rule.responseStatuses)
+
         if (captured.some(entry =>
           statusSet.has(entry.status)
           && (!rule.urlPatterns?.length || rule.urlPatterns.some(pattern => matchesPattern(entry.url, pattern))),
@@ -508,6 +525,7 @@ export class WebviewSession {
       await this.holdStore.set(this.profile, detected)
 
     let handedOff = false
+
     if (this.handoffOnChallenge) {
       await this.handoff()
       handedOff = true
@@ -534,6 +552,7 @@ export class WebviewSession {
       const state = await this.handle.executeJavaScript<string>(`(() => document.readyState || '')()`)
       if (waitUntil === 'interactive')
         return state === 'interactive' || state === 'complete' ? state : false
+
       return state === 'complete' ? state : false
     }, { ...options, checkChallenge: false })
 
@@ -554,6 +573,7 @@ export class WebviewSession {
     while (true) {
       if (options.signal?.aborted)
         throw options.signal.reason ?? new Error('Webview wait aborted')
+
       if (options.checkChallenge !== false)
         await this.assertNoChallenge()
 
@@ -564,6 +584,7 @@ export class WebviewSession {
       const remaining = deadline - Date.now()
       if (remaining <= 0)
         throw new Error(`Timed out after ${timeoutMs}ms waiting in webview session '${this.profile}'`)
+
       await sleep(Math.min(pollMs, remaining), options.signal)
     }
   }
@@ -677,13 +698,16 @@ export class WebviewSession {
       throw new Error('setFileInput requires at least one file')
 
     let totalBytes = 0
+
     for (const file of files) {
       if (!file.name.trim())
         throw new Error('setFileInput file name must be non-empty')
       if (!file.mimeType.trim())
         throw new Error(`setFileInput mimeType for "${file.name}" must be non-empty`)
+
       totalBytes += file.bytes.byteLength
     }
+
     if (totalBytes > this.maxFileBytes)
       throw new Error(`setFileInput total payload (${totalBytes} bytes) exceeds maxFileBytes (${this.maxFileBytes})`)
 
@@ -946,6 +970,7 @@ export class WebviewSession {
   async close(): Promise<void> {
     if (this._closed)
       return
+
     this._closed = true
     await this.handle.close()
   }
@@ -954,6 +979,7 @@ export class WebviewSession {
   async destroy(): Promise<void> {
     if (this._closed)
       return
+
     this._closed = true
     if (this.handle.destroy)
       await this.handle.destroy()
@@ -991,6 +1017,7 @@ export async function openWebviewSession(options: WebviewSessionOptions): Promis
   })
 
   const session = new WebviewSession(handle, { ...options, profile })
+
   try {
     await session.waitFor(async () => {
       const state = await handle.executeJavaScript<string>(`(() => document.readyState || '')()`)

@@ -42,6 +42,7 @@ export async function pruneOAuthAuthorizationArtifacts(
   const consumedBeforeDate = new Date(now.getTime() - consumedRetentionMs)
   if (!Number.isFinite(consumedBeforeDate.getTime()))
     throw new TypeError('OAuth authorization consumed retention is outside the supported date range.')
+
   const consumedBefore = sqlDateTime(consumedBeforeDate)
   const cmp = (col: string, p: string) => dialect === 'sqlite' ? `datetime(${col}) <= datetime(${p})` : `${col} <= ${p}`
   const result = await db.transaction(async (rawTrx) => {

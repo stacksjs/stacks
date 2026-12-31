@@ -42,6 +42,7 @@
 
   function cleanText(value, max) {
     if (typeof value !== 'string') return '';
+
     value = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/^\s+|\s+$/g, '');
     return value.length > max ? value.slice(0, max) : value;
   }
@@ -50,10 +51,12 @@
     if (!message || !message.source || message.source === window) return;
     if (typeof message.origin !== 'string' || !ORIGIN_PATTERN.test(message.origin)) return;
     if (!insideThisPage(message.source)) return;
+
     var data = message.data;
     if (!isPlainObject(data) || data.source !== 'gtm-acuity-booking' || data.version !== 1) return;
     if (typeof data.appointment_id !== 'string' || !ID_PATTERN.test(data.appointment_id)) return;
     if (idSeen(data.appointment_id)) return;
+
     var push = { event: 'acuity_appointment_scheduled', appointment_id: data.appointment_id };
     if (typeof data.kind === 'string' && KIND_PATTERN.test(data.kind)) push.acuity_type = data.kind;
     var type = cleanText(data.appointment_type, 200);
@@ -68,6 +71,7 @@
     } catch (e) {
       return;
     }
+
     seenIds.push(data.appointment_id);
   }
 

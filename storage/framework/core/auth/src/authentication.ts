@@ -290,6 +290,7 @@ export class Auth {
     const row = await query.executeTakeFirst() as Record<string, unknown> | undefined
     if (!row || isDisabledAccount(row))
       return null
+
     return isInTransaction()
       ? hydrateRow(User, row) as UserModel
       : await User.make(row) as UserModel
@@ -1344,6 +1345,7 @@ export class Auth {
     const userRow = await userQuery.executeTakeFirst() as Record<string, unknown> | undefined
     if (!userRow || isDisabledAccount(userRow))
       return undefined
+
     const passwordChangedAt = userRow.password_changed_at === null || userRow.password_changed_at === undefined
       ? null
       : parseSqlDateTime(userRow.password_changed_at)

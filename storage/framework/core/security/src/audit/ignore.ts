@@ -35,10 +35,12 @@ export async function loadIgnores(cwd: string, today: string): Promise<LoadedIgn
     if (!item || !rule) return void problems.push(`${label} has no rule`)
     if (typeof item.reason !== 'string' || item.reason.trim().length < 8) return void problems.push(`${label} needs a reason of at least a few words`)
     if (item.expires !== undefined && (typeof item.expires !== 'string' || !DATE.test(item.expires))) return void problems.push(`${label} has an expires that is not YYYY-MM-DD`)
+
     const expires = typeof item.expires === 'string' ? item.expires : undefined
     if (expires && expires < today) return void problems.push(`${label} expired on ${expires}; review it and renew or remove it`)
     if (item.path !== undefined && typeof item.path !== 'string') return void problems.push(`${label} has a non-string path`)
     if (item.reference !== undefined && typeof item.reference !== 'string') return void problems.push(`${label} has a non-string reference`)
+
     entries.push({
       rule,
       path: typeof item.path === 'string' ? item.path : undefined,
@@ -57,6 +59,7 @@ function ruleMatches(pattern: string, rule: string): boolean {
 function pathMatches(pattern: string | undefined, file: string | undefined): boolean {
   if (!pattern) return true
   if (!file) return false
+
   return pattern.endsWith('/') ? file.startsWith(pattern) : file === pattern
 }
 

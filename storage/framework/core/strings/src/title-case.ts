@@ -126,6 +126,7 @@ export function titleCase(input: string, options: TitleCaseOptions | string[] | 
       for (let i = 0; i < matches.length; i++) {
         const match = matches[i]
         if (!match) continue
+
         const { 0: word, index: wordIndex = 0 } = match
         const nextChar = token.charAt(wordIndex + word.length)
 

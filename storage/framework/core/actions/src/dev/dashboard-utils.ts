@@ -171,6 +171,7 @@ export function modelsWithEnabledFeatures(
   return models.filter((model) => {
     if (model.dashboard?.access === false) return false
     if (model.category === 'userland') return true
+
     const gate = featureOf(model.name)
     return gate === undefined || enabled(gate)
   })
@@ -252,11 +253,14 @@ export async function scanModelsDir(
 
   const candidates: Array<{ file: string, name: string, id: string, excluded: boolean, absolutePath: string }> = []
   const glob = new Glob('**/*.ts')
+
   for await (const file of glob.scan({ cwd: dir })) {
     if (file.includes('README') || file.includes('.d.ts')) continue
+
     const name = file.replace(/\.ts$/, '').split('/').pop() || ''
     const nameLower = name.toLowerCase()
     const excluded = excludeModels.has(nameLower)
+
     if (name && !seenNames.has(nameLower) && (!excluded || defaultCategory === 'userland')) {
       seenNames.add(nameLower)
       candidates.push({
@@ -278,6 +282,7 @@ export async function scanModelsDir(
 
   for (const { candidate, dashboard } of loaded) {
     if (candidate.excluded && !optedInToDashboard(dashboard)) continue
+
     models.push({
       name: candidate.name,
       icon: dashboard?.icon ?? getModelIcon(candidate.name),
@@ -320,9 +325,11 @@ export async function discoverProjectModels(): Promise<DiscoveredModel[]> {
   )
 
   const models: DiscoveredModel[] = []
+
   for (const { model, dashboard } of loaded) {
     const excluded = excludeModels.has(model.name.toLowerCase())
     if (excluded && !optedInToDashboard(dashboard)) continue
+
     const id = modelNameToId(model.name)
     models.push({
       name: model.name,
@@ -332,6 +339,7 @@ export async function discoverProjectModels(): Promise<DiscoveredModel[]> {
       dashboard,
     })
   }
+
   return models.sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -385,6 +393,7 @@ export function writeFileIfChanged(file: string, content: string): boolean {
   catch { /* not there yet */ }
 
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(temporary, content, { flag: 'wx' })
     renameSync(temporary, file)
@@ -393,6 +402,7 @@ export function writeFileIfChanged(file: string, content: string): boolean {
     if (existsSync(temporary))
       unlinkSync(temporary)
   }
+
   return true
 }
 
@@ -405,6 +415,7 @@ export async function isPortAvailable(port: number, hostname = '127.0.0.1'): Pro
   catch {
     return false
   }
+
   if (port > 0 && (hostname === '127.0.0.1' || hostname === 'localhost')) {
     const ipv6Occupied = await new Promise<boolean>((resolve) => {
       const socket = connect({ port, host: '::1' })
@@ -422,6 +433,7 @@ export async function isPortAvailable(port: number, hostname = '127.0.0.1'): Pro
     if (ipv6Occupied)
       return false
   }
+
   return true
 }
 
@@ -434,10 +446,12 @@ export async function findAvailablePort(preferred: number, maxAttempts = 20, hos
     if (typeof ephemeral === 'number' && ephemeral > 0)
       return ephemeral
   }
+
   for (let i = 0; i < maxAttempts; i++) {
     const port = preferred + i
     if (await isPortAvailable(port, hostname)) return port
   }
+
   throw new Error(
     `No available port found in range ${preferred}-${preferred + maxAttempts - 1}. `
     + `Stop an existing server or specify another port with --port or PORT_DASHBOARD.`,
@@ -486,6 +500,7 @@ export async function waitForServer(port: number, maxWait = 500): Promise<boolea
 
     if (Date.now() >= deadline)
       return false
+
     await new Promise(resolve => setTimeout(resolve, Math.min(25, Math.max(deadline - Date.now(), 0))))
   }
 }
@@ -553,6 +568,7 @@ function effectiveCategory(m: DiscoveredModel): ModelCategory | undefined {
   // builders to handle.
   if (m.dashboard?.section)
     return m.dashboard.section as ModelCategory
+
   return m.category ?? 'data'
 }
 
@@ -870,6 +886,7 @@ export function pruneCsslessRenderCacheEntries(cacheDir: string): number {
 
   let pruned = 0
   let entries: string[]
+
   try {
     entries = readdirSync(cacheDir)
   }
@@ -880,7 +897,9 @@ export function pruneCsslessRenderCacheEntries(cacheDir: string): number {
   for (const name of entries) {
     if (!name.endsWith('.json'))
       continue
+
     const filePath = path.join(cacheDir, name)
+
     try {
       const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as { html?: unknown, entry?: { html?: unknown } }
       const html = typeof parsed?.html === 'string'
@@ -888,9 +907,11 @@ export function pruneCsslessRenderCacheEntries(cacheDir: string): number {
         : (typeof parsed?.entry?.html === 'string' ? parsed.entry.html : '')
       if (!html)
         continue
+
       const isFullDocument = /<!doctype\s+html|<html[\s>]/i.test(html)
       const hasClasses = /\bclass="/i.test(html)
       const hasGeneratedCss = /data-css=(?:"generated"|'generated')/i.test(html)
+
       if (isFullDocument && hasClasses && !hasGeneratedCss) {
         unlinkSync(filePath)
         pruned++

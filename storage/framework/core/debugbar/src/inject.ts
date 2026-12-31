@@ -46,22 +46,28 @@ export function extractCspScriptNonce(headers: Headers): string | undefined {
   const csp = headers.get('content-security-policy')
   if (!csp)
     return undefined
+
   const directives = new Map<string, string>()
+
   for (const raw of csp.split(';')) {
     const trimmed = raw.trim()
     if (!trimmed)
       continue
+
     const space = trimmed.search(/\s/)
     if (space < 0)
       continue
+
     const name = trimmed.slice(0, space).toLowerCase()
     const value = trimmed.slice(space + 1).trim()
     if (!directives.has(name))
       directives.set(name, value)
   }
+
   const source = directives.get('script-src') ?? directives.get('default-src')
   if (!source)
     return undefined
+
   const match = source.match(/'nonce-([^'\s]+)'/i)
   return match?.[1] || undefined
 }
@@ -81,6 +87,7 @@ export function isInjectableDocument(response: Response): boolean {
     return false
   if (response.headers.get('x-stx-fragment') === 'true')
     return false
+
   return response.headers.get('content-type')?.toLowerCase().startsWith('text/html') === true
 }
 
@@ -90,6 +97,7 @@ function supportedEncoding(response: Response): SupportedEncoding | undefined {
   const raw = response.headers.get('content-encoding')?.trim().toLowerCase()
   if (raw === 'gzip' || raw === 'br' || raw === 'deflate')
     return raw
+
   return undefined
 }
 
@@ -100,6 +108,7 @@ function isCompressedHtmlDocument(response: Response): boolean {
     return false
   if (response.headers.get('x-stx-fragment') === 'true')
     return false
+
   return response.headers.get('content-type')?.toLowerCase().startsWith('text/html') === true
 }
 
@@ -110,6 +119,7 @@ function isCompressedHtmlDocument(response: Response): boolean {
 export function injectDebugbar(response: Response, options: InjectOptions): Response | undefined {
   if (!isInjectableDocument(response))
     return undefined
+
   const nonce = options.nonce ?? extractCspScriptNonce(response.headers)
   const script = debugbarScriptTag(nonce ? { ...options, nonce } : options)
   let done = false
@@ -117,6 +127,7 @@ export function injectDebugbar(response: Response, options: InjectOptions): Resp
     element(body) {
       if (done)
         return
+
       done = true
       body.append(script, { html: true })
     },
@@ -158,6 +169,7 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
       return passthrough()
 
     let htmlText: string
+
     try {
       const decoded = encoding === 'gzip'
         ? await gunzipAsync(rawBytes, { maxOutputLength: MAX_COMPRESSED_HTML_BYTES })
@@ -166,6 +178,7 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
           : await inflateAsync(rawBytes, { maxOutputLength: MAX_COMPRESSED_HTML_BYTES })
       if (decoded.byteLength > MAX_COMPRESSED_HTML_BYTES)
         return passthrough()
+
       htmlText = new TextDecoder().decode(decoded)
     }
     catch {
@@ -214,10 +227,12 @@ export function withRecordId(response: Response, id: string, metrics?: ServerTim
   const parts = [`debugbar;desc="${id}"`]
   if (metrics && typeof metrics.totalMs === 'number' && Number.isFinite(metrics.totalMs))
     parts.push(`app;dur=${Math.max(0, metrics.totalMs).toFixed(2)};desc="Total"`)
+
   if (metrics && typeof metrics.queryCount === 'number' && metrics.queryCount > 0) {
     const dur = typeof metrics.sqlMs === 'number' && Number.isFinite(metrics.sqlMs) ? Math.max(0, metrics.sqlMs).toFixed(2) : '0.00'
     parts.push(`sql;dur=${dur};desc="${metrics.queryCount} ${metrics.queryCount === 1 ? 'query' : 'queries'}"`)
   }
+
   const entry = parts.join(', ')
   return withHeader(stamped, 'Server-Timing', timing ? `${timing}, ${entry}` : entry)
 }

@@ -197,6 +197,7 @@ export async function settleAuction(auctionId: number, opts: { markSettled?: boo
     .execute()) as unknown as PledgeRow[] | undefined
 
   const bidsByItem = new Map<number, BidRow[]>()
+
   for (const bid of bids ?? []) {
     const list = bidsByItem.get(bid.auction_item_id) ?? []
     list.push(bid)
@@ -240,6 +241,7 @@ export async function closingSoon(auctionId: number, withinMinutes: number, now:
   return (await fetchItems(auctionId)).filter((item) => {
     if (item.status !== 'open')
       return false
+
     const closes = effectiveCloseAt(item, auction.closes_at)
     return closes > now && closes <= cutoff
   })

@@ -11,6 +11,7 @@ export const eventsCollector: Collector = {
       const collection = current()
       if (!collection)
         return
+
       collection.push<EventEntry>('events', {
         name: String(type),
         at: collection.elapsed(),

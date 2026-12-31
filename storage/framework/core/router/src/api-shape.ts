@@ -30,6 +30,7 @@ export const JSON_CONTENT_TYPE: RegExp = /^\s*application\/(?:json|[^\s;]+\+json
 export function acceptMediaQuality(accept: string, mediaType: string): number {
   if (!accept)
     return -1
+
   const target = mediaType.toLowerCase()
   const matchJsonSuffix = target === 'application/json'
   let best = -1
@@ -39,20 +40,24 @@ export function acceptMediaQuality(accept: string, mediaType: string): number {
     const type = rawType.trim()
     if (!type)
       continue
+
     const exactMatch = type === target
     const suffixMatch = matchJsonSuffix && type.startsWith('application/') && type.endsWith('+json')
     if (!exactMatch && !suffixMatch)
       continue
 
     let q = 1
+
     for (const param of params) {
       const trimmed = param.trim()
+
       if (trimmed.startsWith('q=')) {
         const parsed = Number(trimmed.slice(2).trim())
         q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
         break
       }
     }
+
     if (q > best)
       best = q
   }
@@ -90,12 +95,15 @@ export function isApiRequest(req: Request | { headers: Headers }): boolean {
   if (headers.get('sec-fetch-dest') === 'document') return false
 
   const accept = headers.get('accept') || ''
+
   if (accept) {
     const htmlQ = acceptMediaQuality(accept, 'text/html')
+
     if (htmlQ > 0) {
       const jsonQ = acceptMediaQuality(accept, 'application/json')
       if (jsonQ > htmlQ)
         return true
+
       return false
     }
   }

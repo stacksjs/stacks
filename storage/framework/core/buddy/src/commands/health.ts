@@ -16,6 +16,7 @@ function formatStatusBadge(status: string): string {
   if (status === 'ok') return green('OK')
   if (status === 'warning') return yellow('WARNING')
   if (status === 'failed') return red('FAILED')
+
   return dim(status.toUpperCase())
 }
 
@@ -87,12 +88,15 @@ export function health(buddy: CLI): void {
           : undefined
 
         let timeoutMs: number | undefined
+
         if (options.timeout !== undefined && options.timeout !== '') {
           const parsed = Number.parseInt(String(options.timeout), 10)
+
           if (!Number.isFinite(parsed) || parsed <= 0) {
             await log.error(`Invalid --timeout value "${options.timeout}": expected a positive integer in milliseconds.`)
             process.exit(ExitCode.InvalidArgument)
           }
+
           timeoutMs = parsed
         }
 

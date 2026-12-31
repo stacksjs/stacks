@@ -51,8 +51,10 @@ export function splitCommandArguments(input: string): string[] {
   let current = ''
   let inWord = false
   let quote: '"' | '\'' | null = null
+
   for (let index = 0; index < input.length; index++) {
     const char = input[index]!
+
     if (quote) {
       if (char === quote)
         quote = null
@@ -62,6 +64,7 @@ export function splitCommandArguments(input: string): string[] {
         current += char
       continue
     }
+
     if (char === '"' || char === '\'') {
       quote = char
       inWord = true
@@ -81,8 +84,10 @@ export function splitCommandArguments(input: string): string[] {
       inWord = true
     }
   }
+
   if (quote)
     throw new CommandArgumentsError(`Close the ${quote === '"' ? 'double' : 'single'} quote.`)
+
   if (inWord)
     args.push(current)
   return args
@@ -153,7 +158,9 @@ function collect(stream: NodeJS.ReadableStream, limit: number): () => { text: st
   stream.on('data', (chunk: string) => {
     if (truncated)
       return
+
     text += chunk
+
     if (text.length > limit) {
       text = text.slice(0, limit)
       truncated = true
@@ -189,6 +196,7 @@ export async function runProjectCommand(projectRoot: string, command: string, ar
   const signalGroup = (signal: NodeJS.Signals): void => {
     if (!child.pid)
       return
+
     if (process.platform === 'win32') {
       try {
         const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
@@ -198,8 +206,10 @@ export async function runProjectCommand(projectRoot: string, command: string, ar
         try { child.kill(signal) }
         catch {}
       }
+
       return
     }
+
     try {
       process.kill(-child.pid, signal)
     }

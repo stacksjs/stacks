@@ -6,6 +6,7 @@ import { parseCdnPurgeArgs } from './purge-options'
 
 // `buddy cdn:purge` (stacksjs/stacks#3567): purge the configured CDN now.
 let request: CdnPurgeRequest
+
 try {
   request = parseCdnPurgeArgs(process.argv.slice(2))
 }
@@ -15,10 +16,12 @@ catch (error) {
 }
 
 const result = await purgeCdn(request)
+
 if (result.provider === 'none') {
   await log.error(result.results[0]?.error ?? 'No CDN is configured.')
   process.exit(1)
 }
+
 for (const batch of result.results) {
   const what = batch.kind === 'everything' ? 'everything' : `${batch.items.length} ${batch.kind}${batch.items.length === 1 ? '' : 's'}`
   if (batch.ok)
@@ -26,4 +29,5 @@ for (const batch of result.results) {
   else
     await log.error(`${result.provider}: could not purge ${what}: ${batch.error}`)
 }
+
 process.exit(result.ok ? 0 : 1)

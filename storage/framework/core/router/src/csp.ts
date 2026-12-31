@@ -85,10 +85,12 @@ export const CSP_PRESETS: Readonly<Record<CspPresetName, Readonly<Record<string,
 function getCspNonceStorage(): AsyncLocalStorage<string> {
   const g = globalThis as Record<symbol, unknown>
   let storage = g[CSP_NONCE_STORAGE_KEY] as AsyncLocalStorage<string> | undefined
+
   if (!storage) {
     storage = new AsyncLocalStorage<string>()
     g[CSP_NONCE_STORAGE_KEY] = storage
   }
+
   return storage
 }
 
@@ -141,9 +143,11 @@ export function stampHtmlCspNonces(html: string, nonce: string | undefined = get
     (full, tag?: string, attrs?: string, bodyAndClose?: string) => {
       if (!tag)
         return full
+
       const rawAttrs = attrs ?? ''
       if (/(?:^|\s)nonce\s*=/i.test(rawAttrs))
         return full
+
       return `<${tag} nonce="${safeNonce}"${rawAttrs}>${bodyAndClose ?? ''}`
     },
   )
@@ -156,12 +160,14 @@ export function cspOptionsUseNonce(options: CspBuilderOptions): boolean {
       const preset = CSP_PRESETS[presetName]
       if (!preset)
         continue
+
       for (const values of Object.values(preset)) {
         if (values.includes('\'nonce\'') || values.includes('nonce'))
           return true
       }
     }
   }
+
   if (options.directives) {
     for (const raw of Object.values(options.directives)) {
       if (typeof raw === 'string' && (raw === '\'nonce\'' || raw.includes('\'nonce\'')))
@@ -170,6 +176,7 @@ export function cspOptionsUseNonce(options: CspBuilderOptions): boolean {
         return true
     }
   }
+
   return false
 }
 
@@ -183,6 +190,7 @@ function sanitizeCspToken(value: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\r\n\0;]/.test(value))
     return ''
+
   return value.trim()
 }
 
@@ -194,19 +202,25 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
     const key = sanitizeCspToken(directive).toLowerCase()
     if (!key || !/^[a-z0-9-]+$/.test(key))
       return
+
     let list = merged.get(key)
+
     if (!list) {
       list = []
       merged.set(key, list)
     }
+
     for (const raw of values) {
       const trimmed = sanitizeCspToken(raw)
       if (!trimmed)
         continue
+
       let resolved: string | null = trimmed
+
       if (trimmed === '\'nonce\'' || trimmed === 'nonce') {
         resolved = safeNonce ? `'nonce-${safeNonce}'` : null
       }
+
       if (resolved && !list.includes(resolved))
         list.push(resolved)
     }
@@ -217,6 +231,7 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
       const preset = CSP_PRESETS[presetName]
       if (!preset)
         continue
+
       for (const [directive, values] of Object.entries(preset))
         appendValues(directive, values)
     }
@@ -226,12 +241,14 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
     for (const [directive, raw] of Object.entries(options.directives)) {
       if (raw === undefined || raw === false)
         continue
+
       if (raw === true) {
         const key = sanitizeCspToken(directive).toLowerCase()
         if (key && /^[a-z0-9-]+$/.test(key) && !merged.has(key))
           merged.set(key, [])
         continue
       }
+
       const list = typeof raw === 'string' ? raw.split(/\s+/).filter(Boolean) : raw
       appendValues(directive, list)
     }
@@ -241,17 +258,21 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
     if (!merged.has('upgrade-insecure-requests'))
       merged.set('upgrade-insecure-requests', [])
   }
+
   if (options.reportUri) {
     appendValues('report-uri', [options.reportUri])
   }
+
   if (options.reportTo) {
     appendValues('report-to', [options.reportTo])
   }
 
   const parts: string[] = []
+
   for (const [directive, values] of merged) {
     parts.push(values.length > 0 ? `${directive} ${values.join(' ')}` : directive)
   }
+
   return parts.join('; ')
 }
 
@@ -262,12 +283,15 @@ function normalizeViolationReports(parsed: unknown): CspViolationReport[] {
   // Reporting API v1 (`application/reports+json`): array of `{ type: 'csp-violation', body: {...} }`
   if (Array.isArray(parsed)) {
     const reports: CspViolationReport[] = []
+
     for (const item of parsed.slice(0, MAX_CSP_REPORTS_PER_REQUEST)) {
       if (!item || typeof item !== 'object')
         continue
+
       const rec = item as Record<string, unknown>
       if (rec.type !== undefined && rec.type !== 'csp-violation')
         continue
+
       const body = (rec.body && typeof rec.body === 'object' ? rec.body : rec) as Record<string, unknown>
       reports.push({
         type: 'reporting-api',
@@ -283,6 +307,7 @@ function normalizeViolationReports(parsed: unknown): CspViolationReport[] {
         raw: item,
       })
     }
+
     return reports
   }
 
@@ -313,8 +338,10 @@ export function summarizeCspReports(parsed: unknown): { directive: string, block
     const directive = (report.effectiveDirective || report.violatedDirective || '').split(' ')[0]!.toLowerCase()
     if (!/^[a-z-]{3,40}$/.test(directive))
       return []
+
     const raw = report.blockedUri ?? ''
     let blocked = 'unknown'
+
     if (raw.length <= MAX_CSP_FIELD_LENGTH) {
       try {
         const url = new URL(raw)
@@ -324,6 +351,7 @@ export function summarizeCspReports(parsed: unknown): { directive: string, block
         if (/^[a-z-]{1,40}$/i.test(raw)) blocked = raw
       }
     }
+
     return [{ directive, blocked }]
   })
 }
@@ -342,6 +370,7 @@ const CSP_REPORT_MAX_TRACKED_KEYS = 4096
 function clampCspField(value: string | undefined): string | undefined {
   if (typeof value !== 'string')
     return undefined
+
   return value.length > MAX_CSP_FIELD_LENGTH ? `${value.slice(0, MAX_CSP_FIELD_LENGTH)}…` : value
 }
 
@@ -349,6 +378,7 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
   const maxBytes = options.maxBytes ?? 64 * 1024
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
     throw new RangeError('maxBytes must be a positive safe integer')
+
   const rateCounters = new Map<string, { count: number, resetAt: number }>()
 
   return async (request: Request): Promise<Response> => {
@@ -358,9 +388,11 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
         || 'unknown'
       const now = Date.now()
       const bucket = rateCounters.get(rateKey)
+
       if (bucket && bucket.resetAt > now) {
         if (bucket.count >= CSP_REPORT_RATE_LIMIT)
           return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+
         bucket.count++
       }
       else {
@@ -368,10 +400,12 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
           const oldest = rateCounters.keys().next().value
           if (oldest !== undefined) rateCounters.delete(oldest)
         }
+
         rateCounters.set(rateKey, { count: 1, resetAt: now + CSP_REPORT_RATE_WINDOW_MS })
       }
 
       let trimmed: string
+
       try {
         trimmed = request.body || typeof Reflect.get(request, '_rawBody') === 'string'
           ? (await readTextBody(request, maxBytes)).trim()
@@ -380,10 +414,12 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
       catch (error) {
         return new Response(null, { status: error instanceof RequestBodyError ? error.status : 400 })
       }
+
       if (!trimmed)
         return new Response(null, { status: 204 })
 
       let parsed: unknown
+
       try {
         parsed = JSON.parse(trimmed)
       }
@@ -392,6 +428,7 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
       }
 
       const reports = normalizeViolationReports(parsed)
+
       for (const report of reports) {
         try {
           await log.warn('[csp] violation report', {

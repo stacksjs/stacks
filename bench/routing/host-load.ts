@@ -39,6 +39,7 @@ function parsePsCpuSeconds(value: string): number | null {
   const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(value)
   if (!match)
     return null
+
   const seconds = Number(match[1] ?? 0) * 86400
     + Number(match[2] ?? 0) * 3600
     + Number(match[3]) * 60
@@ -49,16 +50,20 @@ function parsePsCpuSeconds(value: string): number | null {
 /** Parse `ps -A -o pid=,time=,comm=` into cumulative CPU time per process. */
 export function parseProcessCpuTimes(output: string): Map<number, CpuTimeSample> {
   const samples = new Map<number, CpuTimeSample>()
+
   for (const line of output.split('\n')) {
     const match = /^\s*(\d+)\s+([\d\-.:]+)\s+(.+?)\s*$/.exec(line)
     if (!match)
       continue
+
     const pid = Number(match[1])
     const seconds = parsePsCpuSeconds(match[2]!)
     if (!Number.isSafeInteger(pid) || seconds == null)
       continue
+
     samples.set(pid, { seconds, command: match[3]! })
   }
+
   return samples
 }
 
@@ -72,10 +77,12 @@ export function parseProcessCpuTimes(output: string): Map<number, CpuTimeSample>
 export function parseProcStatCpuTime(stat: string, clockTicksPerSecond: number): CpuTimeSample | null {
   if (!Number.isSafeInteger(clockTicksPerSecond) || clockTicksPerSecond <= 0)
     return null
+
   const commandEnd = stat.lastIndexOf(')')
   const commandStart = stat.indexOf('(')
   if (commandStart === -1 || commandEnd < commandStart)
     return null
+
   const command = stat.slice(commandStart + 1, commandEnd)
   // Fields from `state` onward, so utime and stime are index 11 and 12.
   const fields = stat.slice(commandEnd + 2).split(' ')
@@ -83,6 +90,7 @@ export function parseProcStatCpuTime(stat: string, clockTicksPerSecond: number):
   const stime = Number(fields[12])
   if (!Number.isFinite(utime) || !Number.isFinite(stime))
     return null
+
   return { seconds: (utime + stime) / clockTicksPerSecond, command }
 }
 
@@ -122,6 +130,7 @@ export async function readProcProcessCpuTime(
       : clockTicksPerSecond
     if (ticks == null)
       return null
+
     return parseProcStatCpuTime(await readFile(`${procRoot}/${pid}/stat`, 'utf8'), ticks)
   }
   catch {
@@ -138,12 +147,14 @@ function selectBusyProcesses(processes: BusyProcess[]): BusyProcess[] {
 
   const contributors: BusyProcess[] = []
   let combinedCpu = 0
+
   for (const candidate of processes) {
     contributors.push(candidate)
     combinedCpu += candidate.cpuPercent
     if (combinedCpu >= BUSY_PROCESS_CPU_PERCENT)
       return contributors
   }
+
   return []
 }
 
@@ -165,20 +176,26 @@ export function busyProcessesFromSamples(
 ): BusyProcess[] {
   if (!(elapsedSeconds > 0))
     return []
+
   const processes: BusyProcess[] = []
+
   for (const [pid, sample] of after) {
     if (pid === ownPid)
       continue
+
     const previous = before.get(pid)
     // A process that appeared inside the window has no interval to compare
     // against; it is measured by the next check rather than guessed at here.
     if (!previous)
       continue
+
     const used = sample.seconds - previous.seconds
     if (!Number.isFinite(used) || used <= 0)
       continue
+
     processes.push({ pid, cpuPercent: (used / elapsedSeconds) * 100, command: sample.command })
   }
+
   return selectBusyProcesses(processes)
 }
 
@@ -187,12 +204,14 @@ async function readProcCpuTimes(procRoot = '/proc'): Promise<Map<number, CpuTime
     const clockTicksPerSecond = await readLinuxClockTicksPerSecond()
     if (clockTicksPerSecond == null)
       return null
+
     const entries = await readdir(procRoot)
     const samples = new Map<number, CpuTimeSample>()
     await Promise.all(entries.map(async (entry) => {
       const pid = Number(entry)
       if (!Number.isSafeInteger(pid) || pid <= 0)
         return
+
       const sample = await readProcProcessCpuTime(pid, procRoot, clockTicksPerSecond)
       if (sample)
         samples.set(pid, sample)
@@ -231,11 +250,13 @@ export async function detectBusyProcesses(): Promise<BusyProcess[]> {
   const before = await sampleCpuTimes()
   if (!before)
     return []
+
   const start = performance.now()
   await Bun.sleep(HOST_LOAD_SAMPLE_MS)
   const after = await sampleCpuTimes()
   if (!after)
     return []
+
   return busyProcessesFromSamples(before, after, (performance.now() - start) / 1000)
 }
 
@@ -244,6 +265,7 @@ export async function checkHostLoad(allowBusyHost: boolean, observed: Map<number
   if (active.length > 0 && !allowBusyHost) {
     throw new Error(`Host is busy: ${active.map(formatBusyProcess).join(', ')}. Stop competing work or pass --allow-busy-host for a direction-only run.`)
   }
+
   for (const process of active)
     observed.set(process.pid, process)
 }

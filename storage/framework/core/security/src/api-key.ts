@@ -25,6 +25,7 @@ export function apiKeyHint(key: string, prefix = ''): string {
   const secret = prefix && key.startsWith(prefix) ? key.slice(prefix.length) : key
   if (secret.length <= 8)
     return `${prefix}…`
+
   return `${prefix}${secret.slice(0, 4)}…${secret.slice(-4)}`
 }
 
@@ -36,6 +37,7 @@ export function apiKeyHint(key: string, prefix = ''): string {
 export function generateApiKey(prefix = '', bytes = 32): GeneratedApiKey {
   if (!Number.isInteger(bytes) || bytes < 16)
     throw new Error('An API key needs at least 16 random bytes')
+
   const key = `${prefix}${randomBytes(bytes).toString('base64url')}`
   return { key, hash: hashApiKey(key), hint: apiKeyHint(key, prefix) }
 }

@@ -185,16 +185,20 @@ export function escapeHtml(value: unknown): string {
 export function safeBuilderUrl(value: unknown, fallback = '#'): string {
   if (typeof value !== 'string')
     return fallback
+
   const trimmed = value.trim()
   if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
     return fallback
   if (trimmed.startsWith('#'))
     return trimmed
+
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\'))
       return fallback
+
     return trimmed
   }
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:'
@@ -271,6 +275,7 @@ export function viewPathToRoutePath(viewPath: string): string {
     return '/'
   if (clean.endsWith('/index'))
     return `/${clean.slice(0, -'/index'.length)}`
+
   return `/${clean}`
 }
 
@@ -436,12 +441,14 @@ function scrubDangerousUriStrings(value: unknown): unknown {
     return /^\s*(?:javascript|vbscript|data):/i.test(value) ? '#' : value
   if (Array.isArray(value))
     return value.map(item => scrubDangerousUriStrings(item))
+
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>))
       out[k] = scrubDangerousUriStrings(v)
     return out
   }
+
   return value
 }
 
@@ -468,20 +475,25 @@ export function normalizeBuilderDocument(raw: unknown, fallbackViewPath = 'landi
     const candidate = rawBlocks[i]
     if (!candidate || typeof candidate !== 'object')
       continue
+
     const rec = candidate as Record<string, unknown>
     if (!isPageBuilderBlockType(rec.type))
       continue
+
     const defaults = defaultBlockProps(rec.type)
     const rawProps = (rec.props && typeof rec.props === 'object' && !Array.isArray(rec.props))
       ? (rec.props as Record<string, unknown>)
       : {}
     let id = typeof rec.id === 'string' ? rec.id : ''
+
     if (!/^[a-z0-9_-]{2,64}$/i.test(id) || usedIds.has(id)) {
       let next = i
+
       do {
         id = makeBlockId(rec.type, next++)
       } while (usedIds.has(id) || reservedIds.has(id))
     }
+
     usedIds.add(id)
 
     blocks.push({
@@ -520,19 +532,24 @@ function sanitizeComponentTag(name: unknown): string {
 function renderCustomComponentAttrs(propsJson: unknown): string {
   if (typeof propsJson !== 'string' || !propsJson.trim())
     return ''
+
   try {
     const parsed = JSON.parse(propsJson) as Record<string, unknown>
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return ''
+
     const attrs: string[] = []
+
     for (const [key, val] of Object.entries(parsed)) {
       if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key))
         continue
+
       if (typeof val === 'string')
         attrs.push(`${key}="${escapeHtml(val)}"`)
       else if (typeof val === 'number' || typeof val === 'boolean')
         attrs.push(`:${key}="${String(val)}"`)
     }
+
     return attrs.length > 0 ? ` ${attrs.join(' ')}` : ''
   }
   catch {
@@ -900,6 +917,7 @@ export function parsePageBuilderFromStx(
     const parsed: unknown = JSON.parse(rawJson)
     if (!isEditableDocument(parsed))
       return { managed: false }
+
     return {
       managed: true,
       document: normalizeBuilderDocument(parsed, fallbackViewPath),
@@ -915,31 +933,38 @@ function walkStxDirectory(dir: string, include?: (path: string, directory: boole
     return acc
 
   let dirStat
+
   try {
     dirStat = lstatSync(dir)
   }
   catch {
     return acc
   }
+
   if (!dirStat.isDirectory() || dirStat.isSymbolicLink())
     return acc
 
   const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+
   for (const entry of entries) {
     if (acc.length >= MAX_SCANNED_FILES)
       break
     if (entry.name.startsWith('.'))
       continue
+
     const full = join(dir, entry.name)
     let stat
+
     try {
       stat = lstatSync(full)
     }
     catch {
       continue
     }
+
     if (stat.isSymbolicLink() || (include && !include(full, stat.isDirectory())))
       continue
+
     if (stat.isDirectory()) {
       walkStxDirectory(full, include, acc)
     }
@@ -947,6 +972,7 @@ function walkStxDirectory(dir: string, include?: (path: string, directory: boole
       acc.push(full)
     }
   }
+
   return acc
 }
 
@@ -961,6 +987,7 @@ export function scanProjectResources(projectRoot: string): ProjectResourcesInven
     const path = relative(viewsRoot, full).split(sep).join('/')
     if (directory)
       return !RESERVED_VIEW_DIRS.has(path.toLowerCase()) && path.split('/').length < MAX_VIEW_SEGMENTS
+
     const result = validateRelativeViewPath(path)
     return 'viewPath' in result && result.viewPath === path
   }
@@ -969,6 +996,7 @@ export function scanProjectResources(projectRoot: string): ProjectResourcesInven
     const relToViews = relative(viewsRoot, full).split(sep).join('/')
     const stats = lstatSync(full)
     let managed = false
+
     try {
       managed = parsePageBuilderFromStx(readFileSync(full, 'utf8'), relToViews).managed
     }
@@ -1080,6 +1108,7 @@ export function saveProjectViewDocument(
     const resourcesDir = resolve(projectRoot, 'resources')
     if (existsSync(resourcesDir) && lstatSync(resourcesDir).isSymbolicLink())
       return { error: 'Refusing to write through symbolic link at resources/.', status: 422 }
+
     assertNoSymlinkAncestors(viewsRoot, fullPath)
   }
   catch (err) {
@@ -1173,6 +1202,7 @@ function inferBrandFromPrompt(prompt: string, explicitTitle?: string): string {
 function inferPaletteFromPrompt(prompt: string, explicitPalette?: string): PageBuilderPalette {
   if (isPageBuilderPalette(explicitPalette))
     return explicitPalette
+
   const lower = prompt.toLowerCase()
   if (/\b(?:ocean|blue|cyan|marine|fintech|cloud)\b/.test(lower))
     return 'ocean'
@@ -1182,6 +1212,7 @@ function inferPaletteFromPrompt(prompt: string, explicitPalette?: string): PageB
     return 'sunset'
   if (/\b(?:light|minimal|editorial|paper|clean|magazine|portfolio)\b/.test(lower))
     return 'editorial'
+
   return 'midnight'
 }
 
@@ -1361,6 +1392,7 @@ function extractJsonObject(text: string): unknown | null {
   const lastBrace = candidate.lastIndexOf('}')
   if (firstBrace === -1 || lastBrace <= firstBrace)
     return null
+
   try {
     return JSON.parse(candidate.slice(firstBrace, lastBrace + 1))
   }
@@ -1411,6 +1443,7 @@ export async function generatePageWithAI(
       )
 
       const parsed = extractJsonObject(result.content)
+
       if (parsed && typeof parsed === 'object') {
         const merged = normalizeBuilderDocument({
           ...(parsed as Record<string, unknown>),

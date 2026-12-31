@@ -58,14 +58,18 @@ function isLocalOrTestEnv(): boolean {
 
 function getAppKey(): string {
   const k = process.env.APP_KEY?.trim()
+
   if (k) {
     if (k.length < 16)
       throw new Error('[email/unsubscribe] APP_KEY is too short (need ≥16 chars). Cannot sign unsubscribe URL.')
+
     return k
   }
+
   if (!isLocalOrTestEnv()) {
     throw new Error('[email/unsubscribe] APP_KEY is missing (need ≥16 chars). Cannot sign unsubscribe URL.')
   }
+
   ephemeralDevKey ??= randomBytes(32).toString('base64')
   return ephemeralDevKey
 }
@@ -74,6 +78,7 @@ function getVerificationKeys(): string[] {
   const primary = getAppKey()
   const rawPrev = process.env.APP_PREVIOUS_KEYS
   if (!rawPrev) return [primary]
+
   const prev = rawPrev
     .split(',')
     .map(k => k.trim())
@@ -95,6 +100,7 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
 function isCanonicalBase64Url(s: string): boolean {
   if (!BASE64URL_RE.test(s) || s.length % 4 === 1)
     return false
+
   return b64UrlEncode(b64UrlDecode(s)) === s
 }
 
@@ -106,6 +112,7 @@ function isCanonicalBase64Url(s: string): boolean {
  */
 export function createUnsubscribeToken(email: string, ttlSeconds: number = DEFAULT_TTL_SECONDS, scope?: string): string {
   if (!email) throw new Error('[email/unsubscribe] email is required')
+
   const exp = Math.floor(Date.now() / 1000) + Math.floor(ttlSeconds)
   const claims: UnsubscribeClaims = {
     email: String(email).trim().toLowerCase(),
@@ -136,8 +143,10 @@ export interface UnsubscribeVerification {
  */
 export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
   if (typeof token !== 'string') return { valid: false, reason: 'malformed' }
+
   const parts = token.split('.')
   if (parts.length !== 2) return { valid: false, reason: 'malformed' }
+
   const [payload, sig] = parts as [string, string]
   if (!isCanonicalBase64Url(payload) || !isCanonicalBase64Url(sig))
     return { valid: false, reason: 'malformed' }
@@ -147,31 +156,39 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
   catch { return { valid: false, reason: 'malformed' } }
 
   let verified = false
+
   for (const key of getVerificationKeys()) {
     const expectedSig = createHmac('sha256', key).update(`${UNSUBSCRIBE_MAC_DOMAIN}${payload}`).digest()
+
     if (provided.length === expectedSig.length && timingSafeEqual(provided, expectedSig)) {
       verified = true
       break
     }
   }
+
   if (!verified) {
     return { valid: false, reason: 'bad_signature' }
   }
 
   let claims: UnsubscribeClaims
+
   try {
     claims = JSON.parse(b64UrlDecode(payload).toString('utf8')) as UnsubscribeClaims
   }
   catch { return { valid: false, reason: 'malformed' } }
+
   if (!claims || typeof claims !== 'object' || claims.iss !== 'stacks') {
     return { valid: false, reason: 'malformed' }
   }
+
   if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || Math.floor(Date.now() / 1000) >= claims.exp) {
     return { valid: false, reason: 'expired' }
   }
+
   if (!claims.email || typeof claims.email !== 'string') {
     return { valid: false, reason: 'malformed' }
   }
+
   return {
     valid: true,
     email: claims.email,
@@ -194,19 +211,24 @@ export function buildUnsubscribeUrl(email: string, ttlSeconds?: number, options:
   const rawBase = (options.baseUrl || process.env.APP_URL || 'http://localhost').trim()
   if (/[\r\n\0<>]/.test(rawBase))
     throw new Error('[email/unsubscribe] baseUrl contains unsafe header characters')
+
   let parsedBase: URL
+
   try {
     parsedBase = new URL(rawBase)
   }
   catch {
     throw new Error('[email/unsubscribe] baseUrl must be a valid http(s) URL')
   }
+
   if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:')
     throw new Error('[email/unsubscribe] baseUrl must use http:// or https://')
+
   const base = rawBase.replace(/\/$/, '')
   const rawRoute = (options.routePrefix || DEFAULT_ROUTE).trim()
   if (/[\r\n\0<>]/.test(rawRoute))
     throw new Error('[email/unsubscribe] routePrefix contains unsafe header characters')
+
   const route = rawRoute.replace(/\/$/, '')
   const normalizedRoute = route.startsWith('/') ? route : `/${route}`
   return `${base}${normalizedRoute}/${token}`

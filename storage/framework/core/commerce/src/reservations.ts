@@ -113,6 +113,7 @@ export function formatReservationTime(minuteOfDay: number, use24Hour = false): {
   const time = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
   if (use24Hour)
     return { time, label: time }
+
   const period = hours >= 12 ? 'PM' : 'AM'
   const hour12 = hours % 12 === 0 ? 12 : hours % 12
   return { time, label: `${hour12}:${String(minutes).padStart(2, '0')} ${period}` }
@@ -131,21 +132,26 @@ export function reservationSlotsForDay(
     return []
   if (!hours.length)
     return generateReservationSlots(input)
+
   const weekday = new Date(input.date).getUTCDay()
   const step = Math.max(15, Math.min(60, Math.round(input.stepMinutes ?? 30)))
   const slots = new Map<string, ReservationSlot>()
+
   for (const service of hours) {
     const daysAgo = (weekday - service.dayOfWeek + 7) % 7
     if (service.isClosed || daysAgo > 1)
       continue
+
     const closeMinute = overnightClose(service.opensAt, service.closesAt) - daysAgo * MINUTES_PER_DAY
     if (closeMinute < 30)
       continue
+
     const first = service.opensAt - daysAgo * MINUTES_PER_DAY
     const openMinute = first < 0 ? first + Math.ceil(-first / step) * step : first
     for (const slot of generateReservationSlots({ ...input, openMinute, closeMinute }))
       slots.set(slot.time, slot)
   }
+
   return [...slots.values()].sort((a, b) => a.time.localeCompare(b.time))
 }
 
@@ -154,12 +160,14 @@ export function generateReservationSlots(input: ReservationSlotInput): Reservati
   const partySize = Number(input.partySize)
   if (!isPartySize(partySize) || !isCalendarDate(input.date))
     return []
+
   const openMinute = Math.max(0, Math.ceil(input.openMinute ?? 11 * 60 + 30))
   const closeMinute = Math.floor(input.closeMinute ?? 21 * 60 + 30)
   const step = Math.max(15, Math.min(60, Math.round(input.stepMinutes ?? 30)))
   const capacity = input.slotCapacity ?? 18
   if (!input.seatsFreeAt && (!Number.isSafeInteger(capacity) || capacity < partySize))
     return []
+
   const cashbackPercent = Math.max(0, Math.min(50, Math.round(Number(input.cashbackPercent ?? 0))))
   const booked = input.bookedByTime ?? {}
   const minAllowedMinute = typeof input.nowMinute === 'number' && Number.isFinite(input.nowMinute)
@@ -169,16 +177,20 @@ export function generateReservationSlots(input: ReservationSlotInput): Reservati
   const slots: ReservationSlot[] = []
   // Stop 30 minutes before close so diners can actually finish a meal.
   const lastSeating = Math.min(MINUTES_PER_DAY - 1, closeMinute - 30)
+
   for (let m = openMinute; m <= lastSeating; m += step) {
     if (minAllowedMinute >= 0 && m < minAllowedMinute)
       continue
+
     const { time, label } = formatReservationTime(m, input.use24Hour)
     const used = Math.max(0, Number(booked[time] ?? 0))
     if (input.timeZone && possibleInstants(`${input.date}T${time}`, input.timeZone).length === 0)
       continue
+
     const remaining = input.seatsFreeAt
       ? input.seatsFreeAt(m, m + (input.sittingMinutes ?? 30))
       : Math.max(0, capacity - used)
+
     if (Number.isSafeInteger(remaining) && remaining >= partySize) {
       slots.push({
         time,
@@ -188,6 +200,7 @@ export function generateReservationSlots(input: ReservationSlotInput): Reservati
       })
     }
   }
+
   return slots
 }
 
@@ -229,6 +242,7 @@ export function validateReservationRequest(input: ReservationRequestInput): Rese
   const guestPhone = String(input.guestPhone ?? '').trim()
   if (guestPhone && (!/^\+?[\d\s().-]{6,31}$/.test(guestPhone) || guestPhone.replace(/\D/g, '').length < 6))
     return { ok: false, field: 'phone', reason: 'Enter a valid phone number.' }
+
   const notes = String(input.notes ?? '').trim().slice(0, 300)
 
   return { ok: true, guestName, partySize, date, time, guestPhone, notes }
@@ -243,6 +257,7 @@ export function priceRangeForTier(priceTier: number | null | undefined, currency
     return `${format.format(high!)} and under`
   if (high === null)
     return `${format.format(low)} and over`
+
   return `${format.format(low)} to ${format.format(high)}`
 }
 
@@ -306,9 +321,11 @@ export function filterUpcomingReservations<T extends { status?: string, reserved
     const active = options.active?.(r) ?? !['cancelled', 'canceled', 'completed', 'no_show', 'seated'].includes(status)
     if (!active)
       return false
+
     const date = String(r.reservedDate ?? '').slice(0, 10)
     if (!date)
       return options.keepUndated === true
+
     const cutoff = todayIso?.slice(0, 10) ?? todayIn(r.timeZone || 'UTC', now)
     return isCalendarDate(date) && date >= cutoff
   })

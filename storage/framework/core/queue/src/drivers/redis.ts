@@ -81,6 +81,7 @@ export function backoffDelayMs(backoff: BunJobOptions['backoff'], attemptsMade: 
     return 0
   if (Array.isArray(backoff))
     return Number(backoff[Math.min(Math.max(attemptsMade - 1, 0), backoff.length - 1)]) || 0
+
   return backoff.type === 'exponential' ? backoff.delay * 2 ** Math.max(attemptsMade - 1, 0) : backoff.delay
 }
 
@@ -94,6 +95,7 @@ export function remainingBackoff(backoff: BunJobOptions['backoff'], used: number
     return backoff
   if (Array.isArray(backoff))
     return backoff.length > 0 ? backoff.slice(Math.min(used, backoff.length - 1)) : backoff
+
   return backoff.type === 'exponential' ? { ...backoff, delay: backoff.delay * 2 ** used } : backoff
 }
 
@@ -493,10 +495,12 @@ const sharedQueues = new Map<string, RedisQueue<unknown>>()
 export function sharedRedisQueue<T = unknown>(name: string, config: RedisConnectionConfig): RedisQueue<T> {
   const key = `${name}\u0000${JSON.stringify(config)}`
   let queue = sharedQueues.get(key)
+
   if (!queue) {
     queue = new RedisQueue<T>(name, config) as unknown as RedisQueue<unknown>
     sharedQueues.set(key, queue)
   }
+
   return queue as unknown as RedisQueue<T>
 }
 
@@ -535,6 +539,7 @@ export class StacksQueueManager {
       if (!config) {
         throw new Error(`Queue "${queueName}" not configured`)
       }
+
       queue = new RedisQueue(queueName, config)
       this.queues.set(queueName, queue)
     }

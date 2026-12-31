@@ -149,6 +149,7 @@ async function execLockSql(session: LockSession, sql: string): Promise<unknown> 
   const result = session.unsafe(sql)
   if (result && typeof result === 'object' && typeof (result as { execute?: unknown }).execute === 'function')
     return await (result as { execute: () => Promise<unknown> }).execute()
+
   return await result
 }
 
@@ -162,6 +163,7 @@ async function openLockSession(adminDb: LockableDb): Promise<LockSession> {
     return await adminDb.sql.reserve()
   if (adminDb.client && typeof adminDb.client.reserve === 'function')
     return await adminDb.client.reserve()
+
   return adminDb
 }
 
@@ -184,7 +186,9 @@ async function acquirePostgresLock(
         return {
           release: async () => {
             if (released) return
+
             released = true
+
             try {
               await execLockSql(session, `SELECT pg_advisory_unlock(${key1}, ${key2})`)
             }
@@ -233,7 +237,9 @@ async function acquireMySqlLock(
         return {
           release: async () => {
             if (released) return
+
             released = true
+
             try {
               await execLockSql(session, `SELECT RELEASE_LOCK('${LOCK_NAME}')`)
             }
@@ -278,12 +284,15 @@ async function acquireSqliteLock(
 
   while (true) {
     const token = randomUUID()
+
     if (tryCreateLockFile(path, token)) {
       let released = false
       return {
         release: async () => {
           if (released) return
+
           released = true
+
           try {
             // Verify we still own the lock file before unlinking it so a
             // stalled holder cannot delete a peer's freshly reclaimed lock.
@@ -291,6 +300,7 @@ async function acquireSqliteLock(
             const parsed = JSON.parse(raw) as { token?: unknown }
             if (parsed.token !== token)
               return
+
             unlinkSync(path)
           }
           catch {
@@ -322,6 +332,7 @@ async function acquireSqliteLock(
 function tryCreateLockFile(path: string, token: string): boolean {
   try {
     const fd = openSync(path, 'wx')
+
     try {
       const payload = JSON.stringify({ pid: process.pid, host: hostname(), token, startedAt: new Date().toISOString() })
       writeFileSync(fd, Buffer.from(payload, 'utf8'))
@@ -329,6 +340,7 @@ function tryCreateLockFile(path: string, token: string): boolean {
     finally {
       closeSync(fd)
     }
+
     return true
   }
   catch (e) {
@@ -348,6 +360,7 @@ function reclaimIfStale(path: string): void {
     const owner = lockOwner(path)
     if (owner === 'alive') return
     if (owner === 'unknown' && Date.now() - statSync(path).mtimeMs <= STALE_LOCK_MS) return
+
     try {
       unlinkSync(path)
     }
@@ -376,16 +389,19 @@ function reclaimIfStale(path: string): void {
 function lockOwner(path: string): 'alive' | 'dead' | 'unknown' {
   let pid: unknown
   let host: unknown
+
   try {
     ({ pid, host } = JSON.parse(readFileSync(path, 'utf8')) as { pid?: unknown, host?: unknown })
   }
   catch {
     return 'unknown'
   }
+
   if (host !== hostname())
     return 'unknown'
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0)
     return 'unknown'
+
   try {
     process.kill(pid, 0)
     return 'alive'
@@ -413,6 +429,7 @@ function sleepWithJitter(ms: number): Promise<void> {
 function extractFirstBool(result: unknown, column: string): boolean {
   const row = pluckFirstRow(result)
   if (!row) return false
+
   const value = firstColumnValue(row, column)
   return value === true || value === 1 || value === '1' || value === 't'
 }
@@ -420,9 +437,11 @@ function extractFirstBool(result: unknown, column: string): boolean {
 function extractFirstInt(result: unknown, column: string): number | null {
   const row = pluckFirstRow(result)
   if (!row) return null
+
   const value = firstColumnValue(row, column)
   if (typeof value === 'number') return value
   if (typeof value === 'string' && /^-?\d+$/.test(value)) return Number.parseInt(value, 10)
+
   return null
 }
 
@@ -434,8 +453,10 @@ function extractFirstInt(result: unknown, column: string): number | null {
  */
 function firstColumnValue(row: unknown, column: string): unknown {
   if (!row || typeof row !== 'object') return undefined
+
   const record = row as Record<string, unknown>
   if (column in record) return record[column]
+
   const values = Object.values(record)
   return values.length === 1 ? values[0] : undefined
 }
@@ -445,6 +466,7 @@ function pluckFirstRow(result: unknown): unknown {
   if (Array.isArray(result)) return result[0]
   if (typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
     return (result as { rows: unknown[] }).rows[0]
+
   return null
 }
 
@@ -484,6 +506,7 @@ export async function acquireLibsqlMigrationLock(
 
   const start = Date.now()
   let backoff = INITIAL_BACKOFF_MS
+
   while (true) {
     await run(`DELETE FROM "${LIBSQL_LOCK_TABLE}" WHERE name = ? AND heartbeat_at < ?`, [LOCK_NAME, Date.now() - staleMs])
     await run(`INSERT INTO "${LIBSQL_LOCK_TABLE}" (name, holder, heartbeat_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING`, [LOCK_NAME, holder, Date.now()])
@@ -500,8 +523,10 @@ export async function acquireLibsqlMigrationLock(
       return {
         release: async () => {
           if (released) return
+
           released = true
           clearInterval(heartbeat)
+
           try {
             await run(`DELETE FROM "${LIBSQL_LOCK_TABLE}" WHERE name = ? AND holder = ?`, [LOCK_NAME, holder])
           }

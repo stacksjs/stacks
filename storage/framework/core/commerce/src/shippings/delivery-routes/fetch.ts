@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type DeliveryRouteJsonResponse = RowOf<'delivery_routes'>
 import { db } from '@stacksjs/database/runtime'
 

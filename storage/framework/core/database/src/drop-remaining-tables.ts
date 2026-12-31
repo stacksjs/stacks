@@ -20,6 +20,7 @@ export async function dropRemainingTables(dialect: DropDialect): Promise<void> {
 
   if (dialect === 'sqlite') {
     await run('PRAGMA foreign_keys = OFF')
+
     try {
       // Virtual tables first: dropping one removes its shadow tables, which
       // would otherwise be listed and dropped out from under it.
@@ -34,6 +35,7 @@ export async function dropRemainingTables(dialect: DropDialect): Promise<void> {
     finally {
       await run('PRAGMA foreign_keys = ON')
     }
+
     return
   }
 
@@ -43,7 +45,9 @@ export async function dropRemainingTables(dialect: DropDialect): Promise<void> {
     )
     if (remaining.length === 0)
       return
+
     await run('SET FOREIGN_KEY_CHECKS = 0')
+
     try {
       for (const row of remaining) {
         const name = String(row.name ?? row.NAME ?? row.TABLE_NAME)
@@ -53,6 +57,7 @@ export async function dropRemainingTables(dialect: DropDialect): Promise<void> {
     finally {
       await run('SET FOREIGN_KEY_CHECKS = 1')
     }
+
     return
   }
 

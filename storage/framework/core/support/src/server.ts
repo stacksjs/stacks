@@ -40,15 +40,20 @@ function parseIpv4Octets(host: string): [number, number, number, number] | null 
   const parts = host.split('.')
   if (parts.length !== 4)
     return null
+
   const out: number[] = []
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const n = Number(part)
     if (n < 0 || n > 255)
       return null
+
     out.push(n)
   }
+
   return out as [number, number, number, number]
 }
 
@@ -76,6 +81,7 @@ function isBlockedPrivateIpv4(octets: [number, number, number, number]): boolean
     return true
   if (a >= 224)
     return true
+
   return false
 }
 
@@ -85,23 +91,29 @@ function parseIpv6Groups(address: string): number[] | null {
   if (zone !== -1)
     text = text.slice(0, zone)
   const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+
   if (dotted) {
     const v4 = parseIpv4Octets(dotted[2]!)
     if (!v4)
       return null
+
     text = `${dotted[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
   }
+
   const halves = text.split('::')
   if (halves.length > 2)
     return null
+
   const head = halves[0] ? halves[0].split(':') : []
   const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
   const missing = 8 - head.length - tail.length
   if ((halves.length === 1 && missing !== 0) || missing < 0)
     return null
+
   const groups = [...head, ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => '0'), ...tail]
   if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group)))
     return null
+
   return groups.map(group => Number.parseInt(group, 16))
 }
 
@@ -109,6 +121,7 @@ function isBlockedPrivateIpv6(address: string): boolean {
   const g = parseIpv6Groups(address)
   if (!g)
     return true
+
   const embeddedV4: [number, number, number, number] = [
     (g[6]! >> 8) & 0xFF,
     g[6]! & 0xFF,
@@ -133,6 +146,7 @@ function isBlockedPrivateIpv6(address: string): boolean {
   // 6to4 2002::/16
   if (g[0] === 0x2002)
     return isBlockedPrivateIpv4([(g[1]! >> 8) & 0xFF, g[1]! & 0xFF, (g[2]! >> 8) & 0xFF, g[2]! & 0xFF])
+
   return (g[0]! & 0xFE00) === 0xFC00 // ULA fc00::/7
     || (g[0]! & 0xFFC0) === 0xFE80 // link-local fe80::/10
     || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
@@ -146,12 +160,15 @@ function isBlockedPrivateIpv6(address: string): boolean {
 function isBlockedIpAddress(ip: string): boolean {
   const unwrapped = ip.trim().replace(/^\[|\]$/g, '')
   const family = isIP(unwrapped.split('%')[0]!)
+
   if (family === 4) {
     const octets = parseIpv4Octets(unwrapped)
     return octets ? isBlockedPrivateIpv4(octets) : true
   }
+
   if (family === 6)
     return isBlockedPrivateIpv6(unwrapped)
+
   return true
 }
 
@@ -161,6 +178,7 @@ function isBlockedSsrfHost(hostname: string): boolean {
 
   // Cloud metadata & internal-only DNS suffixes (strip trailing FQDN dots)
   const fqdnStripped = unwrapped.replace(/\.+$/, '')
+
   if (
     !fqdnStripped
     || fqdnStripped === 'localhost'
@@ -200,6 +218,7 @@ function serviceUrl(input: string, allowPrivateHosts = false): string {
     throw new SupportError('configuration')
   if (!allowPrivateHosts && isBlockedSsrfHost(url.hostname))
     throw new SupportError('configuration')
+
   return url.toString().replace(/\/$/, '')
 }
 
@@ -212,6 +231,7 @@ async function resolveBeforeAbort<T>(pending: () => Promise<T>, signal: AbortSig
   })
   const work = Promise.resolve().then(pending)
   work.catch(() => {})
+
   try {
     return await Promise.race([work, aborted])
   }
@@ -228,6 +248,7 @@ async function resolveSystemAddresses(hostname: string): Promise<string[]> {
 function pinRequestTarget(parsed: URL, address: string | undefined, init: RequestInit): [string, RequestInit] {
   if (!address)
     return [parsed.href, init]
+
   const pinned = new URL(parsed.href)
   pinned.hostname = isIP(address) === 6 ? `[${address}]` : address
   const headers = new Headers(init.headers)
@@ -271,13 +292,16 @@ function statusCode(status: number): SupportErrorCode {
   if (status === 409) return 'conflict'
   if (status === 429 || status === 402) return 'quota_exceeded'
   if (status === 400 || status === 422) return 'validation'
+
   return 'unavailable'
 }
 
 async function readBoundedJson(response: Response, maxBytes: number, signal: AbortSignal): Promise<unknown> {
   const declaredLength = response.headers?.get('content-length')
+
   if (declaredLength !== null && declaredLength !== undefined) {
     const parsedLength = Number(declaredLength)
+
     if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
       void response.body?.cancel().catch(() => {})
       throw new SupportError('bad_response', response.status, 'upstream')
@@ -285,12 +309,14 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
   }
 
   let rawText: string
+
   if (response.body && typeof response.body.getReader === 'function') {
     const reader = response.body.getReader()
     const cancel = () => { void reader.cancel().catch(() => {}) }
     signal.addEventListener('abort', cancel, { once: true })
     const chunks: Uint8Array[] = []
     let totalBytes = 0
+
     try {
       while (true) {
         const { done, value } = await reader.read()
@@ -299,11 +325,14 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
           break
         if (!value || value.byteLength === 0)
           continue
+
         totalBytes += value.byteLength
+
         if (totalBytes > maxBytes) {
           cancel()
           throw new SupportError('bad_response', response.status, 'upstream')
         }
+
         chunks.push(value)
       }
     }
@@ -312,18 +341,22 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
         throw error
       if (signal.aborted)
         throw new SupportError('timeout', 0, 'upstream')
+
       throw new SupportError('bad_response', response.status, 'upstream')
     }
     finally {
       signal.removeEventListener('abort', cancel)
       reader.releaseLock()
     }
+
     const merged = new Uint8Array(totalBytes)
     let offset = 0
+
     for (const chunk of chunks) {
       merged.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     rawText = textDecoder.decode(merged)
   }
   else {
@@ -333,8 +366,10 @@ async function readBoundedJson(response: Response, maxBytes: number, signal: Abo
     catch {
       if (signal.aborted)
         throw new SupportError('timeout', 0, 'upstream')
+
       throw new SupportError('bad_response', response.status, 'upstream')
     }
+
     if (textEncoder.encode(rawText).byteLength > maxBytes)
       throw new SupportError('bad_response', response.status, 'upstream')
   }
@@ -352,11 +387,13 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
   const options = { ...settings }
   if (!nonEmpty(options.key, 4096) || !nonEmpty(options.project) || (options.readKey !== undefined && !nonEmpty(options.readKey, 4096)))
     throw new SupportError('configuration')
+
   const base = `${serviceUrl(options.url ?? 'https://hq.support', options.allowPrivateHosts)}/api/v1/projects/${encodeURIComponent(options.project)}`
   const fetcher = options.fetch ?? globalThis.fetch
   const timeoutMs = options.timeoutMs ?? 10000
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 120000)
     throw new SupportError('configuration')
+
   const maxResponseBytes = options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0)
     throw new SupportError('configuration')
@@ -370,21 +407,27 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
     const fullUrl = `${base}${path}`
     const parsedTarget = new URL(fullUrl)
     const usingNativeFetch = !options.fetch && fetcher === NATIVE_FETCH
+
     try {
       const body = input === undefined ? undefined : JSON.stringify(input)
       let pinnedAddresses: readonly string[] = []
+
       if (!options.allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
+
         if (!isIP(host.split('%')[0]!)) {
           let addresses: readonly string[]
+
           try {
             addresses = await resolveBeforeAbort(() => (options.resolve ?? resolveSystemAddresses)(host), controller.signal)
           }
           catch {
             throw new SupportError(controller.signal.aborted ? 'timeout' : 'network', 0, 'upstream')
           }
+
           if (!addresses.length || addresses.some(isBlockedIpAddress))
             throw new SupportError('configuration', 0, 'local')
+
           pinnedAddresses = addresses
         }
       }
@@ -407,11 +450,14 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
       }
 
       let response: Response
+
       if (usingNativeFetch && pinnedAddresses.length > 0) {
         let lastErr: unknown
         let fetched: Response | undefined
+
         for (let i = 0; i < pinnedAddresses.length; i++) {
           const [targetUrl, finalInit] = pinRequestTarget(parsedTarget, pinnedAddresses[i], init)
+
           try {
             fetched = await fetchBeforeTimeout(targetUrl, finalInit)
             break
@@ -422,22 +468,28 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
               throw err
           }
         }
+
         if (!fetched) throw lastErr
+
         response = fetched
       }
       else {
         response = await fetchBeforeTimeout(fullUrl, init)
       }
+
       if (!response.ok) {
         void response.body?.cancel().catch(() => {})
         throw new SupportError(statusCode(response.status), response.status, 'upstream')
       }
+
       const value = await readBoundedJson(response, maxResponseBytes, controller.signal)
       if (!check(value)) throw new SupportError('bad_response', response.status, 'upstream')
+
       return value
     }
     catch (error) {
       if (error instanceof SupportError) throw error
+
       throw new SupportError(controller.signal.aborted ? 'timeout' : 'network', 0, 'upstream')
     }
     finally { clearTimeout(timer) }
@@ -448,6 +500,7 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
     validate(input.body, 20000)
     validate(input.idempotencyKey, 200)
     if (!['public', 'internal'].includes(input.visibility)) throw new SupportError('validation')
+
     return request(`/conversations/${encodeURIComponent(id)}/messages`, (value): value is SupportMessageResponse => record(value) && message(value.message) && value.message.conversation_id === id, input, input.idempotencyKey)
   }
 
@@ -480,10 +533,13 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         validate(id)
         const params = new URLSearchParams()
         if (query.cursor !== undefined) { validate(query.cursor, 2048); params.set('cursor', query.cursor) }
+
         if (query.limit !== undefined) {
           if (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100) throw new SupportError('validation')
+
           params.set('limit', String(query.limit))
         }
+
         return request(`/conversations/${encodeURIComponent(id)}/messages${params.size ? `?${params}` : ''}`, (value): value is MessagePage => messagePage(value) && value.messages.every(item => item.conversation_id === id), undefined, undefined, true)
       },
       close(id: string, input: CloseConversationInput) {
@@ -497,10 +553,13 @@ export function createSupportClient(settings: SupportClientOptions): SupportClie
         const params = new URLSearchParams()
         if (query.cursor !== undefined) { validate(query.cursor, 2048); params.set('cursor', query.cursor) }
         if (query.status !== undefined) { validate(query.status); params.set('status', query.status) }
+
         if (query.limit !== undefined) {
           if (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100) throw new SupportError('validation')
+
           params.set('limit', String(query.limit))
         }
+
         return request(`/conversations${params.size ? `?${params}` : ''}`, page, undefined, undefined, true)
       },
     },
@@ -540,6 +599,7 @@ async function hmacSha256Hex(secret: string, messageText: string): Promise<strin
 function constantTimeHexEqual(a: string, b: string): boolean {
   if (a.length !== b.length || a.length === 0)
     return false
+
   let diff = 0
   for (let i = 0; i < a.length; i++)
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
@@ -554,6 +614,7 @@ export async function signSupportWebhookPayload(
 ): Promise<string> {
   if (!secret || !Number.isSafeInteger(timestampSeconds) || timestampSeconds < 0)
     throw new SupportError('validation')
+
   const raw = typeof payload === 'string' ? payload : textDecoder.decode(payload)
   const digest = await hmacSha256Hex(secret, `${timestampSeconds}.${raw}`)
   return `t=${timestampSeconds},v1=${digest}`
@@ -581,8 +642,10 @@ export async function verifySupportWebhookSignature(options: VerifyWebhookSignat
       const trimmed = part.trim()
       const eq = trimmed.indexOf('=')
       if (eq <= 0) continue
+
       const k = trimmed.slice(0, eq).trim()
       const v = trimmed.slice(eq + 1).trim()
+
       if (k === 't' && /^\d+$/.test(v)) {
         const parsedTs = Number(v)
         if (Number.isSafeInteger(parsedTs))
@@ -617,10 +680,12 @@ export async function verifySupportWebhookSignature(options: VerifyWebhookSignat
 
   const signedContent = timestampSec !== null ? `${timestampSec}.${raw}` : raw
   const expected = await hmacSha256Hex(secret, signedContent)
+
   for (const candidate of candidates) {
     if (constantTimeHexEqual(candidate, expected))
       return true
   }
+
   return false
 }
 
@@ -646,13 +711,17 @@ export async function createAuthenticatedSupportSession(
 ): Promise<CustomerSession> {
   const user = await request.user()
   if (!user || !['string', 'number'].includes(typeof user.id) || (typeof user.id === 'number' && !Number.isSafeInteger(user.id)) || !String(user.id).trim()) throw new SupportError('unauthorized', 401)
+
   const encodedUserId = encodeURIComponent(String(user.id))
   let externalId = `user:${encodedUserId}`
+
   if (options.resolveTenant) {
     const tenant = await options.resolveTenant(request)
     if (!['string', 'number'].includes(typeof tenant) || (typeof tenant === 'number' && !Number.isSafeInteger(tenant)) || !String(tenant).trim()) throw new SupportError('forbidden', 403)
+
     externalId = `tenant:${encodeURIComponent(String(tenant))}:user:${encodedUserId}`
   }
+
   const identity = { externalId, ...(options.expose?.includes('email') && typeof user.email === 'string' ? { email: user.email } : {}), ...(options.expose?.includes('name') && typeof user.name === 'string' ? { name: user.name } : {}) }
   return await client.createSession(identity)
 }
@@ -668,6 +737,7 @@ export function canonicalJson(value: unknown): string {
     return JSON.stringify(value) ?? 'null'
   if (Array.isArray(value))
     return `[${value.map(item => canonicalJson(item)).join(',')}]`
+
   const record = value as Record<string, unknown>
   const entries = Object.keys(record)
     .sort()
@@ -680,18 +750,23 @@ export function canonicalJson(value: unknown): string {
 export function canonicalOrigin(raw: string, options: CanonicalOriginOptions = {}): string | null {
   if (typeof raw !== 'string' || !raw.trim() || raw.length > 2048)
     return null
+
   let parsed: URL
+
   try {
     parsed = new URL(raw.trim())
   }
   catch {
     return null
   }
+
   if (parsed.username || parsed.password || parsed.search || parsed.hash)
     return null
+
   const isLoopback = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase())
   if (parsed.protocol !== 'https:' && !(options.allowLoopbackHttp && isLoopback))
     return null
+
   return parsed.origin
 }
 
@@ -703,5 +778,6 @@ export function sanitizeFilename(raw: string, fallback = 'file', maxLength = 200
     .slice(0, maxLength)
   if (!cleaned || cleaned === '.' || cleaned === '..')
     return fallback
+
   return cleaned
 }

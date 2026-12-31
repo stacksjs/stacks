@@ -27,10 +27,12 @@ interface PendingSource {
  */
 function rememberSource(collection: Collection, sql: string): void {
   let pending = collection.get<PendingSource[]>('queries:pending')
+
   if (!pending) {
     pending = []
     collection.set('queries:pending', pending)
   }
+
   if (pending.length < 200)
     pending.push({ sql, source: callerSource() })
 }
@@ -39,10 +41,12 @@ function takeSource(collection: Collection, sql: string): string | undefined {
   const pending = collection.get<PendingSource[]>('queries:pending')
   if (!pending)
     return undefined
+
   for (let index = pending.length - 1; index >= 0; index--) {
     if (pending[index]!.sql === sql)
       return pending.splice(index, 1)[0]!.source
   }
+
   return undefined
 }
 
@@ -66,6 +70,7 @@ export function createQueryHooks({ current, config }: Pick<CollectorContext, 'cu
     const collection = current()
     if (!collection || typeof event?.sql !== 'string' || isBookkeepingSql(event.sql))
       return
+
     const duration = typeof event.durationMs === 'number' ? event.durationMs : 0
     const safeSql = redactString(event.sql)
     collection.push<QueryEntry>('queries', {

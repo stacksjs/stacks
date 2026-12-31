@@ -28,6 +28,7 @@ export function resolveUpgradeContext(options: {
   canary?: boolean
   stable?: boolean
 }, currentChannel: 'stable' | 'canary', latestStableRef: string): UpgradeContext {
+
   const targetVersion = options.version
 
   if (targetVersion) {
@@ -74,6 +75,7 @@ export function pickLatestStableTag(tags: string[]): string | null {
   for (const tag of tags) {
     const m = re.exec(tag.trim())
     if (!m) continue
+
     const parts: [number, number, number] = [Number(m[1]), Number(m[2]), Number(m[3])]
     if (!best || compareVersionParts(parts, best.parts) > 0)
       best = { tag: tag.trim(), parts }
@@ -250,6 +252,7 @@ export function shouldShortCircuit(args: {
   synced: SyncedVersion | null
   channel: 'stable' | 'canary'
 }): boolean {
+
   const { force, targetVersion, remoteSha, synced, channel } = args
   if (force || targetVersion)
     return false
@@ -395,7 +398,9 @@ export function detectLocalStacks(projectRoot: string): string | null {
 
   for (const candidate of candidates) {
     if (!candidate) continue
+
     const marker = join(candidate, 'storage', 'framework', 'core', 'buddy', 'package.json')
+
     try {
       if (existsSync(marker) && resolve(candidate) !== resolve(projectRoot))
         return resolve(candidate)
@@ -456,6 +461,7 @@ export async function snapshotTree(root: string, skip: string[] = []): Promise<M
   while (stack.length > 0) {
     const { abs, rel } = stack.pop()!
     let entries: string[]
+
     try {
       entries = readdirSync(abs)
     }
@@ -465,10 +471,12 @@ export async function snapshotTree(root: string, skip: string[] = []): Promise<M
 
     for (const name of entries) {
       if (skipSet.has(name)) continue
+
       const childAbs = join(abs, name)
       const childRel = rel ? `${rel}/${name}` : name
 
       let info: Stats
+
       try {
         info = statSync(childAbs)
       }
@@ -522,6 +530,7 @@ export function diffSnapshots(
   }
 
   let removed = 0
+
   for (const rel of before.keys()) {
     if (!after.has(rel)) removed++
   }

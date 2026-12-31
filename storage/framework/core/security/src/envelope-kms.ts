@@ -36,10 +36,12 @@ function deriveKek(kek: string | Buffer, kekId: string): Buffer {
   if (typeof kekId !== 'string' || kekId.trim().length === 0) {
     throw new RangeError('Key Encryption Key identifier (kekId) must be a non-empty string')
   }
+
   const keyMaterial = typeof kek === 'string' ? Buffer.from(kek, 'utf8') : kek
   if (!Buffer.isBuffer(keyMaterial) || keyMaterial.length === 0 || (typeof kek === 'string' && kek.trim().length === 0)) {
     throw new RangeError('Key Encryption Key (KEK) must not be empty')
   }
+
   return Buffer.from(hkdfSync('sha256', keyMaterial, HKDF_SALT, Buffer.from(`stacks:kek:v1:${kekId}`, 'utf8'), 32))
 }
 
@@ -51,6 +53,7 @@ function parseExactHex(value: string, expectedBytes: number, fieldName: string):
   if (typeof value !== 'string' || value.length !== expectedBytes * 2 || !/^[0-9a-f]+$/i.test(value)) {
     throw new RangeError(`${fieldName} must be exactly ${expectedBytes * 2} hexadecimal characters (${expectedBytes} bytes)`)
   }
+
   return Buffer.from(value, 'hex')
 }
 
@@ -58,8 +61,10 @@ export function wrapDataKey(dek: Buffer, kek: string | Buffer, kekId: string, aa
   if (!Buffer.isBuffer(dek) || dek.length !== DEK_LENGTH) {
     throw new RangeError('Data Encryption Key (DEK) must be exactly 32 bytes for AES-256-GCM')
   }
+
   const key = deriveKek(kek, kekId)
   const iv = randomBytes(GCM_IV_LENGTH)
+
   try {
     const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: GCM_AUTH_TAG_LENGTH })
     cipher.setAAD(canonicalWrapAad(kekId, aad))
@@ -81,10 +86,12 @@ export function unwrapDataKey(wrappedKey: WrappedDataKey, kek: string | Buffer, 
   if (!wrappedKey || typeof wrappedKey !== 'object') {
     throw new RangeError('Wrapped data key must be an object')
   }
+
   const key = deriveKek(kek, wrappedKey.kekId)
   const iv = parseExactHex(wrappedKey.ivHex, GCM_IV_LENGTH, 'wrappedKey.ivHex')
   const authTag = parseExactHex(wrappedKey.authTagHex, GCM_AUTH_TAG_LENGTH, 'wrappedKey.authTagHex')
   const wrappedDek = parseExactHex(wrappedKey.wrappedDekHex, DEK_LENGTH, 'wrappedKey.wrappedDekHex')
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: GCM_AUTH_TAG_LENGTH })
     decipher.setAAD(canonicalWrapAad(wrappedKey.kekId, aad))
@@ -93,10 +100,12 @@ export function unwrapDataKey(wrappedKey: WrappedDataKey, kek: string | Buffer, 
       decipher.update(wrappedDek),
       decipher.final(),
     ])
+
     if (dek.length !== DEK_LENGTH) {
       dek.fill(0)
       throw new Error('Unwrapped DEK length mismatch')
     }
+
     return dek
   }
   finally {
@@ -111,6 +120,7 @@ export function encryptEnvelopePayload(
   aad?: string,
 ): EnvelopeCiphertext {
   const dek = randomBytes(DEK_LENGTH)
+
   try {
     const wrappedKey = wrapDataKey(dek, kek, kekId, aad)
     const iv = randomBytes(GCM_IV_LENGTH)
@@ -143,23 +153,29 @@ export function decryptEnvelopePayload(
   if (!envelope || typeof envelope !== 'object') {
     throw new RangeError('Envelope ciphertext must be an object')
   }
+
   if (envelope.version !== '1.0') {
     throw new Error(`Unsupported envelope version "${String((envelope as { version?: unknown }).version)}"`)
   }
+
   if (envelope.alg !== 'aes-256-gcm') {
     throw new Error(`Unsupported envelope algorithm "${String((envelope as { alg?: unknown }).alg)}"`)
   }
+
   if (expectedAad !== undefined && envelope.aad !== undefined && expectedAad !== envelope.aad) {
     throw new Error('Envelope AAD does not match expected AAD')
   }
+
   if (typeof envelope.ciphertextBase64 !== 'string') {
     throw new RangeError('Envelope ciphertextBase64 must be a base64 string')
   }
+
   const payloadIv = parseExactHex(envelope.payloadIvHex, GCM_IV_LENGTH, 'envelope.payloadIvHex')
   const payloadAuthTag = parseExactHex(envelope.payloadAuthTagHex, GCM_AUTH_TAG_LENGTH, 'envelope.payloadAuthTagHex')
 
   const aad = expectedAad ?? envelope.aad
   const dek = unwrapDataKey(envelope.wrappedKey, kek, aad)
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', dek, payloadIv, { authTagLength: GCM_AUTH_TAG_LENGTH })
     if (aad !== undefined && aad.length > 0) decipher.setAAD(Buffer.from(aad, 'utf8'))

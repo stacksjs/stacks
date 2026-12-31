@@ -22,8 +22,10 @@ export function mfaRequirement(): MfaRequirement {
     return complianceDefault('mfaRequired', undefined, false)
   if (typeof explicit === 'boolean')
     return explicit
+
   const roles = typeof explicit === 'object' ? (explicit as { roles?: unknown }).roles : undefined
   if (!Array.isArray(roles) || !roles.every(role => typeof role === 'string') || Object.keys(explicit as object).some(key => key !== 'roles'))
     throw new Error(`[auth] auth.mfa.required must be true, false or { roles: ['...'] }, got ${JSON.stringify(explicit)}.`)
+
   return { roles: [...roles] }
 }

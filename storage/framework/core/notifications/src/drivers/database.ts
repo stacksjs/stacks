@@ -83,6 +83,7 @@ async function insertNotification(options: CreateNotificationOptions, uuid?: str
 
     if (!Number.isSafeInteger(insertId) || insertId <= 0)
       throw new Error('Database notification did not return a generated id')
+
     log.info(`Database notification sent to user ${options.userId}: ${options.type}`)
 
   if (options.broadcast !== false) publishNotification(options.userId, 'notifications.created', { id: insertId })
@@ -102,16 +103,20 @@ export const DatabaseNotificationDriver = {
   async send(options: CreateNotificationOptions): Promise<DatabaseNotification> {
     if (options.idempotencyKey !== undefined) {
       if (!options.idempotencyKey || options.idempotencyKey.length > 255) throw new Error('A notification idempotency key must contain 1 to 255 characters')
+
       const hash = createHash('sha256').update(JSON.stringify([options.userId, options.type, options.idempotencyKey])).digest('hex')
       const uuid = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
       return db.transaction(async (trx) => {
         const user = await lockRow(trx, 'users', { id: options.userId })
         if (!user) throw new Error('Notification recipient not found')
+
         const existing = await db.selectFrom('notifications').selectAll().where('user_id', '=', options.userId).where('uuid', '=', uuid).executeTakeFirst()
         if (existing) return { ...existing, id: Number(existing.id), user_id: Number(existing.user_id) } as unknown as DatabaseNotification
+
         return insertNotification(options, uuid)
       })
     }
+
     return insertNotification(options)
   },
 

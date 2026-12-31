@@ -104,6 +104,7 @@ export function auditDdlSql(sql: string, file: string, dialect: string, options:
     for (const { capability, pattern, label } of CONSTRUCTS) {
       if (supports(caps, capability))
         continue
+
       if (pattern.test(lines[index] ?? '')) {
         found.push({
           capability,
@@ -140,12 +141,14 @@ export function auditDdlConstraints(options: {
   const violations: DdlViolation[] = []
   for (const file of files) {
     let sql: string
+
     try {
       sql = readFileSync(join(dir, file), 'utf8')
     }
     catch {
       continue
     }
+
     violations.push(...auditDdlSql(sql, file, dialect, capabilities))
   }
 
@@ -193,6 +196,7 @@ const REMEDIES: Record<DdlCapability, string> = {
  */
 export function formatDdlConstraintError(audit: DdlConstraintAudit, dialect: string, dir: string): string {
   const byCapability = new Map<DdlCapability, DdlViolation[]>()
+
   for (const violation of audit.violations) {
     const bucket = byCapability.get(violation.capability) ?? []
     bucket.push(violation)

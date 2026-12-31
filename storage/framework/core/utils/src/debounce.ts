@@ -49,6 +49,7 @@ export function debounce<T extends Callback>(
       lastThis = undefined
       result = fn.apply(receiver, args) as ReturnType<T>
     }
+
     return result
   }
 
@@ -57,6 +58,7 @@ export function debounce<T extends Callback>(
       clearTimeout(timeout)
       timeout = null
     }
+
     lastArgs = null
     lastThis = undefined
   }
@@ -67,6 +69,7 @@ export function debounce<T extends Callback>(
       timeout = null
       return invokeFunc()
     }
+
     return result
   }
 
@@ -82,6 +85,7 @@ export function debounce<T extends Callback>(
 
     timeout = setTimeout(() => {
       timeout = null
+
       if (trailing && lastArgs) {
         invokeFunc()
       }
@@ -127,6 +131,7 @@ export function throttle<T extends Callback>(
       lastRun = Date.now()
       result = fn.apply(receiver, args) as ReturnType<T>
     }
+
     return result
   }
 
@@ -135,6 +140,7 @@ export function throttle<T extends Callback>(
       clearTimeout(timeout)
       timeout = null
     }
+
     lastArgs = null
     lastThis = undefined
     lastRun = undefined

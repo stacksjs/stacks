@@ -128,30 +128,36 @@ export function handleDiscardedAttributeViolationUsing(callback: DiscardedAttrib
 /** Report a lazy-loading violation via custom handler or by throwing. */
 export function triggerLazyLoadingViolation(model: unknown, modelName: string, relation: string): void {
   const handler = getState().lazyLoadingHandler
+
   if (handler) {
     handler(model, relation)
     return
   }
+
   throw new LazyLoadingViolationError(modelName, relation)
 }
 
 /** Report a missing-attribute violation via custom handler or by throwing. */
 export function triggerMissingAttributeViolation(model: unknown, modelName: string, attribute: string): void {
   const handler = getState().missingAttributeHandler
+
   if (handler) {
     handler(model, attribute)
     return
   }
+
   throw new MissingAttributeError(modelName, attribute)
 }
 
 /** Report silently-discarded fill attributes via custom handler or by throwing. */
 export function triggerDiscardedAttributeViolation(model: unknown, modelName: string, attributes: string[]): void {
   const handler = getState().discardedAttributeHandler
+
   if (handler) {
     handler(model, attributes)
     return
   }
+
   throw new MassAssignmentDiscardError(modelName, attributes)
 }
 

@@ -14,6 +14,7 @@ export function otherEnvironmentSpelling(name: string): string | undefined {
     if (name === short)
       return long
   }
+
   return undefined
 }
 
@@ -29,6 +30,7 @@ export function declaredEnvironmentName(requested: string, declared: readonly st
   const long = normalizeEnvironmentName(requested) ?? requested
   if (long !== 'staging')
     return long
+
   const typed = requested.trim().toLowerCase()
   return [typed, otherEnvironmentSpelling(typed)].find(name => name !== undefined && declared.includes(name)) ?? long
 }
@@ -42,6 +44,7 @@ export function withDeployedEnvironmentNames<T>(config: T): T {
   const environments = (config as { environments?: Record<string, unknown> } | null | undefined)?.environments
   if (!environments || !('prod' in environments || 'dev' in environments))
     return config
+
   const { prod, dev, ...rest } = environments
   const merged = (short: unknown, long: unknown, type: string): Record<string, unknown> =>
     ({ ...(short as object), ...(long as object), type })

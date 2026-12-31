@@ -29,6 +29,7 @@ export default new Job({
       throw Object.assign(new Error(failed[0]?.error ?? 'No CDN is configured.'), { status: 400 })
     if (failed.length > 0)
       throw new Error(`[PurgeCdn] ${result.provider} refused ${failed.length} of ${result.results.length} purge call(s): ${failed.map(batch => batch.error).join('; ')}`)
+
     log.info(`[PurgeCdn] Purged through ${result.provider}: ${result.results.map(batch => batch.kind === 'everything' ? 'everything' : `${batch.items.length} ${batch.kind}(s)`).join(', ')}`)
   },
 })

@@ -3,6 +3,7 @@ import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 export function textValue(value: unknown, fallback = ''): string {
   if (value === null || value === undefined)
     return fallback
+
   const result = String(value).trim()
   return result || fallback
 }

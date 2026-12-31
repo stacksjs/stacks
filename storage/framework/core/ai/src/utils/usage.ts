@@ -75,6 +75,7 @@ export function recordUsage(record: UsageRecord): void {
   for (const reporter of [...reporters]) {
     try {
       const result = reporter(record)
+
       if (result && typeof (result as Promise<void>).then === 'function') {
         (result as Promise<void>).catch((err) => {
           // eslint-disable-next-line no-console

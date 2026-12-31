@@ -118,6 +118,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
    */
   async function signedInUser(ctx: StxPageContext): Promise<unknown> {
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
+
     if (token) {
       try {
         return await validate(token)
@@ -131,6 +132,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
 
     // Also recognize database-backed browser sessions started via startBrowserSession().
     const sessionId = ctx.cookies.session_id
+
     if (sessionId && !options.validate) {
       try {
         const { sessionUser } = await import('./session-auth')
@@ -152,6 +154,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
   async function signInPage(ctx: StxPageContext): Promise<string> {
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
     let ended: string | null = null
+
     if (token && !options.validate) {
       try {
         ended = await sessionEndOf(token)
@@ -161,6 +164,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
         unchecked(error)
       }
     }
+
     return ended ? `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}signed_out=${ended}` : redirectTo
   }
 
@@ -179,6 +183,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
       const user = await signedInUser(ctx)
       if (user === UNCHECKED)
         return uncheckedSignInResponse()
+
       if (user) {
         // Signed in, but required to choose a new password, or to have a
         // second factor it does not have: that page is the only one it may

@@ -20,6 +20,7 @@ export async function update(id: number, data: CategoryWriteData): Promise<Categ
     return undefined
 
   const parentCategoryId = data.parent_category_id ? Number(data.parent_category_id) : undefined
+
   if (Object.hasOwn(data, 'parent_category_id')) {
     if (parentCategoryId !== undefined && (!Number.isSafeInteger(parentCategoryId) || parentCategoryId <= 0))
       throw new HttpError(422, 'Parent category ID must be a positive integer')
@@ -58,6 +59,7 @@ export async function update(id: number, data: CategoryWriteData): Promise<Categ
       throw new HttpError(409, 'A category with this name or slug already exists')
     if (error instanceof Error)
       throw new Error(`Failed to update category: ${error.message}`)
+
     throw error
   }
 }

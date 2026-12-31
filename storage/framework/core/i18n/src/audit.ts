@@ -37,6 +37,7 @@ export interface TranslationAuditReport {
 function flattenMessages(messages: TranslationMessages, prefix = '', out: Map<string, string> = new Map()): Map<string, string> {
   for (const [key, value] of Object.entries(messages)) {
     const fullKey = prefix ? `${prefix}.${key}` : key
+
     if (typeof value === 'string') {
       out.set(fullKey, value)
     }
@@ -44,25 +45,30 @@ function flattenMessages(messages: TranslationMessages, prefix = '', out: Map<st
       flattenMessages(value as TranslationMessages, fullKey, out)
     }
   }
+
   return out
 }
 
 function extractPlaceholders(template: string): string[] {
   const names = new Set<string>()
+
   for (const match of template.matchAll(/\{([a-zA-Z0-9_.-]+)\}/g)) {
     if (match[1])
       names.add(match[1])
   }
+
   return [...names].sort()
 }
 
 function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length)
     return false
+
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i])
       return false
   }
+
   return true
 }
 
@@ -122,6 +128,7 @@ export function auditTranslations(
         if (!flat.has(key))
           missing.push(key)
       }
+
       for (const key of [...flat.keys()].sort()) {
         if (!baseMap.has(key))
           extra.push(key)
@@ -131,6 +138,7 @@ export function auditTranslations(
     for (const [key, value] of [...flat.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       if (!options.ignoreEmpty && value.trim().length === 0)
         empty.push(key)
+
       if (locale !== baseLocale && baseMap.has(key)) {
         const expected = basePlaceholders.get(key) ?? []
         const actual = extractPlaceholders(value)

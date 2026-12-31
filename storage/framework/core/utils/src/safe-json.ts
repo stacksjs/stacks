@@ -34,6 +34,7 @@ export type JsonValue =
  */
 export function safeJsonParse<T = unknown>(text: unknown, defaultValue?: T): T | undefined {
   if (typeof text !== 'string' || text.length === 0) return defaultValue
+
   try {
     return JSON.parse(text) as T
   }
@@ -77,11 +78,14 @@ export function safeJsonStringify(value: unknown, space?: number): string | unde
     value,
     function (_key, v) {
       if (typeof v === 'bigint') return v.toString()
+
       if (v && typeof v === 'object') {
         while (ancestors.length && ancestors.at(-1) !== this) ancestors.pop()
         if (ancestors.includes(v)) return '[Circular]'
+
         ancestors.push(v)
       }
+
       return v
     },
     space,

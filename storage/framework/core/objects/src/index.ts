@@ -126,6 +126,7 @@ export function deepMerge<T extends object = object, S extends object = T>(
     if (isMergeableObject(target) && isMergeableObject(source))
       mergeGraph(target as Record<string, unknown>, source as Record<string, unknown>, new WeakMap(), new WeakMap())
   }
+
   return target as DeepMerge<T, S>
 }
 
@@ -149,29 +150,37 @@ function mergeGraph(
   // need separate overlays to retain their own pre-existing fields.
   const destinations = visited.get(from)
   if (destinations?.has(into)) return
+
   if (destinations) destinations.add(into)
   else visited.set(from, new WeakSet([into]))
 
   ancestors.set(from, into)
+
   try {
     for (const key of Object.keys(from)) {
       if (key === '__proto__' || key === 'prototype') continue
+
       const value = from[key]
       if (key === 'constructor' && isPlainObject(value) && Object.hasOwn(value, 'prototype')) continue
+
       let merged = value
+
       if (isPlainObject(value)) {
         const ancestorMapped = ancestors.get(value)
+
         if (ancestorMapped) {
           merged = ancestorMapped
         }
         else {
           const existing = Object.hasOwn(into, key) ? into[key] : undefined
+
           if (isPlainObject(existing)) {
             mergeGraph(existing, value, ancestors, clones, visited)
             merged = existing
           }
           else {
             const cachedClone = clones.get(value)
+
             if (cachedClone) {
               merged = cachedClone
             }
@@ -184,6 +193,7 @@ function mergeGraph(
           }
         }
       }
+
       if (Object.hasOwn(into, key)) into[key] = merged
       else Object.defineProperty(into, key, { value: merged, writable: true, enumerable: true, configurable: true })
     }
@@ -201,9 +211,11 @@ function isMergeableObject(item: unknown): item is object {
 function isPlainObject(item: unknown): item is Record<string, unknown> {
   if (typeof item !== 'object' || item === null)
     return false
+
   const proto = Object.getPrototypeOf(item)
   if (proto === null || proto === Object.prototype) return true
   if (Object.getPrototypeOf(proto) !== null) return false
+
   const constructor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value
   return typeof constructor === 'function'
     && Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object)

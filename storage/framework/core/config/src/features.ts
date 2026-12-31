@@ -59,6 +59,7 @@ function configFor(name: string): Record<string, unknown> | undefined {
   const root = config as unknown as Record<string, unknown>
   if (!Object.hasOwn(root, name))
     return undefined
+
   const raw = root[name]
   return raw && typeof raw === 'object' ? raw as Record<string, unknown> : undefined
 }
@@ -113,6 +114,7 @@ export function feature(name: FeatureFlag): boolean {
     return true
 
   const cfg = configFor(name)
+
   if (cfg) {
     const enabledField = cfg.enabled
     // Config file exists. An explicit `enabled: false` short-circuits.
@@ -132,6 +134,7 @@ export function feature(name: FeatureFlag): boolean {
     // Other gates retain their presence and truthiness semantics.
     // No `enabled` field but config object exists → presence implies on.
     if (enabledField !== undefined) return !!enabledField
+
     return true
   }
 

@@ -4,6 +4,7 @@ import { asModelRow, asModelRows } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { utcDayKey } from '../time-buckets'
 import { pageOfRows } from '../../utils/page'
+
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
 
 /**

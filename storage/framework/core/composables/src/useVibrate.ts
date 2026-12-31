@@ -21,6 +21,7 @@ export function useVibrate(options: UseVibrateOptions = {}): UseVibrateReturn {
 
   function vibrate(p?: number | number[]): boolean {
     if (!isSupported.value) return false
+
     return navigator.vibrate(p ?? pattern)
   }
 

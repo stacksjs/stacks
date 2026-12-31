@@ -21,6 +21,7 @@ export default new Action({
 
   async handle(request) {
     let range
+
     try {
       range = normalizeAnalyticsRange(request.get('range'))
     }
@@ -29,6 +30,7 @@ export default new Action({
         message: error instanceof Error ? error.message : 'The analytics query is invalid.',
       }, 422)
     }
+
     try {
       const rangeDays = range === 'day' ? 1 : range === 'week' ? 7 : range === 'month' ? 30 : 365
       const cutoff = sqlDateTime(new Date(Date.now() - (rangeDays * 2 + 1) * 24 * 60 * 60 * 1000))

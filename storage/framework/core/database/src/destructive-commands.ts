@@ -81,11 +81,13 @@ function stripCommentsAndStringLiterals(sql: string): string {
     if (ch === '/' && next === '*') {
       out += ' '
       i += 2
+
       while (i < len) {
         if (sql[i] === '*' && i + 1 < len && sql[i + 1] === '/') {
           i += 2
           break
         }
+
         i++
       }
       continue
@@ -94,15 +96,18 @@ function stripCommentsAndStringLiterals(sql: string): string {
     if (ch === '\'') {
       out += ' '
       i++
+
       while (i < len) {
         if (sql[i] === '\'' && i + 1 < len && sql[i + 1] === '\'') {
           i += 2
           continue
         }
+
         if (sql[i] === '\'') {
           i++
           break
         }
+
         i++
       }
       continue
@@ -121,6 +126,7 @@ function stripCommentsAndStringLiterals(sql: string): string {
  */
 export function isDestructiveSql(sql: string): boolean {
   if (!sql || typeof sql !== 'string') return false
+
   const stripped = stripCommentsAndStringLiterals(sql)
   return DESTRUCTIVE_SQL_PATTERN.test(stripped)
 }

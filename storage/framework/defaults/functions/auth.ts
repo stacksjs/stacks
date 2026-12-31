@@ -30,6 +30,7 @@ function resolveSharedAuthState(): SharedDashboardAuthState {
     }
     onBrowserLogout(clearDashboardSession)
   }
+
   return sharedGlobal[AUTH_STATE_KEY]!
 }
 
@@ -47,10 +48,12 @@ function isAuthCsrfFailure(status: number, bodyText: string): boolean {
     return true
   if (status !== 403 || !bodyText)
     return false
+
   try {
     const parsed = JSON.parse(bodyText) as { code?: string, message?: string, error?: string }
     if (parsed.code === 'CSRF_MISMATCH')
       return true
+
     const msg = String(parsed.message ?? parsed.error ?? '').toLowerCase()
     return msg.includes('csrf')
   }
@@ -85,12 +88,14 @@ async function authMutatingFetch(
   catch {
     // Fall back to the original CSRF response
   }
+
   return response
 }
 
 export function isTwoFactorChallenge(data: unknown): data is TwoFactorLoginChallenge {
   if (!data || typeof data !== 'object')
     return false
+
   const candidate = data as Record<string, unknown>
   return candidate.requires_two_factor === true && typeof candidate.challenge_token === 'string' && candidate.challenge_token.length > 0
 }
@@ -98,6 +103,7 @@ export function isTwoFactorChallenge(data: unknown): data is TwoFactorLoginChall
 export function isLoginResponse(data: unknown): data is LoginResponse {
   if (!data || typeof data !== 'object')
     return false
+
   const candidate = data as Record<string, unknown>
   return typeof candidate.token === 'string'
     && candidate.token.length > 0
@@ -111,6 +117,7 @@ export function isLoginResponse(data: unknown): data is LoginResponse {
 export function safeAuthRedirect(value: unknown): string {
   if (typeof value !== 'string')
     return '/'
+
   const candidate = value.trim()
   if (!candidate.startsWith('/') || candidate.startsWith('//'))
     return '/'
@@ -120,6 +127,7 @@ export function safeAuthRedirect(value: unknown): string {
     const resolved = new URL(candidate, base)
     if (resolved.origin !== base.origin)
       return '/'
+
     const target = `${resolved.pathname}${resolved.search}${resolved.hash}`
     return target.startsWith('/') && !target.startsWith('//') ? target : '/'
   }
@@ -152,6 +160,7 @@ export function afterSignIn(result: unknown, next: unknown): string {
     : answer.mfa_enrollment_required === true ? MFA_ENROLLMENT_PAGE : null
   if (!first)
     return target
+
   const after = [MFA_ENROLLMENT_PAGE, PASSWORD_CHANGE_PAGE].includes(target.split(/[?#]/)[0]!) ? '/' : target
   return after === '/' ? first : `${first}?next=${encodeURIComponent(after)}`
 }
@@ -218,6 +227,7 @@ export function clearDashboardClientCaches(): void {
   catch {
     // Ignore runtime globals absent in non-browser tests
   }
+
   try {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem('stacks-dashboard-auth')
@@ -235,6 +245,7 @@ async function parseJsonResponse<T>(response: Response, fallback: T): Promise<T>
   const text = await response.text().catch(() => '')
   if (!text)
     return fallback
+
   try {
     return JSON.parse(text) as T
   }
@@ -257,6 +268,7 @@ export function useAuth(): AuthComposable {
   async function fetchAuthUser(): Promise<UserData | null> {
     const reqSeq = ++sharedAuthState.fetchUserSeq
     const sentToken = token.value
+
     try {
       const response = await fetch(`${authBaseUrl()}/me`, {
         cache: 'no-store',
@@ -276,13 +288,16 @@ export function useAuth(): AuthComposable {
         // while this check was in flight.
         if (sentToken && token.value !== sentToken)
           return user.value
+
         isAuthenticated.value = false
         user.value = null
+
         if (response.status === 401 && sentToken && token.value === sentToken) {
           token.value = ''
           clearDashboardClientCaches()
           notifyAuthSession('changed')
         }
+
         return null
       }
 
@@ -298,6 +313,7 @@ export function useAuth(): AuthComposable {
     catch (error) {
       if (reqSeq !== sharedAuthState.fetchUserSeq)
         return user.value
+
       console.error('Error fetching user:', error)
       isAuthenticated.value = false
       user.value = null
@@ -404,9 +420,11 @@ export function useAuth(): AuthComposable {
     }))
     if (!begun.ok)
       return await parseJsonResponse<LoginError>(begun, { error: 'Passkey sign-in is not available.' } as LoginError)
+
     const begunPayload = await parseJsonResponse<{ ceremony?: string, options?: Parameters<typeof startAuthentication>[0] } | null>(begun, null)
     if (!begunPayload?.ceremony || !begunPayload.options)
       return { error: 'Passkey sign-in returned an unexpected response.' } as LoginError
+
     const { ceremony, options } = begunPayload
 
     const credential = await startAuthentication(options)
@@ -428,6 +446,7 @@ export function useAuth(): AuthComposable {
   async function completeSocialLogin(): Promise<LoginResponse | TwoFactorLoginChallenge | LoginError | null> {
     if (typeof window === 'undefined')
       return null
+
     const code = readSessionHandoffCode(window.location.hash)
     if (!code)
       return null
@@ -511,6 +530,7 @@ const AUTH_ERROR_MESSAGE_KEYS: Record<string, AuthMessageKey> = {
 function translateAuthErrorText(raw: string, messages?: PartialAuthMessages): string {
   if (!messages)
     return raw
+
   const key = AUTH_ERROR_MESSAGE_KEYS[raw.trim().toLowerCase()]
   return key ? authMessage(messages, key) : raw
 }
@@ -526,6 +546,7 @@ export function describeAuthError(
     return translateAuthErrorText(error.message, messages)
   if (error.error)
     return translateAuthErrorText(error.error, messages)
+
   const nested = responseErrorMessage(error.errors)
   return nested ? translateAuthErrorText(nested, messages) : fallback
 }
@@ -539,6 +560,7 @@ function responseErrorMessage(error: ResponseError | undefined): string {
   for (const messages of Object.values(error)) {
     if (!Array.isArray(messages))
       continue
+
     const first = messages[0]
     if (typeof first === 'string' && first)
       return first
@@ -565,6 +587,7 @@ export async function authGuard(options: { guest?: boolean } = {}): Promise<void
     if (authed) {
       window.location.replace('/')
     }
+
     return
   }
 

@@ -107,6 +107,7 @@ export class I18n implements I18nInstance {
    */
   setLocale: I18nInstance['setLocale'] = (locale: string): void => {
     if (locale === this._locale) return
+
     this._locale = locale
     this.notify()
   }
@@ -126,6 +127,7 @@ export class I18n implements I18nInstance {
    */
   addTranslations: I18nInstance['addTranslations'] = (locale: string, messages: TranslationMessages): void => {
     if (UNSAFE_TRANSLATION_KEYS.has(locale)) return
+
     const existing = Object.hasOwn(this._messages, locale) ? this._messages[locale] : undefined
     this._messages[locale] = deepMerge(existing ?? {}, messages)
     this.notify()
@@ -137,24 +139,28 @@ export class I18n implements I18nInstance {
   private getDateTimeFormatter(locale: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
     const cacheKey = `${locale}\0${key}\0${JSON.stringify(options)}`
     let fmt = this._dateFormatCache.get(cacheKey)
+
     if (!fmt) {
       if (this._dateFormatCache.size >= 128)
         this._dateFormatCache.clear()
       fmt = new Intl.DateTimeFormat(intlLocale(locale), options)
       this._dateFormatCache.set(cacheKey, fmt)
     }
+
     return fmt
   }
 
   private getNumberFormatter(locale: string, key: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
     const cacheKey = `${locale}\0${key}\0${JSON.stringify(options)}`
     let fmt = this._numberFormatCache.get(cacheKey)
+
     if (!fmt) {
       if (this._numberFormatCache.size >= 128)
         this._numberFormatCache.clear()
       fmt = new Intl.NumberFormat(intlLocale(locale), options)
       this._numberFormatCache.set(cacheKey, fmt)
     }
+
     return fmt
   }
 
@@ -207,10 +213,12 @@ export class I18n implements I18nInstance {
       if (this._config.warnMissing) {
         console.warn(`[i18n] Missing translation: "${key}" for locale "${targetLocale}"`)
       }
+
       if (this._config.missingHandler) {
         const result = this._config.missingHandler(targetLocale, key)
         if (result !== undefined) return result
       }
+
       return key
     }
 
@@ -240,10 +248,12 @@ export class I18n implements I18nInstance {
       if (this._config.warnMissing) {
         console.warn(`[i18n] Missing plural translation: "${key}" for locale "${targetLocale}"`)
       }
+
       if (message === undefined && this._config.missingHandler) {
         const result = this._config.missingHandler(targetLocale, key)
         if (result !== undefined) return result
       }
+
       return key
     }
 
@@ -324,6 +334,7 @@ export function getAvailableLocales(): LocaleCode[] {
  */
 export function addTranslations(locale: LocaleCode, messages: TranslationMessages): void {
   if (UNSAFE_TRANSLATION_KEYS.has(locale)) return
+
   const existing = Object.hasOwn(translations, locale) ? translations[locale] : undefined
   translations[locale] = deepMerge(existing ?? {}, messages)
 }
@@ -373,12 +384,14 @@ function resolveMessage(
 ): ResolvedMessage | undefined {
   // Parent catalogs retain the regional grammar of the requested or fallback locale.
   const locales = fallback && fallback !== targetLocale ? [targetLocale, fallback] : [targetLocale]
+
   for (const locale of locales) {
     for (const candidate of buildLocaleFallbackChain(locale)) {
       const message = lookupMessage(catalog, candidate, key, separator)
       if (message !== undefined) return { message, locale: locale.replace(/_/g, '-') }
     }
   }
+
   return undefined
 }
 
@@ -407,10 +420,12 @@ export function t<K extends TranslationKey>(
     if (defaultMessage === undefined && config.warnMissing) {
       console.warn(`[i18n] Missing translation: "${key}" for locale "${targetLocale}"`)
     }
+
     if (config.missingHandler) {
       const result = config.missingHandler(targetLocale, key)
       if (result !== undefined) return result
     }
+
     return defaultMessage ?? key
   }
 
@@ -443,10 +458,12 @@ export function tc<K extends TranslationKey>(
     if (config.warnMissing) {
       console.warn(`[i18n] Missing plural translation: "${key}" for locale "${targetLocale}"`)
     }
+
     if (message === undefined && config.missingHandler) {
       const result = config.missingHandler(targetLocale, key)
       if (result !== undefined) return result
     }
+
     return key
   }
 
@@ -499,17 +516,21 @@ function buildLocaleFallbackChain(targetLocale: string): string[] {
   const chain: string[] = [targetLocale]
 
   const normalized = targetLocale.replace(/_/g, '-')
+
   if (normalized !== targetLocale && !chain.includes(normalized)) {
     chain.push(normalized)
   }
 
   let cursor = normalized
   let dash = cursor.lastIndexOf('-')
+
   while (dash > 0) {
     cursor = cursor.slice(0, dash)
+
     if (!chain.includes(cursor)) {
       chain.push(cursor)
     }
+
     dash = cursor.lastIndexOf('-')
   }
 
@@ -529,6 +550,7 @@ function lookupMessage(
   keySeparator: string,
 ): TranslationMessages | string | undefined {
   if (!Object.hasOwn(catalog, locale)) return undefined
+
   const messages = catalog[locale]
   if (!messages) return undefined
 
@@ -545,6 +567,7 @@ function lookupMessage(
     if (!current || typeof current !== 'object' || !Object.hasOwn(current, part)) {
       return undefined
     }
+
     current = current[part]
   }
 
@@ -567,8 +590,10 @@ function interpolateMessage(
   return message.replace(/\{(\w+)\}|:([A-Za-z_]\w*)/g, (match, braceKey?: string, colonKey?: string) => {
     if (braceKey !== undefined) {
       if (!Object.hasOwn(values, braceKey)) return match
+
       const value = values[braceKey]
       if (value === undefined || value === null) return match
+
       return format(String(value))
     }
 
@@ -577,12 +602,14 @@ function interpolateMessage(
       if (Object.hasOwn(values, colonKey)) {
         const value = values[colonKey]
         if (value === undefined || value === null) return match
+
         return format(String(value))
       }
 
       // Case-insensitive match for Laravel `:Name` (capitalized) and `:NAME` (uppercase).
       const lower = colonKey.toLowerCase()
       let matchedValue: string | number | boolean | null | undefined
+
       if (Object.hasOwn(values, lower)) {
         matchedValue = values[lower]
       }
@@ -596,6 +623,7 @@ function interpolateMessage(
       }
 
       if (matchedValue === undefined || matchedValue === null) return match
+
       const str = String(matchedValue)
 
       const isAllUpper = colonKey === colonKey.toUpperCase() && colonKey !== colonKey.toLowerCase()
@@ -627,6 +655,7 @@ function deepMerge(target: TranslationMessages, source: TranslationMessages): Tr
   for (const key of Object.keys(source)) {
     if (UNSAFE_TRANSLATION_KEYS.has(key))
       continue
+
     const sourceValue = source[key]
     const targetValue = Object.hasOwn(result, key) ? result[key] : undefined
 

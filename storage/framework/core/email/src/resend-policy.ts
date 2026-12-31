@@ -25,5 +25,6 @@ export function canResend(error: unknown): boolean {
   const failure = error as { status?: unknown, code?: unknown, cause?: { code?: unknown } } | null
   if (typeof failure?.status === 'number')
     return failure.status === 429
+
   return NOT_CONNECTED.has(String(failure?.code ?? '')) || NOT_CONNECTED.has(String(failure?.cause?.code ?? ''))
 }

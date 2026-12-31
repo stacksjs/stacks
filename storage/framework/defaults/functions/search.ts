@@ -32,23 +32,29 @@ export interface LoadedGlobalSearch {
 export function applicationSearchPages(sections: WebSidebarSection[], roles: string[], localViewer = false): SearchResultItem[] {
   const pages: SearchResultItem[] = []
   const seen = new Set<string>()
+
   function visit(items: WebSidebarItem[], subtitle: string): void {
     for (const item of items) {
       if (item.roles?.length && !localViewer && !item.roles.some(role => roles.includes(role)))
         continue
+
       const href = item.href
+
       if (href?.startsWith('/') && !href.startsWith('//') && !/[\\\s]/.test(href) && !seen.has(href)) {
         seen.add(href)
         pages.push({ id: `app-page-${pages.length}`, title: item.label, subtitle, href, icon: item.icon })
       }
+
       if (item.children)
         visit(item.children, subtitle)
     }
   }
+
   for (const section of sections) {
     if (section.id.startsWith('app-nav-'))
       visit(section.items, section.label)
   }
+
   return pages
 }
 
@@ -71,6 +77,7 @@ export function openGlobalSearch(): void {
 export function scrollElementIntoView(id: string | null | undefined): void {
   if (!id || typeof document === 'undefined')
     return
+
   document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
 }
 

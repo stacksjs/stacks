@@ -22,6 +22,7 @@ export default new Action({
     if (!Number.isFinite(userId) || userId <= 0) {
       return response.json({ error: 'Invalid user id.' }, 400)
     }
+
     const guardName = String(request.get('guard', 'web')).trim()
     if (!guardName || guardName.length > 60) {
       return response.json({ error: 'Invalid guard name.' }, 400)
@@ -31,6 +32,7 @@ export default new Action({
       if (!await User.find(userId)) {
         return response.json({ error: 'User not found.' }, 404)
       }
+
       const roles = (await getUserRoles(userId)).filter(role => role.guard_name === guardName)
       return {
         userId,

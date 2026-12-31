@@ -41,6 +41,7 @@ export function createSignedExportEnvelope(input: {
   privateKeyPem: string
   generatedAt?: string
 }): SignedExportEnvelope {
+
   const contentSha256 = createHash('sha256').update(input.content, 'utf8').digest('hex')
   const meta = {
     version: 1 as const,

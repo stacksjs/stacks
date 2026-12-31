@@ -40,12 +40,15 @@ export default new Action({
       return kanbanError('`labelIds` cannot exceed 200 entries.', 422)
 
     const labelIds: number[] = []
+
     for (const v of body.labelIds) {
       const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0)
         return kanbanError('`labelIds` contains an invalid id.', 400)
+
       labelIds.push(n)
     }
+
     const uniqueLabelIds = Array.from(new Set(labelIds))
 
     try {
@@ -79,6 +82,7 @@ export default new Action({
       // few labels" use case (single-digit label counts per card).
       await db.transaction(async (qb) => {
         await qb.deleteFrom('card_labels').where('card_id', '=', cardId).execute()
+
         if (uniqueLabelIds.length > 0) {
           const rows = uniqueLabelIds.map(labelId => ({ card_id: cardId, label_id: labelId }))
           await qb.insertInto('card_labels').values(rows).execute()
@@ -88,6 +92,7 @@ export default new Action({
       // Return the resolved label rows so the optimistic UI can
       // confirm its in-flight state matches what the server stored.
       let labels: Array<{ id: number, name: string, color: string }> = []
+
       if (uniqueLabelIds.length > 0) {
         const placeholders = uniqueLabelIds.map((_, index) => param(index + 1)).join(',')
         labels = await db.unsafe(
@@ -95,6 +100,7 @@ export default new Action({
           uniqueLabelIds,
         ).execute() as Array<{ id: number, name: string, color: string }>
       }
+
       return { cardId, labels }
     }
     catch (err) {

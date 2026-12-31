@@ -36,18 +36,22 @@ function checkInteger(min: number, max: number): Check {
     // The actual coercion happens at the consumer site (Bun.serve etc.
     // both accept string and number).
     let num: number | null = null
+
     if (typeof value === 'number' && Number.isInteger(value)) {
       num = value
     }
     else if (typeof value === 'string' && /^-?\d+$/.test(value)) {
       num = Number.parseInt(value, 10)
     }
+
     if (num === null) {
       return [{ path, message: `expected integer, got ${typeof value} (${JSON.stringify(value)})` }]
     }
+
     if (num < min || num > max) {
       return [{ path, message: `expected integer in [${min}, ${max}], got ${num}` }]
     }
+
     return []
   }
 }
@@ -55,9 +59,11 @@ function checkInteger(min: number, max: number): Check {
 function checkOneOf(values: readonly string[]): Check {
   return (value, path) => {
     if (value == null) return []
+
     if (typeof value !== 'string' || !values.includes(value)) {
       return [{ path, message: `expected one of [${values.join(', ')}], got ${JSON.stringify(value)}` }]
     }
+
     return []
   }
 }
@@ -65,14 +71,17 @@ function checkOneOf(values: readonly string[]): Check {
 function checkCapability(category: CapabilityCategory): Check {
   return (value, path) => {
     if (value == null) return []
+
     const drivers = capabilityDrivers(category)
     if (typeof value !== 'string')
       return [{ path, message: `expected ${category} driver name, got ${typeof value}` }]
+
     const capability = findCapability(category, value)
     if (!capability)
       return [{ path, message: `unknown ${category} driver ${JSON.stringify(value)}; known drivers: [${drivers.map(driver => driver.name).join(', ')}]` }]
     if (capability.status === 'unsupported')
       return [{ path, message: `${category} driver ${JSON.stringify(value)} is unsupported: ${capability.limitations.join(' ')}` }]
+
     return []
   }
 }
@@ -80,6 +89,7 @@ function checkCapability(category: CapabilityCategory): Check {
 function checkString(): Check {
   return (value, path) => {
     if (value == null) return []
+
     return typeof value === 'string'
       ? []
       : [{ path, message: `expected string, got ${typeof value}` }]
@@ -89,6 +99,7 @@ function checkString(): Check {
 function checkBoolean(): Check {
   return (value, path) => {
     if (value == null) return []
+
     return typeof value === 'boolean'
       ? []
       : [{ path, message: `expected boolean, got ${typeof value}` }]
@@ -103,6 +114,7 @@ function checkBoolean(): Check {
 function checkEnvironmentName(): Check {
   return (value, path) => {
     if (value == null) return []
+
     return typeof value === 'string' && /^[a-z][\w-]*$/i.test(value.trim())
       ? []
       : [{ path, message: `expected an environment name such as local, staging or production, got ${JSON.stringify(value)}` }]
@@ -218,10 +230,12 @@ export function validateConfig(config: Partial<StacksConfig>): ConfigValidationI
   for (const [section, schema] of Object.entries(SCHEMA) as Array<[keyof StacksConfig, SchemaSection]>) {
     const sectionValue = (config as Record<string, unknown>)[section]
     if (sectionValue == null) continue
+
     if (!isPlainObject(sectionValue)) {
       issues.push({ path: section, message: `expected object, got ${typeof sectionValue}` })
       continue
     }
+
     for (const [field, check] of Object.entries(schema.rules)) {
       const v = sectionValue[field]
       const path = `${section}.${field}`
@@ -238,6 +252,7 @@ export function validateConfig(config: Partial<StacksConfig>): ConfigValidationI
         issues.push({ path, message: 'value is still encrypted; no usable private key opened it, so config read the ciphertext. Set the matching DOTENV_PRIVATE_KEY_<ENV> or ship .env.keys, and read it through `env` from @stacksjs/env rather than process.env' })
         continue
       }
+
       issues.push(...check(v, path))
     }
   }
@@ -255,9 +270,11 @@ export function reportConfigIssues(config: Partial<StacksConfig>): boolean {
   if (issues.length === 0) return true
   // eslint-disable-next-line no-console
   console.warn('[config] Configuration issues detected:')
+
   for (const issue of issues) {
     // eslint-disable-next-line no-console
     console.warn(`  • ${issue.path}: ${issue.message}`)
   }
+
   return false
 }

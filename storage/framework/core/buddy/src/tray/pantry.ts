@@ -36,6 +36,7 @@ export function createTrayPantry(): TrayPantry {
     const token = await readToken()
     if (!token)
       throw new PantryDesktopError('Pair Pantry with Buddy first.', 401)
+
     return client(token)
   }
 
@@ -51,6 +52,7 @@ export function createTrayPantry(): TrayPantry {
         const capabilities = Array.isArray(health.capabilities) ? health.capabilities : []
         if (!(await readToken()))
           return { state: 'pair' as const }
+
         const bridge = await connected()
         const [packages, recentJobs] = await Promise.all([bridge.installed(), jobs(bridge)])
         return { state: 'ready' as const, packages, jobs: recentJobs, removal: capabilities.includes('uninstall:user') }
@@ -58,6 +60,7 @@ export function createTrayPantry(): TrayPantry {
       catch (error) {
         if (error instanceof PantryDesktopError && error.status === 401)
           return { state: 'pair' as const }
+
         return { state: 'offline' as const, issue: error instanceof Error ? error.message : 'Pantry is unavailable.' }
       }
     },
@@ -71,6 +74,7 @@ export function createTrayPantry(): TrayPantry {
     async pair(code: string) {
       const bridge = client()
       const token = await bridge.pair(code, 'Buddy')
+
       try {
         await secrets.set({ ...credential, value: token })
         connection = Promise.resolve(token)

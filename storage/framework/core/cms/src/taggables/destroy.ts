@@ -33,6 +33,7 @@ export async function destroy(id: number): Promise<void> {
  */
 export async function bulkDestroy(ids: number[]): Promise<void> {
   const db = await getDb()
+
   try {
     await db
       .deleteFrom('taggables')

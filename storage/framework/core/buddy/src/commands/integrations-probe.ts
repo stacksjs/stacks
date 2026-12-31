@@ -155,6 +155,7 @@ export function concludeProbe(targets: ProbeResult[], controls: ProbeResult[]): 
   // Something did not answer. Worth saying, not worth waking anyone.
   if (targets.some(result => result.verdict === 'inconclusive'))
     return 'inconclusive'
+
   return 'ok'
 }
 
@@ -164,6 +165,7 @@ export function exitCodeFor(conclusion: Conclusion): number {
     return 1
   if (conclusion === 'ok')
     return 0
+
   return 2
 }
 

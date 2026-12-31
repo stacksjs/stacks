@@ -72,13 +72,16 @@ export function verifyWebhookSignature(
 
   let timestamp: number | null = null
   const signatures: string[] = []
+
   for (const part of signatureHeader.split(',')) {
     const trimmed = part.trim()
     const eq = trimmed.indexOf('=')
     if (eq <= 0)
       continue
+
     const key = trimmed.slice(0, eq)
     const value = trimmed.slice(eq + 1)
+
     if (key === 't' && value && /^\d+$/.test(value)) {
       const parsed = Number(value)
       if (Number.isSafeInteger(parsed))
@@ -115,6 +118,7 @@ function isRetryableStatus(status: number): boolean {
 function sleep(ms: number): Promise<void> {
   if (ms <= 0)
     return Promise.resolve()
+
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
@@ -124,14 +128,17 @@ const DEFAULT_WEBHOOK_TIMEOUT_MS = 10_000
 
 function sanitizeUserWebhookHeaders(raw: Record<string, string>): Record<string, string> {
   const sanitized: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(raw)) {
     const lower = key.trim().toLowerCase()
     if (!lower)
       continue
     if (lower === 'host' || lower === 'content-type' || lower === 'user-agent' || lower.startsWith('x-stacks-'))
       continue
+
     sanitized[key] = value
   }
+
   return sanitized
 }
 
@@ -151,12 +158,14 @@ export async function deliverFormWebhook(
     return { ok: true, skipped: true, attempts: 0 }
 
   let parsedUrl: URL
+
   try {
     parsedUrl = new URL(webhookUrl)
   }
   catch {
     return { ok: false, attempts: 0, error: 'Invalid webhook URL' }
   }
+
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')
     return { ok: false, attempts: 0, error: 'Webhook URL must use http or https' }
 
@@ -220,6 +229,7 @@ export async function deliverFormWebhook(
 
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
     const headers: Record<string, string> = { ...baseHeaders }
+
     if (webhookSecret) {
       const signed = signWebhookPayload(body, webhookSecret)
       headers['X-Stacks-Signature'] = signed.signature
@@ -316,9 +326,11 @@ export async function dispatchSubmissionNotifications(
   }
 
   const hasWebhook = Boolean(options.webhookUrl ?? form.settings.webhook?.url ?? form.settings.webhookUrl)
+
   if (hasWebhook) {
     try {
       const delivery = await deliverFormWebhook(form, result, submission, options)
+
       if (!delivery.ok) {
         log.error(`[forms] webhook notification failed after ${delivery.attempts} attempt(s): ${delivery.error ?? 'unknown error'}`)
       }

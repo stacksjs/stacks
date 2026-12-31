@@ -46,6 +46,7 @@ type SqlHelpers = ReturnType<typeof sqlHelpers>
 function uuidColumnType(sql: SqlHelpers): string {
   if (sql.isPostgres) return 'UUID'
   if (sql.isMysql) return 'VARCHAR(255)'
+
   return 'TEXT'
 }
 
@@ -67,6 +68,7 @@ export async function findUuidTables(): Promise<string[]> {
   for (const dir of dirs) {
     for (const { filePath, model } of await loadModelsFrom(dir)) {
       if (!model.traits?.useUuid) continue
+
       tables.add(getTableName(model, filePath) as unknown as string)
     }
   }

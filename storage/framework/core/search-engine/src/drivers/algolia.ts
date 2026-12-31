@@ -258,6 +258,7 @@ export async function saveObject(
   if (objectID) {
     return request('PUT', `${indexPath(indexName)}/${encodeURIComponent(objectID)}`, object)
   }
+
   return request('POST', indexPath(indexName), object)
 }
 
@@ -454,6 +455,7 @@ export async function indexExists(indexName: string): Promise<boolean> {
   catch (error) {
     if (isNotFound(error))
       return false
+
     throw error
   }
 }
@@ -749,6 +751,7 @@ function filterClause(field: string, value: unknown): string {
     return `${field} = ${value}`
   if (typeof value === 'boolean')
     return `${field}:${value}`
+
   return `${field}:${quoteValue(value)}`
 }
 
@@ -765,22 +768,27 @@ function toAlgoliaFilters(filter: SearchFilter | undefined): string | undefined 
     return undefined
   if (typeof filter === 'string')
     return filter
+
   if (Array.isArray(filter)) {
     const clauses = filter.filter(Boolean).map(clause => Array.isArray(clause) ? `(${clause.join(' OR ')})` : `(${clause})`)
     return clauses.length > 0 ? clauses.join(' AND ') : undefined
   }
+
   if (!isObjectFilter(filter))
     throw new TypeError(`[search/algolia] Unsupported filter: ${JSON.stringify(filter)}`)
 
   const clauses: string[] = []
+
   for (const [field, value] of Object.entries(filter)) {
     assertSafeField('algolia', field)
     if (value === undefined)
       continue
     if (value === null)
       throw new TypeError(`[search/algolia] Algolia cannot filter on a missing value (${field}: null)`)
+
     clauses.push(Array.isArray(value) ? `(${value.map(v => filterClause(field, v)).join(' OR ')})` : filterClause(field, value))
   }
+
   return clauses.length > 0 ? clauses.join(' AND ') : undefined
 }
 
@@ -806,6 +814,7 @@ function algoliaGeo(geo: ResolvedGeo): Record<string, unknown> {
   if (geo.box && geo.radiusKm)
     unsupported('A radius and a bounding box in one search', 'Algolia searches around a point or inside a box; use one.')
   const options: Record<string, unknown> = {}
+
   if (geo.box) {
     const [south, west, north, east] = geo.box
     options.insideBoundingBox = [[north, east, south, west]]
@@ -814,6 +823,7 @@ function algoliaGeo(geo: ResolvedGeo): Record<string, unknown> {
     options.aroundLatLng = `${geo.near.lat}, ${geo.near.lng}`
     options.aroundRadius = geo.radiusKm ? Math.round(geo.radiusKm * 1000) : 'all'
   }
+
   if (geo.precisionKm)
     options.aroundPrecision = Math.round(geo.precisionKm * 1000)
   if (geo.sort)
@@ -829,6 +839,7 @@ function algoliaSearchRequest(params: SearchEngineSearchParams): { body: Record<
     unsupported('Sorting at query time', 'Algolia sorts through replica indices: create a replica ranked by the attribute (e.g. `products_price_asc`) and search that index instead.')
 
   const body: Record<string, unknown> = { query }
+
   if (limit > 0 && offset % limit === 0) {
     body.page = offset / limit
     body.hitsPerPage = limit
@@ -883,10 +894,13 @@ async function driverSearch<T extends object = Record<string, unknown>>(index: s
 /** Algolia's multi-query `params` string: scalars as text, the rest as JSON. */
 function encodeParams(body: Record<string, unknown>): string {
   const params = new URLSearchParams()
+
   for (const [key, value] of Object.entries(body)) {
     if (value === undefined) continue
+
     params.set(key, typeof value === 'string' ? value : JSON.stringify(value))
   }
+
   return params.toString()
 }
 
@@ -908,6 +922,7 @@ async function driverMultiSearch(
     throw new TypeError('[search/algolia] multiSearch needs at least one search')
 
   const built = searches.map(({ index, ...params }) => ({ index, ...algoliaSearchRequest({ ...common, ...params }) }))
+
   try {
     const { results } = await request<{ results: AlgoliaSearchResponse[] }>('POST', '/1/indexes/*/queries', {
       requests: built.map(b => ({ indexName: b.index, params: encodeParams(b.body) })),
@@ -916,6 +931,7 @@ async function driverMultiSearch(
   }
   catch (error) {
     if (!(error instanceof AlgoliaRequestError)) throw error
+
     return { results: built.map(b => ({ index: b.index, error: { message: error.message, status: error.status } })) }
   }
 }
@@ -962,12 +978,14 @@ function validitySeconds(expiresAt: Date): number {
   const seconds = Math.floor((expiresAt.getTime() - Date.now()) / 1000)
   if (!Number.isFinite(seconds) || seconds < 1)
     throw new TypeError('[search/algolia] `expiresAt` must be a Date in the future')
+
   return seconds
 }
 
 async function driverCreateSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
   if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
     throw new TypeError('[search/algolia] createSearchKey needs the `indexes` the key may search')
+
   const body: Record<string, unknown> = {
     acl: options.actions ?? ['search'],
     indexes: options.indexes,
@@ -1000,6 +1018,7 @@ export function deriveSecuredApiKey(parentKey: string, restrictions: Record<stri
 async function driverCreateScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
   if (typeof parentKey !== 'string' || parentKey === '')
     throw new TypeError('[search/algolia] createScopedSearchKey needs the search-only parent key')
+
   if (options.limitMultiSearches !== undefined)
     unsupported('`limitMultiSearches` on a secured key', 'Algolia has no such restriction.')
   const restrictions: Record<string, string> = {}
@@ -1030,6 +1049,7 @@ function stripModifier(attribute: string): string {
 function attributeList(list: Settings['filterableAttributes'] | Settings['searchableAttributes']): string[] | null {
   if (list == null)
     return null
+
   return list.flatMap(entry => typeof entry === 'string' ? [entry] : entry.attributePatterns)
 }
 
@@ -1037,6 +1057,7 @@ function attributeList(list: Settings['filterableAttributes'] | Settings['search
 function allOrList(list: string[] | null | undefined): string[] | null {
   if (list == null || list.length === 0 || (list.length === 1 && list[0] === '*'))
     return null
+
   return list
 }
 
@@ -1051,6 +1072,7 @@ function toAlgoliaRanking(rules: string[]): string[] {
     // no query-time sort to place.
     if (rule === 'sort')
       return []
+
     return [rule]
   })
 }
@@ -1060,6 +1082,7 @@ function fromAlgoliaRanking(ranking: string[]): string[] {
     const custom = /^(asc|desc)\(([\w.]+)\)$/.exec(rule)
     if (custom)
       return `${custom[2]}:${custom[1]}`
+
     return rule === 'exact' ? 'exactness' : rule
   })
 }
@@ -1067,6 +1090,7 @@ function fromAlgoliaRanking(ranking: string[]): string[] {
 function toAlgoliaTypoTolerance(typo: TypoTolerance): AlgoliaIndexSettings {
   if (typo == null)
     return { typoTolerance: null, minWordSizefor1Typo: null, minWordSizefor2Typos: null, disableTypoToleranceOnAttributes: null, disableTypoToleranceOnWords: null } as unknown as AlgoliaIndexSettings
+
   const out: Record<string, unknown> = {}
   if (typo.enabled != null) out.typoTolerance = typo.enabled
   if (typo.minWordSizeForTypos?.oneTypo != null) out.minWordSizefor1Typo = typo.minWordSizeForTypos.oneTypo
@@ -1094,6 +1118,7 @@ function toAlgoliaSettings(settings: Settings): AlgoliaIndexSettings {
   for (const [key, value] of Object.entries(settings)) {
     if (value === undefined)
       continue
+
     switch (key) {
       case 'searchableAttributes':
         out.searchableAttributes = allOrList(value as string[] | null)
@@ -1198,6 +1223,7 @@ const DICTIONARY_HINT = 'Use Algolia\'s dictionaries API (stop words, plurals, c
 async function updateSynonyms(index: string, synonyms: Synonyms): Promise<EnqueuedTask> {
   if (synonyms == null)
     return resetSynonyms(index)
+
   const objects = Object.entries(synonyms).map(([input, list]) => ({
     objectID: `stacks-${input}`,
     type: 'oneWaySynonym',
@@ -1215,8 +1241,10 @@ async function resetSynonyms(index: string): Promise<EnqueuedTask> {
 async function getSynonyms(index: string): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {}
   let page = 0
+
   while (true) {
     const { hits, nbHits } = await searchSynonyms(index, '', undefined, page, 100)
+
     for (const hit of hits as Array<{ type: string, input?: string, synonyms?: string[] }>) {
       if (hit.type === 'oneWaySynonym' && hit.input) {
         out[hit.input] = [...(out[hit.input] ?? []), ...(hit.synonyms ?? [])]
@@ -1226,10 +1254,12 @@ async function getSynonyms(index: string): Promise<Record<string, string[]>> {
           out[word] = [...(out[word] ?? []), ...(hit.synonyms ?? []).filter(other => other !== word)]
       }
     }
+
     page++
     if (hits.length === 0 || page * 100 >= nbHits)
       break
   }
+
   return out
 }
 
@@ -1245,6 +1275,7 @@ async function driverGetIndex(name: string): Promise<Index<Record<string, unknow
   const item = items.find(candidate => candidate.name === name)
   if (!item)
     throw new AlgoliaRequestError(404, `Index ${name} does not exist`)
+
   return { uid: item.name, primaryKey: 'objectID', createdAt: item.createdAt, updatedAt: item.updatedAt } as unknown as Index<Record<string, unknown>>
 }
 
@@ -1260,6 +1291,7 @@ async function driverDeleteIndex(name: string): Promise<EnqueuedTask> {
   }
   catch (error) {
     if (!isNotFound(error)) throw error
+
     return toTask(name, 'indexDeletion')
   }
 }
@@ -1275,10 +1307,12 @@ async function addDocument(indexName: string, document: Record<string, unknown>)
 async function addDocuments(indexName: string, documents: Record<string, unknown>[]): Promise<EnqueuedTask> {
   if (!Array.isArray(documents))
     throw new TypeError('[search/algolia] addDocuments requires an array of documents')
+
   const requests = documents.map((document) => {
     const body = withObjectId(document)
     return { action: body.objectID == null ? 'addObject' : 'updateObject', body }
   })
+
   return toTask(indexName, 'documentAdditionOrUpdate', await batch(indexName, requests))
 }
 
@@ -1288,6 +1322,7 @@ async function updateDocuments(indexName: string, documents: DocumentOptions[]):
     const body = withObjectId(document)
     if (body.objectID == null)
       throw new Error('[search/algolia] updateDocuments needs an `id` (or `objectID`) on every document')
+
     return { action: 'partialUpdateObject', body }
   })
   return toTask(indexName, 'documentAdditionOrUpdate', await batch(indexName, requests))
@@ -1314,6 +1349,7 @@ async function deleteDocuments(indexName: string, filters: string | string[]): P
   const algoliaFilters = toAlgoliaFilters(filters)
   if (!algoliaFilters)
     throw new Error(`[search/algolia] deleteDocuments on "${indexName}" needs a filter. Use deleteAllDocuments to empty the index.`)
+
   return toTask(indexName, 'documentDeletion', await deleteBy(indexName, algoliaFilters))
 }
 
@@ -1324,6 +1360,7 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   }
   catch (error) {
     if (!isNotFound(error)) throw error
+
     return toTask(indexName, 'documentDeletion')
   }
 }

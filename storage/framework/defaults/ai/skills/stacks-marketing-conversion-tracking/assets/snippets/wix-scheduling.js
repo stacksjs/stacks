@@ -37,15 +37,21 @@
   function onWixEvent(name, params) {
     try {
       if (name !== 'Purchase' || !params || typeof params !== 'object') return;
+
       var items = params.contents;
       if (!items || typeof items.length !== 'number') return;
+
       var booking = false;
+
       for (var i = 0; i < items.length; i++) {
         if (isBookingsItem(items[i])) { booking = true; break; }
       }
+
       if (!booking) return;
+
       var orderId = orderIdOf(params);
       if (!orderId || seen[orderId]) return;
+
       seen[orderId] = true;
       window.dataLayer.push({
         event: 'wix_appointment_scheduled',
@@ -60,12 +66,15 @@
   // soon as the stream exists.
   function register() {
     if (registered) return true;
+
     var wda = window.wixDevelopersAnalytics;
     if (!wda || typeof wda.register !== 'function') return false;
+
     try {
       wda.register(LISTENER_ID, onWixEvent);
       registered = true;
     } catch (e) {}
+
     return registered;
   }
 

@@ -59,6 +59,7 @@ export function shadowDropsAllowed(): boolean {
  */
 export function declaredTable(file: string): string | null {
   let source: string
+
   try {
     source = readFileSync(file, 'utf8')
   }
@@ -113,6 +114,7 @@ export function findShadowedColumnDrops(
     // constraint drop) must not become a fictitious column named FOREIGN.
     if (/^\s*ALTER\s+TABLE\s+["`']?[\w.$]+["`']?\s+DROP\s+(?:FOREIGN\s+KEY|PRIMARY\s+KEY|CONSTRAINT|INDEX|CHECK)\b/i.test(statement))
       continue
+
     const match = DROP_COLUMN.exec(statement)
     if (!match)
       continue

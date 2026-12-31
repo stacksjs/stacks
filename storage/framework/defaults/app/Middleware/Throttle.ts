@@ -49,9 +49,11 @@ function throttleKey(request: ThrottleKeySource): string {
   const keyId = request._apiKey?.id
   if (keyId !== undefined && keyId !== null)
     return `key:${keyId}`
+
   const id = request._authenticatedUser?.id ?? (request as unknown as Record<symbol, unknown>)[BEARER_USER_KEY]
   if ((typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id !== ''))
     return `user:${id}`
+
   return `ip:${clientAddress(request) ?? 'unknown'}`
 }
 
@@ -107,6 +109,7 @@ function windowMs(per: ThrottleLimit['per']): number {
   const seconds = typeof per === 'number' ? per : UNIT_SECONDS[per]
   if (!Number.isFinite(seconds) || seconds <= 0)
     throw new Error(`[Throttle] A limit's window must be a unit or a positive number of seconds, got ${String(per)}`)
+
   return seconds * 1000
 }
 
@@ -141,10 +144,12 @@ async function resolveNamed(name: string, limiter: NamedRateLimiter, request: St
   const key = limiter.key ? await limiter.key(request) : throttleKey(request)
   if (typeof limiter.limit !== 'function')
     return { key, limit: limiter.limit }
+
   const cacheKey = `${name}\0${key}`
   const cached = limitCache.get(cacheKey)
   if (cached && cached.until > Date.now())
     return { key, limit: cached.limit }
+
   const limit = await limiter.limit(request)
   limitCache.set(cacheKey, { limit, until: Date.now() + (limiter.cacheSeconds ?? 60) * 1000 })
   if (limitCache.size > 10_000)
@@ -166,10 +171,12 @@ function standardHeaders(headers: Headers): Record<string, string> {
     out['RateLimit-Limit'] = limit
   if (remaining !== null)
     out['RateLimit-Remaining'] = remaining
+
   if (Number.isFinite(reset) && reset > 0) {
     const resetSeconds = reset > 1e12 ? reset / 1000 : reset
     out['RateLimit-Reset'] = String(Math.max(0, Math.ceil(resetSeconds - Date.now() / 1000)))
   }
+
   return out
 }
 
@@ -195,6 +202,7 @@ async function sharedLimit(storage: SharedStorage, key: string, max: number, win
   }
   if (count <= max)
     return new Response(null, { status: 204, headers })
+
   return new Response(null, { status: 429, headers: { ...headers, 'Retry-After': String(Math.max(1, Math.ceil((resetTime - Date.now()) / 1000))) } })
 }
 
@@ -234,9 +242,11 @@ async function sharedLimit(storage: SharedStorage, key: string, max: number, win
 async function readBearerUser(request: StacksRequest): Promise<void> {
   if (request._authenticatedUser?.id !== undefined || request._apiKey?.id !== undefined)
     return
+
   const token = parseBearerToken(request.headers?.get?.('authorization'))
   if (!token)
     return
+
   try {
     const authMod = await import('@stacksjs/auth') as {
       Auth?: { getUserFromToken?: (bearer: string) => Promise<{ id: number | string } | null | undefined> }
@@ -268,6 +278,7 @@ export default new Middleware({
     let cacheName = params
     // `config.security.rateLimit.scale` multiplies every application limit.
     let budget: { max: number, window: number }
+
     if (named) {
       const { key, limit } = await resolveNamed(params, named, request)
       ;(request as unknown as Record<symbol, unknown>)[RESOLVED_KEY] = `${params}:${key}`
@@ -294,11 +305,13 @@ export default new Middleware({
     // every process and instance; otherwise in this process.
     const shared = await sharedRateLimitStorage()
     let result: Response | null
+
     if (shared) {
       result = await sharedLimit(shared, `${cacheName}:${budget.max}:${budget.window}:${throttleKey(request)}`, budget.max, budget.window)
     }
     else {
       let limiter = limiterCache.get(cacheName)
+
       if (!limiter) {
         limiter = createRateLimitMiddleware({ maxAttempts: budget.max, windowMs: budget.window, keyGenerator: throttleKey }, generation ? `throttle:${cacheName}#${generation}` : `throttle:${cacheName}`)
         limiterCache.set(cacheName, limiter)
@@ -324,9 +337,11 @@ export default new Middleware({
 
       if (named?.refusal) {
         const own = await named.refusal({ retryAfter: Number.parseInt(retryAfter, 10), limit: Number(rateHeaders['X-RateLimit-Limit']) || 0, headers: rateHeaders }, request)
+
         for (const [name, value] of Object.entries(rateHeaders)) {
           if (value !== '' && !own.headers.has(name)) own.headers.set(name, value)
         }
+
         applySecurityHeaders(own.headers)
         throw own
       }
@@ -335,6 +350,7 @@ export default new Middleware({
       // callers go through the standard negotiated error/form-refusal path so
       // HTML forms redirect back with `formError` + `old` and browsers never see raw JSON.
       const rawRequest = request as unknown as Request
+
       if (!isApiRequest(rawRequest) || wantsProblemJson(rawRequest.headers)) {
         const refusal = Object.assign(
           new HttpError(429, message, { retryAfter: Number.parseInt(retryAfter, 10) }),
@@ -363,11 +379,13 @@ export default new Middleware({
     // Within the limit: ask the router to put the budget on the real response.
     if (result instanceof Response) {
       const headers: Record<string, string | string[]> = { ...request._responseHeaders }
+
       for (const name of RATE_LIMIT_HEADERS) {
         const value = result.headers.get(name)
         if (value !== null)
           headers[name] = value
       }
+
       Object.assign(headers, standardHeaders(result.headers))
       request._responseHeaders = headers
     }

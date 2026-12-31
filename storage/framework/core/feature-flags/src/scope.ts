@@ -4,6 +4,7 @@ import { InvalidFeatureScopeError } from './errors'
 
 function boundedScopeKey(value: string): string {
   if (new TextEncoder().encode(value).byteLength <= 512) return value
+
   return `sha256:${createHash('sha256').update(value).digest('hex')}`
 }
 
@@ -14,25 +15,31 @@ function stableObject(value: unknown, seen: WeakSet<object>): unknown {
       throw new InvalidFeatureScopeError(`Feature scope contains unsupported value '${typeof value}'.`)
     if (typeof value === 'number' && !Number.isFinite(value))
       throw new InvalidFeatureScopeError('Feature scope cannot contain NaN or Infinity.')
+
     return value
   }
 
   if (seen.has(value))
     throw new InvalidFeatureScopeError('Feature scope cannot contain circular references.')
+
   seen.add(value)
 
   try {
     if (value instanceof Date) {
       if (!Number.isFinite(value.getTime()))
         throw new InvalidFeatureScopeError('Feature scope cannot contain an Invalid Date.')
+
       return { $date: value.toISOString() }
     }
+
     if (Array.isArray(value)) return value.map(item => stableObject(item, seen))
+
     const prototype = Object.getPrototypeOf(value)
     if (prototype !== Object.prototype && prototype !== null)
       throw new InvalidFeatureScopeError('Feature scope objects must be plain objects or expose featureFlagScope.')
 
     const out: Record<string, unknown> = {}
+
     for (const key of Object.keys(value as Record<string, unknown>).sort()) {
       Object.defineProperty(out, key, {
         value: stableObject((value as Record<string, unknown>)[key], seen),
@@ -41,6 +48,7 @@ function stableObject(value: unknown, seen: WeakSet<object>): unknown {
         configurable: true,
       })
     }
+
     return out
   }
   finally {
@@ -68,6 +76,7 @@ function inferredObjectType(object: Record<string, unknown>, scope: object): str
   if (typeof explicit === 'string' && explicit.trim()) return explicit.trim()
 
   const definition = object._definition
+
   if (definition && typeof definition === 'object') {
     const name = (definition as Record<string, unknown>).name
     if (typeof name === 'string' && name.trim()) return name.trim()
@@ -80,19 +89,24 @@ function inferredObjectType(object: Record<string, unknown>, scope: object): str
 export function featureScopeKey(scope: FeatureScope): string {
   if (scope === null || scope === undefined) return 'global'
   if (typeof scope === 'string') return boundedScopeKey(`string:${scope}`)
+
   if (typeof scope === 'number') {
     if (!Number.isFinite(scope)) throw new InvalidFeatureScopeError('Feature scope cannot be NaN or Infinity.')
+
     return `number:${scope}`
   }
+
   if (typeof scope === 'bigint') return `bigint:${scope}`
   if (typeof scope === 'boolean') return `boolean:${scope}`
   if (typeof scope === 'symbol' || typeof scope === 'function')
     throw new InvalidFeatureScopeError(`Feature scope of type '${typeof scope}' is not supported.`)
 
   const object = scope as Record<string, unknown>
+
   if ('featureFlagScope' in object) {
     const provider = object as unknown as FeatureScopeKeyProvider
     const id = providerValue(provider)
+
     if (
       (typeof id !== 'string' && typeof id !== 'number')
       || (typeof id === 'number' && !Number.isFinite(id))
@@ -100,6 +114,7 @@ export function featureScopeKey(scope: FeatureScope): string {
     ) {
       throw new InvalidFeatureScopeError('featureFlagScope must resolve to a non-empty string or finite number.')
     }
+
     return boundedScopeKey(`model:${providerType(provider)}:${String(id)}`)
   }
 
@@ -108,6 +123,7 @@ export function featureScopeKey(scope: FeatureScope): string {
       throw new InvalidFeatureScopeError('Feature scope id cannot be NaN or Infinity.')
     if (typeof object.id === 'string' && object.id.length === 0)
       throw new InvalidFeatureScopeError('Feature scope id cannot be empty.')
+
     const type = inferredObjectType(object, scope)
     return boundedScopeKey(`model:${type}:${String(object.id)}`)
   }

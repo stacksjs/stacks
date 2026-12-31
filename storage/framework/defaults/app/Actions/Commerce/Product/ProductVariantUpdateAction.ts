@@ -14,12 +14,14 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product variant')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
     const error = variantInputError(request)
     if (error)
       return error
+
     const data = toSnakeCaseKeys(request.only([
       'product_id',
       'productId',

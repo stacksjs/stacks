@@ -68,6 +68,7 @@ number.int = (options?: number | { min?: number, max?: number, precision?: numbe
   const max = Math.floor(bounds?.max ?? Math.max(100, min))
   if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min > max)
     throw new RangeError('Expected a range containing a safe integer')
+
   return baseFaker.number.int({ min, max })
 }
 number.float = (options?: { min?: number, max?: number, precision?: number, fractionDigits?: number }): number => {
@@ -87,11 +88,14 @@ number.float = (options?: { min?: number, max?: number, precision?: number, frac
   // Rounding to fixed precision can cross either endpoint. Move one
   // decimal step inward, keeping the same draw from the seeded generator.
   let value = baseFaker.number.float({ min, max, precision })
+
   if (value < min || value > max) {
     value = Number((value < min ? value + step : value - step).toFixed(precision))
   }
+
   if (!Number.isFinite(value) || value < min || value > max)
     throw new RangeError('No value in range at the requested precision')
+
   return value
 }
 
@@ -123,6 +127,7 @@ type EnhancedFinance = Omit<typeof baseFaker.finance, keyof FinanceCompatibility
 const finance = Object.create(baseFaker.finance) as EnhancedFinance
 finance.creditCardNumber = (options?: string | { issuer?: string, formatted?: boolean }): string => {
   if (typeof options !== 'string') return baseFaker.finance.creditCardNumber(options)
+
   return options.replace(/#/g, () => baseFaker.string.numeric(1))
 }
 
@@ -262,9 +267,11 @@ vehicle.vin = (): string => {
   // Generate a 17-character VIN
   const chars = '0123456789ABCDEFGHJKLMNPRSTUVWXYZ'
   let vin = ''
+
   for (let i = 0; i < 17; i++) {
     vin += chars[randomInt(0, chars.length - 1)]
   }
+
   return vin
 }
 vehicle.color = (): string => {
@@ -290,15 +297,19 @@ type EnhancedHelpers = Omit<typeof baseFaker.helpers, keyof HelpersCompatibility
 const helpers: EnhancedHelpers = Object.create(baseFaker.helpers) as EnhancedHelpers
 helpers.arrayElement = <T>(array: T[]): T => {
   if (array.length === 0) throw new Error('arrayElement: cannot pick from an empty array')
+
   return array[randomInt(0, array.length - 1)] as T
 }
 helpers.arrayElements = <T>(array: T[], count?: number): T[] => {
   if (array.length === 0) return []
+
   if (count !== undefined) {
     if (!Number.isFinite(count) || count <= 0) return []
+
     const n = Math.min(Math.max(0, Math.floor(count)), array.length)
     return n === 0 ? [] : helpers.shuffle(array).slice(0, n)
   }
+
   const n = randomInt(1, array.length)
   return helpers.shuffle(array).slice(0, n)
 }
@@ -310,6 +321,7 @@ helpers.arrayElements = <T>(array: T[], count?: number): T[] => {
  */
 helpers.shuffle = <T>(array: T[]): T[] => {
   const a = [...array]
+
   for (let i = a.length - 1; i > 0; i--) {
     const j = randomInt(0, i)
     const ai = a[i] as T
@@ -317,6 +329,7 @@ helpers.shuffle = <T>(array: T[]): T[] => {
     a[i] = aj
     a[j] = ai
   }
+
   return a
 }
 helpers.maybe = <T>(callback: () => T, options?: { probability?: number }): T | undefined => {
@@ -326,11 +339,13 @@ helpers.maybe = <T>(callback: () => T, options?: { probability?: number }): T | 
 helpers.objectKey = <T extends object>(obj: T): keyof T => {
   const keys = Object.keys(obj) as (keyof T)[]
   if (keys.length === 0) throw new Error('objectKey: object has no keys')
+
   return keys[randomInt(0, keys.length - 1)] as keyof T
 }
 helpers.objectValue = <T extends object>(obj: T): T[keyof T] => {
   const values = Object.values(obj)
   if (values.length === 0) throw new Error('objectValue: object has no values')
+
   return values[randomInt(0, values.length - 1)] as T[keyof T]
 }
 helpers.slugify = (value: string): string => {
@@ -400,9 +415,11 @@ enhancedLorem.words = (count?: number): string => {
     return baseFaker.lorem.words(3)
   if (!Number.isFinite(count))
     return baseFaker.lorem.words(3)
+
   const resolved = Math.floor(count)
   if (resolved <= 0)
     return ''
+
   return baseFaker.lorem.words(resolved)
 }
 
@@ -417,15 +434,18 @@ enhancedLorem.sentence = (wordCount?: number | NumberRange): string => {
   if (typeof wordCount === 'object') {
     if (!isNumberRange(wordCount))
       return baseFaker.lorem.sentence()
+
     return enhancedLorem.sentence(randomCount(wordCount))
   }
 
   if (typeof wordCount === 'number') {
     if (!Number.isFinite(wordCount))
       return baseFaker.lorem.sentence()
+
     const resolved = Math.floor(wordCount)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.sentence(resolved)
   }
 
@@ -442,8 +462,10 @@ enhancedLorem.sentences = (count?: number, separator?: string): string => {
     const resolved = Math.floor(count)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.sentences(resolved, separator ?? ' ')
   }
+
   return baseFaker.lorem.sentences(3, separator ?? ' ')
 }
 
@@ -456,8 +478,10 @@ enhancedLorem.paragraph = (sentenceCount?: number): string => {
     const resolved = Math.floor(sentenceCount)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.paragraph(resolved)
   }
+
   return baseFaker.lorem.paragraph(undefined)
 }
 
@@ -484,11 +508,14 @@ enhancedLorem.text = (length?: number): string => {
   if (length !== undefined) {
     if (!Number.isFinite(length))
       return baseFaker.lorem.text()
+
     const resolved = Math.floor(length)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.text(resolved)
   }
+
   return baseFaker.lorem.text()
 }
 
@@ -501,8 +528,10 @@ enhancedLorem.slug = (wordCount?: number): string => {
     const resolved = Math.floor(wordCount)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.slug(resolved)
   }
+
   return baseFaker.lorem.slug(3)
 }
 
@@ -515,8 +544,10 @@ enhancedLorem.lines = (count?: number): string => {
     const resolved = Math.floor(count)
     if (resolved <= 0)
       return ''
+
     return baseFaker.lorem.lines(resolved)
   }
+
   return baseFaker.lorem.lines(3)
 }
 
@@ -557,6 +588,7 @@ export const faker: EnhancedFaker = new Proxy(baseFaker, {
       return fakerOverrides[prop]
 
     const value = Reflect.get(target, prop, target)
+
     if (typeof value === 'function') {
       return (...args: unknown[]) => {
         const result = value.apply(target, args)
@@ -564,6 +596,7 @@ export const faker: EnhancedFaker = new Proxy(baseFaker, {
           return receiver
         if (result instanceof Promise)
           return result.then(resolved => (resolved === target ? receiver : resolved))
+
         return result
       }
     }
@@ -585,6 +618,7 @@ export const faker: EnhancedFaker = new Proxy(baseFaker, {
         value: fakerOverrides[prop],
       }
     }
+
     return Reflect.getOwnPropertyDescriptor(target, prop)
   },
 }) as unknown as EnhancedFaker

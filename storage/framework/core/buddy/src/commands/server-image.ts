@@ -58,6 +58,7 @@ export function parseOsCatalogue(raw: unknown): ServerImage[] {
       for (const item of node) visit(item)
       return
     }
+
     if (!node || typeof node !== 'object')
       return
 

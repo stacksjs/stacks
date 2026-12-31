@@ -63,6 +63,7 @@ export default new Action({
         const created = await findRow('categorizables', id, trx)
         if (!created)
           throw new Error('Created category could not be loaded.')
+
         return created
       })
 

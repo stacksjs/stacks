@@ -127,6 +127,7 @@ function resolveVapidSigningKey(vapid: VapidKeys): ReturnType<typeof createPriva
 
   const cacheId = `${vapid.publicKey}:${createHmac('sha256', 'vapid-cache').update(vapid.privateKey).digest('hex')}`
   const existing = vapidKeyCache.get(cacheId)
+
   if (existing) {
     vapidKeyCache.delete(cacheId)
     vapidKeyCache.set(cacheId, existing)
@@ -144,11 +145,14 @@ function resolveVapidSigningKey(vapid: VapidKeys): ReturnType<typeof createPriva
     format: 'jwk',
   })
   vapidKeyCache.set(cacheId, key)
+
   while (vapidKeyCache.size > MAX_CACHED_VAPID_KEYS) {
     const oldest = vapidKeyCache.keys().next().value
     if (oldest === undefined) break
+
     vapidKeyCache.delete(oldest)
   }
+
   return key
 }
 
@@ -203,6 +207,7 @@ export function buildVapidHeaders(options: {
   /** Passed in so this is testable without pretending it is a particular day. */
   nowSeconds?: number
 }): Record<string, string> {
+
   const subject = options.subject?.trim() ?? ''
   if (!/^(?:mailto:|https:\/\/)/i.test(subject))
     throw new RangeError('VAPID subject must be a mailto: or https:// URI')
@@ -214,6 +219,7 @@ export function buildVapidHeaders(options: {
   const rawExpiry = options.expiresInSeconds ?? 12 * 60 * 60
   if (!Number.isFinite(rawExpiry) || rawExpiry <= 0)
     throw new RangeError('VAPID expiresInSeconds must be a positive finite number')
+
   const exp = now + Math.min(Math.floor(rawExpiry), 24 * 60 * 60)
 
   const header = b64url(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
@@ -270,6 +276,7 @@ export function encryptPayload(
   const clientPublic = fromB64url(subscription.keys.p256dh)
   if (clientPublic.length !== 65 || clientPublic[0] !== 0x04)
     throw new RangeError('Web Push subscription p256dh must be a 65-byte uncompressed P-256 public key')
+
   const auth = fromB64url(subscription.keys.auth)
   if (auth.length !== 16)
     throw new RangeError('Web Push subscription auth secret must be 16 bytes')
@@ -308,6 +315,7 @@ export function encryptPayload(
   const plaintext = Buffer.from(payload, 'utf8')
   if (plaintext.length > 3993)
     throw new RangeError(`Web Push payload exceeds the RFC 8291 maximum of 3993 UTF-8 bytes (got ${plaintext.length})`)
+
   const body = Buffer.concat([plaintext, Buffer.from([2])])
   const ciphertext = Buffer.concat([cipher.update(body), cipher.final(), cipher.getAuthTag()])
 

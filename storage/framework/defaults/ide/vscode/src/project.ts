@@ -312,6 +312,7 @@ export function parseBuddyListJson(output: string): BuddyCommand[] | undefined {
     return undefined
 
   let data: unknown
+
   try {
     data = JSON.parse(output.slice(start, end + 1))
   }
@@ -324,6 +325,7 @@ export function parseBuddyListJson(output: string): BuddyCommand[] | undefined {
     return undefined
 
   const result: BuddyCommand[] = []
+
   for (const entry of commands as Array<Record<string, unknown>>) {
     const name = entry?.name
     if (typeof name !== 'string' || !isBuddyCommandName(name))

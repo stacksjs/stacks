@@ -89,6 +89,7 @@ export function renderPantryReleaseWorkflow(options: PantryReleaseWorkflowOption
   for (const job of buildJobs) {
     if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(job.id))
       throw new Error(`Invalid release build job id: ${JSON.stringify(job.id)}`)
+
     const artifactName = job.artifactName ?? `release-${job.id}`
     jobs[job.id] = {
       name: job.name,
@@ -214,6 +215,7 @@ export function formatPantryChangelogSection(options: FormatChangelogSectionOpti
   for (const commit of options.commits) {
     const subject = commit.subject.trim()
     if (!subject || /^chore(?:\(release\))?:\s*release\b/i.test(subject)) continue
+
     const match = subject.match(/^([a-z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/i)
     const type = match?.[1]?.toLowerCase() ?? 'chore'
     const scope = match?.[2]?.trim()
@@ -237,9 +239,11 @@ export function formatPantryChangelogSection(options: FormatChangelogSectionOpti
 
   const orderedHeadings = [...SECTION_ORDER.map(s => s.heading), 'Other Changes']
   let anyItems = false
+
   for (const title of orderedHeadings) {
     const lines = grouped.get(title)
     if (!lines?.length) continue
+
     anyItems = true
     parts.push(`### ${title}\n\n${lines.join('\n')}`)
   }

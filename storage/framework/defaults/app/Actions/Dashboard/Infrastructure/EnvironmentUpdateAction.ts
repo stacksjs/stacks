@@ -24,14 +24,17 @@ export default new Action({
       return response.json({ message: 'A valid environment revision is required.' }, 422)
 
     let result
+
     try {
       result = await saveEnvironmentPage(request.get('file'), content, revision)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Environment file could not be saved.', 'EnvironmentUpdateAction', 500)
     }
+
     if (result.unknownFile)
       return response.json({ message: 'That is not one of the env files this app loads.' }, 404)
+
     if (result.issues?.length) {
       const errors = Object.fromEntries(result.issues.map((issue, index) => [
         issue.line ? String(issue.line) : `file-${index}`,
@@ -42,6 +45,7 @@ export default new Action({
         errors,
       }, 422)
     }
+
     if (result.conflict) {
       return response.json({
         message: 'The environment file changed on disk. Reload before saving your edits.',

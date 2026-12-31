@@ -46,6 +46,7 @@ function charsPerToken(model: string): number {
  */
 export function estimateTokens(text: string, model: string = 'gpt-4o'): number {
   if (!text) return 0
+
   const ratio = charsPerToken(model)
   // Add 1 to the divisor so very short strings round up to a
   // non-zero estimate (single-char inputs still cost a token).
@@ -65,8 +66,10 @@ export function estimateMessageTokens(
   const PER_MESSAGE_OVERHEAD = 4
   const CONVERSATION_OVERHEAD = 2
   let total = CONVERSATION_OVERHEAD
+
   for (const msg of messages) {
     total += PER_MESSAGE_OVERHEAD
+
     if (typeof msg.content === 'string') {
       total += estimateTokens(msg.content, model)
     }
@@ -84,6 +87,7 @@ export function estimateMessageTokens(
       }
     }
   }
+
   return total
 }
 
@@ -143,16 +147,20 @@ export interface SanitizeResult {
  */
 export function sanitizePrompt(text: string): SanitizeResult {
   if (!text) return { ok: true, matched: [], cleaned: text }
+
   const matched: string[] = []
   let cleaned = text
+
   for (const pattern of INJECTION_PATTERNS) {
     pattern.lastIndex = 0
+
     if (pattern.test(cleaned)) {
       matched.push(pattern.toString())
       pattern.lastIndex = 0
       cleaned = cleaned.replace(pattern, '[redacted]')
     }
   }
+
   return {
     ok: matched.length === 0,
     matched,

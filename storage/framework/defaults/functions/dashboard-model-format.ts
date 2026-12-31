@@ -74,6 +74,7 @@ export function modelBadgeTone(word: unknown): ModelBadgeTone {
     return 'positive'
   if (NEGATIVE.has(said))
     return 'negative'
+
   return PENDING.has(said) ? 'pending' : 'neutral'
 }
 
@@ -87,6 +88,7 @@ export function modelCellDisplay(column: { name: string, format?: ModelFieldDisp
     return modelFormattedValue(value, column.format, row)
   if (MODEL_BADGE_COLUMNS.has(column.name) && typeof value === 'string' && value !== '' && value.length <= 32)
     return { kind: 'badge', text: titleCase(value), tone: modelBadgeTone(value) }
+
   return null
 }
 
@@ -101,6 +103,7 @@ export function modelColumnIsNumeric(column: { type?: string, format?: ModelFiel
 export function modelColumnIsDate(column: { name: string, type?: string, format?: ModelFieldDisplay }): boolean {
   if (column.format)
     return column.format.format === 'date' || column.format.format === 'datetime'
+
   return column.type === 'date' || /_(?:at|on)$/.test(column.name)
 }
 
@@ -114,6 +117,7 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
 export function modelByteSize(bytes: number): string {
   let value = Math.abs(bytes)
   let unit = 0
+
   while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024
     unit += 1
@@ -123,6 +127,7 @@ export function modelByteSize(bytes: number): string {
     value /= 1024
     unit += 1
   }
+
   return `${bytes < 0 ? '-' : ''}${trimmed(value, unit === 0 ? 0 : 1)} ${BYTE_UNITS[unit]}`
 }
 
@@ -159,6 +164,7 @@ function linkTarget(text: string): string {
     return text
   if (/^\/(?!\/|\\)\S+$/.test(text) && !text.includes('\\'))
     return text
+
   return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text) ? `mailto:${text}` : ''
 }
 
@@ -168,6 +174,7 @@ function imageSource(text: string): string {
     return text
   if (/^\/(?!\/|\\)\S*$/.test(text) && !text.includes('\\'))
     return text
+
   return ''
 }
 
@@ -181,6 +188,7 @@ function imageSource(text: string): string {
 export function modelFormattedValue(value: unknown, display: ModelFieldDisplay, row: Record<string, unknown> = {}): ModelFormattedValue | null {
   if (value === null || value === undefined || value === '')
     return null
+
   const stored = typeof value === 'object' && !(value instanceof Date) ? JSON.stringify(value) : String(value)
   const plain: ModelFormattedValue = { kind: 'text', text: stored }
   const called = display.labels && Object.hasOwn(display.labels, stored) ? display.labels[stored] : undefined

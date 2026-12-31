@@ -118,6 +118,7 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
       && leader && leader.bidder_email.toLowerCase() === request.bidderEmail.toLowerCase()
 
     let placed: BidRow
+
     if (isSelfRaise && leader) {
       await trx
         .updateTable('bids')
@@ -221,6 +222,7 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
   // Fire-and-forget: a websocket that is down must never fail a bid that the
   // database has already accepted.
   await broadcastBid(outcome.result).catch(() => undefined)
+
   if (outcome.result.buyNow && outcome.result.item) {
     await broadcastItemClosed(outcome.result.item.auction_id, outcome.result.item.id, {
       status: 'sold',

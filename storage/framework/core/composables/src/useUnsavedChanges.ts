@@ -52,6 +52,7 @@ const DEFAULT_UNSAVED_MESSAGE = 'You have unsaved changes. Are you sure you want
 function readDirty(source: UnsavedChangesSource): boolean {
   if (source !== null && typeof source === 'object' && 'isDirty' in source)
     return Boolean(toValue(source.isDirty))
+
   return Boolean(toValue(source))
 }
 
@@ -79,6 +80,7 @@ export function useUnsavedChanges(
   const computeBlocked = (): boolean => {
     if (bypassNext.value || !isEnabled())
       return false
+
     return readDirty(isDirty)
   }
 
@@ -111,6 +113,7 @@ export function useUnsavedChanges(
     catch {
       // Some synthetic Event instances define returnValue as non-writable.
     }
+
     return defaultMessage
   }
 
@@ -134,6 +137,7 @@ export function useUnsavedChanges(
       return Boolean(options.confirm(promptMessage))
     if (typeof win?.confirm === 'function')
       return Boolean(win.confirm(promptMessage))
+
     return false
   }
 
@@ -144,6 +148,7 @@ export function useUnsavedChanges(
   function cleanup(): void {
     if (cleanedUp.value)
       return
+
     cleanedUp.value = true
     if (win)
       win.removeEventListener('beforeunload', onBeforeUnload)

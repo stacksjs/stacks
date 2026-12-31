@@ -6,17 +6,21 @@ import { OAuthClientRegistrationError, registerDynamicOAuthClient, validateOAuth
 export function parseDynamicOAuthRegistration(provider: ResolvedOAuthProviderConfig, body: unknown): ValidatedOAuthClientRegistration {
   if (!provider.dynamicRegistration || !body || typeof body !== 'object' || Array.isArray(body))
     throw new OAuthClientRegistrationError('Dynamic registration is unavailable or the metadata is invalid.')
+
   const input = body as Record<string, unknown>
   const strings = (value: unknown, fallback: string[]): string[] => {
     if (value === undefined) return fallback
     if (!Array.isArray(value) || value.length > 10 || !value.every(item => typeof item === 'string' && item.length <= 2048))
       throw new OAuthClientRegistrationError('Invalid client metadata array.')
+
     return value as string[]
   }
   const method = input.token_endpoint_auth_method ?? 'client_secret_basic'
   if (method !== 'none' && method !== 'client_secret_basic')
     throw new OAuthClientRegistrationError('Unsupported token endpoint authentication method.')
+
   const redirectUris = strings(input.redirect_uris, [])
+
   if (!redirectUris.length || redirectUris.some(uri => {
     try { return !provider.dynamicRegistration!.allowedRedirectOrigins.includes(new URL(uri).origin) }
     catch { return true }
@@ -29,6 +33,7 @@ export function parseDynamicOAuthRegistration(provider: ResolvedOAuthProviderCon
     throw new OAuthClientRegistrationError('Invalid scope metadata.')
   if (input.client_name !== undefined && typeof input.client_name !== 'string')
     throw new OAuthClientRegistrationError('Invalid client name.')
+
   const scopes = typeof input.scope === 'string' ? input.scope.split(' ') : Object.keys(provider.scopes)
   return validateOAuthClientRegistration(provider, {
     name: typeof input.client_name === 'string' ? input.client_name : 'MCP client',
@@ -41,6 +46,7 @@ export function parseDynamicOAuthRegistration(provider: ResolvedOAuthProviderCon
 export async function handleDynamicOAuthRegistration(provider: ResolvedOAuthProviderConfig, body: unknown): Promise<Response> {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Pragma: 'no-cache' }
   if (!provider.dynamicRegistration) return new Response(null, { status: 404, headers })
+
   try {
     const input = parseDynamicOAuthRegistration(provider, body)
     const result = await registerDynamicOAuthClient(provider, input)
@@ -54,6 +60,7 @@ export async function handleDynamicOAuthRegistration(provider: ResolvedOAuthProv
   }
   catch (error) {
     if (!(error instanceof OAuthClientRegistrationError)) throw error
+
     return Response.json({ error: 'invalid_client_metadata', error_description: error.message }, { status: 400, headers })
   }
 }

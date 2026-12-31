@@ -153,6 +153,7 @@ export function lowestPrice(variants: CatalogVariant[]): number | null {
 export function totalInventory(variants: CatalogVariant[]): number | null {
   if (variants.length === 0 || variants.some(variant => variant.inventory === null))
     return null
+
   return variants.reduce((sum, variant) => sum + (variant.inventory ?? 0), 0)
 }
 
@@ -171,6 +172,7 @@ export function variantSkus(product: CatalogProduct): { skus: Map<string, string
 
   for (const variant of product.variants) {
     const sku = variant.sku
+
     if (sku === null) {
       skus.set(variant.externalId, null)
     }
@@ -371,6 +373,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
       return cached
 
     let id = await repo.findCategory(category.slug, category.name)
+
     if (id === undefined) {
       id = await repo.createCategory({
         uuid: randomUUIDv7(),
@@ -400,6 +403,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
       return cached
 
     let id = await repo.findManufacturer(product.vendor)
+
     if (id === undefined) {
       id = await repo.createManufacturer({
         uuid: randomUUIDv7(),
@@ -445,6 +449,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
     const action: ImportAction = existing === undefined ? 'create' : 'update'
 
     let productId: number
+
     if (existing === undefined) {
       productId = await repo.createProduct(productRow(product, host, refs, now, 'create'))
     }
@@ -454,6 +459,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
     }
 
     const variants = { create: 0, update: 0 }
+
     if (product.hasOptions) {
       const { skus, warnings } = variantSkus(product)
       result.warnings.push(...warnings)
@@ -466,6 +472,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
       for (const variant of product.variants) {
         const sku = skus.get(variant.externalId) ?? null
         const found = known.variants.get(catalogUuid(product.source, host, 'variant', variant.externalId))
+
         if (found === undefined) {
           await repo.createVariant(variantRow(product, variant, host, productId, now, 'create', sku))
           variants.create++
@@ -496,8 +503,10 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
     result.warnings.push(...page.warnings)
 
     const fresh: CatalogProduct[] = []
+
     for (const product of page.products) {
       const firstHandle = seenProducts.get(product.externalId)
+
       if (firstHandle !== undefined) {
         // A catalog that changes mid-import can shift a product onto the next
         // page as well. Writing it twice is harmless; counting it twice is not.
@@ -505,6 +514,7 @@ export async function importCatalog(options: ImportCatalogOptions): Promise<Impo
         result.warnings.push({ externalId: product.externalId, message: `"${product.name}" appeared twice; imported once` })
         continue
       }
+
       seenProducts.set(product.externalId, product.handle)
       fresh.push(product)
     }
@@ -545,17 +555,20 @@ export function createDatabaseRepository(connection: CommerceDb = db): CatalogRe
     const row = await connection.selectFrom(table).where('uuid', '=', uuid).select('id').executeTakeFirst() as { id?: unknown } | undefined
     if (!row)
       throw new Error(`Inserted a row into ${table} but could not read it back (uuid ${uuid})`)
+
     return Number(row.id)
   }
 
   /** `uuid -> id` for the rows that exist, chunked to stay under bind limits. */
   async function idsByUuid(table: string, uuids: string[]): Promise<Map<string, number>> {
     const found = new Map<string, number>()
+
     for (let start = 0; start < uuids.length; start += 500) {
       const rows = await connection.selectFrom(table).where('uuid', 'in', uuids.slice(start, start + 500)).select(['id', 'uuid']).execute()
       for (const row of rows as Array<{ id: unknown, uuid: string }>)
         found.set(row.uuid, Number(row.id))
     }
+
     return found
   }
 

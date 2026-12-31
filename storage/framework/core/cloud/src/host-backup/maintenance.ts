@@ -26,15 +26,18 @@ export function diskUsage(path: string): number {
 
 export function isReferenced(path: string, references: ReadonlySet<string>): boolean {
   const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path
+
   for (const reference of references) {
     if (normalized === '/') {
       if (reference.startsWith('/'))
         return true
       continue
     }
+
     if (reference === normalized || reference.startsWith(`${normalized}/`))
       return true
   }
+
   return false
 }
 
@@ -56,26 +59,33 @@ export function processReferences(proc = '/proc'): Set<string> {
     const path = row.split(' ')[4]
     if (!path)
       throw new Error('Cannot read mounted paths for host maintenance')
+
     references.add(path.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(Number.parseInt(octal, 8))))
   }
+
   for (const pid of readdirSync(proc)) {
     if (!/^\d+$/.test(pid))
       continue
+
     const process = join(proc, pid)
     const descriptors = whenPresent(() => readdirSync(join(process, 'fd')))
     if (!descriptors)
       continue
+
     for (const entry of ['cwd', 'exe', ...descriptors.map(name => `fd/${name}`)]) {
       const path = whenPresent(() => readlinkSync(join(process, entry)))
       if (path?.startsWith('/'))
         references.add(path.replace(/ \(deleted\)$/, ''))
     }
+
     const argv = whenPresent(() => readFileSync(join(process, 'cmdline'), 'utf8'))
+
     for (const arg of argv?.split('\0') ?? []) {
       if (arg.startsWith('/'))
         references.add(arg)
     }
   }
+
   return references
 }
 
@@ -86,7 +96,9 @@ export async function tryFileLock(path: string, create = false): Promise<FileLoc
   const fd = whenPresent(() => openSync(path, flags, 0o600))
   if (fd === undefined)
     return
+
   let held = false
+
   try {
     // The child acquires the lock on the same open file description. It stays
     // held by this descriptor until the callback finishes and it is closed.
@@ -96,6 +108,7 @@ export async function tryFileLock(path: string, create = false): Promise<FileLoc
       return
     if (code !== 0)
       throw new Error('Unable to acquire the host maintenance lock')
+
     held = true
     return () => closeSync(fd)
   }
@@ -107,13 +120,16 @@ export async function tryFileLock(path: string, create = false): Promise<FileLoc
 
 export async function withSiteLocks(sites: string[], operation: () => Promise<void>): Promise<boolean> {
   const releases: FileLock[] = []
+
   try {
     for (const site of [...new Set(sites)].sort()) {
       const release = await tryFileLock(join(site, '.ts-cloud/deploy.lock'))
       if (!release)
         return false
+
       releases.push(release)
     }
+
     await operation()
     return true
   }
@@ -125,17 +141,21 @@ export async function withSiteLocks(sites: string[], operation: () => Promise<vo
 
 export function managedSites(webRoot: string): Array<{ site: string, project: string }> {
   const sites: Array<{ site: string, project: string }> = []
+
   for (const entry of readdirSync(webRoot, { withFileTypes: true })) {
     if (!entry.isDirectory())
       continue
+
     const site = join(webRoot, entry.name)
     const owner = join(site, '.ts-cloud/owner')
     if (!lstatSync(owner, { throwIfNoEntry: false })?.isFile())
       continue
+
     const project = readFileSync(owner, 'utf8').trim()
     if (/^[a-z0-9_-]+$/i.test(project))
       sites.push({ site, project })
   }
+
   return sites.sort((a, b) => a.site.localeCompare(b.site))
 }
 
@@ -143,12 +163,15 @@ export function releaseCandidates(site: string, references: ReadonlySet<string>,
   site = realpathSync(site)
   const releases = join(site, 'releases')
   const current = join(site, 'current')
+
   if (!lstatSync(releases, { throwIfNoEntry: false })?.isDirectory()
     || !lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink())
     return []
+
   const active = whenPresent(() => realpathSync(current))
   if (!active || dirname(active) !== releases || !lstatSync(active, { throwIfNoEntry: false })?.isDirectory())
     return []
+
   const siteDev = lstatSync(site).dev
   const candidates = readdirSync(releases)
     .filter(name => releaseId.test(name))
@@ -179,26 +202,33 @@ export function parseTemplatedReleaseUnit(unit: string): { templateBase: string,
   const match = templatedReleaseUnit.exec(unit.trim())
   if (!match)
     return null
+
   const [, templateBase, id] = match
   if (!templateBase || !id || templateBase.includes('..') || id === '.' || id === '..' || id.includes('..'))
     return null
+
   return { templateBase, releaseId: id }
 }
 
 /** Parse `systemctl show --property=Id,ActiveState,SubState,UnitFileState,MainPID,WorkingDirectory` output. */
 export function parseSystemctlShowOutput(output: string): SystemdUnitSnapshot[] {
   const snapshots: SystemdUnitSnapshot[] = []
+
   for (const block of output.split(/\r?\n\r?\n+/)) {
     const props = new Map<string, string>()
+
     for (const rawLine of block.split(/\r?\n/)) {
       const eq = rawLine.indexOf('=')
       if (eq <= 0)
         continue
+
       props.set(rawLine.slice(0, eq), rawLine.slice(eq + 1))
     }
+
     const unit = props.get('Id')?.trim()
     if (!unit)
       continue
+
     const rawPid = props.get('MainPID')?.trim() ?? ''
     const mainPid = /^\d+$/.test(rawPid) ? Number(rawPid) : -1
     snapshots.push({
@@ -210,6 +240,7 @@ export function parseSystemctlShowOutput(output: string): SystemdUnitSnapshot[] 
       workingDirectory: props.get('WorkingDirectory')?.trim() ?? '',
     })
   }
+
   return snapshots
 }
 
@@ -273,10 +304,12 @@ export function supersededFailedReleaseUnits(
     normalizePath(join(state.sitePath, 'releases', state.activeReleaseId)),
   ])
   const activeTemplates = new Set<string>()
+
   for (const entry of units) {
     const parsed = parseTemplatedReleaseUnit(entry.unit)
     if (!parsed || parsed.releaseId !== state.activeReleaseId)
       continue
+
     if (entry.activeState === 'active'
       && entry.subState === 'running'
       && entry.mainPid > 0
@@ -284,11 +317,13 @@ export function supersededFailedReleaseUnits(
       activeTemplates.add(parsed.templateBase)
     }
   }
+
   if (activeTemplates.size === 0)
     return []
 
   const pruned = options.prunedReleaseIds ?? new Set<string>()
   const eligible = new Set<string>()
+
   for (const entry of units) {
     const parsed = parseTemplatedReleaseUnit(entry.unit)
     if (!parsed || !activeTemplates.has(parsed.templateBase))
@@ -299,12 +334,14 @@ export function supersededFailedReleaseUnits(
       continue
     if (state.retainedReleaseIds.has(parsed.releaseId) && !pruned.has(parsed.releaseId))
       continue
+
     const expectedDirs = new Set([
       normalizePath(join(state.releases, parsed.releaseId)),
       normalizePath(join(state.sitePath, 'releases', parsed.releaseId)),
     ])
     if (!expectedDirs.has(normalizePath(entry.workingDirectory)))
       continue
+
     eligible.add(entry.unit)
   }
 
@@ -317,11 +354,13 @@ export async function listFailedTemplatedUnits(
 ): Promise<string[]> {
   const output = await run(['systemctl', 'list-units', '--type=service', '--state=failed', '--plain', '--no-legend', '--no-pager'])
   const units = new Set<string>()
+
   for (const line of output.split(/\r?\n/)) {
     const unit = line.trim().split(/\s+/)[0]
     if (unit && parseTemplatedReleaseUnit(unit))
       units.add(unit)
   }
+
   return [...units].sort()
 }
 
@@ -342,6 +381,7 @@ export async function retireSupersededFailedReleaseUnits(
   const state = resolveSiteReleaseState(site)
   if (!state)
     return []
+
   const run = options.run ?? (args => command(args, { timeoutMs: 30_000 }))
   const failed = options.failedUnits
     ? [...new Set(options.failedUnits.filter(unit => parseTemplatedReleaseUnit(unit) !== null))]
@@ -350,11 +390,13 @@ export async function retireSupersededFailedReleaseUnits(
     return []
 
   const activeProbes = new Set<string>()
+
   for (const unit of failed) {
     const parsed = parseTemplatedReleaseUnit(unit)
     if (parsed)
       activeProbes.add(`${parsed.templateBase}@${state.activeReleaseId}.service`)
   }
+
   const inspect = [...new Set([...failed, ...activeProbes])]
   const showOutput = await run([
     'systemctl',
@@ -366,9 +408,11 @@ export async function retireSupersededFailedReleaseUnits(
   const retired = supersededFailedReleaseUnits(site, parseSystemctlShowOutput(showOutput), {
     prunedReleaseIds: options.prunedReleaseIds,
   })
+
   if (options.apply) {
     for (const unit of retired)
       await run(['systemctl', 'reset-failed', '--', unit])
   }
+
   return retired
 }

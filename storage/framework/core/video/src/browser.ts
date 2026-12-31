@@ -127,6 +127,7 @@ export async function prepareVideoUpload(file: Blob, options: PrepareVideoUpload
     // starts again when it is seen.
     if (!stallMs || settled || isHidden())
       return
+
     const budget = ticked ? stallMs : Math.max(stallMs, firstTickMs)
     watchdog = setTimeout(() => stop({ stalled: new VideoPrepareStalledError(budget) }), budget)
   }
@@ -149,25 +150,31 @@ export async function prepareVideoUpload(file: Blob, options: PrepareVideoUpload
         // An encoder given up on can still tick: it is no one's now.
         if (settled)
           return
+
         ticked = true
         watch()
         options.onProgress?.(progress.ratio)
       },
     })
   })()
+
   try {
     const outcome = await Promise.race([converting.then(result => ({ result })), halted])
+
     if ('cancelled' in outcome) {
       work.abort(outcome.cancelled)
       throw outcome.cancelled ?? new DOMException('The upload was cancelled', 'AbortError')
     }
+
     if ('stalled' in outcome) {
       work.abort(outcome.stalled)
       return original('stalled', outcome.stalled)
     }
+
     const { result } = outcome
     if (result.unchanged)
       return { ...original('already-ready'), width: result.width, height: result.height, duration: result.duration }
+
     return {
       video: result.video,
       poster: result.poster,
@@ -183,6 +190,7 @@ export async function prepareVideoUpload(file: Blob, options: PrepareVideoUpload
       throw error
     if ((error as { name?: string } | null)?.name === 'UploadVideoTooLargeError')
       return original('too-large', error)
+
     return original('failed', error)
   }
   finally {

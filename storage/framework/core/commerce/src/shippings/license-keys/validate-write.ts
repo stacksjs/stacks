@@ -29,9 +29,11 @@ function optionalId(
   const value = mergedValue(input, current, key)
   if (value === undefined || value === null || value === '')
     return null
+
   const id = Number(value)
   if (!Number.isSafeInteger(id) || id < 1)
     throw new LicenseKeyInputError(`${label} must be a positive integer or null.`)
+
   return id
 }
 
@@ -43,11 +45,13 @@ function expiryTimestamp(value: unknown): number {
     return value > 2147483647 ? Math.floor(value / 1000) : value
   if (typeof value === 'string' && /^\d{10,13}$/.test(value))
     return value.length === 13 ? Math.floor(Number(value) / 1000) : Number(value)
+
   if (typeof value === 'string') {
     // UTC whatever the spelling, including the offset-less literal stored.
     const parsed = parseSqlDateTime(value)
     return parsed ? Math.floor(parsed.getTime() / 1000) : Number.NaN
   }
+
   return Number.NaN
 }
 
@@ -91,6 +95,7 @@ export async function validateLicenseKeyWrite(
     throw new LicenseKeyInputError(`Product ${productId} was not found.`)
   if (orderId && !order)
     throw new LicenseKeyInputError(`Order ${orderId} was not found.`)
+
   if (customerId && order?.customer_id && Number(order.customer_id) !== customerId) {
     throw new LicenseKeyInputError(
       `Order ${orderId} belongs to Customer ${order.customer_id}, not Customer ${customerId}.`,

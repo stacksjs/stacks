@@ -60,6 +60,7 @@ export function getResizeObserver(): new (_callback: ResizeObserverCallback) => 
 
     observe(target: Element): void {
       if (this.observedElements.has(target)) return
+
       this.observedElements.set(target, undefined)
       this.scheduleCheck()
     }
@@ -82,15 +83,18 @@ export function getResizeObserver(): new (_callback: ResizeObserverCallback) => 
 
     private scheduleCheck(): void {
       if (this.pending || this.scheduling || this.observedElements.size === 0) return
+
       const pending: { cancel?: () => void } = {}
       this.pending = pending
       this.scheduling = true
       const run = () => {
         if (this.pending !== pending) return
+
         this.pending = null
         try { this.check() }
         finally { this.scheduleCheck() }
       }
+
       try {
         if (typeof requestAnimationFrame === 'function') {
           const id = requestAnimationFrame(run)
@@ -110,9 +114,11 @@ export function getResizeObserver(): new (_callback: ResizeObserverCallback) => 
 
     private check(): void {
       const entries: ResizeObserverEntry[] = []
+
       for (const [element, previous] of this.observedElements) {
         const rect = element.getBoundingClientRect()
         if (previous && previous.width === rect.width && previous.height === rect.height) continue
+
         this.observedElements.set(element, { width: rect.width, height: rect.height })
         entries.push({
           target: element,
@@ -122,6 +128,7 @@ export function getResizeObserver(): new (_callback: ResizeObserverCallback) => 
           devicePixelContentBoxSize: [{ inlineSize: rect.width, blockSize: rect.height }],
         })
       }
+
       if (entries.length > 0) this.callback(entries, this)
     }
   }
@@ -179,6 +186,7 @@ export function observeElementSize(
 ): () => void {
   return createResizeObserver((entries) => {
     const entry = entries.find(e => e.target === element)
+
     if (entry) {
       callback(entry)
     }

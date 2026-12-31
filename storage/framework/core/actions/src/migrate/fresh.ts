@@ -83,6 +83,7 @@ if (!featureResult.success)
   log.error(`Failed to migrate framework feature tables: ${featureResult.error}`)
 
 let impersonationError: string | undefined
+
 if (includeAuth) {
   try {
     const { migrateEnabledImpersonationTables } = await import('@stacksjs/auth/impersonation-store')
@@ -112,6 +113,7 @@ if (!timestampDefaultsResult.success)
   log.error(`Failed to pin timestamp defaults to UTC: ${timestampDefaultsResult.error}`)
 
 const driver = process.env.DB_CONNECTION || 'sqlite'
+
 if (includeAuth) {
   try {
     await ensureUsersAuthColumns(sqlHelpers(driver))
@@ -130,6 +132,7 @@ catch (error) {
 
 try {
   await ensureDatabaseConfigLoaded()
+
   if (resolvedDatabaseConfig().driver === 'postgres') {
     await alignSchema({ apply: true, only: ENUM_ALIGN_KINDS })
   }

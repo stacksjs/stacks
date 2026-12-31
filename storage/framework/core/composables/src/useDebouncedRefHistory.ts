@@ -21,6 +21,7 @@ export function useDebouncedRefHistory<T>(
       ignoreNext = false
       return
     }
+
     if (timer !== null)
       clearTimeout(timer)
     timer = setTimeout(() => {
@@ -37,6 +38,7 @@ export function useDebouncedRefHistory<T>(
       clearTimeout(timer)
       timer = null
     }
+
     ignoreNext = true
     origUndo()
   }
@@ -46,6 +48,7 @@ export function useDebouncedRefHistory<T>(
       clearTimeout(timer)
       timer = null
     }
+
     ignoreNext = true
     origRedo()
   }

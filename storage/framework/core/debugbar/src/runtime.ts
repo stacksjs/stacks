@@ -87,12 +87,15 @@ export function bootDebugbar(processName: DebugbarProcess, options: BootOptions 
 
   // A collector the app registered under a built-in's name replaces it.
   const taken = new Set(collectors().map(collector => collector.name))
+
   for (const collector of builtInCollectors(resolved)) {
     if (taken.has(collector.name))
       continue
+
     builtInRemovers.push(registerCollector(collector))
     builtInNames.add(collector.name)
   }
+
   installCollectors(resolved, processName)
   ensureStorageDirectory(resolved.storage.path)
 
@@ -168,6 +171,7 @@ function summarize(collection: Collection, response: ResponseSnapshot, sections:
 export function finishCollection(active: DebugbarRuntime, collection: Collection, response: { status: number, headers: Headers }, kind: DebugbarRequestKind = collection.kind): Promise<void> {
   if (collection.finished)
     return Promise.resolve()
+
   collection.duration = performance.now() - collection.startedMs
   collection.kind = kind
   collection.finished = true
@@ -235,12 +239,14 @@ export function debugbarToken(active: DebugbarRuntime): string {
   try {
     if (!shouldRotate && existsSync(file)) {
       const stored = readFileSync(file, 'utf8').trim()
+
       if (/^[a-f0-9]{48}$/.test(stored)) {
         bootTokens.set(active, stored)
         token = stored
         return stored
       }
     }
+
     const fresh = randomBytes(24).toString('hex')
     ensureStorageDirectory(active.config.storage.path)
     writeFileSync(file, fresh, { mode: 0o600 })

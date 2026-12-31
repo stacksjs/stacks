@@ -73,5 +73,6 @@ export function requireSite(): SiteContext {
   const site = currentSite()
   if (!site)
     throw new SiteNotResolvedError()
+
   return site
 }

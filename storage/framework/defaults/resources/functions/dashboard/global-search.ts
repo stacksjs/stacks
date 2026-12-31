@@ -11,5 +11,6 @@ export const OPEN_GLOBAL_SEARCH_EVENT = 'stacks:open-global-search'
 export function openGlobalSearch(): void {
   if (typeof globalThis.dispatchEvent !== 'function')
     return
+
   globalThis.dispatchEvent(new Event(OPEN_GLOBAL_SEARCH_EVENT))
 }

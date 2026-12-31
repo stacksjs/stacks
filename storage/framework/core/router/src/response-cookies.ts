@@ -22,12 +22,14 @@ export function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
   const slots = req as unknown as Record<symbol, unknown>
 
   const authState = slots[REQUEST_AUTH_STATE_KEY] as { rotatedRememberCookie?: string } | undefined
+
   if (authState?.rotatedRememberCookie) {
     cookies.push(authState.rotatedRememberCookie)
     authState.rotatedRememberCookie = undefined
   }
 
   const guardStates = slots[GUARD_REQUEST_STATE_KEY] as Map<string, { rotatedRememberCookie?: string }> | undefined
+
   if (guardStates && typeof guardStates.values === 'function') {
     for (const state of guardStates.values()) {
       if (state?.rotatedRememberCookie) {
@@ -46,9 +48,11 @@ export function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
       clearRotatedRememberCookie?: () => void
     }
   }).Auth
+
   if (globalAuth) {
     try {
       let cookie: string | undefined
+
       if (typeof globalAuth.consumeRotatedRememberCookie === 'function') {
         cookie = globalAuth.consumeRotatedRememberCookie()
       }
@@ -57,6 +61,7 @@ export function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
         if (typeof globalAuth.clearRotatedRememberCookie === 'function')
           globalAuth.clearRotatedRememberCookie()
       }
+
       if (typeof cookie === 'string' && cookie.length > 0 && !cookies.includes(cookie))
         cookies.push(cookie)
     }
@@ -114,6 +119,7 @@ export function applyPendingFlashInputCookie(
 
   const secureAttr = isSecure ? '; Secure' : ''
   const cookieVal = `${FLASH_OLD_INPUT_COOKIE}=${encodeFlashInput(pending)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
+
   try {
     response.headers.append('Set-Cookie', cookieVal)
     return response
@@ -136,10 +142,12 @@ export function splitSetCookieHeader(header: string): { name: string, value: str
   const eqIdx = pair.indexOf('=')
   if (eqIdx <= 0)
     return null
+
   const name = pair.slice(0, eqIdx).trim()
   const value = pair.slice(eqIdx + 1).trim()
   if (!name)
     return null
+
   return { name, value, attributes }
 }
 
@@ -166,6 +174,7 @@ export async function applyEncryptCookiesIfConfigured(req: EnhancedRequest, resp
 
   for (const rawSetCookie of setCookies) {
     const parsed = splitSetCookieHeader(rawSetCookie)
+
     if (!parsed) {
       newHeaders.append('set-cookie', rawSetCookie)
       continue
@@ -173,6 +182,7 @@ export async function applyEncryptCookiesIfConfigured(req: EnhancedRequest, resp
 
     const isDeletion = parsed.value === ''
       && /(?:^|;\s*)(?:max-age\s*=\s*0|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(parsed.attributes)
+
     if (except.has(parsed.name) || isDeletion) {
       newHeaders.append('set-cookie', rawSetCookie)
       continue

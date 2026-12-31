@@ -121,10 +121,12 @@ function cleanMeta(meta: unknown): Record<string, string> {
   const out: Record<string, string> = {}
   if (!meta || typeof meta !== 'object')
     return out
+
   for (const [key, value] of Object.entries(meta as Record<string, unknown>).slice(0, 16)) {
     if (/^[\w-]{1,64}$/.test(key) && (typeof value === 'string' || typeof value === 'number'))
       out[key] = String(value).slice(0, 512)
   }
+
   return out
 }
 
@@ -155,25 +157,30 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
     // The id is the only part of a path a client chooses, so it is checked before it is one.
     if (!ID.test(String(id)))
       throw missing()
+
     const file = Bun.file(manifestPath(id))
     if (!await file.exists())
       throw missing()
+
     const manifest = await file.json().catch(() => null) as Manifest | null
     // Someone else's session is answered exactly as one that never was.
     if (!manifest || manifest.id !== id || manifest.owner !== String(owner))
       throw missing()
+
     return manifest
   }
 
   async function received(manifest: Manifest): Promise<number[]> {
     const names = await readdir(dirOf(manifest.id)).catch(() => [] as string[])
     const indices: number[] = []
+
     for (const name of names) {
       const index = Number(PART.exec(name)?.[1] ?? Number.NaN)
       // A part counts once it is whole: it is renamed into place only after its last byte.
       if (Number.isInteger(index) && index >= 0 && index < manifest.parts)
         indices.push(index)
     }
+
     return indices.sort((a, b) => a - b)
   }
 
@@ -204,6 +211,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
     const next = prev.catch(() => {}).then(() => gate)
     locks.set(key, next)
     await prev.catch(() => {})
+
     try {
       return await fn()
     }
@@ -217,43 +225,55 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
   async function ensureOpenIndex(): Promise<Map<string, Set<string>>> {
     if (openByOwner)
       return openByOwner
+
     if (!openIndexInit) {
       openIndexInit = (async () => {
         const index = new Map<string, Set<string>>()
         const ids = await readdir(root).catch(() => [] as string[])
+
         for (const id of ids) {
           if (!ID.test(id))
             continue
+
           const manifest = await Bun.file(manifestPath(id)).json().catch(() => null) as Manifest | null
+
           if (manifest?.owner && !await Bun.file(filePath(id)).exists()) {
             let set = index.get(manifest.owner)
+
             if (!set) {
               set = new Set()
               index.set(manifest.owner, set)
             }
+
             set.add(id)
           }
         }
+
         openByOwner = index
         return index
       })()
     }
+
     return openIndexInit
   }
 
   function trackOpen(owner: string, id: string): void {
     if (!openByOwner) return
+
     let set = openByOwner.get(owner)
+
     if (!set) {
       set = new Set()
       openByOwner.set(owner, set)
     }
+
     set.add(id)
   }
 
   function untrackOpen(owner: string, id: string): void {
     const set = openByOwner?.get(owner)
     if (!set) return
+
     set.delete(id)
     if (set.size === 0)
       openByOwner?.delete(owner)
@@ -261,6 +281,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
 
   function untrackIdAnyOwner(id: string): void {
     if (!openByOwner) return
+
     for (const [owner, set] of openByOwner) {
       if (set.delete(id) && set.size === 0)
         openByOwner.delete(owner)
@@ -279,6 +300,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
       if (!exists || finished)
         set.delete(id)
     }
+
     if (set.size === 0)
       index.delete(owner)
     return set.size
@@ -294,6 +316,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
         throw new UploadSessionError('invalid', 'An upload needs its size in bytes.')
       if (size > options.maxBytes)
         throw new UploadSessionError('too-large', `Keep the file under ${Math.floor(options.maxBytes / 1024 / 1024)}MB.`)
+
       const parts = Math.ceil(size / partBytes)
       if (parts > MAX_PARTS)
         throw new UploadSessionError('too-large', 'The file is too large to send in parts.')
@@ -331,6 +354,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
           return view(manifest)
         if (!Number.isInteger(index) || index < 0 || index >= manifest.parts)
           throw new UploadSessionError('bad-part', 'No such part.')
+
         const bytes = body instanceof Blob ? body.size : body.byteLength
         // Exactly the size announced: a short part would leave a hole, a long one would overrun the limit.
         if (bytes !== expected(manifest, index))
@@ -338,6 +362,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
         // Written beside its name and renamed, so a part that exists is a part that is whole,
         // even if the connection or the process stopped halfway.
         const pending = join(dirOf(id), `${index}.${randomBytes(6).toString('hex')}.tmp`)
+
         try {
           await Bun.write(pending, body)
           await rename(pending, partPath(id, index))
@@ -346,6 +371,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
           await rm(pending, { force: true })
           throw error
         }
+
         return view(manifest)
       })
     },
@@ -359,11 +385,14 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
           const have = await received(manifest)
           if (have.length !== manifest.parts)
             throw new UploadSessionError('incomplete', `${manifest.parts - have.length} of ${manifest.parts} parts have not arrived.`)
+
           const joining = join(dirOf(id), `file.${randomBytes(6).toString('hex')}.tmp`)
           const writer = Bun.file(joining).writer()
           let writerClosed = false
+
           try {
             let written = 0
+
             for (let index = 0; index < manifest.parts; index++) {
               // One part in memory at a time: the file may be far larger than this process should hold.
               const part = new Uint8Array(await Bun.file(partPath(id, index)).arrayBuffer())
@@ -371,10 +400,12 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
               await writer.flush()
               written += part.byteLength
             }
+
             await writer.end()
             writerClosed = true
             if (written !== manifest.size)
               throw new UploadSessionError('incomplete', 'The parts do not add up to the file.')
+
             await rename(joining, finished)
           }
           catch (error) {
@@ -383,6 +414,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
             await rm(joining, { force: true })
             throw error
           }
+
           for (let index = 0; index < manifest.parts; index++)
             await rm(partPath(id, index), { force: true })
         }
@@ -412,6 +444,7 @@ export function createUploadSessions(options: UploadSessionsOptions): UploadSess
           continue
         // The directory's own time moves with every part that lands in it.
         const info = await stat(dirOf(id)).catch(() => null)
+
         if (info && now - info.mtimeMs > ttl) {
           await withLock(sessionLocks, id, async () => {
             await rm(dirOf(id), { recursive: true, force: true })
@@ -445,6 +478,7 @@ async function readBoundedPartBody(request: UploadRouteRequest, maxBytes: number
     const reader = request.body.getReader()
     const chunks: Uint8Array[] = []
     let total = 0
+
     try {
       while (true) {
         const { done, value } = await reader.read()
@@ -452,25 +486,32 @@ async function readBoundedPartBody(request: UploadRouteRequest, maxBytes: number
           break
         if (!value || value.byteLength === 0)
           continue
+
         total += value.byteLength
+
         if (total > maxBytes) {
           await reader.cancel().catch(() => {})
           return null
         }
+
         chunks.push(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     if (chunks.length === 1)
       return chunks[0]!
+
     const combined = new Uint8Array(total)
     let offset = 0
+
     for (const chunk of chunks) {
       combined.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     return combined
   }
 
@@ -480,6 +521,7 @@ async function readBoundedPartBody(request: UploadRouteRequest, maxBytes: number
   const buffer = new Uint8Array(await request.arrayBuffer())
   if (buffer.byteLength > maxBytes)
     return null
+
   return buffer
 }
 
@@ -500,6 +542,7 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 export function uploadSessionResponse(cause: unknown): Response {
   if (cause instanceof UploadSessionError)
     return json({ error: cause.message, code: cause.code }, cause.status)
+
   console.error('[uploads] an upload session call failed', cause)
   return json({ error: 'Could not store the upload. Try again.' }, 500)
 }
@@ -520,21 +563,26 @@ export function uploadSessionResponse(cause: unknown): Response {
 export async function handleUploadSessionRequest(request: UploadRouteRequest, sessions: UploadSessions, options: UploadRouteOptions): Promise<Response> {
   if (options.owner === null || options.owner === undefined || options.owner === '')
     return json({ error: 'Unauthenticated' }, 401)
+
   const owner = String(options.owner)
   const id = request.params?.id === undefined ? '' : String(request.params.id)
   const method = request.method.toUpperCase()
+
   try {
     if (method === 'POST' && !id) {
       const body = (await request.json?.().catch(() => ({})) ?? {}) as { name?: unknown, size?: unknown, type?: unknown, meta?: unknown }
       const size = Number(body.size)
       if (!Number.isSafeInteger(size) || size <= 0)
         return json({ error: 'An upload needs its size in bytes.', code: 'invalid' }, 400)
+
       const file = { name: cleanName(body.name), size, type: typeof body.type === 'string' ? body.type : '' }
       const refusal = options.accept?.(file)
       if (refusal)
         return json({ error: refusal, code: 'invalid' }, 422)
+
       return json({ upload: await sessions.begin({ owner, ...file, meta: body.meta as Record<string, string> | undefined }) }, 201)
     }
+
     if (method === 'PUT' && id && request.params?.index !== undefined) {
       const index = Number(request.params.index)
       const view = await sessions.status(id, owner)
@@ -543,17 +591,22 @@ export async function handleUploadSessionRequest(request: UploadRouteRequest, se
         return json({ error: `A part is at most ${view.partBytes} bytes.`, code: 'bad-part' }, 413)
       if (!request.body && !request.arrayBuffer)
         return json({ error: 'This route cannot read a request body.' }, 500)
+
       const bytes = await readBoundedPartBody(request, view.partBytes)
       if (!bytes)
         return json({ error: `A part is at most ${view.partBytes} bytes.`, code: 'bad-part' }, 413)
+
       return json({ upload: await sessions.receive(id, owner, index, bytes) })
     }
+
     if (method === 'GET' && id)
       return json({ upload: await sessions.status(id, owner) })
+
     if (method === 'DELETE' && id) {
       await sessions.abort(id, owner)
       return json({ ok: true })
     }
+
     return json({ error: 'Not found' }, 404)
   }
   catch (cause) {
@@ -597,10 +650,12 @@ export interface ReceiveUploadOptions {
  */
 export async function receiveUpload(request: UploadRouteRequest, options: ReceiveUploadOptions): Promise<ReceivedUpload | null> {
   const session = request.get?.(options.sessionField ?? 'upload')
+
   if (typeof session === 'string' && session.trim()) {
     const done = await options.sessions.complete(session.trim(), String(options.owner))
     return { name: done.name, size: done.size, type: done.type, path: done.path, blob: Bun.file(done.path), fromSession: true, discard: done.discard }
   }
+
   const upload = request.file?.(options.field ?? 'file') as { name?: string, size?: number, type?: string, mimeType?: string, file?: Blob, isValid?: () => boolean } | Blob | undefined
   if (!upload || (typeof (upload as { isValid?: unknown }).isValid === 'function' && !(upload as { isValid: () => boolean }).isValid()))
     return null
@@ -608,6 +663,7 @@ export async function receiveUpload(request: UploadRouteRequest, options: Receiv
   const blob = upload instanceof Blob ? upload : (upload as { file?: Blob }).file
   if (!(blob instanceof Blob))
     return null
+
   const name = String((upload as { name?: unknown }).name ?? (blob as { name?: unknown }).name ?? '')
   return { name, size: blob.size, type: blob.type || String((upload as { mimeType?: unknown }).mimeType ?? ''), blob, fromSession: false, discard: async () => {} }
 }

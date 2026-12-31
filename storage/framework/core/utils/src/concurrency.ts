@@ -29,9 +29,11 @@ type TaskResultsRecord<T extends Record<string, ConcurrencyTask<unknown>>> = {
 function normalizeConcurrency(concurrency?: number): number {
   if (concurrency === undefined) return Number.POSITIVE_INFINITY
   if (concurrency === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY
+
   if (!Number.isFinite(concurrency) || concurrency < 1) {
     throw new RangeError('Concurrency limit must be a positive integer or Infinity')
   }
+
   return Math.floor(concurrency)
 }
 
@@ -69,12 +71,14 @@ self.onmessage = async () => {
     }
     const finishResolve = (value: T) => {
       if (settled) return
+
       settled = true
       cleanup()
       resolve(value)
     }
     const finishReject = (error: unknown) => {
       if (settled) return
+
       settled = true
       cleanup()
       reject(error)
@@ -88,6 +92,7 @@ self.onmessage = async () => {
       const data = event.data as
         | { ok: true, value: T }
         | { ok: false, name: string, message: string, stack?: string }
+
       if (data && data.ok) {
         finishResolve(data.value)
       }
@@ -127,9 +132,11 @@ async function executeTaskList(
 
   if (driver === 'sync') {
     const results: unknown[] = new Array(tasks.length)
+
     for (let i = 0; i < tasks.length; i++) {
       results[i] = await tasks[i]!()
     }
+
     return results
   }
 
@@ -149,6 +156,7 @@ async function executeTaskList(
   async function workerLoop(): Promise<void> {
     while (!aborted && nextIndex < tasks.length) {
       const current = nextIndex++
+
       try {
         results[current] = await executor(tasks[current]!)
       }
@@ -161,9 +169,11 @@ async function executeTaskList(
 
   const poolSize = Math.min(limit, tasks.length)
   const workers: Promise<void>[] = []
+
   for (let i = 0; i < poolSize; i++) {
     workers.push(workerLoop())
   }
+
   await Promise.all(workers)
   return results
 }
@@ -200,6 +210,7 @@ async function run(
     options,
   )
   const output: Record<string, unknown> = {}
+
   for (let i = 0; i < entries.length; i++) {
     Object.defineProperty(output, entries[i]![0], {
       value: results[i],
@@ -208,6 +219,7 @@ async function run(
       configurable: true,
     })
   }
+
   return output
 }
 
@@ -235,6 +247,7 @@ async function map<T, U>(
   async function workerLoop(): Promise<void> {
     while (!aborted && nextIndex < list.length) {
       const current = nextIndex++
+
       try {
         results[current] = await fn(list[current]!, current)
       }
@@ -247,9 +260,11 @@ async function map<T, U>(
 
   const poolSize = Math.min(limit, list.length)
   const workers: Promise<void>[] = []
+
   for (let i = 0; i < poolSize; i++) {
     workers.push(workerLoop())
   }
+
   await Promise.all(workers)
   return results
 }
@@ -278,6 +293,7 @@ function deferTasks(
         await task()
       })
     }
+
     return
   }
 

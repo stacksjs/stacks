@@ -17,6 +17,7 @@ export default new Action({
 
     await request.validate()
     const data = await request.all()
+
     try {
       const model = await shippings.routes.store(data)
 
@@ -25,6 +26,7 @@ export default new Action({
     catch (error) {
       if (error instanceof shippings.routes.DeliveryRouteInputError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
   },

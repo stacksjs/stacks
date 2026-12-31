@@ -76,6 +76,7 @@ function configuredMailboxes(emailConfig: DataRecord, domain: string | null): Da
       : text(record(entry).email)
     if (!rawEmail)
       return []
+
     const email = mailboxAddress(rawEmail, domain)
     return [{
       id: `mailbox:${index}`,
@@ -91,6 +92,7 @@ function stringValue(value: unknown): string | null {
     return value
   if (typeof value === 'number' || typeof value === 'boolean')
     return String(value)
+
   return null
 }
 

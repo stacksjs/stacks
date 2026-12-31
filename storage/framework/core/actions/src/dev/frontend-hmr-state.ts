@@ -17,6 +17,7 @@ function installPageStateRetention(): void {
   }
   if (stxWindow.__stacksRetainsPageState)
     return
+
   stxWindow.__stacksRetainsPageState = true
   const signalDefaults = new WeakMap<Signal, unknown>()
   const controlDefaults = new WeakMap<Control, string>()
@@ -39,10 +40,12 @@ function installPageStateRetention(): void {
     const type = element.getAttribute('type')
     return (newRoot) => {
       let candidate: Element | null | undefined = id ? document.getElementById(id) : newRoot
+
       if (!id) {
         for (const step of steps)
           candidate = candidate?.children[step]
       }
+
       if (candidate instanceof HTMLElement && newRoot.contains(candidate) && candidate.localName === localName
         && candidate.getAttribute('name') === name && candidate.getAttribute('type') === type)
         return candidate
@@ -54,12 +57,14 @@ function installPageStateRetention(): void {
       target: node => node as HTMLElement,
       scope: (node: HTMLElement) => (node as ScopeElement).__stx_page_scope ?? (document.body as ScopeElement).__stx_page_scope,
     }]
+
     for (const element of root.querySelectorAll<HTMLElement>('[data-stx-scope]')) {
       entries.push({
         target: locate(element, root),
         scope: node => stxWindow.stx?._scopes?.[node.getAttribute('data-stx-scope') ?? ''],
       })
     }
+
     return entries
   }
 
@@ -75,6 +80,7 @@ function installPageStateRetention(): void {
       return JSON.stringify(Array.from(element.selectedOptions, option => option.value))
     if (element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio'))
       return String(element.checked)
+
     return element.value
   }
 
@@ -98,11 +104,13 @@ function installPageStateRetention(): void {
   function remember(root: HTMLElement): void {
     for (const { target, scope } of scopes(root)) {
       const node = target(root)
+
       for (const [, value] of signals(node && scope(node))) {
         if (!signalDefaults.has(value))
           signalDefaults.set(value, value())
       }
     }
+
     for (const field of root.querySelectorAll<Control>(controls)) {
       if (!controlDefaults.has(field))
         controlDefaults.set(field, fieldValue(field))
@@ -130,6 +138,7 @@ function installPageStateRetention(): void {
       for (const { target, scope, current } of pageState) {
         const node = target(replacement)
         const next = new Map(signals(node && scope(node)))
+
         for (const [key, signal] of current) {
           const fresh = next.get(key)
           const value = signal()
@@ -137,15 +146,19 @@ function installPageStateRetention(): void {
             fresh.set(value)
         }
       }
+
       for (const { target, field } of fields) {
         const node = target(replacement) as Control | undefined
         const value = fieldValue(field)
         if (node && node !== field && (!controlDefaults.has(field) || controlDefaults.get(field) !== value))
           setFieldValue(node, value)
       }
+
       const focused = focus?.(replacement)
+
       if (focused) {
         focused.focus({ preventScroll: true })
+
         if ((focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)
           && selection && selection.start !== null && selection.end !== null) {
           try {
@@ -154,13 +167,16 @@ function installPageStateRetention(): void {
           catch { /* input types like email/number/date do not support selection ranges */ }
         }
       }
+
       for (const { target, left, top } of scrolling) {
         const node = target(replacement)
+
         if (node) {
           node.scrollLeft = left
           node.scrollTop = top
         }
       }
+
       window.scrollTo(viewport.left, viewport.top)
     }
   }
@@ -168,6 +184,7 @@ function installPageStateRetention(): void {
   window.addEventListener('stx:before-navigate', (event) => {
     const url = (event as CustomEvent<{ url: string }>).detail?.url
     let samePage = false
+
     if (url) {
       try {
         samePage = new URL(url, location.href).href === location.href
@@ -176,8 +193,10 @@ function installPageStateRetention(): void {
         samePage = false
       }
     }
+
     restore = samePage ? snapshot(page()) : undefined
   })
+
   window.addEventListener('stx:load', () => queueMicrotask(() => {
     const pending = restore
     restore = undefined
@@ -187,6 +206,7 @@ function installPageStateRetention(): void {
     remember(root)
     pending?.(root)
   }))
+
   document.addEventListener('DOMContentLoaded', () => queueMicrotask(() => remember(page())), { once: true })
 }
 
@@ -196,6 +216,7 @@ export function retainFrontendPageState(response: Response): Response | undefine
   if (!response.body || response.headers.has('content-encoding') || response.headers.get('x-stx-fragment') === 'true'
     || !response.headers.get('content-type')?.startsWith('text/html'))
     return
+
   const rewritten = new HTMLRewriter().on('script[data-stx-hmr]', {
     element(script) {
       const nonce = script.getAttribute('nonce')

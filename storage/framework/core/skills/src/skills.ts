@@ -8,6 +8,7 @@ function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>):
 
   const dirs: string[] = []
   let entries: string[]
+
   try {
     entries = readdirSync(parentDir).sort()
   }
@@ -27,9 +28,11 @@ function collectPackageSkillDirs(parentDir: string, seenRealpaths: Set<string>):
     try {
       if (!statSync(skillsDir).isDirectory())
         continue
+
       const canonical = realpathSync(skillsDir)
       if (seenRealpaths.has(canonical))
         continue
+
       seenRealpaths.add(canonical)
       dirs.push(skillsDir)
     }
@@ -106,6 +109,7 @@ function candidatePackageSlugs(name: string): string[] {
     return ['calendar-api', 'calendar']
   if (name.startsWith('stacks-') && name.length > 'stacks-'.length)
     return [name.slice('stacks-'.length)]
+
   return []
 }
 
@@ -128,6 +132,7 @@ function resolveSkillDir(name: string, sources?: readonly string[]): string | nu
       if (hit)
         return hit
     }
+
     return null
   }
 
@@ -140,6 +145,7 @@ function resolveSkillDir(name: string, sources?: readonly string[]): string | nu
   // 2. Direct package slug match in storage/framework/core/<slug>/skills/<name>
   const coreRoot = frameworkPath('core')
   const slugs = candidatePackageSlugs(name)
+
   for (const slug of slugs) {
     const coreHit = resolveInSource(join(coreRoot, slug, 'skills'), name)
     if (coreHit)
@@ -150,6 +156,7 @@ function resolveSkillDir(name: string, sources?: readonly string[]): string | nu
   //    when not in a workspace checkout that might host a cross-named skill.
   if (!existsSync(coreRoot)) {
     const nodeModulesRoot = projectPath('node_modules/@stacksjs')
+
     for (const slug of slugs) {
       const pkgHit = resolveInSource(join(nodeModulesRoot, slug, 'skills'), name)
       if (pkgHit)
@@ -195,6 +202,7 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return { metadata: parsed as unknown as SkillMetadata, body: body ?? '' }
     }
+
     if (parsed !== null && parsed !== undefined) {
       yamlError = 'Frontmatter must be a YAML mapping'
     }
@@ -209,9 +217,11 @@ function parseFrontmatter(content: string): { metadata: SkillMetadata, body: str
     const colonIndex = line.indexOf(':')
     if (colonIndex === -1)
       continue
+
     const key = line.slice(0, colonIndex).trim()
     if (!key || FORBIDDEN_METADATA_KEYS.has(key))
       continue
+
     const value = line.slice(colonIndex + 1).trim()
     metadata[key] = value
   }
@@ -228,6 +238,7 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
 
   for (const source of sources) {
     let entries: string[]
+
     try {
       entries = readdirSync(source)
     }
@@ -237,6 +248,7 @@ export function listSkills(sources: readonly string[] = skillSources()): string[
 
     for (const entry of entries) {
       const entryPath = join(source, entry)
+
       try {
         if (statSync(entryPath).isDirectory() && isSkillFile(join(entryPath, 'SKILL.md')))
           names.add(entry)
@@ -262,6 +274,7 @@ export function getSkill(name: string, sources?: readonly string[]): ResolvedSki
 
   const listDir = (dir: string): string[] => {
     const target = join(skillDir, dir)
+
     try {
       return statSync(target).isDirectory() ? readdirSync(target) : []
     }

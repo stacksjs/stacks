@@ -73,15 +73,19 @@ let _cachedKey: Buffer | null = null
  */
 function getKeyNow(): Buffer | undefined {
   if (_cachedKey) return _cachedKey
+
   const raw = process.env.APP_KEY
   if (!raw) return undefined
+
   _cachedKey = deriveKey(raw)
   return _cachedKey
 }
 
 async function getKey(): Promise<Buffer | null> {
   if (_cachedKey) return _cachedKey
+
   let raw: string | undefined = process.env.APP_KEY
+
   if (!raw) {
     try {
       const cfg = await import('@stacksjs/config').catch(() => null)
@@ -89,6 +93,7 @@ async function getKey(): Promise<Buffer | null> {
     }
     catch { /* config not available — fall through to null */ }
   }
+
   if (!raw) return null
   // SHA-256 deterministically produces 32 bytes regardless of APP_KEY's
   // own length / encoding (base64, hex, raw). Same input → same key.
@@ -133,14 +138,17 @@ const BASE64_PART = /^[A-Za-z0-9+/]*={0,2}$/
 export function isEncrypted(value: unknown): value is string {
   if (typeof value !== 'string' || !value.startsWith(PREFIX))
     return false
+
   const parts = value.split(':')
   if (parts.length !== 4)
     return false
+
   const [, ivB64, tagB64, ctB64] = parts
   if (!ivB64 || !tagB64 || ctB64 === undefined)
     return false
   if (!BASE64_PART.test(ivB64) || !BASE64_PART.test(tagB64) || !BASE64_PART.test(ctB64))
     return false
+
   return Buffer.from(ivB64, 'base64').length === IV_LEN
     && Buffer.from(tagB64, 'base64').length === AUTH_TAG_LEN
 }
@@ -163,6 +171,7 @@ export async function encryptValue(value: unknown): Promise<unknown> {
   // through stringification. Callers who need to encrypt a JSON blob should
   // pre-stringify it themselves.
   if (typeof value !== 'string') return value
+
   return encryptWith(value, await getKey())
 }
 
@@ -177,6 +186,7 @@ export function encryptValueInPlace(value: unknown, sensitiveField?: string): un
     throw new TypeError(`[orm] Sensitive attribute '${sensitiveField}' requires a string or null.`)
   if (isEncrypted(value)) return value
   if (typeof value !== 'string') return value
+
   const key = getKeyNow()
   return key ? encryptWith(value, key) : encryptValue(value)
 }
@@ -221,6 +231,7 @@ function describeSource(source: DecryptSource): string {
   const owner = source.model ?? source.table
   if (owner && source.attribute) return `${owner}.${source.attribute}`
   if (source.attribute) return `the encrypted attribute "${source.attribute}"`
+
   return 'an encrypted attribute'
 }
 
@@ -269,6 +280,7 @@ function reportFailure(error: EncryptedAttributeError): void {
   const now = Date.now()
   const last = lastReported.get(key)
   if (last !== undefined && now >= last && now - last < REPORT_EVERY_MS) return
+
   lastReported.set(key, now)
   // The error reporter is an optional peer of the ORM, loaded when a value
   // first fails, so an app bundle that never meets one does not carry it.
@@ -288,6 +300,7 @@ function failed(reason: DecryptFailureReason, source: DecryptSource | undefined,
   log.warn(error.message)
   reportFailure(error)
   if (throwsOnDecryptFailure()) throw error
+
   return null
 }
 
@@ -309,6 +322,7 @@ export async function decryptValue(value: unknown, source?: DecryptSource): Prom
   if (value == null) return value
   if (typeof value !== 'string') return value
   if (!value.startsWith(PREFIX)) return value // pre-encryption legacy rows
+
   return decryptEnvelope(value, await getKey(), source)
 }
 
@@ -326,6 +340,7 @@ export function decryptValueInPlace(value: unknown, source?: DecryptSource): unk
   if (value == null) return value
   if (typeof value !== 'string') return value
   if (!value.startsWith(PREFIX)) return value
+
   const key = getKeyNow()
   return key ? decryptEnvelope(value, key, source) : decryptValue(value, source)
 }
@@ -334,9 +349,11 @@ function envelopeParts(value: string): { iv: Buffer, tag: Buffer, ciphertext: Bu
   const parts = value.split(':')
   const [, ivB64, tagB64, ctB64] = parts
   if (parts.length !== 4 || !ivB64 || !tagB64 || ctB64 === undefined) return
+
   const iv = Buffer.from(ivB64, 'base64')
   const tag = Buffer.from(tagB64, 'base64')
   if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) return
+
   return { iv, tag, ciphertext: Buffer.from(ctB64, 'base64') }
 }
 
@@ -348,17 +365,21 @@ function decryptWith(parts: NonNullable<ReturnType<typeof envelopeParts>>, key: 
 
 function decryptEnvelope(value: string, key: Buffer | null, source: DecryptSource | undefined): unknown {
   if (!key) return failed('no-key', source)
+
   const parts = envelopeParts(value)
   if (!parts) return failed('malformed', source)
+
   try {
     return decryptWith(parts, key)
   }
   catch (cause) {
     for (const previous of previousAttributeKeys()) {
       if (previous.equals(key)) continue
+
       try { return decryptWith(parts, previous) }
       catch { /* try the next key */ }
     }
+
     return failed('wrong-key', source, cause)
   }
 }
@@ -366,9 +387,12 @@ function decryptEnvelope(value: string, key: Buffer | null, source: DecryptSourc
 /** Rewrite an encrypted attribute only when a previous key authenticated it. */
 export function reencryptAttribute(value: string, currentKey: string, previousKeys: readonly string[]): string | undefined {
   if (!value.startsWith(PREFIX)) return
+
   const parts = envelopeParts(value)
   if (!parts) throw new EncryptedAttributeError('malformed')
+
   const primary = deriveKey(currentKey)
+
   try {
     decryptWith(parts, primary)
     return
@@ -377,11 +401,13 @@ export function reencryptAttribute(value: string, currentKey: string, previousKe
 
   for (const previous of previousKeys) {
     if (previous === currentKey) continue
+
     let plaintext: string
     try { plaintext = decryptWith(parts, deriveKey(previous)) }
     catch { continue }
     return encryptWith(plaintext, primary)
   }
+
   throw new EncryptedAttributeError('wrong-key')
 }
 
@@ -402,10 +428,13 @@ export async function encryptRowForWrite(
   sensitiveFields?: ReadonlySet<string>,
 ): Promise<Record<string, unknown>> {
   if (!row || typeof row !== 'object' || encryptedKeys.length === 0) return row
+
   const out = { ...row }
+
   for (const key of encryptedKeys) {
     if (key in out) out[key] = await encryptValueInPlace(out[key], sensitiveFields?.has(key) ? key : undefined)
   }
+
   return out
 }
 
@@ -426,10 +455,13 @@ export async function decryptRowForRead(
   source?: Omit<DecryptSource, 'attribute'>,
 ): Promise<Record<string, unknown>> {
   if (!row || typeof row !== 'object' || encryptedKeys.length === 0) return row
+
   const out = { ...row }
+
   for (const key of encryptedKeys) {
     if (key in out) out[key] = await decryptValue(out[key], { ...source, attribute: key })
   }
+
   return out
 }
 
@@ -451,10 +483,13 @@ export function collectEncryptedAttributes(
 ): string[] {
   const attrs = definition.attributes
   if (!attrs || typeof attrs !== 'object') return []
+
   const out: string[] = []
+
   for (const [name, def] of Object.entries(attrs)) {
     if (def && typeof def === 'object' && ((def as { encrypted?: unknown }).encrypted === true || (def as { sensitive?: unknown }).sensitive === true)) out.push(name)
   }
+
   return out
 }
 
@@ -480,11 +515,13 @@ const encryptedByTable = new Map<string, TableEncryption>()
 /** Called by `defineModel()`: `attributes` are the model's encrypted attribute names. */
 export function registerEncryptedTable(table: string, model: string, attributes: ReadonlyArray<string>, sensitiveAttributes: ReadonlyArray<string> = []): void {
   const columns = new Map<string, string>()
+
   for (const attribute of attributes) {
     const column = snakeCase(attribute)
     columns.set(column, column)
     columns.set(attribute, column)
   }
+
   encryptedByTable.set(table, { model, columns, sensitive: new Set(sensitiveAttributes.map(name => snakeCase(name))) })
 }
 
@@ -496,6 +533,7 @@ function tableEncryption(table: string): TableEncryption {
       + 'Import the model before writing or reading its rows through the query builder.',
     )
   }
+
   return entry
 }
 
@@ -521,11 +559,14 @@ export function encryptedColumns(table: string): string[] {
 export async function encryptRow<T extends Record<string, unknown>>(table: string, row: T): Promise<T> {
   const { columns, sensitive } = tableEncryption(table)
   if (columns.size === 0 || !row || typeof row !== 'object') return row
+
   const out: Record<string, unknown> = { ...row }
+
   for (const key of Object.keys(out)) {
     const column = columns.get(key)
     if (column) out[key] = await encryptValueInPlace(out[key], sensitive.has(column) ? key : undefined)
   }
+
   return out as T
 }
 
@@ -544,10 +585,13 @@ export async function encryptRow<T extends Record<string, unknown>>(table: strin
 export async function decryptRow<T extends Record<string, unknown> | null | undefined>(table: string, row: T): Promise<T> {
   const { model, columns } = tableEncryption(table)
   if (columns.size === 0 || !row || typeof row !== 'object') return row
+
   const out: Record<string, unknown> = { ...row }
+
   for (const key of Object.keys(out)) {
     if (columns.has(key)) out[key] = await decryptValue(out[key], { model, table, attribute: key })
   }
+
   return out as T
 }
 

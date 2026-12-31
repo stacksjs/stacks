@@ -80,6 +80,7 @@ function normalized(commit: CommitInfo): CommitInfo {
   // which crash logsmith's plain-object `groupCommits` accumulator.
   if (result.type && result.type in Object.prototype)
     return { ...result, type: 'misc' }
+
   return result
 }
 
@@ -114,6 +115,7 @@ export function testerNotes(commits: CommitInfo[], options: TesterNotesOptions =
   })
 
   const blocks: string[] = []
+
   for (const section of sections) {
     const type = section.commits[0]?.type ?? ''
     const seen = new Set<string>()
@@ -123,9 +125,11 @@ export function testerNotes(commits: CommitInfo[], options: TesterNotesOptions =
       .map(text => `- ${text}`)
     if (!lines.length)
       continue
+
     const title = Object.hasOwn(SECTION_TITLES, type) ? SECTION_TITLES[type]! : type.charAt(0).toUpperCase() + type.slice(1)
     blocks.push([options.markdown ? `**${title}**` : title, ...(options.markdown ? [''] : []), ...lines].join('\n'))
   }
+
   return blocks.join('\n\n')
 }
 
@@ -140,22 +144,26 @@ export const NO_VISIBLE_CHANGES = 'Maintenance build: no visible changes since t
 export function fitNotes(text: string, limit: number): string {
   if (!Number.isFinite(limit) || limit <= 0)
     return ''
+
   const notes = text.trim()
   if (notes.length <= limit)
     return notes
   if (limit === 1)
     return '…'
+
   const lines = notes.split('\n')
   const isItem = (value: string) => /^\s*(?:[-*•]|\d+\.)\s/.test(value)
   const suffix = (omitted: number) => omitted > 0 ? `\n…and ${omitted} more` : '…'
 
   const kept: string[] = []
   let index = 0
+
   for (; index < lines.length; index++) {
     const rest = lines.slice(index + 1).filter(isItem).length
     const candidate = [...kept, lines[index]!].join('\n')
     if (candidate.length + suffix(rest).length > limit)
       break
+
     kept.push(lines[index]!)
   }
 
@@ -163,14 +171,17 @@ export function fitNotes(text: string, limit: number): string {
   const trim = () => {
     while (kept.length && !kept[kept.length - 1]!.trim()) kept.pop()
   }
+
   trim()
   const nextNonEmpty = lines.slice(kept.length).find(value => value.trim())
+
   if (kept.length && !isItem(kept[kept.length - 1]!) && nextNonEmpty !== undefined && isItem(nextNonEmpty) && kept.some(isItem)) {
     kept.pop()
     trim()
   }
 
   const omitted = lines.slice(kept.length).filter(isItem).length
+
   if (!kept.length || (omitted === 0 && !kept.some(isItem))) {
     // Prose (or one line too long): cut at a word.
     const room = limit - 1
@@ -178,6 +189,7 @@ export function fitNotes(text: string, limit: number): string {
     const word = cut.lastIndexOf(' ')
     return `${(word > room / 2 ? cut.slice(0, word) : cut).trimEnd()}…`
   }
+
   return `${kept.join('\n')}${suffix(omitted)}`
 }
 
@@ -213,6 +225,7 @@ function readNotesFile(cwd: string, path: string, origin: string): string {
   const absolute = isAbsolute(path) ? path : join(cwd, path)
   if (!existsSync(absolute))
     throw new Error(`${origin} names ${path}, which does not exist`)
+
   return readFileSync(absolute, 'utf8')
 }
 
@@ -225,6 +238,7 @@ export function resolveNotes(options: ResolveNotesOptions): { text: string, sour
   const pick = (text: string | undefined, file: string | undefined, origin: [string, string], source: NotesSource) => {
     if (text?.trim() && file?.trim())
       throw new Error(`give either ${origin[0]} or ${origin[1]}, not both`)
+
     const value = text?.trim() ? text : file?.trim() ? readNotesFile(cwd, file.trim(), origin[1]) : undefined
     return value?.trim() ? { text: value.trim(), source } : null
   }
@@ -257,6 +271,7 @@ export function appStoreLocales(languages: string[] | undefined): string[] {
     .map((language) => {
       if (language.includes('-'))
         return language
+
       const lower = language.toLowerCase()
       return Object.hasOwn(APP_STORE_LOCALES, lower) ? APP_STORE_LOCALES[lower]! : lower
     })
@@ -275,6 +290,7 @@ export function writeWhatToTest(root: string, projectDir: string, notes: string,
   return locales.map((locale) => {
     if (!/^[a-z0-9-]+$/i.test(locale))
       throw new Error(`Invalid TestFlight locale "${locale}"`)
+
     const path = join(dir, `WhatToTest.${locale}.txt`)
     writeFileSync(path, text)
     return relative(root, path)

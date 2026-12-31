@@ -22,6 +22,7 @@ function setupRole(): SetupRole {
   const role = config.auth?.adminRole
   if (role === false)
     throw new HttpError(409, 'Dashboard setup is disabled because the application manages its own administrators.')
+
   return { name: role?.name ?? 'admin', guard: role?.guard ?? 'web' }
 }
 
@@ -36,6 +37,7 @@ function invalidLink(): HttpError {
 function tokenDigest(token: unknown): string {
   if (typeof token !== 'string' || !/^[A-Z0-9_-]{43}$/i.test(token))
     throw invalidLink()
+
   return hashToken(token)
 }
 
@@ -68,6 +70,7 @@ async function requireRoleLock(role: SetupRole): Promise<void> {
   const row = await lockRow(db, 'roles', { name: role.name, guard_name: role.guard })
   if (!row)
     throw invalidLink()
+
   await requireNoAdministrator(role)
 }
 
@@ -143,6 +146,7 @@ export async function dashboardNeedsFirstAccount(dashboardEnabled: boolean = fea
   // so an empty users table is a new app, not one waiting for an operator.
   if (config.dashboard?.selfRegistration === true)
     return false
+
   await ensureDatabaseConfigLoaded()
   const { driver, connections } = resolvedDatabaseConfig()
   const file = connections.sqlite.database
@@ -150,5 +154,6 @@ export async function dashboardNeedsFirstAccount(dashboardEnabled: boolean = fea
   // Opening a missing SQLite file from a public GET would create it.
   if (driver === 'sqlite' && file && file !== ':memory:' && !existsSync(file))
     return false
+
   return !await db.primary.selectFrom('users').select('id').limit(1).executeTakeFirst()
 }

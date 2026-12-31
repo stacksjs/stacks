@@ -101,6 +101,7 @@ export function orderFilter(query: Pick<OrderListQuery, 'search' | 'status' | 't
     clauses.push(`o.status = ${bind(query.status)}`)
   if (query.type)
     clauses.push(`o.order_type = ${bind(query.type)}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -113,6 +114,7 @@ export function orderFilter(query: Pick<OrderListQuery, 'search' | 'status' | 't
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -157,6 +159,7 @@ async function summarize(run: OrderListRunner): Promise<CommerceOrderSummary> {
 
   // Currencies are normalized as the records are, so "eur" and "EUR" are one total.
   const currencyTotals = new Map<string, number>()
+
   for (const row of rows(totals)) {
     const currency = commerceCurrency(row.currency, 'Order summary')
     currencyTotals.set(currency, (currencyTotals.get(currency) ?? 0) + countOf(row.amount_total))
@@ -239,6 +242,7 @@ export async function readOrdersForExport(
 ): Promise<CommerceOrderRecord[]> {
   const { where, values } = orderFilter(query, dialect)
   const records: CommerceOrderRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = rows(await run.unsafe(
@@ -249,6 +253,7 @@ export async function readOrdersForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }
 

@@ -18,6 +18,7 @@ function fingerprint(root: string, file: string): string | undefined {
     return
   if (!stat.isFile())
     return 'not a regular file'
+
   return createHash('sha256').update(`${stat.mode}:`).update(readFileSync(path)).digest('hex')
 }
 
@@ -31,6 +32,7 @@ export async function withApprovalLock<T>(root: string, run: () => T | Promise<T
   const path = approvalPath(root)
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const lock = await acquireMigrationLock('sqlite', null, { sqliteLockPath: `${path}.lock` })
+
   try {
     return await run()
   }
@@ -67,6 +69,7 @@ export function prepareCommitApproval(
       const file = relative(root, path)
       if (!selected.writable.has(file))
         return // Migration SQL is append-only and created exclusively by the migration writer.
+
       const hash = fingerprint(root, file)
       const status = before.get(file)
       const owned = hash !== undefined && (pending.get(file) === hash || incomplete.get(file) === hash || writes.get(file) === hash)
@@ -77,6 +80,7 @@ export function prepareCommitApproval(
     afterWrite(path) {
       const file = relative(root, path)
       const hash = fingerprint(root, file)
+
       if (hash && hash !== 'not a regular file') {
         writes.set(file, hash)
         expected.set(file, hash)
@@ -92,12 +96,15 @@ export function prepareCommitApproval(
 
       const files: Record<string, string> = {}
       const unfinished: Record<string, string> = {}
+
       for (const [file, status] of [...read()].sort(([a], [b]) => a.localeCompare(b))) {
         if (!eligible(file, status))
           continue
+
         const hash = fingerprint(root, file)
         if (!hash || hash === 'not a regular file')
           continue
+
         if (writes.get(file) === hash || incomplete.get(file) === hash) {
           if (success && selected.eligible(file, status))
             files[file] = hash
@@ -114,6 +121,7 @@ export function prepareCommitApproval(
           rmSync(path, { force: true })
         return
       }
+
       const proposal = { revision, files, notify: true, ...(Object.keys(unfinished).length ? { incomplete: unfinished } : {}) }
       if (JSON.stringify(proposal) !== JSON.stringify(previous))
         writeApprovalState(path, proposal)
@@ -126,6 +134,7 @@ function commitReviewedTree(root: string, revision: string, files: string[], tre
   const [head, branch] = revision.trim().split('\n')
   if (!head || !branch?.startsWith('refs/heads/'))
     throw new Error(staleApproval)
+
   const ongoing = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_START']
   if (ongoing.some(state => existsSync(git(root, 'rev-parse', '--path-format=absolute', '--git-path', state).trim())))
     throw new Error('Finish the current Git operation before approving generated changes.')
@@ -134,6 +143,7 @@ function commitReviewedTree(root: string, revision: string, files: string[], tre
   const indexLock = `${index}.lock`
   const fd = openSync(indexLock, 'wx', lstatSync(index).mode & 0o777)
   let installed = false
+
   try {
     validate()
     writeFileSync(workIndex, readFileSync(index))
@@ -176,12 +186,14 @@ export async function reviewGeneratedCommit(
   const files = Object.keys(proposal.files)
   const validate = () => {
     const latest = readGenerationConfig(root)
+
     if (!latest?.commitApproval || latest.tasks.join() !== config.tasks.join()
       || gitRevision(root) !== proposal.revision || !proposal.revision.includes('\nrefs/heads/')
       || JSON.stringify(readApproval(path)) !== JSON.stringify(proposal))
       throw new Error(staleApproval)
 
     const status = read()
+
     for (const file of files) {
       const state = status.get(file)
       if (!state || !eligible(file, state) || fingerprint(root, file) !== proposal.files[file])
@@ -190,6 +202,7 @@ export async function reviewGeneratedCommit(
   }
 
   const workspace = mkdtempSync(join(dirname(path), 'review-'))
+
   try {
     const previewIndex = join(workspace, 'preview-index')
     const preview = (...args: string[]) => gitCommand(root, args, { env: { ...process.env, GIT_INDEX_FILE: previewIndex } })
@@ -204,6 +217,7 @@ export async function reviewGeneratedCommit(
       return 'empty'
     if (!await review(diff))
       return 'pending'
+
     return await withApprovalLock(root, () => {
       const commit = commitReviewedTree(root, proposal.revision, files, tree, join(workspace, 'real-index'), validate)
       if (proposal.incomplete)

@@ -648,6 +648,7 @@ function normalizeAddresses(input: MailableAddressInput): string[] | EmailAddres
   if (hasObject) {
     return arr.map(a => (typeof a === 'string' ? { address: a } : a))
   }
+
   return [...(arr as readonly string[])]
 }
 
@@ -669,6 +670,7 @@ function normalizeCid(cid: string | undefined, filename: string): string {
   if (cid) {
     return cid.replace(/^cid:/i, '').replace(/^<|>$/g, '').trim()
   }
+
   const safeBase = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'embed'
   const unique = `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`
   return `${safeBase}.${unique}@stacks.cid`
@@ -677,11 +679,13 @@ function normalizeCid(cid: string | undefined, filename: string): string {
 function resolveWithinRoot(baseDir: string, relativePath: string): string | null {
   if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || relativePath.includes('/') || relativePath.includes('..'))
     return null
+
   const rootDir = resolve(baseDir)
   const fullPath = resolve(rootDir, relativePath)
   const rel = relative(rootDir, fullPath)
   if (!rel || rel.startsWith('..') || isAbsolute(rel))
     return null
+
   return fullPath
 }
 
@@ -716,9 +720,11 @@ export async function resolveMarkdownSource(sourceOrTemplate: string): Promise<s
       p.resourcesPath('emails'),
       p.resourcesPath('views/emails'),
     ]
+
     for (const root of roots) {
       const candidate = resolveWithinRoot(root, `${cleanName}.md`)
       if (!candidate) continue
+
       const file = Bun.file(candidate)
       if (await file.exists()) {
         return await file.text()
@@ -735,6 +741,7 @@ export async function resolveMarkdownSource(sourceOrTemplate: string): Promise<s
 async function materializeAttachments(atts: MimeAttachment[]): Promise<MimeAttachment[]> {
   return Promise.all(atts.map(async (att) => {
     const filePath = pendingFileAttachments.get(att)
+
     if (filePath !== undefined) {
       const file = Bun.file(filePath)
       const buf = new Uint8Array(await file.arrayBuffer())
@@ -745,6 +752,7 @@ async function materializeAttachments(atts: MimeAttachment[]): Promise<MimeAttac
         encoding: 'binary',
       }
     }
+
     return att
   }))
 }

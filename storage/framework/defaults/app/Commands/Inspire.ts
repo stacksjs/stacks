@@ -37,6 +37,7 @@ export default defineCommand((cli) => {
         console.error('Error:', error)
         process.exit(ExitCode.FatalError)
       }
+
       process.exit(ExitCode.Success)
     })
 

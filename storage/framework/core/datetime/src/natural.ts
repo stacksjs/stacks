@@ -236,6 +236,7 @@ export function parseNaturalDate(input: string, now: Date = new Date(), options:
       if (result && ahead(result))
         return result
     }
+
     return null
   }
 

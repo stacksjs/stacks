@@ -136,6 +136,7 @@ export class MailtrapDriver extends BaseEmailDriver {
     return addresses.map((addr) => {
       if (typeof addr === 'string')
         return { email: addr }
+
       return { email: addr.address, ...(addr.name && { name: addr.name }) }
     })
   }
@@ -152,6 +153,7 @@ export class MailtrapDriver extends BaseEmailDriver {
       const first = value[0]
       if (first === undefined) return undefined
       if (typeof first === 'string') return { email: first }
+
       return { email: first.address, ...(first.name && { name: first.name }) }
     }
     return { email: value.address, ...(value.name && { name: value.name }) }
@@ -185,6 +187,7 @@ export class MailtrapDriver extends BaseEmailDriver {
     }
     catch (error: unknown) {
       const maxRetries = config.services.mailtrap?.maxRetries ?? 3
+
       if (canResend(error) && attempt < maxRetries) {
         const retryTimeout = config.services.mailtrap?.retryTimeout ?? 1000
         log.warn(`[${this.name}] Email send failed, retrying (${attempt}/${maxRetries})`)
@@ -192,6 +195,7 @@ export class MailtrapDriver extends BaseEmailDriver {
 
         return this.sendWithRetry(payload, attempt + 1)
       }
+
       throw error
     }
   }

@@ -83,25 +83,30 @@ export function gitCredentialEnvironment(options: GitCredentialOptions, baseEnvi
   catch { throw new TypeError('Git credentials require an absolute HTTP(S) repository URL') }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname === '/')
     throw new TypeError('Git credentials require a repository URL without credentials, query or fragment')
+
   let path: string
   try { path = decodeURIComponent(url.pathname.slice(1)).replace(/\/+$/, '').replace(/\.git$/, '') }
   catch { throw new TypeError('Git credentials require a valid percent-encoded repository path') }
   if (!path || /[\r\n\0]/.test(path))
     throw new TypeError('Git credentials require a single-line repository path')
+
   for (const value of [options.username, options.password]) {
     if (typeof value !== 'string' || !value || /[\r\n\0]/.test(value))
       throw new TypeError('Git credentials must be non-empty single-line values')
   }
+
   const canonicalPath = path.split('/').map(segment => encodeURIComponent(segment)).join('/')
   const rawBasePath = url.pathname.slice(1).replace(/\/+$/, '').replace(/\.git$/, '')
   const redirectUrls = new Set<string>([
     `${url.origin}/${canonicalPath}`,
     `${url.origin}/${canonicalPath}.git`,
   ])
+
   if (rawBasePath && rawBasePath !== canonicalPath) {
     redirectUrls.add(`${url.origin}/${rawBasePath}`)
     redirectUrls.add(`${url.origin}/${rawBasePath}.git`)
   }
+
   const entries: Array<[string, string]> = [
     ['credential.helper', ''],
     ['credential.helper', helper],
@@ -112,10 +117,12 @@ export function gitCredentialEnvironment(options: GitCredentialOptions, baseEnvi
   const count = existingCount === undefined ? 0 : Number(existingCount)
   if ((existingCount !== undefined && !/^\d+$/.test(existingCount)) || !Number.isSafeInteger(count) || count > Number.MAX_SAFE_INTEGER - entries.length)
     throw new TypeError('Git runtime configuration count must be a non-negative integer')
+
   for (let index = 0; index < count; index++) {
     if (!baseEnvironment[`GIT_CONFIG_KEY_${index}`] || baseEnvironment[`GIT_CONFIG_VALUE_${index}`] === undefined)
       throw new TypeError('Git runtime configuration requires every existing key and value')
   }
+
   const environment: Record<string, string> = {
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
@@ -126,9 +133,11 @@ export function gitCredentialEnvironment(options: GitCredentialOptions, baseEnvi
     STACKS_GIT_HTTP_USERNAME: options.username,
     STACKS_GIT_HTTP_PASSWORD: options.password,
   }
+
   for (const [offset, [key, value]] of entries.entries()) {
     environment[`GIT_CONFIG_KEY_${count + offset}`] = key
     environment[`GIT_CONFIG_VALUE_${count + offset}`] = value
   }
+
   return environment
 }

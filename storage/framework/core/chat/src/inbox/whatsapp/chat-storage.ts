@@ -134,13 +134,16 @@ export class WhatsAppDb {
     const cached = this.columnCache.get(table)
     if (cached)
       return cached
+
     let cols: Set<string>
+
     try {
       cols = new Set((this.db.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(c => c.name))
     }
     catch {
       cols = new Set()
     }
+
     this.columnCache.set(table, cols)
     return cols
   }

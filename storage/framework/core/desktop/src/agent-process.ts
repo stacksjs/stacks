@@ -57,6 +57,7 @@ function attachStdioIpcChild(): void {
   let disconnected = false
   const emitDisconnect = (): void => {
     if (disconnected) return
+
     disconnected = true
     ;(process as unknown as { emit: (event: string) => boolean }).emit('disconnect')
   }
@@ -65,15 +66,18 @@ function attachStdioIpcChild(): void {
     buffer += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true })
     let pos = 0
     let nl: number
+
     while ((nl = buffer.indexOf('\n', pos)) !== -1) {
       const line = buffer.slice(pos, nl)
       pos = nl + 1
       if (!line) continue
+
       try {
         ;(process as unknown as { emit: (event: string, ...args: unknown[]) => boolean }).emit('message', JSON.parse(line))
       }
       catch {}
     }
+
     if (pos > 0)
       buffer = buffer.slice(pos)
   })
@@ -90,6 +94,7 @@ function attachStdioIpcChild(): void {
 export async function enterAgentProcess(modules: AgentProcessModules, env: Record<string, string | undefined> = process.env): Promise<boolean> {
   const name = env[AGENT_PROCESS_ENV]
   const stdioIpc = env[AGENT_PROCESS_IPC_ENV] === 'stdio'
+
   if (!name) {
     const registry: AgentProcessRegistry = { names: Object.keys(modules), command: selfCommand() }
     ;(globalThis as Record<symbol, unknown>)[REGISTRY] = registry
@@ -99,8 +104,10 @@ export async function enterAgentProcess(modules: AgentProcessModules, env: Recor
   delete env[AGENT_PROCESS_ENV]
   delete env[AGENT_PROCESS_IPC_ENV]
   if (!Object.hasOwn(modules, name)) throw new Error(`This app has no process named "${name}". It has: ${Object.keys(modules).join(', ') || 'none'}.`)
+
   const loaded = await modules[name]!() as { default?: unknown }
   if (typeof loaded.default !== 'function') throw new TypeError(`The module of the "${name}" process needs a default export that is a function.`)
+
   if (stdioIpc) attachStdioIpcChild()
   await loaded.default()
   return true
@@ -127,21 +134,26 @@ function spawnWithStdioIpc(command: string[], name: string, options: AgentProces
   }
 
   const stdout = child.stdout
+
   if (stdout && typeof (stdout as ReadableStream<Uint8Array>).getReader === 'function' && typeof ipc === 'function') {
     void (async () => {
       const reader = (stdout as ReadableStream<Uint8Array>).getReader()
       const decoder = new TextDecoder()
       let buffer = ''
+
       try {
         for (;;) {
           const { done, value } = await reader.read()
           if (done) break
+
           buffer += decoder.decode(value, { stream: true })
           let pos = 0
           let nl: number
+
           while ((nl = buffer.indexOf('\n', pos)) !== -1) {
             const line = buffer.slice(pos, nl)
             pos = nl + 1
+
             if (line.startsWith(STDIO_IPC_PREFIX)) {
               try {
                 ipc(JSON.parse(line.slice(STDIO_IPC_PREFIX.length)), child)
@@ -152,6 +164,7 @@ function spawnWithStdioIpc(command: string[], name: string, options: AgentProces
               process.stdout.write(`${line}\n`)
             }
           }
+
           if (pos > 0)
             buffer = buffer.slice(pos)
         }
@@ -183,9 +196,11 @@ export function spawnAgentProcess(name: string, options: AgentProcessOptions = {
   const registry = (globalThis as Record<symbol, unknown>)[REGISTRY] as AgentProcessRegistry | undefined
   if (!registry?.names.includes(name))
     throw new Error(`No agent process named "${name}". Add it to desktop.webview.agent.processes.`)
+
   const scope = globalThis as { __home_bun_spawn_ipc?: boolean }
   if (typeof options.ipc === 'function' && isHomeAgentRuntime() && !scope.__home_bun_spawn_ipc)
     return spawnWithStdioIpc(registry.command, name, options)
+
   return Bun.spawn(registry.command, {
     stdin: 'ignore',
     stdout: 'inherit',

@@ -3,6 +3,7 @@ import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { pageOfRows } from '../utils/page'
+
 type PaymentJsonResponse = ModelRow<typeof Payment>
 
 /**
@@ -264,6 +265,7 @@ export async function fetchMonthlyPaymentTrends(): Promise<Array<{
     const createdAt = parseSqlDateTime(payment.created_at)
     if (!createdAt)
       continue
+
     const year = createdAt.getUTCFullYear()
     const month = createdAt.getUTCMonth() + 1 // 1-indexed
     const key = `${year}-${String(month).padStart(2, '0')}`

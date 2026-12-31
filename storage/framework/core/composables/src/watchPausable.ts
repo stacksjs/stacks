@@ -22,6 +22,7 @@ export function watchPausable<T>(
     if (isActive.value) {
       callback(newValue, lastValue)
     }
+
     lastValue = newValue
   })
 

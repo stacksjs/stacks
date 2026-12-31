@@ -49,6 +49,7 @@ function writeLineAsync(stream: Writable, message: string): Promise<void> {
       reject(error)
     }
     stream.once('error', onError)
+
     try {
       stream.write(`${message}\n`, 'utf8', (error) => {
         if (error) {

@@ -62,6 +62,7 @@ export function inboxMessagePath(path: string, mailbox: InboxMailboxPath): strin
     throw new InvalidInboxPathError()
 
   const segments = normalized.slice(prefix.length).split('/')
+
   if (segments.length === 0 || segments.some(segment =>
     !segment
     || segment === '.'

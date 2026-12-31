@@ -14,9 +14,11 @@ export default new Action({
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'The discount id must be a positive whole number.' }, 422)
+
     try {
       if (!await deleteDiscount(id))
         return response.json({ message: `Discount ${id} does not exist.` }, 404)
+
       return response.json({ ok: true })
     }
     catch (error) {

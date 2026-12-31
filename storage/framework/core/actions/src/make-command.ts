@@ -46,6 +46,7 @@ export async function makeCommand(options: MakeCommandOptions): Promise<boolean>
     await writeScaffold(filePath, content, { force: options.force })
     if (isDryRunActive())
       return true
+
     log.success(`Created command: ${filePath}`)
 
     // The registry is optional - the file is live either way. It is only

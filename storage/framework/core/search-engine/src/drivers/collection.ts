@@ -77,6 +77,7 @@ function resolveIndexName(name: string): string {
 function ensureIndexState(name: string, primaryKey = 'id'): CollectionIndexState {
   const resolved = resolveIndexName(name)
   let state = indexes.get(resolved)
+
   if (!state) {
     const now = new Date().toISOString()
     state = {
@@ -90,6 +91,7 @@ function ensureIndexState(name: string, primaryKey = 'id'): CollectionIndexState
     }
     indexes.set(resolved, state)
   }
+
   return state
 }
 
@@ -99,9 +101,11 @@ function hasOwn(obj: object, key: string): boolean {
 
 function documentKey(doc: Record<string, unknown>, primaryKey: string): string | undefined {
   if (!doc || !hasOwn(doc, primaryKey)) return undefined
+
   const key = doc[primaryKey]
   if (typeof key === 'number' && Number.isFinite(key)) return String(key)
   if (typeof key === 'string' && key.trim()) return key
+
   return undefined
 }
 
@@ -111,6 +115,7 @@ function writeDocuments(state: CollectionIndexState, docs: Record<string, unknow
     const key = documentKey(doc, state.primaryKey)
     if (key === undefined)
       throw new TypeError(`[search/collection] Missing or invalid primary key "${state.primaryKey}"`)
+
     return key
   })
   docs.forEach((doc, i) => {
@@ -124,36 +129,46 @@ function writeDocuments(state: CollectionIndexState, docs: Record<string, unknow
 function getNestedValue(doc: Record<string, unknown>, path: string): unknown {
   if (hasOwn(doc, path)) return doc[path]
   if (!path.includes('.')) return undefined
+
   let cur: unknown = doc
+
   for (const part of path.split('.')) {
     if (cur == null || typeof cur !== 'object' || !hasOwn(cur, part)) return undefined
+
     cur = (cur as Record<string, unknown>)[part]
   }
+
   return cur
 }
 
 function parseScalarLiteral(raw: string): unknown {
   const trimmed = raw.trim()
+
   if ((trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2)
     || (trimmed.startsWith('\'') && trimmed.endsWith('\'') && trimmed.length >= 2)) {
     const quote = trimmed[0]!
     return trimmed.slice(1, -1).replace(new RegExp(`\\\\${quote}`, 'g'), quote).replace(/\\\\/g, '\\')
   }
+
   if (trimmed === 'true') return true
   if (trimmed === 'false') return false
   if (trimmed === 'null') return null
+
   const num = Number(trimmed)
   if (trimmed !== '' && Number.isFinite(num)) return num
+
   return trimmed
 }
 
 function toFiniteNumber(value: unknown): number | null {
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : null
+
   if (typeof value === 'string' && value.trim() !== '') {
     const num = Number(value)
     return Number.isFinite(num) ? num : null
   }
+
   return null
 }
 
@@ -163,6 +178,7 @@ function matchesSimpleClause(doc: Record<string, unknown>, clause: string): bool
 
   // Support IS NULL / IS NOT NULL
   const nullMatch = trimmed.match(/^([a-z_][\w.]*)\s+IS\s+(NOT\s+)?NULL$/i)
+
   if (nullMatch) {
     const val = getNestedValue(doc, nullMatch[1]!)
     return nullMatch[2] ? val != null : val == null
@@ -179,28 +195,36 @@ function matchesSimpleClause(doc: Record<string, unknown>, clause: string): bool
 
   if (op === '=' || op === ':=' || op === ':') {
     if (Array.isArray(lhs)) return lhs.some(item => item === rhs || (item != null && rhs != null && String(item) === String(rhs)))
+
     return lhs === rhs || (lhs != null && rhs != null && String(lhs) === String(rhs))
   }
+
   if (op === '!=' || op === '<>') {
     if (Array.isArray(lhs)) return !lhs.some(item => item === rhs || (item != null && rhs != null && String(item) === String(rhs)))
+
     return !(lhs === rhs || (lhs != null && rhs != null && String(lhs) === String(rhs)))
   }
+
   if (lhs == null || rhs == null)
     return false
+
   const lNum = toFiniteNumber(lhs)
   const rNum = toFiniteNumber(rhs)
+
   if (lNum !== null && rNum !== null) {
     if (op === '>') return lNum > rNum
     if (op === '>=') return lNum >= rNum
     if (op === '<') return lNum < rNum
     if (op === '<=') return lNum <= rNum
   }
+
   const lStr = String(lhs)
   const rStr = String(rhs)
   if (op === '>') return lStr > rStr
   if (op === '>=') return lStr >= rStr
   if (op === '<') return lStr < rStr
   if (op === '<=') return lStr <= rStr
+
   return false
 }
 
@@ -230,15 +254,18 @@ function tokenizeStringFilter(expr: string): FilterToken[] {
       const quote = ch
       buf += ch
       i++
+
       while (i < len) {
         const cur = expr[i]!
         buf += cur
         i++
+
         if (cur === '\\' && i < len) {
           buf += expr[i]!
           i++
           continue
         }
+
         if (cur === quote) break
       }
       continue
@@ -277,6 +304,7 @@ function tokenizeStringFilter(expr: string): FilterToken[] {
       const rest = expr.slice(i)
       const opWord = rest.match(/^\s+(AND|OR)(?=\s|\(|$)/i)
       const prevType = tokens[tokens.length - 1]?.type
+
       if (opWord && (buf.trim().length > 0 || prevType === 'rparen')) {
         flushClause()
         tokens.push({ type: opWord[1]!.toUpperCase() === 'AND' ? 'and' : 'or' })
@@ -304,39 +332,47 @@ function matchesStringFilter(doc: Record<string, unknown>, expr: string): boolea
 
   const parseOr = (): boolean => {
     let left = parseAnd()
+
     while (pos < tokens.length && tokens[pos]!.type === 'or') {
       pos++
       const right = parseAnd()
       left = left || right
     }
+
     return left
   }
 
   const parseAnd = (): boolean => {
     let left = parsePrimary()
+
     while (pos < tokens.length && tokens[pos]!.type === 'and') {
       pos++
       const right = parsePrimary()
       left = left && right
     }
+
     return left
   }
 
   const parsePrimary = (): boolean => {
     const tok = tokens[pos]
     if (!tok) return false
+
     if (tok.type === 'lparen') {
       pos++
       const val = parseOr()
       if (pos >= tokens.length || tokens[pos]!.type !== 'rparen')
         return false
+
       pos++
       return val
     }
+
     if (tok.type === 'clause') {
       pos++
       return matchesSimpleClause(doc, tok.text)
     }
+
     return false
   }
 
@@ -354,6 +390,7 @@ function matchesFilter(doc: Record<string, unknown>, filter: SearchFilter | unde
     return filter.every((entry) => {
       if (Array.isArray(entry))
         return entry.some(sub => matchesStringFilter(doc, sub))
+
       return matchesStringFilter(doc, entry)
     })
   }
@@ -361,6 +398,7 @@ function matchesFilter(doc: Record<string, unknown>, filter: SearchFilter | unde
   if (isObjectFilter(filter)) {
     for (const [field, expected] of Object.entries(filter)) {
       const actual = getNestedValue(doc, field)
+
       if (Array.isArray(expected)) {
         const hit = expected.some(v =>
           Array.isArray(actual)
@@ -384,6 +422,7 @@ function matchesFilter(doc: Record<string, unknown>, filter: SearchFilter | unde
         return false
       }
     }
+
     return true
   }
 
@@ -396,9 +435,11 @@ function searchableFieldsFor(state: CollectionIndexState, params?: SearchEngineS
     return rawQueryBy.split(',').map(s => s.trim()).filter(Boolean)
   if (Array.isArray(rawQueryBy) && rawQueryBy.length > 0)
     return rawQueryBy.map(String).filter(Boolean)
+
   const configured = state.settings.searchableAttributes
   if (Array.isArray(configured) && configured.length > 0 && !configured.includes('*'))
     return configured
+
   return null
 }
 
@@ -406,6 +447,7 @@ function scoreDocument(doc: Record<string, unknown>, tokens: string[], fields: s
   if (tokens.length === 0) return 1
 
   const values: string[] = []
+
   if (fields) {
     for (const field of fields) {
       const v = getNestedValue(doc, field)
@@ -416,6 +458,7 @@ function scoreDocument(doc: Record<string, unknown>, tokens: string[], fields: s
   else {
     for (const [key, v] of Object.entries(doc)) {
       if (key.startsWith('__') || v == null) continue
+
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
         values.push(String(v).toLowerCase())
       else if (Array.isArray(v))
@@ -424,8 +467,10 @@ function scoreDocument(doc: Record<string, unknown>, tokens: string[], fields: s
   }
 
   let totalScore = 0
+
   for (const token of tokens) {
     let bestForToken = 0
+
     for (const val of values) {
       if (val === token) {
         bestForToken = Math.max(bestForToken, 3)
@@ -437,7 +482,9 @@ function scoreDocument(doc: Record<string, unknown>, tokens: string[], fields: s
         bestForToken = Math.max(bestForToken, 1)
       }
     }
+
     if (bestForToken === 0) return 0
+
     totalScore += bestForToken
   }
 
@@ -449,20 +496,25 @@ function compareValues(a: unknown, b: unknown): number {
   if (a == null) return 1
   if (b == null) return -1
   if (typeof a === 'number' && typeof b === 'number') return a - b
+
   const aNum = Number(a)
   const bNum = Number(b)
   if (typeof a !== 'boolean' && typeof b !== 'boolean' && Number.isFinite(aNum) && Number.isFinite(bNum) && String(a).trim() !== '' && String(b).trim() !== '')
     return aNum - bNum
+
   return String(a).localeCompare(String(b))
 }
 
 function projectDisplayed(doc: Record<string, unknown>, displayed?: string[] | null): Record<string, unknown> {
   if (!displayed || displayed.length === 0 || displayed.includes('*'))
     return { ...doc }
+
   const out: Record<string, unknown> = {}
+
   for (const key of displayed) {
     if (hasOwn(doc, key)) out[key] = doc[key]
   }
+
   if (hasOwn(doc, 'id') && !hasOwn(out, 'id')) out.id = doc.id
   return out
 }
@@ -480,35 +532,44 @@ async function* streamImportDocs(
       line++
       const trimmed = raw.trim()
       if (!trimmed) return undefined
+
       try {
         const parsed = JSON.parse(trimmed)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
           return { line, error: 'Not a JSON object' }
+
         return { doc: parsed as Record<string, unknown>, line }
       }
       catch (err) {
         return { line, error: `Invalid JSON: ${(err as Error).message}` }
       }
     }
+
     for await (const chunk of source as ReadableStream<Uint8Array>) {
       buffered += decoder.decode(chunk, { stream: true })
       if (buffered.length > MAX_COLLECTION_IMPORT_LINE_BYTES)
         throw new Error(`[search/collection] NDJSON import line exceeds maximum length of ${MAX_COLLECTION_IMPORT_LINE_BYTES} bytes`)
+
       let nl = buffered.indexOf('\n')
+
       while (nl !== -1) {
         const entry = parseLine(buffered.slice(0, nl).replace(/\r$/, ''))
         buffered = buffered.slice(nl + 1)
         if (entry) yield entry
         nl = buffered.indexOf('\n')
       }
+
       if (buffered.length > MAX_COLLECTION_IMPORT_LINE_BYTES)
         throw new Error(`[search/collection] NDJSON import line exceeds maximum length of ${MAX_COLLECTION_IMPORT_LINE_BYTES} bytes`)
     }
+
     buffered += decoder.decode()
+
     if (buffered.length > 0) {
       const entry = parseLine(buffered)
       if (entry) yield entry
     }
+
     return
   }
 
@@ -554,6 +615,7 @@ async function searchCollection<T extends object = Record<string, unknown>>(inde
     unsupportedFeature('collection', 'Geo search')
 
   const state = indexes.get(resolveIndexName(index))
+
   if (!state) {
     return {
       hits: [],
@@ -575,20 +637,25 @@ async function searchCollection<T extends object = Record<string, unknown>>(inde
     })
 
   const scored: Array<{ doc: Record<string, unknown>, score: number }> = []
+
   for (const doc of state.documents.values()) {
     if (!matchesFilter(doc, resolved.filter)) continue
+
     const score = scoreDocument(doc, tokens, fields)
     if (score <= 0) continue
+
     scored.push({ doc, score })
   }
 
   scored.sort((a, b) => {
     if (unionWindow !== undefined && a.score !== b.score)
       return b.score - a.score
+
     for (const rule of sortRules) {
       const cmp = compareValues(getNestedValue(a.doc, rule.field), getNestedValue(b.doc, rule.field))
       if (cmp !== 0) return rule.dir === 'desc' ? -cmp : cmp
     }
+
     return b.score - a.score
   })
 
@@ -635,6 +702,7 @@ const collectionDriver: SearchEngineDriver = {
     const results = await Promise.all(
       searches.map(async (entry) => {
         const { index, ...own } = entry
+
         try {
           const res = await searchCollection(index, { ...(common ?? {}), ...own }, windowSize)
           return { ...res, index }
@@ -648,12 +716,14 @@ const collectionDriver: SearchEngineDriver = {
     if (resolved) {
       const merged: SearchHit[] = []
       let total = 0
+
       for (const r of results) {
         if ('hits' in r && Array.isArray(r.hits)) {
           merged.push(...r.hits)
           total += r.estimatedTotalHits ?? r.hits.length
         }
       }
+
       merged.sort((a, b) => (b._meta?.textMatch ?? 0) - (a._meta?.textMatch ?? 0))
       return {
         results: [],
@@ -678,10 +748,12 @@ const collectionDriver: SearchEngineDriver = {
   async metrics(): Promise<SearchEngineMetrics> {
     let documents = 0
     const list: Array<{ name: string, documents: number }> = []
+
     for (const [name, state] of indexes) {
       documents += state.documents.size
       list.push({ name, documents: state.documents.size })
     }
+
     return { documents, indexes: list, raw: { driver: 'collection' } }
   },
 
@@ -782,9 +854,11 @@ const collectionDriver: SearchEngineDriver = {
       const { doc, line, error } = entry
       if (error || !doc)
         return refuse({ line, error: error ?? 'Invalid document' })
+
       const key = documentKey(doc, state.primaryKey)
       if (key === undefined)
         return refuse({ line, error: `Missing or invalid primary key "${state.primaryKey}"` })
+
       const previous = state.documents.get(key)
       if ((options?.action === 'create' && previous) || (options?.action === 'update' && !previous))
         return refuse({ line, id: doc[state.primaryKey], error: previous ? 'Document already exists' : 'Document not found' })
@@ -826,12 +900,14 @@ const collectionDriver: SearchEngineDriver = {
       throw new TypeError('[search/collection] A deletion filter is required. Use deleteAllDocuments to clear the index.')
 
     const state = indexes.get(resolveIndexName(indexName))
+
     if (state) {
       for (const [key, doc] of state.documents.entries()) {
         if (matchesFilter(doc, filters))
           state.documents.delete(key)
       }
     }
+
     return nextTask(resolveIndexName(indexName), 'documentDeletion')
   },
 

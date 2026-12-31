@@ -31,6 +31,7 @@ route.get('/api/forms/{uuid}', async (request) => {
   const siteId = await siteIdForRequest(request)
   if (siteId === undefined)
     return response.notFound('Form not found')
+
   const form = await loadFormByUuid(String(request.params?.uuid ?? request.getParam?.('uuid') ?? ''), siteId)
   if (!form || form.status === 'draft')
     return response.notFound('Form not found')
@@ -56,6 +57,7 @@ route.post('/api/forms/{uuid}/uploads', async (request) => {
   const siteId = await siteIdForRequest(request)
   if (siteId === undefined)
     return response.notFound('Form not found')
+
   const form = await loadFormByUuid(String(request.params?.uuid ?? request.getParam?.('uuid') ?? ''), siteId)
   if (!form || form.status === 'draft')
     return response.notFound('Form not found')
@@ -75,6 +77,7 @@ route.post('/api/forms/{uuid}/uploads', async (request) => {
 
   const limits = resolveUploadLimits(field)
   let leadingBytes: Uint8Array | undefined
+
   if (typeof file.slice === 'function') {
     try {
       leadingBytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
@@ -83,12 +86,14 @@ route.post('/api/forms/{uuid}/uploads', async (request) => {
       leadingBytes = undefined
     }
   }
+
   const rejection = checkUpload(field, { name: file.name, size: file.size, bytes: leadingBytes }, limits)
   if (rejection)
     return response.json({ message: rejection.message }, { status: rejection.status })
 
   const { Storage } = await import('@stacksjs/storage')
   let stored: { path: string }
+
   try {
     // Storage.put scans the bytes before writing (stacksjs/stacks#3328).
     stored = await Storage.put(file, {
@@ -102,6 +107,7 @@ route.post('/api/forms/{uuid}/uploads', async (request) => {
     const refusal = malwareUploadRefusal(error, field)
     if (refusal)
       return response.json({ message: refusal.message }, { status: refusal.status })
+
     throw error
   }
 
@@ -114,6 +120,7 @@ route.post('/api/forms/{uuid}/submissions', async (request) => {
   const siteId = await siteIdForRequest(request)
   if (siteId === undefined)
     return response.notFound('Form not found')
+
   const form = await loadFormByUuid(String(request.params?.uuid ?? request.getParam?.('uuid') ?? ''), siteId)
   if (!form)
     return response.notFound('Form not found')
@@ -135,6 +142,7 @@ route.post('/api/forms/{uuid}/submissions', async (request) => {
   if (!result.ok) {
     if (result.status === 422)
       return response.json({ errors: result.errors }, { status: 422 })
+
     return response.json({ message: result.message }, { status: result.status })
   }
 

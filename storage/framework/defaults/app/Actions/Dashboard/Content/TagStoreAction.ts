@@ -63,6 +63,7 @@ export default new Action({
         const created = await findRow('tags', id, trx)
         if (!created)
           throw new Error('Created tag could not be loaded.')
+
         return created
       })
 
@@ -74,6 +75,7 @@ export default new Action({
     catch (error) {
       if (isUniqueViolation(error))
         return response.json({ message: 'A tag with that name or slug already exists.' }, 422)
+
       return dashboardOperationalError(error, 'Tag could not be created.', 'TagStoreAction', 500)
     }
   },

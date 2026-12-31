@@ -71,10 +71,12 @@ export function undecryptedEnvKeys(
 ): string[] {
   const scope = keys ?? Object.keys(env)
   const undecrypted: string[] = []
+
   for (const key of scope) {
     if (isEncryptedValue(env[key]))
       undecrypted.push(key)
   }
+
   return [...new Set(undecrypted)].sort()
 }
 
@@ -107,11 +109,14 @@ function isRedactedPlaceholder(value: string): boolean {
 function fixtureVariants(secrets: readonly string[] | undefined): string[] {
   if (!secrets?.length)
     return []
+
   const variants = new Set<string>()
+
   for (const secret of secrets) {
     const trimmed = secret.trim()
     if (trimmed.length < 6)
       continue
+
     variants.add(trimmed)
     const escaped = trimmed.replace(/\r?\n/g, '\\n')
     if (escaped !== trimmed)
@@ -126,6 +131,7 @@ function fixtureVariants(secrets: readonly string[] | undefined): string[] {
       }
     }
   }
+
   return [...variants]
 }
 
@@ -152,6 +158,7 @@ export function scanTextForLeakedCredentials(
       findings.push({ source, kind: 'pem-private-key', line: lineNumber })
 
     const dotenvMatch = DOTENV_PRIVATE_KEY_ASSIGNMENT.exec(line)
+
     if (dotenvMatch) {
       const assigned = dotenvMatch[1] ?? dotenvMatch[2] ?? dotenvMatch[3] ?? ''
       if (assigned && !isRedactedPlaceholder(assigned))
@@ -196,12 +203,15 @@ export function scanDirectoryForLeakedCredentials(
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.isSymbolicLink())
         continue
+
       const fullPath = join(dir, entry.name)
       const rel = normalizePath(relative(rootDir, fullPath))
+
       if (entry.isDirectory()) {
         walk(fullPath)
         continue
       }
+
       if (!entry.isFile())
         continue
 

@@ -20,6 +20,7 @@ export function foreignStagedFiles(cwd: string, frameworkRelease: boolean): stri
       return false
     if (!file.startsWith(prefix))
       return true
+
     const own = file.slice(prefix.length)
     return !RELEASE_FILES.has(own) && !(frameworkRelease && /^storage\/framework\/(?:.+\/)?package\.json$/.test(own))
   })
@@ -30,6 +31,7 @@ export function assertNothingElseStaged(cwd: string, frameworkRelease: boolean):
   const staged = foreignStagedFiles(cwd, frameworkRelease)
   if (staged.length === 0)
     return
+
   const listed = staged.slice(0, 20).map(file => `  ${file}`).join('\n')
   throw new Error(
     `Release stopped: ${staged.length} staged file${staged.length === 1 ? '' : 's'} would be committed and tagged with it.\n${listed}`

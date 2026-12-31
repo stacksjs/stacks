@@ -258,6 +258,7 @@ export async function legacySessionZone(connect: (url: string) => MaintenanceCli
     return null
 
   let client: MaintenanceClient | undefined
+
   try {
     client = connect(buildConnectionUrl(target, target.database))
     const rows = await client.unsafe('SHOW TimeZone') as Array<Record<string, unknown>>
@@ -428,6 +429,7 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean, use
 
   try {
     const columns = await findTimestampColumns(options)
+
     if (columns.length === 0) {
       if (options.verbose) log.info('No TIMESTAMP columns left to convert')
       return { success: true, converted: 0 }
@@ -469,6 +471,7 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean, use
 async function isKnownZoneName(zone: string): Promise<boolean> {
   if (!SAFE_ZONE.test(zone))
     return false
+
   const rows = await db.unsafe('SELECT 1 FROM pg_timezone_names WHERE name = $1', [zone]).execute() as unknown[]
   return rows.length > 0
 }
@@ -476,6 +479,7 @@ async function isKnownZoneName(zone: string): Promise<boolean> {
 async function ensureNaiveTimestampColumns(options: { verbose?: boolean, userModelsRoot?: string }): Promise<{ success: boolean, converted: number, error?: string }> {
   try {
     const columns = await findAwareTimestampColumns(options)
+
     if (columns.length === 0) {
       if (options.verbose) log.info('No aware timestamp columns on framework tables')
       return { success: true, converted: 0 }
@@ -490,6 +494,7 @@ async function ensureNaiveTimestampColumns(options: { verbose?: boolean, userMod
     // fail on the first column, or worse, an abbreviation it accepts with a
     // fixed offset would repair winter rows and break summer ones.
     const writtenIn = awareTimestampsWrittenIn()
+
     if (writtenIn !== undefined && !await isKnownZoneName(writtenIn)) {
       const message = `${AWARE_TIMESTAMP_WRITTEN_IN_ENV}=${writtenIn} is not a time zone name Postgres knows, so nothing was converted. Use a name from pg_timezone_names, such as Asia/Manila.`
       log.error(`[datetime-columns] ${message}`)

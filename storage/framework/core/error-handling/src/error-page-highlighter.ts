@@ -11,6 +11,7 @@ async function getHighlighter(): Promise<Highlighter> {
       cache: true,
     })
   }
+
   return sharedHighlighter
 }
 
@@ -20,6 +21,7 @@ export function languageForFile(file: string): string {
   if (byExt) return byExt.id
   if (ext === '.php') return 'php'
   if (ext === '.sql') return 'sql'
+
   return 'text'
 }
 

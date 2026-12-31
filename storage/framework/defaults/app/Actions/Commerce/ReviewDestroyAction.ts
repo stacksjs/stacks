@@ -11,6 +11,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Review')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const deleted = await products.reviews.destroy(id)

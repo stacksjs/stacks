@@ -20,6 +20,7 @@ function clean(value: unknown): unknown {
     return value.map(clean)
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
     return withoutSecrets(value as Record<string, unknown>)
+
   return value
 }
 
@@ -42,6 +43,7 @@ export function encodeFlashInput(input: Record<string, unknown>): string {
   const kept = { ...input }
   const dropped: string[] = []
   let value = encode(kept)
+
   while (value.length > MAX_VALUE_LENGTH) {
     const weights = Object.keys(kept).map(name => [name, encode(kept[name] ?? null).length] as const)
     const [longest] = weights.reduce((a, b) => b[1] > a[1] ? b : a)
@@ -49,6 +51,7 @@ export function encodeFlashInput(input: Record<string, unknown>): string {
     dropped.push(longest)
     value = encode(kept)
   }
+
   if (dropped.length)
     log.warn(`[Router] Flashed input is too long for a cookie, so request.old() will not have: ${dropped.join(', ')}`)
   return value

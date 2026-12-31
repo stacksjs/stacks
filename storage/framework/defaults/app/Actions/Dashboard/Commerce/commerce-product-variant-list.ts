@@ -95,6 +95,7 @@ function optionCount(dialect: QueryBuilderDialect): string {
     return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 WHEN json_valid(v.options) AND json_type(v.options) = 'array' THEN json_array_length(v.options) ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
   if (dialect === 'postgres')
     return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
+
   return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 WHEN JSON_VALID(v.options) AND JSON_TYPE(v.options) = 'ARRAY' THEN JSON_LENGTH(v.options) ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
 }
 
@@ -119,11 +120,13 @@ export function productVariantFilter(query: Pick<ProductVariantListQuery, 'searc
     clauses.push(`v.type = ${bind(query.type)}`)
   if (query.product)
     clauses.push(`v.product_id = ${bind(Number(query.product))}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = ['v.variant', 'v.type', `COALESCE(v.description, '')`, `COALESCE(p.name, '')`, `COALESCE(v.options, '')`]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -133,6 +136,7 @@ function orderBy(query: Pick<ProductVariantListQuery, 'sort' | 'direction'>, dia
   // remaining tie, so pages never repeat or skip a variant.
   if (query.sort === 'newest')
     return ` ORDER BY v.id ${direction}`
+
   const byName = query.sort === 'variant' ? '' : ', LOWER(v.variant) ASC'
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}${byName}, v.id ${direction}`
 }
@@ -148,6 +152,7 @@ function productNames(rows: unknown): Map<string, string> {
 async function recordsFor(variants: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<ProductVariantRecord[]> {
   if (variants.length === 0)
     return []
+
   const productIds = referencedIds(variants, 'product_id')
   const products = productIds.length > 0
     ? await run.unsafe(`SELECT id, name FROM products WHERE id IN (${idPlaceholders(productIds, dialect)})`, productIds).execute()

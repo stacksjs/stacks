@@ -42,21 +42,25 @@ export default new Action({
     const user = await authenticatedUser(request)
     if (!user?.id)
       return response.json({ message: 'Unauthenticated.' }, 401)
+
     const requesterId = Number(user.id)
     if (targetUserId === requesterId)
       return response.json({ message: 'You already own this team.' }, 422)
 
     let confirmed: boolean
+
     try {
       confirmed = await confirmRequester(requesterId, input)
     }
     catch (error) {
       return teamOperationalError(error, 'Your confirmation could not be checked.', 'TransferTeamOwnershipAction.confirm')
     }
+
     if (!confirmed)
       return response.json({ message: 'Confirm your password or passkey to transfer this team.' }, 403)
 
     let result: Response | string
+
     try {
       result = await db.transaction(async (trx) => {
         const [requester, target] = await Promise.all([
@@ -93,6 +97,7 @@ export default new Action({
           .executeTakeFirst()
         if (changedRows(promoted) !== 1 || changedRows(demoted) !== 1)
           throw new TeamStateConflictError('The team changed while it was being transferred. Try again.')
+
         announceTeamEvent('team:ownership-transferred', {
           teamId,
           from: requesterId,
@@ -105,6 +110,7 @@ export default new Action({
     catch (error) {
       if (error instanceof TeamStateConflictError)
         return response.json({ message: error.message }, 409)
+
       return teamOperationalError(error, 'The team could not be transferred.', 'TransferTeamOwnershipAction', 500)
     }
 
@@ -130,9 +136,11 @@ export default new Action({
 async function confirmRequester(userId: number, input: { password?: unknown, ceremony?: unknown, credential?: unknown }): Promise<boolean> {
   if (input.ceremony === undefined && input.credential === undefined)
     return confirmUserPassword(userId, input.password)
+
   const party = passkeyParty()
   if (!party || !input.credential || typeof input.credential !== 'object')
     return false
+
   try {
     await finishPasskeyConfirmation(userId, input.ceremony, input.credential as AuthenticationCredentialJSON, party)
     return true
@@ -140,6 +148,7 @@ async function confirmRequester(userId: number, input: { password?: unknown, cer
   catch (error) {
     if (error instanceof PasskeyError)
       return false
+
     throw error
   }
 }

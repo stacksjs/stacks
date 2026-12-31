@@ -106,8 +106,10 @@ export function teamAuthRequest(req: OwnershipRequest | null | undefined): { bea
           const eq = part.indexOf('=')
           if (eq === -1)
             continue
+
           if (part.slice(0, eq).trim() === name) {
             const raw = part.slice(eq + 1).trim()
+
             try {
               return decodeURIComponent(raw)
             }
@@ -116,6 +118,7 @@ export function teamAuthRequest(req: OwnershipRequest | null | undefined): { bea
             }
           }
         }
+
         return null
       },
     },

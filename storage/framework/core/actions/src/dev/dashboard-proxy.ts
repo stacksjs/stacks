@@ -29,13 +29,16 @@ export function resolveDashboardDomain(appUrl: string, localhostOnly = false, da
   const override = dashboardUrl?.trim()
   if (localhostOnly || !(override || appUrl).trim())
     return null
+
   try {
     const value = (override || appUrl).trim()
     if (!value.includes('://') && /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(value))
       return null
+
     const url = new URL(value.includes('://') ? value : `http://${value}`)
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
       return null
+
     const hostname = url.hostname.toLowerCase().replace(/\.$/, '')
     // URL keeps IPv6 brackets and canonicalizes abbreviated IPv4 addresses.
     // Neither is a DNS base to which a dashboard subdomain can be attached.
@@ -45,6 +48,7 @@ export function resolveDashboardDomain(appUrl: string, localhostOnly = false, da
       return null
     if (override && (url.port || url.pathname !== '/' || url.search || url.hash))
       return null
+
     return override ? hostname : `dashboard.${hostname}`
   }
   catch {
@@ -69,11 +73,13 @@ export async function dashboardHttpsAnswers(
   try {
     if (options.signal?.aborted)
       return false
+
     if (!domain.endsWith('.localhost')) {
       const addresses = await Promise.race([lookup(domain, { all: true }), Bun.sleep(350).then(() => [])])
       if (!addresses.length || addresses.some(({ address }) => address !== '::1' && !/^(?:::ffff:)?127\./.test(address)))
         return false
     }
+
     const ca = [...getCACertificates('default'), ...getCACertificates('system')]
     const managed = process.env.STACKS_PROXY_MANAGED === '1'
     const attempts = options.attempts ?? (managed ? 12 : 2)
@@ -82,9 +88,11 @@ export async function dashboardHttpsAnswers(
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (options.signal?.aborted)
         return false
+
       const targetInstance = typeof expectedInstance === 'function' ? expectedInstance() : expectedInstance
       if (!targetInstance)
         return false
+
       const requestSignal = options.signal
         ? AbortSignal.any([options.signal, AbortSignal.timeout(350)])
         : AbortSignal.timeout(350)
@@ -97,9 +105,11 @@ export async function dashboardHttpsAnswers(
       const currentInstance = typeof expectedInstance === 'function' ? expectedInstance() : expectedInstance
       if (response?.ok && currentInstance && response.headers.get(dashboardReadyHeader) === currentInstance)
         return true
+
       if (attempt < attempts - 1)
         await Bun.sleep(delayMs)
     }
+
     return false
   }
   catch {
@@ -142,6 +152,7 @@ function portAnswers(port: number, timeoutMs = 800): Promise<boolean> {
     const finish = (answered: boolean): void => {
       if (settled)
         return
+
       settled = true
       clearTimeout(timer)
       try { socket.destroy() }
@@ -185,6 +196,7 @@ export async function startDashboardReverseProxy(options: {
   pid: number
   verbose: boolean
 }): Promise<boolean> {
+
   const { domain: dashboardDomain, address: dashboardAddress, pid, verbose } = options
   if (!dashboardDomain) return false
 
@@ -214,6 +226,7 @@ export async function startDashboardReverseProxy(options: {
 export async function stopDashboardReverseProxy(domain: string | null, verbose = false): Promise<void> {
   if (!domain || process.env.STACKS_PROXY_MANAGED)
     return
+
   try {
     const rpx = await import('@stacksjs/rpx') as { removeEntry?: (id: string, dir?: string, verbose?: boolean) => Promise<void> }
     await rpx.removeEntry?.(`${domain}-dashboard`, undefined, verbose)

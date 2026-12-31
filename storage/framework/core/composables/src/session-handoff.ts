@@ -151,6 +151,7 @@ export function readSessionHandoff(hash: string | null | undefined): SessionHand
 export function buildSessionHandoffCodeUrl(redirectTo: string, code: string): string {
   if (!HANDOFF_CODE_SHAPE.test(code))
     throw new TypeError('A session handoff code is 64 lowercase hex characters.')
+
   const [base, existingHash] = splitHash(redirectTo)
   const prefix = existingHash ? `${existingHash}&` : ''
   return `${base}#${prefix}${SESSION_HANDOFF_CODE_KEY}=${code}`

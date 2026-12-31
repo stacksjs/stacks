@@ -68,11 +68,13 @@ export function parsePosIds(read: QueryReader): number[] | { error: string } {
   const text = queryText(read, 'ids')
   if (!text)
     return []
+
   const parts = text.split(',').map(part => part.trim()).filter(Boolean)
   if (parts.length > POS_MAX_IDS)
     return { error: `ids can list at most ${POS_MAX_IDS} products.` }
   if (!parts.every(part => /^\d+$/.test(part)))
     return { error: 'ids must be product ids separated by commas.' }
+
   return [...new Set(parts.map(Number))]
 }
 
@@ -118,6 +120,7 @@ export async function readPosProducts(
 ): Promise<CommercePosProduct[]> {
   if (ids.length === 0)
     return []
+
   const rows = await run.unsafe(`SELECT p.*${PRODUCT_FROM} WHERE p.id IN (${idPlaceholders(ids, dialect)})`, ids).execute()
   return posProducts(sqlRows(rows), run, dialect)
 }

@@ -63,6 +63,7 @@ export function setTelemetryEnabled(enabled: boolean, overridePath?: string): Te
 export function isTelemetryEnabled(overridePath?: string): boolean {
   if (isDoNotTrackSet())
     return false
+
   return readTelemetryState(overridePath).enabled
 }
 
@@ -122,6 +123,7 @@ async function printTelemetryStatus(asJson = false): Promise<void> {
   log.info(`  DO_NOT_TRACK:    ${dim(status.doNotTrack ? 'Yes (respected)' : 'No')}`)
   log.info(`  Config file:     ${dim(status.configPath)}`)
   log.info(`  Events queued:   ${dim(status.eventsQueued)}`)
+
   if (status.lastSent) {
     const lastSent = new Date(status.lastSent)
     log.info(`  Last sent:       ${dim(lastSent.toLocaleString())}`)
@@ -129,6 +131,7 @@ async function printTelemetryStatus(asJson = false): Promise<void> {
   else {
     log.info(`  Last sent:       ${dim('Never')}`)
   }
+
   log.info('')
 
   log.info(bold('Privacy:'))
@@ -146,6 +149,7 @@ async function printTelemetryStatus(asJson = false): Promise<void> {
     log.info(dim('To disable telemetry: buddy telemetry --disable'))
     log.info('')
   }
+
   await log.flush()
 }
 
@@ -167,10 +171,12 @@ export function telemetryCommand(buddy: CLI): void {
       try {
         if (options.enable) {
           await telemetry.enable()
+
           if (options.json) {
             await printTelemetryStatus(true)
             return
           }
+
           log.success('Telemetry enabled')
           log.info('')
           log.info(dim('Anonymous usage statistics will be collected'))
@@ -185,10 +191,12 @@ export function telemetryCommand(buddy: CLI): void {
 
         if (options.disable) {
           await telemetry.disable()
+
           if (options.json) {
             await printTelemetryStatus(true)
             return
           }
+
           log.success('Telemetry disabled')
           log.info('')
           log.info(dim('No usage statistics will be collected.'))

@@ -136,10 +136,12 @@ export function appStoreConnectKeyPath(env: Record<string, string | undefined> =
     return existsSync(keyPath) ? keyPath : null
   if (env.APP_STORE_CONNECT_PRIVATE_KEY?.trim() || env.APP_STORE_CONNECT_API_KEY?.trim())
     return null
+
   const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim() || env.APP_STORE_CONNECT_API_KEY_ID?.trim()
   // The id becomes a file name: refuse anything that could leave the directory.
   if (!keyId || !/^[A-Za-z0-9]+$/.test(keyId))
     return null
+
   return appStoreConnectKeyLocations(keyId, env, cwd).find(candidate => existsSync(candidate)) ?? null
 }
 
@@ -157,17 +159,20 @@ export function appStoreConnectCredentials(env: Record<string, string | undefine
   const keyId = env.APP_STORE_CONNECT_KEY_ID?.trim() || env.APP_STORE_CONNECT_API_KEY_ID?.trim()
   const issuerId = env.APP_STORE_CONNECT_ISSUER_ID?.trim() || env.APP_STORE_CONNECT_API_ISSUER_ID?.trim()
   let privateKey = env.APP_STORE_CONNECT_PRIVATE_KEY?.trim() || env.APP_STORE_CONNECT_API_KEY?.trim()
+
   if (!privateKey) {
     const keyPath = appStoreConnectKeyPath(env, cwd)
     if (keyPath)
       privateKey = readFileSync(keyPath, 'utf8').trim()
   }
+
   if (!keyId || !issuerId || !privateKey)
     return null
   // An env file keeps a multi-line key on one line with literal \n.
   const normalizedKey = privateKey.replace(/\\n/g, '\n')
   if (!normalizedKey.includes('-----BEGIN PRIVATE KEY-----'))
     throw new Error('App Store Connect private key must hold the PEM text of the .p8 key.')
+
   return { keyId, issuerId, privateKey: normalizedKey }
 }
 
@@ -301,14 +306,18 @@ export function describeTeamTesterInvite(result: TeamTesterInvite): string {
 export function testerAddresses(emails: readonly unknown[]): string[] {
   if (!Array.isArray(emails))
     throw new Error('ios.testFlightTesters must be an array of email addresses')
+
   const seen = new Map<string, string>()
+
   for (const value of emails) {
     const email = typeof value === 'string' ? value.trim() : ''
     if (!EMAIL.test(email))
       throw new Error(`ios.testFlightTesters must contain email addresses, not ${JSON.stringify(value)}`)
+
     if (!seen.has(email.toLowerCase()))
       seen.set(email.toLowerCase(), email)
   }
+
   return [...seen.values()]
 }
 
@@ -319,6 +328,7 @@ export function describeTesterSync(results: readonly TesterSync[]): string[] {
       ? (result.outcome === 'would-add' ? ', after granting their team account access to this app' : ', and their team account can now see this app')
       : ''
     const group = `${JSON.stringify(result.group)}${result.createdGroup ? (result.outcome === 'would-add' ? ' (the group would be created)' : ' (created)') : ''}`
+
     switch (result.outcome) {
       case 'member': return `${result.email} is already a tester in ${group}`
       case 'added': return `${result.email} is now a tester in ${group}${access}`
@@ -361,8 +371,10 @@ export class AppStoreConnect {
           this.renewAt = issued.renewAt
         }).finally(() => { this.renewing = undefined })
       }
+
       await this.renewing
     }
+
     return `Bearer ${this.token}`
   }
 
@@ -372,27 +384,34 @@ export class AppStoreConnect {
       signal: init.signal ?? AbortSignal.timeout(30_000),
       headers: { 'Authorization': await this.authorization(), 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) },
     })
+
     if (!response.ok) {
       const body = await response.text().catch(() => '')
       throw new Error(`App Store Connect ${init.method ?? 'GET'} ${path} answered ${response.status}${body ? `: ${body.slice(0, 300)}` : ''}`)
     }
+
     return (response.status === 204 ? null : await response.json()) as T
   }
 
   private async pages(path: string, signal?: AbortSignal): Promise<AscResource[]> {
     const rows: AscResource[] = []
     const visited = new Set<string>()
+
     while (path) {
       if (visited.has(path)) throw new Error('App Store Connect repeated a pagination link')
+
       visited.add(path)
       const page = await this.request<AscResponse<AscResource[]>>(path, signal ? { signal } : {})
       rows.push(...(page?.data ?? []))
       if (!page?.links?.next) break
+
       const next = new URL(page.links.next, API)
       if (next.origin !== API || !next.pathname.startsWith('/v1/') || next.username || next.password)
         throw new Error('App Store Connect returned an unsafe pagination link')
+
       path = next.pathname + next.search
     }
+
     return rows
   }
 
@@ -424,12 +443,14 @@ export class AppStoreConnect {
     if (!Array.isArray(names) || names.some(name => typeof name !== 'string' || !name.trim()))
       throw new Error('ios.testFlightGroups must contain nonempty internal group names')
     if (!names.length) return []
+
     const groups: TestFlightGroup[] = (await this.pages(`/v1/apps/${encodeURIComponent(appId)}/betaGroups?limit=200&fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds`))
       .map(row => ({ id: String(row.id), name: String(row.attributes?.name ?? ''), isInternalGroup: row.attributes?.isInternalGroup === true, hasAccessToAllBuilds: row.attributes?.hasAccessToAllBuilds === true }))
     return [...new Set(names.map(name => name.trim()))].map(name => {
       const matching = groups.filter(group => group.name === name)
       if (matching.length !== 1 || !matching[0]!.isInternalGroup)
         throw new Error(`TestFlight group ${JSON.stringify(name)} must name one existing internal group for this app`)
+
       return matching[0]!
     })
   }
@@ -438,19 +459,24 @@ export class AppStoreConnect {
   async assignBuildToInternalGroups(appId: string, build: TestFlightBuild, names: readonly string[]): Promise<TestFlightGroup[]> {
     if (build.processingState !== 'VALID' || build.expired)
       throw new Error('Only a processed, unexpired build can be distributed to TestFlight')
+
     const groups = await this.internalTestFlightGroups(appId, names)
     if (!groups.length) return groups
+
     const assigned = new Set((await this.buildTestFlightGroups(build.id)).map(group => group.id))
+
     for (const group of groups) {
       // Apple rejects manual assignment to an automatic internal group. Let its
       // assignment propagate; delivery still requires observed membership and
       // IN_BETA_TESTING rather than treating this setting as proof of access.
       if (assigned.has(group.id) || group.hasAccessToAllBuilds) continue
+
       await this.request(`/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/builds`, {
         method: 'POST',
         body: JSON.stringify({ data: [{ type: 'builds', id: build.id }] }),
       })
     }
+
     return groups
   }
 
@@ -474,27 +500,33 @@ export class AppStoreConnect {
     const keep = options.keepBuilds ?? 1
     if (!Number.isFinite(options.timeoutMs) || options.timeoutMs < 0 || !Number.isFinite(interval) || interval <= 0 || !Number.isSafeInteger(keep) || keep < 0)
       throw new Error('TestFlight delivery needs a nonnegative wait/retention count and a positive polling interval')
+
     const now = options.now ?? Date.now
     const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
     const start = now()
     const groups = await this.internalTestFlightGroups(appId, options.groups ?? [])
     let appliedBuild: string | undefined
+
     for (;;) {
       if (options.signal?.aborted) {
         const error = new Error('TestFlight delivery was cancelled')
         error.name = 'AbortError'
         throw error
       }
+
       const build = await this.build(appId, version, number)
       if (build?.expired || build && ['FAILED', 'INVALID'].includes(build.processingState))
         throw new Error(`TestFlight build ${number} is ${build.expired ? 'expired' : build.processingState}`)
+
       if (build?.processingState === 'VALID') {
         if (appliedBuild !== build.id) {
           if (options.notes && Object.keys(options.notes).length) await this.setWhatToTest(build.id, options.notes)
           await this.assignBuildToInternalGroups(appId, build, options.groups ?? [])
           appliedBuild = build.id
         }
+
         const status = await this.testFlightStatus(build.id)
+
         if (status.internalBuildState === 'IN_BETA_TESTING' && groups.every(group => status.groupIds.includes(group.id))) {
           if (options.timeoutMs > 0 && now() - start > options.timeoutMs) return null
           // A concurrently released newer build is never this release's to expire.
@@ -503,8 +535,10 @@ export class AppStoreConnect {
           return build
         }
       }
+
       const elapsed = now() - start
       if (elapsed + interval > options.timeoutMs) return null
+
       options.onWait?.(elapsed)
       await sleep(interval)
     }
@@ -521,8 +555,10 @@ export class AppStoreConnect {
     for (const row of rows) {
       const content = row.attributes?.certificateContent
       if (typeof content !== 'string' || !content) continue
+
       const expires = Date.parse(String(row.attributes?.expirationDate ?? ''))
       if (Number.isFinite(expires) && expires <= Date.now()) continue
+
       const sha1 = new Bun.CryptoHasher('sha1').update(Buffer.from(content, 'base64')).digest('hex').toUpperCase()
       if (local.has(sha1))
         return { id: String(row.id), sha1, name: String(row.attributes?.name ?? row.attributes?.displayName ?? 'Apple Distribution') }
@@ -574,23 +610,29 @@ export class AppStoreConnect {
     // The filter matches prefixes too (`org.example.app` finds `org.example.app.widget`).
     let bundle = identifiers.find(row => row.attributes?.identifier === bundleIdentifier)
     let registeredBundleId = false
+
     if (!bundle) {
       bundle = await this.registerExtensionBundleId(bundleIdentifier, options.extensionOf)
       registeredBundleId = true
     }
+
     const managedName = managedProfileName(bundleIdentifier)
     const profiles = await this.pages(`/v1/bundleIds/${encodeURIComponent(bundle.id)}/profiles?limit=200&fields[profiles]=name,profileType,profileState,uuid,expirationDate,profileContent`)
     const stale: string[] = []
+
     for (const profile of profiles) {
       const attributes = profile.attributes ?? {}
       if (attributes.profileType !== 'IOS_APP_STORE') continue
+
       const expires = Date.parse(String(attributes.expirationDate ?? ''))
       const usable = attributes.profileState === 'ACTIVE' && typeof attributes.profileContent === 'string' && (!Number.isFinite(expires) || expires > Date.now())
+
       if (usable) {
         const certificates = await this.pages(`/v1/profiles/${encodeURIComponent(profile.id)}/certificates?limit=200&fields[certificates]=serialNumber`)
         if (certificates.some(certificate => String(certificate.id) === certificateId))
           return { id: String(profile.id), name: String(attributes.name), uuid: String(attributes.uuid), content: String(attributes.profileContent), bundleId: bundleIdentifier, created: false, ...(registeredBundleId ? { registeredBundleId } : {}) }
       }
+
       if (attributes.name === managedName) stale.push(String(profile.id))
     }
     // A profile name is unique in a team, so ours has to go before its successor.
@@ -612,6 +654,7 @@ export class AppStoreConnect {
     const attributes = created?.data?.attributes ?? {}
     if (!created?.data?.id || typeof attributes.profileContent !== 'string' || !attributes.uuid)
       throw new Error(`App Store Connect created no usable App Store profile for ${bundleIdentifier}`)
+
     return { id: String(created.data.id), name: String(attributes.name ?? managedName), uuid: String(attributes.uuid), content: attributes.profileContent, bundleId: bundleIdentifier, created: true, ...(registeredBundleId ? { registeredBundleId } : {}) }
   }
 
@@ -630,6 +673,7 @@ export class AppStoreConnect {
     const lastName = typeof invitation.lastName === 'string' ? invitation.lastName.trim() : ''
     if (!firstName || !lastName)
       throw new Error('A team invitation names the person: give --first-name and --last-name')
+
     const role = (invitation.role ?? TESTER_TEAM_ROLE).trim().toUpperCase()
     if (!INVITABLE_ROLES.has(role))
       throw new Error(`${JSON.stringify(invitation.role)} is not a role an invitation can carry (${[...INVITABLE_ROLES].join(', ')})`)
@@ -638,6 +682,7 @@ export class AppStoreConnect {
     const user = (await this.request<AscResponse<AscResource[]>>(`/v1/users?filter[username]=${encodeURIComponent(email!)}&limit=10&fields[users]=username`))
       ?.data?.find(row => String(row.attributes?.username ?? '').toLowerCase() === lower)
     if (user) return { email: email!, outcome: 'on-team', role }
+
     const invited = (await this.request<AscResponse<AscResource[]>>(`/v1/userInvitations?filter[email]=${encodeURIComponent(email!)}&limit=10&fields[userInvitations]=email`))
       ?.data?.some(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
     if (invited) return { email: email!, outcome: 'invitation-pending', role }
@@ -668,8 +713,10 @@ export class AppStoreConnect {
           { cause: error },
         )
       }
+
       throw error
     }
+
     return { email: email!, outcome: 'invited', role }
   }
 
@@ -686,23 +733,29 @@ export class AppStoreConnect {
   async syncTesters(appId: string, groupNames: readonly string[], emails: readonly unknown[], options: TesterSyncOptions = {}): Promise<TesterSync[]> {
     const addresses = testerAddresses(emails)
     if (!addresses.length) return []
+
     const names = [...new Set((Array.isArray(groupNames) ? groupNames : []).map(name => typeof name === 'string' ? name.trim() : ''))]
     if (!names.length || names.some(name => !name))
       throw new Error('ios.testFlightTesters needs ios.testFlightGroups to name the internal group they join')
+
     const dryRun = options.dryRun === true
     const existing: TestFlightGroup[] = (await this.pages(`/v1/apps/${encodeURIComponent(appId)}/betaGroups?limit=200&fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds`))
       .map(row => ({ id: String(row.id), name: String(row.attributes?.name ?? ''), isInternalGroup: row.attributes?.isInternalGroup === true, hasAccessToAllBuilds: row.attributes?.hasAccessToAllBuilds === true }))
     const groups: Array<{ group: TestFlightGroup | null, name: string, created: boolean }> = []
+
     for (const [index, name] of names.entries()) {
       const matching = existing.filter(group => group.name === name)
       if (matching.length > 1 || matching[0] && !matching[0].isInternalGroup)
         throw new Error(`TestFlight group ${JSON.stringify(name)} must name one internal group for this app`)
+
       if (matching[0]) {
         groups.push({ group: matching[0], name, created: false })
         continue
       }
+
       if (index > 0)
         throw new Error(`TestFlight group ${JSON.stringify(name)} does not exist for this app; only the first ios.testFlightGroups name is created`)
+
       if (dryRun) {
         groups.push({ group: null, name, created: true })
         continue
@@ -717,39 +770,51 @@ export class AppStoreConnect {
     }
 
     const members = new Map<string, Set<string>>()
+
     for (const { group } of groups) {
       if (!group) continue
+
       const rows = await this.pages(`/v1/betaGroups/${encodeURIComponent(group.id)}/betaTesters?limit=200&fields[betaTesters]=email`)
       members.set(group.id, new Set(rows.map(row => String(row.attributes?.email ?? '').toLowerCase())))
     }
 
     const results: TesterSync[] = []
+
     for (const email of addresses) {
       const lower = email.toLowerCase()
       const pending = groups.filter(({ group }) => !group || !members.get(group.id)!.has(lower))
+
       for (const { group, name } of groups) {
         if (group && members.get(group.id)!.has(lower))
           results.push({ email, group: name, outcome: 'member' })
       }
+
       if (!pending.length) continue
+
       const report = (outcome: TesterSync['outcome'], extra: Partial<TesterSync> = {}) => {
         for (const { name, created } of pending)
           results.push({ email, group: name, outcome, ...(created ? { createdGroup: true } : {}), ...extra })
       }
+
       try {
         const user = (await this.request<AscResponse<AscResource[]>>(`/v1/users?filter[username]=${encodeURIComponent(email)}&limit=10&fields[users]=username,firstName,lastName,allAppsVisible`))
           ?.data?.find(row => String(row.attributes?.username ?? '').toLowerCase() === lower)
+
         if (!user) {
           const invited = (await this.request<AscResponse<AscResource[]>>(`/v1/userInvitations?filter[email]=${encodeURIComponent(email)}&limit=10&fields[userInvitations]=email`))
             ?.data?.some(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
           report(invited ? 'invitation-pending' : 'not-on-team')
           continue
         }
+
         let grantedAppAccess = false
+
         if (user.attributes?.allAppsVisible !== true) {
           const visible = await this.pages(`/v1/users/${encodeURIComponent(user.id)}/visibleApps?limit=200&fields[apps]=bundleId`)
+
           if (!visible.some(app => String(app.id) === appId)) {
             grantedAppAccess = true
+
             if (!dryRun) {
               await this.request(`/v1/users/${encodeURIComponent(user.id)}/relationships/visibleApps`, {
                 method: 'POST',
@@ -758,6 +823,7 @@ export class AppStoreConnect {
             }
           }
         }
+
         if (dryRun) {
           report('would-add', grantedAppAccess ? { grantedAppAccess } : {})
           continue
@@ -768,8 +834,10 @@ export class AppStoreConnect {
         const tester = (await this.request<AscResponse<AscResource[]>>(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&filter[apps]=${encodeURIComponent(appId)}&limit=10&fields[betaTesters]=email`))
           ?.data?.find(row => String(row.attributes?.email ?? '').toLowerCase() === lower)
         let testerId: string | null = tester ? String(tester.id) : null
+
         for (const entry of pending) {
           const group = entry.group!
+
           try {
             if (testerId) {
               await this.request(`/v1/betaGroups/${encodeURIComponent(group.id)}/relationships/betaTesters`, {
@@ -791,6 +859,7 @@ export class AppStoreConnect {
               // The record just made joins any further group, instead of being made twice.
               testerId = created?.data?.id ? String(created.data.id) : null
             }
+
             members.get(group.id)?.add(lower)
             results.push({ email, group: entry.name, outcome: 'added', ...(entry.created ? { createdGroup: true } : {}), ...(grantedAppAccess ? { grantedAppAccess } : {}) })
           }
@@ -803,6 +872,7 @@ export class AppStoreConnect {
         report('failed', { detail: error instanceof Error ? error.message : String(error) })
       }
     }
+
     return results
   }
 
@@ -812,6 +882,7 @@ export class AppStoreConnect {
     const id = body?.data?.[0]?.id
     if (!id)
       throw new Error(`App Store Connect has no app with the bundle id ${bundleId}`)
+
     return id
   }
 
@@ -824,6 +895,7 @@ export class AppStoreConnect {
     const productId = products?.data?.[0]?.id
     if (!productId)
       return null
+
     const runs = await this.request<AscResponse<AscResource[]>>(`/v1/ciProducts/${productId}/buildRuns?sort=-number&limit=1&fields[ciBuildRuns]=number`)
     const number = Number(runs?.data?.[0]?.attributes?.number)
     return Number.isSafeInteger(number) && number >= 0 ? number : null
@@ -857,8 +929,10 @@ export class AppStoreConnect {
   async setWhatToTest(buildId: string, notes: Record<string, string>): Promise<void> {
     const existing = await this.request<AscResponse<AscResource[]>>(`/v1/builds/${buildId}/betaBuildLocalizations?limit=50&fields[betaBuildLocalizations]=locale,whatsNew`)
     const byLocale = new Map<string, string>((existing?.data ?? []).map(row => [String(row.attributes?.locale), String(row.id)]))
+
     for (const [locale, whatsNew] of Object.entries(notes)) {
       const id = byLocale.get(locale)
+
       if (id) {
         await this.request(`/v1/betaBuildLocalizations/${id}`, {
           method: 'PATCH',
@@ -934,18 +1008,22 @@ export async function waitForBuild(api: Pick<AppStoreConnect, 'build'>, appId: s
   const now = options.now ?? Date.now
   const interval = options.intervalMs ?? 30_000
   const start = now()
+
   for (;;) {
     if (options.signal?.aborted) {
       const error = new Error('Waiting for build was cancelled')
       error.name = 'AbortError'
       throw error
     }
+
     const build = await api.build(appId, version, number)
     if (build)
       return build
+
     const elapsed = now() - start
     if (elapsed + interval > options.timeoutMs)
       return null
+
     options.onWait?.(elapsed)
     await sleep(interval)
   }

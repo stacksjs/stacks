@@ -58,6 +58,7 @@ export function firstEstimateMinutes(
 export function parseOrderInstant(value: unknown): number | null {
   if (value == null || value === '')
     return null
+
   const text = String(value)
   const parsed = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(' ', 'T')}Z`)
   return Number.isFinite(parsed) ? parsed : null

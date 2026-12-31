@@ -57,6 +57,7 @@ interface StxRouterTabs {
 
 function stxRouter(): StxRouterTabs | undefined {
   if (typeof window === 'undefined') return undefined
+
   const router = (window as unknown as { stxRouter?: StxRouterTabs }).stxRouter
   return router && typeof router === 'object' ? router : undefined
 }
@@ -83,9 +84,11 @@ export interface TabReselectOptions {
 export function handleTabReselect(nav: HTMLElement, options: TabReselectOptions = {}): () => void {
   const onClick = (event: Event): void => {
     if (routerHandlesTabs() || event.defaultPrevented) return
+
     const link = (event.target as Element | null)?.closest?.('a[data-native-tab]')
     if (!link || !nav.contains(link)) return
     if (!link.hasAttribute('data-stx-nav-current') && !link.classList.contains('is-active') && link.getAttribute('aria-current') !== 'page') return
+
     event.preventDefault()
     const view = nav.ownerDocument.defaultView
     if (options.scrollToTop) options.scrollToTop()
@@ -134,6 +137,7 @@ export interface MirrorTabBarOptions {
 export function mirrorTabBar(nav: HTMLElement, options: MirrorTabBarOptions = {}): (() => void) | null {
   const api = options.api ?? tabBar
   if (!api.isAvailable()) return null
+
   const hidden = options.hidden ?? (() => Boolean(nav.ownerDocument?.querySelector('[data-native-hide-tab-bar], [data-native-covers-tab-bar]')))
 
   const style = typeof getComputedStyle === 'function' ? getComputedStyle(nav) : null
@@ -147,6 +151,7 @@ export function mirrorTabBar(nav: HTMLElement, options: MirrorTabBarOptions = {}
       last = 'hidden'
       return
     }
+
     const { tabs, selected } = nativeTabs(readTabLinks(nav))
     const next = JSON.stringify({ tabs, selected })
     if (next === last) return
@@ -165,10 +170,12 @@ export function mirrorTabBar(nav: HTMLElement, options: MirrorTabBarOptions = {}
   // on the same link, as before.
   const stopSelect = api.onSelect((id) => {
     const router = stxRouter()
+
     if (router?.selectTab) {
       router.selectTab(id)
       return
     }
+
     const link = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[data-native-tab]')).find(item => item.getAttribute('href') === id)
     link?.click()
   })
@@ -176,21 +183,25 @@ export function mirrorTabBar(nav: HTMLElement, options: MirrorTabBarOptions = {}
   // bar. A kept screen the router shows again fires stx:screen-shown, not
   // stx:load, so both are heard. An open sheet covering the bar says so itself.
   const onLoad = (): void => sync()
+
   if (typeof window !== 'undefined') {
     window.addEventListener('stx:load', onLoad)
     window.addEventListener('stx:screen-shown', onLoad)
     window.addEventListener(TAB_BAR_COVER_EVENT, onLoad)
   }
+
   sync()
 
   return () => {
     observer?.disconnect()
     stopSelect()
+
     if (typeof window !== 'undefined') {
       window.removeEventListener('stx:load', onLoad)
       window.removeEventListener('stx:screen-shown', onLoad)
       window.removeEventListener(TAB_BAR_COVER_EVENT, onLoad)
     }
+
     api.hide()
   }
 }

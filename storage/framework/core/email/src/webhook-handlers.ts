@@ -67,6 +67,7 @@ export function resolveDedupKey(
 ): string {
   const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : ''
   if (id.length > 0) return id
+
   return `sha256:${createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')}`
 }
 
@@ -91,6 +92,7 @@ async function dispatchClassifiedEvent(
   payload: EmailEventPayload,
 ): Promise<void> {
   const suppressionType = suppressionTypeFor(classification)
+
   if (suppressionType) {
     await suppress(payload.email, suppressionType, payload.reason)
   }
@@ -253,6 +255,7 @@ export async function handlePostmarkWebhook(
     await releaseWebhookEvent('postmark', eventId).catch(() => {})
     throw err
   }
+
   return { status: 200, body: { ok: true, processed: true, classification } }
 }
 
@@ -354,17 +357,21 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     if (config.autoConfirmSubscriptions === false) {
       return { status: 200, body: { ok: true, processed: false, reason: 'subscription-pending' } }
     }
+
     if (!snsMessage.SubscribeURL) {
       return badRequest('missing-subscribe-url')
     }
+
     const { isTrustedSnsUrl } = await import('./webhook-signatures')
     if (!isTrustedSnsUrl(snsMessage.SubscribeURL, config.certUrlHostAllowlist, false)) {
       return unauthorized('untrusted-cert-url')
     }
+
     try {
       // GET the validated SubscribeURL without following redirects
       const res = await fetch(snsMessage.SubscribeURL, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
       await res.body?.cancel().catch(() => {})
+
       if (!res.ok) {
         return { status: 502, body: { ok: false, processed: false, reason: `subscription-confirm-failed:${res.status}` } }
       }
@@ -372,8 +379,10 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     catch {
       return { status: 502, body: { ok: false, processed: false, reason: 'subscription-confirm-failed' } }
     }
+
     return { status: 200, body: { ok: true, processed: true, reason: 'subscription-confirmed' } }
   }
+
   if (snsMessage.Type === 'UnsubscribeConfirmation') {
     return { status: 200, body: { ok: true, processed: true, reason: 'subscription-removed' } }
   }
@@ -392,11 +401,14 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   // dispatch one event per recipient so listeners don't have to
   // unpack the SES envelope themselves.
   const dispatched: EmailEventClassification[] = []
+
   try {
     if (kind === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
       const classification: EmailEventClassification = innerMessage.bounce.bounceType === 'Permanent' ? 'bounce-hard' : 'bounce-soft'
+
       for (const r of innerMessage.bounce.bouncedRecipients) {
         if (!r?.emailAddress) continue
+
         await dispatchClassifiedEvent(classification, {
           email: r.emailAddress,
           provider: 'ses',
@@ -409,6 +421,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     else if (kind === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
       for (const r of innerMessage.complaint.complainedRecipients) {
         if (!r?.emailAddress) continue
+
         await dispatchClassifiedEvent('complaint', {
           email: r.emailAddress,
           provider: 'ses',
@@ -421,6 +434,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
     else if (kind === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
       for (const r of innerMessage.delivery.recipients) {
         if (typeof r !== 'string' || !r) continue
+
         await dispatchClassifiedEvent('delivered', { email: r, provider: 'ses', raw: innerMessage })
         dispatched.push('delivered')
       }
@@ -484,8 +498,10 @@ export async function handleSendgridWebhook(
   // the events that weren't recorded the first time.
   let processed = 0
   const classifications: EmailEventClassification[] = []
+
   for (const ev of events) {
     if (!ev || !ev.email) continue
+
     const id = ev.sg_event_id ?? `${ev.event}:${ev.email}:${String(ev.timestamp ?? timestampHeader ?? '')}:${String(ev.sg_message_id ?? '')}`
     const fresh = await recordWebhookEventOrSkip('sendgrid', id)
     if (!fresh) continue
@@ -505,6 +521,7 @@ export async function handleSendgridWebhook(
       await releaseWebhookEvent('sendgrid', id).catch(() => {})
       throw err
     }
+
     processed++
     classifications.push(classification)
   }
@@ -526,6 +543,7 @@ export function classifySendgridDrop(reason: string | undefined): 'bounce-hard' 
   if (text.includes('spam report')) return 'complaint'
   if (text.includes('unsubscribed')) return 'unsubscribe'
   if (text.includes('bounced address') || text === 'invalid') return 'bounce-hard'
+
   return 'bounce-soft'
 }
 
@@ -570,8 +588,10 @@ async function handleSignedSendgridCompatWebhook(
 
   let processed = 0
   const classifications: EmailEventClassification[] = []
+
   for (const ev of events) {
     if (!ev || !ev.email) continue
+
     const id = ev.sg_event_id ?? `${ev.event}:${ev.email}:${String(ev.timestamp ?? timestampHeader ?? '')}:${String(ev.sg_message_id ?? '')}`
     const fresh = await recordWebhookEventOrSkip(provider, id)
     if (!fresh) continue
@@ -591,6 +611,7 @@ async function handleSignedSendgridCompatWebhook(
       await releaseWebhookEvent(provider, id).catch(() => {})
       throw err
     }
+
     processed++
     classifications.push(classification)
   }
@@ -647,6 +668,7 @@ export function handlePostShibaInboundWebhook(
   if (!v.ok) return { status: 401, ok: false, reason: v.reason }
 
   const ct = String(contentType ?? '').toLowerCase()
+
   if (ct.includes('application/x-www-form-urlencoded')) {
     const params = new URLSearchParams(rawBody)
     const msg: Record<string, unknown> = {}
@@ -659,6 +681,7 @@ export function handlePostShibaInboundWebhook(
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { status: 400, ok: false, reason: 'expected-object' }
     }
+
     return { status: 200, ok: true, format: 'json', message: parsed }
   }
   catch {

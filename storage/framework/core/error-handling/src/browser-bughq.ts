@@ -151,6 +151,7 @@ export interface ResolveBrowserBugHqOptions {
 function normalizeEnvironmentName(value: string | undefined | null): string | undefined {
   if (typeof value !== 'string')
     return undefined
+
   const normalized = value.trim().toLowerCase()
   if (!/^[a-z0-9_-]+$/.test(normalized))
     return undefined
@@ -160,6 +161,7 @@ function normalizeEnvironmentName(value: string | undefined | null): string | un
     return 'staging'
   if (normalized === 'dev')
     return 'development'
+
   return normalized
 }
 
@@ -190,6 +192,7 @@ export function readStacksRelease(cwd: string = process.cwd()): string | undefin
       return commit
     if (releaseId && /^[a-z0-9._-]+$/i.test(releaseId))
       return releaseId
+
     return undefined
   }
   catch {
@@ -199,12 +202,14 @@ export function readStacksRelease(cwd: string = process.cwd()): string | undefin
 
 function serializePatterns(patterns: ReadonlyArray<string | RegExp>): SerializedPattern[] {
   const out: SerializedPattern[] = []
+
   for (const pattern of patterns) {
     if (pattern instanceof RegExp)
       out.push({ source: pattern.source, flags: pattern.flags })
     else if (typeof pattern === 'string' && pattern.length > 0)
       out.push(pattern)
   }
+
   return out
 }
 
@@ -213,6 +218,7 @@ function normalizeHttpOriginUrl(raw: string): string | null {
     const parsed = new URL(raw)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
       return null
+
     return parsed.origin + parsed.pathname.replace(/\/+$/, '')
   }
   catch {
@@ -250,6 +256,7 @@ export function resolveBrowserBugHqConfig(
     return null
 
   const privateTokens = [env.BUGHQ_READ_KEY?.trim(), env.BUGHQ_UPLOAD_TOKEN?.trim()].filter(Boolean)
+
   if (privateTokens.includes(key)) {
     const warn = options.onWarning ?? (message => console.warn(message))
     warn('[monitoring] Refusing to expose a private BugHQ token (BUGHQ_READ_KEY / BUGHQ_UPLOAD_TOKEN) to browser pages; configure a public browser ingest key under monitoring.browser.bughq.')
@@ -320,8 +327,10 @@ type GlobToken = { kind: 'lit', ch: string } | { kind: 'seg' } | { kind: 'any' }
 function tokenizeGlob(pattern: string): GlobToken[] {
   const tokens: GlobToken[] = []
   let i = 0
+
   while (i < pattern.length) {
     const ch = pattern[i]!
+
     if (ch === '*') {
       if (pattern[i + 1] === '*') {
         while (i < pattern.length && pattern[i] === '*')
@@ -344,6 +353,7 @@ function tokenizeGlob(pattern: string): GlobToken[] {
       i++
     }
   }
+
   return tokens
 }
 
@@ -355,6 +365,7 @@ function matchesPathPattern(pattern: string, pathname: string): boolean {
   const tokenCount = tokens.length
   let dp = new Uint8Array(tokenCount + 1)
   dp[0] = 1
+
   for (let j = 1; j <= tokenCount; j++) {
     const tok = tokens[j - 1]!
     if (dp[j - 1] && (tok.kind === 'any' || tok.kind === 'seg'))
@@ -364,8 +375,10 @@ function matchesPathPattern(pattern: string, pathname: string): boolean {
   for (let i = 0; i < pathname.length; i++) {
     const ch = pathname[i]!
     const next = new Uint8Array(tokenCount + 1)
+
     for (let j = 1; j <= tokenCount; j++) {
       const tok = tokens[j - 1]!
+
       if (tok.kind === 'lit') {
         if (dp[j - 1] && tok.ch === ch)
           next[j] = 1
@@ -378,6 +391,7 @@ function matchesPathPattern(pattern: string, pathname: string): boolean {
         next[j] = 1
       }
     }
+
     dp = next
   }
 
@@ -393,6 +407,7 @@ export function injectsBrowserMonitoringHead(
   const resolved = resolveBrowserBugHqConfig(config, options)
   if (!resolved)
     return false
+
   return !resolved.except.some(pattern => matchesPathPattern(pattern, pathname))
 }
 
@@ -434,10 +449,12 @@ function loadBugHqSdkEsm(): { body: string, bindings: Record<string, string>, ex
     throw new Error('Unexpected @bughq/sdk ESM export format')
 
   const bindings: Record<string, string> = {}
+
   for (const part of match[1]!.split(',')) {
     const trimmed = part.trim()
     if (!trimmed)
       continue
+
     const asMatch = /^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$/.exec(trimmed)
     if (asMatch)
       bindings[asMatch[2]!] = asMatch[1]!
@@ -681,13 +698,16 @@ export function handleBrowserBugHqScriptRequest(
     return null
 
   let bytes = compiledModuleCache.get(resolved.versionHash)
+
   if (!bytes) {
     bytes = textEncoder.encode(renderBrowserBugHqModule(resolved))
+
     if (compiledModuleCache.size >= 16) {
       const oldest = compiledModuleCache.keys().next().value
       if (oldest !== undefined)
         compiledModuleCache.delete(oldest)
     }
+
     compiledModuleCache.set(resolved.versionHash, bytes)
   }
 
@@ -725,8 +745,10 @@ const RAW_TEXT_TAGS = new Set(['script', 'style', 'title', 'textarea'])
 function skipTagAttributes(html: string, start: number): number {
   let i = start
   const len = html.length
+
   while (i < len) {
     const ch = html[i]!
+
     if (ch === '"' || ch === '\'') {
       const quote = ch
       i++
@@ -736,10 +758,13 @@ function skipTagAttributes(html: string, start: number): number {
         i++
       continue
     }
+
     if (ch === '>')
       return i + 1
+
     i++
   }
+
   return len
 }
 
@@ -756,35 +781,43 @@ function findHeadCloseIndex(html: string): number {
       const endComment = html.indexOf('-->', lt + 4)
       if (endComment === -1)
         return -1
+
       i = endComment + 3
       continue
     }
 
     if (html[lt + 1] === '/') {
       const closeMatch = /^<\/([a-z][a-z0-9-]*)\s*>/i.exec(html.slice(lt, lt + 32))
+
       if (closeMatch) {
         if (closeMatch[1]!.toLowerCase() === 'head')
           return lt
+
         i = lt + closeMatch[0].length
         continue
       }
+
       i = lt + 2
       continue
     }
 
     const openMatch = /^<([a-z][a-z0-9-]*)(?=[\s/>]|$)/i.exec(html.slice(lt, lt + 32))
+
     if (openMatch) {
       const tagName = openMatch[1]!.toLowerCase()
       const afterOpen = skipTagAttributes(html, lt + openMatch[0].length)
+
       if (RAW_TEXT_TAGS.has(tagName)) {
         const endRe = new RegExp(`</${tagName}\\s*>`, 'gi')
         endRe.lastIndex = afterOpen
         const endMatch = endRe.exec(html)
         if (!endMatch)
           return -1
+
         i = endMatch.index + endMatch[0].length
         continue
       }
+
       i = afterOpen
       continue
     }
@@ -803,9 +836,11 @@ export type BrowserMonitoringHeadInsertion =
 export function insertBrowserMonitoringHead(html: string, tag: string): BrowserMonitoringHeadInsertion {
   if (html.includes('data-stacks-monitoring="bughq"') || html.includes("data-stacks-monitoring='bughq'"))
     return { outcome: 'duplicate', html }
+
   const close = findHeadCloseIndex(html)
   if (close < 0)
     return { outcome: 'no-head', html }
+
   return { outcome: 'injected', html: `${html.slice(0, close)}${tag}\n${html.slice(close)}` }
 }
 
@@ -815,6 +850,7 @@ function encodingOf(response: Response): Encoding | null | undefined {
   const raw = response.headers.get('content-encoding')?.trim().toLowerCase()
   if (!raw || raw === 'identity')
     return null
+
   return raw === 'gzip' || raw === 'br' || raw === 'deflate' ? raw : undefined
 }
 
@@ -824,6 +860,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
     return null
 
   const clone = response.clone()
+
   if (!clone.body || typeof clone.body.getReader !== 'function') {
     const buf = new Uint8Array(await clone.arrayBuffer())
     return buf.byteLength > maxBytes ? null : buf
@@ -832,6 +869,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
   const reader = clone.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -839,11 +877,14 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
         break
       if (!value || value.byteLength === 0)
         continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
         return null
       }
+
       chunks.push(value)
     }
   }
@@ -853,12 +894,15 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
 
   if (chunks.length === 1)
     return chunks[0]!
+
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return merged
 }
 
@@ -879,6 +923,7 @@ async function encode(html: string, encoding: Encoding | null): Promise<Uint8Arr
   const bytes = textEncoder.encode(html)
   if (encoding === null)
     return bytes
+
   const compressed = encoding === 'gzip'
     ? await gzipAsync(bytes)
     : encoding === 'br'
@@ -926,10 +971,12 @@ export async function injectBrowserMonitoringHead(
   const rawMaxBytes = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? Math.floor(maxBodyBytes) : DEFAULT_MAX_INJECT_BYTES
 
   let html: string
+
   try {
     const rawBytes = await readBoundedBytes(response, rawMaxBytes)
     if (!rawBytes)
       return undefined
+
     html = await decode(rawBytes, encoding, rawMaxBytes)
   }
   catch {
@@ -972,23 +1019,28 @@ export function collectSourceMapFiles(root: string, dirs: readonly string[] = DE
 
   const walk = (dir: string): void => {
     let entries: string[]
+
     try {
       entries = readdirSync(dir)
     }
     catch {
       return
     }
+
     for (const entry of entries) {
       if (entry === 'node_modules' || entry === '.git')
         continue
+
       const full = join(dir, entry)
       let stats
+
       try {
         stats = statSync(full)
       }
       catch {
         continue
       }
+
       if (stats.isDirectory())
         walk(full)
       else if (stats.isFile() && /\.map$/i.test(entry))
@@ -1117,12 +1169,14 @@ export async function uploadBrowserSourceMaps(
   for (const filePath of files) {
     const filename = sourceMapScriptName(options.root, filePath, options.dirs)
     let error: string | null
+
     try {
       error = await sendSourceMap({ host, release, token, file: filename, map: readFileSync(filePath) }, send)
     }
     catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
     }
+
     if (error === null) {
       uploaded++
     }

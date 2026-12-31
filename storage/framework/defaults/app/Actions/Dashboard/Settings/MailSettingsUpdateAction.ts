@@ -16,6 +16,7 @@ export default new Action({
       return denied
 
     let result
+
     try {
       result = await updateMailSettings(await request.all())
     }
@@ -29,6 +30,7 @@ export default new Action({
         errors: result.validation.fields,
       }, 422)
     }
+
     if ('conflict' in result) {
       return response.json({
         message: 'The environment file changed on disk. Reload before saving your mail settings.',

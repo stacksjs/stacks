@@ -46,6 +46,7 @@ export async function store(data: NewLicenseKey): Promise<LicenseKeyJsonResponse
       throw error
     if (isUniqueViolation(error))
       throw new LicenseKeyInputError('A license key with this value already exists.')
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to create license key: ${error.message}`)
     }
@@ -80,6 +81,7 @@ export async function bulkStore(data: NewLicenseKey[]): Promise<number> {
   catch (error) {
     if (error instanceof LicenseKeyInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to create license keys in bulk: ${error.message}`)
     }

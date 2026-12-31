@@ -39,18 +39,22 @@ export function validateOpenApi(document: OpenApiDocument): string[] {
   const paths = Object.entries(document.paths || {})
   if (paths.length < 10) errors.push('OpenAPI document has fewer than 10 registered paths')
   const operationIds = new Set<string>()
+
   for (const [route, item] of paths) {
     for (const method of ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']) {
       const operation = item[method] as OpenApiOperation | undefined
       if (!operation) continue
+
       if (!operation.operationId) errors.push(`${method.toUpperCase()} ${route}: operationId is missing`)
       else if (operationIds.has(operation.operationId)) errors.push(`${method.toUpperCase()} ${route}: duplicate operationId ${operation.operationId}`)
       else operationIds.add(operation.operationId)
+
       for (const parameter of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
         if ('in' in parameter && parameter.in === 'path' && !parameter.required) errors.push(`${method.toUpperCase()} ${route}: path parameter ${parameter.name} must be required`)
       }
     }
   }
+
   return errors
 }
 
@@ -63,6 +67,7 @@ async function expectedArtifacts(): Promise<{ openApi: string, apiTypes: string,
   const document = await generateOpenApi({ write: false })
   const errors = validateOpenApi(document)
   if (errors.length) throw new Error(errors.join('\n'))
+
   return {
     openApi: JSON.stringify(document, null, 2),
     apiTypes: renderOpenApiTypes(document),
@@ -90,6 +95,7 @@ async function check(): Promise<void> {
   if (readFileSync(apiTypesPath, 'utf8') !== expected.apiTypes) errors.push('storage/framework/api/api-types.ts is stale')
   if (readFileSync(clientPath, 'utf8') !== expected.client) errors.push('storage/framework/api/client.ts is stale')
   if (errors.length) throw new Error(`${errors.join('\n')}\nRun bun run docs:artifacts and review the generated diff.`)
+
   console.log(`Generated API artifacts are current (${Object.keys(JSON.parse(expected.openApi).paths).length} paths)`)
 }
 

@@ -92,10 +92,12 @@ const QUERY_TRACKING_ALS_KEY = Symbol.for('stacks.queryTracking.als')
 function getQueryTrackingAls(): AsyncLocalStorage<ScopedQueryTrack> {
   const g = globalThis as Record<symbol, unknown>
   let als = g[QUERY_TRACKING_ALS_KEY] as AsyncLocalStorage<ScopedQueryTrack> | undefined
+
   if (!als) {
     als = new AsyncLocalStorage<ScopedQueryTrack>()
     g[QUERY_TRACKING_ALS_KEY] = als
   }
+
   return als
 }
 
@@ -116,9 +118,11 @@ function readConfigThreshold(): number | undefined {
       cachedConfigRuntime = null
     }
   }
+
   const raw = cachedConfigRuntime?.config?.database?.n1Threshold
   if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1)
     return Math.floor(raw)
+
   return undefined
 }
 
@@ -173,10 +177,12 @@ export function runWithQueryTracking<T>(fn: () => T, opts?: N1DetectionConfig): 
 
 function getRequestTrack(req: EnhancedRequest & { [k: symbol]: unknown }): QueryTrack {
   let track = req[REQUEST_QUERY_TRACK_KEY] as QueryTrack | undefined
+
   if (!track) {
     track = newQueryTrack()
     ;(req as Record<symbol, unknown>)[REQUEST_QUERY_TRACK_KEY] = track
   }
+
   return track
 }
 
@@ -216,6 +222,7 @@ function isAsciiOrUnicodeWhitespace(str: string, index: number): boolean {
   const code = str.charCodeAt(index)
   if (code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11)
     return true
+
   return code > 127 && /\s/.test(str[index]!)
 }
 
@@ -226,16 +233,20 @@ function isAsciiOrUnicodeWhitespace(str: string, index: number): boolean {
 function stripLeadingSqlComments(query: string): string {
   let i = 0
   const len = query.length
+
   while (i < len) {
     while (i < len && isAsciiOrUnicodeWhitespace(query, i))
       i++
+
     if (i + 1 < len && query[i] === '/' && query[i + 1] === '*') {
       const end = query.indexOf('*/', i + 2)
       if (end === -1)
         return ''
+
       i = end + 2
       continue
     }
+
     if (i + 1 < len && query[i] === '-' && query[i + 1] === '-') {
       i += 2
       while (i < len && query[i] !== '\n' && query[i] !== '\r')
@@ -248,6 +259,7 @@ function stripLeadingSqlComments(query: string): string {
     }
     break
   }
+
   return query.slice(i)
 }
 
@@ -277,14 +289,17 @@ function captureCallerFrame(): string | undefined {
   const stack = new Error().stack
   if (!stack)
     return undefined
+
   for (const rawLine of stack.split('\n').slice(1)) {
     const line = rawLine.trim()
     if (!line)
       continue
     if (line.includes('query-tracking.ts') || line.includes('query-tracking.js'))
       continue
+
     return line.replace(/^at\s+/, '')
   }
+
   return undefined
 }
 
@@ -303,6 +318,7 @@ export function trackQuery(query: string, time?: number, connection?: string): v
   // implicit HTTP scopes with default warn mode and no custom listener pay zero cost.
   const effectiveMode = options?.mode ?? globalN1Config.mode ?? 'warn'
   if (effectiveMode === 'off') return
+
   const effectiveOnViolation = options?.onViolation ?? globalN1Config.onViolation
   if (!explicitScope && effectiveMode === 'warn' && !effectiveOnViolation && !isDebugAllowed())
     return
@@ -354,12 +370,15 @@ export function registerQueryTracker(): void {
 export function getRecentQueries(): Array<{ query: string, time?: number, connection?: string }> {
   const { track } = getActiveScope()
   if (track.count === 0) return []
+
   const result: Array<{ query: string, time?: number, connection?: string }> = []
   const start = track.count < MAX_QUERIES ? 0 : track.writeIndex
+
   for (let i = 0; i < track.count; i++) {
     const entry = track.buffer[(start + i) % MAX_QUERIES]
     if (entry) result.push(entry)
   }
+
   return result
 }
 
@@ -369,6 +388,7 @@ export function getQueryShapeCounts(): ReadonlyMap<string, number> {
 
 export function clearTrackedQueries(): void {
   const scoped = getQueryTrackingAls().getStore()
+
   if (scoped) {
     scoped.track.buffer.fill(null)
     scoped.track.writeIndex = 0
@@ -377,11 +397,14 @@ export function clearTrackedQueries(): void {
     scoped.track.n1Warned.clear()
     return
   }
+
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
+
   if (req) {
     if (req[REQUEST_QUERY_TRACK_KEY])
       delete (req as Record<symbol, unknown>)[REQUEST_QUERY_TRACK_KEY]
     return
   }
+
   fallbackTrack = undefined
 }

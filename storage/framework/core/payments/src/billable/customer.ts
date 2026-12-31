@@ -24,6 +24,7 @@ export const manageCustomer: ManageCustomer = (() => {
 
   function stripeAddress(options: StripeCustomerOptions): Stripe.AddressParam | undefined {
     if (!options.address) return undefined
+
     const address: Stripe.AddressParam = {}
     if (options.address.line1 !== undefined) address.line1 = options.address.line1
     if (options.address.line2 !== undefined) address.line2 = options.address.line2
@@ -118,6 +119,7 @@ export const manageCustomer: ManageCustomer = (() => {
       if ((error as { statusCode?: number }).statusCode === 404) {
         throw new Error('Customer not found in Stripe')
       }
+
       throw error
     }
   }
@@ -139,6 +141,7 @@ export const manageCustomer: ManageCustomer = (() => {
       if ((error as { statusCode?: number }).statusCode === 404) {
         return await createStripeCustomerInternal(user, options, true)
       }
+
       throw error
     }
   }
@@ -161,6 +164,7 @@ export const manageCustomer: ManageCustomer = (() => {
       if ((error as { statusCode?: number }).statusCode === 404) {
         throw new Error('Customer not found in Stripe')
       }
+
       throw error
     }
   }

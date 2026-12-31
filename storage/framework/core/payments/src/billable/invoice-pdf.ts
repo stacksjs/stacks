@@ -101,15 +101,18 @@ const HTML_CURRENCY_SYMBOLS: Record<string, string> = {
 
 function normalizeDate(value: Date | string | number): Date {
   if (value instanceof Date) return value
+
   if (typeof value === 'number') {
     return new Date(Math.abs(value) < 1e11 ? value * 1000 : value)
   }
+
   return parseSqlTimestamp(value)
 }
 
 function formatDateIso(value: Date | string | number): string {
   const d = normalizeDate(value)
   if (Number.isNaN(d.getTime())) return String(value)
+
   return d.toISOString().slice(0, 10)
 }
 
@@ -282,6 +285,7 @@ function pdfEscapeText(input: string): string {
 
 function truncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text
+
   return `${text.slice(0, Math.max(0, maxChars - 3))}...`
 }
 
@@ -382,19 +386,23 @@ function buildPdf14Document(contentStreams: readonly string[]): Uint8Array<Array
     `0 ${objects.length + 1}`,
     `0000000000 65535 f `,
   ]
+
   for (let i = 1; i <= objects.length; i++) {
     xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n `)
   }
+
   pushStr(`${xrefLines.join('\n')}\n`)
   pushStr(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`)
 
   const totalLength = chunks.reduce((sum, c) => sum + c.byteLength, 0)
   const out = new Uint8Array(totalLength)
   let pos = 0
+
   for (const chunk of chunks) {
     out.set(chunk, pos)
     pos += chunk.byteLength
   }
+
   return out
 }
 
@@ -437,6 +445,7 @@ export function renderInvoicePdfBuffer(
     y -= 14
     page.line(left, y, right, y, 1.0, 0.2)
     y -= 24
+
     if (includeTableHeader) {
       y = drawTableHeader(page, y)
     }
@@ -468,10 +477,12 @@ export function renderInvoicePdfBuffer(
   rightY -= 14
   page.rightText(right, rightY, `Date: ${invoiceDate}`, { size: 9, gray: 0.35 })
   rightY -= 13
+
   if (dueDate) {
     page.rightText(right, rightY, `Due Date: ${dueDate}`, { size: 9, gray: 0.35 })
     rightY -= 13
   }
+
   if (invoice.status) {
     page.rightText(right, rightY, `Status: ${invoice.status.toUpperCase()}`, { font: 'F2', size: 9, gray: 0.25 })
     rightY -= 13
@@ -485,22 +496,27 @@ export function renderInvoicePdfBuffer(
   if (invoice.customer && (invoice.customer.name || invoice.customer.email || invoice.customer.address)) {
     page.text(left, y, 'BILL TO', { font: 'F2', size: 9, gray: 0.45 })
     y -= 14
+
     if (invoice.customer.name) {
       page.text(left, y, invoice.customer.name, { font: 'F2', size: 11 })
       y -= 14
     }
+
     if (invoice.customer.email) {
       page.text(left, y, invoice.customer.email, { size: 9, gray: 0.35 })
       y -= 13
     }
+
     if (invoice.customer.address) {
       page.text(left, y, truncateText(invoice.customer.address, 70), { size: 9, gray: 0.35 })
       y -= 13
     }
+
     if (invoice.customer.taxId) {
       page.text(left, y, `Tax ID: ${invoice.customer.taxId}`, { size: 9, gray: 0.35 })
       y -= 13
     }
+
     y -= 12
   }
 
@@ -512,6 +528,7 @@ export function renderInvoicePdfBuffer(
     if (y < 110) {
       startContinuationPage(true)
     }
+
     const qty = item.quantity ?? 1
     const unit = item.unitAmount ?? (qty > 0 ? Math.round(item.amount / qty) : item.amount)
     page.text(left + 6, y, truncateText(item.description, 48), { size: 10 })
@@ -525,6 +542,7 @@ export function renderInvoicePdfBuffer(
 
   // Ensure enough vertical room for the totals & optional notes block above the footer
   const requiredTotalsHeight = 90 + (discount > 0 ? 16 : 0) + (invoice.notes ? 40 : 0)
+
   if (y - requiredTotalsHeight < 76) {
     startContinuationPage(false)
   }
@@ -558,10 +576,12 @@ export function renderInvoicePdfBuffer(
 
   const footerText = vendorDetails.footer || `Thank you for your business - ${vendorDetails.vendor}`
   const totalPages = pages.length
+
   for (let i = 0; i < totalPages; i++) {
     const p = pages[i]!
     p.line(left, 64, right, 64, 0.5, 0.85)
     p.text(left, 48, truncateText(footerText, 75), { size: 8, gray: 0.45 })
+
     if (totalPages > 1) {
       p.rightText(right, 48, `Page ${i + 1} of ${totalPages}`, { size: 8, gray: 0.45 })
     }

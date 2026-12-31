@@ -13,10 +13,13 @@ export default new Action({
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)
+
     const limit = Math.min(500, Math.max(1, Number.parseInt(dashboardRequestValue(request, 'limit') || '100', 10) || 100))
+
     try {
       if (!await findWebhookEndpoint(id))
         return response.json({ message: 'Webhook endpoint not found.' }, 404)
+
       return response.json({ deliveries: (await webhookDeliveries(id, limit)).map(serializeWebhookDelivery) })
     }
     catch (error) {

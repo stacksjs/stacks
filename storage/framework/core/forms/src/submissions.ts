@@ -34,6 +34,7 @@ export type SubmitResult
 function parseTimestampMs(value: string | Date | undefined): number | null {
   if (value === undefined || value === null || value === '')
     return null
+
   const date = value instanceof Date ? value : new Date(value)
   const ms = date.getTime()
   return Number.isFinite(ms) ? ms : null
@@ -46,6 +47,7 @@ function collectNameCandidates(form: FormDefinition, payload: Record<string, unk
   const add = (fieldName: string): void => {
     if (seen.has(fieldName) || !Object.hasOwn(payload, fieldName))
       return
+
     seen.add(fieldName)
     candidates.push({ field: fieldName, value: payload[fieldName] })
   }
@@ -87,6 +89,7 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
   const spamPolicy: SpamPolicy = { ...configuredSpam, ...options.spamPolicy }
 
   let effectiveRenderedAtMs: unknown = options.renderedAtMs
+
   if (options.renderToken !== undefined) {
     const minElapsedMs = (spamPolicy.minSubmitSeconds ?? 3) * 1000
     const verified = verifyFormRenderTimestamp(options.renderToken, {
@@ -95,11 +98,14 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
       formUuid: form.uuid,
       nowMs,
     })
+
     if (!verified.ok) {
       if (verified.reason === 'too_fast')
         return { ok: false, status: 429, message: 'That was submitted too quickly. Please try again.' }
+
       return { ok: false, status: 422, errors: { _form: 'Form session is invalid or expired. Please reload and try again.' } }
     }
+
     effectiveRenderedAtMs = verified.elapsedMs
   }
 
@@ -300,12 +306,14 @@ export async function submissionIdentity(submissionId: number): Promise<{ email:
     .executeTakeFirst() as { email: string | null, name: string | null, data: string | null } | undefined
 
   let values: Record<string, unknown> = {}
+
   try {
     values = row?.data ? JSON.parse(row.data) as Record<string, unknown> : {}
   }
   catch {
     // Unreadable values only degrade the notification summary.
   }
+
   return { email: row?.email ?? null, name: row?.name ?? null, values }
 }
 
@@ -334,6 +342,7 @@ function formatSubmissionCsvRow(
   includeMetadataColumns: boolean,
 ): string {
   const cells = fields.map(field => csvEscape(Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined))
+
   if (includeMetadataColumns) {
     cells.push(
       csvEscape(row.email),
@@ -343,6 +352,7 @@ function formatSubmissionCsvRow(
       csvEscape(row.submittedAt),
     )
   }
+
   return cells.join(',')
 }
 
@@ -384,6 +394,7 @@ export function exportSubmissionsCsvStream(
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const next = await iterator.next()
+
       if (next.done) {
         if (!headerEmitted)
           emitHeader(controller, resolvedFields ?? [])
@@ -392,9 +403,11 @@ export function exportSubmissionsCsvStream(
       }
 
       const row = next.value
+
       if (!resolvedFields) {
         resolvedFields = Object.keys(row.values ?? {}).map(name => ({ name, label: name }))
       }
+
       if (!headerEmitted) {
         emitHeader(controller, resolvedFields)
       }
@@ -418,12 +431,16 @@ export async function exportSubmissionsCsv(form: FormDefinition): Promise<string
 
   let beforeId: number | undefined
   const pageSize = 1000
+
   while (true) {
     const rows = await fetchSubmissions(form.id, { limit: pageSize, beforeId })
+
     for (const row of rows) {
       lines.push(formatSubmissionCsvRow(row, fields, true))
     }
+
     if (rows.length < pageSize) break
+
     beforeId = rows.at(-1)!.id
   }
 

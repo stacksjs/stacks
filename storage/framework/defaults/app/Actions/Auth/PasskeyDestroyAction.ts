@@ -13,11 +13,13 @@ export default new Action({
   async handle(request) {
     const party = passkeyParty()
     if (!party) return new Response(null, { status: 404 })
+
     try {
       const user = await request.user()
       if (!user) return new Response(null, { status: 401 })
       if (!await hasFullAccountAccess(request))
         return new Response(JSON.stringify({ error: 'A scoped token cannot remove passkeys.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+
       const id = request.getParam('id')
       if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,1366}$/.test(id)) return new Response(null, { status: 422 })
       // The password proves another way in. A wrong one is its own answer:
@@ -26,6 +28,7 @@ export default new Action({
       let wrongPassword = false
       return await removePasskey(Number(user.id), id, async row => {
         if (typeof row.password !== 'string' || !row.password) return false
+
         const password = request.get('password')
         const proved = typeof password === 'string' && password.length > 0 && password.length <= PASSWORD_MAX_LENGTH && await verifyHash(password, row.password)
         wrongPassword = !proved

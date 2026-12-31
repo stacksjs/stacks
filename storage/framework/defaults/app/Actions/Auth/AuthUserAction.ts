@@ -18,10 +18,12 @@ function sanitizeUser(raw: unknown): Record<string, unknown> {
     ? (raw as { toJSON: () => Record<string, unknown> }).toJSON()
     : (raw as Record<string, unknown>)
   const safe: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(plain)) {
     if (!HIDDEN_USER_FIELDS.has(key))
       safe[key] = value
   }
+
   return safe
 }
 

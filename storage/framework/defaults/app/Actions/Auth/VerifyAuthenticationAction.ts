@@ -8,6 +8,7 @@ import { relyingParty } from './passkey-config'
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   return new Request('http://localhost/')
 }
 
@@ -53,12 +54,14 @@ export default new Action({
           'Pragma': 'no-cache',
         },
       })
+
       res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
       return res
     }
     catch (error) {
       if (error instanceof PasskeyError)
         return response.unauthorized('Authentication failed')
+
       console.error('Authentication verification failed:', error)
       return response.serverError('Authentication verification failed')
     }

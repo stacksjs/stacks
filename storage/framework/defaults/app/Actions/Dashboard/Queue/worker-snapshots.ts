@@ -28,6 +28,7 @@ export async function readDashboardWorkerSnapshots(
   catch (error) {
     if (await isMissing(WORKER_TABLE))
       return { snapshots: [], migrated: false }
+
     throw error
   }
 }

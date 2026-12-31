@@ -93,6 +93,7 @@ function sortExpression(sort: LicenseKeySort, dialect: QueryBuilderDialect): str
 export function licenseKeyFilter(query: Pick<LicenseKeyListQuery, 'search'>, dialect: QueryBuilderDialect): { where: string, values: unknown[] } {
   if (!query.search)
     return { where: '', values: [] }
+
   const { bind, values } = binder(dialect)
   const pattern = containsPattern(query.search)
   const columns = [
@@ -113,6 +114,7 @@ function orderBy(query: Pick<LicenseKeyListQuery, 'sort' | 'direction'>, dialect
   // repeat or skip a key.
   if (query.sort === 'created' || query.sort === 'id' || query.sort === 'key')
     return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, k.id ${direction}`
+
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, k.created_at DESC, k.id DESC`
 }
 
@@ -120,6 +122,7 @@ function orderBy(query: Pick<LicenseKeyListQuery, 'sort' | 'direction'>, dialect
 async function recordsFor(keys: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<LicenseKeyRecord[]> {
   if (keys.length === 0)
     return []
+
   const read = (table: string, columns: string, ids: unknown[]) => ids.length > 0
     ? run.unsafe(`SELECT ${columns} FROM ${table} WHERE id IN (${idPlaceholders(ids, dialect)})`, ids).execute()
     : Promise.resolve([])

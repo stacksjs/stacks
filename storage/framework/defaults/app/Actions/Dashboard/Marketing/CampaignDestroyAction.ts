@@ -38,6 +38,7 @@ export default new Action({
 
       if (outcome === 'not_found')
         return response.json({ message: 'Campaign not found.' }, 404)
+
       if (outcome === 'conflict') {
         return response.json({
           message: 'Scheduled campaigns and campaigns with delivery history cannot be deleted.',

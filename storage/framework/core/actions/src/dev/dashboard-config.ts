@@ -54,6 +54,7 @@ export function listConfigFiles(directory: string): Array<{ name: string, title:
         return list(join(parent, entry.name), `${prefix}${entry.name}/`)
       if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts'))
         return []
+
       const stem = entry.name.slice(0, -3)
       return [{ name: prefix + stem, title: fileTitle(stem) }]
     })
@@ -70,15 +71,19 @@ function locateConfig(directory: string, name: string): string {
   let path = directory
   if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory())
     throw new ConfigError('Configuration file not found.', 404)
+
   const filename = `${segments.pop()}.ts`
+
   for (const segment of segments) {
     path = join(path, segment)
     if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory())
       throw new ConfigError('Configuration file not found.', 404)
   }
+
   path = join(path, filename)
   if (!lstatSync(path, { throwIfNoEntry: false })?.isFile())
     throw new ConfigError('Configuration file not found.', 404)
+
   return path
 }
 
@@ -96,26 +101,32 @@ function statements(source: string): Statement[] {
 function fieldDescription(node: Pick<Expression, 'leadingComments' | 'loc'>, name?: string): string | undefined {
   const comments = node.leadingComments ?? []
   const comment = comments.at(-1)
+
   if (!comment?.loc || !node.loc || node.loc.start.line - comment.loc.end.line !== 1
     || comment.loc.start.column !== node.loc.start.column)
     return
   // A sentence written over several `//` lines is one comment per line: read
   // upwards while each line sits directly above the next, in the same column.
   let first = comments.length - 1
+
   while (comment.type === 'CommentLine' && first > 0) {
     const above = comments[first - 1]!
     const below = comments[first]!
+
     if (above.type !== 'CommentLine' || !above.loc || !below.loc
       || below.loc.start.line - above.loc.end.line !== 1 || above.loc.start.column !== comment.loc.start.column)
       break
+
     first--
   }
+
   const text = comments.slice(first).map(({ value }) => value).join('\n')
   // `// docMode: true, // ...` above `docMode: false` is an alternative value
   // someone commented out, not a description of the setting.
   const head = text.trimStart().replace(/^['"]/, '')
   if (name && head.startsWith(name) && /^['"]?\s*:/.test(head.slice(name.length)))
     return
+
   const paragraph = text.split(/\r?\n/)
     .map(line => line.trim().replace(/^\*+\s*/, ''))
     .join('\n').trim().split(/\n(?:\s*\n|@)/, 1)[0]?.replace(/\s+/g, ' ')
@@ -127,11 +138,14 @@ function fieldDescription(node: Pick<Expression, 'leadingComments' | 'loc'>, nam
     return prose
   // Keep the opening sentences that fit rather than dropping the help.
   let fitted = ''
+
   for (const sentence of prose.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []) {
     if ((fitted + sentence).trim().length > 240)
       break
+
     fitted += sentence
   }
+
   return fitted.trim() || undefined
 }
 
@@ -141,6 +155,7 @@ function configFieldKey(path: Array<string | number>): string {
       return `${key}[${part}]`
     if (/^[A-Za-z_$][\w$]*$/.test(part))
       return key ? `${key}.${part}` : part
+
     return `${key}[${JSON.stringify(part)}]`
   }, '') || 'default'
 }
@@ -148,6 +163,7 @@ function configFieldKey(path: Array<string | number>): string {
 function expressionBody(node: Expression): Expression {
   if (node.type === 'TSSatisfiesExpression' || node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion' || node.type === 'TSNonNullExpression')
     return expressionBody(node.expression)
+
   return node
 }
 
@@ -156,24 +172,30 @@ export function appendConfigRecord(source: string, key: string, record: Record<s
   const bindings = new Map<string, Expression>()
   let root: Expression | undefined
   let named: Expression | undefined
+
   for (const statement of body) {
     if (statement.type === 'ExportDefaultDeclaration')
       root = statement.declaration as Expression
+
     if (statement.type === 'ExportNamedDeclaration' && !statement.source) {
       for (const item of statement.specifiers) {
         if (item.type !== 'ExportSpecifier' || item.local.type !== 'Identifier' || item.exported.type !== 'Identifier')
           continue
+
         if (item.exported.name === 'default')
           root = item.local
         if (item.exported.name === namedExport)
           named = item.local
       }
     }
+
     const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+
     if (declaration?.type === 'VariableDeclaration') {
       for (const { id, init } of declaration.declarations) {
         if (id.type !== 'Identifier' || !init)
           continue
+
         bindings.set(id.name, init)
         if (statement.type === 'ExportNamedDeclaration' && id.name === namedExport)
           named = init
@@ -195,11 +217,13 @@ export function appendConfigRecord(source: string, key: string, record: Record<s
   for (const property of [...object.properties].reverse()) {
     if (property.type === 'SpreadElement' || (property.computed && property.key.type !== 'StringLiteral'))
       throw unsupported()
+
     const name = property.key.type === 'Identifier' ? property.key.name : property.key.type === 'StringLiteral' ? property.key.value : undefined
     if (name !== key)
       continue
     if (property.type !== 'ObjectProperty')
       throw unsupported()
+
     const array = expressionBody(property.value as Expression)
     if (array.type !== 'ArrayExpression' || array.start == null)
       throw unsupported()
@@ -223,10 +247,12 @@ export function appendConfigRecord(source: string, key: string, record: Record<s
 function configEdits(source: string): ConfigEdit[] {
   const body = statements(source)
   const bindings = new Map<string, Expression>()
+
   for (const statement of body) {
     const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
     if (declaration?.type !== 'VariableDeclaration')
       continue
+
     for (const { id, init } of declaration.declarations) {
       if (id.type === 'Identifier' && init)
         bindings.set(id.name, init)
@@ -235,6 +261,7 @@ function configEdits(source: string): ConfigEdit[] {
 
   const edits: ConfigEdit[] = []
   const ranges = new Set<number>()
+
   function walk(node: Expression, path: Array<string | number>, description?: string, root = false): void {
     if (node.type === 'TSSatisfiesExpression' || node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion' || node.type === 'TSNonNullExpression') {
       walk(node.expression, path, description, root)
@@ -243,10 +270,12 @@ function configEdits(source: string): ConfigEdit[] {
 
     if (node.type === 'ObjectExpression') {
       const seen = new Set<string>()
+
       for (let index = node.properties.length - 1; index >= 0; index--) {
         const property = node.properties[index]
         if (!property || property.type === 'SpreadElement')
           break
+
         const member = property.key
         const name = member.type === 'StringLiteral' || member.type === 'NumericLiteral'
           ? String(member.value)
@@ -255,11 +284,14 @@ function configEdits(source: string): ConfigEdit[] {
           break
         if (seen.has(name))
           continue
+
         seen.add(name)
         if (property.type !== 'ObjectProperty' || property.shorthand || name === '__proto__')
           continue
+
         walk(property.value as Expression, [...path, name], fieldDescription(property, name))
       }
+
       return
     }
 
@@ -291,6 +323,7 @@ function configEdits(source: string): ConfigEdit[] {
       return
     if (node.start == null || node.end == null || ranges.has(node.start) || (typeof value === 'number' && !Number.isFinite(value)))
       return
+
     ranges.add(node.start)
     edits.push({ key: configFieldKey(path), value, type: value === null ? 'null' : typeof value as ConfigField['type'], path, description, start: node.start, end: node.end })
   }
@@ -299,18 +332,22 @@ function configEdits(source: string): ConfigEdit[] {
     if (statement.type === 'ExportDefaultDeclaration')
       walk(statement.declaration as Expression, [], undefined, true)
   }
+
   for (const statement of body) {
     if (statement.type !== 'ExportNamedDeclaration' || statement.source)
       continue
+
     if (statement.declaration?.type === 'VariableDeclaration') {
       for (const { id, init } of statement.declaration.declarations) {
         if (id.type === 'Identifier' && init)
           walk(init, [id.name], fieldDescription(statement))
       }
     }
+
     for (const specifier of statement.specifiers) {
       if (specifier.type !== 'ExportSpecifier')
         continue
+
       const localName = specifier.local.type === 'Identifier' ? specifier.local.name : specifier.local.value
       const bound = bindings.get(localName)
       const name = specifier.exported.type === 'Identifier' ? specifier.exported.name : specifier.exported.value
@@ -330,6 +367,7 @@ function configEdits(source: string): ConfigEdit[] {
 function scalarSource(value: Scalar, original: string): string {
   if (typeof value !== 'string')
     return Object.is(value, -0) ? '-0' : JSON.stringify(value)
+
   const json = JSON.stringify(value)
   return original.startsWith("'") ? `'${json.slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'` : json
 }
@@ -340,6 +378,7 @@ export function rewriteConfigFields(source: string, updates: ConfigUpdate[]): st
     const field = fields.get(key)
     if (!field || field.type !== (value === null ? 'null' : typeof value) || field.type === 'null' || (typeof value === 'number' && !Number.isFinite(value)))
       throw new ConfigError(`Cannot edit "${key}" as a form value.`, 422)
+
     fields.delete(key)
     return { ...field, text: scalarSource(value, source.slice(field.start, field.end)) }
   })
@@ -356,19 +395,23 @@ function revision(source: string): string {
 function document(source: string, allowInvalid = false) {
   let fields: ConfigField[] = []
   let diagnostic: string | undefined
+
   try {
     fields = configEdits(source).map(({ key, value, type, path, description }) => ({ key, value, type, path, description }))
   }
   catch (error) {
     if (!allowInvalid || !(error instanceof ConfigError))
       throw error
+
     diagnostic = error.message
   }
+
   return { source, revision: revision(source), fields, diagnostic }
 }
 
 function atomicWrite(path: string, source: string): void {
   const temporary = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`)
+
   try {
     const mode = lstatSync(path).mode & 0o777
     writeFileSync(temporary, source, { encoding: 'utf8', mode, flag: 'wx' })
@@ -383,6 +426,7 @@ function atomicWrite(path: string, source: string): void {
 function isUpdate(value: unknown): value is ConfigUpdate {
   if (!value || typeof value !== 'object' || !('key' in value) || !('value' in value))
     return false
+
   return typeof value.key === 'string' && (
     typeof value.value === 'string' || typeof value.value === 'boolean' || (typeof value.value === 'number' && Number.isFinite(value.value))
   )
@@ -424,11 +468,13 @@ async function dnsSettings(directory: string, path: string, version: string) {
     return cached
 
   const computed = await loadDnsSettings(path, version, cloudPath, cloudVersion)
+
   if (dnsSettingsCache.size >= 4) {
     const oldest = dnsSettingsCache.keys().next().value
     if (oldest)
       dnsSettingsCache.delete(oldest)
   }
+
   dnsSettingsCache.set(cacheKey, computed)
   return computed
 }
@@ -453,6 +499,7 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
       const host = (request.headers.get('host') ?? new URL(request.url).host).toLowerCase()
       const origin = request.headers.get('origin')
       let originAllowed = true
+
       if (origin) {
         try {
           originAllowed = allowedHosts.has(new URL(origin).host.toLowerCase())
@@ -461,6 +508,7 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
           originAllowed = false
         }
       }
+
       const site = request.headers.get('sec-fetch-site')
       if (!allowedHosts.has(host) || !originAllowed || request.headers.get('x-stacks-config') !== '1' || (site && site !== 'same-origin'))
         return reply({ message: 'Open Project Configuration from this dashboard.' }, 403)
@@ -473,6 +521,7 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
           return reply({ message: error.message }, error.status)
         if ((error as { status?: number }).status === 403)
           return reply({ message: 'Refresh Settings before trying again.', code: 'CSRF_MISMATCH' }, 403)
+
         console.error('[dashboard-config] Unexpected error:', error)
         return reply({ message: 'The configuration file could not be accessed.' }, 500)
       }
@@ -497,12 +546,15 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
       const contentLength = Number(request.headers.get('content-length') ?? 0)
       if (Number.isFinite(contentLength) && contentLength > MAX_CONFIG_SOURCE_BYTES * 2)
         throw new ConfigError('Configuration payload is too large.', 413)
+
       const body = await request.json().catch(() => null)
       if (typeof body?.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision))
         throw new ConfigError('A DNS configuration revision is required.', 400)
+
       const path = locateConfig(directory, 'dns')
       if (revision(readFileSync(path, 'utf8')) !== body.revision)
         throw new ConfigError('DNS configuration changed on disk. Reload the records before saving.', 409)
+
       const { dashboardDnsRecord } = await import('./dashboard-dns-records')
       const settings = await dnsSettings(directory, path, body.revision)
       const current = readFileSync(path, 'utf8')
@@ -510,12 +562,14 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
         throw new ConfigError('DNS configuration changed on disk. Reload the records before saving.', 409)
 
       let entry
+
       try {
         entry = dashboardDnsRecord(body.record ?? {}, settings)
       }
       catch (error) {
         throw new ConfigError((error as Error).message, 422)
       }
+
       const next = appendConfigRecord(current, entry.key, entry.record, 'dns')
       const result = document(next)
       atomicWrite(path, next)
@@ -526,9 +580,11 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
       const contentLength = Number(request.headers.get('content-length') ?? 0)
       if (Number.isFinite(contentLength) && contentLength > MAX_CONFIG_SOURCE_BYTES * 2)
         throw new ConfigError('Configuration payload is too large.', 413)
+
       const body = await request.json().catch(() => null)
       if (typeof body?.file !== 'string' || typeof body.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision))
         throw new ConfigError('A configuration file and its revision are required.', 400)
+
       const sourceEdit = typeof body.source === 'string' && body.updates === undefined
       const fieldEdit = body.source === undefined && Array.isArray(body.updates) && body.updates.length > 0 && body.updates.every(isUpdate)
       if (!sourceEdit && !fieldEdit)
@@ -537,12 +593,14 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
         throw new ConfigError('Configuration source must be 256 KB or smaller.', 422)
       if (fieldEdit && body.updates.length > MAX_CONFIG_UPDATES)
         throw new ConfigError(`Cannot update more than ${MAX_CONFIG_UPDATES} fields at once.`, 422)
+
       const path = locateConfig(directory, body.file)
       // No await between the revision check and rename. Concurrent dashboard
       // requests cannot both save against the same revision.
       const current = readFileSync(path, 'utf8')
       if (revision(current) !== body.revision)
         throw new ConfigError('The file changed on disk. Reopen it to load the latest version before saving.', 409)
+
       const next = typeof body.source === 'string' ? body.source : rewriteConfigFields(current, body.updates)
       const result = document(next)
       if (next !== current)

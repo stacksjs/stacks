@@ -29,6 +29,7 @@ export default new Action({
       })
       if (!result.ok)
         return refusal(result.reason, result.message, result.devices ? { devices: result.devices } : {})
+
       return response.json({ ok: true, valid: true, key: result.key, token: result.token, license: result.license })
     })
   },

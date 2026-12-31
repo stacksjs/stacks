@@ -20,6 +20,7 @@ export default new Action({
     const user = await authenticatedUser(request)
     if (!user?.id)
       return response.json({ message: 'Unauthenticated.' }, 401)
+
     try {
       const rows = await db.primary.selectFrom('team_members')
         .innerJoin('teams', 'teams.id', '=', 'team_members.team_id')

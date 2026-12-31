@@ -31,6 +31,7 @@ const sectionDetails: Record<string, { icon: string, description: string }> = {
 
 export function buildDashboardSectionHubs(sections: readonly WebSidebarSection[]): DashboardNavigationHub[] {
   const hubs: DashboardNavigationHub[] = []
+
   for (const section of sections) {
     if (!section.label)
       continue
@@ -41,6 +42,7 @@ export function buildDashboardSectionHubs(sections: readonly WebSidebarSection[]
         const children = destinations(item.children ?? [], roles)
         if (!item.href)
           return children
+
         const { id, href, label, icon, matchPrefixes } = item
         const description = href.startsWith('/models/') ? 'Model records' : undefined
         return [{ id, href, label, icon, description, section: section.id, ...(matchPrefixes?.length ? { matchPrefixes } : {}), roleOptions: [roles] }, ...children]
@@ -63,6 +65,7 @@ export function buildDashboardSectionHubs(sections: readonly WebSidebarSection[]
       destinations: cards,
     })
   }
+
   return hubs
 }
 
@@ -81,13 +84,17 @@ export function activeDashboardSection(hubs: readonly DashboardNavigationHub[], 
 
   let matched: string | undefined
   let longest = 0
+
   for (const hub of hubs) {
     for (const card of [hub, ...hub.destinations]) {
       const candidates = [card.href, ...(card.matchPrefixes ?? [])]
+
       for (const href of candidates) {
         if (!href.startsWith('/') || href.startsWith('//'))
           continue
+
         const candidate = dashboardNavigationPath(href)
+
         if (candidate !== '/' && (current === candidate || current.startsWith(`${candidate}/`)) && candidate.length > longest) {
           matched = hub.id
           longest = candidate.length
@@ -95,5 +102,6 @@ export function activeDashboardSection(hubs: readonly DashboardNavigationHub[], 
       }
     }
   }
+
   return matched
 }

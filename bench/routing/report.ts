@@ -135,6 +135,7 @@ function measurementRange(row: Measurement): number {
     return row.rangeRatio
   if (!(row.rpsMean > 0))
     return Number.POSITIVE_INFINITY
+
   return (row.spread.max - row.spread.min) / row.rpsMean
 }
 
@@ -149,6 +150,7 @@ export function costRange(row: Measurement): number {
   const { cpuMicrosPerRequest, cpuCostSpread } = row
   if (cpuMicrosPerRequest == null || !(cpuMicrosPerRequest > 0) || !cpuCostSpread)
     return Number.POSITIVE_INFINITY
+
   return (cpuCostSpread.max - cpuCostSpread.min) / cpuMicrosPerRequest
 }
 
@@ -164,47 +166,58 @@ export function renderReport(input: ReportInput): string {
 
   lines.push('# Routing benchmark')
   lines.push('')
+
   if (!meta.publishable && meta.driver === 'builtin') {
     lines.push('> **Direction-only.** This run used the harness\'s built-in Bun load generator, which')
     lines.push('> shares the machine and the runtime with the server under test. Use `oha` for')
     lines.push('> any number that leaves this directory.')
     lines.push('')
   }
+
   if (meta.publicationIssues?.length) {
     lines.push(`> **Publication blockers.** ${meta.publicationIssues.join('; ')}.`)
     lines.push('')
   }
+
   const runtimeWarning = runtimeMismatchWarning(meta.runtimeRequirement, meta.machine.bun)
+
   if (runtimeWarning) {
     lines.push(`> ${runtimeWarning}`)
     lines.push('')
   }
+
   if (meta.busyHostProcesses?.length) {
     lines.push(`> **Busy-host override.** ${meta.busyHostProcesses.map(formatBusyProcess).join(', ')}. This run is direction-only and must not be published.`)
     lines.push('')
   }
+
   lines.push('| | |')
   lines.push('|---|---|')
   lines.push(`| Started | ${meta.startedAt} |`)
   lines.push(`| Source at start | ${formatSourceState(meta.source)} |`)
   lines.push(`| Source at end | ${formatSourceState(meta.sourceAtEnd)} |`)
+
   if (meta.stacksSourceModules) {
     const modules = Object.entries(meta.stacksSourceModules).map(([specifier, path]) => `\`${specifier}\`: \`${path}\``).join('<br>')
     lines.push(`| Stacks source modules | ${modules} |`)
   }
+
   if (meta.stacksRuntimeDependencies) {
     const dependencies = Object.entries(meta.stacksRuntimeDependencies)
       .map(([specifier, dependency]) => `\`${specifier}\`: ${dependency.version} at \`${dependency.path}\``)
       .join('<br>')
     lines.push(`| Stacks runtime dependencies | ${dependencies} |`)
   }
+
   lines.push(`| Load generator | \`${meta.driver}\`${meta.publishable ? '' : ' (direction-only)'} |`)
   lines.push(`| Load generator version | ${meta.driverVersion ?? 'unavailable'} |`)
   lines.push('| Load topology | same host as target server |')
+
   if (meta.peerVersions && Object.keys(meta.peerVersions).length > 0) {
     const versions = Object.entries(meta.peerVersions).map(([name, version]) => `\`${name}\`: ${version}`).join('<br>')
     lines.push(`| Peer framework versions | ${versions} |`)
   }
+
   lines.push(`| Connections | ${meta.connections} |`)
   if (meta.requestRate != null)
     lines.push(`| Request rate | fixed at ${fmt(meta.requestRate)} req/s for every target (cost profile) |`)
@@ -216,11 +229,13 @@ export function renderReport(input: ReportInput): string {
   lines.push(`| Bun | ${meta.machine.bun} |`)
   if (meta.machine.clockTicksPerSecond != null)
     lines.push(`| Linux clock ticks | ${fmt(meta.machine.clockTicksPerSecond)} per second |`)
+
   if (repeats.length > 0) {
     const cpuSources = [...new Set(repeats.map(repeat => repeat.cpuSource ?? 'none'))].sort().join(', ')
     lines.push(`| Retained repeats | ${fmt(repeats.length)} |`)
     lines.push(`| CPU sample source | ${cpuSources} |`)
   }
+
   if (meta.runtimeRequirement)
     lines.push(`| Project Bun requirement | ${formatRuntimeRequirement(meta.runtimeRequirement)} |`)
   lines.push('')
@@ -238,6 +253,7 @@ export function renderReport(input: ReportInput): string {
   }
 
   const skipped = targets.filter(t => t.skipped)
+
   if (skipped.length > 0) {
     lines.push('Skipped: ' + skipped.map(t => `**${t.label}** (${t.skipped})`).join(', ') + '.')
     lines.push('')
@@ -246,6 +262,7 @@ export function renderReport(input: ReportInput): string {
   for (const scenario of scenarios) {
     const rows = measurements.filter(m => m.scenarioId === scenario.id)
     if (rows.length === 0) continue
+
     const fixedRate = meta.requestRate != null
     // The Bun raw column is a ratio of throughputs. At a fixed rate every
     // target delivers the same throughput by construction, so it would read
@@ -258,6 +275,7 @@ export function renderReport(input: ReportInput): string {
     lines.push(`\`${scenario.method} ${scenario.path}\``)
     lines.push('')
     const unstableRows = rows.filter(row => stabilityRange(row, fixedRate) > MAX_STABLE_RANGE)
+
     if (unstableRows.length > 0) {
       const labels = unstableRows.map((row) => {
         const target = targets.find(target => target.id === row.targetId)
@@ -266,6 +284,7 @@ export function renderReport(input: ReportInput): string {
       lines.push(`> **Unstable result.** ${labels.join(', ')} exceeded the ${fmt(MAX_STABLE_RANGE * 100)}% ${fixedRate ? 'cost' : 'throughput'} range limit. Treat this scenario as invalid and rerun on an isolated host.`)
       lines.push('')
     }
+
     const costColumns = fixedRate ? ` CPU us/req | cost spread |${hasRawCostComparison ? ' Bun raw cost |' : ''} rate |` : ''
     const costAlignment = fixedRate ? `---:|---:|${hasRawCostComparison ? '---:|' : ''}---:|` : ''
     lines.push(`| Target |${costColumns} req/s | req/s p50 | spread |${hasRawComparison ? ' Bun raw |' : ''} p50 ms | p90 ms | p99 ms | errors | CPU |`)
@@ -277,6 +296,7 @@ export function renderReport(input: ReportInput): string {
         '',
         target?.label ?? row.targetId,
       ]
+
       if (fixedRate) {
         const attained = row.rateAttained
         // An unattained rate invalidates the cost, so the two travel together:
@@ -291,19 +311,23 @@ export function renderReport(input: ReportInput): string {
             ? '-'
             : `${fmt(row.cpuCostSpread.min, 2)}-${fmt(row.cpuCostSpread.max, 2)} (${fmt(costRange(row) * 100, 1)}%)`,
         )
+
         if (hasRawCostComparison) {
           const relative = row.relativeCpuCostToRaw
           cells.push(relative
             ? `${fmt(relative.median * 100, 1)}% (${fmt(relative.spread.min * 100, 1)}%-${fmt(relative.spread.max * 100, 1)}%)`
             : '-')
         }
+
         cells.push(attained == null ? '-' : `${fmt(attained * 100, 1)}%${comparable ? '' : ' (invalid)'}`)
       }
+
       cells.push(
         fmt(row.rpsMean),
         row.rpsP50 == null ? '-' : fmt(row.rpsP50),
         `${fmt(row.spread.min)}-${fmt(row.spread.max)} (${fmt(measurementRange(row) * 100, 1)}%)`,
       )
+
       if (hasRawComparison) {
         const relative = row.relativeToRaw
         cells.push(relative
@@ -324,6 +348,7 @@ export function renderReport(input: ReportInput): string {
       )
       lines.push(cells.join(' | ').trim())
     }
+
     lines.push('')
   }
 

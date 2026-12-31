@@ -22,6 +22,7 @@ function fillPool(bytes: number) {
     fillRandomBytes(pool)
     poolOffset = 0
   }
+
   poolOffset += bytes
 }
 
@@ -53,6 +54,7 @@ function customRandom(alphabet: string, defaultSize: number, getRandom: (bytes: 
       return ''
 
     let id = ''
+
     while (true) {
       const bytes = getRandom(step)
       let i = bytes.length
@@ -60,6 +62,7 @@ function customRandom(alphabet: string, defaultSize: number, getRandom: (bytes: 
       while (i--) {
         const byte = bytes[i]
         if (byte === undefined) continue
+
         id += alphabet[byte & mask] || ''
         if (id.length >= target)
           return id
@@ -84,9 +87,11 @@ function randomNonSecure(size = 21): string {
 
   let id = ''
   let i = count
+
   while (i--) {
     id += urlAlphabet[(Math.random() * 64) | 0]
   }
+
   return id
 }
 
@@ -107,8 +112,10 @@ function random(size: number = 21): string {
   for (let i = poolOffset - count; i < poolOffset; i++) {
     const byte = pool[i]
     if (byte === undefined) continue
+
     id += urlAlphabet[byte & 63]
   }
+
   return id
 }
 

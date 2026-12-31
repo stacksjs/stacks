@@ -41,21 +41,26 @@ export default new Action({
 
     const resourceId = stringValue(input.resourceId) || undefined
     const dataServiceId = stringValue(input.dataServiceId) || undefined
+
     if (['managed_database', 'logical_database'].includes(resourceKind)) {
       const service = dataServiceId ? runtime.dataServices.get(dataServiceId) : undefined
       if (!service || service.projectId !== controlPlane.project.id || service.environmentId !== environment.id)
         return response.json({ message: 'Database recovery policies require a data service in this environment.' }, 422)
     }
+
     if (['volume', 'files'].includes(resourceKind)) {
       const resource = resourceId ? controlPlane.store.getResource(resourceId) : undefined
       if (!resource || resource.projectId !== controlPlane.project.id || resource.environmentId !== environment.id)
         return response.json({ message: 'This recovery source requires a resource in the current environment.' }, 422)
     }
+
     if (resourceKind === 'volume' && includePatterns.length === 0)
       return response.json({ message: 'Volume policies require the Docker volume name.' }, 422)
+
     if (resourceKind === 'files') {
       if (includePatterns.length === 0)
         return response.json({ message: 'File policies require at least one project-relative include path.' }, 422)
+
       const unsafePattern = [...includePatterns, ...excludePatterns].find(pattern =>
         pattern.includes('\0')
         || pattern.startsWith('/')
@@ -66,6 +71,7 @@ export default new Action({
       if (unsafePattern)
         return response.json({ message: 'File policy paths must be project-relative without ".." traversal or absolute prefixes.' }, 422)
     }
+
     if (resourceKind === 'infrastructure' && (!includePatterns.some(value => value.startsWith('resource:arn:')) || !includePatterns.some(value => value.startsWith('role:arn:'))))
       return response.json({ message: 'Infrastructure policies require resource:arn: and role:arn: include entries.' }, 422)
 

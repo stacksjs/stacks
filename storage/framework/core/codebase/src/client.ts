@@ -83,10 +83,12 @@ function countFileLines(filePath: string): { lines: number, bytes: number } {
   try {
     const content = readFileSync(filePath)
     let lines = 0
+
     for (let i = 0; i < content.length; i++) {
       if (content[i] === 10 || (content[i] === 13 && content[i + 1] !== 10))
         lines++
     }
+
     if (content.length && content.at(-1) !== 10 && content.at(-1) !== 13)
       lines++
     return { lines, bytes: content.length }
@@ -100,12 +102,14 @@ function countFileLines(filePath: string): { lines: number, bytes: number } {
 // as app/ would otherwise bypass the directory walk's link handling.
 function projectDirectory(root: string, path: string, ignoreDirs: Set<string>): boolean {
   let current = root
+
   try {
     for (const name of path.split('/')) {
       current = join(current, name)
       if (ignoreDirs.has(name) || !lstatSync(current).isDirectory())
         return false
     }
+
     return true
   }
   catch {
@@ -124,6 +128,7 @@ function walkFiles(
   while (stack.length > 0) {
     const current = stack.pop()!
     let entries: Dirent[]
+
     try {
       entries = readdirSync(current, { withFileTypes: true })
     }
@@ -157,10 +162,13 @@ function collectCategoryEntries(
   for (const relDir of dirs) {
     if (!projectDirectory(rootDir, relDir, ignoreDirs))
       continue
+
     const absDir = join(rootDir, relDir)
+
     for (const filePath of walkFiles(absDir, ignoreDirs, predicate)) {
       if (seen.has(filePath))
         continue
+
       seen.add(filePath)
       const ext = extname(filePath)
       const { lines, bytes } = countFileLines(filePath)
@@ -187,8 +195,10 @@ function discoverPackages(rootDir: string, ignoreDirs: Set<string>): CodebasePac
   for (const path of packageRoots) {
     if (!projectDirectory(rootDir, path, ignoreDirs))
       continue
+
     const parent = join(rootDir, path)
     let children: string[]
+
     try {
       children = readdirSync(parent)
     }
@@ -201,9 +211,11 @@ function discoverPackages(rootDir: string, ignoreDirs: Set<string>): CodebasePac
       const pkgJsonPath = join(pkgDir, 'package.json')
       if (!projectDirectory(parent, child, ignoreDirs))
         continue
+
       try {
         if (!lstatSync(pkgJsonPath).isFile())
           continue
+
         const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
           name?: unknown
           version?: unknown
@@ -211,6 +223,7 @@ function discoverPackages(rootDir: string, ignoreDirs: Set<string>): CodebasePac
         } | null
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
           continue
+
         found.push({
           name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : child,
           ...(typeof parsed.version === 'string' && parsed.version.trim() ? { version: parsed.version.trim() } : {}),

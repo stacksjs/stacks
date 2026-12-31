@@ -34,6 +34,7 @@ export interface NormalizedJob {
 export function parsePayload(payload: unknown): unknown {
   if (typeof payload !== 'string')
     throw new TypeError('Job.payload must be a string.')
+
   try {
     return JSON.parse(payload)
   }
@@ -49,6 +50,7 @@ function recordId(record: ModelRecord): string {
     : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
   if (!Number.isInteger(id) || id < 1)
     throw new TypeError('Job.id must be a positive integer.')
+
   return String(id)
 }
 
@@ -69,6 +71,7 @@ function requiredString(record: ModelRecord, key: string, model = 'Job'): string
   const value = record.get(key)
   if (typeof value !== 'string' || !value.trim())
     throw new TypeError(`${model}.${key} must be a non-empty string.`)
+
   return value
 }
 
@@ -82,11 +85,13 @@ function integerValue(
   const value = record.get(key)
   if (optional && (value === null || value === undefined))
     return null
+
   const parsed = typeof value === 'number'
     ? value
     : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
   if (!Number.isInteger(parsed) || parsed < minimum)
     throw new TypeError(`${model}.${key} must be an integer of at least ${minimum}.`)
+
   return parsed
 }
 
@@ -114,17 +119,20 @@ function timestampValue(
 
   if (!Number.isFinite(time) || time > 8.64e15)
     throw new TypeError(`${model}.${key} must be a valid timestamp.`)
+
   return new Date(time).toISOString()
 }
 
 function jobName(payload: unknown, fallback: string): string {
   if (payload && typeof payload === 'object') {
     const object = payload as { displayName?: unknown, job?: unknown, jobName?: unknown }
+
     for (const value of [object.jobName, object.displayName, object.job]) {
       if (typeof value === 'string' && value.trim())
         return value.replace(/^.*\\/, '')
     }
   }
+
   return fallback
 }
 
@@ -146,11 +154,13 @@ function payloadMaxAttempts(payload: unknown): number | null {
   const tries = (options as { tries?: unknown }).tries
   if (tries === null || tries === undefined)
     return 1
+
   const parsed = typeof tries === 'number'
     ? tries
     : typeof tries === 'string' && tries.trim() ? Number(tries) : Number.NaN
   if (!Number.isInteger(parsed) || parsed < 1)
     throw new TypeError('Job.payload.options.tries must be a positive integer.')
+
   return parsed
 }
 

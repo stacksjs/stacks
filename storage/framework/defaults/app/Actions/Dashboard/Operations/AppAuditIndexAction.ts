@@ -34,8 +34,10 @@ export function redactAuditPayload(value: unknown, depth = 0): unknown {
     return value.map(item => redactAuditPayload(item, depth + 1))
 
   const redacted: Record<string, unknown> = {}
+
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     const snake = key.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
+
     if (SENSITIVE_MODEL_COLUMNS.has(snake) || SENSITIVE_KEY_PATTERN.test(snake)) {
       redacted[key] = '[REDACTED]'
     }
@@ -43,6 +45,7 @@ export function redactAuditPayload(value: unknown, depth = 0): unknown {
       redacted[key] = redactAuditPayload(entry, depth + 1)
     }
   }
+
   return redacted
 }
 
@@ -109,9 +112,11 @@ const MAX_FETCH_PER_TABLE = 500
 function safeParseJson(value: unknown): unknown {
   if (typeof value !== 'string')
     return value ?? null
+
   const trimmed = value.trim()
   if (!trimmed)
     return null
+
   try {
     return JSON.parse(trimmed)
   }
@@ -125,8 +130,10 @@ function normalizeTimestamp(value: unknown): string {
     return Number.isNaN(value.getTime()) ? new Date(0).toISOString() : value.toISOString()
   if (typeof value === 'number' && Number.isFinite(value))
     return new Date(value).toISOString()
+
   if (typeof value === 'string') {
     const trimmed = value.trim()
+
     if (/^\d+$/.test(trimmed)) {
       const asNum = Number(trimmed)
       if (Number.isFinite(asNum))
@@ -136,18 +143,21 @@ function normalizeTimestamp(value: unknown): string {
     // as the server's local time.
     return parseSqlDateTime(trimmed)?.toISOString() ?? trimmed
   }
+
   return new Date(0).toISOString()
 }
 
 function nullableString(value: unknown): string | null {
   if (value === null || value === undefined || value === '')
     return null
+
   return String(value)
 }
 
 function nullableNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '')
     return null
+
   const num = Number(value)
   return Number.isFinite(num) ? num : null
 }
@@ -249,6 +259,7 @@ export function filterAndPaginateAuditEntries(
         return false
       if (eventFilter && entry.event.toLowerCase() !== eventFilter)
         return false
+
       if (q) {
         const haystack = [
           entry.model,
@@ -265,6 +276,7 @@ export function filterAndPaginateAuditEntries(
         if (!haystack.includes(q))
           return false
       }
+
       return true
     })
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -323,6 +335,7 @@ function queryParam(request: RequestInstance, key: string, fallback = ''): strin
   const raw = request.get<unknown>(key, fallback)
   if (Array.isArray(raw))
     return raw.length > 0 ? String(raw[0]) : fallback
+
   return raw == null ? fallback : String(raw)
 }
 

@@ -12,21 +12,27 @@ export async function fetchActionsPages<T extends { id: number }>(
 ): Promise<T[]> {
   const items: T[] = []
   const seen = new Set<number>()
+
   for (let page = 1; page <= MAX_PAGES; page++) {
     try {
       const response = await githubRequest(`${path}&per_page=${PAGE_SIZE}&page=${page}`, {}, options)
       if (!response.ok)
         break
+
       const data = await response.json() as { total_count?: number, jobs?: T[], workflow_runs?: T[] }
       const rows = data[key] ?? []
+
       for (const row of rows) {
         if (row.id != null) {
           if (seen.has(row.id))
             continue
+
           seen.add(row.id)
         }
+
         items.push(row)
       }
+
       if (rows.length < PAGE_SIZE || (data.total_count !== undefined && page * PAGE_SIZE >= data.total_count))
         break
     }
@@ -34,5 +40,6 @@ export async function fetchActionsPages<T extends { id: number }>(
       break
     }
   }
+
   return items
 }

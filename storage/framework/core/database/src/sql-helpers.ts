@@ -155,10 +155,12 @@ export function sqlDateTime(value?: Date): string {
     return value.toISOString().slice(0, -1)
 
   const now = Date.now()
+
   if (now !== lastSqlTimestampMs) {
     lastSqlTimestamp = new Date(now).toISOString().slice(0, -1)
     lastSqlTimestampMs = now
   }
+
   return lastSqlTimestamp
 }
 
@@ -196,10 +198,12 @@ export function parseSqlDateTime(value: unknown): Date | null {
     return null
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   if (typeof value === 'number') {
     const parsed = new Date(value)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   }
+
   if (typeof value !== 'string')
     return null
 
@@ -278,6 +282,7 @@ export function sqlDateTimeInput(value: unknown): unknown {
 export function isDateTimeColumnRule(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object')
     return false
+
   const validator = rule as Parameters<typeof isTimestampValidator>[0]
   return isTimestampValidator(validator) || isTimestampTzValidator(validator) || isDatetimeValidator(validator)
 }
@@ -302,20 +307,26 @@ export function isDateTimeColumnRule(rule: unknown): boolean {
 export function parseSqlDate(value: unknown): string | null {
   if (value === null || value === undefined)
     return null
+
   const pad = (n: number, width = 2) => String(n).padStart(width, '0')
+
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime()))
       return null
+
     const localMidnight = value.getHours() === 0 && value.getMinutes() === 0 && value.getSeconds() === 0 && value.getMilliseconds() === 0
     return localMidnight
       ? `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
       : value.toISOString().slice(0, 10)
   }
+
   if (typeof value !== 'string')
     return null
+
   const match = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(value.trim())
   if (!match)
     return null
+
   const day = match[1]!
   const parsed = new Date(`${day}T00:00:00Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null
@@ -422,13 +433,17 @@ export function sqlHelpers(driver: string, options: DialectCapabilityOptions = {
 export function rewritePlaceholders(sql: string, isPostgres: boolean): string {
   if (!isPostgres)
     return sql
+
   let index = 0
   let inSingleQuote = false
   let out = ''
+
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!
+
     if (ch === '\'') {
       out += ch
+
       if (inSingleQuote && sql[i + 1] === '\'') {
         out += '\''
         i++
@@ -438,12 +453,15 @@ export function rewritePlaceholders(sql: string, isPostgres: boolean): string {
       }
       continue
     }
+
     if (ch === '?' && !inSingleQuote) {
       out += `$${++index}`
       continue
     }
+
     out += ch
   }
+
   return out
 }
 

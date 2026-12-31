@@ -34,7 +34,9 @@
     try {
       if (el.hidden) return true;
       if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
+
       var view = el.ownerDocument && el.ownerDocument.defaultView;
+
       if (view && view.getComputedStyle) {
         var cs = view.getComputedStyle(el);
         if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
@@ -50,8 +52,10 @@
       var nodes = root.querySelectorAll(
         '[aria-invalid="true"], .error, .is-invalid, [class*="error"], [role="alert"]'
       );
+
       for (var i = 0; i < nodes.length; i++) {
         if (isHidden(nodes[i])) continue;
+
         if (nodes[i].getAttribute &&
             nodes[i].getAttribute('aria-invalid') === 'true') return true;
         if ((nodes[i].textContent || '').trim()) return true;
@@ -62,6 +66,7 @@
 
   function looksLikeSuccess(node) {
     if (!node || node.nodeType !== 1) return false;
+
     try {
       var cls = (typeof node.className === 'string' ? node.className : '') || '';
       var hook = (node.getAttribute && node.getAttribute('data-hook')) || '';
@@ -75,6 +80,7 @@
       if (/error|required|invalid|try again|please enter|please fill/i.test(text)) return false;
       // Still in flight, not done.
       if (/^(submitting|sending|loading|processing|please wait|one moment)\b/i.test(text)) return false;
+
       return /thank you|thanks|success|received|we'?ll be in touch|message sent|submitted/i.test(text);
     } catch (e) {
       return false;
@@ -97,6 +103,7 @@
       done = true;
       if (observer) { try { observer.disconnect(); } catch (e) {} }
       if (timer) { clearTimeout(timer); }
+
       for (var j = 0; j < watchers.length; j++) {
         if (watchers[j] === entry) { watchers.splice(j, 1); break; }
       }
@@ -106,6 +113,7 @@
       if (done) return;
       // A visible error anywhere in the form means rejection. Give up.
       if (hasVisibleError(formEl)) { stop(); return; }
+
       for (var k = 0; k < nodes.length; k++) {
         if (looksLikeSuccess(nodes[k])) {
           fire(formEl);

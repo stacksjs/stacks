@@ -30,25 +30,30 @@ export const HEART_RATE_MATCH_MS = 5000
  */
 export function attachHeartRate<T extends RouteFix>(fixes: readonly T[], samples: readonly HeartRateSample[], maxGapMs: number = HEART_RATE_MATCH_MS): T[] {
   if (!Number.isFinite(maxGapMs) || maxGapMs < 0) return fixes.slice()
+
   const readings = samples
     .filter(sample => Number.isFinite(sample.timestamp) && Number.isFinite(sample.bpm) && sample.bpm > 0)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp)
   if (!readings.length) return fixes.slice()
+
   return fixes.map((fix) => {
     if (!Number.isFinite(fix.timestamp)) return fix
     // The first reading at or after the fix, and the one before it.
     let low = 0
     let high = readings.length
+
     while (low < high) {
       const middle = (low + high) >> 1
       if (readings[middle]!.timestamp < fix.timestamp) low = middle + 1
       else high = middle
     }
+
     const after = readings[low]
     const before = readings[low - 1]
     const nearest = !after ? before : !before ? after : fix.timestamp - before.timestamp <= after.timestamp - fix.timestamp ? before : after
     if (!nearest || Math.abs(nearest.timestamp - fix.timestamp) > maxGapMs) return fix
+
     return { ...fix, heartRate: Math.round(nearest.bpm) }
   })
 }
@@ -104,6 +109,7 @@ export function usableFixes<T extends RouteFix>(fixes: readonly T[], maxAccuracy
     .filter((fix) => {
       if (seen.has(fix.timestamp))
         return false
+
       seen.add(fix.timestamp)
       return true
     })
@@ -151,6 +157,7 @@ export function createRouteStats(options: RouteStatsOptions = {}): RouteStatsAcc
     const gap = previous ? (fix.timestamp - previous.timestamp) / 1000 : 0
     previous = fix
     count++
+
     if (!last) {
       anchors.push({ fix, cumM: 0 })
       return
@@ -161,11 +168,13 @@ export function createRouteStats(options: RouteStatsOptions = {}): RouteStatsAcc
       anchors.push({ fix, cumM: distanceM })
       return
     }
+
     const seconds = (fix.timestamp - last.fix.timestamp) / 1000
     const step = fixDistance(last.fix, fix)
     const threshold = Math.min(10, Math.max(3, last.fix.accuracy, fix.accuracy))
     if (step < threshold)
       return
+
     distanceM += step
     // A stretch slower than a stroll is a pause with drift in it, not moving.
     if (seconds > 0 && step / seconds >= 0.5)
@@ -182,17 +191,21 @@ export function createRouteStats(options: RouteStatsOptions = {}): RouteStatsAcc
       while (first < anchors.length - 1 && anchors[first]!.fix.timestamp < since) first++
       if (first) anchors = anchors.slice(first)
     }
+
     let paceSPerKm: number | null = null
     let speedMps: number | null = null
+
     if (latest && previous!.timestamp - latest.fix.timestamp <= windowMs) {
       const start = anchors[0]!
       const metres = latest.cumM - start.cumM
       const seconds = (latest.fix.timestamp - start.fix.timestamp) / 1000
+
       if (metres >= 20 && seconds > 0) {
         speedMps = metres / seconds
         paceSPerKm = seconds / (metres / 1000)
       }
     }
+
     return {
       distanceM,
       movingS,
@@ -213,15 +226,19 @@ export function createRouteStats(options: RouteStatsOptions = {}): RouteStatsAcc
         if (!previous) rawAccuracy = lastRaw.accuracy ?? null
         const newest = previous ? previous.timestamp : -Infinity
         const fresh = fixes.filter(fix => usable(fix, maxAccuracyM) && fix.timestamp > newest).sort((a, b) => a.timestamp - b.timestamp)
+
         for (const fix of fresh) {
           // Repeats of one moment count once.
           if (previous && fix.timestamp <= previous.timestamp) continue
+
           take(fix)
         }
+
         for (const fix of fixes) {
           if (Number.isFinite(fix.timestamp) && (latestRaw === null || fix.timestamp > latestRaw)) latestRaw = fix.timestamp
         }
       }
+
       stats = summarise()
       return stats
     },
@@ -246,6 +263,7 @@ export function routeStats(fixes: readonly RouteFix[], options: RouteStatsOption
 export function paceLabel(secondsPerKm: number | null | undefined): string {
   if (secondsPerKm == null || secondsPerKm <= 0 || !Number.isFinite(secondsPerKm) || secondsPerKm > 60 * 60)
     return '–'
+
   const total = Math.round(secondsPerKm)
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
@@ -329,6 +347,7 @@ export const ROUTE_FULL_READ_MAX_MS = 30_000
  */
 export function routeReadInterval(everyMs: number, fixes: number, wholeReads: boolean): number {
   if (!wholeReads || !Number.isFinite(fixes) || fixes <= ROUTE_FULL_READ_FIXES) return everyMs
+
   return Math.max(everyMs, Math.min(ROUTE_FULL_READ_MAX_MS, Math.round(everyMs * fixes / ROUTE_FULL_READ_FIXES)))
 }
 
@@ -372,6 +391,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
     requireOwnership()
     if (!recordingId)
       throw Object.assign(new Error('A saved recording ID is required'), { code: 'RECORDING_CONFLICT' })
+
     return recordingId
   }
 
@@ -383,18 +403,21 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
 
   function refresh(): Promise<RouteStats> {
     if (read) return read
+
     const version = generation
     const expectedId = recordingId
     const pending = (async () => {
       requireOwnership()
       if (!expectedId)
         throw Object.assign(new Error('A saved recording ID is required'), { code: 'RECORDING_CONFLICT' })
+
       const accumulator = counted
       const since = accumulator.latestTimestamp
       const fixes = await location.readRecording(since === null ? { expectedId } : { expectedId, since }) as RouteFix[]
       // A held A request receives only A's snapshot, even if B is now selected.
       if (version !== generation || disposed || accumulator !== counted)
         return accumulator.add(fixes)
+
       if (since !== null && fixes.length && fixes[0]!.timestamp <= since) wholeReads = true
       stats = accumulator.add(fixes)
       options.onUpdate?.(stats)
@@ -407,6 +430,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
   function poll(): void {
     stopPolling()
     if (disposed) return
+
     const chain = polling
     // One read at a time, each scheduled after the last has answered, so a
     // slow whole-recording read never stacks up behind itself.
@@ -414,6 +438,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
       timer = setTimeout(() => {
         timer = null
         if (disposed || chain !== polling) return
+
         const read = hidden() ? Promise.resolve() : refresh().then(() => {}, () => {})
         void read.then(() => { if (!disposed && chain === polling) next() })
       }, routeReadInterval(every, stats.fixes, wholeReads))
@@ -447,6 +472,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
   // (no Bluetooth, an older app) never stops the route.
   async function strapDo(run: (api: HeartRateRecordingApi, expectedId: string) => Promise<unknown>): Promise<void> {
     if (!strap || !strapRecording || !heartRateRecordingId || disposed || strap.supportsRecordingOwnership?.() !== true) return
+
     await run(strap, heartRateRecordingId).catch(() => {})
   }
 
@@ -463,24 +489,29 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
           throw Object.assign(new Error('This host cannot start a registered route identity'), { code: 'RECORDING_INTENT_IDENTITY_UNSUPPORTED' })
         if (intent && (typeof intent.recordingId !== 'string' || !intent.recordingId.trim()))
           throw Object.assign(new Error('A registered recording ID is required'), { code: 'INVALID_ARGUMENT' })
+
         const chosen = typeof options.locationOptions === 'function' ? options.locationOptions() : options.locationOptions
         const started = await location.startRecording({ enableHighAccuracy: true, ...chosen, ...(intent ? { recordingId: intent.recordingId } : {}) })
         if (!started?.active || typeof started.id !== 'string' || !started.id.trim())
           throw Object.assign(new Error('The native recording did not provide an ID'), { code: 'RECORDING_CONFLICT' })
         if (intent && started.id !== intent.recordingId)
           throw Object.assign(new Error('The native route did not start with its registered ID'), { code: 'RECORDING_CONFLICT' })
+
         let nextHeartId: string | null = null
+
         if (!disposed && strap?.isAvailable() && strap.supportsRecordingOwnership?.() === true && (!intent || (intent.heartRateRecordingId && strap.supportsRecordingIntentIdentity?.() === true))) {
           try {
             const startedHeart = await strap.startRecording(intent ? { recordingId: intent.heartRateRecordingId } : undefined)
             if (intent && startedHeart.id !== intent.heartRateRecordingId)
               throw Object.assign(new Error('The native heart rate did not start with its registered ID'), { code: 'RECORDING_CONFLICT' })
+
             if (startedHeart.active && typeof startedHeart.id === 'string' && startedHeart.id.trim()) {
               nextHeartId = startedHeart.id
             }
           }
           catch { /* Optional heart-rate recording never replaces an existing slot. */ }
         }
+
         selectRecording(started.id, nextHeartId, { ...EMPTY_STATS })
         poll()
         return stats
@@ -493,6 +524,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
       return serialize(async () => {
         if (typeof ownership?.expectedId !== 'string' || !ownership.expectedId.trim())
           throw Object.assign(new Error('A saved recording ID is required'), { code: 'RECORDING_CONFLICT' })
+
         requireOwnership()
         const state = await location.getRecordingState({ expectedId: ownership.expectedId })
         requireOwnership()
@@ -501,16 +533,19 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
           throw Object.assign(new Error('The recording belongs to another session'), { code: 'RECORDING_CONFLICT' })
         // A global strap recording is not owned merely because this route is.
         let nextHeartId: string | null = null
+
         if (ownership.expectedHeartRateId !== undefined) {
           const expectedHeartRateId = ownership.expectedHeartRateId
           if (typeof expectedHeartRateId !== 'string' || !expectedHeartRateId.trim())
             throw Object.assign(new Error('A saved heart-rate recording ID is required'), { code: 'RECORDING_CONFLICT' })
           if (!strap?.isAvailable() || strap.supportsRecordingOwnership?.() !== true)
             throw Object.assign(new Error('This host cannot protect heart-rate recording ownership'), { code: 'RECORDING_OWNERSHIP_UNSUPPORTED' })
+
           const heart = await strap.getRecordingState({ expectedId: expectedHeartRateId })
           requireOwnership()
           if (heart.id !== expectedHeartRateId)
             throw Object.assign(new Error('The heart-rate recording belongs to another session'), { code: 'RECORDING_CONFLICT' })
+
           await strap.readRecording({ expectedId: expectedHeartRateId, since: Date.now() })
           requireOwnership()
           nextHeartId = expectedHeartRateId
@@ -543,6 +578,7 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
     setPowerMode(powerMode) {
       return serialize(async () => {
         if (disposed || ending || !recordingId || location.supportsRecordingPowerMode?.() !== true) return false
+
         try {
           await location.setRecordingPowerMode({ expectedId: recordingId, powerMode })
           return true
@@ -550,12 +586,14 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
         catch (error) {
           const code = (error as { code?: string } | null)?.code
           if (code === 'NO_ACTIVE_RECORDING' || code === 'RECORDING_POWER_MODE_UNSUPPORTED') return false
+
           throw error
         }
       })
     },
     stop() {
       if (ending) return ending
+
       const pending = serialize(async () => {
         stopPolling()
         generation++
@@ -563,13 +601,16 @@ export function createRouteRecorder(options: RouteRecorderOptions): RouteRecorde
         const result = await location.stopRecording({ expectedId })
         if (result.id !== expectedId)
           throw Object.assign(new Error('The native recording identity changed'), { code: 'RECORDING_CONFLICT' })
+
         let fixes = (result?.locations ?? []) as RouteFix[]
+
         if (strap && strapRecording && heartRateRecordingId && strap.supportsRecordingOwnership?.() === true) {
           const recorded = await strap.stopRecording({ expectedId: heartRateRecordingId }).catch(() => null)
           strapRecording = false
           heartRateSamples = recorded?.id === heartRateRecordingId ? recorded.samples : []
           fixes = attachHeartRate(fixes, heartRateSamples)
         }
+
         stats = routeStats(fixes, options)
         if (!disposed) options.onUpdate?.(stats)
         return fixes

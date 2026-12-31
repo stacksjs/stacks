@@ -13,9 +13,11 @@ import { unref } from './_shared'
 export function useSorted<T>(source: MaybeRef<T[]>, compareFn?: (a: T, b: T) => number): Ref<T[]> {
   return computed<T[]>(() => {
     const arr = [...unref(source)]
+
     if (compareFn) {
       return arr.sort(compareFn)
     }
+
     return arr.sort()
   })
 }

@@ -120,17 +120,20 @@ async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): P
     ?? process.env.GOOGLE_APPLICATION_CREDENTIALS
   if (!configuredPath)
     throw new Error('[browser-extension] missing Chrome Web Store credentials: CHROME_WEB_STORE_SERVICE_ACCOUNT_PATH or CHROME_WEB_STORE_ACCESS_TOKEN')
+
   const keyPath = resolve(configuredPath)
   if (!existsSync(keyPath))
     throw new Error(`[browser-extension] Chrome Web Store service-account key not found: ${keyPath}`)
 
   let serviceAccount: GoogleServiceAccount
+
   try {
     serviceAccount = JSON.parse(readFileSync(keyPath, 'utf8')) as GoogleServiceAccount
   }
   catch (error) {
     throw new Error(`[browser-extension] Chrome Web Store service-account JSON could not be parsed: ${error instanceof Error ? error.message : String(error)}`)
   }
+
   if (!serviceAccount.client_email || !serviceAccount.private_key)
     throw new Error('[browser-extension] Chrome Web Store service-account JSON needs client_email and private_key')
 
@@ -148,6 +151,7 @@ async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): P
   const body = await response.json().catch(() => ({})) as GoogleTokenResponse
   if (!response.ok || !body.access_token)
     throw new Error(`[browser-extension] Google OAuth token exchange failed (${response.status})${body.error_description ? `: ${body.error_description}` : ''}`)
+
   const expiresIn = typeof body.expires_in === 'number' && Number.isFinite(body.expires_in) && body.expires_in > 0
     ? body.expires_in
     : 3600
@@ -182,6 +186,7 @@ export class ChromeWebStoreClient {
     if (this.cachedToken) {
       if (this.cachedToken.expiresAt === undefined || this.nowSeconds() < this.cachedToken.expiresAt)
         return this.cachedToken.token
+
       this.cachedToken = undefined
     }
 
@@ -212,11 +217,13 @@ export class ChromeWebStoreClient {
       },
       signal: init.signal ?? AbortSignal.timeout(60_000),
     })
+
     if (!response.ok) {
       const body = await response.json().catch(() => ({})) as { error?: { message?: string }, message?: string }
       const detail = body.error?.message ?? body.message
       throw new Error(`[browser-extension] Chrome Web Store ${init.method ?? 'GET'} ${path} failed (${response.status})${detail ? `: ${detail}` : ''}`)
     }
+
     return await response.json() as T
   }
 
@@ -228,6 +235,7 @@ export class ChromeWebStoreClient {
     const file = Bun.file(resolve(packagePath))
     if (!await file.exists())
       throw new Error(`[browser-extension] Chrome package not found: ${resolve(packagePath)}`)
+
     return await this.request(`/upload/v2/${storeItemName(config)}:upload`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/zip' },
@@ -238,6 +246,7 @@ export class ChromeWebStoreClient {
   publish(config: ChromeWebStoreConfig, options: { blockOnWarnings?: boolean } = {}): Promise<ChromePublishResult> {
     if (config.deployPercentage !== undefined && (!Number.isInteger(config.deployPercentage) || config.deployPercentage < 0 || config.deployPercentage > 100))
       throw new Error('[browser-extension] chromeWebStore.deployPercentage must be an integer from 0 to 100')
+
     const body: Record<string, unknown> = {
       publishType: config.publishType ?? 'DEFAULT_PUBLISH',
       skipReview: config.skipReview ?? false,
@@ -259,9 +268,11 @@ export class ChromeWebStoreClient {
         return status
       if (status.lastAsyncUploadState !== 'IN_PROGRESS')
         throw new Error(`[browser-extension] Chrome Web Store package processing failed with state ${status.lastAsyncUploadState ?? 'unknown'}`)
+
       if (attempt + 1 < maxAttempts)
         await (this.options.wait ?? (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))))(2000)
     }
+
     throw new Error('[browser-extension] Chrome Web Store package processing timed out')
   }
 }
@@ -296,6 +307,7 @@ function publishedVersion(status: ChromeWebStoreStatus, version: string): Chrome
     return undefined
   if (!published.distributionChannels?.some(channel => channel.crxVersion === version))
     return undefined
+
   return {
     state: published.state,
     version,
@@ -307,6 +319,7 @@ function publishedVersion(status: ChromeWebStoreStatus, version: string): Chrome
 export async function publishChromeExtension(config: ExtensionConfig, options: ChromeWebStorePublishOptions): Promise<ChromeWebStorePublishResult> {
   if (!config.chromeWebStore?.itemId?.trim() || !config.chromeWebStore.publisherId?.trim())
     throw new Error('[browser-extension] Chrome publishing needs chromeWebStore.publisherId and chromeWebStore.itemId in config/extension.ts')
+
   const cwd = options.cwd ?? process.cwd()
   const packagePath = options.packagePath !== undefined
     ? resolve(cwd, options.packagePath)
@@ -316,6 +329,7 @@ export async function publishChromeExtension(config: ExtensionConfig, options: C
   const alreadyPublished = publishedVersion(status, options.version)
   if (alreadyPublished)
     return { packagePath, alreadyPublished }
+
   const deferred = pendingReview(status)
   if (deferred)
     return { packagePath, deferred }

@@ -27,5 +27,6 @@ export async function seatLicense(request: RequestInstance): Promise<{ license: 
   // One answer for "no such license" and "not your team's".
   if (!license || license.tier !== 'team' || !member || !['owner', 'admin'].includes(String(member.role)))
     return { error: response.json({ ok: false, reason: 'not-found', message: 'That team license was not found.' }, 404) }
+
   return { license }
 }

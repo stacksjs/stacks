@@ -98,10 +98,12 @@ function isDocumentHidden(): boolean {
 
 function clearToastTimer(id: number, deleteMeta = false): void {
   const handle = toastStore.timers.get(id)
+
   if (handle !== undefined) {
     clearTimeout(handle)
     toastStore.timers.delete(id)
   }
+
   if (deleteMeta)
     toastStore.meta.delete(id)
 }
@@ -110,20 +112,24 @@ function snapshotRemainingMs(id: number): number {
   const m = toastStore.meta.get(id)
   if (!m)
     return 0
+
   if (m.startedAt !== null) {
     const elapsed = Math.max(0, Date.now() - m.startedAt)
     m.remainingMs = Math.max(MIN_RESUME_MS, m.remainingMs - elapsed)
     m.startedAt = null
   }
+
   return m.remainingMs
 }
 
 function scheduleToastDismiss(id: number, durationMs: number): void {
   clearToastTimer(id)
+
   if (durationMs <= 0) {
     toastStore.meta.set(id, { remainingMs: 0, startedAt: null, pausedByUser: false })
     return
   }
+
   const existingMeta = toastStore.meta.get(id)
   const meta: ToastTimerMeta = {
     remainingMs: durationMs,
@@ -133,6 +139,7 @@ function scheduleToastDismiss(id: number, durationMs: number): void {
   toastStore.meta.set(id, meta)
   if (meta.pausedByUser || isDocumentHidden() || typeof globalThis.setTimeout !== 'function')
     return
+
   meta.startedAt = Date.now()
   const handle = globalThis.setTimeout(() => dismissToast(id), meta.remainingMs)
   toastStore.timers.set(id, handle)
@@ -144,8 +151,10 @@ function handleToastVisibilityChange(): void {
       snapshotRemainingMs(id)
       clearToastTimer(id)
     }
+
     return
   }
+
   for (const [id, meta] of toastStore.meta) {
     if (!meta.pausedByUser && meta.remainingMs > 0 && !toastStore.timers.has(id))
       scheduleToastDismiss(id, meta.remainingMs)
@@ -166,6 +175,7 @@ export function pushToast(type: ToastType, title: string, opts: PushToastOptions
     const duplicate = toasts().find(
       item => item.type === type && item.title === title && (item.detail ?? '') === (opts.detail ?? ''),
     )
+
     if (duplicate) {
       scheduleToastDismiss(duplicate.id, durationMs)
       return duplicate.id
@@ -183,12 +193,14 @@ export function pushToast(type: ToastType, title: string, opts: PushToastOptions
   }
   toasts.update((arr) => {
     const next = [...arr, toast]
+
     if (next.length > MAX_VISIBLE_TOASTS) {
       const evicted = next.slice(0, next.length - MAX_VISIBLE_TOASTS)
       for (const old of evicted)
         clearToastTimer(old.id, true)
       return next.slice(-MAX_VISIBLE_TOASTS)
     }
+
     return next
   })
 
@@ -201,6 +213,7 @@ export function pauseToast(id: number): void {
   const existing = toasts().find(t => t.id === id)
   if (!existing || existing.durationMs <= 0)
     return
+
   if (!toastStore.meta.has(id))
     toastStore.meta.set(id, { remainingMs: existing.durationMs, startedAt: null, pausedByUser: true })
   snapshotRemainingMs(id)
@@ -214,7 +227,9 @@ export function resumeToast(id: number): void {
   const existing = toasts().find(t => t.id === id)
   if (!existing || existing.durationMs <= 0)
     return
+
   const meta = toastStore.meta.get(id)
+
   if (meta) {
     meta.pausedByUser = false
     scheduleToastDismiss(id, Math.max(MIN_RESUME_MS, meta.remainingMs))

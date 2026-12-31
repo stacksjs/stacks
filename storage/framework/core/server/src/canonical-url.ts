@@ -50,6 +50,7 @@ function hostOf(value: string): string {
   const raw = value.trim()
   if (!raw)
     return ''
+
   try {
     return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase()
   }
@@ -62,6 +63,7 @@ function originOf(value: string | undefined): string | null {
   const raw = String(value ?? '').trim().replace(/\/+$/, '')
   if (!raw)
     return null
+
   try {
     const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
     return url.hostname.includes('.') || url.hostname === 'localhost' ? url.origin : null
@@ -89,14 +91,18 @@ export function resolveCanonicalUrlRules(options: CanonicalUrlOptions = {}): Can
 export function canonicalPath(pathname: string, policy: TrailingSlashPolicy): string | null {
   if (policy === 'ignore' || pathname === '/' || pathname === '')
     return null
+
   if (policy === 'never') {
     if (!pathname.endsWith('/'))
       return null
+
     const stripped = pathname.replace(/\/+$/, '')
     return stripped || '/'
   }
+
   if (pathname.endsWith('/'))
     return null
+
   const last = pathname.slice(pathname.lastIndexOf('/') + 1)
   return last.includes('.') ? null : `${pathname}/`
 }

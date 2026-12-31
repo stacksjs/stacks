@@ -91,6 +91,7 @@ export async function releaseUsage(
   maxAttempts = 5,
 ): Promise<void> {
   const { meter, quantity, previousUsed, used } = reservation
+
   if (!meter || !validQuantity(quantity) || !validSnapshot(reservation, meter)
     || (reservation.limit !== null && used > reservation.limit)
     || !Number.isSafeInteger(previousUsed) || previousUsed < 0 || previousUsed + quantity !== used)

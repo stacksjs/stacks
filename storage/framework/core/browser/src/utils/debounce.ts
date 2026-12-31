@@ -30,6 +30,7 @@ export function debounce<T extends (..._args: never[]) => unknown>(
   ): void => {
     const callers = pending
     pending = []
+
     for (const caller of callers) {
       if ('error' in result)
         caller.reject(result.error)
@@ -46,6 +47,7 @@ export function debounce<T extends (..._args: never[]) => unknown>(
     const thisArg = lastThis
     lastArgs = null
     lastThis = undefined
+
     try {
       const result = await fn.apply(thisArg, args) as Awaited<ReturnType<T>>
       lastResult = result
@@ -63,6 +65,7 @@ export function debounce<T extends (..._args: never[]) => unknown>(
       clearTimeout(timeout)
       timeout = null
     }
+
     lastArgs = null
     lastThis = undefined
     settlePending({ value: lastResult })
@@ -74,6 +77,7 @@ export function debounce<T extends (..._args: never[]) => unknown>(
       timeout = null
       return invokeFunc()
     }
+
     return lastResult
   }
 
@@ -88,10 +92,12 @@ export function debounce<T extends (..._args: never[]) => unknown>(
 
     timeout = setTimeout(() => {
       timeout = null
+
       if (trailing && lastArgs) {
         void invokeFunc().catch(() => {})
         return
       }
+
       if (pending.length > 0)
         settlePending({ value: lastResult })
     }, wait)

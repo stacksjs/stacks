@@ -102,6 +102,7 @@ export class ProcessResult {
     const shouldThrow = typeof condition === 'function' ? condition(this) : condition
     if (shouldThrow)
       return this.throw(callback)
+
     return this
   }
 }
@@ -203,6 +204,7 @@ function formatCommand(command: ProcessCommand): string {
 function wildcardMatches(pattern: string, value: string): boolean {
   if (pattern === '*' || pattern === value)
     return true
+
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
   return new RegExp(`^${escaped}$`, 's').test(value)
 }
@@ -219,9 +221,11 @@ function normalizeFakeResult(
       exitCode: raw.exitCode(),
     })
   }
+
   if (typeof raw === 'string') {
     return new ProcessResult({ command, output: raw, exitCode: 0 })
   }
+
   if (raw && typeof raw === 'object') {
     return new ProcessResult({
       command: raw.command ?? command,
@@ -230,6 +234,7 @@ function normalizeFakeResult(
       exitCode: raw.exitCode ?? 0,
     })
   }
+
   return new ProcessResult({ command, exitCode: 0 })
 }
 
@@ -242,6 +247,7 @@ function resolveFakeResult(pending: PendingProcess, commandStr: string): Process
       return stub.next(commandStr)
     if (typeof stub === 'function')
       return normalizeFakeResult(stub(pending), commandStr)
+
     return normalizeFakeResult(stub, commandStr)
   }
 
@@ -249,6 +255,7 @@ function resolveFakeResult(pending: PendingProcess, commandStr: string): Process
     if (preventingStray) {
       throw new Error(`Attempted to run stray process: "${commandStr}".`)
     }
+
     return new ProcessResult({ command: commandStr, exitCode: 0 })
   }
 
@@ -269,10 +276,12 @@ function resolveFakeResult(pending: PendingProcess, commandStr: string): Process
     if (pattern === commandStr)
       return resolveStub(stub)
   }
+
   for (const [pattern, stub] of entries) {
     if (pattern !== '*' && wildcardMatches(pattern, commandStr))
       return resolveStub(stub)
   }
+
   if (Object.prototype.hasOwnProperty.call(stubMap, '*')) {
     return resolveStub(stubMap['*']!)
   }
@@ -297,10 +306,12 @@ function createFakeInvokedProcess(
   const emitOnce = (cb?: ProcessOutputHandler) => {
     if (emitted || pending.isQuiet())
       return
+
     emitted = true
     const handler = cb ?? onOutput
     if (!handler)
       return
+
     if (result.output())
       handler('stdout', result.output())
     if (result.errorOutput())
@@ -353,6 +364,7 @@ function readStreamChunks(
   const cancel = () => {
     if (cancelled)
       return
+
     cancelled = true
     void reader.cancel().catch(() => {})
   }
@@ -364,12 +376,14 @@ function readStreamChunks(
         const { done, value } = await reader.read()
         if (done || cancelled)
           break
+
         if (value) {
           const text = decoder.decode(value, { stream: true })
           if (text)
             onChunk(text)
         }
       }
+
       if (!cancelled) {
         const tail = decoder.decode()
         if (tail)
@@ -484,6 +498,7 @@ export class PendingProcess {
 
     // Check fake stubs first
     const fakeResult = resolveFakeResult(this, commandStr)
+
     if (fakeResult) {
       recordedProcesses.push({ process: this, result: fakeResult })
       return createFakeInvokedProcess(this, fakeResult, onOutput)
@@ -498,10 +513,12 @@ export class PendingProcess {
       : ['sh', '-c', String(targetCmd)]
 
     const mergedEnv: Record<string, string> = {}
+
     for (const [k, v] of Object.entries(process.env)) {
       if (v !== undefined)
         mergedEnv[k] = v
     }
+
     for (const [k, v] of Object.entries(this._env)) {
       if (v === undefined)
         delete mergedEnv[k]
@@ -532,6 +549,7 @@ export class PendingProcess {
           // Process group may already have exited
         }
       }
+
       try {
         proc.kill(sig)
       }
@@ -562,6 +580,7 @@ export class PendingProcess {
 
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined
     let killTimer: ReturnType<typeof setTimeout> | undefined
+
     if (this._timeoutSeconds !== null && this._timeoutSeconds > 0) {
       timeoutTimer = setTimeout(() => {
         timedOut = true
@@ -579,12 +598,14 @@ export class PendingProcess {
     const completion = (async (): Promise<ProcessResult> => {
       try {
         const exitCode = await proc.exited
+
         if (timedOut) {
           // Ensure any surviving grandchildren holding stdout/stderr pipes open are terminated
           signalTree('SIGKILL')
           stdoutReader.cancel()
           stderrReader.cancel()
         }
+
         await Promise.all([stdoutReader.promise, stderrReader.promise])
         exited = true
 
@@ -722,6 +743,7 @@ export type ProcessMatcher = string | ((process: PendingProcess, result: Process
 function matchesProcess(matcher: ProcessMatcher, entry: RecordedProcessEntry): boolean {
   if (typeof matcher === 'string')
     return wildcardMatches(matcher, entry.process.getCommand())
+
   return Boolean(matcher(entry.process, entry.result))
 }
 
@@ -774,6 +796,7 @@ export class Process {
     onOutput?: ProcessOutputHandler,
   ): Promise<ProcessResult> {
     const pipeline = new ProcessPipe()
+
     if (typeof commandsOrCallback === 'function') {
       commandsOrCallback(pipeline)
     }
@@ -792,13 +815,16 @@ export class Process {
 
     for (let i = 0; i < pipeline.commands.length; i++) {
       const stage = pipeline.commands[i]!
+
       if (previousOutput !== undefined) {
         stage.input(previousOutput)
       }
+
       const isLast = i === pipeline.commands.length - 1
       lastResult = await stage.run(undefined, isLast ? onOutput : undefined)
       if (lastResult.failed())
         return lastResult
+
       previousOutput = lastResult.output()
     }
 
@@ -853,6 +879,7 @@ export class Process {
   /** Assert that a process matching `matcher` ran at least once. */
   static assertRan(matcher: ProcessMatcher): void {
     const matched = recordedProcesses.some(entry => matchesProcess(matcher, entry))
+
     if (!matched) {
       const ran = recordedProcesses.map(e => `"${e.process.getCommand()}"`).join(', ') || 'none'
       throw new Error(`Expected matching process to have run, but none matched. Ran: [${ran}].`)

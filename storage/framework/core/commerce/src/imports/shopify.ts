@@ -64,6 +64,7 @@ function isDefaultOptionSet(options: ShopifyProductPayload['options']): boolean 
     return true
   if (options.length !== 1)
     return false
+
   const [only] = options
   return only?.name === 'Title' && (only.values?.length ?? 0) <= 1 && (only.values?.[0] ?? 'Default Title') === 'Default Title'
 }
@@ -80,6 +81,7 @@ function price(value: unknown, exponent: number, label: string, externalId: stri
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `${label}: ${error.message}; left unpriced` })
     return null
   }
@@ -172,6 +174,7 @@ async function* shopifyPages(storeUrl: string, options: CatalogFetchOptions = {}
 
   const setupWarnings: CatalogWarning[] = []
   let currency = options.currency?.toUpperCase() ?? null
+
   if (!currency) {
     currency = await detectShopifyCurrency(base, fetcher)
     if (!currency)
@@ -196,6 +199,7 @@ async function* shopifyPages(storeUrl: string, options: CatalogFetchOptions = {}
     const ids = raw.map(product => String(product?.id))
     if (page > 1 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${url} repeated products from an earlier page; the store is not paginating. Use --limit to import the first page only.`)
+
     ids.forEach(id => seen.add(id))
 
     const products: CatalogProduct[] = []
@@ -204,6 +208,7 @@ async function* shopifyPages(storeUrl: string, options: CatalogFetchOptions = {}
     for (const entry of raw) {
       if (limit && emitted >= limit)
         break
+
       try {
         const mapped = mapShopifyProduct(entry, { storeUrl: base, currency })
         products.push(mapped.product)

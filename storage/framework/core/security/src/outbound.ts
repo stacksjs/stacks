@@ -38,6 +38,7 @@ function ipv4Parts(address: string): number[] | null {
   const parts = address.split('.')
   if (parts.length !== 4)
     return null
+
   const numbers = parts.map(part => (/^\d{1,3}$/.test(part) ? Number(part) : Number.NaN))
   return numbers.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ? numbers : null
 }
@@ -46,6 +47,7 @@ function privateIpv4(address: string): boolean {
   const p = ipv4Parts(address)
   if (!p)
     return true
+
   const [a, b, c] = p as [number, number, number, number]
   return a === 0 // "this" network
     || a === 10
@@ -70,23 +72,29 @@ function ipv6Groups(address: string): number[] | null {
     text = text.slice(0, zone)
   // A trailing dotted IPv4 (::ffff:10.0.0.1) becomes two groups.
   const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+
   if (dotted) {
     const v4 = ipv4Parts(dotted[2]!)
     if (!v4)
       return null
+
     text = `${dotted[1]}${((v4[0]! << 8) | v4[1]!).toString(16)}:${((v4[2]! << 8) | v4[3]!).toString(16)}`
   }
+
   const halves = text.split('::')
   if (halves.length > 2)
     return null
+
   const head = halves[0] ? halves[0].split(':') : []
   const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
   const missing = 8 - head.length - tail.length
   if ((halves.length === 1 && missing !== 0) || missing < 0)
     return null
+
   const groups = [...head, ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => '0'), ...tail]
   if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group)))
     return null
+
   return groups.map(group => Number.parseInt(group, 16))
 }
 
@@ -94,6 +102,7 @@ function privateIpv6(address: string): boolean {
   const g = ipv6Groups(address)
   if (!g)
     return true
+
   const embeddedV4 = `${g[6]! >> 8}.${g[6]! & 255}.${g[7]! >> 8}.${g[7]! & 255}`
   if (g.slice(0, 6).every(n => n === 0))
     return true // ::/96 — ::, ::1, and deprecated IPv4-compatible addresses (e.g. ::127.0.0.1)
@@ -107,6 +116,7 @@ function privateIpv6(address: string): boolean {
     return privateIpv4(embeddedV4) // Well-known NAT64 64:ff9b::/96
   if (g[0] === 0x2002)
     return privateIpv4(`${g[1]! >> 8}.${g[1]! & 255}.${g[2]! >> 8}.${g[2]! & 255}`) // 6to4
+
   return (g[0]! & 0xFE00) === 0xFC00 // unique local fc00::/7
     || (g[0]! & 0xFFC0) === 0xFE80 // link-local fe80::/10
     || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
@@ -146,6 +156,7 @@ export function isPrivateAddress(address: string): boolean {
     return privateIpv4(text)
   if (family === 6)
     return privateIpv6(text)
+
   return true
 }
 
@@ -160,12 +171,14 @@ const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.localdomain', '.a
  */
 export function outboundUrlProblem(url: string, options: OutboundUrlOptions = {}): { reason: OutboundUrlReason, message: string } | null {
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
   catch {
     return { reason: 'invalid', message: 'Not a valid URL' }
   }
+
   const schemes = options.allowHttp ? ['https:', 'http:'] : ['https:']
   if (!schemes.includes(parsed.protocol))
     return { reason: 'scheme', message: options.allowHttp ? 'The URL must start with https:// or http://' : 'The URL must start with https://' }
@@ -173,14 +186,18 @@ export function outboundUrlProblem(url: string, options: OutboundUrlOptions = {}
     return { reason: 'credentials', message: 'The URL must not contain a username or password' }
   if (options.allowPrivate)
     return null
+
   const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
   if (!host)
     return { reason: 'invalid', message: 'Not a valid URL' }
+
   if (isIP(host.split('%')[0]!)) {
     return isPrivateAddress(host) ? { reason: 'private', message: 'The URL points at a private or local address' } : null
   }
+
   if (host === 'localhost' || !host.includes('.') || LOCAL_SUFFIXES.some(suffix => host.endsWith(suffix)))
     return { reason: 'private', message: 'The URL points at a private or local address' }
+
   return null
 }
 
@@ -225,15 +242,18 @@ export function outboundHostProblem(rawHost: string, options: OutboundUrlOptions
   const trimmed = rawHost.trim()
   if (!trimmed)
     return { reason: 'invalid', message: 'Not a valid host' }
+
   const host = trimmed.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
   if (!host || host.startsWith('-') || host.length > 253)
     return { reason: 'invalid', message: 'Not a valid host' }
 
   const ipCandidate = host.split('%')[0]!
   const ipFamily = isIP(ipCandidate)
+
   if (ipFamily) {
     if (options.allowPrivate)
       return null
+
     return isPrivateAddress(host)
       ? { reason: 'private', message: 'The host points at a private or local address' }
       : null
@@ -245,6 +265,7 @@ export function outboundHostProblem(rawHost: string, options: OutboundUrlOptions
     return null
   if (host === 'localhost' || !host.includes('.') || LOCAL_SUFFIXES.some(suffix => host.endsWith(suffix)))
     return { reason: 'private', message: 'The host points at a private or local address' }
+
   return null
 }
 
@@ -286,22 +307,26 @@ async function validatedTarget(url: string, options: OutboundUrlOptions): Promis
   const problem = outboundUrlProblem(url, options)
   if (problem)
     throw new OutboundUrlError(problem.message, problem.reason)
+
   const parsed = new URL(url)
   const host = parsed.hostname.replace(/^\[|\]$/g, '')
   if (options.allowPrivate || isIP(host.split('%')[0]!))
     return { parsed, addresses: [] }
 
   let addresses: string[]
+
   try {
     addresses = await (options.resolve ?? systemResolve)(host)
   }
   catch {
     throw new OutboundUrlError(`Could not resolve ${host}`, 'unresolvable')
   }
+
   if (!addresses.length)
     throw new OutboundUrlError(`Could not resolve ${host}`, 'unresolvable')
   if (addresses.some(isPrivateAddress))
     throw new OutboundUrlError('The URL points at a private or local address', 'private')
+
   return { parsed, addresses }
 }
 
@@ -362,6 +387,7 @@ async function resolveBeforeAbort<T>(pending: () => Promise<T>, signal: AbortSig
   const work = Promise.resolve().then(pending)
   // Suppress unhandled rejection if `aborted` wins the race and `work` rejects later.
   work.catch(() => {})
+
   try {
     return await Promise.race([work, aborted])
   }
@@ -373,6 +399,7 @@ async function resolveBeforeAbort<T>(pending: () => Promise<T>, signal: AbortSig
 /** Read at most `maxBytes`, refusing rather than truncating past it. */
 async function readCapped(response: Response, maxBytes: number): Promise<Response> {
   const declared = Number(response.headers.get('content-length') ?? Number.NaN)
+
   if (Number.isFinite(declared) && declared > maxBytes) {
     await cancelResponse(response)
     throw new OutboundUrlError(`The response is ${declared} bytes, over the ${maxBytes} byte limit`, 'too-large')
@@ -384,16 +411,20 @@ async function readCapped(response: Response, maxBytes: number): Promise<Respons
   const chunks: Uint8Array[] = []
   let total = 0
   const reader = response.body.getReader()
+
   try {
     for (;;) {
       const { done, value } = await reader.read()
       if (done)
         break
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel()
         throw new OutboundUrlError(`The response is over the ${maxBytes} byte limit`, 'too-large')
       }
+
       chunks.push(value)
     }
   }
@@ -403,6 +434,7 @@ async function readCapped(response: Response, maxBytes: number): Promise<Respons
 
   const body = new Uint8Array(total)
   let at = 0
+
   for (const chunk of chunks) {
     body.set(chunk, at)
     at += chunk.byteLength
@@ -410,10 +442,12 @@ async function readCapped(response: Response, maxBytes: number): Promise<Respons
 
   const headers = new Headers(response.headers)
   headers.delete('content-encoding')
+
   if (response.status === 204 || response.status === 205 || response.status === 304) {
     headers.delete('content-length')
     return new Response(null, { status: response.status, statusText: response.statusText, headers })
   }
+
   headers.set('content-length', String(body.byteLength))
   return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
@@ -425,10 +459,12 @@ export async function readBoundedResponse(response: Response, maxBytes: number):
 
 function isAllowedRedirectHost(hostname: string, allowlist: readonly string[]): boolean {
   const host = hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
+
   for (const entry of allowlist) {
     const normalized = entry.trim().toLowerCase().replace(/\.+$/, '')
     if (!normalized)
       continue
+
     if (normalized.startsWith('.')) {
       if (host.endsWith(normalized) && host.length > normalized.length)
         return true
@@ -437,6 +473,7 @@ function isAllowedRedirectHost(hostname: string, allowlist: readonly string[]): 
       return true
     }
   }
+
   return false
 }
 
@@ -457,6 +494,7 @@ const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 
 function mayTryNextAddress(request: RequestInit, error: unknown): boolean {
   if (NEVER_CONNECTED.has(String((error as { code?: unknown } | null)?.code)))
     return true
+
   return !(request.body instanceof ReadableStream) && IDEMPOTENT_METHODS.has((request.method ?? 'GET').toUpperCase())
 }
 
@@ -471,10 +509,13 @@ async function fetchPinnedAddresses(parsed: URL, addresses: readonly string[], r
     const [target, pinned] = pinnedRequest(parsed, addresses[0], request)
     return await fetch(target, pinned)
   }
+
   let lastError: unknown
+
   for (let index = 0; index < addresses.length; index++) {
     signal.throwIfAborted()
     const [target, pinned] = pinnedRequest(parsed, addresses[index], request)
+
     try {
       return await fetch(target, pinned)
     }
@@ -484,6 +525,7 @@ async function fetchPinnedAddresses(parsed: URL, addresses: readonly string[], r
         throw error
     }
   }
+
   throw lastError
 }
 
@@ -538,6 +580,7 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
         headers.delete(name)
       request = { ...request, headers }
     }
+
     origin = parsed.origin
 
     const response = await fetchPinnedAddresses(parsed, addresses, request, signal)
@@ -560,6 +603,7 @@ export async function fetchPublicUrl(url: string, init: RequestInit = {}, option
     // Fetch changes POST on 301/302, and non-GET/HEAD on 303, to GET.
     // Dropping the body also drops its headers and avoids replaying a stream.
     const method = (request.method ?? 'GET').toUpperCase()
+
     if (((response.status === 301 || response.status === 302) && method === 'POST')
       || (response.status === 303 && method !== 'GET' && method !== 'HEAD')) {
       const headers = new Headers(request.headers)

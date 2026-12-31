@@ -16,12 +16,14 @@ export default new Action({
       return response.json({ message: 'A valid campaign id is required.' }, 400)
 
     let context
+
     try {
       context = await loadCampaignDeliveryContext(id)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Campaign delivery prerequisites could not be loaded.', 'CampaignSendAction.prerequisites')
     }
+
     if (!context.campaign)
       return response.json({ message: 'Campaign not found.' }, 404)
 
@@ -41,6 +43,7 @@ export default new Action({
     catch (error) {
       if (error instanceof CampaignStateConflictError)
         return response.json({ message: 'Campaign delivery state changed. Refresh and try again.' }, 409)
+
       return dashboardOperationalError(error, 'Campaign could not be queued.', 'CampaignSendAction.queue', 500)
     }
   },

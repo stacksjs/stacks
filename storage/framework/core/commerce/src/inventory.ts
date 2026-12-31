@@ -6,7 +6,9 @@ export function restockedQuantity(stock: unknown, units: unknown, maximum = 2_14
   const incoming = parseNumberInput(units, 'Restock', 1, maximum, true)
   if (current === null) throw new InputValidationError('Set inventory before restocking an untracked product')
   if (incoming === null) throw new InputValidationError('Restock is required')
+
   const quantity = current + incoming
   if (!Number.isSafeInteger(quantity) || quantity > maximum) throw new InputValidationError(`Restocked inventory must not exceed ${maximum} units`)
+
   return quantity
 }

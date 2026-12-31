@@ -21,6 +21,7 @@ export default new Action({
     const ids = parsePosIds(read)
     if ('error' in ids)
       return response.json({ message: ids.error }, 422)
+
     const query = parsePosCatalogQuery(read)
     if ('error' in query)
       return response.json({ message: query.error }, 422)
@@ -28,6 +29,7 @@ export default new Action({
     try {
       if (ids.length > 0)
         return { records: await readPosProducts(ids) }
+
       const catalog = await readPosCatalogPage(query)
       return { records: catalog.products, total: catalog.total, page: catalog.page, perPage: query.perPage }
     }

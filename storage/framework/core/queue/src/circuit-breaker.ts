@@ -39,6 +39,7 @@ let warnedAboutMissingTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable) return
+
   warnedAboutMissingTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -55,6 +56,7 @@ function warnOnceAboutMissingTable(): void {
 async function hasCircuitTable(): Promise<boolean> {
   if (!warnedAboutMissingTable) return true
   if (!await tableExists('queue_circuit_state')) return false
+
   warnedAboutMissingTable = false
   return true
 }
@@ -83,11 +85,14 @@ export async function isCircuitOpen(queue: string): Promise<boolean> {
     // Workers ask on every poll, and a healthy queue needs no write lock to say so.
     const current = await db.selectFrom('queue_circuit_state').select(['paused_at']).where('queue_name', '=', queue).executeTakeFirst()
     if (!current?.paused_at) return false
+
     let resumed = false
     const open = await db.transaction(async (tx) => {
       const row = await lockRow(tx, 'queue_circuit_state', { queue_name: queue })
       if (!row?.paused_at) return false
+
       const resume = parseSqlDateTime(row.resume_at)?.getTime()
+
       if (resume !== undefined && Date.now() >= resume) {
         await tx.updateTable('queue_circuit_state').set({
           paused_at: null, resume_at: null, success_count: 0, failure_count: 0,
@@ -96,6 +101,7 @@ export async function isCircuitOpen(queue: string): Promise<boolean> {
         resumed = true
         return false
       }
+
       return true
     }, sqliteWriteOptions())
     if (resumed)
@@ -112,6 +118,7 @@ export async function isCircuitOpen(queue: string): Promise<boolean> {
 async function recordObservation(queue: string, success: boolean, config: CircuitBreakerConfig): Promise<boolean> {
   const now = new Date()
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
+
   try {
     if (!await hasCircuitTable()) return false
 
@@ -159,6 +166,7 @@ export async function recordCircuitFailure(queue: string, config: CircuitBreaker
 export async function pauseQueue(queue: string, pauseSeconds = 300): Promise<void> {
   const now = new Date()
   const nowStr = now.toISOString().slice(0, 19).replace('T', ' ')
+
   try {
     if (!await hasCircuitTable()) return
 

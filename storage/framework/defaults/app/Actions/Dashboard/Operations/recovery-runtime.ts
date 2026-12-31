@@ -61,6 +61,7 @@ export function recoveryRuntime(): RecoveryRuntime {
       return new ControlPlaneBackupSource(controlPlane.store, process.cwd(), join(process.cwd(), 'storage', 'cloud', 'restores'))
     if (policy.resourceKind === 'infrastructure')
       return new AwsInfrastructureBackupSource()
+
     return undefined
   }
 
@@ -85,6 +86,7 @@ export function recoveryEnvironment() {
   const environment = operationsEnvironment(controlPlane)
   if (!environment)
     throw new Error('No cloud environment is configured for recovery operations.')
+
   return { controlPlane, environment }
 }
 

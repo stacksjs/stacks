@@ -99,6 +99,7 @@ export class Conditionable implements ConditionableMixin {
         const result = callback(this, resolved as NonNullable<T>)
         return result !== undefined ? result : this
       }
+
       return this
     }
 
@@ -124,6 +125,7 @@ export class Conditionable implements ConditionableMixin {
         const result = callback(this, resolved)
         return result !== undefined ? result : this
       }
+
       return this
     }
 
@@ -155,6 +157,7 @@ export function withConditionable<TBase extends MixinConstructor>(Base: TBase): 
           const result = callback(this, resolved as NonNullable<T>)
           return result !== undefined ? result : this
         }
+
         return this
       }
 
@@ -180,6 +183,7 @@ export function withConditionable<TBase extends MixinConstructor>(Base: TBase): 
           const result = callback(this, resolved)
           return result !== undefined ? result : this
         }
+
         return this
       }
 
@@ -207,6 +211,7 @@ function createHigherOrderTapProxy<T extends object>(target: T): HigherOrderTapP
           return obj
         }
       }
+
       return val
     },
   }) as unknown as HigherOrderTapProxy<T>

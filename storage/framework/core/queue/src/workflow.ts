@@ -204,12 +204,14 @@ class WorkflowPauseSignal {
 
 function cloneJson<T>(value: T): T {
   if (value === undefined) return undefined as T
+
   return JSON.parse(JSON.stringify(value)) as T
 }
 
 function resolveNow(now?: number | (() => number)): number {
   if (typeof now === 'function') return now()
   if (typeof now === 'number') return now
+
   return Date.now()
 }
 
@@ -256,6 +258,7 @@ export class MemoryWorkflowStore implements WorkflowStore {
 
   async createExecution(execution: WorkflowExecution): Promise<void> {
     this.executions.set(execution.id, cloneJson(execution))
+
     if (!this.steps.has(execution.id)) {
       this.steps.set(execution.id, new Map())
     }
@@ -269,12 +272,14 @@ export class MemoryWorkflowStore implements WorkflowStore {
   async updateExecution(id: string, patch: Partial<WorkflowExecution>): Promise<void> {
     const existing = this.executions.get(id)
     if (!existing) throw new Error(`Workflow execution "${id}" not found`)
+
     this.executions.set(id, cloneJson({ ...existing, ...patch }))
   }
 
   async addSignal(id: string, name: string, payload: unknown, now: number): Promise<boolean> {
     const existing = this.executions.get(id)
     if (!existing) return false
+
     this.executions.set(id, { ...existing, signals: { ...existing.signals, [name]: cloneJson(payload ?? null) }, updatedAt: now })
     return true
   }
@@ -300,6 +305,7 @@ export class MemoryWorkflowStore implements WorkflowStore {
     const current = this.executions.get(execution.id)
     if (!current || current.status !== execution.status || current.updatedAt !== execution.updatedAt)
       return false
+
     this.executions.set(execution.id, { ...current, status: claimedStatus(current.status), updatedAt: now })
     return true
   }
@@ -312,15 +318,18 @@ export class MemoryWorkflowStore implements WorkflowStore {
   async listSteps(workflowId: string): Promise<WorkflowStepRecord[]> {
     const map = this.steps.get(workflowId)
     if (!map) return []
+
     return Array.from(map.values()).map(s => cloneJson(s))
   }
 
   async saveStep(step: WorkflowStepRecord): Promise<void> {
     let map = this.steps.get(step.workflowId)
+
     if (!map) {
       map = new Map()
       this.steps.set(step.workflowId, map)
     }
+
     map.set(step.stepName, cloneJson(step))
   }
 
@@ -358,6 +367,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
 
   async ensureTables(): Promise<void> {
     if (this.ensured) return
+
     const { db, getDatabaseDialect, sqlHelpers } = await import('@stacksjs/database/runtime')
     const dialect = getDatabaseDialect()
     const sql = sqlHelpers(dialect)
@@ -406,6 +416,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     const parseJson = (v: unknown, fallback: unknown = undefined): unknown => {
       if (v === null || v === undefined) return fallback
       if (typeof v !== 'string') return v
+
       try { return JSON.parse(v) }
       catch { return fallback }
     }
@@ -434,6 +445,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     const parseJson = (v: unknown): unknown => {
       if (v === null || v === undefined) return undefined
       if (typeof v !== 'string') return v
+
       try { return JSON.parse(v) }
       catch { return v }
     }
@@ -503,6 +515,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     if ('completedAt' in patch) values.completed_at = patch.completedAt ?? null
 
     if (Object.keys(values).length === 0) return
+
     await db
       .updateTable(this.executionsTable)
       .set(values as never)
@@ -518,6 +531,7 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     return await db.transaction(async (tx) => {
       const row = await lockRow(tx, this.executionsTable, { id })
       if (!row) return false
+
       const { signals } = this.deserializeExecution(row as Record<string, unknown>)
       await tx
         .updateTable(this.executionsTable)
@@ -553,11 +567,13 @@ export class DatabaseWorkflowStore implements WorkflowStore {
     ] as unknown as Array<Array<Record<string, unknown>>>
 
     const found = new Map<string, WorkflowExecution>()
+
     for (const row of (await Promise.all(groups)).flat()) {
       const execution = this.deserializeExecution(row)
       if (isResumable(execution, now, staleBefore))
         found.set(execution.id, execution)
     }
+
     return [...found.values()].sort((a, b) => a.updatedAt - b.updatedAt)
   }
 
@@ -646,9 +662,11 @@ export function defineWorkflow<TInput = unknown, TOutput = unknown>(
   if (!definition.name || typeof definition.name !== 'string') {
     throw new TypeError('[queue/workflow] defineWorkflow requires a non-empty string `name`')
   }
+
   if (typeof definition.handle !== 'function') {
     throw new TypeError(`[queue/workflow] Workflow "${definition.name}" requires a \`handle\` function`)
   }
+
   return definition
 }
 
@@ -723,14 +741,17 @@ async function runWorkflowExecution<TInput, TOutput>(
       const existing = await store.getStep(workflowId, stepName)
       if (existing && existing.status === 'completed') {
         const cached = existing.output as T
+
         if (typeof stepOpts.compensate === 'function') {
           compensationStack.push({ stepName, result: cached, compensate: stepOpts.compensate })
         }
+
         return cached
       }
       if (unwinding) {
         if (existing?.status === 'compensated')
           return existing.output as T
+
         throw originalFailure()
       }
 
@@ -766,16 +787,20 @@ async function runWorkflowExecution<TInput, TOutput>(
             startedAt,
             completedAt: now(),
           })
+
           if (typeof stepOpts.compensate === 'function') {
             compensationStack.push({ stepName, result, compensate: stepOpts.compensate })
           }
+
           return result
         }
         catch (err) {
           lastError = err
+
           if (err instanceof WorkflowPauseSignal || err instanceof WorkflowCancelledError) {
             throw err
           }
+
           if (attempt < maxAttempts && retryDelayMs > 0) {
             await new Promise(resolve => setTimeout(resolve, retryDelayMs))
           }
@@ -805,6 +830,7 @@ async function runWorkflowExecution<TInput, TOutput>(
       if (unwinding) throw originalFailure()
 
       const currentNow = now()
+
       if (existing && existing.status === 'sleeping' && existing.wakeAt !== null) {
         if (currentNow >= existing.wakeAt) {
           await store.saveStep({
@@ -814,6 +840,7 @@ async function runWorkflowExecution<TInput, TOutput>(
           })
           return
         }
+
         throw new WorkflowPauseSignal('sleeping', existing.wakeAt, null, null)
       }
 
@@ -852,6 +879,7 @@ async function runWorkflowExecution<TInput, TOutput>(
       if (existing && existing.status === 'completed') {
         return existing.output as T
       }
+
       if (unwinding) throw originalFailure()
 
       const currentNow = now()
@@ -914,6 +942,7 @@ async function runWorkflowExecution<TInput, TOutput>(
   try {
     const output = await wf.handle(ctx, execution.input)
     if (unwinding) throw originalFailure()
+
     const finishedAt = now()
     await store.updateExecution(workflowId, {
       status: 'completed',
@@ -963,11 +992,13 @@ async function runWorkflowExecution<TInput, TOutput>(
 
       for (let i = compensationStack.length - 1; i >= 0; i--) {
         const entry = compensationStack[i]!
+
         try {
           await entry.compensate(entry.result, err)
           const at = now()
           trace.push({ stepName: entry.stepName, status: 'completed', at })
           const stepRec = await store.getStep(workflowId, entry.stepName)
+
           if (stepRec) {
             await store.saveStep({ ...stepRec, status: 'compensated' })
           }
@@ -981,6 +1012,7 @@ async function runWorkflowExecution<TInput, TOutput>(
             at: now(),
           })
         }
+
         await store.updateExecution(workflowId, { compensations: trace, updatedAt: now() })
       }
     }
@@ -1019,6 +1051,7 @@ function lookupWorkflowInRegistry(
 ): WorkflowDefinition<unknown, unknown> | undefined {
   if (registry instanceof Map) return registry.get(name)
   if (Array.isArray(registry)) return registry.find(w => w.name === name)
+
   return (registry as Record<string, WorkflowDefinition<unknown, unknown>>)[name]
 }
 
@@ -1088,6 +1121,7 @@ export const Workflow = {
   ): Promise<WorkflowExecution> {
     const store = resolveStore(opts)
     const at = resolveNow(opts.now)
+
     if (store.addSignal) {
       if (!await store.addSignal(workflowId, signalName, payload, at))
         throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
@@ -1096,6 +1130,7 @@ export const Workflow = {
       const exec = await store.getExecution(workflowId)
       if (!exec)
         throw new Error(`[queue/workflow] Execution "${workflowId}" not found`)
+
       await store.updateExecution(workflowId, {
         signals: { ...(exec.signals ?? {}), [signalName]: payload ?? null },
         updatedAt: at,
@@ -1129,9 +1164,11 @@ export const Workflow = {
     const store = resolveStore(opts)
     const exec = await store.getExecution(workflowId)
     if (!exec) return null
+
     if (exec.status === 'completed' || exec.status === 'compensated' || exec.status === 'failed') {
       return exec
     }
+
     const at = resolveNow(opts.now)
     await store.updateExecution(workflowId, {
       status: 'cancelled',
@@ -1160,6 +1197,7 @@ export const Workflow = {
     for (const exec of due) {
       const wf = lookupWorkflowInRegistry(registry, exec.name)
       if (!wf || store.claimExecution && !await store.claimExecution(exec, currentNow)) continue
+
       const updated = await runWorkflowExecution(exec.id, wf, store, {
         ...opts,
         store,
@@ -1196,9 +1234,11 @@ export const Workflow = {
       throw new RangeError('[queue/workflow] staleAfterMs must be a non-negative number of milliseconds')
 
     const results: WorkflowExecution[] = []
+
     for (const exec of await store.listResumable(currentNow, currentNow - staleAfterMs)) {
       const wf = lookupWorkflowInRegistry(registry, exec.name)
       if (!wf || store.claimExecution && !await store.claimExecution(exec, currentNow)) continue
+
       try {
         results.push(await runWorkflowExecution(exec.id, wf, store, { ...opts, store }))
       }
@@ -1208,6 +1248,7 @@ export const Workflow = {
         log.error(`[queue/workflow] Could not resume "${exec.name}" (${exec.id})`, error as Error)
       }
     }
+
     return results
   },
 }

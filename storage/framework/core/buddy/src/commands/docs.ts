@@ -35,6 +35,7 @@ export function docs(buddy: CLI): void {
         // error a scene threw, since its text can carry what the scene typed.
         onProgress: (result) => {
           if (options.json) return
+
           const stopped = result.scenes.find(scene => scene.status === 'failed')
           const reasons = [stopped?.error, result.error].filter(Boolean).join('; then ')
           console.log(`${result.status} ${result.id} (${result.platform})${stopped ? ` at scene ${stopped.id}` : ''}${reasons ? `: ${reasons}` : ''}`)
@@ -61,18 +62,22 @@ export function docs(buddy: CLI): void {
     .example('buddy docs:screenshots --only welcome,calendar --viewport mobile')
     .action(async (options: { config?: string, out?: string, only?: string, viewport?: string, list?: boolean, check?: boolean, publish?: boolean, json?: boolean }) => {
       const { captureScreenshots, publishScreenshots } = await import('@stacksjs/docs/screenshots')
+
       if (options.publish) {
         const published = await publishScreenshots({ config: options.config, outDir: options.out })
         if (options.json) console.log(JSON.stringify(published, null, 2))
         else console.log(`${published.films?.length ?? 0} films${published.docsPage ? ` and ${published.docsPage.path}` : ''} rebuilt from ${published.results.filter(result => result.status === 'captured').length} captures.`)
         return
       }
+
       const report = await captureScreenshots({ config: options.config, outDir: options.out, only: options.only?.split(',').map(value => value.trim()).filter(Boolean), viewports: options.viewport?.split(',').map(value => value.trim()).filter(Boolean), list: options.list, check: options.check, onProgress: result => { if (!options.json) console.log(`${result.status} ${result.id}/${result.profile}/${result.viewport.name}`) } })
+
       if (options.json) {
         console.log(JSON.stringify(report, null, 2))
         if (report.results.some(result => result.status === 'failed')) process.exitCode = 1
         return
       }
+
       if (options.list) for (const screen of report.inventory) console.log(`${screen.id}  ${screen.path}${screen.skip ? `  [excluded: ${screen.skip}]` : ''}`)
       if (options.list) for (const model of report.models.models) console.log(`${model.name} (${model.table || 'table inferred'}, key ${model.primaryKey}): ${model.factoryFields.length} factories, seeder count ${model.seederCount ?? 'not declared'}, parents ${model.parents.join(', ') || 'none'}, required overrides ${model.requiredWithoutFactory.join(', ') || 'none'}, sensitive fields ${model.sensitiveFields.join(', ') || 'none'}, states ${model.suggestedStates.join(', ')}`)
       if (options.list && report.models.cycles.length) console.log(`Cyclic model dependencies: ${report.models.cycles.join(', ')}`)

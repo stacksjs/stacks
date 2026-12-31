@@ -29,6 +29,7 @@ async function psCpuSample(pid: number): Promise<ProcessCpuSample | null> {
     // so folding every separator in base 60 inflates a day-boundary delta.
     const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(out)
     if (!match) return null
+
     const seconds = Number(match[1] ?? 0) * 86400
       + Number(match[2] ?? 0) * 3600
       + Number(match[3]) * 60 + Number(match[4])
@@ -60,6 +61,7 @@ export async function processCpuSample(
     if (sample)
       return { seconds: sample.seconds, source: 'proc' }
   }
+
   return psCpuSample(pid)
 }
 
@@ -88,6 +90,7 @@ export function calculateCpuWindow(
 ): CpuWindow {
   if (before == null || after == null || wallSeconds <= 0)
     return { cpuSeconds: null, cpuPercent: null, cpuSource: null }
+
   const used = after.seconds - before.seconds
   const cpuSource: CpuWindowSource = before.source === after.source ? before.source : 'mixed'
   return { cpuSeconds: used, cpuPercent: (used / wallSeconds) * 100, cpuSource }
@@ -137,5 +140,6 @@ export function cpuMicrosPerRequest(cpuSeconds: number | null, requests: number)
     return null
   if (!Number.isFinite(requests) || requests <= 0)
     return null
+
   return (cpuSeconds * 1e6) / requests
 }

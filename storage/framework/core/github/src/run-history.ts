@@ -90,10 +90,12 @@ function shortSha(sha: string): string {
 
 function diffMs(start: string | null | undefined, end: string | null | undefined): number | null {
   if (!start || !end) return null
+
   const s = Date.parse(start)
   const e = Date.parse(end)
   if (Number.isNaN(s) || Number.isNaN(e)) return null
   if (e < s) return null
+
   return e - s
 }
 

@@ -83,6 +83,7 @@ const definition = {
         if (faker.datatype.boolean()) {
           return faker.date.recent({ days: 14 }).toISOString().slice(0, 19).replace('T', ' ')
         }
+
         return null
       },
     },

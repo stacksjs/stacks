@@ -50,6 +50,7 @@ export default new Action({
         const author = await findRow('authors', id, trx)
         if (!author)
           throw new Error('Updated author could not be loaded.')
+
         return { kind: 'updated', author } as const
       })
 
@@ -63,6 +64,7 @@ export default new Action({
     catch (error) {
       if (isUniqueViolation(error))
         return response.json({ message: 'An author with that email already exists.' }, 422)
+
       return dashboardOperationalError(error, 'Author could not be updated.', 'AuthorUpdateAction', 500)
     }
   },

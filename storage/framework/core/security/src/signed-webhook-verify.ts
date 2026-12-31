@@ -37,6 +37,7 @@ function safeHexEqual(a: string, b: string): boolean {
   const bb = Buffer.from(b, 'utf8')
   if (ab.length !== bb.length)
     return false
+
   return timingSafeEqual(ab, bb)
 }
 
@@ -71,8 +72,10 @@ export function verifyInboundWebhookSignature(input: InboundWebhookVerifyInput):
     const secret = input.secrets[i]
     if (!secret)
       continue
+
     const expected = createHmac('sha256', secret).update(signedPayload).digest('hex')
     const matched = candidates.find(sig => safeHexEqual(sig.toLowerCase(), expected.toLowerCase()))
+
     if (matched) {
       if (input.nonceStore) {
         const bodyDigest = createHash('sha256').update(input.rawBody, 'utf8').digest('hex').slice(0, 32)
@@ -82,6 +85,7 @@ export function verifyInboundWebhookSignature(input: InboundWebhookVerifyInput):
         if (!fresh)
           return { valid: false, reason: 'replayed_webhook' }
       }
+
       return { valid: true, matchedSecretIndex: i }
     }
   }

@@ -70,6 +70,7 @@ export async function biddersFor(auctionId: number): Promise<{ name: string, ema
     .execute()) as { bidder_name: string, bidder_email: string }[] | undefined
 
   const seen = new Map<string, { name: string, email: string }>()
+
   for (const row of rows ?? []) {
     const key = row.bidder_email.toLowerCase()
     if (!seen.has(key))

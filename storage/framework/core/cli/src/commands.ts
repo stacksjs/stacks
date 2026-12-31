@@ -348,6 +348,7 @@ function aliasNewCommands(
  */
 export function defineCommand(factory: CommandFactory): CommandFactory
 export function defineCommand<const TName extends string, TOptions extends CommandOptionsMap = {}>(definition: CommandDefinition<TOptions, TName>): CommandFactory
+
 export function defineCommand<const TName extends string = string, TOptions extends CommandOptionsMap = CommandOptionsMap>(input: CommandFactory | CommandDefinition<TOptions, TName>): CommandFactory {
   if (typeof input === 'function')
     return input

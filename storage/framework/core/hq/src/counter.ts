@@ -203,6 +203,7 @@ function admissionUnits(quantity: number | undefined): number {
   const units = quantity ?? 1
   if (!Number.isSafeInteger(units) || units < 1)
     throw new RangeError(`[hq:meter] An admission takes a positive whole number of units, not ${String(quantity)}.`)
+
   return units
 }
 
@@ -222,6 +223,7 @@ function ownerId(owner: string | number | null | undefined): string | null {
     return null
   if (typeof owner === 'number')
     return Number.isFinite(owner) ? String(owner) : null
+
   return owner.length > 0 && !owner.includes(SEPARATOR) ? owner : null
 }
 
@@ -255,27 +257,32 @@ function exitFlushes(): Set<() => Promise<void>> {
   const existing = global[EXIT_FLUSHES_KEY] as Set<() => Promise<void>> | undefined
   if (existing)
     return existing
+
   const flushes = new Set<() => Promise<void>>()
   global[EXIT_FLUSHES_KEY] = flushes
   const onSignal = (signal: NodeJS.Signals): void => {
     void Promise.allSettled([...flushes].map(flush => flush())).then(() => {
       if (process.listenerCount(signal) > 1)
         return
+
       for (const name of SIGNALS) {
         try {
           process.off(name, onSignal)
         }
         catch { /* see below */ }
       }
+
       process.kill(process.pid, signal)
     })
   }
+
   for (const signal of SIGNALS) {
     try {
       process.on(signal, onSignal)
     }
     catch { /* not every runtime allows signal handlers */ }
   }
+
   return flushes
 }
 
@@ -296,12 +303,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
   const maxKnownKeys = Math.max(1, Math.floor(options.maxKnownKeys ?? 100_000))
   const setKnown = (id: string, total: number): void => {
     known.delete(id)
+
     while (known.size >= maxKnownKeys) {
       const oldest = known.keys().next().value
       if (oldest === undefined)
         break
+
       known.delete(oldest)
     }
+
     known.set(id, total)
   }
   const priming = new Map<string, Promise<void>>()
@@ -329,6 +339,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
   function local(id: string): number | null {
     if (!known.has(id) && !pending.has(id) && !inFlight.has(id))
       return null
+
     return (known.get(id) ?? 0) + (inFlight.get(id) ?? 0) + (pending.get(id) ?? 0)
   }
 
@@ -336,6 +347,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null || !meter || !Number.isFinite(quantity) || quantity <= 0)
       return
+
     recordForPeriods(id, meter, currentPeriods(), quantity)
   }
 
@@ -348,11 +360,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null)
       return Promise.resolve()
+
     const key = current(id, meter)
     const keyId = keyOf(key)
     if (known.has(keyId))
       return Promise.resolve()
+
     let running = priming.get(keyId)
+
     if (!running) {
       running = readTotal(key, (total) => {
         // Cache only durable units. local() adds buffered units separately.
@@ -367,6 +382,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
         })
       priming.set(keyId, running)
     }
+
     return running
   }
 
@@ -383,12 +399,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const periods = currentPeriods(at)
     const primaryPeriod = periods[0]!
     const kept = local(keyOf({ owner: id, meter, period: primaryPeriod }))
+
     if (kept === null) {
       // First sight since boot: decide from zero now, learn the real total
       // behind the request. The next event sees it.
       void prime(id, meter)
       void prime(id, droppedMeter(meter))
     }
+
     const dropped = local(keyOf({ owner: id, meter: droppedMeter(meter), period: primaryPeriod })) ?? 0
     const candidate = (kept ?? 0) + units
     const ceiling = graceCeiling(limit, policy)
@@ -398,6 +416,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     recordForPeriods(id, evaluation.allowed ? meter : droppedMeter(meter), periods, units)
     if (!evaluation.allowed)
       return refused(evaluation, kept ?? 0, meter)
+
     return {
       ...evaluation,
       used: candidate,
@@ -411,6 +430,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const counted = admission.counted
     if (!admission.accept || !counted)
       return
+
     const held = counted.quantity ?? 1
     const giveBack = quantity === undefined ? held : Math.min(held, Math.max(0, Math.floor(quantity)))
     if (!Number.isFinite(giveBack) || giveBack <= 0)
@@ -425,12 +445,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
     // Units decided in this process alone never touched the shared total.
     if (!shared || !counted.shared)
       return
+
     const key: CounterKey = { owner: counted.owner, meter: admission.meter, period: counted.periods[0]! }
     const lease = counted.block ? undefined : leases.get(keyOf(key))
+
     if (lease) {
       lease.remaining += giveBack
       return
     }
+
     shared.incrBy(sharedKey(key), -giveBack, sharedTtl()).catch(error => onError(error, key))
   }
 
@@ -449,12 +472,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
   function markSharedPrimed(keyId: string): void {
     if (sharedPrimed.has(keyId))
       return
+
     while (sharedPrimed.size >= MAX_SHARED_PRIMED) {
       const oldest = sharedPrimed.values().next().value
       if (oldest === undefined)
         break
+
       sharedPrimed.delete(oldest)
     }
+
     sharedPrimed.add(keyId)
   }
 
@@ -463,6 +489,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       if (!activePeriods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
         known.delete(id)
     }
+
     for (const id of sharedPrimed) {
       if (!activePeriods.some(period => id.startsWith(`${period}${SEPARATOR}`)))
         sharedPrimed.delete(id)
@@ -495,6 +522,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const total = await shared!.incrBy(key, units, ttl)
     if (!Number.isSafeInteger(total) || total < units)
       throw new RangeError('[hq:meter] Invalid shared usage total.')
+
     return total
   }
 
@@ -522,6 +550,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const ceiling = graceCeiling(limit, resolved)
     const ttl = sharedTtl()
     let total: number
+
     try {
       await primeShared(key, ttl)
       // Units this process leased and has not spent are reserved, not used:
@@ -529,10 +558,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
       // that admitted its own unit, gave it back and then asked for its
       // batch whole was refused a block that exactly fit what was left.
       const lease = leases.get(keyId)
+
       if (lease && lease.remaining > 0 && !leasing.has(keyId)) {
         const unspent = lease.remaining
         lease.remaining = 0
         lease.total -= unspent
+
         try {
           await shared!.incrBy(sharedKey(key), -unspent, ttl)
         }
@@ -543,6 +574,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
           throw releaseErr
         }
       }
+
       total = await takeUnits(sharedKey(key), units, ttl)
       if (ceiling !== null && total > ceiling)
         await shared!.incrBy(sharedKey(key), -units, ttl)
@@ -551,14 +583,17 @@ export function createCounter(options: CounterOptions): UsageCounter {
       onError(error, key)
       if ((options.sharedFailure ?? 'closed') === 'open')
         return admit(id, meter, limit, resolved, units)
+
       const known = local(keyId) ?? 0
       return { ...evaluate(known, limit, resolved), allowed: false, accept: false, state: 'over', meter }
     }
+
     if (ceiling !== null && total > ceiling) {
       const used = total - units
       recordForPeriods(id, droppedMeter(meter), periods, units)
       return refused(evaluate(total, limit, resolved), used, meter)
     }
+
     recordForPeriods(id, meter, periods, units)
     return { ...evaluate(total, limit, resolved), allowed: true, used: total, meter, accept: true, counted: { owner: id, periods, shared: true, quantity: units, block: true } }
   }
@@ -568,6 +603,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (!shared || id === null)
       return admit(owner, meter, limit, policy, units)
+
     const resolved = resolvePolicy(policy)
     // Policies that never refuse gain nothing from coordination.
     if (resolved.kind === 'soft-ingest' || resolved.kind === 'overage' || limit === null || limit === undefined)
@@ -579,6 +615,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const periods = currentPeriods(at)
     if (units > 1)
       return admitBlock(id, meter, limit, resolved, units, periods)
+
     const key: CounterKey = { owner: id, meter, period: periods[0]! }
     const keyId = keyOf(key)
     const ceiling = graceCeiling(limit, resolved)
@@ -589,10 +626,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
     while (!lease || lease.remaining === 0) {
       try {
         let running = leasing.get(keyId)
+
         if (!running) {
           running = takeLease(key, ceiling).finally(() => leasing.delete(keyId))
           leasing.set(keyId, running)
         }
+
         await running
       }
       catch (error) {
@@ -600,9 +639,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
         const failOpen = (options.sharedFailure ?? 'closed') === 'open'
         if (failOpen)
           return admit(owner, meter, limit, policy)
+
         const knownVal = local(keyId) ?? 0
         return { ...evaluate(knownVal, limit, resolved), allowed: false, accept: false, state: 'over', meter }
       }
+
       lease = leases.get(keyId)
       // If exhausted or at/above ceiling, stop retrying; otherwise loop iteratively if another waiter spent it.
       if (!lease || lease.remaining > 0 || (ceiling !== null && lease.total >= ceiling))
@@ -617,6 +658,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       const over = Math.min(lease.remaining, lease.total - ceiling)
       lease.remaining -= over
       lease.total -= over
+
       try {
         await shared.incrBy(sharedKey(key), -over, sharedTtl())
       }
@@ -651,13 +693,16 @@ export function createCounter(options: CounterOptions): UsageCounter {
   async function releaseLeases(): Promise<void> {
     if (!shared)
       return
+
     const ttl = sharedTtl()
     const entries = [...leases.entries()]
     await runBounded(entries, maxFlushConcurrency, async ([keyId, lease]) => {
       if (lease.remaining === 0)
         return
+
       const giveBack = lease.remaining
       lease.remaining = 0
+
       try {
         await shared.incrBy(sharedKey(parseKey(keyId)), -giveBack, ttl)
       }
@@ -667,6 +712,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
         onError(error, parseKey(keyId))
       }
     })
+
     for (const [keyId, lease] of leases) {
       if (lease.remaining === 0 && !leasing.has(keyId))
         leases.delete(keyId)
@@ -685,6 +731,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
   async function runBounded<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
     if (items.length === 0)
       return
+
     let cursor = 0
     const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
       while (cursor < items.length) {
@@ -700,7 +747,9 @@ export function createCounter(options: CounterOptions): UsageCounter {
     await releaseLeases()
     if (generation !== started)
       return
+
     const periods = currentPeriods()
+
     if (pending.size === 0) {
       pruneExpiredPeriods(periods)
       return
@@ -710,6 +759,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     // usage while sustained outages still keep memory strictly bounded.
     const batch = [...pending.entries()]
     pending.clear()
+
     for (const [id, delta] of batch) {
       reads.delete(id)
       bump(inFlight, id, delta)
@@ -718,11 +768,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
     await runBounded(batch, maxFlushConcurrency, async ([id, delta]) => {
       if (generation !== started)
         return
+
       const key = parseKey(id)
+
       try {
         const total = await store.add({ ...key, delta })
         if (generation !== started)
           return
+
         flushRetries.delete(id)
         if (typeof total === 'number' && Number.isFinite(total))
           setKnown(id, total)
@@ -732,8 +785,10 @@ export function createCounter(options: CounterOptions): UsageCounter {
       catch (error) {
         if (generation !== started)
           return
+
         onError(error, key)
         const attempts = (flushRetries.get(id) ?? 0) + 1
+
         if (attempts <= MAX_FLUSH_RETRIES && (pending.has(id) || pending.size < MAX_REQUEUE_KEYS)) {
           flushRetries.set(id, attempts)
           bump(pending, id, delta)
@@ -759,13 +814,16 @@ export function createCounter(options: CounterOptions): UsageCounter {
       await activeFlush
       return
     }
+
     const run = (async () => {
       do {
         flushPendingAgain = false
         await runFlushPass()
       } while (flushPendingAgain && (pending.size > 0 || leases.size > 0))
     })()
+
     activeFlush = run
+
     try {
       await run
     }
@@ -778,15 +836,18 @@ export function createCounter(options: CounterOptions): UsageCounter {
   // it. Wait for that write and retry if another flush crossed the read.
   async function readTotal(key: CounterKey, onDurable?: (total: number) => void): Promise<number> {
     const id = keyOf(key)
+
     while (true) {
       while (inFlight.has(id) && activeFlush)
         await activeFlush
       const readers = reads.get(id) ?? { active: 0 }
       reads.set(id, readers)
       readers.active++
+
       try {
         const buffered = pending.get(id) ?? 0
         const total = await store.read(key)
+
         if (reads.get(id) === readers) {
           onDurable?.(total)
           return total + buffered
@@ -804,7 +865,9 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const id = ownerId(owner)
     if (id === null)
       return 0
+
     const key = { owner: id, meter, period: period ?? current(id, meter).period }
+
     try {
       return await readTotal(key)
     }
@@ -815,6 +878,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
   }
 
   let timer: ReturnType<typeof setInterval> | undefined
+
   if (flushMs > 0) {
     timer = setInterval(() => {
       void flush()
@@ -823,6 +887,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     if (typeof timer === 'object' && timer && 'unref' in timer)
       (timer as { unref: () => void }).unref()
   }
+
   const exitHooks = options.flushOnExit ?? flushMs > 0
   // A clean shutdown should not lose the last window. Best effort: if the
   // write cannot finish before the process goes, the loss is one interval.
@@ -839,16 +904,20 @@ export function createCounter(options: CounterOptions): UsageCounter {
 
   function buffered(ownerPrefix = ''): CounterDelta[] {
     const totals = new Map<string, number>()
+
     for (const map of [pending, inFlight]) {
       for (const [id, delta] of map)
         totals.set(id, (totals.get(id) ?? 0) + delta)
     }
+
     const out: CounterDelta[] = []
+
     for (const [id, delta] of totals) {
       const key = parseKey(id)
       if (delta !== 0 && key.owner.startsWith(ownerPrefix))
         out.push({ ...key, delta })
     }
+
     return out
   }
 
@@ -898,9 +967,11 @@ export function createMemoryCounterStore(): CounterStore & { totals: () => Count
 export async function dailyTotals(store: CounterStore, owner: string | number, meter: string, from: Date | string, to: Date | string): Promise<Array<{ day: string, used: number }>> {
   if (!store.range)
     throw new Error('[hq:meter] This counter store cannot read a range of periods.')
+
   const days = daysBetween(from, to)
   if (days.length === 0)
     return []
+
   const rows = await store.range(String(owner), meter, days[0]!, days[days.length - 1]!)
   const byDay = new Map(rows.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.period)).map(row => [row.period, row.used]))
   return days.map(day => ({ day, used: byDay.get(day) ?? 0 }))
@@ -918,6 +989,7 @@ export function createMemoryAdmissionStore(): SharedAdmissionStore & { value: (k
     async setIfAbsent(key, value) {
       if (values.has(key))
         return false
+
       values.set(key, value)
       return true
     },
@@ -956,6 +1028,7 @@ export function redisAdmissionStore(client: RedisCommandClient, options: { prefi
       const fullKey = `${prefix}${key}`
       const delta = Math.trunc(by)
       const ttl = String(Math.max(1, Math.ceil(ttlSeconds)))
+
       try {
         return Number(await client.send('EVAL', [INCRBY_WITH_TTL_LUA, '1', fullKey, String(delta), ttl]))
       }
@@ -963,6 +1036,7 @@ export function redisAdmissionStore(client: RedisCommandClient, options: { prefi
         const message = error instanceof Error ? error.message : String(error)
         if (!/unknown command|noscript|not supported/i.test(message))
           throw error
+
         const total = Number(await client.send('INCRBY', [fullKey, String(delta)]))
         const currentTtl = Number(await client.send('TTL', [fullKey]))
         if (currentTtl < 0 || total === delta)

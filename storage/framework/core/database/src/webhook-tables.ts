@@ -87,9 +87,11 @@ export interface WebhookTablesResult {
  */
 export async function migrateWebhookTables(): Promise<WebhookTablesResult> {
   const driver = resolvedDatabaseDriver()
+
   try {
     await db.unsafe(webhookEndpointsTableSql()).execute()
     await db.unsafe(webhookDeliveriesTableSql()).execute()
+
     for (const statement of webhookIndexes) {
       try {
         await db.unsafe(indexSqlForDialect(statement, driver)).execute()
@@ -99,6 +101,7 @@ export async function migrateWebhookTables(): Promise<WebhookTablesResult> {
           throw error
       }
     }
+
     return { success: true }
   }
   catch (error) {

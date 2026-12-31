@@ -63,6 +63,7 @@ function fieldRefusal(resolved: ResolvedModel, error: unknown, columns: string[]
   const missing = missingRelationErrors(resolved.Model, error, columns, humanizeIdentifier)
   if (Object.keys(missing).length > 0)
     return refused(422, 'Validation failed.', missing)
+
   return null
 }
 
@@ -79,6 +80,7 @@ export async function requirePrivilegedModelWriteAccess(
 ): Promise<Response | null> {
   if (isAccountModel(resolved.Model) || resolved.modelName === 'User' || resolved.modelName === 'TeamMember')
     return await requireDashboardAdmin(request)
+
   return null
 }
 
@@ -101,6 +103,7 @@ export async function storeModelRow(resolved: ResolvedModel, body: Record<string
     return refused(422, 'No fillable fields in the request body.')
 
   const values = { ...toSnakeCaseKeys(data), ...fixed }
+
   try {
     const row = await resolved.Model.create(values)
     const key = modelRowKey(resolved.Model)
@@ -117,6 +120,7 @@ export async function updateModelRow(resolved: ResolvedModel, id: RowKey, body: 
   const prepared = prepareModelFields(resolved.Model, body, true, await stringKeyedRelations(resolved.Model))
   if (Object.keys(prepared.errors).length > 0)
     return refused(422, 'Validation failed.', prepared.errors)
+
   const changes = toSnakeCaseKeys(prepared.data)
   // What a trait keeps for itself (a confirmed email, two-factor) is asked
   // for as a switch and changed by the trait's own function.
@@ -138,12 +142,15 @@ export async function updateModelRow(resolved: ResolvedModel, id: RowKey, body: 
     const { turning, errors } = planSwitches(resolved.Model, asked, asked.length > 0 && typeof id === 'number' ? await storedSwitches(resolved.Model, id) : {})
     if (Object.keys(errors).length > 0)
       return refused(422, 'Validation failed.', errors)
+
     if (Object.keys(changes).length > 0) {
       const rowKey = modelRowKey(resolved.Model)
       if (Object.prototype.hasOwnProperty.call(changes, rowKey) && String(changes[rowKey]) !== String(id))
         return refused(422, 'Validation failed.', { [rowKey]: ['Primary key cannot be changed.'] })
+
       await resolved.Model.update(id, changes)
     }
+
     for (const request of turning)
       await request.switch.set(id as number, request.on)
     return { ok: true, id, changed: [...Object.keys(changes), ...turning.map(request => request.switch.column)] }
@@ -202,6 +209,7 @@ export async function destroyModelRow(resolved: ResolvedModel, id: RowKey, viewe
   // changed, so "try again" is a real answer here.
   if (result.reason === 'erasure-failed')
     return failed(result.cause, 'Other records still refer to this user, and anonymizing the account did not finish. Try again: repeating it is safe.', 'ModelDestroyAction.erase')
+
   return failed(result.cause, 'The model record could not be deleted.', 'ModelDestroyAction')
 }
 
@@ -209,5 +217,6 @@ export async function destroyModelRow(resolved: ResolvedModel, id: RowKey, viewe
 export function rowRefusalResponse(refusal: RowRefusal): Response {
   if (refusal.where)
     return dashboardOperationalError(refusal.cause, refusal.message, refusal.where, refusal.status)
+
   return response.json({ message: refusal.message, ...(refusal.errors ? { errors: refusal.errors } : {}) }, refusal.status)
 }

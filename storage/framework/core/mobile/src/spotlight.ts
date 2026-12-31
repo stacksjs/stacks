@@ -107,6 +107,7 @@ export function readSpotlightKinds(raw: unknown): SpotlightKindsResult {
 
   for (const [name, value] of Object.entries(configured)) {
     const kind = value && typeof value === 'object' ? value as Record<string, unknown> : null
+
     if (!kind) {
       problems.push(`spotlight kind "${name}" is not an object`)
       continue
@@ -119,10 +120,12 @@ export function readSpotlightKinds(raw: unknown): SpotlightKindsResult {
       problems.push(`spotlight kind "${name}" is not a usable name: lowercase letters, digits and single dashes, and never "${SLOT_SEPARATOR}"`)
       continue
     }
+
     if (typeof slots !== 'number' || !Number.isInteger(slots) || slots <= 0 || slots > MAX_SPOTLIGHT_SLOTS_PER_KIND) {
       problems.push(`spotlight kind "${name}" needs slots between 1 and ${MAX_SPOTLIGHT_SLOTS_PER_KIND}, not ${String(slots)}`)
       continue
     }
+
     if (typeof route !== 'string' || !route.startsWith('/') || !route.includes(':id')) {
       problems.push(`spotlight kind "${name}" needs a route starting with "/" and carrying ":id", not ${String(route)}`)
       continue
@@ -362,10 +365,12 @@ function sortEntries(kinds: readonly SpotlightKind[], entries: SpotlightEntry[])
 /** The lowest slot nothing holds, or null once every one is taken. */
 function firstFreeSlot(entries: readonly SpotlightEntry[], slots: number): number | null {
   const taken = new Set(entries.map(entry => entry.slot))
+
   for (let slot = 0; slot < slots; slot++) {
     if (!taken.has(slot))
       return slot
   }
+
   return null
 }
 
@@ -528,6 +533,7 @@ export function createSpotlightIndex(options: SpotlightIndexOptions): SpotlightI
       // slots is what repairs it, which is what the next `index` call does.
       entries = []
     }
+
     return entries
   }
 
@@ -553,6 +559,7 @@ export function createSpotlightIndex(options: SpotlightIndexOptions): SpotlightI
       return null
 
     let timer: ReturnType<typeof setTimeout> | undefined
+
     try {
       return await Promise.race([
         work,
@@ -646,15 +653,18 @@ export function createSpotlightIndex(options: SpotlightIndexOptions): SpotlightI
       return 0
 
     let indexed = 0
+
     for (const item of [...items].slice(0, slots).reverse()) {
       if (await index(kind, item))
         indexed++
     }
+
     return indexed
   }
 
   async function clear(): Promise<number> {
     const drop = reachBridge()?.remove
+
     if (!drop) {
       write([])
       return 0
@@ -662,11 +672,13 @@ export function createSpotlightIndex(options: SpotlightIndexOptions): SpotlightI
 
     return serialize(async () => {
       let removed = 0
+
       for (const entry of read()) {
         const action = spotlightAction(kinds, entry.kind, entry.slot)
         if (action && await settled(drop(action)) !== null)
           removed++
       }
+
       write([])
       return removed
     })

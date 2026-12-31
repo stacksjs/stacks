@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, ShippingMethod } from '@stacksjs/orm'
+
 type ShippingMethodJsonResponse = ModelRow<typeof ShippingMethod>
 type NewShippingMethod = NewModelData<typeof ShippingMethod>
 import { randomUUIDv7 } from 'bun'
@@ -33,6 +34,7 @@ export async function store(data: NewShippingMethod): Promise<ShippingMethodJson
       .executeTakeFirst()
     if (!model)
       throw new Error('Failed to resolve created shipping method')
+
     return asModelRow<ShippingMethodJsonResponse>(model)
   }
   catch (error) {

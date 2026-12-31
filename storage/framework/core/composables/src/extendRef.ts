@@ -15,5 +15,6 @@ export function extendRef<T, E extends Record<string, unknown>>(
     if (key !== 'value')
       (r as unknown as Record<string, unknown>)[key] = value
   }
+
   return r as Ref<T> & E
 }

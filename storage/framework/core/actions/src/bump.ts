@@ -37,6 +37,7 @@ const isVerbose = (options as { verbose?: boolean })?.verbose === true
 async function readPackage(file: string): Promise<{ name?: string, version?: string } | undefined> {
   if (!existsSync(file))
     return undefined
+
   return await Bun.file(file).json() as { name?: string, version?: string }
 }
 
@@ -76,10 +77,12 @@ async function git(args: string[], cwd = p.projectPath(), options: { throwOnErro
 
 const libraryPlan = isFrameworkRelease ? undefined : await planNativeLibraryRelease({ cwd: p.projectPath(), bump: resolvedBumpArg, preid: options?.preid })
 const pushTarget = isDryRun ? undefined : releasePushTarget(p.projectPath(), isFrameworkRelease ? 'main' : libraryPlan?.sourceCi.branch)
+
 if (pushTarget) {
   assertReleaseAvailable(p.projectPath(), pushTarget, resolvedBumpArg)
   assertNothingElseStaged(p.projectPath(), isFrameworkRelease)
 }
+
 const startingRef = pushTarget ? { branch: (await git(['symbolic-ref', 'HEAD'])).trim(), commit: (await git(['rev-parse', 'HEAD'])).trim() } : undefined
 
 /**
@@ -216,6 +219,7 @@ await preparing(() => versionBump({
 // On a dry run bumpx doesn't write the manifest, so trust the resolved arg for
 // the next version; otherwise read it back from the freshly bumped manifest.
 const nextVersion = isDryRun ? resolvedBumpArg : await preparing(() => readVersion(primaryManifest))
+
 if (nextVersion !== resolvedBumpArg) {
   restoreReleaseFiles()
   throw new Error(`Expected the prepared release version ${resolvedBumpArg}, found ${nextVersion}`)
@@ -299,6 +303,7 @@ async function refreshPantryLock(): Promise<void> {
     return
 
   const previousLock = readFileSync(lockPath)
+
   try {
     await execSync([pantryToolchain?.ok ? pantryToolchain.bin : 'pantry', 'install', '--ignore-scripts', '--quiet'], {
       cwd: p.projectPath(),
@@ -338,6 +343,7 @@ async function refreshPantryLock(): Promise<void> {
     ? (Bun.JSONC.parse(readFileSync(bunLockPath, 'utf8')) as { workspaces?: Record<string, Record<string, unknown>> }).workspaces
     : undefined
   const violations = pantryLockViolations(readFileSync(lockPath, 'utf8'), previousLock.toString('utf8'), declarations)
+
   if (violations.length > 0) {
     writeFileSync(lockPath, previousLock)
     throw new Error(
@@ -385,6 +391,7 @@ if (!isDryRun && isFrameworkRelease && committedBunLock) {
   // Regenerate the canonical lockfile so frozen installs see the same workspace
   // state as the manifests. Restore the previous lock if resolution fails.
   unlinkSync(lockPath)
+
   try {
     await execSync(['bun', 'install', '--lockfile-only'], {
       cwd: p.projectPath(),
@@ -451,6 +458,7 @@ if (!isDryRun && committedBunLock) {
   const expectedLockfileVersion = lockfileVersion(previousLock.toString('utf8'))
   const regeneratedLock = readFileSync(lockPath, 'utf8')
   const producedVersion = lockfileVersion(regeneratedLock)
+
   if (expectedLockfileVersion == null || producedVersion !== expectedLockfileVersion) {
     restoreReleaseFiles()
 
@@ -528,6 +536,7 @@ function pinLockstepDeps(version: string): void {
   ]
 
   let pinned = 0
+
   for (const manifestPath of manifests) {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as {
       dependencies?: Record<string, string>
@@ -535,6 +544,7 @@ function pinLockstepDeps(version: string): void {
     }
 
     let changed = false
+
     for (const field of ['dependencies', 'devDependencies'] as const) {
       const deps = manifest[field]
       if (!deps)
@@ -593,6 +603,7 @@ async function stageReleaseArtifacts(): Promise<void> {
   const pathspecs = isFrameworkRelease
     ? [':(glob)storage/framework/**/package.json', 'package.json']
     : ['package.json']
+
   for (const file of ['CHANGELOG.md', 'bun.lock', 'pantry.lock']) {
     if (!existsSync(p.projectPath(file)))
       continue
@@ -630,7 +641,9 @@ async function stageReleaseArtifacts(): Promise<void> {
 if (pushTarget && startingRef) {
   if ((await git(['symbolic-ref', 'HEAD'])).trim() !== startingRef.branch || (await git(['rev-parse', 'HEAD'])).trim() !== startingRef.commit)
     throw new Error('The release checkout changed during preparation. Review the prepared files before retrying.')
+
   assertReleaseAvailable(p.projectPath(), pushTarget, nextVersion)
+
   try {
     await stageReleaseArtifacts()
     await git(['commit', '-m', `chore: release v${nextVersion}`])
@@ -641,9 +654,11 @@ if (pushTarget && startingRef) {
     restoreReleaseFiles()
     throw error
   }
+
   const commit = (await git(['rev-parse', 'HEAD'])).trim()
   const tag = `v${nextVersion}`
   let tagged = false
+
   try {
     await git(['tag', tag, commit])
     tagged = true
@@ -653,10 +668,12 @@ if (pushTarget && startingRef) {
     // A disconnected client might have lost the acknowledgement after Git
     // accepted the atomic push. Leave the published commit in place if so.
     let remote: ReturnType<typeof readReleaseRefs> | undefined
+
     if (tagged) {
       try { remote = readReleaseRefs(p.projectPath(), pushTarget, nextVersion) }
       catch { /* Keep the local tag if remote acceptance cannot be confirmed. */ }
     }
+
     if (remote?.tag !== commit) {
       const recovery = `refs/stacks/release-recovery/${tag}/${commit}`
       await git(['update-ref', recovery, commit])
@@ -671,6 +688,7 @@ function hasPantryReleaseWorkflow(root: string): boolean {
   const workflowPath = join(root, '.github/workflows/release.yml')
   if (!existsSync(workflowPath))
     return false
+
   try {
     const content = readFileSync(workflowPath, 'utf-8')
     return content.includes('pantry-pm/pantry/packages/action') && /\brelease\s*:\s*['"]?true['"]?/.test(content)

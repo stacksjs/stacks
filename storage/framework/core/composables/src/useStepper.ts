@@ -48,6 +48,7 @@ export function useStepper<const T>(steps: readonly T[], initialStep?: NoInfer<T
 
   function goTo(step: T): void {
     const idx = stepsRef.value.indexOf(step)
+
     if (idx >= 0) {
       index.value = idx
     }

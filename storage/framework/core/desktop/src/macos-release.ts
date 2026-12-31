@@ -28,6 +28,7 @@ export interface MacosReleasePlan {
  */
 export function macosReleasePlan(options: { output: string, appName: string, version: string, architecture: string }): MacosReleasePlan {
   if (!['arm64', 'x64'].includes(options.architecture)) throw new Error(`A macOS app is built for arm64 or x64, not "${options.architecture}"`)
+
   const target = `darwin-${options.architecture}` as DesktopTargetName
   const names = releaseArtifactNames({ appName: options.appName, version: options.version }, target)
   const staged = join(options.output, 'release', target)

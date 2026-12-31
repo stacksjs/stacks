@@ -348,9 +348,11 @@ function pivotColumnToTsType(attribute: { default?: unknown, nullable?: boolean 
 function derivePivotTables(modelName: string, model: Model, dialect: Dialect): Array<{ table: string, columns: Record<string, string> }> {
   const rel = (model as Model).belongsToMany
   if (!rel) return []
+
   const out: Array<{ table: string, columns: Record<string, string> }> = []
 
   const entries = Array.isArray(rel) ? rel : Object.values(rel)
+
   for (const entry of entries) {
     let related: string
     let table: string | undefined
@@ -365,6 +367,7 @@ function derivePivotTables(modelName: string, model: Model, dialect: Dialect): A
     else if (entry && typeof entry === 'object' && 'model' in entry) {
       const obj = entry as { model: string, pivotTable?: string, firstForeignKey?: string, secondForeignKey?: string }
       related = obj.model
+
       if ('pivotTable' in obj || 'firstForeignKey' in obj || 'secondForeignKey' in obj) {
         table = obj.pivotTable
         firstFk = obj.firstForeignKey
@@ -448,11 +451,13 @@ function deriveSystemColumns(model: Model, dialect: Dialect): Record<string, str
   const traits = model.traits ?? {}
   if (traits.useUuid) out.uuid = 'string'
   const ts = traits.useTimestamps ?? traits.timestampable
+
   if (ts !== false) {
     // Default ON in Stacks. Only the explicit `false` opts out.
     out.created_at = 'string'
     out.updated_at = 'string | null'
   }
+
   if (traits.useSoftDeletes ?? traits.softDeletable) {
     out.deleted_at = 'string | null'
   }
@@ -466,9 +471,11 @@ function deriveSystemColumns(model: Model, dialect: Dialect): Record<string, str
 function deriveAttributeColumns(model: Model, dialect: Dialect): Record<string, string> {
   const out: Record<string, string> = {}
   const attributes = model.attributes ?? {}
+
   for (const [name, attr] of Object.entries(attributes)) {
     out[snakeCase(name)] = attributeToTsType(attr as Attribute, dialect)
   }
+
   return out
 }
 
@@ -578,6 +585,7 @@ async function loadModelsFrom(
   const entries = fs.readdirSync(dir, { withFileTypes: true })
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name)
+
     if (entry.isDirectory()) {
       if (recursive) {
         const sub = await loadModelsFrom(fullPath, true, failures)
@@ -585,8 +593,10 @@ async function loadModelsFrom(
       }
       continue
     }
+
     if (!entry.name.endsWith('.ts')) continue
     if (entry.name.startsWith('_') || entry.name.startsWith('index')) continue
+
     try {
       /*
        * Imported by absolute path.
@@ -597,6 +607,7 @@ async function loadModelsFrom(
        */
       const module = await import(path.isAbsolute(fullPath) ? fullPath : path.resolve(fullPath))
       const def = (module.default || module) as Model
+
       if (def?.name && (def.attributes || def.table)) {
         out.push({ filePath: fullPath, model: def })
       }
@@ -636,6 +647,7 @@ export async function buildDatabaseSchema(options: GenerateSchemaOptions = {}): 
 
   // User models override defaults for the same model name.
   const byName = new Map<string, { filePath: string, model: Model }>()
+
   for (const item of allModels) {
     byName.set(item.model.name ?? path.basename(item.filePath).replace(/\.ts$/, ''), item)
   }
@@ -647,6 +659,7 @@ export async function buildDatabaseSchema(options: GenerateSchemaOptions = {}): 
   }
 
   const tables: GenerateSchemaResult['tables'] = []
+
   for (const [name, { model }] of byName) {
     const tableName = model.table ?? `${snakeCase(name)}s`
     const columns: Record<string, string> = {
@@ -662,12 +675,15 @@ export async function buildDatabaseSchema(options: GenerateSchemaOptions = {}): 
   // by table key — `BelongsToMany 'User' on Role` and `BelongsToMany
   // 'Role' on User` both target `role_user`.
   const pivotByTable = new Map<string, { table: string, model: string, columns: Record<string, string> }>()
+
   for (const [name, { model }] of byName) {
     for (const pivot of derivePivotTables(name, model, dialect)) {
       if (pivotByTable.has(pivot.table)) continue
+
       pivotByTable.set(pivot.table, { table: pivot.table, model: `(${pivot.table} pivot)`, columns: pivot.columns })
     }
   }
+
   tables.push(...pivotByTable.values())
 
   /*
@@ -696,12 +712,14 @@ export async function buildDatabaseSchema(options: GenerateSchemaOptions = {}): 
 
     for (const entry of derived.tables) {
       const owner = owned.get(entry.table)
+
       if (owner) {
         for (const [column, type] of Object.entries(entry.columns)) {
           if (!(column in owner.columns)) owner.columns[column] = type
         }
         continue
       }
+
       const table = { table: entry.table, model: `(${entry.table} migration)`, columns: entry.columns }
       owned.set(entry.table, table)
       tables.push(table)

@@ -37,18 +37,22 @@ export function completion(buddy: CLI): void {
       const commands = buddy.commands || []
       const seen = new Set<string>()
       const entries: Array<{ name: string, description: string }> = []
+
       for (const cmd of commands as Array<{ name?: string, namespace?: string, description?: string }>) {
         if (!cmd.name || cmd.name.includes('*'))
           continue
+
         const fullName = cmd.namespace ? `${cmd.namespace}:${cmd.name}` : cmd.name
         if (seen.has(fullName))
           continue
+
         seen.add(fullName)
         entries.push({
           name: fullName,
           description: (cmd.description || `${fullName} command`).replace(/\s+/g, ' ').trim(),
         })
       }
+
       entries.sort((a, b) => a.name.localeCompare(b.name))
       const commandNames = entries.map(entry => entry.name)
 

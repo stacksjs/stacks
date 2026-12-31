@@ -45,6 +45,7 @@ export function serveAppRestart(root: string, serviceName: ServiceName, restart:
     async fetch(request, server) {
       if (request.method !== 'POST' || new URL(request.url).pathname !== restartPath)
         return new Response(null, { status: 404 })
+
       if (request.headers.has('origin') || request.headers.get('host') !== `${loopback}:${server.port}`
         || !constantTimeEquals(request.headers.get('authorization') ?? '', `Bearer ${token}`))
         return new Response(null, { status: 403 })
@@ -58,6 +59,7 @@ export function serveAppRestart(root: string, serviceName: ServiceName, restart:
       }
     },
   })
+
   try {
     recordProjectService(root, {
       name,
@@ -72,6 +74,7 @@ export function serveAppRestart(root: string, serviceName: ServiceName, restart:
     void server.stop(true)
     throw error
   }
+
   return () => {
     clearProjectService(root, name)
     void server.stop(true)

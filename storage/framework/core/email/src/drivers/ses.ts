@@ -64,8 +64,10 @@ export class SESDriver extends BaseEmailDriver {
       // Only attempt to render template if one is provided
       let htmlContent: string | undefined
       let textContent: string | undefined
+
       if (message.template) {
         const templ = await templateByName(message.template, options)
+
         if (templ && 'html' in templ) {
           htmlContent = templ.html
           textContent = templ.text
@@ -127,9 +129,11 @@ export class SESDriver extends BaseEmailDriver {
         Text?: { Data: string, Charset?: string }
         Html?: { Data: string, Charset?: string }
       } = {}
+
       if (finalHtml) {
         body.Html = { Charset: config.email.charset || 'UTF-8', Data: finalHtml }
       }
+
       if (finalText) {
         body.Text = { Charset: config.email.charset || 'UTF-8', Data: finalText }
       }
@@ -174,6 +178,7 @@ export class SESDriver extends BaseEmailDriver {
    */
   private formatSourceAddress(from: { address: string, name?: string }): string {
     if (!from.name) return from.address
+
     const needsQuoting = /[",()<>[\]:;@\\]/.test(from.name)
     const safeName = needsQuoting
       ? `"${from.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`

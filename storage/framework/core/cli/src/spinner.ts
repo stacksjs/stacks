@@ -29,6 +29,7 @@ export function spinner(message?: string): Spinner {
 
   const render = () => {
     if (!isInteractive) return
+
     clearLine()
     const frame = spinnerFrames[frameIndex]
     process.stdout.write(`${frame} ${currentMessage}`)
@@ -41,6 +42,7 @@ export function spinner(message?: string): Spinner {
       if (isSpinning) return
 
       isSpinning = true
+
       if (isInteractive) {
         render()
         intervalId = setInterval(render, 80)
@@ -53,16 +55,19 @@ export function spinner(message?: string): Spinner {
 
     stop(msg?: string) {
       isSpinning = false
+
       if (intervalId) {
         clearInterval(intervalId)
         intervalId = null
       }
+
       clearLine()
       if (msg) console.log(msg)
     },
 
     update(msg: string) {
       currentMessage = msg
+
       if (!isInteractive && isSpinning) {
         console.log(`  ${msg}`)
       }
@@ -71,10 +76,12 @@ export function spinner(message?: string): Spinner {
     succeed(msg?: string) {
       const finalMsg = msg || currentMessage
       isSpinning = false
+
       if (intervalId) {
         clearInterval(intervalId)
         intervalId = null
       }
+
       clearLine()
       console.log(`✓ ${finalMsg}`)
     },
@@ -82,10 +89,12 @@ export function spinner(message?: string): Spinner {
     fail(msg?: string) {
       const finalMsg = msg || currentMessage
       isSpinning = false
+
       if (intervalId) {
         clearInterval(intervalId)
         intervalId = null
       }
+
       clearLine()
       console.error(`✗ ${finalMsg}`)
     },
@@ -96,6 +105,7 @@ export function spinner(message?: string): Spinner {
 
     set text(value: string) {
       currentMessage = value
+
       if (isInteractive && isSpinning) {
         render()
       }

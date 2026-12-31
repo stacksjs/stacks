@@ -91,6 +91,7 @@ async function generateTemplate(options: {
   projectName: string
   image?: string
 }): Promise<string> {
+
   const { environment, image } = options
   const cloudConfig = await getCloudConfig()
   if (!cloudConfig) {
@@ -130,15 +131,19 @@ function formatResourceStatus(status: string): string {
   if (status.includes('COMPLETE') && !status.includes('ROLLBACK')) {
     return `${colors.green}${status}${colors.reset}`
   }
+
   if (status.includes('IN_PROGRESS')) {
     return `${colors.yellow}${status}${colors.reset}`
   }
+
   if (status.includes('FAILED') || status.includes('ROLLBACK')) {
     return `${colors.red}${status}${colors.reset}`
   }
+
   if (status.includes('DELETE')) {
     return `${colors.gray}${status}${colors.reset}`
   }
+
   return status
 }
 
@@ -154,6 +159,7 @@ async function setupDnsAndSsl(options: {
   albDnsName: string
   stackName: string
 }): Promise<void> {
+
   const { region, domain, sslDomains, hostedZoneId, albDnsName, stackName } = options
 
   console.log('')
@@ -183,6 +189,7 @@ async function setupDnsAndSsl(options: {
 
     // 4. Add DNS validation records
     console.log('  Adding DNS validation records...')
+
     for (const opt of cert.DomainValidationOptions || []) {
       if (opt.ResourceRecord) {
         await r53.changeResourceRecordSets({
@@ -201,12 +208,15 @@ async function setupDnsAndSsl(options: {
         })
       }
     }
+
     console.log('✓ Validation records added')
 
     // 5. Wait for certificate validation
     console.log('  Waiting for certificate validation (this may take 1-5 minutes)...')
+
     for (let i = 0; i < 30; i++) {
       const c = await acm.describeCertificate({ CertificateArn: certResult.CertificateArn })
+
       if (c.Status === 'ISSUED') {
         console.log('✓ Certificate issued!')
 
@@ -287,6 +297,7 @@ async function setupDnsAndSsl(options: {
 
         // 9. Update CloudFront distribution with SSL certificate and domain aliases
         const cfDistId = resources.StackResourceSummaries.find(r => r.LogicalResourceId === 'CloudFrontDistribution')?.PhysicalResourceId
+
         if (cfDistId) {
           console.log('  Updating CloudFront distribution with SSL certificate...')
 
@@ -509,6 +520,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
       storageFailoverReplicasFromTemplate,
     } = await import('@stacksjs/ts-cloud')
     const failoverReplicas = storageFailoverReplicasFromTemplate(templateBody)
+
     if (failoverReplicas.length > 0) {
       console.log(`Ensuring ${failoverReplicas.length} failover replica bucket(s)...`)
       await ensureFailoverReplicaBuckets(failoverReplicas, message => console.log(`  ${message}`))
@@ -516,6 +528,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
 
     // A template over CloudFormation's inline limit is read from S3 instead.
     let templateUrl: string | undefined
+
     if (Buffer.byteLength(templateBody, 'utf-8') > CLOUDFORMATION_INLINE_TEMPLATE_BYTES) {
       if (verbose) console.log(`Template exceeds inline limit (${Buffer.byteLength(templateBody, 'utf-8')} bytes), uploading to S3...`)
       const { S3Client: S3 } = await import('@stacksjs/ts-cloud')
@@ -544,6 +557,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
 
     const stack = await settledStack(cf, stackName)
     let stackExists = stack !== undefined
+
     if (stack) {
       if (verbose) console.log(`Current status: ${formatResourceStatus(stack.StackStatus!)}`)
 
@@ -566,6 +580,7 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
       // Update existing stack
       console.log('Updating stack...')
       console.log('')
+
       try {
         // ts-cloud-core uses templateURL (not templateUrl)
         const updateParam = templateUrl
@@ -639,10 +654,12 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
 
     if (failoverReplicas.length > 0) {
       const failoverOutputs: Record<string, string> = {}
+
       for (const output of (await cf.describeStacks({ stackName })).Stacks?.[0]?.Outputs || []) {
         if (output.OutputKey && output.OutputValue)
           failoverOutputs[output.OutputKey] = output.OutputValue
       }
+
       await grantFailoverReplicaAccess(failoverReplicas, failoverOutputs, message => console.log(`  ${message}`))
       // S3 replication only copies writes made after it was configured.
       await seedFailoverReplicas(failoverReplicas, message => console.log(`  ${message}`))
@@ -656,9 +673,11 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
     // Get stack outputs
     try {
       const stack = (await cf.describeStacks({ stackName })).Stacks?.[0]
+
       if (stack && stack.StackStatus) {
         // Parse outputs from stack description
         const outputs: Record<string, string> = {}
+
         for (const output of stack.Outputs || []) {
           if (output.OutputKey && output.OutputValue) {
             outputs[output.OutputKey] = output.OutputValue
@@ -677,9 +696,11 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
         if (outputs.LoadBalancerDNS) {
           console.log(`    Load Balancer: ${outputs.LoadBalancerDNS}`)
         }
+
         if (outputs.WebServerPublicIP) {
           console.log(`    Server IP:   ${outputs.WebServerPublicIP}`)
         }
+
         if (outputs.AssetsBucketName && verbose) {
           console.log(`    Assets:      ${outputs.AssetsBucketName}`)
         }
@@ -815,6 +836,7 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
 
     // Clean up any HTTPS listeners before deletion to avoid DELETE_FAILED
     if (verbose) console.log('Checking for resources to clean up before deletion...')
+
     try {
       const client = new AWSClient()
 
@@ -850,6 +872,7 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
 
         // Delete any HTTPS listeners (manually added, not part of stack)
         let deletedListeners = 0
+
         for (const listener of listenerList) {
           if (listener.Protocol === 'HTTPS') {
             if (verbose) console.log(`  Removing HTTPS listener on port ${listener.Port}...`)
@@ -998,11 +1021,13 @@ export async function undeployStack(options: UndeployStackOptions): Promise<void
       }
       catch (retryError: unknown) {
         const retryErrorStr = String(getErrorMessage(retryError) || retryError)
+
         if (retryErrorStr.includes('does not exist')) {
           console.log('')
           console.log('✓ Stack deleted successfully!')
           return
         }
+
         throw retryError
       }
     }

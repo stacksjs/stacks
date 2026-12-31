@@ -61,12 +61,14 @@ export function parseLaravelMigration(source: string): ParsedMigration | null {
 
   for (const line of lines) {
     const trimmed = line.replace(/;\s*$/, '')
+
     if (!trimmed.startsWith('$table->')) {
       skipped.push(line)
       continue
     }
 
     const parsed = parseColumnLine(trimmed)
+
     if (!parsed) {
       skipped.push(line)
       continue
@@ -118,6 +120,7 @@ function parseColumnLine(line: string): ParsedLine | null {
       ],
     }
   }
+
   if (method === 'softDeletes') {
     return {
       kind: 'columns',
@@ -126,6 +129,7 @@ function parseColumnLine(line: string): ParsedLine | null {
       ],
     }
   }
+
   if (method === 'rememberToken') {
     return {
       kind: 'columns',
@@ -134,6 +138,7 @@ function parseColumnLine(line: string): ParsedLine | null {
       ],
     }
   }
+
   if (method === 'id' || method === 'increments' || method === 'bigIncrements') {
     const name = parseStringArg(args) || 'id'
     return {
@@ -148,6 +153,7 @@ function parseColumnLine(line: string): ParsedLine | null {
   if (method === 'index' || method === 'unique') {
     const cols = parseIndexArg(args)
     if (cols.length === 0) return { kind: 'skip' }
+
     return {
       kind: 'index',
       index: { name: '', columns: cols, unique: method === 'unique' },
@@ -185,6 +191,7 @@ function parseColumnLine(line: string): ParsedLine | null {
 function applyModifiers(rest: string, column: Column): void {
   const modStart = /->([a-zA-Z_]+)\s*\(/g
   let match: RegExpExecArray | null
+
   while ((match = modStart.exec(rest)) !== null) {
     const mod = match[1]
     if (!mod) continue
@@ -193,8 +200,10 @@ function applyModifiers(rest: string, column: Column): void {
     let depth = 1
     let quote: string | null = null
     const argStart = i
+
     while (i < rest.length && depth > 0) {
       const ch = rest[i]!
+
       if (quote) {
         if (ch === '\\') i++
         else if (ch === quote) quote = null
@@ -208,9 +217,12 @@ function applyModifiers(rest: string, column: Column): void {
       else if (ch === ')') {
         depth--
       }
+
       i++
     }
+
     if (depth !== 0) break
+
     const args = rest.slice(argStart, i - 1).trim()
     modStart.lastIndex = i
 
@@ -256,8 +268,10 @@ function parseIndexArg(args: string): string[] {
   // `'col'` or `['a', 'b']`
   const single = parseStringArg(args)
   if (single) return [single]
+
   const arr = args.match(/\[([^\]]*)\]/)
   if (!arr?.[1]) return []
+
   return arr[1]
     .split(',')
     .map(s => s.trim().replace(/^['"]|['"]$/g, ''))
@@ -266,11 +280,14 @@ function parseIndexArg(args: string): string[] {
 
 function parseDefaultArg(args: string): string {
   const singleMatch = args.match(/^'((?:\\'|[^'])*)'/)
+
   if (singleMatch?.[1] !== undefined) {
     const unescaped = singleMatch[1].replace(/\\'/g, '\'')
     return `'${unescaped.replace(/'/g, '\'\'')}'`
   }
+
   const doubleMatch = args.match(/^"((?:\\"|[^"])*)"/)
+
   if (doubleMatch?.[1] !== undefined) {
     const unescaped = doubleMatch[1].replace(/\\"/g, '"')
     return `'${unescaped.replace(/'/g, '\'\'')}'`
@@ -371,5 +388,6 @@ export function laravelFilenameToStacks(filename: string, sequence: number, tabl
     return `${padded}-create-${table}-table.sql`
   if (base.includes('add_') || base.includes('alter_'))
     return `${padded}-alter-${table}-migration.sql`
+
   return `${padded}-create-${table}-table.sql`
 }

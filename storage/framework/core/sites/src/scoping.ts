@@ -18,6 +18,7 @@ export function forSite<QB extends { where(_column: string, _operator: string, _
 ): QB {
   if (siteId == null)
     throw new SiteNotResolvedError('No site in request context')
+
   return qb.where(column, '=', siteId)
 }
 

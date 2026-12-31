@@ -48,6 +48,7 @@ function requestArguments(document: OpenApiDocument, path: string): string[] {
       return []
 
     const parameters = operationParameters(item, operation, document)
+
     for (const parameter of parameters) {
       if (!['path', 'query', 'header'].includes(parameter.in))
         throw new TypeError(`Unsupported parameter serialization: ${parameter.in} ${parameter.name}`)
@@ -61,16 +62,19 @@ function requestArguments(document: OpenApiDocument, path: string): string[] {
     const fields: string[] = []
     const required = (p: OpenApiParameter) => p.in === 'path' || p.required
     const requestSchema = (schema?: SchemaObject) => schemaType(schema, { document, direction: 'request' })
+
     for (const [location, group] of [['path', 'params'], ['query', 'query'], ['header', 'headers']]) {
       const entries = parameters.filter(p => p.in === location)
       if (!entries.length)
         continue
+
       const types = entries.map((p) => {
         const type = requestSchema(p.schema)
         // resolveUrl omits nullish query values even if the key is present.
         const value = required(p) && location === 'query' ? `NonNullable<${type}>` : type
         return `${JSON.stringify(p.name)}${required(p) ? '' : '?'}: ${value}`
       })
+
       fields.push(`${group}${entries.some(required) ? '' : '?'}: { ${types.join('; ')} }`)
     }
 
@@ -84,10 +88,12 @@ function requestArguments(document: OpenApiDocument, path: string): string[] {
 
     // send() infers POST only for a defined body, otherwise it sends GET.
     const definedBody = `body: (${bodyType}) & ({} | null)`
+
     if (method === 'post') {
       const withBody = args("method?: 'POST'", definedBody)
       return body?.required ? [withBody] : [withBody, args("method: 'POST'", 'body?: never')]
     }
+
     return [args(`method: '${method.toUpperCase()}'`, body?.required ? definedBody : `body?: ${bodyType}`)]
   })
 }

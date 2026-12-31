@@ -51,11 +51,13 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   async function sync(refresh: boolean): Promise<void> {
     if (switching) return
+
     if (running) {
       if (refresh)
         pendingRefresh = true
       return running
     }
+
     const attempt = epoch
     running = Promise.resolve().then(() => synchronize(refresh, attempt))
     return running
@@ -63,11 +65,14 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   async function synchronize(refresh: boolean, attempt: number): Promise<void> {
     let lastSent: DashboardPreferences | undefined
+
     try {
       if (attempt !== epoch || switching) return
+
       if (refresh || !scope) {
         const value = await dashboardApi<DashboardPreferencesResponse>(ENDPOINT, { timeoutMs: 5000 })
         if (attempt !== epoch) return
+
         if (storage && scope !== value.scope) {
           applyDashboardPreferenceSeed(storage, value)
           const queued = readPreferenceQueue(storage, value.scope)
@@ -75,12 +80,14 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
           pending = { ...queued.preferences, ...unscoped }
           initialize = queued.initialize && !Object.keys(unscoped).length
         }
+
         scope = value.scope
         if (Object.keys(pending).length) savePending()
         const cached = storage ? readPreferenceQueue(storage, scope).preferences : {}
         apply({ ...value.preferences, ...cached, ...pending })
         ready.set(true)
       }
+
       while (scope && Object.keys(pending).length) {
         const sent = pending
         lastSent = sent
@@ -91,21 +98,26 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
         })
         lastSent = undefined
         if (attempt !== epoch) return
+
         const remaining = { ...pending }
+
         for (const group of PREFERENCE_GROUPS) {
           if (JSON.stringify(remaining[group]) === JSON.stringify(sent[group]))
             delete remaining[group]
         }
+
         pending = remaining
         initialize = false
         const cached = storage ? acknowledgeDashboardPreferences(storage, scope, sent) : {}
         if (!storage || storage.getItem(PREFERENCE_SCOPE_KEY) === scope)
           apply({ ...saved.preferences, ...cached, ...pending })
       }
+
       failures = 0
     }
     catch (error) {
       if (attempt !== epoch) return
+
       if (error instanceof DashboardApiError && error.status === 401) {
         if (storage) applyDashboardPreferenceSeed(storage, null)
         scope = undefined
@@ -116,23 +128,28 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
         apply({})
         return
       }
+
       if (error instanceof DashboardApiError && error.status === 409) {
         scope = undefined
         // Preserve edits added while the conflicting PATCH was in flight.
         if (lastSent) {
           const remaining = { ...pending }
+
           for (const group of PREFERENCE_GROUPS) {
             if (JSON.stringify(remaining[group]) === JSON.stringify(lastSent[group]))
               delete remaining[group]
           }
+
           pending = remaining
         }
         else {
           pending = {}
         }
+
         initialize = false
         pendingRefresh = true
       }
+
       failures++
       if (failures === 3 && Object.keys(pending).length)
         pushToast('warning', 'Dashboard preferences are saved on this device. We’ll keep trying to sync them.')
@@ -140,6 +157,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
     }
     finally {
       running = undefined
+
       if (!switching && (attempt !== epoch || pendingRefresh)) {
         pendingRefresh = false
         void sync(true)
@@ -149,6 +167,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   function start(): void {
     if (started || typeof window === 'undefined') return
+
     started = true
     window.addEventListener('online', () => {
       clearTimeout(retry)
@@ -176,14 +195,17 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   function save<K extends keyof DashboardPreferences>(group: K, value: NonNullable<DashboardPreferences[K]>): Promise<void> | undefined {
     if (typeof window === 'undefined') return
+
     start()
     pending = { ...pending, [group]: value }
     initialize = false
     savePending()
+
     if (group === 'onboarding') {
       if (storage) writePreferenceCache(storage, { ...readPreferenceCache(storage), onboarding: value as OnboardingPreferences })
       onboarding.set(value as OnboardingPreferences)
     }
+
     clearTimeout(retry)
     return sync(false)
   }

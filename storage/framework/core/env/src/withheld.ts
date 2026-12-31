@@ -32,11 +32,13 @@ export function withholdEnv(keys: readonly string[]): Record<string, string> {
  */
 export function applyWithheldEnv(env: Record<string, string | undefined> = process.env): string[] {
   const removed: string[] = []
+
   for (const key of withheldEnvKeys(env)) {
     if (key in env) {
       delete env[key]
       removed.push(key)
     }
   }
+
   return removed
 }

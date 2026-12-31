@@ -23,6 +23,7 @@ export function assertScopedDomainRoutes(domains: DomainRoutes | undefined, comp
     const route = routes.find(route => route.pattern === normalizedHost)
     return !Array.isArray(route?.only)
   })
+
   if (unavailable.length > 0) {
     throw new Error(
       `Unable to compile read-only domain scopes from config/server.ts for ${unavailable.join(', ')}. `

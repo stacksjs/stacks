@@ -8,6 +8,7 @@ import { photonDriver } from './drivers/photon'
 /** The driver `config/maps.ts` names. */
 export function geocodingDriverFromConfig(config: MapsConfig = {}): GeocodingDriver {
   const name = config.driver ?? (process.env.MAPS_DRIVER || 'nominatim')
+
   switch (name) {
     case 'mapshq': {
       const explicitKey = config.drivers?.mapshq?.key
@@ -39,6 +40,7 @@ function operation<K extends GeocodingOperation>(driver: GeocodingDriver, name: 
   const fn = driver[name]
   if (typeof fn !== 'function')
     throw new UnsupportedGeocodingOperationError(driver.name, name)
+
   return fn.bind(driver) as NonNullable<GeocodingDriver[K]>
 }
 

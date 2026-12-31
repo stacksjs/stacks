@@ -23,6 +23,7 @@ import { streamText } from './utils/stream'
 function textContent(content: string | AIMessageContent[]): string {
   if (typeof content === 'string')
     return content
+
   return content.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
 }
 
@@ -35,6 +36,7 @@ function normalizeMessagesInput(promptOrMessages: string | AIMessage[]): AIMessa
 export function resolveAIProvider(config: ConfiguredAIOptions, override?: AIProvider): AIProvider {
   if (override)
     return override
+
   const configured = String(config.default || '').toLowerCase()
   if (configured === 'bedrock' || isBedrockModelId(configured))
     return 'bedrock'
@@ -44,6 +46,7 @@ export function resolveAIProvider(config: ConfiguredAIOptions, override?: AIProv
     return 'openai'
   if (configured === 'ollama')
     return 'ollama'
+
   throw new Error(`Unsupported configured AI driver: ${config.default || '(empty)'}. Expected anthropic, openai, ollama, bedrock, or a model id.`)
 }
 
@@ -66,6 +69,7 @@ function configuredModel(config: ConfiguredAIOptions, provider: AIProvider): str
 
   const configuredDefault = String(config.default || '').trim()
   if (!configuredDefault || configuredDefault.toLowerCase() === provider) return undefined
+
   return configuredDefault
 }
 
@@ -84,6 +88,7 @@ export function getAIProviderConfiguration(
   if (provider === 'ollama') {
     return { provider, model, configured: true, source: 'local' }
   }
+
   if (provider === 'bedrock') {
     return { provider, model: model ?? (environment.BEDROCK_MODEL_ID || bedrock.DEFAULT_BEDROCK_MODEL), configured: true, source: 'aws-credential-chain' }
   }
@@ -110,12 +115,14 @@ function extractJsonSlice(text: string, open: '{' | '[', close: '}' | ']'): stri
   const end = text.lastIndexOf(close)
   if (start >= 0 && end > start)
     return text.slice(start, end + 1)
+
   return undefined
 }
 
 function parseObject(content: string): unknown {
   const trimmed = content.trim()
   const unfenced = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+
   try {
     return JSON.parse(unfenced)
   }
@@ -132,6 +139,7 @@ function parseObject(content: string): unknown {
     for (const [open, close] of order) {
       const slice = extractJsonSlice(unfenced, open, close)
       if (!slice) continue
+
       try {
         return JSON.parse(slice)
       }
@@ -139,6 +147,7 @@ function parseObject(content: string): unknown {
         // Try next candidate container.
       }
     }
+
     throw new Error('AI response did not contain a valid JSON object or array')
   }
 }
@@ -260,6 +269,7 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
       const { attempts = 2, system, ...completionOptions } = options
       const history = [...messages]
       let lastError: Error | undefined
+
       for (let attempt = 1; attempt <= Math.max(1, attempts); attempt++) {
         const result = await generate(history, {
           ...completionOptions,
@@ -269,15 +279,18 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
             json_schema: { name: 'structured_output', schema, strict: true },
           },
         })
+
         try {
           const data = parseObject(result.content)
           const errors = validateSchema(data, schema)
           if (errors.length)
             throw new Error(`AI response failed schema validation: ${errors.slice(0, 8).join('; ')}`)
+
           return { data, result }
         }
         catch (error) {
           lastError = error instanceof Error ? error : new Error(String(error))
+
           if (attempt < attempts) {
             history.push({ role: 'assistant', content: result.content })
             history.push({
@@ -287,6 +300,7 @@ export function createAIClient(config: ConfiguredAIOptions, override?: AIProvide
           }
         }
       }
+
       throw lastError ?? new Error('AI object generation failed')
     }) as ConfiguredAIClient['generateObject'],
     runAgent(options: Omit<RunAgentOptions, 'client'>): Promise<AgentRunResult> {
@@ -312,6 +326,7 @@ export interface FallbackAIClientOptions {
 export function isFallbackableAIError(error: unknown): boolean {
   if (!error)
     return false
+
   const record = error as { name?: string, status?: number, statusCode?: number, code?: string, message?: string }
   if (record.name === 'AbortError')
     return false
@@ -319,6 +334,7 @@ export function isFallbackableAIError(error: unknown): boolean {
   const status = typeof record.status === 'number'
     ? record.status
     : (typeof record.statusCode === 'number' ? record.statusCode : undefined)
+
   if (status !== undefined) {
     if (status === 429 || (status >= 500 && status <= 599) || status === 408)
       return true
@@ -362,9 +378,11 @@ export function createFallbackAIClient(
     signal?: AbortSignal,
   ): Promise<T> {
     let lastError: unknown
+
     for (let i = 0; i < clients.length; i++) {
       signal?.throwIfAborted()
       const current = clients[i]!
+
       try {
         return await invoke(current)
       }
@@ -374,9 +392,11 @@ export function createFallbackAIClient(
         const next = clients[i + 1]
         if (!next || !shouldFallback(error, { client: current, index: i }))
           throw error
+
         onFallback?.({ error, from: current, to: next, index: i })
       }
     }
+
     throw lastError
   }
 
@@ -385,15 +405,18 @@ export function createFallbackAIClient(
     callOptions: ChatCompletionOptions & { system?: string } = {},
   ): AsyncGenerator<AIStreamEvent, void, undefined> {
     let lastError: unknown
+
     for (let i = 0; i < clients.length; i++) {
       callOptions.signal?.throwIfAborted()
       const current = clients[i]!
       let emittedAny = false
+
       try {
         for await (const event of current.streamEvents(promptOrMessages, callOptions)) {
           emittedAny = true
           yield event
         }
+
         return
       }
       catch (error) {
@@ -403,9 +426,11 @@ export function createFallbackAIClient(
         // Only fail over if no stream events have been sent downstream yet.
         if (emittedAny || !next || !shouldFallback(error, { client: current, index: i }))
           throw error
+
         onFallback?.({ error, from: current, to: next, index: i })
       }
     }
+
     throw lastError
   }
 

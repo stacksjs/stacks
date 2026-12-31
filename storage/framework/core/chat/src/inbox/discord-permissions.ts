@@ -22,8 +22,10 @@ export function channelPermissions(input: {
   roles: RoleLike[]
   overwrites: OverwriteLike[]
 }): bigint {
+
   if (input.ownerId && input.ownerId === input.userId)
     return ~0n
+
   const roleById = new Map(input.roles.map(role => [role.id, role]))
   // The @everyone role's id is the server's id.
   let base = bits(roleById.get(input.guildId)?.permissions)
@@ -39,14 +41,17 @@ export function channelPermissions(input: {
 
   let allow = 0n
   let deny = 0n
+
   for (const overwrite of input.overwrites) {
     // Type 0 is a role, 1 a member (older payloads say "role"/"member").
     const isRole = overwrite.type === 0 || overwrite.type === 'role'
+
     if (isRole && input.memberRoles.includes(overwrite.id)) {
       allow |= bits(overwrite.allow)
       deny |= bits(overwrite.deny)
     }
   }
+
   permissions = (permissions & ~deny) | allow
 
   const own = input.overwrites.find(o => (o.type === 1 || o.type === 'member') && o.id === input.userId)

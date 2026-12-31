@@ -7,12 +7,15 @@ export interface CommerceNumberOptions {
 export function commerceValue(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
+
   for (const key of keys) {
     const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -27,18 +30,21 @@ export function commerceIdentifier(input: unknown, source: string, field = 'id')
     return String(input)
   if (typeof input === 'bigint' && input > 0)
     return String(input)
+
   throw commerceRecordError(source, field, 'a positive integer or non-empty string')
 }
 
 export function commerceOptionalIdentifier(input: unknown, source: string, field: string): string {
   if (input === undefined || input === null || input === '')
     return ''
+
   return commerceIdentifier(input, source, field)
 }
 
 export function commerceRequiredString(input: unknown, source: string, field: string): string {
   if (typeof input !== 'string' || !input.trim())
     throw commerceRecordError(source, field, 'a non-empty string')
+
   return input.trim()
 }
 
@@ -47,6 +53,7 @@ export function commerceOptionalString(input: unknown, source: string, field: st
     return ''
   if (typeof input !== 'string')
     throw commerceRecordError(source, field, 'a string or null')
+
   return input.trim()
 }
 
@@ -55,6 +62,7 @@ export function commerceStringList(input: unknown, source: string, field: string
     return []
 
   let values: unknown[]
+
   if (Array.isArray(input)) {
     values = input
   }
@@ -62,11 +70,13 @@ export function commerceStringList(input: unknown, source: string, field: string
     const raw = input.trim()
     if (!raw)
       return []
+
     if (raw.startsWith('[') || raw.startsWith('{')) {
       try {
         const parsed = JSON.parse(raw)
         if (!Array.isArray(parsed))
           throw new TypeError('Expected an array.')
+
         values = parsed
       }
       catch {
@@ -84,8 +94,10 @@ export function commerceStringList(input: unknown, source: string, field: string
   const result = values.map((value) => {
     if (typeof value !== 'string' || !value.trim())
       throw commerceRecordError(source, field, 'a list of non-empty strings')
+
     return value.trim()
   })
+
   return [...new Set(result)]
 }
 
@@ -109,6 +121,7 @@ export function commerceNumber(
     throw commerceRecordError(source, field, `at least ${options.min}`)
   if (options.max !== undefined && result > options.max)
     throw commerceRecordError(source, field, `at most ${options.max}`)
+
   return result
 }
 
@@ -120,6 +133,7 @@ export function commerceOptionalNumber(
 ): number | null {
   if (input === undefined || input === null || input === '')
     return null
+
   return commerceNumber(input, source, field, options)
 }
 
@@ -128,6 +142,7 @@ export function commerceBoolean(input: unknown, source: string, field: string): 
     return true
   if (input === false || input === 0 || input === '0' || input === 'false')
     return false
+
   throw commerceRecordError(source, field, 'a boolean')
 }
 
@@ -140,6 +155,7 @@ export function commerceEnum<const T extends string>(
   const result = commerceRequiredString(input, source, field)
   if (!values.includes(result as T))
     throw commerceRecordError(source, field, values.join(' or '))
+
   return result as T
 }
 
@@ -147,6 +163,7 @@ export function commerceCurrency(input: unknown, source: string, field = 'curren
   const result = commerceRequiredString(input, source, field).toUpperCase()
   if (!/^[A-Z]{3}$/.test(result))
     throw commerceRecordError(source, field, 'a three-letter currency code')
+
   return result
 }
 
@@ -154,21 +171,25 @@ export function commerceEmail(input: unknown, source: string, field = 'email'): 
   const result = commerceRequiredString(input, source, field)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result))
     throw commerceRecordError(source, field, 'a valid email address')
+
   return result
 }
 
 export function commerceOptionalEmail(input: unknown, source: string, field = 'email'): string {
   if (input === undefined || input === null || input === '')
     return ''
+
   return commerceEmail(input, source, field)
 }
 
 export function commerceUrl(input: unknown, source: string, field: string): string {
   const result = commerceRequiredString(input, source, field)
+
   try {
     const url = new URL(result)
     if (url.protocol !== 'https:' && url.protocol !== 'http:')
       throw new TypeError('Unsupported URL protocol.')
+
     return url.toString()
   }
   catch {
@@ -182,8 +203,10 @@ export function commerceTimestamp(input: unknown, source: string, field = 'creat
   if (input instanceof Date) {
     if (!Number.isFinite(input.getTime()))
       throw commerceRecordError(source, field, 'a valid timestamp')
+
     return input.toISOString()
   }
+
   const raw = typeof input === 'number'
     ? String(input)
     : commerceRequiredString(input, source, field)
@@ -197,12 +220,14 @@ export function commerceTimestamp(input: unknown, source: string, field = 'creat
   const date = new Date(timestamp)
   if (!Number.isFinite(date.getTime()))
     throw commerceRecordError(source, field, 'a valid timestamp')
+
   return date.toISOString()
 }
 
 export function commerceOptionalTimestamp(input: unknown, source: string, field: string): string {
   if (input === undefined || input === null || input === '')
     return ''
+
   return commerceTimestamp(input, source, field)
 }
 
@@ -211,20 +236,25 @@ export function commerceDate(input: unknown, source: string, field: string): str
   if (input instanceof Date) {
     if (!Number.isFinite(input.getTime()))
       throw commerceRecordError(source, field, 'a valid YYYY-MM-DD date')
+
     return input.toISOString().slice(0, 10)
   }
+
   const raw = commerceRequiredString(input, source, field)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw))
     throw commerceRecordError(source, field, 'a valid YYYY-MM-DD date')
+
   const date = new Date(`${raw}T00:00:00.000Z`)
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== raw)
     throw commerceRecordError(source, field, 'a valid YYYY-MM-DD date')
+
   return raw
 }
 
 export function commerceOptionalDate(input: unknown, source: string, field: string): string {
   if (input === undefined || input === null || input === '')
     return ''
+
   return commerceDate(input, source, field)
 }
 
@@ -240,11 +270,13 @@ export function commerceOptionalDate(input: unknown, source: string, field: stri
  */
 export function referencedIds(records: unknown[], ...keys: string[]): number[] {
   const ids = new Set<number>()
+
   for (const record of records) {
     const value = commerceValue(record, ...keys)
     const id = Number(value)
     if (value !== undefined && value !== null && value !== '' && Number.isSafeInteger(id) && id > 0)
       ids.add(id)
   }
+
   return [...ids].sort((left, right) => left - right)
 }

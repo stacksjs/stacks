@@ -42,6 +42,7 @@ function unwrapItem<T>(payload: unknown): T {
     : payload
   if (!isRow(row))
     throw new TypeError('The server did not return a saved record')
+
   return row as T
 }
 
@@ -50,6 +51,7 @@ function unwrapList<T>(payload: unknown): T[] {
   const list = payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload
   if (!Array.isArray(list) || !list.every(isRow))
     throw new TypeError('The server did not return a list of records')
+
   return list as T[]
 }
 
@@ -77,17 +79,20 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
     })
     if (total !== undefined && rows.length < total)
       throw new Error('The server returned an incomplete list')
+
     return rows
   }
 
   async function fetchAll(): Promise<TRecord[]> {
     const started = ++revision
+
     try {
       const raw = dashboard && options.paged
         ? await fetchPages()
         : await dashboardApi<unknown>(path)
       if (revision !== started)
         return items.value
+
       const list = unwrapList<TRecord>(raw)
       items.value = list
       return list
@@ -102,6 +107,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
   function saveRow(row: TRecord, action: 'created' | 'updated'): TRecord {
     const index = items.value.findIndex(item => String(item.id) === String(row.id))
     revision++
+
     if (index >= 0) {
       // The list can include relationships omitted by a write response.
       row = { ...items.value[index], ...row }
@@ -110,6 +116,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
     else if (action === 'created') {
       items.value = [...items.value, row]
     }
+
     notify(action)
     return row
   }
@@ -132,6 +139,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
     try {
       if (!validId(id))
         throw new TypeError('Record ID is required')
+
       const raw = await dashboardApi<unknown>(`${path}/${encodeURIComponent(String(id))}`, {
         method: 'PATCH',
         body: payload,
@@ -139,6 +147,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
       const updated = unwrapItem<TRecord>(raw)
       if (String(updated.id) !== String(id))
         throw new TypeError('The server returned a different record')
+
       return saveRow(updated, 'updated')
     }
     catch (error) {
@@ -155,6 +164,7 @@ export function createCommerceResource<TRecord extends CommerceRecord, TCreate =
     try {
       if (!validId(id))
         throw new TypeError('Record ID is required')
+
       const raw = await dashboardApi<unknown>(`${path}/${encodeURIComponent(String(id))}`, {
         method: 'DELETE',
       })

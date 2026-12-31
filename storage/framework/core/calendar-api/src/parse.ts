@@ -124,10 +124,12 @@ function parseIcsMoment(prop: IcsProperty, zones: TimeZoneReader['zones'], optio
   }
 
   const wallMs = wallClockMs(clean)
+
   if (wallMs === undefined) {
     const ms = Date.parse(clean)
     return Number.isFinite(ms) ? { ms, allDay: false, wallMs: ms, at: utc } : null
   }
+
   if (/Z$/i.test(clean))
     return { ms: wallMs, allDay: false, wallMs, at: utc }
 
@@ -146,6 +148,7 @@ function endAfter(start: IcsMoment, duration: string): number | undefined {
   const match = duration.trim().toUpperCase().match(/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
   if (!match)
     return undefined
+
   const [weeks, days, hours, minutes, seconds] = match.slice(1).map(part => Number(part ?? 0)) as [number, number, number, number, number]
   const nominal = (weeks * 7 + days) * DAY_MS
   const base = nominal > 0 ? start.at(start.wallMs + nominal) : start.ms
@@ -249,6 +252,7 @@ export function parseIcsEvent(rawIcs: string, options: ParseIcsOptions = {}): Pa
 
     if (prop.name === 'BEGIN' || prop.name === 'END') {
       const component = prop.value.trim().toUpperCase()
+
       if (prop.name === 'BEGIN') {
         open.push(component)
         zones.begin(component)
@@ -262,6 +266,7 @@ export function parseIcsEvent(rawIcs: string, options: ParseIcsOptions = {}): Pa
     }
 
     const component = open.at(-1)
+
     if (component !== 'VEVENT') {
       if (component === 'VCALENDAR' && prop.name === 'METHOD')
         method = prop.value.trim().toUpperCase()

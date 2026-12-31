@@ -3,6 +3,7 @@ import { db, mutationCount, parseSqlDateTime, sqlHelpers } from '@stacksjs/datab
 import { env } from '@stacksjs/env'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
 type GiftCardUpdate = UpdateModelData<typeof GiftCard>
 import { fetchById } from './fetch'
@@ -44,6 +45,7 @@ export async function update(id: number, data: Omit<GiftCardUpdate, 'id'>): Prom
       throw new HttpError(409, 'A gift card with this code already exists')
     if (error instanceof Error)
       throw new Error(`Failed to update gift card: ${error.message}`)
+
     throw error
   }
 }
@@ -151,6 +153,7 @@ export async function updateBalance(id: number, amount: number): Promise<GiftCar
   // UPDATE matched zero rows - diagnose for a useful error.
   const existing = await fetchById(id)
   if (!existing) throw new Error(`Gift card with ID ${id} not found`)
+
   const row = existing as Record<string, unknown>
   if (!row.is_active && !row.isActive)
     throw new Error(`Gift card is not active`)

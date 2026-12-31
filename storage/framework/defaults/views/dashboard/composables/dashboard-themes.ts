@@ -46,6 +46,7 @@ export function brandDashboardTheme(): DashboardTheme | undefined {
   const theme = (globalThis as typeof globalThis & { __stacksDashboardTheme?: unknown }).__stacksDashboardTheme
   if (!theme)
     return undefined
+
   try {
     return parseDashboardTheme(theme)
   }
@@ -200,12 +201,15 @@ export function isDashboardThemeColor(value: unknown): value is string {
 function readPalette(value: unknown, mode: string): ThemePalette {
   const input = record(value)
   const palette = {} as ThemePalette
+
   for (const key of paletteKeys) {
     const color = input[key]
     if (!isDashboardThemeColor(color))
       throw new Error(`Use a six-digit hex color for ${mode}.${key}.`)
+
     palette[key] = color.toLowerCase()
   }
+
   return palette
 }
 
@@ -227,6 +231,7 @@ export function parseDashboardTheme(value: unknown): DashboardTheme {
     throw new Error('Choose either panel or immersive for overview.')
   if (typeof radius !== 'number' || !Number.isInteger(radius) || radius < 0 || radius > 24)
     throw new Error('Set the radius to a whole number from 0 to 24.')
+
   return { version, id, name: name.trim(), description: description?.trim(), layout, navigation, overview, radius, light: readPalette(light, 'light'), dark: readPalette(dark, 'dark') }
 }
 
@@ -234,6 +239,7 @@ export function parseInstalledDashboardTheme(value: unknown): DashboardTheme {
   const theme = parseDashboardTheme(value)
   if (theme.id === ORIGINAL_DASHBOARD_THEME || bundledDashboardThemes().some(bundled => bundled.id === theme.id))
     throw new Error('Choose a new ID. That ID belongs to a bundled theme.')
+
   return theme
 }
 
@@ -243,8 +249,10 @@ export function resolveDashboardTheme(id: unknown, installed: readonly Dashboard
 
 export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): DashboardThemePreferences {
   const installed = new Map<string, DashboardTheme>()
+
   try {
     const saved = record(JSON.parse(storage.getItem(DASHBOARD_THEME_STORAGE_KEY) || '{}'))
+
     if (Array.isArray(saved.installed)) {
       for (const input of saved.installed.slice(0, MAX_INSTALLED_THEMES)) {
         try {
@@ -256,6 +264,7 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
         }
       }
     }
+
     const themes = [...installed.values()]
     const selection = (id: unknown) => id === ORIGINAL_DASHBOARD_THEME ? id : resolveDashboardTheme(id, themes)?.id ?? DEFAULT_DASHBOARD_THEMES.light
     return {
@@ -273,14 +282,17 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
 export function installDashboardTheme(prefs: DashboardThemePreferences, theme: DashboardTheme, select = true): DashboardThemePreferences {
   const index = prefs.installed.findIndex(installed => installed.id === theme.id)
   const installed = [...prefs.installed]
+
   if (index === -1) {
     if (installed.length >= MAX_INSTALLED_THEMES)
       throw new Error(`Remove an installed theme first. This account can store ${MAX_INSTALLED_THEMES} themes.`)
+
     installed.push(theme)
   }
   else {
     installed[index] = theme
   }
+
   return { ...prefs, installed, ...(select && { light: theme.id, dark: theme.id }) }
 }
 
@@ -288,6 +300,7 @@ export function removeDashboardTheme(preferences: DashboardThemePreferences, id:
   const installed = preferences.installed.filter(theme => theme.id !== id)
   if (installed.length === preferences.installed.length)
     return preferences
+
   return {
     ...preferences,
     light: preferences.light === id ? DEFAULT_DASHBOARD_THEMES.light : preferences.light,
@@ -305,6 +318,7 @@ export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThe
 
   root.dataset.dashboardTheme = rendered?.id ?? ORIGINAL_DASHBOARD_THEME
   root.dataset.dashboardTint = String(preferences.tint)
+
   for (const key of paletteKeys) {
     const property = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
     // Preserve Original's existing CSS fallbacks when its side is showing.

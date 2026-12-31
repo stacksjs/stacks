@@ -17,6 +17,7 @@ try {
 
   // Default: list every quarantined entry
   const rows = await listQuarantined()
+
   if (rows.length === 0) {
     console.log('✓ No jobs currently quarantined')
     process.exit(0)
@@ -25,6 +26,7 @@ try {
   console.log('┌─────┬──────────────────────────────────┬──────────────────┬──────────┬──────────────────────────┐')
   console.log('│ ID  │ Job Name                         │ Payload Hash     │ Failures │ Quarantined At           │')
   console.log('├─────┼──────────────────────────────────┼──────────────────┼──────────┼──────────────────────────┤')
+
   for (const row of rows) {
     const id = String(row.id).padEnd(3)
     const jn = (row.job_name || '?').substring(0, 32).padEnd(32)
@@ -33,6 +35,7 @@ try {
     const qa = (row.quarantined_at || 'N/A').substring(0, 24).padEnd(24)
     console.log(`│ ${id} │ ${jn} │ ${ph} │ ${fc} │ ${qa} │`)
   }
+
   console.log('└─────┴──────────────────────────────────┴──────────────────┴──────────┴──────────────────────────┘')
   console.log(`\n${rows.length} quarantined entrie(s). Use \`queue:unquarantine <JobName>\` to lift.`)
   process.exit(0)

@@ -15,6 +15,7 @@ export const manageSetupIntent: SetupIntent = (() => {
       if (!customer || !customer.id) {
         throw new Error('Customer does not exist in Stripe')
       }
+
       return customer.id
     })
 

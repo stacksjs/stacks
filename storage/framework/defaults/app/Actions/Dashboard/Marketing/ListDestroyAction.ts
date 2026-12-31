@@ -44,6 +44,7 @@ export default new Action({
 
       if (outcome === 'not_found')
         return response.json({ message: 'Email list not found.' }, 404)
+
       if (outcome === 'conflict') {
         return response.json({
           message: 'Archive this list instead. Lists with memberships or campaigns cannot be deleted.',

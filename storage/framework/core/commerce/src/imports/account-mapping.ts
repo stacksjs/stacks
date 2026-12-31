@@ -22,6 +22,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function normalizeEmail(input: unknown): string | null {
   if (typeof input !== 'string')
     return null
+
   const email = input.trim().toLowerCase()
   return EMAIL.test(email) ? email : null
 }
@@ -30,6 +31,7 @@ export function normalizeEmail(input: unknown): string | null {
 export function isoTimestamp(input: unknown): string | null {
   if (typeof input !== 'string' || input.trim() === '')
     return null
+
   const at = new Date(input.trim())
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
 }
@@ -41,6 +43,7 @@ export function isoTimestamp(input: unknown): string | null {
 export function gmtTimestamp(input: unknown): string | null {
   if (typeof input !== 'string' || input.trim() === '')
     return null
+
   const raw = input.trim()
   return isoTimestamp(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`)
 }
@@ -58,6 +61,7 @@ export function phoneOf(...candidates: unknown[]): string | null {
     if (phone)
       return phone.slice(0, 50)
   }
+
   return null
 }
 
@@ -77,19 +81,24 @@ export function addressLine(...parts: unknown[]): string | null {
 export function signedMinor(value: unknown, exponent: number): number | null {
   if (value === null || value === undefined || value === '')
     return null
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       throw new PriceFormatError(value, 'expected a finite number')
+
     const magnitude = numberToMinor(Math.abs(value), exponent)!
     return value < 0 ? -magnitude : magnitude
   }
+
   if (typeof value !== 'string')
     throw new PriceFormatError(value, 'expected a decimal amount')
+
   const raw = value.trim()
   const negative = raw.startsWith('-')
   const magnitude = decimalToMinor(negative || raw.startsWith('+') ? raw.slice(1) : raw, exponent)
   if (magnitude === null)
     return null
+
   return negative ? -magnitude : magnitude
 }
 
@@ -100,21 +109,26 @@ export function signedMinor(value: unknown, exponent: number): number | null {
  */
 export function amountOrZero(value: unknown, exponent: number, label: string, externalId: string, warnings: CatalogWarning[], fallback = 0): number {
   let minor: number | null
+
   try {
     minor = signedMinor(value, exponent)
   }
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `${label}: ${error.message}; recorded as ${fallback}` })
     return fallback
   }
+
   if (minor === null)
     return fallback
+
   if (minor < 0) {
     warnings.push({ externalId, message: `${label} is negative (${String(value)}); recorded as ${fallback}` })
     return fallback
   }
+
   return minor
 }
 
@@ -125,6 +139,7 @@ export function amountOrZero(value: unknown, exponent: number, label: string, ex
 export function unitFromTotal(totalMinor: number, quantity: number): number {
   if (quantity <= 1)
     return totalMinor
+
   return Math.floor((2 * totalMinor + quantity) / (2 * quantity))
 }
 

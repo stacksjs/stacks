@@ -101,6 +101,7 @@ export class FakeQueue {
     if (name) {
       return this.dispatchedJobs.filter(j => j.name === name)
     }
+
     return [...this.dispatchedJobs]
   }
 
@@ -113,6 +114,7 @@ export class FakeQueue {
     if (name) {
       return this.pushedJobs.filter(j => j.name === name)
     }
+
     return [...this.pushedJobs]
   }
 
@@ -248,6 +250,7 @@ export class FakeQueue {
     if (name) {
       return this.processedJobs.filter(j => j.name === name)
     }
+
     return [...this.processedJobs]
   }
 
@@ -302,10 +305,12 @@ export class FakeQueue {
     const matching = this.dispatchedChains.filter((chain) => {
       if (chain.jobs.length !== expectedNames.length)
         return false
+
       for (let i = 0; i < expectedNames.length; i++) {
         if (chain.jobs[i]?.name !== expectedNames[i])
           return false
       }
+
       return callback ? callback(chain) : true
     })
 
@@ -574,6 +579,7 @@ export async function expectJobToFail<T>(
 
     if (expectedError) {
       const message = (error as Error).message
+
       if (typeof expectedError === 'string') {
         if (!message.includes(expectedError)) {
           throw new Error(`Expected error to contain "${expectedError}", got "${message}"`)

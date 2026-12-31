@@ -55,6 +55,7 @@ export function resolveProjectTsCloudModule(projectRoot: string = process.cwd())
 
   if (!entry)
     return undefined
+
   const modulePath = resolve(dirname(manifestPath), entry)
   return existsSync(modulePath) ? modulePath : undefined
 }
@@ -74,15 +75,18 @@ export function installedTsCloudVersion(cliPath: string = resolveTsCloudCliPath(
 export function versionAtLeast(a: string, b: string): boolean {
   const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)
   const pb = b.split('.').map(n => Number.parseInt(n, 10) || 0)
+
   for (let i = 0; i < 3; i++) {
     if ((pa[i] ?? 0) !== (pb[i] ?? 0))
       return (pa[i] ?? 0) > (pb[i] ?? 0)
   }
+
   return true
 }
 
 export function resolveTsCloudCliPath(tsCloudEntry?: string, projectRoot: string = p.projectPath()): string {
   const projectModule = tsCloudEntry ? undefined : resolveProjectTsCloudModule(projectRoot)
+
   if (projectModule) {
     const projectCli = resolve(dirname(projectModule), 'bin/cli.js')
     if (existsSync(projectCli))
@@ -117,6 +121,7 @@ export async function runDeployRollback(
   const command = [process.execPath, resolveTsCloudCliPath(), 'deploy:rollback']
 
   const newFlags = [options.dryRun && '--dry-run', options.all && '--all', options.onlyIfLive && '--only-if-live'].filter(Boolean)
+
   if (newFlags.length > 0 && !(tsCloudVersion && versionAtLeast(tsCloudVersion, ROLLBACK_FLAGS_SINCE))) {
     log.error(`${newFlags.join(', ')} needs @stacksjs/ts-cloud ${ROLLBACK_FLAGS_SINCE} or newer (installed: ${tsCloudVersion ?? 'unknown'}). An older one ignores it and rolls back for real.`)
     log.info(`   ➡️  bun add @stacksjs/ts-cloud@^${ROLLBACK_FLAGS_SINCE}`)

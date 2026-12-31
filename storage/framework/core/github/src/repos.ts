@@ -38,6 +38,7 @@ export async function fetchAllRepos(
 
   for (const org of orgs) {
     let page = 1
+
     while (true) {
       const path = `/orgs/${encodeURIComponent(org)}/repos?per_page=100&page=${page}&type=${encodeURIComponent(repoType)}`
       const res = opts.client
@@ -70,6 +71,7 @@ export async function fetchAllRepos(
 
       if (repos.length < 100)
         break
+
       page++
     }
   }

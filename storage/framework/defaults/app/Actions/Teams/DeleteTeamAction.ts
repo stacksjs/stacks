@@ -38,25 +38,31 @@ export default new Action({
     const teamId = parsePositiveId(request.getParam('id'))
     if (!teamId)
       return response.json({ message: 'Team not found.' }, 404)
+
     const user = await authenticatedUser(request)
     if (!user?.id)
       return response.json({ message: 'Unauthenticated.' }, 401)
+
     const userId = Number(user.id)
 
     let team: Record<string, unknown> & { name?: string } | undefined
+
     try {
       const member = await db.selectFrom('team_members').where('team_id', '=', teamId).where('user_id', '=', userId).where('status', '=', 'active').select(['role']).executeTakeFirst() as { role?: string } | undefined
       if (!member)
         return response.json({ message: 'Team not found.' }, 404)
       if (member.role !== TEAM_OWNER_ROLE)
         return response.json({ message: 'Only the team owner can delete it.' }, 403)
+
       team = await db.selectFrom('teams').where('id', '=', teamId).selectAll().executeTakeFirst() as Record<string, unknown> & { name?: string } | undefined
     }
     catch (error) {
       return teamOperationalError(error, 'The team could not be checked.', 'DeleteTeamAction.check')
     }
+
     if (!team)
       return response.json({ message: 'Team not found.' }, 404)
+
     const confirmName = request.get('name')
     if (typeof confirmName !== 'string' || confirmName.trim() !== String(team.name).trim())
       return response.json({ message: 'Type the team\'s name to confirm.', errors: { name: ['Type the team\'s name to confirm.'] } }, 422)
@@ -64,6 +70,7 @@ export default new Action({
       return response.json({ message: 'Confirm your password to delete this team.' }, 403)
 
     const beforeDelete = (config.auth?.teams as { beforeDelete?: (teamId: number) => void | Promise<void> } | undefined)?.beforeDelete
+
     try {
       if (beforeDelete)
         await beforeDelete(teamId)
@@ -71,6 +78,7 @@ export default new Action({
     catch (error) {
       if (error instanceof HttpError)
         return Response.json({ message: error.message }, { status: error.status })
+
       throw error
     }
 
@@ -79,6 +87,7 @@ export default new Action({
         const current = await lockRow(db, 'teams', { id: teamId })
         if (!current || current.name !== team?.name)
           throw new TeamStateConflictError('The team changed before it could be deleted. Confirm its name again.')
+
         const owner = await lockRow(db, 'team_members', { team_id: teamId, user_id: userId, status: 'active' })
         if (owner?.role !== TEAM_OWNER_ROLE)
           throw new TeamStateConflictError('Team ownership changed before the team could be deleted.')
@@ -92,9 +101,11 @@ export default new Action({
           if (leftover)
             throw new TeamStateConflictError('Team memberships and invitations could not be cleared. No changes were committed.')
         }
+
         const remaining = await deleteTeamReferences(teamId)
         if (remaining.length)
           throw new TeamReferencesRemain(remaining)
+
         const deleted = await db.deleteFrom('teams').where('id', '=', teamId).executeTakeFirst()
         if (changedRows(deleted) !== 1)
           throw new TeamStateConflictError('The team could not be removed. No changes were committed.')
@@ -105,6 +116,7 @@ export default new Action({
         return response.json({ message: error.message }, 409)
       if (error instanceof TeamReferencesRemain)
         return Response.json({ message: error.message, tables: error.tables }, { status: 409 })
+
       return teamOperationalError(error, 'The team could not be deleted.', 'DeleteTeamAction', 500)
     }
 
@@ -114,6 +126,7 @@ export default new Action({
     const pinned = getActiveTeamPreference(request as never)
     if (pinned !== null && pinned !== teamId)
       return response.json({ deleted: true, teamId })
+
     const secure = request.headers.get('x-forwarded-proto') === 'https' || request.url.startsWith('https:')
     return response.json({ deleted: true, teamId }, { headers: { 'Set-Cookie': clearActiveTeamCookie({ secure }) } })
   },

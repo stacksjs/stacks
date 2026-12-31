@@ -14,12 +14,16 @@ export function createModelHydrationHook({ current }: Pick<CollectorContext, 'cu
     const collection = current()
     if (!collection || typeof event?.model !== 'string' || !event.model)
       return
+
     let counts = collection.get<Map<string, ModelCountEntry>>(SLOT)
+
     if (!counts) {
       counts = new Map()
       collection.set(SLOT, counts)
     }
+
     const existing = counts.get(event.model)
+
     if (existing) {
       existing.count++
       if (!existing.table && event.table)
@@ -47,6 +51,7 @@ export const modelsCollector: Collector = {
     const counts = collection.get<Map<string, ModelCountEntry>>(SLOT)
     if (!counts || counts.size === 0)
       return undefined
+
     const models = [...counts.values()].sort((a, b) => b.count - a.count || a.model.localeCompare(b.model))
     const total = models.reduce((sum, entry) => sum + entry.count, 0)
     return { total, models }

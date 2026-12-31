@@ -77,10 +77,12 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
       return healthJson(options?.app ? { app: options.app, ...report } : report)
     })
   }
+
   if (!hasGetRoute('/api/health/ready'))
     bunRouter.get('/api/health/ready', ready)
   if (!hasGetRoute('/api/health'))
     bunRouter.get('/api/health', ready)
+
   if (options?.aliasPaths) {
     for (const aliasPath of options.aliasPaths) {
       if (aliasPath && !hasGetRoute(aliasPath))
@@ -94,6 +96,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
       const userUp = ctx.getUserUpHandler()
       if (userUp)
         return userUp(req)
+
       return ctx.createFastUpResponse()
     })
   }
@@ -101,6 +104,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
   if (!hasGetRoute('/__routes')) {
     bunRouter.get('/__routes', (req: Request) => {
       if (!ctx.isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
+
       return Response.json(ctx.listRegisteredRoutes())
     })
   }
@@ -112,6 +116,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
       // Route params can already be decoded by native dispatch. Decode the URL
       // exactly once so literal percent escapes remain part of the signed name.
       let rawPath: string
+
       try {
         rawPath = decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
       }
@@ -129,6 +134,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
 
       try {
         let adapter: ReturnType<typeof Storage.disk>
+
         if (v.claims?.disk) {
           try {
             adapter = Storage.disk(v.claims.disk)
@@ -140,8 +146,10 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
         else {
           adapter = Storage.disk()
         }
+
         const exists = await adapter.fileExists(rawPath)
         if (!exists) return new Response('Not Found', { status: 404 })
+
         const buf = await adapter.readToBuffer(rawPath)
         const mime = await adapter.mimeType(rawPath).catch(() => 'application/octet-stream')
         const headers: Record<string, string> = {
@@ -149,10 +157,12 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
           'Cache-Control': 'private, max-age=60',
           'X-Content-Type-Options': 'nosniff',
         }
+
         if (isActiveContentType(mime)) {
           headers['Content-Disposition'] = attachmentDisposition(rawPath)
           headers['Content-Security-Policy'] = 'sandbox'
         }
+
         return new Response(buf as unknown as Blob, { status: 200, headers })
       }
       catch (err) {
@@ -165,6 +175,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
   if (!hasGetRoute('/__openapi.json')) {
     bunRouter.get('/__openapi.json', async (req: Request) => {
       if (!ctx.isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
+
       try {
         const { generateOpenApi } = await import('@stacksjs/api')
         const spec = await (generateOpenApi as (o: { write: boolean, portable: boolean }) => Promise<unknown>)({
@@ -185,6 +196,7 @@ export function mountHealthRoutes(ctx: HealthMountContext, options?: HealthRoute
   if (!hasGetRoute('/docs/api')) {
     bunRouter.get('/docs/api', async (req: Request) => {
       if (!ctx.isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
+
       try {
         const { createApiDocsResponse } = await import('@stacksjs/api')
         return createApiDocsResponse({ specUrl: '/__openapi.json' })
@@ -222,6 +234,7 @@ export function mountImageTransformRoutes(
         const adapter = options.disk ? Storage.disk(options.disk) : Storage.disk()
         if (!await adapter.fileExists(safePath))
           return null
+
         const buf = await adapter.readToBuffer(safePath)
         return new Uint8Array(buf)
       })
@@ -263,6 +276,7 @@ export function mountTusRoutes(
         pathPrefix: options.pathPrefix ?? normalizedPrefix,
       })
     }
+
     return await cachedHandler(req)
   }
 

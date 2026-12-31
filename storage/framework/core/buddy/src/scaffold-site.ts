@@ -186,6 +186,7 @@ export function applyAppSiteTemplate(root: string): string[] {
     // `public/assets`, and `content/` once its blog has gone. `resources/` and
     // `public/` themselves always stay.
     let dir = parentOf(relative)
+
     while (dir && !KEPT_ROOTS.has(dir) && isEmptyDir(join(root, dir))) {
       rmSync(join(root, dir), { recursive: true, force: true })
       dir = parentOf(dir)

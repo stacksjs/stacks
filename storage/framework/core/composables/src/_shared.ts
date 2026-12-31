@@ -17,6 +17,7 @@ export function unref<T>(val: MaybeRef<T>): T {
   if (val && typeof val === 'object' && 'value' in val && 'subscribe' in val) {
     return (val as Ref<T>).value
   }
+
   return val as T
 }
 
@@ -27,6 +28,7 @@ export function toValue<T>(val: MaybeRefOrGetter<T>): T {
   if (typeof val === 'function') {
     return (val as () => T)()
   }
+
   return unref(val)
 }
 
@@ -91,6 +93,7 @@ export function cloneSnapshot<T>(value: T): T {
   const raw = unwrapReactive(value, new Map())
   if (typeof structuredClone === 'function')
     return structuredClone(raw) as T
+
   return JSON.parse(JSON.stringify(raw)) as T
 }
 
@@ -106,12 +109,15 @@ export function cloneSnapshot<T>(value: T): T {
  */
 function rawTarget(value: unknown): unknown {
   let current = value
+
   while (current !== null && typeof current === 'object') {
     const raw = (current as { __v_raw?: unknown }).__v_raw
     if (!raw || raw === current)
       break
+
     current = raw
   }
+
   return current
 }
 
@@ -128,12 +134,14 @@ function unwrapReactive(value: unknown, seen: Map<object, unknown>): unknown {
     for (const item of raw) copy.push(unwrapReactive(item, seen))
     return copy
   }
+
   if (raw instanceof Map) {
     const copy = new Map<unknown, unknown>()
     seen.set(raw, copy)
     for (const [key, item] of raw) copy.set(unwrapReactive(key, seen), unwrapReactive(item, seen))
     return copy
   }
+
   if (raw instanceof Set) {
     const copy = new Set<unknown>()
     seen.set(raw, copy)
@@ -146,6 +154,7 @@ function unwrapReactive(value: unknown, seen: Map<object, unknown>): unknown {
   const prototype = Object.getPrototypeOf(raw)
   if (prototype !== Object.prototype && prototype !== null)
     return raw
+
   const copy: Record<string, unknown> = {}
   seen.set(raw, copy)
   for (const [key, item] of Object.entries(raw)) copy[key] = unwrapReactive(item, seen)

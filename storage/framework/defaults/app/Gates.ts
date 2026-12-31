@@ -7,9 +7,11 @@ const ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
 async function hasAdminRole(user: GateUser | null): Promise<boolean> {
   if (!user)
     return false
+
   const id = Number(user.id)
   if (!Number.isInteger(id) || id <= 0)
     return false
+
   return await hasAnyRole(user as { id: number }, ADMIN_ROLES)
 }
 

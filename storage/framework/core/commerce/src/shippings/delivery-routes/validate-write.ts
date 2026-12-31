@@ -44,6 +44,7 @@ function timestampValue(
     return value
   if (typeof value === 'string' && /^\d{10,13}$/.test(value))
     return Number(value)
+
   return Number.NaN
 }
 

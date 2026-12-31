@@ -51,6 +51,7 @@ function signingKey(): string {
   const appKey = config.app.key
   if (typeof appKey !== 'string' || appKey.length === 0)
     throw new Error('[auth] config.app.key is not set - email-change links are signed with APP_KEY. Run `./buddy key:generate`.')
+
   return appKey
 }
 
@@ -97,33 +98,41 @@ export function issueEmailChangeToken(
 function readToken(token: unknown): EmailChangeClaim {
   if (typeof token !== 'string' || token.length > 2048)
     throw new EmailChangeError('This link is not valid.', 'invalid-link')
+
   const [body, signature, extra] = token.split('.')
   if (!body || !signature || extra !== undefined)
     throw new EmailChangeError('This link is not valid.', 'invalid-link')
+
   const expected = Buffer.from(sign(body))
   const given = Buffer.from(signature)
   if (expected.length !== given.length || !timingSafeEqual(expected, given))
     throw new EmailChangeError('This link is not valid.', 'invalid-link')
+
   let claim: EmailChangeClaim
+
   try {
     claim = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
   }
   catch {
     throw new EmailChangeError('This link is not valid.', 'invalid-link')
   }
+
   if (!Number.isSafeInteger(claim?.u) || claim.u <= 0 || typeof claim.e !== 'string' || typeof claim.o !== 'string' || typeof claim.x !== 'number')
     throw new EmailChangeError('This link is not valid.', 'invalid-link')
   if (claim.x * 1000 <= Date.now())
     throw new EmailChangeError('This link has expired. Ask for a new one from your account settings.', 'expired')
+
   return claim
 }
 
 function validAddress(value: unknown): string {
   if (typeof value !== 'string')
     throw new EmailChangeError('Enter a valid email address.', 'invalid-email')
+
   const email = normalizeAuthEmail(value)
   if (email.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(email))
     throw new EmailChangeError('Enter a valid email address.', 'invalid-email')
+
   return email
 }
 
@@ -145,6 +154,7 @@ export async function requestEmailChange(userId: number, newEmail: unknown): Pro
     throw new EmailChangeError('The account no longer exists.', 'user-not-found')
   if (normalizeAuthEmail(user.email) === email)
     throw new EmailChangeError('That is already your email address.', 'same-email')
+
   const owner = await findAuthUserRowByEmail(email)
   if (owner && Number(owner.id) !== userId)
     throw new EmailChangeError('Another account uses that email address.', 'taken')
@@ -188,6 +198,7 @@ export async function confirmEmailChange(token: unknown): Promise<EmailChangeRes
     // Password resets / credential sweeps stamp `password_changed_at` and must
     // invalidate any email-change confirmation links issued beforehand.
     const currentPasswordChangedAt = parseSqlDateTime(user.password_changed_at)
+
     if (claim.p !== undefined) {
       if ((currentPasswordChangedAt?.toISOString() ?? null) !== claim.p)
         throw new EmailChangeError('This link is no longer valid.', 'invalid-link')
@@ -200,9 +211,11 @@ export async function confirmEmailChange(token: unknown): Promise<EmailChangeRes
     // on, by this link or another, the link is spent.
     if (normalizeAuthEmail(user.email) !== claim.o)
       throw new EmailChangeError('This link has already been used.', 'invalid-link')
+
     const owner = await findAuthUserRowByEmail(claim.e)
     if (owner && Number(owner.id) !== claim.u)
       throw new EmailChangeError('Another account now uses that email address.', 'taken')
+
     const now = sqlDateTime(new Date())
     const updated = await db.updateTable('users')
       .set({ email: claim.e, email_verified_at: now, updated_at: now } as never)
@@ -217,6 +230,7 @@ export async function confirmEmailChange(token: unknown): Promise<EmailChangeRes
 
   const notify = async () => {
     const appName = config.app.name || 'Stacks'
+
     try {
       await mail.sendOrFail({
         tag: 'transactional',

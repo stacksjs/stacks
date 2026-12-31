@@ -39,6 +39,7 @@ export function route(buddy: CLI): void {
             result.error,
           )
         }
+
         process.exit(ExitCode.FatalError)
       }
 

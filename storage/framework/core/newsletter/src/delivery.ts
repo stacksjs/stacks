@@ -16,10 +16,12 @@ export interface UsageLimit {
 
 function stableHash(value: string): number {
   let hash = 2166136261
+
   for (let index = 0; index < value.length; index++) {
     hash ^= value.charCodeAt(index)
     hash = Math.imul(hash, 16777619)
   }
+
   return hash >>> 0
 }
 
@@ -38,11 +40,14 @@ export function allocateDeliveryVariant<T extends DeliveryVariant>(recipientKey:
     throw new Error('At least one delivery variant is required')
 
   let total = 0
+
   for (const variant of variants) {
     if (!Number.isFinite(variant.allocation) || variant.allocation < 0)
       throw new Error('Delivery variant allocation must be a non-negative number')
+
     total += variant.allocation
   }
+
   if (total <= 0)
     throw new Error('Delivery variant allocation must be greater than zero')
 
@@ -53,9 +58,11 @@ export function allocateDeliveryVariant<T extends DeliveryVariant>(recipientKey:
   const bucket = (stableHash(recipientKey) / 0x100000000) * total
   let cursor = 0
   let lastPositive: T | undefined
+
   for (const variant of variants) {
     if (variant.allocation <= 0)
       continue
+
     lastPositive = variant
     cursor += variant.allocation
     if (bucket < cursor)
@@ -81,6 +88,7 @@ export function assertUsageAvailable(limits: readonly UsageLimit[]): void {
       return false
     if (!Number.isFinite(entry.limit) || entry.limit < 0)
       return true
+
     return entry.used + requested > entry.limit
   })
   if (exceeded)
@@ -95,5 +103,6 @@ export function classifyDeliveryFailure(status: string | number, code = ''): Del
     return 'rate_limited'
   if (Number(status) >= 500 || ['timeout', 'temporary', 'unavailable'].some(value => normalizedCode.includes(value)))
     return 'transient'
+
   return 'permanent'
 }

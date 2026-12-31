@@ -40,15 +40,18 @@ export interface SocialPostUserOption {
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
     ? (record as { get: (key: string) => unknown }).get.bind(record)
     : null
   const obj = record as Record<string, unknown>
+
   for (const key of keys) {
     const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -160,11 +163,13 @@ export function validateSocialPostSchedule(data: ReturnType<typeof socialPostWri
     return ''
   if (!data.scheduled_at)
     return 'Scheduled posts require a schedule time.'
+
   const timestamp = new Date(data.scheduled_at.replace(' ', 'T')).getTime()
   if (!Number.isFinite(timestamp))
     return 'Enter a valid schedule time.'
   if (timestamp <= now.getTime())
     return 'Schedule time must be in the future.'
+
   return ''
 }
 
@@ -173,6 +178,7 @@ export function validateSocialPostWriteData(data: ReturnType<typeof socialPostWr
     return 'Post content must be between 1 and 2000 characters.'
   if (!data.platform)
     return 'Choose a valid social platform.'
+
   if (data.image_url) {
     try {
       const url = new URL(data.image_url)
@@ -183,5 +189,6 @@ export function validateSocialPostWriteData(data: ReturnType<typeof socialPostWr
       return 'Image URL must be a valid URL.'
     }
   }
+
   return validateSocialPostSchedule(data)
 }

@@ -45,12 +45,14 @@ export function observeLongPress(element: HTMLElement, options: LongPressOptions
   const onDown = (event: Event): void => {
     const pointer = event as unknown as PointerLike
     if (pointer.button !== undefined && pointer.button !== 0) return
+
     fired = false
     start = { x: pointer.clientX, y: pointer.clientY }
     options.onPressStart?.()
     timer = setTimeout(() => {
       timer = null
       if (!start) return
+
       fired = true
       options.onLongPress({ ...start })
       start = null
@@ -59,12 +61,14 @@ export function observeLongPress(element: HTMLElement, options: LongPressOptions
 
   const onMove = (event: Event): void => {
     if (!start) return
+
     const pointer = event as unknown as PointerLike
     if (Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y) > tolerance) cancel()
   }
 
   const onClick = (event: Event): void => {
     if (!fired) return
+
     fired = false
     event.preventDefault()
     event.stopPropagation()
@@ -95,6 +99,7 @@ export function observeLongPress(element: HTMLElement, options: LongPressOptions
 /** Which of `count` equal segments across `rect` the x coordinate is over, clamped to the ends. */
 export function segmentAt(x: number, rect: { left: number, width: number }, count: number): number {
   if (count <= 1 || rect.width <= 0) return 0
+
   const index = Math.floor(((x - rect.left) / rect.width) * count)
   return Math.max(0, Math.min(count - 1, index))
 }
@@ -131,12 +136,15 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
   const onDown = (event: Event): void => {
     const pointer = event as unknown as PointerLike & { pointerId: number }
     if (pointer.button !== undefined && pointer.button !== 0) return
+
     const index = indexAt(pointer.clientX)
     if (index !== options.selected()) return
+
     active = index
     current = index
     moved = false
     pointerId = pointer.pointerId
+
     try {
       track.setPointerCapture?.(pointer.pointerId)
     }
@@ -146,10 +154,13 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
 
   const onMove = (event: Event): void => {
     if (active === null) return
+
     const pointer = event as unknown as PointerLike & { pointerId?: number }
     if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+
     const index = indexAt(pointer.clientX)
     if (index === current) return
+
     moved = true
     current = index
     options.onScrub(index)
@@ -157,12 +168,14 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
 
   const finish = (commit: boolean): void => {
     if (active === null) return
+
     if (pointerId !== null) {
       try {
         track.releasePointerCapture?.(pointerId)
       }
       catch {}
     }
+
     options.onPress?.(false)
     if (commit && moved) options.onCommit(current)
     else if (moved) options.onScrub(active)
@@ -174,6 +187,7 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
   // on whatever segment it ended over is not a second one.
   const onClick = (event: Event): void => {
     if (!moved) return
+
     moved = false
     event.preventDefault()
     event.stopPropagation()
@@ -182,11 +196,13 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
   const onUp = (event: Event): void => {
     const pointer = event as unknown as { pointerId?: number }
     if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+
     finish(true)
   }
   const onCancel = (event: Event): void => {
     const pointer = event as unknown as { pointerId?: number }
     if (pointerId !== null && pointer.pointerId !== undefined && pointer.pointerId !== pointerId) return
+
     finish(false)
   }
   track.addEventListener('pointerdown', onDown)
@@ -207,6 +223,7 @@ export function observeSegmentScrub(track: HTMLElement, options: SegmentScrubOpt
 /** The segment an arrow, Home or End key moves to from `index`, or null for any other key. */
 export function segmentForKey(key: string, index: number, count: number): number | null {
   if (count <= 0) return null
+
   switch (key) {
     case 'ArrowRight':
     case 'ArrowDown':
@@ -240,6 +257,7 @@ export function installPressables(root: EventTarget): () => void {
   const onTouch = (event: Event): void => {
     const target = event.target as Element | null
     if (!target?.closest?.('[data-native-pressable]')) return
+
     const prepare = nativeFunctionNow('haptics.prepare')
     if (prepare) void Promise.resolve().then(() => prepare('impact')).catch(() => {})
   }

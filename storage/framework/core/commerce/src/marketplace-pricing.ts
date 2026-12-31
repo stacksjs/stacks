@@ -115,14 +115,17 @@ export function marketplaceLineTotalCents(line: PricedLine): number {
     throw new RangeError(`Invalid unitPriceCents for "${line.name}": expected safe integer >= 0`)
 
   let modifiersSum = 0
+
   for (const modifier of line.modifiers ?? []) {
     if (!Number.isSafeInteger(modifier.quantity) || modifier.quantity < 0)
       throw new RangeError(`Invalid modifier quantity for "${modifier.name}": expected safe integer >= 0`)
     if (!Number.isSafeInteger(modifier.priceDeltaCents))
       throw new RangeError(`Invalid modifier priceDeltaCents for "${modifier.name}": expected safe integer`)
+
     const delta = modifier.priceDeltaCents * modifier.quantity
     if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(modifiersSum + delta))
       throw new RangeError(`Modifier total overflow for "${line.name}"`)
+
     modifiersSum += delta
   }
 
@@ -197,6 +200,7 @@ export function priceMarketplaceOrder(input: MarketplacePricingInput): Marketpla
     const next = sum + marketplaceLineTotalCents(line)
     if (!Number.isSafeInteger(next))
       throw new RangeError('Order subtotal exceeds safe integer range')
+
     return next
   }, 0)
 
@@ -263,8 +267,10 @@ export function orderLedgerShares(pricing: MarketplacePricing): readonly OrderLe
   let businessTaxWithheld = 0
   let platformTaxWithheld = 0
   let deliveryTaxWithheld = 0
+
   if (pricing.taxMode === 'inclusive' && pricing.taxCents > 0) {
     const taxableBase = netSubtotal + pricing.split.platformCents + pricing.deliveryFeeCents
+
     if (taxableBase > 0) {
       platformTaxWithheld = Math.round((pricing.taxCents * pricing.split.platformCents) / taxableBase)
       deliveryTaxWithheld = Math.round((pricing.taxCents * pricing.deliveryFeeCents) / taxableBase)

@@ -16,6 +16,7 @@ function parseSafariPlatforms(platform?: string): SafariPlatform[] | undefined {
     return ['macos', 'ios']
   if (platform === 'macos' || platform === 'ios')
     return [platform]
+
   throw new Error(`Invalid Safari platform ${platform}; use macos, ios, or all`)
 }
 
@@ -81,6 +82,7 @@ export function extension(buddy: CLI): void {
   const load = async () => {
     const { loadExtensionConfig } = await import('@stacksjs/browser-extension')
     const config = await loadExtensionConfig(process.cwd())
+
     if (!config) {
       await log.error('No extension config found. Create `config/extension.ts` exporting `defineExtension({ … })`.')
       process.exit(1)
@@ -98,10 +100,12 @@ export function extension(buddy: CLI): void {
       const { buildExtension, buildAllTargets } = await import('@stacksjs/browser-extension')
       const { config, version } = await load()
       const v = options.version ?? version
+
       if (options.target && !['chrome', 'firefox', 'safari', 'webkit'].includes(options.target)) {
         await log.error(`Unknown target ${options.target}; use chrome, firefox, safari or webkit`)
         process.exit(1)
       }
+
       if (options.target) {
         const { outdir } = await buildExtension(config, { target: options.target, version: v })
         log.success(`Built ${config.name} ${v} (${options.target}) → ${outdir}`)
@@ -124,6 +128,7 @@ export function extension(buddy: CLI): void {
       const target = options.target ?? 'all'
       if (!['chrome', 'firefox', 'safari', 'all'].includes(target))
         throw new Error(`Invalid extension target ${target}; use chrome, firefox, safari, or all`)
+
       const { scaffoldExtensionProject } = await import('@stacksjs/browser-extension')
       const result = await scaffoldExtensionProject({
         name: options.name,
@@ -151,6 +156,7 @@ export function extension(buddy: CLI): void {
       const { config, version } = await load()
       const v = options.version ?? version
       const targets = options.target ? [options.target] : (config.targets ?? ['chrome', 'firefox'])
+
       for (const target of targets) {
         const out = await packageExtension(config, { target, version: v })
         log.success(`Packaged ${config.name} (${target}) → ${out}`)
@@ -301,6 +307,7 @@ export function extension(buddy: CLI): void {
       const { config } = await load()
       if (!config.chromeWebStore)
         throw new Error('Chrome status needs chromeWebStore.publisherId and chromeWebStore.itemId in config/extension.ts')
+
       const status = await new ChromeWebStoreClient(options).fetchStatus(config.chromeWebStore)
       log.info(`Chrome Web Store item ${status.itemId}`)
       log.info(`published: ${status.publishedItemRevisionStatus?.state ?? 'none'}`)
@@ -390,6 +397,7 @@ export function extension(buddy: CLI): void {
           version: options.version ?? version,
           platforms: parseSafariPlatforms(options.platform),
         })
+
         for (const resource of [result.container, result.extension]) {
           if (resource.created)
             log.success(`Registered Bundle ID ${resource.identifier}`)
@@ -398,14 +406,17 @@ export function extension(buddy: CLI): void {
           else
             log.warn(`Bundle ID is missing: ${resource.identifier}`)
         }
+
         if (result.appRecord.exists)
           log.success(`App Store Connect app record exists (${result.appRecord.id})`)
         else
           log.warn('App Store Connect app record is missing. Apple requires creating it in the App Store Connect website.')
+
         for (const appStoreVersion of result.appStoreVersions) {
           const verb = appStoreVersion.created ? 'Created' : appStoreVersion.updated ? 'Updated' : 'Ready'
           log.success(`${verb} Safari ${appStoreVersion.platform} App Store version ${appStoreVersion.version}`)
         }
+
         return
       }
 
@@ -428,6 +439,7 @@ export function extension(buddy: CLI): void {
         const { buildSafariApp, buildSafariUniversalApp } = await import('@stacksjs/browser-extension')
         const { config, version } = await load()
         const platforms = parseSafariPlatforms(options.platform) ?? config.safariPlatforms ?? ['macos']
+
         if (platforms.includes('ios')) {
           const result = await buildSafariUniversalApp(config, {
             version: options.version ?? version,
@@ -436,11 +448,13 @@ export function extension(buddy: CLI): void {
             skipXcodebuild: Boolean(options.skipXcodebuild),
             platforms,
           })
+
           for (const platform of platforms) {
             const appPath = result.appPaths[platform]
             if (appPath)
               log.success(`Built Safari ${platform} app ${appPath}`)
           }
+
           if (options.skipXcodebuild)
             log.success(`Generated universal Safari project → ${result.project}`)
           if (result.appPaths.macos)
@@ -456,6 +470,7 @@ export function extension(buddy: CLI): void {
           signed: Boolean(options.signed),
           skipXcodebuild: Boolean(options.skipXcodebuild),
         })
+
         if (appPath) {
           log.success(`Built ${appPath}`)
           log.info('Open the app once, then enable the extension in Safari > Settings > Extensions.')
@@ -463,6 +478,7 @@ export function extension(buddy: CLI): void {
         else {
           log.success(`Extension payload synced → ${resources}`)
         }
+
         return
       }
 
@@ -494,11 +510,13 @@ export function extension(buddy: CLI): void {
           log.warn(`${deferred.reason}. Version ${deferred.version} remains queued for the next automated retry.`)
         for (const published of result.alreadyPublished)
           log.success(`Safari ${published.platform} version ${published.version} is already published${published.state ? ` (${published.state})` : ''}`)
+
         if (result.artifacts.length) {
           log.success(options.validateOnly
             ? `Validated Safari ${result.artifacts.map(artifact => artifact.platform).join(' + ')} archives (build ${result.buildNumber})`
             : `Uploaded and selected Safari ${result.attachments.map(attachment => attachment.platform).join(' + ')} build ${result.buildNumber} in App Store Connect`)
         }
+
         if (result.appStoreSubmission?.reviewSubmissionIds.length)
           log.success(`Submitted ${result.appStoreSubmission.reviewSubmissionIds.length} Safari version(s) to App Review`)
         return

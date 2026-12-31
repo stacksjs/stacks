@@ -23,6 +23,7 @@ export default new Job({
   async handle(payload: { deliveryId: string }) {
     if (!payload?.deliveryId)
       throw new Error('[DeliverWebhookJob] payload.deliveryId is required')
+
     const result = await deliverWebhook(payload.deliveryId)
     if (result.outcome === 'retrying')
       log.debug(`[webhooks] ${payload.deliveryId} answered ${result.statusCode ?? 'no response'}; retrying in ${result.retryInSeconds}s`)

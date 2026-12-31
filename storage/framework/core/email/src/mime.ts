@@ -32,6 +32,7 @@ export function encodeRfc2047IfNeeded(value: string): string {
   assertHeaderValue(value, 'encoded header')
   // eslint-disable-next-line no-control-regex
   if (/^[\x00-\x7F]*$/.test(value)) return value
+
   return `=?UTF-8?B?${Buffer.from(value, 'utf-8').toString('base64')}?=`
 }
 
@@ -47,19 +48,23 @@ export function encodeRfc2047Folded(value: string): string {
   assertHeaderValue(value, 'encoded header')
   // eslint-disable-next-line no-control-regex
   if (/^[\x00-\x7F]*$/.test(value)) return value
+
   return encodedWords(value).join('\r\n ')
 }
 
 function encodedWords(value: string): string[] {
   const words: string[] = []
   let chunk = ''
+
   for (const char of value) {
     if (chunk && Buffer.byteLength(chunk + char, 'utf-8') > 45) {
       words.push(chunk)
       chunk = ''
     }
+
     chunk += char
   }
+
   if (chunk) words.push(chunk)
   return words.map(word => `=?UTF-8?B?${Buffer.from(word, 'utf-8').toString('base64')}?=`)
 }
@@ -75,10 +80,12 @@ function encodedWords(value: string): string[] {
 export function encodeAddressHeader(value: string): string {
   // eslint-disable-next-line no-control-regex
   if (/^[\x00-\x7F]*$/.test(value)) return value
+
   return splitAddresses(value).map((entry) => {
     const match = entry.match(/^(.*\S)\s*(<[^<>]*>)$/)
     // eslint-disable-next-line no-control-regex
     if (!match || /^[\x00-\x7F]*$/.test(match[1]!)) return entry
+
     const name = match[1]!.replace(/^"([\s\S]*)"$/, (_, quoted: string) => quoted.replace(/\\(.)/g, '$1'))
     return `${encodedWords(name).join(' ')} ${match[2]}`
   }).join(', ')
@@ -89,21 +96,27 @@ function splitAddresses(value: string): string[] {
   const entries: string[] = []
   let entry = ''
   let quoted = false
+
   for (let i = 0; i < value.length; i++) {
     const char = value[i]!
+
     if (quoted && char === '\\') {
       entry += char + (value[++i] ?? '')
       continue
     }
+
     if (char === '"')
       quoted = !quoted
+
     if (char === ',' && !quoted) {
       entries.push(entry.trim())
       entry = ''
       continue
     }
+
     entry += char
   }
+
   entries.push(entry.trim())
   return entries.filter(Boolean)
 }
@@ -174,15 +187,19 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     if (value !== undefined)
       assertHeaderValue(value, role)
   }
+
   if (messageIdDomain !== undefined && /[\s<>@]/.test(messageIdDomain))
     throw new Error('Email messageIdDomain contains forbidden characters')
+
   for (const [name, value] of Object.entries(customHeaders ?? {})) {
     if (!isHeaderName(name))
       throw new Error('Email custom header name contains forbidden characters')
     if (PROTECTED_MIME_HEADERS.has(name.toLowerCase()))
       throw new Error(`Email custom header "${name}" cannot override a protected MIME header`)
+
     assertHeaderValue(value, name)
   }
+
   const lines: string[] = []
   const allAttachments = attachments ?? []
   const inlineAttachments = allAttachments.filter(isInlineAttachment)
@@ -199,6 +216,7 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
   lines.push('MIME-Version: 1.0')
   lines.push(`Date: ${new Date().toUTCString()}`)
   lines.push(`Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${messageIdDomain || 'localhost'}>`)
+
   if (customHeaders) {
     for (const [k, v] of Object.entries(customHeaders)) {
       lines.push(`${k}: ${v}`)
@@ -214,10 +232,12 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     lines.push('')
     lines.push(`--${mixedBoundary}`)
     pushRelatedParts(lines, { text, html, inlineAttachments, relatedBoundary, altBoundary })
+
     for (const attachment of regularAttachments) {
       lines.push(`--${mixedBoundary}`)
       pushAttachmentPart(lines, attachment)
     }
+
     lines.push(`--${mixedBoundary}--`)
   }
   else if (hasInline) {
@@ -232,10 +252,12 @@ export function buildMimeMessage(options: MimeMessageOptions): string {
     lines.push('')
     lines.push(`--${mixedBoundary}`)
     pushBodyParts(lines, { text, html, altBoundary })
+
     for (const attachment of regularAttachments) {
       lines.push(`--${mixedBoundary}`)
       pushAttachmentPart(lines, attachment)
     }
+
     lines.push(`--${mixedBoundary}--`)
   }
   else {
@@ -251,10 +273,12 @@ function needsQuotedPrintable(content: string): boolean {
     if (code > 127 || (code < 32 && code !== 9 && code !== 10 && code !== 13))
       return true
   }
+
   for (const line of content.split(/\r?\n/)) {
     if (line.length > 998)
       return true
   }
+
   return false
 }
 
@@ -266,6 +290,7 @@ function encodeQuotedPrintable(content: string): string {
   for (const rawLine of rawLines) {
     const bytes = Buffer.from(rawLine, 'utf-8')
     let line = ''
+
     for (let i = 0; i < bytes.length; i++) {
       const b = bytes[i]!
       const isLast = i === bytes.length - 1
@@ -274,6 +299,7 @@ function encodeQuotedPrintable(content: string): string {
         || b > 126
         || (isLast && (b === 32 || b === 9))
       const token = needsHex ? `=${b.toString(16).toUpperCase().padStart(2, '0')}` : String.fromCharCode(b)
+
       if (line.length + token.length > 75) {
         outLines.push(`${line}=`)
         line = token
@@ -282,6 +308,7 @@ function encodeQuotedPrintable(content: string): string {
         line += token
       }
     }
+
     outLines.push(line)
   }
 
@@ -291,6 +318,7 @@ function encodeQuotedPrintable(content: string): string {
 function encodeBodyPart(content: string): { encoding: '7bit' | 'quoted-printable', body: string } {
   if (!needsQuotedPrintable(content))
     return { encoding: '7bit', body: content.replace(/\r\n|\r|\n/g, '\r\n') }
+
   return { encoding: 'quoted-printable', body: encodeQuotedPrintable(content) }
 }
 
@@ -313,10 +341,12 @@ function pushRelatedParts(
   lines.push('')
   lines.push(`--${relatedBoundary}`)
   pushBodyParts(lines, { text, html, altBoundary })
+
   for (const inlineAtt of inlineAttachments) {
     lines.push(`--${relatedBoundary}`)
     pushInlinePart(lines, inlineAtt)
   }
+
   lines.push(`--${relatedBoundary}--`)
 }
 

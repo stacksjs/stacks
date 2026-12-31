@@ -11,6 +11,7 @@ function resolveWithinRoot(root: string, target: string): string | null {
   const rel = relative(root, abs)
   if (!rel || rel.startsWith('..') || rel.startsWith('/'))
     return null
+
   return abs
 }
 
@@ -31,12 +32,15 @@ export function opsSecurity(buddy: CLI): void {
 
       const filesMap: Record<string, Buffer> = {}
       const missingFiles: string[] = []
+
       for (const rel of relPaths) {
         const abs = resolveWithinRoot(root, rel)
+
         if (!abs) {
           await log.error(`[ops:fim-audit] Refusing path outside project root: ${rel}`)
           process.exit(ExitCode.FatalError)
         }
+
         if (existsSync(abs)) {
           filesMap[rel] = readFileSync(abs)
         }
@@ -47,6 +51,7 @@ export function opsSecurity(buddy: CLI): void {
 
       if (missingFiles.length > 0) {
         const report = { ok: false, error: 'missing_files', missingFiles }
+
         if (options.json) {
           // eslint-disable-next-line no-console
           console.log(JSON.stringify(report, null, 2))
@@ -54,27 +59,34 @@ export function opsSecurity(buddy: CLI): void {
         else {
           await log.error(`[ops:fim-audit] Missing explicitly requested file(s): ${missingFiles.join(', ')}`)
         }
+
         process.exit(ExitCode.FatalError)
       }
 
       const current = buildFimBaseline(filesMap)
+
       if (options.writeBaseline) {
         const writeAbs = resolveWithinRoot(root, String(options.writeBaseline))
+
         if (!writeAbs) {
           await log.error(`[ops:fim-audit] Refusing --write-baseline outside project root`)
           process.exit(ExitCode.FatalError)
         }
+
         writeFileSync(writeAbs, JSON.stringify(current, null, 2), 'utf8')
       }
 
       let report: unknown = { ok: true, filesChecked: current.fileCount, baseline: current }
       let failed = false
+
       if (options.baseline) {
         const baselinePath = resolveWithinRoot(root, String(options.baseline))
+
         if (!baselinePath || !existsSync(baselinePath)) {
           await log.error(`[ops:fim-audit] Baseline manifest not found: ${options.baseline}`)
           process.exit(ExitCode.FatalError)
         }
+
         const expected = JSON.parse(readFileSync(baselinePath, 'utf8')) as ReturnType<typeof buildFimBaseline>
         const diff = verifyFimBaseline(expected, filesMap)
         failed = !diff.intact
@@ -88,6 +100,7 @@ export function opsSecurity(buddy: CLI): void {
       else {
         await log.info(`[ops:fim-audit] Checked ${current.fileCount} file(s); status=${failed ? 'DRIFT' : 'OK'}`)
       }
+
       process.exit(failed ? ExitCode.FatalError : ExitCode.Success)
     })
 
@@ -110,12 +123,15 @@ export function opsSecurity(buddy: CLI): void {
         devDependencies: pkg.devDependencies,
       }, { includeDev: true })
       const json = JSON.stringify(sbom, null, 2)
+
       if (options.out) {
         const outAbs = resolveWithinRoot(root, String(options.out))
+
         if (!outAbs) {
           await log.error('[ops:sbom-export] Refusing --out outside project root')
           process.exit(ExitCode.FatalError)
         }
+
         writeFileSync(outAbs, json, 'utf8')
         await log.info(`[ops:sbom-export] Wrote CycloneDX 1.5 SBOM (${sbom.components.length} components) to ${options.out}`)
       }
@@ -123,6 +139,7 @@ export function opsSecurity(buddy: CLI): void {
         // eslint-disable-next-line no-console
         console.log(json)
       }
+
       process.exit(ExitCode.Success)
     })
 
@@ -138,6 +155,7 @@ export function opsSecurity(buddy: CLI): void {
       }
       const deps: Record<string, string> = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) }
       const result = auditDependencyPolicy(deps)
+
       if (options.json) {
         // eslint-disable-next-line no-console
         console.log(JSON.stringify(result, null, 2))
@@ -145,6 +163,7 @@ export function opsSecurity(buddy: CLI): void {
       else {
         await log.info(`[ops:deps-audit] Evaluated ${result.checkedCount} dependencies; compliant=${result.compliant}, violations=${result.violations.length}`)
       }
+
       process.exit(result.compliant ? ExitCode.Success : ExitCode.FatalError)
     })
 
@@ -156,14 +175,18 @@ export function opsSecurity(buddy: CLI): void {
       const { evaluatePolicySunset } = await import('@stacksjs/security')
       const root = projectPath()
       let entries: Array<{ id?: string, policyId?: string, title?: string, deprecateAtIso?: string, deprecationAt?: string, sunsetAtIso?: string, sunsetAt?: string }> = []
+
       if (options.policy) {
         const policyPath = resolveWithinRoot(root, String(options.policy))
+
         if (!policyPath || !existsSync(policyPath)) {
           await log.error(`[ops:sunset-audit] Policy file not found: ${options.policy}`)
           process.exit(ExitCode.FatalError)
         }
+
         entries = JSON.parse(readFileSync(policyPath, 'utf8')) as typeof entries
       }
+
       const nowMs = Date.now()
       const results = entries.map((e) => {
         const policyId = e.policyId ?? e.id ?? 'unnamed-policy'
@@ -175,6 +198,7 @@ export function opsSecurity(buddy: CLI): void {
         }, nowMs)
       })
       const breached = results.some(r => r.phase === 'sunset' || r.phase === 'enforce_block')
+
       if (options.json) {
         // eslint-disable-next-line no-console
         console.log(JSON.stringify({ ok: !breached, checked: results.length, results }, null, 2))
@@ -182,6 +206,7 @@ export function opsSecurity(buddy: CLI): void {
       else {
         await log.info(`[ops:sunset-audit] Checked ${results.length} sunset policy entries; breached=${breached}`)
       }
+
       process.exit(breached ? ExitCode.FatalError : ExitCode.Success)
     })
 }

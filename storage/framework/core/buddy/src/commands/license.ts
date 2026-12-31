@@ -29,6 +29,7 @@ export function license(buddy: CLI): void {
       // The token module alone: it imports node:crypto and nothing else.
       const { generateLicenseSigningKeypair } = await import('@stacksjs/commerce/licensing/token')
       let keypair
+
       try {
         keypair = generateLicenseSigningKeypair(typeof options.keyId === 'string' && options.keyId ? options.keyId : undefined)
       }

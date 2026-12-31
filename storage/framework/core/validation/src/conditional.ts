@@ -163,6 +163,7 @@ export function isValuePresent(value: unknown): boolean {
     return false
   if (Array.isArray(value) && value.length === 0)
     return false
+
   return true
 }
 
@@ -174,15 +175,20 @@ function getSiblingValue(
     return undefined
   if (Object.hasOwn(parent, field))
     return parent[field]
+
   if (field.includes('.')) {
     let cur: unknown = parent
+
     for (const part of field.split('.')) {
       if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.hasOwn(cur, part))
         return undefined
+
       cur = (cur as Record<string, unknown>)[part]
     }
+
     return cur
   }
+
   return undefined
 }
 
@@ -193,9 +199,11 @@ function matchesField(
 ): boolean {
   if (parent === null || parent === undefined)
     return false
+
   const siblingValue = getSiblingValue(parent, field)
   if (typeof match === 'function')
     return Boolean((match as (value: unknown, parent?: Record<string, unknown>) => boolean)(siblingValue, parent))
+
   return siblingValue === match
 }
 
@@ -204,10 +212,13 @@ export function shouldApplyConditional<V>(
   parent: Record<string, unknown> | null | undefined,
 ): boolean {
   if (parent === null || parent === undefined) return false
+
   const siblingValue = getSiblingValue(parent, record.field)
+
   if (typeof record.match === 'function') {
     return Boolean((record.match as (value: unknown) => boolean)(siblingValue))
   }
+
   return siblingValue === record.match
 }
 
@@ -288,21 +299,26 @@ export function applyConditionals<V extends object>(
   if (!records || records.length === 0) return base
 
   let working: V | null = null
+
   for (const record of records) {
     if (!shouldApplyConditional(record, parent)) continue
+
     if (working === null) working = cloneValidator(base)
     const refined: V = record.refine(working)
+
     if (refined !== working) {
       // A replacement can be a reusable schema. Keep prior field constraints
       // without mutating that schema or evaluating shared predicates twice.
       const previous = (working as ValidatorWithConditionals<Validator<never>>).__fieldConditions
       working = cloneValidator(refined)
+
       if (previous?.length) {
         const next = working as ValidatorWithConditionals<Validator<never>>
         next.__fieldConditions = [...new Set([...previous, ...(next.__fieldConditions ?? [])])]
       }
     }
   }
+
   return working ?? base
 }
 
@@ -348,6 +364,7 @@ function createStandaloneConditionalValidator(): Validator<unknown> & Conditiona
           errors: [{ message: 'value is required', rule: 'required' } as { message: string }],
         }
       }
+
       return { valid: true, errors: [] }
     },
   }

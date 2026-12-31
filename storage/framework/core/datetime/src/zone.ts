@@ -152,6 +152,7 @@ function resolveWallClock(wallClock: string, timeZone: IanaTimeZone): { valid: n
   const reading = dateFromParts(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s), 0, true)
   if (!Number.isFinite(reading.getTime()) || reading.getUTCFullYear() !== Number(y) || reading.getUTCMonth() + 1 !== Number(mo) || reading.getUTCDate() !== Number(d) || Number(h) > 23 || Number(mi) > 59 || Number(s) > 59)
     throw new RangeError('Invalid wall-clock calendar date or time')
+
   const local = reading.getTime()
 
   // A zone's offset changes at most once in any day, so the offsets a day

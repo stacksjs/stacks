@@ -32,10 +32,12 @@ export default new Action({
 
   async handle(request) {
     const address: Record<string, string> = {}
+
     for (const [field, { rule, message }] of Object.entries(validations)) {
       const input = request.get(field)
       if (typeof input !== 'string' || !rule.validate(input).valid)
         return refuse(message, { field })
+
       address[field] = input.trim()
     }
 

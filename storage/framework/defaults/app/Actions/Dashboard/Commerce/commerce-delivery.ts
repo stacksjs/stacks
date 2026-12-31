@@ -57,6 +57,7 @@ function formatMoney(minor: number, currency: string): string {
 
 export function deliveryTimestamp(input: unknown, source = 'DeliveryRoute', field = 'last_active'): number {
   const raw = typeof input === 'number' ? String(input) : commerceRequiredString(input, source, field)
+
   if (/^\d{10,13}$/.test(raw)) {
     const timestamp = raw.length === 10 ? Number(raw) * 1000 : Number(raw)
     if (Number.isSafeInteger(timestamp))
@@ -69,6 +70,7 @@ export function deliveryTimestamp(input: unknown, source = 'DeliveryRoute', fiel
   const timestamp = new Date(normalized).getTime()
   if (!Number.isFinite(timestamp))
     throw new TypeError(`${source}.${field} must be a valid Unix or ISO timestamp.`)
+
   return timestamp
 }
 
@@ -139,6 +141,7 @@ export function buildDeliveryOverview(
     const linkedCourier = courierId ? couriersById.get(courierId) : undefined
     if (courierId && !linkedCourier)
       throw new TypeError(`${source}.courier_id references missing Courier ${courierId}.`)
+
     const deliveryTime = commerceNumber(
       commerceValue(route, 'delivery_time', 'deliveryTime'),
       source,

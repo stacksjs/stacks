@@ -57,6 +57,7 @@ function createPerIpTracker(maxPerIp: number): PerIpTracker {
   const releasePending = (token: string): void => {
     const entry = pendingByToken.get(token)
     if (!entry) return
+
     clearTimeout(entry.timer)
     pendingByToken.delete(token)
     decrementIp(entry.ip)
@@ -69,12 +70,15 @@ function createPerIpTracker(maxPerIp: number): PerIpTracker {
     pendingByToken,
     checkLimit(ip: string): boolean {
       if (maxPerIp <= 0) return true
+
       return (countsByIp.get(ip) ?? 0) < maxPerIp
     },
     reserve(ip: string): string | null {
       if (maxPerIp <= 0) return null
+
       const current = countsByIp.get(ip) ?? 0
       if (current >= maxPerIp) return null
+
       countsByIp.set(ip, current + 1)
       const token = crypto.randomUUID()
       const timer = setTimeout(() => {
@@ -88,6 +92,7 @@ function createPerIpTracker(maxPerIp: number): PerIpTracker {
     bindSocket(socketId: string, token: string | undefined, fallbackIp: string | undefined): boolean {
       if (token) {
         const entry = pendingByToken.get(token)
+
         if (entry) {
           clearTimeout(entry.timer)
           pendingByToken.delete(token)
@@ -95,19 +100,23 @@ function createPerIpTracker(maxPerIp: number): PerIpTracker {
           return true
         }
       }
+
       if (fallbackIp) {
         const current = countsByIp.get(fallbackIp) ?? 0
         if (maxPerIp > 0 && current >= maxPerIp)
           return false
+
         countsByIp.set(fallbackIp, current + 1)
         ipBySocketId.set(socketId, fallbackIp)
         return true
       }
+
       return true
     },
     releaseSocket(socketId: string): void {
       const ip = ipBySocketId.get(socketId)
       if (!ip) return
+
       ipBySocketId.delete(socketId)
       decrementIp(ip)
     },
@@ -184,45 +193,59 @@ function normalizeIp(raw: string): string {
   const zoneIdx = ip.indexOf('%')
   if (zoneIdx !== -1)
     ip = ip.slice(0, zoneIdx)
+
   if (ip.startsWith('::ffff:')) {
     const mapped = ip.slice(7)
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(mapped))
       return mapped
   }
+
   return ip
 }
 
 function ipv4ToInt(ip: string): number | null {
   const parts = ip.split('.')
   if (parts.length !== 4) return null
+
   let out = 0
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null
+
     const n = Number(part)
     if (n < 0 || n > 255) return null
+
     out = (out << 8) | n
   }
+
   return out >>> 0
 }
 
 function ipv6ToBigInt(ip: string): bigint | null {
   if (!ip.includes(':')) return null
+
   const halves = ip.split('::')
   if (halves.length > 2) return null
+
   const left = halves[0] ? halves[0].split(':') : []
   const right = halves[1] ? halves[1].split(':') : []
   const missing = 8 - (left.length + right.length)
   if (halves.length === 1 && missing !== 0) return null
   if (halves.length === 2 && missing < 0) return null
+
   const groups = halves.length === 2
     ? [...left, ...Array.from<string>({ length: missing }).fill('0'), ...right]
     : left
   if (groups.length !== 8) return null
+
   let out = 0n
+
   for (const g of groups) {
     if (!/^[0-9a-f]{1,4}$/i.test(g)) return null
+
     out = (out << 16n) | BigInt(Number.parseInt(g, 16))
   }
+
   return out
 }
 
@@ -237,6 +260,7 @@ const compiledProxyCache = new Map<string, CompiledRealtimeProxy[]>()
 function isValidIp(rawIp: string): boolean {
   const norm = normalizeIp(rawIp)
   if (!norm) return false
+
   return ipv4ToInt(norm) !== null || ipv6ToBigInt(norm) !== null
 }
 
@@ -246,19 +270,25 @@ function canonicalizeIp(rawIp: string): string {
   if (v4 !== null) {
     return `${(v4 >>> 24) & 255}.${(v4 >>> 16) & 255}.${(v4 >>> 8) & 255}.${v4 & 255}`
   }
+
   const v6 = ipv6ToBigInt(norm)
+
   if (v6 !== null) {
     // Handle IPv4-mapped IPv6 written in hex (e.g. ::ffff:c000:0201 -> 192.0.2.1)
     if ((v6 >> 32n) === 0xFFFFn) {
       const lo = Number(v6 & 0xFFFFFFFFn)
       return `${(lo >>> 24) & 255}.${(lo >>> 16) & 255}.${(lo >>> 8) & 255}.${lo & 255}`
     }
+
     const groups: string[] = []
+
     for (let shift = 112n; shift >= 0n; shift -= 16n) {
       groups.push(((v6 >> shift) & 0xFFFFn).toString(16))
     }
+
     return groups.join(':')
   }
+
   return norm
 }
 
@@ -269,34 +299,43 @@ function compileTrustedProxies(proxies: readonly string[]): CompiledRealtimeProx
     return cached
 
   const compiled: CompiledRealtimeProxy[] = []
+
   for (const rawPattern of proxies) {
     const pattern = rawPattern.trim().toLowerCase()
     if (!pattern) continue
+
     if (pattern === '*') {
       compiled.push({ kind: 'wildcard' })
       continue
     }
+
     const slash = pattern.indexOf('/')
+
     if (slash === -1) {
       compiled.push({ kind: 'exact', value: canonicalizeIp(pattern) })
       continue
     }
+
     const netStr = normalizeIp(pattern.slice(0, slash))
     const prefix = Number(pattern.slice(slash + 1))
     if (!Number.isInteger(prefix) || prefix < 0) continue
 
     const net4 = ipv4ToInt(netStr)
+
     if (net4 !== null && prefix <= 32) {
       const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
       compiled.push({ kind: 'cidr4', net: (net4 & mask) >>> 0, mask })
       continue
     }
+
     const net6 = ipv6ToBigInt(netStr)
+
     if (net6 !== null && prefix <= 128) {
       const shift = BigInt(128 - prefix)
       compiled.push({ kind: 'cidr6', net: prefix === 0 ? 0n : (net6 >> shift), shift })
     }
   }
+
   if (compiledProxyCache.size >= 256)
     compiledProxyCache.clear()
   compiledProxyCache.set(cacheKey, compiled)
@@ -306,12 +345,15 @@ function compileTrustedProxies(proxies: readonly string[]): CompiledRealtimeProx
 function isTrustedProxyIp(rawIp: string, proxies: readonly string[]): boolean {
   const compiled = compileTrustedProxies(proxies)
   if (compiled.length === 0) return false
+
   const norm = normalizeIp(rawIp)
   const canon = canonicalizeIp(norm)
   const ip4 = ipv4ToInt(canon)
   const ip6 = ip4 === null ? ipv6ToBigInt(norm) : null
+
   for (let i = 0; i < compiled.length; i++) {
     const rule = compiled[i]!
+
     switch (rule.kind) {
       case 'wildcard':
         return true
@@ -326,6 +368,7 @@ function isTrustedProxyIp(rawIp: string, proxies: readonly string[]): boolean {
         break
     }
   }
+
   return false
 }
 
@@ -334,10 +377,12 @@ let cachedConfigTrustedProxies: readonly string[] | null | undefined
 function readConfiguredTrustedProxies(): readonly string[] {
   if (cachedConfigTrustedProxies !== undefined)
     return cachedConfigTrustedProxies ?? DEFAULT_TRUSTED_PROXIES
+
   try {
     // eslint-disable-next-line ts/no-require-imports
     const mod = require('@stacksjs/config/runtime') as { config?: { security?: { trustedProxies?: unknown } } }
     const configured = mod?.config?.security?.trustedProxies
+
     if (Array.isArray(configured)) {
       cachedConfigTrustedProxies = configured.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
       return cachedConfigTrustedProxies
@@ -346,6 +391,7 @@ function readConfiguredTrustedProxies(): readonly string[] {
   catch {
     // Config unavailable in isolated tests — use default loopback/private proxies.
   }
+
   cachedConfigTrustedProxies = null
   return DEFAULT_TRUSTED_PROXIES
 }
@@ -367,13 +413,16 @@ export function resolveTrustedClientIp(
     // Without a verified socket peer, only honor forwarding headers if explicitly configured with '*'.
     if (proxies.includes('*')) {
       const forwarded = req.headers.get('x-forwarded-for')
+
       if (forwarded) {
         const hops = forwarded.split(',').map(s => s.trim()).filter(isValidIp)
         if (hops.length > 0) return canonicalizeIp(hops[hops.length - 1]!)
       }
+
       const realIp = req.headers.get('x-real-ip')?.trim()
       if (realIp && isValidIp(realIp)) return canonicalizeIp(realIp)
     }
+
     return 'unknown'
   }
 
@@ -381,13 +430,16 @@ export function resolveTrustedClientIp(
     return isValidIp(directPeer) ? canonicalizeIp(directPeer) : 'unknown'
 
   const forwarded = req.headers.get('x-forwarded-for')
+
   if (forwarded) {
     const hops = forwarded.split(',').map(s => s.trim()).filter(isValidIp)
+
     for (let i = hops.length - 1; i >= 0; i--) {
       const hop = hops[i]!
       if (!isTrustedProxyIp(hop, proxies))
         return canonicalizeIp(hop)
     }
+
     if (hops.length > 0)
       return canonicalizeIp(hops[0]!)
   }
@@ -420,6 +472,7 @@ let serverLifetime = new AbortController()
 export function serverLifetimeSignal(): AbortSignal {
   return serverLifetime.signal
 }
+
 let removeReplayHook: (() => void) | null = null
 let clusterFanout: RedisClusterFanout | null = null
 let removeClusterListener: (() => void) | null = null
@@ -441,7 +494,9 @@ export function setClusterFanout(fanout: RedisClusterFanout | null): void {
   if (fanout) {
     removeClusterListener = fanout.onRemoteMessage((envelope) => {
       if (!serverInstance) return
+
       forwardingFromCluster = true
+
       try {
         serverInstance.broadcast(envelope.channel, envelope.event, envelope.data, envelope.exclude)
       }
@@ -473,6 +528,7 @@ export async function broadcastToCluster(
   if (serverInstance) {
     // Emit locally with forwarding guard so the broadcast hook does not double-publish
     forwardingFromCluster = true
+
     try {
       serverInstance.broadcast(channel, event, data, exclude)
     }
@@ -482,6 +538,7 @@ export async function broadcastToCluster(
   }
 
   if (!clusterFanout) return null
+
   return clusterFanout.emit(channel, event, data, exclude)
 }
 
@@ -518,6 +575,7 @@ export function setServer(server: BroadcastServer | null): void {
     let skipFanout = false
     let activeExclude: string | string[] | undefined
     const origBroadcast = typeof server.broadcast === 'function' ? server.broadcast.bind(server) : null
+
     if (origBroadcast) {
       server.broadcast = ((channel: string, event: string, data?: unknown, exclude?: string | string[]) => {
         // Suppress only this forwarded call. Nested broadcasts from other
@@ -527,6 +585,7 @@ export function setServer(server: BroadcastServer | null): void {
         forwardingFromCluster = false
         const prevExclude = activeExclude
         activeExclude = exclude
+
         try {
           return origBroadcast(channel, event, data, exclude)
         }
@@ -536,23 +595,28 @@ export function setServer(server: BroadcastServer | null): void {
         }
       }) as typeof server.broadcast
     }
+
     const detachHook = server.addBroadcastHook((payload) => {
       const { channel, event, data } = payload
       const hookExclude = (payload as { exclude?: string | string[] }).exclude ?? activeExclude
       const seq = recordBroadcast(channel, event, data)
+
       if (clusterFanout && !skipFanout) {
         void clusterFanout.emit(channel, event, data, hookExclude).catch((err) => {
           log.error(`[realtime] Redis cluster fan-out failed for channel '${channel}' event '${event}':`, err)
         })
       }
+
       return seq === null ? undefined : { seq }
     })
+
     removeReplayHook = () => {
       detachHook()
       if (origBroadcast)
         server.broadcast = origBroadcast
     }
   }
+
   previousLifetime?.abort()
 }
 
@@ -566,6 +630,7 @@ export function getServer(): BroadcastServer | null {
 /** Initialize the native broadcast engine for HTTP stream consumers, without binding a socket port. */
 export function createBroadcastHub(config: ServerConfig = {}): BroadcastServer {
   if (serverInstance) return serverInstance
+
   const server = new Server(config)
   setServer(server)
   return server
@@ -591,6 +656,7 @@ export function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
     return true
 
   let parsedOrigin: URL
+
   try {
     parsedOrigin = new URL(originHeader)
   }
@@ -615,6 +681,7 @@ export function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
 
   const configuredCors = (config as { cors?: { origin?: string | string[] | boolean }, allowedOrigins?: string[] })
   const explicitOrigins = configuredCors.allowedOrigins
+
   if (Array.isArray(explicitOrigins)) {
     if (explicitOrigins.includes('*') || explicitOrigins.includes(origin))
       return true
@@ -629,6 +696,7 @@ export function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
     return true
 
   const appUrl = process.env.APP_URL?.trim()
+
   if (appUrl) {
     try {
       const appOrigin = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).origin
@@ -670,12 +738,14 @@ function stacksConnectionAuthorizer(
     let accepted: { user?: User | null, data?: Record<string, unknown> } = {}
 
     const authenticate = getWsAuthenticator()
+
     if (authenticate) {
       // A throw propagates to ts-broadcasting, which refuses the upgrade
       // with a 500 and logs the error without sending it to the client.
       const result = await authenticate(req)
       if (!result.ok)
         return { ok: false, status: result.status, message: result.message }
+
       accepted = { user: result.user, data: result.data }
     }
 
@@ -685,6 +755,7 @@ function stacksConnectionAuthorizer(
 
     if (config.authorizeConnection) {
       const result = await config.authorizeConnection(req, resolvedUser)
+
       if (result === true) {
         finalUser = resolvedUser
         finalData = accepted.data
@@ -702,6 +773,7 @@ function stacksConnectionAuthorizer(
       const token = tracker.reserve(clientIp)
       if (!token)
         return { ok: false, status: 429, message: 'Too many concurrent WebSocket connections' }
+
       return {
         ok: true,
         user: finalUser,
@@ -738,6 +810,7 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
   const resolveIp = (req: Request): string => {
     const custom = config.resolveClientIp?.(req)
     if (custom && custom.trim()) return custom.trim()
+
     return defaultResolveClientIp(req, serverRef, config.trustedProxies)
   }
 
@@ -748,10 +821,12 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
   serverRef.current = server
 
   let cleanupTracker: (() => void) | null = null
+
   if (ipTracker) {
     if (server.monitoring) {
       const onConnection = (evt: { socketId: string }) => {
         if (evt.socketId === 'server') return
+
         const connections = (server as unknown as {
           connections?: Map<string, { data?: { data?: Record<string, unknown> }, close?: (code?: number, reason?: string) => void }>
         }).connections
@@ -759,11 +834,14 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
         const wsData = ws?.data?.data
         const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
         const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
+
         if (wsData) {
           delete wsData[IP_TOKEN_KEY]
           delete wsData[IP_ADDR_KEY]
         }
+
         const bound = ipTracker.bindSocket(evt.socketId, token, ip)
+
         if (!bound) {
           ws?.close?.(1008, 'Too many concurrent WebSocket connections')
         }
@@ -806,13 +884,16 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
         // Bind any newly opened sockets
         for (const [socketId, ws] of connections.entries()) {
           if (ipTracker.ipBySocketId.has(socketId)) continue
+
           const wsData = ws?.data?.data
           const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
           const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
+
           if (wsData) {
             delete wsData[IP_TOKEN_KEY]
             delete wsData[IP_ADDR_KEY]
           }
+
           if (!ipTracker.bindSocket(socketId, token, ip)) {
             ws?.close?.(1008, 'Too many concurrent WebSocket connections')
           }
@@ -850,6 +931,7 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
     cleanupTracker?.()
     throw err
   }
+
   activeIpTrackerCleanup?.()
   activeIpTrackerCleanup = cleanupTracker
   setServer(server)

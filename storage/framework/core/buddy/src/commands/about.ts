@@ -49,6 +49,7 @@ export interface AboutInfo {
 function pickConfigValue(cfg: Record<string, unknown>, paths: string[]): string | undefined {
   for (const path of paths) {
     let cur: unknown = cfg
+
     for (const part of path.split('.')) {
       if (cur && typeof cur === 'object' && part in cur)
         cur = (cur as Record<string, unknown>)[part]
@@ -57,11 +58,13 @@ function pickConfigValue(cfg: Record<string, unknown>, paths: string[]): string 
         break
       }
     }
+
     if (typeof cur === 'string' && cur.trim())
       return cur.trim()
     if (typeof cur === 'boolean')
       return String(cur)
   }
+
   return undefined
 }
 
@@ -77,9 +80,11 @@ function readSetting(
     if (typeof val === 'string' && val.trim())
       return val.trim()
   }
+
   const fromConfig = pickConfigValue(cfg, configPaths)
   if (fromConfig !== undefined)
     return fromConfig
+
   return fallback
 }
 
@@ -92,14 +97,17 @@ function readBoolSetting(
 ): boolean {
   for (const key of envKeys) {
     const val = env[key]
+
     if (typeof val === 'string' && val.trim()) {
       const lower = val.trim().toLowerCase()
       return lower === 'true' || lower === '1' || lower === 'yes' || lower === 'on'
     }
   }
+
   const fromConfig = pickConfigValue(cfg, configPaths)
   if (fromConfig !== undefined)
     return fromConfig.toLowerCase() === 'true' || fromConfig === '1'
+
   return fallback
 }
 
@@ -288,6 +296,7 @@ export function about(buddy: CLI): void {
         else {
           process.stdout.write(`\n${formatAboutInfo(filtered)}\n\n`)
         }
+
         await log.flush()
         process.exit(ExitCode.Success)
       }

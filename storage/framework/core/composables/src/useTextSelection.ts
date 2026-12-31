@@ -24,6 +24,7 @@ export function useTextSelection(): UseTextSelectionReturn {
   const handler = (): void => {
     const sel = document.getSelection()
     selection.value = sel
+
     if (sel && sel.rangeCount > 0) {
       text.value = sel.toString()
       const newRanges: Range[] = []

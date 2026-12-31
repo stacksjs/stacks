@@ -16,6 +16,7 @@ const serves = (id: string) => !scenario || scenario === id
 
 let Elysia: any
 let t: any
+
 try {
   ;({ Elysia, t } = await import('elysia') as any)
 }
@@ -29,6 +30,7 @@ if (serves('static-json'))
   app.get('/bench/json', () => ({ hello: 'world' }))
 if (serves('path-param'))
   app.get('/bench/users/:id', ({ params }: any) => ({ id: params.id }))
+
 if (serves('post-validate')) {
   app.post(
     '/bench/echo',
@@ -50,6 +52,7 @@ if (withDb && serves('db-roundtrip')) {
 app.listen({ port, hostname })
 if (!app.server)
   throw new Error('Elysia did not expose its listening server')
+
 if (process.env.BENCH_READY_HANDSHAKE === '1')
   console.log(`{"port":${app.server.port},"rssBytes":${process.memoryUsage().rss}}`)
 else

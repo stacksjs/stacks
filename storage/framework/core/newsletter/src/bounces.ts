@@ -36,9 +36,11 @@ export class InMemoryBounceCounterStore implements BounceCounterStore {
     const max = options.maxEntries ?? DEFAULT_MAX_BOUNCE_ENTRIES
     if (!Number.isFinite(max) || max < 1)
       throw new RangeError('[newsletter] InMemoryBounceCounterStore maxEntries must be >= 1')
+
     const ttl = options.ttlMs ?? DEFAULT_BOUNCE_TTL_MS
     if (!Number.isFinite(ttl) || ttl <= 0)
       throw new RangeError('[newsletter] InMemoryBounceCounterStore ttlMs must be > 0')
+
     this.maxEntries = Math.floor(max)
     this.ttlMs = ttl
     this.now = options.now ?? Date.now
@@ -55,13 +57,16 @@ export class InMemoryBounceCounterStore implements BounceCounterStore {
 
     if (this.counts.size > this.maxEntries) {
       this.pruneExpired(ts)
+
       while (this.counts.size > this.maxEntries) {
         const oldest = this.counts.keys().next().value
         if (oldest === undefined)
           break
+
         this.counts.delete(oldest)
       }
     }
+
     return next
   }
 
@@ -69,10 +74,12 @@ export class InMemoryBounceCounterStore implements BounceCounterStore {
     const existing = this.counts.get(email)
     if (!existing)
       return 0
+
     if (this.now() >= existing.expiresAt) {
       this.counts.delete(email)
       return 0
     }
+
     return existing.count
   }
 
@@ -248,6 +255,7 @@ export async function recordBounce(email: string, options: RecordBounceOptions):
 
   if (options.type === 'soft') {
     const count = await store.increment(normalized)
+
     if (count < threshold) {
       return {
         email: normalized,
@@ -325,6 +333,7 @@ export async function recordComplaint(email: string, options: RecordComplaintOpt
     // The first transaction rolled back, so retry both tables together.
     if (!(error instanceof Error) || !/check constraint.*status|status.*check constraint|invalid input value for enum.*complained|data truncated for column 'status'/i.test(error.message))
       throw error
+
     return markSubscribersStatus(subscriberIds, 'bounced', now, true)
   })
   await updateCampaignSendDelivery('complained', now, {
@@ -360,9 +369,11 @@ function formatWebhookTimestamp(value: unknown): string | undefined {
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       return undefined
+
     const date = new Date(value * 1000)
     return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
   }
+
   return typeof value === 'string' ? value : undefined
 }
 
@@ -376,6 +387,7 @@ function asObject(value: unknown): Record<string, unknown> | null {
       return null
     }
   }
+
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 }
 
@@ -412,6 +424,7 @@ export function parseSesNotification(payload: unknown): NormalizedWebhookEvent[]
       const address = typeof recipient?.emailAddress === 'string' ? normalizeEmail(recipient.emailAddress) : ''
       if (!address)
         continue
+
       const diagnostic = typeof recipient?.diagnosticCode === 'string' ? recipient.diagnosticCode : undefined
       events.push({
         provider: 'ses',
@@ -436,6 +449,7 @@ export function parseSesNotification(payload: unknown): NormalizedWebhookEvent[]
       const address = typeof recipient?.emailAddress === 'string' ? normalizeEmail(recipient.emailAddress) : ''
       if (!address)
         continue
+
       events.push({
         provider: 'ses',
         event: 'complaint',
@@ -451,9 +465,11 @@ export function parseSesNotification(payload: unknown): NormalizedWebhookEvent[]
     const delivery = asObject(obj.delivery)
     const timestamp = typeof delivery?.timestamp === 'string' ? delivery.timestamp : undefined
     const recipients = Array.isArray(delivery?.recipients) ? delivery.recipients : []
+
     for (const addr of recipients) {
       if (typeof addr !== 'string' || !addr.trim())
         continue
+
       events.push({
         provider: 'ses',
         event: 'delivered',
@@ -473,6 +489,7 @@ export function parseSesNotification(payload: unknown): NormalizedWebhookEvent[]
  */
 export function parseSendGridEvents(payload: unknown): NormalizedWebhookEvent[] {
   let raw = payload
+
   if (typeof raw === 'string') {
     try {
       raw = JSON.parse(raw)
@@ -489,6 +506,7 @@ export function parseSendGridEvents(payload: unknown): NormalizedWebhookEvent[] 
     const ev = asObject(item)
     if (!ev)
       continue
+
     const email = typeof ev.email === 'string' ? normalizeEmail(ev.email) : ''
     if (!email)
       continue
@@ -657,6 +675,7 @@ export function parseMailgunWebhook(payload: unknown): NormalizedWebhookEvent[] 
     return [{ provider: 'mailgun', event: 'delivered', email, providerMessageId: messageId, timestamp, raw: obj }]
   if (eventName === 'opened')
     return [{ provider: 'mailgun', event: 'open', email, providerMessageId: messageId, timestamp, raw: obj }]
+
   if (eventName === 'clicked') {
     return [{
       provider: 'mailgun',
@@ -686,11 +705,14 @@ function readWebhookHeader(
     return undefined
   if (typeof Headers !== 'undefined' && headers instanceof Headers)
     return headers.get(name) ?? undefined
+
   const target = name.toLowerCase()
+
   for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase() === target)
       return v
   }
+
   return undefined
 }
 
@@ -710,7 +732,9 @@ export function verifyMailgunWebhookSignature(
 ): boolean {
   if (!signingKey)
     return false
+
   let obj: unknown = payload
+
   if (typeof payload === 'string') {
     try {
       obj = JSON.parse(payload)
@@ -719,8 +743,10 @@ export function verifyMailgunWebhookSignature(
       return false
     }
   }
+
   if (!obj || typeof obj !== 'object')
     return false
+
   const record = obj as Record<string, unknown>
   const sigBlock = (record.signature && typeof record.signature === 'object' ? record.signature : record) as Record<string, unknown>
   const timestamp = sigBlock.timestamp !== undefined ? String(sigBlock.timestamp) : ''
@@ -801,6 +827,7 @@ export async function ingestNewsletterWebhook(
   }
   else if (options.signingSecret) {
     let valid = false
+
     if (provider === 'mailgun') {
       valid = verifyMailgunWebhookSignature(payload, options.signingSecret, {
         toleranceSeconds: options.toleranceSeconds,
@@ -810,6 +837,7 @@ export async function ingestNewsletterWebhook(
     else {
       const sigHeader = readWebhookHeader(options.headers, 'x-webhook-signature')
         ?? readWebhookHeader(options.headers, 'x-signature')
+
       if (sigHeader) {
         const raw = options.rawBody ?? (typeof payload === 'string' ? payload : JSON.stringify(payload))
         const expected = createHmac('sha256', options.signingSecret).update(raw).digest('hex')
@@ -817,10 +845,13 @@ export async function ingestNewsletterWebhook(
         valid = constantTimeEqualHex(cleaned, expected)
       }
     }
+
     if (!valid)
       throw new Error(`[newsletter] Invalid ${provider} webhook signature`)
   }
+
   let events: NormalizedWebhookEvent[]
+
   switch (provider) {
     case 'ses':
       events = parseSesNotification(payload)

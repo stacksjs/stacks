@@ -31,6 +31,7 @@ export default new Action({
 
   async handle(request) {
     const page = wantsPage(request)
+
     try {
       const changed = await confirmEmailChange(request.getParam('token'))
       await logActivity({ type: 'account.email_changed', description: 'Changed their email address', subject: { type: 'User', id: changed.userId } })
@@ -40,6 +41,7 @@ export default new Action({
     catch (error) {
       if (error instanceof EmailChangeError)
         return page ? landingPage(false, error.reason) : response.json({ success: false, message: error.message, reason: error.reason }, { status: 422 })
+
       throw error
     }
   },

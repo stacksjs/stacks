@@ -35,6 +35,7 @@ export default new Action({
     if (!owner || !repo || !validSegment.test(owner) || !validSegment.test(repo) || owner === '.' || owner === '..' || repo === '.' || repo === '..') {
       return response.json({ message: 'Valid owner and name route parameters are required.' }, 400)
     }
+
     if (!/^\d+$/.test(String(rawRunId ?? '')) || !Number.isSafeInteger(runId) || runId <= 0) {
       return response.json({ message: 'The run ID must be a positive integer.' }, 400)
     }

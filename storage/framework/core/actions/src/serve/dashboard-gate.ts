@@ -106,22 +106,27 @@ const PUBLIC_ASSET_EXTENSIONS = new Set([
 function hasPathTraversal(pathname: string): boolean {
   if (pathname.includes('\0') || pathname.includes('\\'))
     return true
+
   let decoded = pathname
+
   for (let i = 0; i < 2; i++) {
     if (decoded.includes('\0') || decoded.includes('\\'))
       return true
     if (decoded.split('/').some(seg => seg === '..'))
       return true
+
     try {
       const next = decodeURIComponent(decoded)
       if (next === decoded)
         break
+
       decoded = next
     }
     catch {
       return true
     }
   }
+
   return decoded.includes('\0') || decoded.includes('\\') || decoded.split('/').some(seg => seg === '..')
 }
 
@@ -226,8 +231,10 @@ export async function decideDashboardAccess(
     return { allow: false, reason: 'no-session' }
 
   let user: unknown
+
   try {
     user = await validate(request.token)
+
     if (user && options.authorize) {
       const authorized = await options.authorize(user)
       if (!authorized)

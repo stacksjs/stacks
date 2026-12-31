@@ -110,6 +110,7 @@ export function productFilter(query: Pick<ProductListQuery, 'search' | 'category
     clauses.push(sellableSql('p.', dialect))
   if (query.availability === 'unsellable')
     clauses.push(`NOT (${sellableSql('p.', dialect)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -122,6 +123,7 @@ export function productFilter(query: Pick<ProductListQuery, 'search' | 'category
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -138,6 +140,7 @@ function orderBy(query: Pick<ProductListQuery, 'sort' | 'direction'>, dialect: Q
 async function relationCounts(table: 'product_variants' | 'product_units' | 'reviews', productIds: number[], run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<Map<string, number>> {
   if (productIds.length === 0)
     return new Map()
+
   const rows = sqlRows(await run.unsafe(
     `SELECT product_id, COUNT(*) AS item_count FROM ${table} WHERE product_id IN (${idPlaceholders(productIds, dialect)}) GROUP BY product_id`,
     productIds,
@@ -159,6 +162,7 @@ export async function productRecordsFor(
 ): Promise<CommerceProductRecord[]> {
   if (products.length === 0)
     return []
+
   const productIds = counts ? referencedIds(products, 'id') : []
   const categoryIds = referencedIds(products, 'category_id')
   const manufacturerIds = referencedIds(products, 'manufacturer_id')
@@ -246,6 +250,7 @@ export async function readProductsForExport(
 ): Promise<CommerceProductRecord[]> {
   const { where, values } = productFilter(query, dialect)
   const records: CommerceProductRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -256,6 +261,7 @@ export async function readProductsForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }
 

@@ -37,6 +37,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions): CircuitBre
   function currentState(nowMs = Date.now()): CircuitState {
     if (state === 'open' && openedAtMs !== null && nowMs - openedAtMs >= resetTimeoutMs)
       return 'half_open'
+
     return state
   }
 
@@ -47,10 +48,12 @@ export function createCircuitBreaker(options: CircuitBreakerOptions): CircuitBre
     if (live === 'open') {
       if (fallback)
         return await fallback()
+
       throw new Error(`Circuit breaker "${options.name}" is open.`)
     }
 
     state = live
+
     try {
       const value = await operation()
       consecutiveFailures = 0
@@ -60,13 +63,16 @@ export function createCircuitBreaker(options: CircuitBreakerOptions): CircuitBre
     }
     catch (error) {
       consecutiveFailures += 1
+
       if (consecutiveFailures >= threshold || live === 'half_open') {
         state = 'open'
         openedAtMs = Date.now()
         totalTrips += 1
       }
+
       if (fallback)
         return await fallback()
+
       throw error
     }
   }

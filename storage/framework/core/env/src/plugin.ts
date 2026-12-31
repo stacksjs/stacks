@@ -109,11 +109,13 @@ function keyFromKeysFile(envName: string | undefined, cwd: string, keysFile = '.
 
   try {
     const { parsed } = parse(readFileSync(keysPath, 'utf-8'))
+
     if (envName) {
       const specific = environmentKey(parsed, envName)
       if (specific)
         return specific
     }
+
     return parsed.DOTENV_PRIVATE_KEY
   }
   catch {
@@ -247,6 +249,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
   if (!privateKey && keysFile) {
     // Load private key from .env.keys file
     const keysPath = resolve(cwd, keysFile)
+
     if (existsSync(keysPath)) {
       try {
         const keysContent = readFileSync(keysPath, 'utf-8')
@@ -301,6 +304,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
         // Remove dependent copies before forgetting their encrypted source,
         // or a later file can expand them after the source has been scrubbed.
         const usable = plaintextEnv(process.env, skippedEncrypted)
+
         for (const key of Object.keys(process.env)) {
           if (!Object.hasOwn(usable, key))
             delete process.env[key]
@@ -318,6 +322,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
         const existingSkipped = new Set((process.env.__STACKS_ENV_SKIPPED_KEYS__ || '').split(',').filter(Boolean))
         for (const k of skippedEncrypted) existingSkipped.add(k)
         process.env.__STACKS_ENV_SKIPPED_KEYS__ = [...existingSkipped].join(',')
+
         if (!reportedSkips.has(warnKey) && !parentWarned) {
           reportedSkips.add(warnKey)
           process.env.__STACKS_ENV_SKIP_WARNED__ = process.env.__STACKS_ENV_SKIP_WARNED__
@@ -329,6 +334,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
 
       // Inject parsed values into process.env
       let applied = 0
+
       for (const [key, value] of Object.entries(parsed)) {
         // Skip DOTENV_PUBLIC_KEY
         if (key === 'DOTENV_PUBLIC_KEY' || withheld.has(key)) {
@@ -378,6 +384,7 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
       // to filter out.
       const total = Object.keys(parsed).length
       const worthSaying = process.stderr.isTTY || (applied === 0 && total > 0)
+
       if (!quiet && worthSaying && !process.env.__ENV_LOADED__) {
         // Environment diagnostics belong on stderr so commands with a
         // machine-readable stdout contract can be piped and parsed safely.
@@ -416,26 +423,32 @@ const reportedForeignCiphertext = new Set<string>()
  */
 function scrubForeignCiphertext(privateKey: string | undefined): void {
   const undecryptable: string[] = []
+
   for (const [key, value] of Object.entries(process.env)) {
     if (!isEncryptedValue(value))
       continue
+
     let plaintext: string | undefined
+
     if (privateKey) {
       try {
         plaintext = decryptValue(value!.startsWith('enc:') ? `encrypted:${value!.slice(4)}` : value!, privateKey)
       }
       catch {}
     }
+
     if (plaintext === undefined)
       undecryptable.push(key)
     else
       process.env[key] = plaintext
   }
+
   if (!undecryptable.length)
     return
 
   // Also drop anything Bun interpolated from those values.
   const usable = plaintextEnv(process.env, undecryptable)
+
   for (const key of Object.keys(process.env)) {
     if (!Object.hasOwn(usable, key))
       delete process.env[key]
@@ -444,6 +457,7 @@ function scrubForeignCiphertext(privateKey: string | undefined): void {
   const fresh = undecryptable.filter(key => !reportedForeignCiphertext.has(key))
   if (!fresh.length)
     return
+
   for (const key of fresh)
     reportedForeignCiphertext.add(key)
   console.warn(`[env] warning: unset ${fresh.length} encrypted value(s) no loaded env file could decrypt (Bun preloads .env.<NODE_ENV> on its own)${namedKeys(fresh)}`)
@@ -457,6 +471,7 @@ function scrubForeignCiphertext(privateKey: string | undefined): void {
 function namedKeys(keys: readonly string[]): string {
   if (keys.length <= 5)
     return `: ${keys.join(', ')}`
+
   return process.stderr.isTTY ? `: ${keys.slice(0, 5).join(', ')}, … +${keys.length - 5} more` : ''
 }
 
@@ -521,10 +536,12 @@ export function autoLoadEnv(options: Omit<EnvPluginOptions, 'path'> = {}): { loa
 export function environmentFiles(env: string, cwd: string = process.cwd()): string[] {
   const files: string[] = []
   const own = environmentFileName(env, cwd)
+
   for (const file of ['.env', '.env.local', own, `${own}.local`]) {
     if (!files.includes(file) && existsSync(resolve(cwd, file)))
       files.push(file)
   }
+
   return files
 }
 

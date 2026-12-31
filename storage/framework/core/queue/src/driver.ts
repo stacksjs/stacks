@@ -15,6 +15,7 @@ function configuredQueueDriver(production: boolean): string | undefined {
   const explicitOverride = (overrides as { queue?: { default?: string } } | undefined)?.queue?.default
   if (production && configured === 'sync' && explicitOverride !== 'sync')
     return undefined
+
   return configured
 }
 
@@ -32,6 +33,7 @@ export function resolveQueueDriver(driver?: QueueDriver | (string & {}), environ
       : `[queue] Unknown QUEUE_DRIVER "${selected}". Allowed values: redis, database, sqs, memory, sync.`)
   if (production && (selected === 'sync' || selected === 'memory'))
     throw new Error(`[queue] Production requires a durable database, redis, or sqs queue; "${selected}" is not durable across process restarts.`)
+
   return selected as QueueDriver
 }
 

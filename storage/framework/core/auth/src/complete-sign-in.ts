@@ -67,6 +67,7 @@ export async function completeSignInForUser(
   const checkTwoFactor = deps.getTwoFactorState
     ?? (await import('./two-factor')).getTwoFactorState
   const { enabled: twoFactorEnabled } = await checkTwoFactor(userId)
+
   if (twoFactorEnabled) {
     const issueChallenge = deps.createTwoFactorChallenge
       ?? (await import('./two-factor')).createTwoFactorChallenge

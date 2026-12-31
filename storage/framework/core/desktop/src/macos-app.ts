@@ -65,6 +65,7 @@ export function checkDesktopRoot(dir: string, projectRoot: string): { root: stri
   const root = resolve(projectRoot, dir)
   if (!existsSync(join(root, 'config/desktop.ts')))
     return { error: `${root} has no config/desktop.ts. --root names a directory that declares a desktop app, such as a sample inside this project.` }
+
   return { root }
 }
 
@@ -72,6 +73,7 @@ export function checkDesktopRoot(dir: string, projectRoot: string): { root: stri
 export async function loadDesktopConfig(root: string): Promise<DesktopConfig | null> {
   const file = join(root, 'config/desktop.ts')
   if (!existsSync(file)) return null
+
   const module = await import(`${pathToFileURL(file).href}?t=${Date.now()}`) as { default?: DesktopConfig }
   return module.default ?? null
 }
@@ -84,6 +86,7 @@ export async function hasMacosDesktop(root: string): Promise<boolean> {
 export async function loadMacosDesktop(root: string, packageVersion = '0.0.0'): Promise<ResolvedMacosDesktop | null> {
   const config = await loadDesktopConfig(root)
   if (!config?.macos) return null
+
   const inferred = inferDesktopProjectDefaults(root)
   return resolveMacosDesktop(config.macos, packageVersion, { shared: extractSharedDesktopConfig(config), inferred })
 }
@@ -91,16 +94,19 @@ export async function loadMacosDesktop(root: string, packageVersion = '0.0.0'): 
 function isRouteMapNativeScreens(nativeScreens: MacosDesktopConfig['nativeScreens']): boolean {
   if (Array.isArray(nativeScreens) || !nativeScreens || typeof nativeScreens !== 'object')
     return false
+
   const keys = Object.keys(nativeScreens)
   return keys.length > 0 && keys.every(key => key.startsWith('/'))
 }
 
 function screenNameFromTarget(target: string): string {
   const trimmed = target.trim()
+
   if (trimmed.endsWith('.stx')) {
     const base = trimmed.split('/').pop() ?? trimmed
     return base.slice(0, -4)
   }
+
   return trimmed
 }
 
@@ -159,6 +165,7 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
   if (!/^[A-Za-z0-9.-]+$/.test(config.buildNumber)) errors.push('macos.buildNumber must contain only letters, numbers, periods and hyphens')
   if (!/^\d+(?:\.\d+){0,2}$/.test(config.minimumSystemVersion)) errors.push('macos.minimumSystemVersion must be a macOS version such as 13.0')
   if (!/^public\.app-category\.[a-z][a-z0-9-]*$/.test(config.category)) errors.push('macos.category must be an LSApplicationCategoryType such as public.app-category.productivity')
+
   if (!config.agent) {
     if (config.url) {
       try {
@@ -174,6 +181,7 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
   else {
     if (config.agent.port !== undefined && !(Number.isInteger(config.agent.port) && config.agent.port > 1024 && config.agent.port < 65536))
       errors.push('macos.agent.port must be a port above 1024')
+
     for (const [name, path] of Object.entries(config.agent.resources ?? {})) {
       // Each becomes Contents/Resources/<name>, beside what the build itself writes there.
       if (!/^[\w-][\w.-]*$/.test(name) || RESERVED_RESOURCES.has(name))
@@ -181,7 +189,9 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
       if (typeof path !== 'string' || !path.trim()) errors.push(`macos.agent.resources.${name} must be a path in the project`)
     }
   }
+
   const agentResourceNames = new Set(Object.keys(config.agent?.resources ?? {}))
+
   for (const [name, path] of Object.entries(config.assets ?? {})) {
     if (!/^[\w-][\w.-]*$/.test(name) || RESERVED_RESOURCES.has(name))
       errors.push(`macos.assets: "${name}" must be a plain file name (letters, digits, . _ -) other than ${[...RESERVED_RESOURCES].join(', ')}`)
@@ -190,28 +200,35 @@ export function validateMacosDesktop(config: ResolvedMacosDesktop): string[] {
     if (agentResourceNames.has(name))
       errors.push(`macos.assets.${name} collides with macos.agent.resources.${name}`)
   }
+
   const lights = config.window?.trafficLights
   if (lights !== undefined && !(Array.isArray(lights) && lights.length === 2 && lights.every(value => Number.isFinite(value) && value >= 0)))
     errors.push('macos.window.trafficLights must be [x, y], two points from the window\'s top-left')
+
   for (const [index, item] of (config.dockMenu ?? []).entries()) {
     if (!item?.title?.trim()) errors.push(`macos.dockMenu[${index}] needs a title`)
     if (!item?.action?.trim()) errors.push(`macos.dockMenu[${index}] needs an action`)
   }
+
   const names = Object.keys(macosScreens(config))
   errors.push(...menuBarProblems(config, names))
   errors.push(...splashAndPrewarmProblems(config, names))
   if (!names.length) errors.push('macos.nativeScreens must name at least one screen')
   if (names.length && !names.includes(config.initialScreen)) errors.push(`macos.initialScreen "${config.initialScreen}" is not one of the native screens (${names.join(', ')})`)
+
   for (const [pattern, screen] of Object.entries(config.routes ?? {})) {
     if (!pattern.startsWith('/')) errors.push(`macos.routes: "${pattern}" must start with "/"`)
     if (!names.includes(screen)) errors.push(`macos.routes["${pattern}"] targets "${screen}", which is not one of the native screens (${names.join(', ')})`)
   }
+
   for (const scheme of config.urlSchemes ?? []) if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) errors.push(`macos.urlSchemes: "${scheme}" is not a valid URL scheme`)
+
   if (config.updates) {
     errors.push(...desktopUpdatesProblems(config.updates, 'macos.updates', { decodeKeys: true }))
     // An update is offered when its version is newer, which only full versions can say.
     if (!/^\d+\.\d+\.\d+$/.test(config.version)) errors.push(`macos.version must be major.minor.patch (1.4.0) when macos.updates is set, not "${config.version}": the app compares versions to know an update is newer`)
   }
+
   return errors
 }
 
@@ -252,16 +269,21 @@ export function macosScreens(config: Pick<MacosDesktopConfig, 'nativeScreens' | 
   const dir = config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir
   if (!config.nativeScreens) return {}
   if (Array.isArray(config.nativeScreens)) return Object.fromEntries(config.nativeScreens.map(name => [name, `${dir}/${name}.stx`]))
+
   const screenMap: Record<string, string> = config.nativeScreens
+
   if (isRouteMapNativeScreens(screenMap)) {
     const screens: Record<string, string> = {}
+
     for (const target of Object.values(screenMap)) {
       const name = screenNameFromTarget(target)
       const path = target.trim().endsWith('.stx') ? target.trim() : `${dir}/${name}.stx`
       screens[name] ??= path
     }
+
     return screens
   }
+
   return { ...screenMap }
 }
 
@@ -275,12 +297,16 @@ export function acceleratorProblem(accelerator: string): string | null {
   const parts = accelerator.toLowerCase().split('+').map(part => part.trim())
   const key = parts.at(-1) ?? ''
   if (!key || parts.slice(0, -1).includes('')) return 'is not a shortcut: write modifiers and a key, like cmd+shift+k'
+
   const unknown = parts.slice(0, -1).find(part => !ACCELERATOR_MODIFIERS.has(part))
   if (unknown) return `names "${unknown}", which is not a modifier: use cmd, ctrl, alt or shift`
+
   const functionKey = /^f(?:[1-9]|1\d|20)$/.test(key)
   if (!/^[a-z0-9]$/.test(key) && !functionKey && !ACCELERATOR_KEYS.has(key)) return `ends with "${key}", which is not a key a shortcut can use`
+
   const modifiers = parts.slice(0, -1)
   if (!functionKey && !modifiers.some(part => part !== 'shift')) return 'needs cmd, ctrl or alt: without one it would take the key from every app\'s typing'
+
   return null
 }
 
@@ -289,24 +315,30 @@ function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): strin
   const items = config.statusItems ?? []
   if (config.menuBarOnly && !items.length) errors.push('macos.menuBarOnly needs at least one macos.statusItems entry: without one the app has no way to be reached')
   const seen = new Set<string>()
+
   for (const [index, item] of items.entries()) {
     const where = `macos.statusItems[${index}]`
     if (!item?.id?.trim()) errors.push(`${where} needs an id`)
     else if (seen.has(item.id)) errors.push(`${where}: the id "${item.id}" is used twice`)
     else seen.add(item.id)
     if (!item?.icon?.trim() && !item?.title?.trim()) errors.push(`${where} needs an icon or a title`)
+
     if (item?.popover) {
       if (!screens.includes(item.popover.screen)) errors.push(`${where}.popover.screen "${item.popover.screen}" is not one of the native screens (${screens.join(', ')})`)
+
       for (const side of ['width', 'height'] as const) {
         const value = item.popover[side]
         if (value !== undefined && !(Number.isFinite(value) && value > 0)) errors.push(`${where}.popover.${side} must be a positive number of points`)
       }
     }
+
     for (const [position, entry] of (item?.menu ?? []).entries()) {
       if (!entry?.separator && (!entry?.id?.trim() || !entry?.label?.trim())) errors.push(`${where}.menu[${position}] needs an id and a label, or separator: true`)
     }
   }
+
   const shortcuts = new Set<string>()
+
   for (const [index, shortcut] of (config.globalShortcuts ?? []).entries()) {
     const where = `macos.globalShortcuts[${index}]`
     if (!shortcut?.id?.trim()) errors.push(`${where} needs an id`)
@@ -315,6 +347,7 @@ function menuBarProblems(config: ResolvedMacosDesktop, screens: string[]): strin
     const problem = typeof shortcut?.accelerator === 'string' ? acceleratorProblem(shortcut.accelerator) : 'is missing'
     if (problem) errors.push(`${where}.accelerator ${problem}`)
   }
+
   return errors
 }
 
@@ -352,6 +385,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i
 /** Resolve `macos.splash`, deduplicating `preloadScreens` and omitting unset keys. */
 export function resolveMacosSplash(splash: MacosSplashConfig | undefined): ResolvedMacosSplash | undefined {
   if (!splash) return undefined
+
   const resolved: ResolvedMacosSplash = {}
   if (splash.waitsForReady !== undefined) resolved.waitsForReady = splash.waitsForReady
   if (splash.maxSeconds !== undefined) resolved.maxSeconds = splash.maxSeconds
@@ -366,6 +400,7 @@ export function resolveMacosSplash(splash: MacosSplashConfig | undefined): Resol
 /** Resolve `macos.prewarmWindows` (shorthand screen names or full entries) into host descriptors. */
 export function resolveMacosPrewarmWindows(entries: MacosDesktopConfig['prewarmWindows']): ResolvedMacosPrewarmWindow[] {
   if (!entries?.length) return []
+
   return entries.map((raw) => {
     const entry: MacosPrewarmWindowConfig = typeof raw === 'string' ? { screen: raw } : raw
     const screen = entry.screen?.trim() ?? ''
@@ -395,33 +430,41 @@ export function resolveMacosPrewarmWindows(entries: MacosDesktopConfig['prewarmW
 
 function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[]): string[] {
   const errors: string[] = []
+
   if (config.splash) {
     const { splash } = config
     if (splash.maxSeconds !== undefined && !(Number.isFinite(splash.maxSeconds) && splash.maxSeconds > 0))
       errors.push('macos.splash.maxSeconds must be a positive number of seconds')
+
     for (const key of ['background', 'backgroundDark'] as const) {
       const value = splash[key]
       if (value !== undefined && !HEX_COLOR.test(value))
         errors.push(`macos.splash.${key} must be a #RRGGBB color`)
     }
+
     if (splash.image !== undefined && !splash.image.trim())
       errors.push('macos.splash.image must be a non-empty asset path')
     if (splash.imageDark !== undefined && !splash.imageDark.trim())
       errors.push('macos.splash.imageDark must be a non-empty asset path')
+
     for (const screen of splash.preloadScreens ?? []) {
       if (!screens.includes(screen))
         errors.push(`macos.splash.preloadScreens targets "${screen}", which is not one of the native screens (${screens.join(', ')})`)
     }
   }
+
   const seenNames = new Set<string>()
+
   for (const [index, raw] of (config.prewarmWindows ?? []).entries()) {
     const where = `macos.prewarmWindows[${index}]`
     const entry: MacosPrewarmWindowConfig = typeof raw === 'string' ? { screen: raw } : raw
     const screen = entry?.screen?.trim() ?? ''
+
     if (!screen) {
       errors.push(`${where} needs a screen name`)
       continue
     }
+
     if (!screens.includes(screen))
       errors.push(`${where}.screen "${screen}" is not one of the native screens (${screens.join(', ')})`)
     const name = (entry.name ?? screen.toLowerCase()).trim()
@@ -429,11 +472,13 @@ function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[
     else if (name.toLowerCase() === 'main') errors.push(`${where}.name cannot be "main": the main window is prepared automatically`)
     else if (seenNames.has(name.toLowerCase())) errors.push(`${where}: window name "${name}" is used twice`)
     else seenNames.add(name.toLowerCase())
+
     for (const side of ['width', 'height', 'minWidth', 'minHeight'] as const) {
       const value = entry[side]
       if (value !== undefined && !(Number.isFinite(value) && value > 0))
         errors.push(`${where}.${side} must be a positive number of points`)
     }
+
     if (entry.width !== undefined && entry.minWidth !== undefined && entry.minWidth > entry.width)
       errors.push(`${where}.minWidth (${entry.minWidth}) cannot exceed width (${entry.width})`)
     if (entry.height !== undefined && entry.minHeight !== undefined && entry.minHeight > entry.height)
@@ -451,6 +496,7 @@ function splashAndPrewarmProblems(config: ResolvedMacosDesktop, screens: string[
     if (entry.when !== undefined && entry.when !== 'splash' && entry.when !== 'idle')
       errors.push(`${where}.when must be "splash" or "idle"`)
   }
+
   return errors
 }
 
@@ -515,6 +561,7 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
 function hostStatusItem(item: NonNullable<ResolvedMacosDesktop['statusItems']>[number]): Record<string, unknown> {
   const { popover, ...rest } = item
   if (!popover) return rest
+
   const { screen, ...size } = popover
   return { ...rest, popover: { route: screen, ...size } }
 }
@@ -585,10 +632,12 @@ export function permissionUsageDescriptions(config: Pick<ResolvedMacosDesktop, '
   const microphone = sentence(permissions.microphone, defaults.microphone)
   if (microphone) usage.NSMicrophoneUsageDescription = microphone
   const location = sentence(permissions.location, defaults.location)
+
   if (location) {
     usage.NSLocationUsageDescription = location
     usage.NSLocationWhenInUseUsageDescription = location
   }
+
   return usage
 }
 
@@ -674,6 +723,7 @@ export type MacosDistribution = 'development' | 'developer-id' | 'app-store'
 export function renderMacosEntitlements(config: ResolvedMacosDesktop, distribution: MacosDistribution): string {
   const entitlements: Record<string, boolean | string | string[]> = {}
   const permissions: MacosPermissions = config.permissions ?? {}
+
   if (config.sandbox && distribution !== 'developer-id') {
     entitlements['com.apple.security.app-sandbox'] = true
     if (permissions.network !== false) entitlements['com.apple.security.network.client'] = true
@@ -681,22 +731,27 @@ export function renderMacosEntitlements(config: ResolvedMacosDesktop, distributi
     if (permissions.downloads) entitlements[permissions.downloads === 'read-only' ? 'com.apple.security.files.downloads.read-only' : 'com.apple.security.files.downloads.read-write'] = true
     if (permissions.printing) entitlements['com.apple.security.print'] = true
   }
+
   if (permissions.camera) entitlements['com.apple.security.device.camera'] = true
   if (permissions.microphone) entitlements['com.apple.security.device.audio-input'] = true
   if (permissions.location) entitlements['com.apple.security.personal-information.location'] = true
   // The host runs the screens in JavaScriptCore, which the hardened runtime
   // leaves interpreting every line, about three times slower, without this.
   entitlements['com.apple.security.cs.allow-jit'] = true
+
   if (config.agent) {
     entitlements['com.apple.security.cs.allow-unsigned-executable-memory'] = true
     entitlements['com.apple.security.cs.disable-library-validation'] = true
   }
+
   if (distribution === 'app-store') {
     if (!config.teamId) throw new Error('macos.teamId is required to sign for the Mac App Store')
+
     entitlements['com.apple.application-identifier'] = `${config.teamId}.${config.bundleId}`
     entitlements['com.apple.developer.team-identifier'] = config.teamId
     entitlements['keychain-access-groups'] = [`${config.teamId}.${config.bundleId}`]
   }
+
   Object.assign(entitlements, config.entitlements)
   return renderEntitlementsPlist(entitlements)
 }
@@ -710,6 +765,7 @@ export function renderMacosEntitlements(config: ResolvedMacosDesktop, distributi
  */
 export function renderMacosHostEntitlements(config: ResolvedMacosDesktop, distribution?: MacosDistribution): string {
   if (config.sandbox && distribution !== 'developer-id') return renderEntitlementsPlist({ 'com.apple.security.app-sandbox': true, 'com.apple.security.inherit': true })
+
   const permissions: MacosPermissions = config.permissions ?? {}
   const entitlements: Record<string, boolean> = {}
   if (permissions.camera) entitlements['com.apple.security.device.camera'] = true

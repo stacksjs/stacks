@@ -6,12 +6,15 @@ export type ElementTarget<T = HTMLElement> = MaybeRefOrGetter<T | null | undefin
 
 function unwrapRaw<T>(val: T): T {
   let current: unknown = val
+
   while (current !== null && typeof current === 'object') {
     const raw = (current as { __v_raw?: unknown }).__v_raw
     if (!raw || raw === current)
       break
+
     current = raw
   }
+
   return current as T
 }
 
@@ -19,6 +22,7 @@ export function resolveElementTarget<T>(target: ElementTarget<T>): T | null | un
   const plain = unwrapRaw(toValue(target))
   if (plain && typeof plain === 'object' && '$el' in (plain as Record<string, unknown>))
     return unwrapRaw((plain as unknown as { $el: T }).$el)
+
   return plain
 }
 
@@ -56,9 +60,11 @@ export function watchElementTarget<T>(
       return
     if (initialized && next === currentEl)
       return
+
     initialized = true
     currentEl = next
     runCleanup()
+
     if (next != null) {
       const nextCleanup = setup(next)
       cleanup = typeof nextCleanup === 'function' ? nextCleanup : noop
@@ -100,6 +106,7 @@ export function watchElementTarget<T>(
   const stop = (): void => {
     if (stopped)
       return
+
     stopped = true
     stopWatch()
     stopWatch = noop

@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database/runtime'
 import { asModelRow } from '../../utils/model-row'
 import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
+
 type ManufacturerJsonResponse = ModelRow<typeof Manufacturer>
 type ManufacturerUpdate = UpdateModelData<typeof Manufacturer>
 
@@ -41,6 +42,7 @@ export async function update(id: number, data: ManufacturerUpdate): Promise<Manu
       throw new HttpError(409, 'A manufacturer with this name already exists')
     if (error instanceof Error)
       throw new Error(`Failed to update manufacturer: ${error.message}`)
+
     throw error
   }
 }

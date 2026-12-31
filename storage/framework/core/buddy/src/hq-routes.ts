@@ -73,6 +73,7 @@ export async function syncRoutes(
     return { ok: false, reason: `APP_URL is ${baseUrl}, which StatusHQ cannot reach` }
 
   let response: Response
+
   try {
     response = await deps.fetch(`${serviceOrigin}${ROUTE_SYNC_PATH}`, {
       method: 'POST',
@@ -90,12 +91,15 @@ export async function syncRoutes(
     return { ok: false, reason: 'this StatusHQ does not take route syncs yet' }
   if (response.status === 401 || response.status === 403)
     return { ok: false, reason: 'StatusHQ refused the key: run `buddy hq:connect statushq` again' }
+
   if (!response.ok) {
     const said = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : `it answered ${response.status}`
     return { ok: false, reason: said }
   }
+
   if (!isReport(body))
     return { ok: false, reason: 'StatusHQ answered something that is not a sync report' }
+
   return { ok: true, report: body }
 }
 
@@ -114,6 +118,7 @@ export function describeRouteSync(manifest: RouteManifest, outcome: RouteSyncOut
   ]
   if (report.monitor.dashboardUrl)
     lines.push(`  Monitor: ${report.monitor.dashboardUrl}`)
+
   if (report.notMonitored.length) {
     lines.push(`  ${report.notMonitored.length} not monitored:`)
     for (const entry of report.notMonitored.slice(0, 10))
@@ -121,6 +126,7 @@ export function describeRouteSync(manifest: RouteManifest, outcome: RouteSyncOut
     if (report.notMonitored.length > 10)
       lines.push(`    and ${report.notMonitored.length - 10} more`)
   }
+
   return lines
 }
 
@@ -129,6 +135,7 @@ export function validationOf(validations: Record<string, { rule: { validate: (va
   const rules = Object.values(validations ?? {})
   if (rules.length === 0)
     return undefined
+
   for (const { rule } of rules) {
     try {
       const result = rule.validate(undefined) as { valid?: unknown } | boolean | null | undefined
@@ -143,6 +150,7 @@ export function validationOf(validations: Record<string, { rule: { validate: (va
       return 'required'
     }
   }
+
   return 'optional'
 }
 
@@ -191,6 +199,7 @@ export function productionRouteContext(
   const setting = (key: string): unknown => app?.env?.[key] ?? deployEnv[key] ?? variables?.[key]
 
   const env: Record<string, string> = {}
+
   for (const key of ROUTE_ENV_KEYS) {
     const value = setting(key)
     if (typeof value === 'string' && value)
@@ -216,12 +225,14 @@ export function productionRouteContext(
 export async function readProductionRouteContext(deployEnv: Record<string, string | undefined> = {}): Promise<ProductionRouteContext> {
   const { config } = await import('@stacksjs/config')
   const fallback = String((config as { app?: { url?: unknown } }).app?.url ?? '')
+
   try {
     const { existsSync } = await import('node:fs')
     const { projectPath } = await import('@stacksjs/path')
     const file = projectPath('config/cloud.ts')
     if (!existsSync(file))
       return productionRouteContext(undefined, deployEnv, fallback)
+
     const module = await import(file) as { tsCloud?: unknown, default?: { tsCloud?: unknown } }
     const cloud = (module.tsCloud ?? module.default?.tsCloud ?? module.default) as Parameters<typeof productionRouteContext>[0]
     return productionRouteContext(cloud, deployEnv, fallback)
@@ -245,11 +256,13 @@ export async function existingRouteFiles<T extends Record<string, unknown>>(regi
   const { join } = await import('node:path')
   const base = root ?? (await import('@stacksjs/path')).projectPath('routes')
   const kept: Record<string, unknown> = {}
+
   for (const [key, definition] of Object.entries(registry)) {
     const file = typeof definition === 'string' ? definition : String((definition as { path?: unknown })?.path ?? key)
     if (['.ts', '.js', '/index.ts'].some(ext => existsSync(join(base, `${file}${ext}`))) || existsSync(join(base, file)))
       kept[key] = definition
   }
+
   return kept as T
 }
 
@@ -265,6 +278,7 @@ export async function existingRouteFiles<T extends Record<string, unknown>>(regi
 export async function routeHost(apiUrl: string | undefined): Promise<RouteHost> {
   if (!apiUrl)
     return () => undefined
+
   const { config } = await import('@stacksjs/config')
   const { isApiBoundPath, resolveApiProxyRules } = await import('@stacksjs/server')
   const { projectPath } = await import('@stacksjs/path')
@@ -284,6 +298,7 @@ export async function collectRouteManifest(env: Record<string, string> = {}, dep
   // deployed site's settings are put in place first. This runs in a CLI
   // process that lists the routes and exits.
   const { default: process } = await import('node:process')
+
   for (const [key, value] of Object.entries(env)) {
     if (key !== 'APP_URL')
       process.env[key] = value
@@ -295,13 +310,16 @@ export async function collectRouteManifest(env: Record<string, string> = {}, dep
     const { assumeRouteTables, migratedTables } = await import('@stacksjs/database')
     assumeRouteTables(await migratedTables(deployed.connection))
   }
+
   const router = await import('@stacksjs/router')
   await router.loadRoutes(await existingRouteFiles(await router.appRouteRegistry()))
 
   const routes: ManifestRoute[] = []
+
   for (const route of router.listRegisteredRoutes()) {
     let validation: ManifestRoute['validation']
     const writes = route.method.toUpperCase() !== 'GET'
+
     if (writes) {
       try {
         const validations = route.action?.validations ?? (route.handler ? await router.resolveActionValidations(route.handler) : undefined)
@@ -311,10 +329,12 @@ export async function collectRouteManifest(env: Record<string, string> = {}, dep
         validation = undefined
       }
     }
+
     routes.push({ method: route.method, path: route.path, name: route.name, middleware: route.middleware, validation, monitor: route.monitor })
   }
 
   let pages: string[] = []
+
   try {
     const { projectPath } = await import('@stacksjs/path')
     const { config } = await import('@stacksjs/config')
@@ -322,6 +342,7 @@ export async function collectRouteManifest(env: Record<string, string> = {}, dep
     const scan = await scanViewSitemapEntries(projectPath('resources/views'), (config as { app?: { seo?: unknown } }).app?.seo as never)
     pages = scan.entries.map((entry) => {
       const loc = String((entry as { loc?: unknown, path?: unknown }).path ?? (entry as { loc?: unknown }).loc ?? '')
+
       try {
         return new URL(loc, 'http://app.invalid').pathname
       }
@@ -333,8 +354,10 @@ export async function collectRouteManifest(env: Record<string, string> = {}, dep
     // config, where the sitemap takes them from too. They are real pages, and
     // the only way a page with a parameter can be checked.
     const included = ((config as { app?: { seo?: { sitemap?: { include?: unknown } } } }).app?.seo?.sitemap?.include ?? []) as unknown[]
+
     for (const entry of included) {
       const loc = typeof entry === 'string' ? entry : String((entry as { loc?: unknown, path?: unknown })?.path ?? (entry as { loc?: unknown })?.loc ?? '')
+
       try {
         const path = new URL(loc, 'http://app.invalid').pathname
         if (path && !pages.includes(path))

@@ -100,6 +100,7 @@ export function createOllamaDriver(config: OllamaDriverConfig = {}): AIDriver {
       for await (const data of ndjson<OllamaChatChunk>(response.body, 'Ollama API')) {
         if (data.error)
           throw new Error(`Ollama API error: ${data.error}`)
+
         if (data.message?.content)
           yield data.message.content
       }
@@ -149,6 +150,7 @@ function chatRequest(messages: AIMessage[], options: ChatCompletionOptions & { d
   // Ollama has no tool_choice: it can be offered tools, never made to call one.
   if (toolChoice === 'required' || (toolChoice && typeof toolChoice === 'object'))
     throw new Error('Ollama cannot be made to call a tool: offer the tools with toolChoice \'auto\', or use another driver')
+
   const offered = toolChoice === 'none' ? [] : (tools ?? [])
 
   const format = responseFormat?.type === 'json_schema'
@@ -279,6 +281,7 @@ export async function* streamChatEvents(
     const error = await response.text()
     throw Object.assign(new Error(`Ollama API error: ${error}`), { status: response.status })
   }
+
   if (!response.body) throw new Error('No response body')
 
   const toolCalls: AIToolCall[] = []
@@ -291,6 +294,7 @@ export async function* streamChatEvents(
   for await (const chunk of ndjson<OllamaChatChunk>(response.body, 'Ollama API')) {
     if (chunk.error)
       throw new Error(`Ollama API error: ${chunk.error}`)
+
     if (chunk.model)
       model = chunk.model
 
@@ -298,6 +302,7 @@ export async function* streamChatEvents(
       content += chunk.message.content
       yield { type: 'text', text: chunk.message.content }
     }
+
     for (const call of toToolCalls(chunk.message?.tool_calls ?? [], toolCalls.length)) {
       toolCalls.push(call)
       yield { type: 'tool_call', call }
@@ -517,10 +522,12 @@ export async function pullModel(
   const processLine = (line: string): void => {
     if (!line.trim())
       return
+
     try {
       const data = JSON.parse(line) as { status?: string, completed?: number, total?: number, error?: string }
       if (data.error)
         throw new Error(`Ollama pull error: ${data.error}`)
+
       if (onProgress)
         onProgress(data.status ?? '', data.completed, data.total)
     }
@@ -549,6 +556,7 @@ export async function pullModel(
     buffer += decoder.decode()
     if (buffer.length > MAX_PULL_LINE_BYTES)
       throw new Error('Ollama pull error: response line exceeded maximum buffer size')
+
     if (buffer.trim())
       processLine(buffer)
   }
@@ -559,6 +567,7 @@ export async function pullModel(
     catch {
       // Ignore cancel errors on already-closed streams.
     }
+
     reader.releaseLock()
   }
 }

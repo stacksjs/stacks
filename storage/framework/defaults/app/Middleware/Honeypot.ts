@@ -94,5 +94,6 @@ function honeypotBody(request: unknown): Record<string, unknown> {
     return all as Record<string, unknown>
   if (typeof req.get === 'function')
     return Object.fromEntries(['_hp', '_renderedMs', ...NAME_FIELDS].map(key => [key, req.get!(key)]))
+
   return req.body && typeof req.body === 'object' && !(req.body instanceof ReadableStream) ? req.body as Record<string, unknown> : {}
 }

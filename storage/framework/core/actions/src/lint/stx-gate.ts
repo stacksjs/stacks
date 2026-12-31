@@ -107,6 +107,7 @@ export async function loadStxLintConfig(root: string): Promise<StxLintConfig> {
       const stx = mod.default?.stx
       if (!stx)
         continue
+
       return {
         ...DEFAULT_STX_LINT_CONFIG,
         ...stx,
@@ -128,6 +129,7 @@ export async function loadStxLintConfig(root: string): Promise<StxLintConfig> {
 
 async function scanGlob(pattern: string, root: string): Promise<string[]> {
   const out: string[] = []
+
   try {
     for await (const f of new Glob(pattern).scan(root)) out.push(f)
   }
@@ -135,6 +137,7 @@ async function scanGlob(pattern: string, root: string): Promise<string[]> {
     // A missing directory is legitimate (no dist/ before a build); the
     // dependent checks report 0 and the caller notes it.
   }
+
   return out.sort()
 }
 
@@ -149,6 +152,7 @@ const ROUTED_ANCHOR = /\bdata-stx-link\b|\bdata-(?:stx-)?no-router\b/
 
 async function grepLines(re: RegExp, files: string[], root: string, ignore?: RegExp): Promise<string[]> {
   const hits: string[] = []
+
   for (const f of files) {
     let src = ''
     try { src = await Bun.file(join(root, f)).text() }
@@ -156,13 +160,16 @@ async function grepLines(re: RegExp, files: string[], root: string, ignore?: Reg
     src.split('\n').forEach((line, i) => {
       re.lastIndex = 0
       if (!re.test(line)) return
+
       if (ignore) {
         ignore.lastIndex = 0
         if (ignore.test(line)) return
       }
+
       hits.push(`${f}:${i + 1}  ${line.trim().slice(0, 90)}`)
     })
   }
+
   return hits
 }
 
@@ -203,10 +210,13 @@ async function scanSources(files: string[], root: string, config: StxLintConfig)
       scan.strictLint.push(`${f}:${d.line}:${d.column}  ${d.ruleId}  ${d.message}`)
 
     const styles = scanHtmlTags(src, STYLE_TAGS)
+
     for (const [index, style] of styles.entries()) {
       if (style.closing) continue
+
       const close = styles[index + 1]
       const source = tagAttributes(style.attributes).src
+
       if (source && /^\.\.?\//.test(source) && extname(source) === '.css'
         && close?.closing && !src.slice(style.end, close.start).trim()) continue
       const line = src.slice(0, style.start).split('\n').length
@@ -228,19 +238,23 @@ async function scanSources(files: string[], root: string, config: StxLintConfig)
     // closing tag dangling outside (or an opening <script> unclosed at EOF).
     let inScript = false
     let scriptImbalanced = false
+
     for (const m of src.matchAll(/<script\b[^>]*>|<\/script\s*>/gi)) {
       const token = m[0]
+
       if (/^<\/script/i.test(token)) {
         if (!inScript) {
           scriptImbalanced = true
           break
         }
+
         inScript = false
       }
       else if (!inScript && !/\/>\s*$/.test(token)) {
         inScript = true
       }
     }
+
     if (inScript || scriptImbalanced)
       scan.balance.push(`${f}  unbalanced <script> / </script> - a "</script" sits inside a script body or a <script> is unclosed`)
 
@@ -270,6 +284,7 @@ async function missingStxConfigKeys(root: string): Promise<string[]> {
     return []
 
   let ui: Record<string, unknown>
+
   try {
     ui = ((await import(join(root, found))) as { default?: Record<string, unknown> }).default ?? {}
   }
@@ -343,6 +358,7 @@ export async function runStxLint(options: { root?: string, config?: StxLintConfi
   ]
 
   const results: StxLintResult[] = []
+
   for (const def of definitions) {
     const detail = await def.detail()
     const count = detail.length

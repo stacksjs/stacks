@@ -53,6 +53,7 @@ export function getActionRunner(): ActionRunner | null {
 function isModuleNotFoundError(error: unknown, specifier: string): boolean {
   if (!error || typeof error !== 'object')
     return false
+
   const err = error as { code?: unknown, message?: unknown, specifier?: unknown }
   const code = typeof err.code === 'string' ? err.code : ''
   const message = typeof err.message === 'string' ? err.message : ''
@@ -61,6 +62,7 @@ function isModuleNotFoundError(error: unknown, specifier: string): boolean {
     return false
   if (typeof err.specifier === 'string')
     return err.specifier === specifier
+
   return message.includes(specifier) || message.includes('@stacksjs/actions')
 }
 
@@ -83,6 +85,7 @@ export async function runNamedAction<TResult = unknown>(action: Action | string,
   const version = registrationVersion
   const actionsPackage = '@stacksjs/actions/run-action'
   let loaded: { runAction?: ActionRunner } | null = null
+
   try {
     loaded = await import(actionsPackage) as { runAction?: ActionRunner }
   }
@@ -90,6 +93,7 @@ export async function runNamedAction<TResult = unknown>(action: Action | string,
     const runner = getActionRunner()
     if (runner)
       return await runner(action, options) as TResult
+
     if (!isModuleNotFoundError(cause, actionsPackage)) {
       throw new Error(
         `Failed to load ${actionsPackage} while running action "${action}": `

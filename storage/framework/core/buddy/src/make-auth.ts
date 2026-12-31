@@ -277,6 +277,7 @@ async function configureAuthRoutesEnv(projectRoot: string, dryRun: boolean): Pro
   const changed: string[] = []
   const dashboardConfigPath = join(projectRoot, 'config/dashboard.ts')
   let dashboardEnabled = false
+
   if (existsSync(dashboardConfigPath)) {
     const raw = await readFile(dashboardConfigPath, 'utf-8')
     dashboardEnabled = !/\benabled\s*:\s*false\b/.test(raw)
@@ -289,13 +290,16 @@ async function configureAuthRoutesEnv(projectRoot: string, dryRun: boolean): Pro
 
     const contents = await readFile(file, 'utf-8')
     const match = contents.match(/^(\s*STACKS_DEFAULT_ROUTES\s*=\s*)(.*)$/m)
+
     if (match) {
       const value = (match[2] ?? '').trim().replace(/^['"]|['"]$/g, '')
       const bundles = value.split(',').map(b => b.trim().toLowerCase()).filter(Boolean)
       if (bundles.includes('auth') || bundles.includes('*') || bundles.includes('all'))
         continue
+
       const nextValue = bundles.length > 0 ? `${value},auth` : 'auth'
       const updated = contents.replace(/^(\s*STACKS_DEFAULT_ROUTES\s*=\s*).*$/m, `$1${nextValue}`)
+
       if (updated !== contents) {
         if (!dryRun)
           await writeFile(file, updated)
@@ -321,6 +325,7 @@ function injectHomeRedirect(pageName: string, code: string): string {
     return code.replace('<LoginDashboard ', '<LoginDashboard default-redirect="/home" ')
   if (pageName === 'register' && code.includes('<RegisterDashboard') && !code.includes('default-redirect='))
     return code.replace('<RegisterDashboard ', '<RegisterDashboard default-redirect="/home" ')
+
   return code
 }
 
@@ -405,16 +410,20 @@ export async function makeAuth(options: MakeAuthOptions): Promise<MakeAuthResult
       ...AUTH_PAGES.map(name => ({ kind: 'view' as const, name, expected: `resources/views/${name}.stx` })),
       ...AUTH_COMPONENTS.map(name => ({ kind: 'component' as const, name, expected: `resources/components/${name}.stx` })),
     ]
+
     for (const { kind, name, expected } of templates) {
       const found = locateDefaultStx(kind, name, defaultsRoot, projectRoot)
+
       if (!found.ok) {
         result.missing.push(expected)
         continue
       }
+
       if (existsSync(found.target) && !options.force) {
         result.kept.push(rel(found.target))
         continue
       }
+
       result.written.push(rel(found.target))
       if (dryRun)
         continue
@@ -429,12 +438,15 @@ export async function makeAuth(options: MakeAuthOptions): Promise<MakeAuthResult
       { path: 'resources/components/AuthNav.stx', content: AUTH_NAV_TEMPLATE },
       { path: 'resources/views/home.stx', content: HOME_VIEW_TEMPLATE },
     ]
+
     for (const starter of starters) {
       const target = join(projectRoot, starter.path)
+
       if (existsSync(target) && !options.force) {
         result.kept.push(starter.path)
         continue
       }
+
       result.written.push(starter.path)
       if (dryRun)
         continue
@@ -447,20 +459,24 @@ export async function makeAuth(options: MakeAuthOptions): Promise<MakeAuthResult
   for (const action of AUTH_ACTIONS) {
     const source = join(defaultsRoot, 'app/Actions', `${action}.ts`)
     const target = join(projectRoot, 'app/Actions', `${action}.ts`)
+
     if (!existsSync(source)) {
       result.missing.push(rel(target))
       continue
     }
+
     if (existsSync(target) && !options.force) {
       result.kept.push(rel(target))
       continue
     }
+
     result.written.push(rel(target))
     if (dryRun)
       continue
 
     mkdirSync(dirname(target), { recursive: true })
     await copyFile(source, target)
+
     for (const file of await carryRelativeImports(source, target, seen, projectRoot)) {
       if (!result.carried.includes(rel(file)))
         result.carried.push(rel(file))

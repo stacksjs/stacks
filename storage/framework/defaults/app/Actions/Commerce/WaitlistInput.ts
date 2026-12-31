@@ -21,10 +21,12 @@ export function prepareWaitlistInput(request: RequestInstance, data: Record<stri
   for (const field of dates) {
     if (data[field] == null)
       continue
+
     const normalized = sqlDateTimeInput(data[field])
     const date = typeof normalized === 'string' ? parseSqlDateTime(normalized) : null
     if (!date)
       return response.json({ message: `${field} must be a valid timestamp.` }, 422)
+
     data[field] = date
   }
 }

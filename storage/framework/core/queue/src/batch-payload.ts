@@ -1,8 +1,10 @@
 /** A terminal handler carries batch context, rather than membership in its lifecycle. */
 export function batchMembershipId(payload: unknown): string | undefined {
   if (!payload || typeof payload !== 'object') return undefined
+
   const data = payload as Record<string, unknown>
   if (data._batchTerminalHandler === true) return undefined
+
   return typeof data._batchId === 'string' && data._batchId ? data._batchId : undefined
 }
 

@@ -52,14 +52,17 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
       const blob = Bun.file(file)
       const size = blob.size
       const rangeHeader = request.headers.get('range')
+
       if (rangeHeader) {
         const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
         if (!match || size === 0) {
           return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
         }
+
         const [, startText, endText] = match
         let start: number
         let end: number
+
         if (startText === '' && endText === '') {
           return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
         }
@@ -68,6 +71,7 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
           if (!Number.isFinite(suffix) || suffix <= 0) {
             return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
           }
+
           start = Math.max(0, size - suffix)
           end = size - 1
         }
@@ -75,9 +79,11 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
           start = Number.parseInt(startText!, 10)
           end = endText === '' ? size - 1 : Math.min(size - 1, Number.parseInt(endText!, 10))
         }
+
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || start > end) {
           return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, 'Accept-Ranges': 'bytes' } })
         }
+
         return new Response(blob.slice(start, end + 1), {
           status: 206,
           headers: {
@@ -88,6 +94,7 @@ export function serveFilmStudio(files: Record<string, string> = {}): { url: stri
           },
         })
       }
+
       return new Response(blob, {
         headers: {
           'Content-Type': 'video/mp4',
@@ -219,6 +226,7 @@ export async function openBrowserFilm(evaluate: FilmEvaluate, options: BrowserFi
   if (options.width !== undefined && (!Number.isFinite(options.width) || options.width < 2)) throw new Error('Film width must be a finite number >= 2')
   if (options.height !== undefined && (!Number.isFinite(options.height) || options.height < 2)) throw new Error('Film height must be a finite number >= 2')
   if (options.bitrate !== undefined && (!Number.isFinite(options.bitrate) || options.bitrate < 0)) throw new Error('Film bitrate must be a finite non-negative number')
+
   await evaluate(studio(options))
   const packets: Array<[number, number, Uint8Array]> = []
   let description: Uint8Array | undefined
@@ -234,6 +242,7 @@ export async function openBrowserFilm(evaluate: FilmEvaluate, options: BrowserFi
     frames: () => total,
     async add(picture, frames) {
       if (!Number.isInteger(frames) || frames < 1) return
+
       const data = picture ? `${JSON.stringify(Buffer.from(picture).toString('base64'))}, ${JSON.stringify(pictureType(picture))}` : 'null, null'
       await evaluate(`window.__stacksFilm.add(${data}, ${frames})`)
       total += frames
@@ -244,6 +253,7 @@ export async function openBrowserFilm(evaluate: FilmEvaluate, options: BrowserFi
       for (const mark of marks) {
         if (![mark.x, mark.y, mark.size, mark.start, mark.end].every(Number.isFinite) || !/^#[0-9a-f]{6}$/i.test(mark.color)) throw new Error('Invalid film mark')
       }
+
       const opened = JSON.parse(String(await evaluate(`window.__stacksFilm.open(${JSON.stringify(url)})`))) as { seconds: number, frames: number }
       // A second of output per call keeps each round trip, and the page's memory, small.
       for (let from = 0; from < opened.frames; from += options.fps) {
@@ -252,11 +262,13 @@ export async function openBrowserFilm(evaluate: FilmEvaluate, options: BrowserFi
         total += count
         await drain(false)
       }
+
       return opened.seconds
     },
     async finish() {
       await drain(true)
       if (!packets.length || !description) throw new Error('The browser encoded no video')
+
       const target = new BufferTarget()
       const muxer = new Mp4Muxer(target)
       const track = muxer.addVideoTrack({ codec: 'h264', width: size.width, height: size.height, frameRate: options.fps, codecDescription: description })

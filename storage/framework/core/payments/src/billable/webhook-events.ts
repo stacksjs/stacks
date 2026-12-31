@@ -81,6 +81,7 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
       const oldest = seen.keys().next().value
       if (oldest === undefined)
         break
+
       seen.delete(oldest)
     }
   }
@@ -95,6 +96,7 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
     async claim(eventId) {
       if (live(eventId))
         return false
+
       remember(eventId, { until: now() + leaseMs, done: false })
       return true
     },
@@ -112,6 +114,7 @@ let warnedAboutMissingTable = false
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable)
     return
+
   warnedAboutMissingTable = true
   log.warn('[payments/webhook] payment_webhook_events table missing - replayed webhook events are only deduplicated in this process. Run `buddy migrate` to remember them across restarts.')
 }
@@ -146,6 +149,7 @@ export function databaseWebhookEventStore(
 
   const deleteLease = async (eventId: string): Promise<void> => {
     const driver = resolvedDatabaseDriver()
+
     if (isPostgresWire(driver)) {
       await db.primary.unsafe(
         `DELETE FROM payment_webhook_events WHERE provider = $1 AND event_id = $2`,
@@ -174,6 +178,7 @@ export function databaseWebhookEventStore(
       catch (error) {
         if (!isMissingTableError(error))
           throw error
+
         warnOnceAboutMissingTable()
         return await fallback.has(eventId)
       }
@@ -183,6 +188,7 @@ export function databaseWebhookEventStore(
       // in-process replay.
       await fallback.add(eventId)
       const now = sqlDateTime(new Date(nowFn()))
+
       try {
         // Unique on (provider, event_id): a concurrent delivery that also
         // finished leaves one row, not an error.
@@ -197,6 +203,7 @@ export function databaseWebhookEventStore(
       catch (error) {
         if (!isMissingTableError(error))
           throw error
+
         warnOnceAboutMissingTable()
       }
     },
@@ -209,6 +216,7 @@ export function databaseWebhookEventStore(
       const nowSql = sqlDateTime(new Date(nowMs))
       const leaseUntilSql = sqlDateTime(new Date(nowMs + leaseMs))
       const driver = resolvedDatabaseDriver()
+
       try {
         // Already finalized? Never re-run.
         const finalized = await db.primary
@@ -217,6 +225,7 @@ export function databaseWebhookEventStore(
           .where('event_id', '=', eventId)
           .select(['id'])
           .executeTakeFirst()
+
         if (finalized) {
           await fallback.add(eventId)
           return false
@@ -225,6 +234,7 @@ export function databaseWebhookEventStore(
         // Acquire a time-bounded processing lease row so a mid-handler crash
         // expires and allows a provider retry to reclaim and finish the event.
         let result: unknown
+
         if (isPostgresWire(driver)) {
           result = await db.primary.unsafe(
             `INSERT INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider, event_id) DO NOTHING`,
@@ -243,11 +253,13 @@ export function databaseWebhookEventStore(
             [claimProvider, eventId, leaseUntilSql, nowSql, nowSql],
           )
         }
+
         if (mutationCount(result) > 0)
           return true
 
         // Lease row exists: atomically reclaim it ONLY if its lease expired (crashed worker).
         let reclaimed: unknown
+
         if (isPostgresWire(driver)) {
           reclaimed = await db.primary.unsafe(
             `UPDATE payment_webhook_events SET processed_at = $1, updated_at = $2 WHERE provider = $3 AND event_id = $4 AND processed_at <= $5`,
@@ -260,6 +272,7 @@ export function databaseWebhookEventStore(
             [leaseUntilSql, nowSql, claimProvider, eventId, nowSql],
           )
         }
+
         if (mutationCount(reclaimed) > 0)
           return true
 
@@ -271,6 +284,7 @@ export function databaseWebhookEventStore(
           warnOnceAboutMissingTable()
           return true
         }
+
         await fallback.release!(eventId)
         throw error
       }
@@ -278,6 +292,7 @@ export function databaseWebhookEventStore(
     async complete(eventId) {
       await fallback.complete!(eventId)
       const now = sqlDateTime(new Date(nowFn()))
+
       try {
         await db.insertOrIgnore('payment_webhook_events', {
           provider,
@@ -291,17 +306,20 @@ export function databaseWebhookEventStore(
       catch (error) {
         if (!isMissingTableError(error))
           throw error
+
         warnOnceAboutMissingTable()
       }
     },
     async release(eventId) {
       await fallback.release!(eventId)
+
       try {
         await deleteLease(eventId)
       }
       catch (error) {
         if (!isMissingTableError(error))
           throw error
+
         warnOnceAboutMissingTable()
       }
     },

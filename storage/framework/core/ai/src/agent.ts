@@ -144,6 +144,7 @@ export interface AgentRunResult {
 function createAbortError(signal?: AbortSignal): Error {
   if (signal?.reason instanceof Error)
     return signal.reason
+
   const error = new Error(signal?.reason ? String(signal.reason) : 'Agent run aborted')
   error.name = 'AbortError'
   return error
@@ -154,6 +155,7 @@ function serializeToolOutput(value: unknown): string {
     return value
   if (value === undefined)
     return 'null'
+
   try {
     return JSON.stringify(value)
   }
@@ -165,9 +167,11 @@ function serializeToolOutput(value: unknown): string {
 function buildToolSpecs(registry: AgentToolRegistry | undefined): AITool[] | undefined {
   if (!registry)
     return undefined
+
   const entries = Object.entries(registry)
   if (entries.length === 0)
     return undefined
+
   return entries.map(([name, def]) => ({
     name,
     ...(def.description ? { description: def.description } : {}),
@@ -199,6 +203,7 @@ async function invokeToolCall(
   const schema = def.schema ?? def.parameters
   if (schema) {
     const errors = validateSchema(call.arguments, schema)
+
     if (errors.length > 0) {
       const content = `Error: Invalid arguments for tool "${call.name}": ${errors.join('; ')}`
       const durationMs = Math.round((performance.now() - started) * 100) / 100
@@ -226,6 +231,7 @@ async function invokeToolCall(
   catch (error) {
     if (signal?.aborted)
       throw createAbortError(signal)
+
     const content = `Error executing tool "${call.name}": ${error instanceof Error ? error.message : String(error)}`
     const durationMs = Math.round((performance.now() - started) * 100) / 100
     return {
@@ -277,6 +283,7 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
   let finishReason: string | undefined
   if (typeof maxSteps !== 'number' || !Number.isFinite(maxSteps) || maxSteps < 1)
     throw new RangeError('runAgent `maxSteps` must be a finite number >= 1')
+
   const limit = Math.floor(maxSteps)
 
   for (let step = 1; step <= limit; step++) {
@@ -309,6 +316,7 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
     finishReason = result.finishReason
 
     const requestedCalls = result.toolCalls ?? []
+
     if (requestedCalls.length === 0) {
       history.push(assistantTurn(result))
       const stepResult: AgentStepResult = {
@@ -359,9 +367,11 @@ export async function runAgent(options: RunAgentOptions): Promise<AgentRunResult
 
     // Validate the entire turn before starting any side-effecting tools.
     const ids = new Set<string>()
+
     for (const call of requestedCalls) {
       if (typeof call.id !== 'string' || !call.id.trim() || ids.has(call.id))
         throw new Error('Each tool call ID must be non-empty and unique within a turn')
+
       ids.add(call.id)
     }
 

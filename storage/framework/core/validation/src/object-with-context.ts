@@ -66,6 +66,7 @@ function isWildcardOrNestedKey(key: string, parent: Record<string, unknown>): bo
     return true
   if (key.includes('.') && !Object.hasOwn(parent, key))
     return true
+
   return false
 }
 
@@ -108,6 +109,7 @@ function expandWildcardTargetsDetailed(
     const seg = parts[index]
     if (seg === undefined)
       return
+
     const isLast = index === parts.length - 1
 
     if (seg === '*') {
@@ -128,12 +130,16 @@ function expandWildcardTargetsDetailed(
             localParent,
           })
         }
+
         return
       }
+
       if (!current.length) emptyArrays.push(concreteParts)
+
       for (let i = 0; i < current.length; i++) {
         const nextParts: Array<string | number> = [...concreteParts, i]
         const item = current[i]
+
         if (isLast) {
           targets.push({
             concretePath: nextParts.join('.'),
@@ -152,6 +158,7 @@ function expandWildcardTargetsDetailed(
           walk(item, index + 1, nextParts, nextParent)
         }
       }
+
       return
     }
 
@@ -173,6 +180,7 @@ function expandWildcardTargetsDetailed(
           localParent,
         })
       }
+
       return
     }
 
@@ -227,16 +235,21 @@ function defineOwn(target: Record<string | number, unknown> | unknown[], key: st
 function setDeepValue(target: Record<string, unknown>, segments: Array<string | number>, value: unknown, onlyIfMissing = false): void {
   if (segments.length === 0)
     return
+
   let cursor: Record<string | number, unknown> = target
+
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i]!
     const nextSeg = segments[i + 1]
     const existing = typeof seg === 'number' ? cursor[seg] : (Object.hasOwn(cursor, seg) ? cursor[seg] : undefined)
+
     if (existing === undefined || existing === null || typeof existing !== 'object') {
       defineOwn(cursor, seg, typeof nextSeg === 'number' ? [] : {})
     }
+
     cursor = cursor[seg] as Record<string | number, unknown>
   }
+
   const lastSeg = segments[segments.length - 1]!
   if (!onlyIfMissing || !Object.hasOwn(cursor, lastSeg))
     defineOwn(cursor, lastSeg, value)
@@ -277,6 +290,7 @@ function runSyncFieldValidators(
     : parent
 
   const selected = ruleList.map(rule => applyConditionals(rule, contextParent))
+
   for (const baseChild of selected) {
     const evalResult = evaluateFieldConditions(baseChild, contextParent)
     if (evalResult.excluded) excluded = true
@@ -296,6 +310,7 @@ function runSyncFieldValidators(
         value: fieldValue,
       }
     }
+
     return { excluded: false, valid: true, errors: [], value: fieldValue }
   }
 
@@ -309,6 +324,7 @@ function runSyncFieldValidators(
   }
 
   let currentValue = fieldValue
+
   for (let child of selected) {
     if (forceRequired && !child.isRequired) {
       child = cloneValidator(child)
@@ -327,6 +343,7 @@ function runSyncFieldValidators(
         value: currentValue,
       }
     }
+
     const projected = 'value' in result ? result.value : currentValue
     collectChecks(checks, child, currentValue, projected, fieldKey)
     currentValue = projected
@@ -357,7 +374,9 @@ const pendingChecks = ((globalThis as Record<symbol, unknown>)[checksKey] ??= ne
 
 function collectChecks(checks: AsyncCheck[], rule: AsyncCapableValidator, input: unknown, projected: unknown, path: string): void {
   if (input === undefined || input === null) return
+
   const element = rule[ARRAY_ELEMENT_SYMBOL]
+
   if (element && Array.isArray(input) && Array.isArray(projected)) {
     for (let i = 0; i < input.length; i++)
       collectChecks(checks, element, input[i], projected[i], `${path}.${i}`)
@@ -447,12 +466,14 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       if (!this.isRequired && isEmpty) {
         return { valid: true, errors: this.isPartOfShape ? {} : [] }
       }
+
       if (this.isRequired && isEmpty) {
         const error = validationFailure('value is required', 'required')
         return this.isPartOfShape
           ? { valid: false, errors: { object: [error] } }
           : { valid: false, errors: [error] }
       }
+
       if (typeof value !== 'object' || Array.isArray(value)) {
         const message = 'Must be an object'
         return this.isPartOfShape
@@ -487,6 +508,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
               : parent
             if (ruleList.some(r => evaluateFieldConditions(applyConditionals(r, contextParent), contextParent).excluded))
               continue
+
             hasErrors = true
             errors[invalid.path] = [validationFailure(invalid.message, invalid.rule)]
           }
@@ -502,12 +524,15 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
             )
             if (outcome.excluded)
               continue
+
             if (outcome.valid) {
               if (missing.localParent !== parent)
                 preserveWildcardRow(cleaned, missing.segments)
               continue
             }
+
             hasErrors = true
+
             if (!Array.isArray(outcome.errors)) {
               for (const [nestedKey, nestedErrors] of Object.entries(outcome.errors))
                 errors[`${missing.path}.${nestedKey}`] = nestedErrors
@@ -528,6 +553,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
             )
             if (outcome.excluded)
               continue
+
             if (outcome.valid) {
               if (target.present)
                 setDeepValue(cleaned, target.segments, outcome.value)
@@ -535,7 +561,9 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
                 preserveWildcardRow(cleaned, target.segments)
               continue
             }
+
             hasErrors = true
+
             if (!Array.isArray(outcome.errors)) {
               for (const [nestedKey, nestedErrors] of Object.entries(outcome.errors))
                 errors[`${target.concretePath}.${nestedKey}`] = nestedErrors
@@ -560,6 +588,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
         }
 
         hasErrors = true
+
         if (!Array.isArray(outcome.errors)) {
           for (const [nestedKey, nestedErrors] of Object.entries(outcome.errors))
             errors[`${key}.${nestedKey}`] = nestedErrors
@@ -572,6 +601,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       if (this.strictMode) {
         for (const key of Object.keys(parent)) {
           if (Object.hasOwn(this.schema, key) || declaredRoots.has(key)) continue
+
           hasErrors = true
           errors[key] = [validationFailure(`${key} is not an allowed field`, 'strict')]
         }
@@ -581,10 +611,12 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
 
       for (const rule of this.rules) {
         if (rule.test(parent as InferObjectShape<TShape>)) continue
+
         const at = this.fieldName ?? 'object'
         errors[at] = [...(errors[at] ?? []), validationFailure(rule.message, rule.name)]
         hasErrors = true
       }
+
       if (hasErrors) return { valid: false, errors }
 
       if (checks.length) pendingChecks.set(cleaned, checks)
@@ -605,6 +637,7 @@ export function objectWithContext<const TShape extends ValidatorShape = Record<s
       for (const check of checks) {
         const result = await check.run()
         if (result.valid) continue
+
         if (Array.isArray(result.errors))
           (errors[check.path] ??= []).push(...result.errors)
         else {

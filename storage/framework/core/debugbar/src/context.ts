@@ -82,15 +82,19 @@ export class Collection {
   push<T>(name: string, entry: T, limit: number = BAG_LIMIT): void {
     if (this.finished)
       return
+
     let bag = this.bags.get(name)
+
     if (!bag) {
       bag = []
       this.bags.set(name, bag)
     }
+
     if (bag.length >= limit) {
       this.overflow.set(name, (this.overflow.get(name) ?? 0) + 1)
       return
     }
+
     bag.push(entry)
   }
 

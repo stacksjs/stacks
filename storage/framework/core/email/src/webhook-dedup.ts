@@ -30,6 +30,7 @@ let warnedAboutMissingTable = false
 
 function warnOnceAboutMissingTable(): void {
   if (warnedAboutMissingTable) return
+
   warnedAboutMissingTable = true
   // eslint-disable-next-line no-console
   console.warn(
@@ -54,6 +55,7 @@ export async function recordWebhookEventOrSkip(
   eventId: string,
 ): Promise<boolean> {
   if (!eventId) return true // Some providers (Mailgun ping tests) send blank ids — process them
+
   try {
     await db
       .insertInto('email_webhook_events')
@@ -72,6 +74,7 @@ export async function recordWebhookEventOrSkip(
     }
     // UNIQUE constraint hit = duplicate retry; ack-and-skip
     if (isDuplicateSuppressionError(err)) return false
+
     throw err
   }
 }
@@ -85,6 +88,7 @@ export async function releaseWebhookEvent(
   eventId: string,
 ): Promise<void> {
   if (!eventId) return
+
   try {
     await db
       .deleteFrom('email_webhook_events')
@@ -94,6 +98,7 @@ export async function releaseWebhookEvent(
   }
   catch (err) {
     if (isMissingTableError(err)) return
+
     throw err
   }
 }

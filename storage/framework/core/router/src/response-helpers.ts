@@ -113,13 +113,16 @@ function toPullReadableStream(source: StreamSource): ReadableStream<Uint8Array> 
     return resolved
 
   const encoder = new TextEncoder()
+
   if (isAsyncIterable(resolved)) {
     let iterator: AsyncIterator<StreamChunk> | undefined
     return new ReadableStream<Uint8Array>({
       async pull(controller) {
         iterator ??= resolved[Symbol.asyncIterator]()
+
         try {
           const { value, done } = await iterator.next()
+
           if (done) {
             controller.close()
           }
@@ -141,8 +144,10 @@ function toPullReadableStream(source: StreamSource): ReadableStream<Uint8Array> 
   return new ReadableStream<Uint8Array>({
     pull(controller) {
       iterator ??= resolved[Symbol.iterator]()
+
       try {
         const { value, done } = iterator.next()
+
         if (done) {
           controller.close()
         }
@@ -166,6 +171,7 @@ function toPullReadableStream(source: StreamSource): ReadableStream<Uint8Array> 
  */
 export function streamResponse(source: StreamSource, options: StreamHelperOptions = {}): Response {
   const headers = new Headers()
+
   if (options.type === 'sse') {
     headers.set('Content-Type', 'text/event-stream; charset=utf-8')
     headers.set('Cache-Control', 'no-cache')
@@ -198,11 +204,13 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
   if (isAsyncIterable(resolved)) {
     yield '['
     let first = true
+
     for await (const item of resolved) {
       if (!first) yield ','
       first = false
       yield JSON.stringify(item) ?? 'null'
     }
+
     yield ']'
     return
   }
@@ -210,11 +218,13 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
   if (isSyncIterable(resolved) && !Array.isArray(resolved)) {
     yield '['
     let first = true
+
     for (const item of resolved) {
       if (!first) yield ','
       first = false
       yield JSON.stringify(item) ?? 'null'
     }
+
     yield ']'
     return
   }
@@ -223,12 +233,14 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
     yield '{'
     const entries = Object.entries(resolved as Record<string, unknown>)
     let first = true
+
     for (const [key, entryVal] of entries) {
       const unwrapped = typeof entryVal === 'function' ? entryVal() : entryVal
       const streamed = isAsyncIterable(unwrapped) || (isSyncIterable(unwrapped) && !Array.isArray(unwrapped))
       const encoded = streamed ? null : JSON.stringify(unwrapped)
       if (encoded === undefined)
         continue
+
       if (!first) yield ','
       first = false
       yield `${JSON.stringify(key)}:`
@@ -237,6 +249,7 @@ async function* jsonStreamChunks(value: unknown): AsyncGenerator<string> {
       else
         yield encoded
     }
+
     yield '}'
     return
   }
@@ -254,12 +267,14 @@ export function streamJson(
   options: { status?: number, headers?: HeadersInit } = {},
 ): Response {
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' })
+
   if (options.headers) {
     new Headers(options.headers).forEach((value, key) => {
       if (key.toLowerCase() !== 'transfer-encoding')
         headers.set(key, value)
     })
   }
+
   return new Response(toPullReadableStream(jsonStreamChunks(data)), {
     status: options.status ?? 200,
     headers,
@@ -273,10 +288,12 @@ function formatSseMessage(item: string | SseEvent): string {
   }
 
   const lines: string[] = []
+
   if (item.comment !== undefined) {
     for (const line of String(item.comment).split(/\r\n|[\r\n]/))
       lines.push(`: ${line}`)
   }
+
   if (item.id !== undefined)
     lines.push(`id: ${String(item.id).replace(/[\r\n]/g, '')}`)
   if (item.event !== undefined)
@@ -298,6 +315,7 @@ function formatSseMessage(item: string | SseEvent): string {
 
 async function* sseChunks(source: SseSource): AsyncGenerator<string> {
   const resolved = typeof source === 'function' ? source() : source
+
   if (isAsyncIterable(resolved)) {
     for await (const item of resolved)
       yield formatSseMessage(item)
@@ -335,12 +353,14 @@ export function streamDownload(
 ): Response {
   const headers = new Headers()
   headers.set('Content-Type', 'application/octet-stream')
+
   if (headersInit) {
     new Headers(headersInit).forEach((value, key) => {
       if (key.toLowerCase() !== 'transfer-encoding')
         headers.set(key, value)
     })
   }
+
   headers.set('Content-Disposition', buildContentDisposition('attachment', filename))
 
   return new Response(toPullReadableStream(source), {
@@ -379,9 +399,11 @@ function parseSingleByteRange(
     // Suffix byte range: `-500` -> last 500 bytes
     if (!/^\d+$/.test(endStr))
       return 'unsatisfiable'
+
     const suffixLen = Number.parseInt(endStr, 10)
     if (suffixLen <= 0)
       return 'unsatisfiable'
+
     const start = Math.max(0, totalSize - suffixLen)
     return { start, end: totalSize - 1 }
   }
@@ -413,7 +435,9 @@ function wrapStreamWithCleanup(
   let cleaned = false
   const cleanup = async () => {
     if (cleaned) return
+
     cleaned = true
+
     try {
       await onFinished()
     }
@@ -425,8 +449,10 @@ function wrapStreamWithCleanup(
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       reader ??= stream.getReader()
+
       try {
         const { value, done } = await reader.read()
+
         if (done) {
           controller.close()
           await cleanup()
@@ -471,12 +497,14 @@ export async function fileResponse(
     return new Response('Forbidden', { status: 403 })
 
   let effectivePath = filePath
+
   if (options.rootDir !== undefined) {
     if (typeof options.rootDir !== 'string' || options.rootDir.length === 0 || options.rootDir.includes('\0'))
       return new Response('Forbidden', { status: 403 })
 
     const lexicalRoot = resolve(options.rootDir)
     let resolvedRoot: string
+
     try {
       resolvedRoot = await realpath(lexicalRoot)
     }
@@ -486,6 +514,7 @@ export async function fileResponse(
 
     const candidate = resolve(lexicalRoot, filePath)
     let resolvedTarget: string
+
     try {
       resolvedTarget = await realpath(candidate)
     }
@@ -494,6 +523,7 @@ export async function fileResponse(
       const candidateFromRealRoot = resolve(resolvedRoot, filePath)
       if (!isContainedPath(lexicalRoot, candidate) && !isContainedPath(resolvedRoot, candidateFromRealRoot))
         return new Response('Forbidden', { status: 403 })
+
       return new Response('Not Found', { status: 404 })
     }
 
@@ -504,6 +534,7 @@ export async function fileResponse(
   }
 
   let info: Awaited<ReturnType<typeof stat>>
+
   try {
     info = await stat(effectivePath)
     if (!info.isFile())
@@ -530,6 +561,7 @@ export async function fileResponse(
     headers.set('ETag', etag)
   if (options.cacheControl)
     headers.set('Cache-Control', options.cacheControl)
+
   if (options.disposition) {
     const name = options.filename || basename(effectivePath)
     headers.set('Content-Disposition', buildContentDisposition(options.disposition, name))
@@ -547,8 +579,10 @@ export async function fileResponse(
 
   // Conditional caching (If-None-Match / If-Modified-Since) -> 304 Not Modified
   const method = (req?.method ?? 'GET').toUpperCase()
+
   if (req && (method === 'GET' || method === 'HEAD') && options.etag !== false) {
     const ifNoneMatch = req.headers.get('if-none-match')
+
     if (ifNoneMatch !== null) {
       if (ifNoneMatchMatches(ifNoneMatch, headers.get('etag') ?? '')) {
         return new Response(null, { status: 304, headers })
@@ -556,6 +590,7 @@ export async function fileResponse(
     }
     else {
       const ifModifiedSince = req.headers.get('if-modified-since')
+
       if (ifModifiedSince) {
         const sinceMs = Date.parse(ifModifiedSince)
         const modifiedMs = Date.parse(headers.get('last-modified') ?? '')
@@ -573,13 +608,16 @@ export async function fileResponse(
   const canResume = ifRange == null || (ifRange.startsWith('"')
     ? ifRange === headers.get('etag')
     : Number.isFinite(Date.parse(ifRange)) && ifRange === headers.get('last-modified'))
+
   if (method === 'GET' && rangeHeader && canResume) {
     const parsedRange = parseSingleByteRange(rangeHeader, size)
+
     if (parsedRange === 'unsatisfiable') {
       headers.set('Content-Range', `bytes */${size}`)
       headers.delete('Content-Length')
       return new Response(null, { status: 416, headers })
     }
+
     if (parsedRange !== 'ignore') {
       const { start, end } = parsedRange
       const chunkLength = end - start + 1
@@ -595,6 +633,7 @@ export async function fileResponse(
   }
 
   headers.set('Content-Length', String(size))
+
   if (method === 'HEAD') {
     // HEAD is safe/idempotent: never delete a `deleteFileAfterSend` file before GET reads it.
     return new Response(null, { status: 200, headers })
@@ -626,29 +665,36 @@ export function downloadResponse(
 
 function parseCookiesFromHeader(header: string | null): Record<string, string> {
   if (!header) return {}
+
   const out: Record<string, string> = {}
+
   for (const part of header.split(';')) {
     const eq = part.indexOf('=')
     if (eq === -1) continue
+
     const name = part.slice(0, eq).trim()
     const val = part.slice(eq + 1).trim()
     if (name)
       out[name] = val
   }
+
   return out
 }
 
 function isSecureRequest(req?: { url?: string, headers?: { get?: (name: string) => string | null } } | null): boolean {
   if (!req)
     return false
+
   const rec = req as Record<string, unknown>
   if (rec._forwardedProto === 'https')
     return true
+
   if (rec._trustedProxy === true) {
     const forwardedProto = req.headers?.get?.('x-forwarded-proto')?.split(',').at(-1)?.trim().toLowerCase()
     if (forwardedProto === 'https')
       return true
   }
+
   if (typeof req.url === 'string' && req.url.startsWith('https:'))
     return true
   // Behind a gateway that terminates TLS the request arrives as plain http,
@@ -674,6 +720,7 @@ function isSafeRelativePath(candidate: string): boolean {
   // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1F\x7F]/.test(candidate))
     return false
+
   try {
     const parsed = new URL(candidate, 'http://stacks.invalid')
     return parsed.origin === 'http://stacks.invalid'
@@ -695,13 +742,16 @@ export function isSameOriginUrl(candidate: string, requestUrl: string): boolean 
     return false
   if (candidate.startsWith('//'))
     return false
+
   try {
     const reqOrigin = new URL(requestUrl).origin
     if (reqOrigin === 'null')
       return false
+
     const parsed = new URL(candidate, reqOrigin)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
       return false
+
     return parsed.origin === reqOrigin
   }
   catch {
@@ -796,6 +846,7 @@ export class RedirectResponse extends Response {
     else if (keyOrData && typeof keyOrData === 'object') {
       Object.assign(this._flashData, keyOrData)
     }
+
     this.syncFlashCookies()
     return this
   }
@@ -806,6 +857,7 @@ export class RedirectResponse extends Response {
    */
   withInput(input?: Record<string, unknown>): this {
     let source = input
+
     if (!source) {
       const current = getCurrentRequest()
       if (current && typeof current.all === 'function')
@@ -813,6 +865,7 @@ export class RedirectResponse extends Response {
       else
         source = {}
     }
+
     this._flashInput = withoutSecrets(source)
     this.syncFlashCookies()
     return this
@@ -821,9 +874,11 @@ export class RedirectResponse extends Response {
   /** Flash validation errors into a named error bag (default: `'default'`). */
   withErrors(errors: Record<string, string | string[]>, bag = 'default'): this {
     const normalized: Record<string, string[]> = {}
+
     for (const [field, messages] of Object.entries(errors)) {
       normalized[field] = Array.isArray(messages) ? messages : [messages]
     }
+
     this._flashErrors ??= {}
     this._flashErrors[bag] = normalized
     this.syncFlashCookies()
@@ -859,12 +914,14 @@ export class RedirectResponse extends Response {
     const cookies = parseCookiesFromHeader(req?.headers.get('cookie') ?? null)
     const rawIntended = cookies[INTENDED_URL_COOKIE]
     let target = fallback
+
     if (rawIntended) {
       try {
         const decoded = decodeURIComponent(rawIntended)
         const allowed = req && typeof req.url === 'string' && req.url.length > 0
           ? isSameOriginUrl(decoded, req.url)
           : isSafeRelativePath(decoded)
+
         if (allowed) {
           target = decoded
         }
@@ -873,6 +930,7 @@ export class RedirectResponse extends Response {
         target = fallback
       }
     }
+
     this.headers.set('Location', target)
     return this
   }
@@ -903,5 +961,6 @@ export function back(fallback = '/', request?: Request): RedirectResponse {
   if (req && referer && isSameOriginUrl(referer, req.url)) {
     return new RedirectResponse(referer, 302, undefined, req)
   }
+
   return new RedirectResponse(fallback, 302, undefined, req)
 }

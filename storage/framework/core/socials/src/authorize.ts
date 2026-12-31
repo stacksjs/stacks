@@ -60,6 +60,7 @@ export const AUTHORIZE_PATH = '/callback'
 export function callbackUri(port: number): string {
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new SocialIdentityError(`${port} is not a port a redirect can listen on.`)
+
   return `http://${AUTHORIZE_HOST}:${port}${AUTHORIZE_PATH}`
 }
 
@@ -82,6 +83,7 @@ export type CallbackReading =
  */
 export function readCallback(url: string, expectedState: string): CallbackReading {
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
@@ -97,6 +99,7 @@ export function readCallback(url: string, expectedState: string): CallbackReadin
     return { ok: false, reason: 'state-mismatch', message: 'The redirect carried the wrong state, so it did not come from this run.' }
 
   const error = parsed.searchParams.get('error')
+
   if (error) {
     const description = parsed.searchParams.get('error_description')
     return { ok: false, reason: 'declined', message: description ? `${error}: ${description}` : error }
@@ -125,12 +128,15 @@ export function envLines(
   values: Record<string, string | undefined>,
 ): string[] {
   const lines: string[] = []
+
   for (const [field, value] of Object.entries(values)) {
     if (!value) continue
     if (/[\r\n]/.test(value))
       throw new SocialIdentityError(`Refusing to format ${field}: value contains a newline.`)
+
     lines.push(`${envName(identity, platform, field)}=${value}`)
   }
+
   return lines
 }
 
@@ -193,6 +199,7 @@ export async function startTwitterAuthorization(input: {
   redirectUrl: string
   state: string
 }): Promise<{ url: string, codeVerifier: string }> {
+
   return new TwitterPublishingDriver().createAuthorization({
     clientId: input.clientId,
     redirectUrl: input.redirectUrl,

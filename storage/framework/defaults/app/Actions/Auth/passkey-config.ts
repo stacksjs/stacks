@@ -15,10 +15,13 @@ export function relyingParty() {
   const options = config.auth.passkeys
   return { origin: new URL(options?.origin || authLinkBase()).origin, name: options?.name || config.app.name || 'Stacks' }
 }
+
 export function passkeyFailure(error: unknown): Response {
   if (!(error instanceof PasskeyError)) throw error
+
   return Response.json({ error: error.message }, { status: 400, headers: { 'Cache-Control': 'no-store' } })
 }
+
 export function passkeyJSON(value: unknown): Response {
   return Response.json(value, { headers: { 'Cache-Control': 'no-store' } })
 }

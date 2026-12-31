@@ -26,6 +26,7 @@ export default new Action({
       return session.error
 
     let latitude, longitude, heading, speed, accuracy
+
     try {
       latitude = parseNumberInput(request.get('latitude'), 'latitude', -90, 90)
       longitude = parseNumberInput(request.get('longitude'), 'longitude', -180, 180)
@@ -36,8 +37,10 @@ export default new Action({
     catch (error) {
       if (error instanceof InputValidationError)
         return invalid(error.message)
+
       throw error
     }
+
     if (latitude === null || longitude === null)
       return invalid('latitude and longitude are required')
 
@@ -47,9 +50,11 @@ export default new Action({
 
     const rawRecordedAt = request.get('recordedAt') ?? request.get('recorded_at')
     let recordedAt: string | undefined
+
     if (rawRecordedAt !== undefined && rawRecordedAt !== null && rawRecordedAt !== '') {
       if (typeof rawRecordedAt !== 'string' || rawRecordedAt.trim().length <= 10 || !isValidIsoTimestamp(rawRecordedAt))
         return invalid('recordedAt must be a valid ISO timestamp')
+
       recordedAt = rawRecordedAt.trim()
     }
 

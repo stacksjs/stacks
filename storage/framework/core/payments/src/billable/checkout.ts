@@ -34,38 +34,48 @@ interface CheckoutOptions {
 export function resolveCheckoutUrl(url: string | undefined): string | undefined {
   if (!url)
     return undefined
+
   const trimmed = url.trim()
   if (!trimmed)
     return undefined
   if (/^https?:\/\//i.test(trimmed))
     return trimmed
+
   const appUrl = (config as { app?: { url?: string } })?.app?.url?.trim()
+
   if (trimmed.startsWith('/')) {
     if (!appUrl)
       return trimmed
+
     const base = /^https?:\/\//i.test(appUrl)
       ? appUrl
       : (/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(appUrl) ? `http://${appUrl}` : `https://${appUrl}`)
     return new URL(trimmed, base).toString()
   }
+
   if (appUrl && !/^https?:\/\//i.test(appUrl) && (trimmed === appUrl || trimmed.startsWith(`${appUrl}/`) || trimmed.startsWith(`${appUrl}?`))) {
     const scheme = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(appUrl) ? 'http' : 'https'
     return `${scheme}://${trimmed}`
   }
+
   return trimmed
 }
 
 export function assertSameOriginUrl(url: string | undefined, label: string): void {
   if (!url) return
+
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
   catch {
     throw new Error(`[payments/checkout] ${label} is not a valid URL: ${url}`)
   }
+
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password)
     throw new Error(`[payments/checkout] ${label} must be an HTTP URL without credentials`)
+
   const appUrl = (config as { app?: { url?: string } })?.app?.url
   const browserOrigins = config.payment?.checkoutReturnOrigins ?? []
   const allowedOrigins = browserOrigins.map((value) => {
@@ -73,12 +83,14 @@ export function assertSameOriginUrl(url: string | undefined, label: string): voi
       const origin = new URL(value)
       if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash)
         throw new Error('Not a bare origin')
+
       return origin.origin
     }
     catch { throw new Error('[payments/checkout] checkoutReturnOrigins must contain bare HTTP origins without credentials') }
   })
 
   let appOrigin: string | null = null
+
   if (appUrl && appUrl.trim()) {
     try {
       appOrigin = new URL(appUrl.startsWith('http') ? appUrl : `https://${appUrl}`).origin

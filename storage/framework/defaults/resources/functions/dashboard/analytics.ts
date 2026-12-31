@@ -29,17 +29,21 @@ export async function getWebMetrics(days = 30): Promise<WebMetrics> {
   let totalDuration = 0
   let durationSamples = 0
   let errors = 0
+
   for (const r of rows) {
     const ip = String(safeGet(r, 'ip_address', '') || safeGet(r, 'ip', ''))
     if (ip) ips.add(ip)
     const dur = Number(safeGet(r, 'duration_ms', 0)) || Number(safeGet(r, 'duration', 0))
+
     if (dur > 0) {
       totalDuration += dur
       durationSamples++
     }
+
     const status = Number(safeGet(r, 'status_code', 0)) || Number(safeGet(r, 'status', 0))
     if (status >= 400) errors++
   }
+
   return {
     totalRequests: rows.length,
     uniqueVisitors: ips.size,
@@ -61,11 +65,13 @@ export async function getBrowserBreakdown(): Promise<Array<{ value: string, coun
   const Request = await loadModel('Request')
   const rows = await recentRows(Request, 10_000)
   const counts: Record<string, number> = {}
+
   for (const r of rows) {
     const ua = String(safeGet(r, 'user_agent', '') || safeGet(r, 'browser', ''))
     const fam = parseBrowser(ua)
     counts[fam] = (counts[fam] || 0) + 1
   }
+
   return Object.entries(counts)
     .map(([value, count]) => ({ value, count }))
     .sort((a, b) => b.count - a.count)
@@ -76,6 +82,7 @@ export async function getDeviceBreakdown(): Promise<Array<{ value: string, count
   const Request = await loadModel('Request')
   const rows = await recentRows(Request, 10_000)
   const counts: Record<string, number> = { desktop: 0, mobile: 0, tablet: 0, other: 0 }
+
   for (const r of rows) {
     const ua = String(safeGet(r, 'user_agent', '') || safeGet(r, 'device', '')).toLowerCase()
     if (/tablet|ipad/.test(ua)) counts.tablet++
@@ -83,6 +90,7 @@ export async function getDeviceBreakdown(): Promise<Array<{ value: string, count
     else if (ua) counts.desktop++
     else counts.other++
   }
+
   return Object.entries(counts)
     .filter(([, c]) => c > 0)
     .map(([value, count]) => ({ value, count }))
@@ -118,9 +126,11 @@ export async function getSalesTimeSeries(days = 30): Promise<SalesTimeSeries> {
   const Order = await loadModel('Order')
   const rows = await allRows(Order)
   let totalRevenue = 0
+
   for (const r of rows) {
     totalRevenue += Number(safeGet(r, 'total_amount', 0)) || Number(safeGet(r, 'amount', 0)) || 0
   }
+
   return {
     perDay: sumByDay(rows, 'created_at', 'total_amount', days),
     totalRevenue,
@@ -227,11 +237,13 @@ export async function getBlogMetrics(): Promise<{
 /** Cheap heuristic to bucket a UA string into a browser family. */
 function parseBrowser(ua: string): string {
   if (!ua) return 'unknown'
+
   const u = ua.toLowerCase()
   if (u.includes('edg/')) return 'Edge'
   if (u.includes('opr/') || u.includes('opera')) return 'Opera'
   if (u.includes('chrome')) return 'Chrome'
   if (u.includes('safari') && !u.includes('chrome')) return 'Safari'
   if (u.includes('firefox')) return 'Firefox'
+
   return 'Other'
 }

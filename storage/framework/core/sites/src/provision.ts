@@ -86,6 +86,7 @@ async function normalizeRoutePath(
       .executeTakeFirst() as { path?: string } | undefined
     if (!parent?.path)
       throw new PageDocumentError(`Parent page ${parentId} not found on this site`)
+
     base = parent.path === '/' ? '' : parent.path
   }
 
@@ -138,6 +139,7 @@ async function saveSite(input: SiteProvisionInput, normalizedSubdomain: string):
 
   let id = Number((inserted as { insertId?: number | bigint, id?: number } | undefined)?.insertId
     ?? (inserted as { id?: number } | undefined)?.id)
+
   if (!Number.isFinite(id) || id <= 0) {
     const row = await db
       .selectFrom('sites')

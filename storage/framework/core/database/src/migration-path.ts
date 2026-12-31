@@ -81,6 +81,7 @@ function ownsFlatCorpus(directory: string, dialect: string): boolean {
   const { inferred } = auditMigrationCorpus({ dir: directory, target: dialect === 'sqlite' ? 'sqlite' : wireOf(dialect) })
   if (inferred)
     return inferred === (dialect === 'sqlite' ? 'sqlite' : wireOf(dialect))
+
   return ownerOfFlatCorpus(directory) === wireOf(dialect)
 }
 
@@ -94,6 +95,7 @@ function ownsFlatCorpus(directory: string, dialect: string): boolean {
  */
 function ownerOfFlatCorpus(directory: string): 'postgres' | 'mysql' | null {
   let files: string[] = []
+
   try {
     files = readdirSync(directory).filter(file => file.endsWith('.sql')).sort()
   }
@@ -103,6 +105,7 @@ function ownerOfFlatCorpus(directory: string): 'postgres' | 'mysql' | null {
 
   for (const file of files) {
     let sql: string
+
     try {
       sql = readFileSync(join(directory, file), 'utf8')
     }

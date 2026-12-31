@@ -14,6 +14,7 @@ async function configuredRetention(): Promise<number | false> {
   const days = analytics?.retentionDays ?? DEFAULT_RETENTION_DAYS
   if (days !== false && (typeof days !== 'number' || !Number.isFinite(days) || days < 1))
     throw new RangeError(`analytics.retentionDays must be false or a number of days from 1 up; got ${JSON.stringify(days)}`)
+
   return days
 }
 
@@ -33,10 +34,12 @@ export default new Job({
 
   async handle(payload?: PruneAnalyticsEventsJobPayload) {
     const olderThanDays = payload?.olderThanDays ?? await configuredRetention()
+
     if (olderThanDays === false) {
       log.debug('[analytics] PruneAnalyticsEventsJob skipped: analytics.retentionDays is false')
       return { deleted: 0, cutoff: '', skipped: true }
     }
+
     if (!payload?.db && !await jobTablesExist('analytics_events')) {
       log.debug('[analytics] PruneAnalyticsEventsJob skipped: analytics_events table not migrated yet')
       return { deleted: 0, cutoff: '', skipped: true }

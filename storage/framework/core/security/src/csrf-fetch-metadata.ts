@@ -41,20 +41,24 @@ function normalizeOrigin(raw: string): string | null {
 function addWithOptionalWwwSibling(set: Set<string>, rawOrigin: string, allowWwwSibling: boolean): void {
   const norm = normalizeOrigin(rawOrigin)
   if (!norm) return
+
   set.add(norm)
   if (!allowWwwSibling) return
+
   try {
     const u = new URL(norm)
     const host = u.hostname.toLowerCase()
     const labels = host.split('.')
     // Restrict www. sibling equivalence strictly to apex domains (2 labels) or www.<apex> (3 labels).
     let siblingHost = ''
+
     if (host.startsWith('www.') && labels.length === 3) {
       siblingHost = host.slice(4)
     }
     else if (!host.startsWith('www.') && labels.length === 2) {
       siblingHost = `www.${host}`
     }
+
     if (siblingHost && siblingHost !== host && siblingHost.includes('.')) {
       u.hostname = siblingHost
       set.add(u.origin.toLowerCase())
@@ -68,6 +72,7 @@ function readHeader(headers: Headers | Readonly<Record<string, string | undefine
     return ''
   if (typeof (headers as Headers).get === 'function')
     return ((headers as Headers).get(name) ?? '').trim()
+
   const rec = headers as Readonly<Record<string, string | undefined>>
   const key = Object.keys(rec).find(k => k.toLowerCase() === name.toLowerCase())
   return key ? String(rec[key] ?? '').trim() : ''
@@ -88,9 +93,11 @@ export function verifySameOriginRequest(
   const allowWww = Boolean(options.allowWwwSibling)
 
   const allowedSet = new Set<string>()
+
   for (const o of (options.allowedOrigins ?? [])) {
     addWithOptionalWwwSibling(allowedSet, o, allowWww)
   }
+
   if (request.url) {
     addWithOptionalWwwSibling(allowedSet, request.url, allowWww)
   }
@@ -101,6 +108,7 @@ export function verifySameOriginRequest(
   if (origin) {
     if (origin.toLowerCase() === 'null')
       return { allowed: false, reason: 'null_origin' }
+
     const norm = normalizeOrigin(origin)
     if (!norm)
       return { allowed: false, reason: 'invalid_origin' }
@@ -108,6 +116,7 @@ export function verifySameOriginRequest(
       return { allowed: false, reason: 'missing_allowed_origins' }
     if (!allowedSet.has(norm))
       return { allowed: false, reason: 'origin_mismatch' }
+
     return { allowed: true }
   }
 
@@ -119,6 +128,7 @@ export function verifySameOriginRequest(
       return { allowed: false, reason: 'missing_allowed_origins' }
     if (!allowedSet.has(refOrigin))
       return { allowed: false, reason: 'referer_mismatch' }
+
     return { allowed: true }
   }
 

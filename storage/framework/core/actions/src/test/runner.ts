@@ -13,9 +13,11 @@ export function resolveTestSuiteFilters(project: string, suites: string[]): stri
     const suiteDirectory = join(project, 'tests', suite)
     if (!existsSync(suiteDirectory))
       return []
+
     const canonicalDirectory = realpathSync(suiteDirectory)
     if (visitedDirectories.has(canonicalDirectory))
       return []
+
     visitedDirectories.add(canonicalDirectory)
 
     return [...new Bun.Glob(testFilePattern).scanSync({ cwd: suiteDirectory, onlyFiles: true })]
@@ -35,6 +37,7 @@ export function namedTestPaths(): string[] {
   const raw = process.env.STACKS_TEST_PATHS
   if (!raw)
     return []
+
   try {
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((path): path is string => typeof path === 'string') : []
@@ -75,6 +78,7 @@ export function resolveNamedTestFiles(project: string, paths: readonly string[])
         .map(file => `./${rel ? `${rel}/` : ''}${file.split('\\').join('/')}`)
       if (under.length === 0)
         throw new Error(`Cannot run ${named}: it holds no test files`)
+
       for (const file of under) found.add(file)
       continue
     }
@@ -99,6 +103,7 @@ export function withinSuite(files: readonly string[], suite: string, paths: read
   const inSuite = files.filter(file => file.startsWith(prefix))
   if (inSuite.length === 0)
     throw new Error(`No ${suite} tests under ${paths.join(' ')}. Run \`buddy test ${paths.join(' ')}\` for the tests that are there.`)
+
   return inSuite
 }
 
@@ -126,9 +131,11 @@ export function testBatchFiles(env: Record<string, string | undefined> = process
     return defaultTestBatchFiles
   if (named === 'off')
     return null
+
   const size = Number(named)
   if (!Number.isInteger(size) || size < 0)
     throw new Error(`BUDDY_TEST_BATCH_FILES must be a whole number of files, or \`off\`. Got: ${named}`)
+
   return size === 0 ? null : size
 }
 
@@ -144,6 +151,7 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
   const project = projectPath()
 
   let filters: string[]
+
   if (paths?.length) {
     try {
       const named = resolveNamedTestFiles(project, paths)
@@ -220,12 +228,14 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
     process.on('SIGINT', reap)
     process.on('SIGTERM', reap)
     let exitCode: number
+
     try {
       exitCode = await proc.exited
     }
     finally {
       process.off('SIGINT', reap)
       process.off('SIGTERM', reap)
+
       if (process.platform !== 'win32') {
         try { process.kill(-proc.pid, 'SIGKILL') } catch {}
       }

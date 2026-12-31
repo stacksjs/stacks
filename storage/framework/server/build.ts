@@ -110,10 +110,12 @@ async function main() {
   for await (const file of glob2.scan(scanOptions2)) {
     const filePath = path.resolve(appPath, file)
     const original = readFileSync(filePath, 'utf-8')
+
     if (hasServerImport.test(original)) {
       const relToDist = relative(dirname(filePath), distPath).replaceAll('\\', '/')
       const distImportBase = relToDist.startsWith('.') ? relToDist : `./${relToDist}`
       const rewritten = original.replace(importPathPattern, `$1${distImportBase}$3$4`)
+
       if (rewritten !== original) {
         writeFileSync(filePath, rewritten, 'utf-8')
         log.info(`Rewrote import paths in ${file}`)
@@ -133,6 +135,7 @@ async function main() {
   for await (const file of glob3.scan(scanOptions3)) {
     const filePath = path.resolve(distPath, file)
     const original = readFileSync(filePath, 'utf-8')
+
     if (hasEnvExport.test(original)) {
       const stripped = original.replace(envExportPattern, '/* stripped: env re-export */')
       writeFileSync(filePath, stripped, 'utf-8')

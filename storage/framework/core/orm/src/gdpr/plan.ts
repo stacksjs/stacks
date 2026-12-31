@@ -85,16 +85,19 @@ function belongsToEntries(definition: GdprModelDefinition): BelongsToEntry[] {
       : []
 
   const entries: BelongsToEntry[] = []
+
   for (const item of list) {
     if (typeof item === 'string') {
       entries.push({ model: item, foreignKey: `${snakeCase(item)}_id` })
       continue
     }
+
     if (item && typeof item === 'object' && typeof (item as { model?: unknown }).model === 'string') {
       const relation = item as { model: string, foreignKey?: string }
       entries.push({ model: relation.model, foreignKey: relation.foreignKey ?? `${snakeCase(relation.model)}_id` })
     }
   }
+
   return entries
 }
 
@@ -103,6 +106,7 @@ function personalOptions(value: unknown): PersonalAttributeOptions | null {
     return {}
   if (value && typeof value === 'object')
     return value as PersonalAttributeOptions
+
   return null
 }
 
@@ -210,6 +214,7 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
     }
     else if (declared && typeof declared === 'object' && 'via' in declared) {
       const relation = belongsTo.find(entry => entry.model === declared.via)
+
       if (!relation) {
         problem(name, `subject { via: '${declared.via}' } names a model this one does not declare in belongsTo`)
       }
@@ -235,6 +240,7 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
 
     // Retention.
     let retention: GdprModelPlan['retention'] = null
+
     if (gdpr?.retention !== undefined) {
       const policy = gdpr.retention
       const action = (policy?.action ?? 'delete') as GdprRetentionAction
@@ -258,15 +264,18 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
     // Personal fields, and whether anonymization can be honoured for each.
     const anonymizes = (erasure === 'anonymize' && subject !== null) || retention?.action === 'anonymize'
     const personal: GdprPersonalField[] = []
+
     for (const { attribute, shape, options } of personalAttributes) {
       const sensitive = shape.sensitive ? { sensitive: true as const } : {}
       const resolved = anonymizedValue(shape, options)
+
       if ('problem' in resolved) {
         if (anonymizes)
           problem(name, `personal attribute '${attribute}' ${resolved.problem}`)
         personal.push({ attribute, column: snakeCase(attribute), export: options.export !== false, perRow: false, anonymizeTo: null, ...sensitive })
         continue
       }
+
       personal.push({
         attribute,
         column: snakeCase(attribute),
@@ -306,9 +315,11 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
       return 0
     if (seen.has(name))
       return null
+
     const parent = plans.get(via)
     if (!parent?.subject)
       return null
+
     seen.add(name)
     const parentDepth = depthOf(via, seen)
     return parentDepth === null ? null : parentDepth + 1
@@ -318,11 +329,14 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
     const via = viaOf.get(plan.model)
     if (!via)
       continue
+
     const parent = plans.get(via)
+
     if (!parent?.subject) {
       problem(plan.model, `subject { via: '${via}' } points at a model that declares no subject of its own`)
       continue
     }
+
     const depth = depthOf(plan.model, new Set())
     if (depth === null)
       problem(plan.model, `subject { via: '${via}' } is part of a cycle`)
@@ -341,5 +355,6 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
 export function assertGdprPlan(plan: GdprPlan): GdprPlan {
   if (plan.problems.length)
     throw new GdprDeclarationError(plan.problems)
+
   return plan
 }

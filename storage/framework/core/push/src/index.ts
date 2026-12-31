@@ -129,6 +129,7 @@ export function resetWebPushConfiguration(): void {
 
 async function resolveWebPushConfig(override: WebPushConfig = {}): Promise<{ vapid?: VapidKeys, subject?: string, ttl?: number, urgency?: WebPushConfig['urgency'], topic?: string, timeoutMs?: number, allowUnsafeEndpoint?: boolean }> {
   let serviceWebPush: Record<string, unknown> | undefined
+
   try {
     const services = await appServices() as Record<string, unknown>
     serviceWebPush = (services.webPush ?? services.webpush ?? services.vapid) as Record<string, unknown> | undefined
@@ -178,14 +179,17 @@ function parseWebPushSubscription(target: string | WebPushSubscription): WebPush
       const parsed = JSON.parse(target) as WebPushSubscription
       if (parsed && typeof parsed.endpoint === 'string')
         return parsed
+
       return null
     }
     catch {
       return null
     }
   }
+
   if (target && typeof target === 'object' && typeof target.endpoint === 'string')
     return target
+
   return null
 }
 
@@ -268,6 +272,7 @@ export function isDeadPushToken(result: unknown): boolean {
 function extractDeadReason(entry: unknown): string | undefined {
   if (!entry || typeof entry !== 'object')
     return undefined
+
   const r = entry as PushTokenEntryLike
   if (typeof r.reason === 'string' && r.reason)
     return r.reason
@@ -279,6 +284,7 @@ function extractDeadReason(entry: unknown): string | undefined {
     return r.error
   if (typeof r.message === 'string' && r.message)
     return r.message
+
   return undefined
 }
 
@@ -308,12 +314,15 @@ async function notifyDeadTokens(
 
   if (perTokenEntries && perTokenEntries.length > 0) {
     const count = Math.min(tokens.length, perTokenEntries.length)
+
     for (let i = 0; i < count; i++) {
       const entry = perTokenEntries[i]
+
       if (isDeadPushToken(entry)) {
         await emitDeadToken(tokens[i]!, entry)
       }
     }
+
     return
   }
 
@@ -400,6 +409,7 @@ export async function send(
       ...(notification.collapseId ? { collapseKey: notification.collapseId } : {}),
     }
     let result: PushResult
+
     if (tokens.length === 1) {
       result = await fcm.send({
         to: tokens[0],
@@ -416,6 +426,7 @@ export async function send(
         data: { results },
       }
     }
+
     await notifyDeadTokens('fcm', tokens, result, onDeadToken)
     return result
   }
@@ -442,12 +453,15 @@ export async function send(
     const topic = resolved.topic ?? notification.collapseId
 
     const results: Array<WebPushResult & { endpoint?: string }> = []
+
     for (const target of tokenList) {
       const subscription = parseWebPushSubscription(target)
+
       if (!subscription) {
         results.push({ success: false, status: 400, expired: false, error: 'Invalid Web Push subscription' })
         continue
       }
+
       const res = await sendWebPush({
         subscription,
         payload,

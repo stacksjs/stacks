@@ -27,6 +27,7 @@ function pascalToSnake(str: string): string {
 function pluralize(word: string): string {
   if (word.endsWith('y') && !/[aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
   if (/(?:s|x|ch|sh)$/.test(word)) return `${word}es`
+
   return `${word}s`
 }
 
@@ -38,6 +39,7 @@ function queryValue(request: RequestInstance, key: string, fallback = ''): strin
   const value = request.get<unknown>(key, fallback)
   if (Array.isArray(value))
     return value.length > 0 ? String(value[0]) : fallback
+
   return value == null ? fallback : String(value)
 }
 
@@ -55,9 +57,11 @@ export function serializeRowsToCsv(
     return ''
 
   const lines: string[] = [columns.map(col => escapeCsvCell(col)).join(',')]
+
   for (const row of rows) {
     lines.push(columns.map(col => escapeCsvCell(row[col])).join(','))
   }
+
   return `${lines.join('\r\n')}\r\n`
 }
 
@@ -79,6 +83,7 @@ export function serializeRowsToNdjson(
     // JSON numbers cannot preserve every 64-bit key a driver returns.
     return JSON.stringify(projected, (_key, value) => typeof value === 'bigint' ? value.toString() : value)
   })
+
   return `${lines.join('\n')}\n`
 }
 
@@ -95,6 +100,7 @@ export default new Action({
     const rawFormat = queryValue(request, 'format', 'csv').trim().toLowerCase()
     if (rawFormat !== 'csv' && rawFormat !== 'ndjson')
       return routerResponse.json({ message: 'Export format must be "csv" or "ndjson".' }, 422)
+
     const format: ModelExportFormat = rawFormat
 
     const modelName = slugToPascal(slug)
@@ -108,6 +114,7 @@ export default new Action({
     )
 
     let filters: Record<string, ModelFilterValue>
+
     try {
       filters = parseFilters(queryValue(request, 'filters') || null)
     }
@@ -118,6 +125,7 @@ export default new Action({
     }
 
     let Model: DashboardModelLike | null
+
     try {
       Model = await resolveDashboardModel(modelName) as DashboardModelLike | null
     }
@@ -148,6 +156,7 @@ export default new Action({
       const unknownFilter = Object.keys(filters).find(column => !isSafeColumn(column, allowed))
       if (unknownFilter)
         return routerResponse.json({ message: `Unknown model filter column "${unknownFilter}".` }, 422)
+
       const sortableSet = new Set(modelSortableColumns(Model, columns))
       if (requestedSort && !isSafeColumn(requestedSort, allowed))
         return routerResponse.json({ message: `Unknown model sort column "${requestedSort}".` }, 422)
@@ -166,8 +175,10 @@ export default new Action({
 
       let rows: Array<Record<string, unknown>> = []
       let exportedIds: unknown[] = []
+
       if (!(q && searchColumns.length === 0)) {
         let chain = applyModelFilters(Model.query!(), filters, offered.filters).query
+
         if (q && searchColumns.length > 0) {
           const dialect = getDatabaseDialect()
           const pattern = containsPattern(q)
@@ -179,9 +190,11 @@ export default new Action({
                 ? group.whereRaw(match, pattern)
                 : group.orWhereRaw(match, pattern)
             }
+
             return group
           })
         }
+
         const fetched = await chain.orderBy(sort, dir).take(limit).get() as Array<Record<string, unknown>>
         const list = Array.isArray(fetched) ? fetched : []
         exportedIds = list.map(row => safeGet(row, primaryKey, null))
@@ -223,6 +236,7 @@ export default new Action({
     catch (error) {
       if (await isUnmigratedTable(tableName))
         return routerResponse.json({ message: `The ${tableName} table has not been created yet.` }, 404)
+
       return dashboardOperationalError(error, `${modelName} export failed.`, 'ModelExportAction.query')
     }
   },

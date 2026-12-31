@@ -21,6 +21,7 @@ const renameTable = new RegExp(String.raw`^ALTER\s+TABLE\s+${table}\s+RENAME\s+T
 function unquote(token: string): string {
   if (/^["`\[]/.test(token))
     return token.slice(1, -1).replaceAll(token[0]!.repeat(2), token[0]!).toLowerCase()
+
   return token.toLowerCase()
 }
 
@@ -42,6 +43,7 @@ function applySqlTables(source: string, tables: Set<string>): void {
 // in forward statements. Never import a migration to determine its ownership.
 export function applySchemaTables(source: string, tables: Set<string>): void {
   let program: Program
+
   try {
     program = parse(source, { ecmaVersion: 'latest', sourceType: 'module' })
   }
@@ -59,12 +61,15 @@ export function applySchemaTables(source: string, tables: Set<string>): void {
       inspect(node.argument)
     else if (node.type === 'CallExpression') {
       const { callee, arguments: args } = node
+
       if (callee.type !== 'MemberExpression' || callee.computed || callee.object.type !== 'Identifier'
         || !['Schema', 'schema'].includes(callee.object.name) || callee.property.type !== 'Identifier')
         return
+
       const [first, second] = args
       if (first?.type !== 'Literal' || typeof first.value !== 'string')
         return
+
       const name = first.value.toLowerCase()
       const method = callee.property.name
       if (method === 'create' || method === 'createIfNotExists')
@@ -81,6 +86,7 @@ export function applySchemaTables(source: string, tables: Set<string>): void {
       const handler = statement.declaration
       if (statement.type === 'ExportNamedDeclaration' && !(handler?.type === 'FunctionDeclaration' && handler.id?.name === 'up'))
         continue
+
       if (handler?.type === 'ArrowFunctionExpression' || handler?.type === 'FunctionExpression' || handler?.type === 'FunctionDeclaration')
         inspect(handler.body)
     }
@@ -100,18 +106,21 @@ export function verifyModelDrivenMigrationCorpus(options: {
   migrationsDir: string
   expectedTables: string[]
 }): ModelMigrationVerificationReport {
+
   const handWrittenFiles: string[] = []
   const discoveredTables = new Set<string>()
   let checkedFiles = 0
 
   if (existsSync(options.migrationsDir)) {
     const entries = readdirSync(options.migrationsDir).filter(isMigrationFile).sort()
+
     for (const file of entries) {
       checkedFiles++
       const content = readFileSync(join(options.migrationsDir, file), 'utf8')
       const generated = isTypeScriptMigrationFile(file)
         ? isGeneratedTypeScriptMigration(content)
         : (content.trimStart().startsWith('-- qb:generated') || isGeneratedMigration(options.migrationsDir, file))
+
       if (!generated) {
         handWrittenFiles.push(file)
       }

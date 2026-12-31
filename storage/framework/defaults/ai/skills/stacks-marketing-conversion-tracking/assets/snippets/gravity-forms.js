@@ -32,8 +32,10 @@ function isGravityForm(formEl) {
 
 function getFormId(formEl) {
     if (!formEl) return null;
+
     var fid = (formEl.getAttribute && formEl.getAttribute('data-formid')) || '';
     if (fid) return String(fid);
+
     var id = formEl.id || '';
     var m = /gform_(\d+)/.exec(id);
     return m ? m[1] : null;
@@ -41,9 +43,11 @@ function getFormId(formEl) {
 
 function isAjaxForm(formEl) {
     if (!formEl) return false;
+
     try {
       var target = (formEl.getAttribute && formEl.getAttribute('target')) || '';
       if (target.indexOf('gform_ajax_frame_') === 0) return true;
+
       if (formEl.querySelector && formEl.querySelector('input[name="gform_ajax"]')) {
         return true;
       }
@@ -51,6 +55,7 @@ function isAjaxForm(formEl) {
       // DOM access failed — treat as non-AJAX; the reload path is the
       // safer default (it still only fires on confirmed success).
     }
+
     return false;
   }
 
@@ -58,7 +63,9 @@ function isNodeHidden(el) {
     try {
       if (el.hidden) return true;
       if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
+
       var view = el.ownerDocument && el.ownerDocument.defaultView;
+
       if (view && view.getComputedStyle) {
         var cs = view.getComputedStyle(el);
         if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
@@ -66,19 +73,23 @@ function isNodeHidden(el) {
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 
 function hasVisibleValidationErrors(rootEl) {
     if (!rootEl || !rootEl.querySelectorAll) return false;
+
     try {
       if (rootEl.className &&
           (' ' + rootEl.className + ' ').indexOf(' gform_validation_error ') !== -1) {
         return true;
       }
+
       var nodes = rootEl.querySelectorAll(
         '.gform_validation_errors, .validation_error, .gfield_error, .validation_message, [aria-invalid="true"]'
       );
+
       for (var i = 0; i < nodes.length; i++) {
         var node = nodes[i];
         if (isNodeHidden(node)) continue;
@@ -91,21 +102,25 @@ function hasVisibleValidationErrors(rootEl) {
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 
 function safeFormId(formId) {
     if (formId == null) return null;
+
     var s = String(formId);
     return /^\d+$/.test(s) ? s : null;
   }
 
 function hasServerRejectionMarkers(formId) {
     var fid = safeFormId(formId);
+
     try {
       if (fid) {
         var scope = document.querySelector('#gform_wrapper_' + fid) ||
           document.querySelector('#gform_' + fid + ', form[data-formid="' + fid + '"]');
+
         if (scope && scope.closest) {
           scope = scope.closest('.gform_wrapper') || scope;
         }
@@ -113,22 +128,27 @@ function hasServerRejectionMarkers(formId) {
         // evidence FOR THIS FORM, whatever other forms are showing.
         return scope ? hasVisibleValidationErrors(scope) : false;
       }
+
       var wrappers = document.querySelectorAll('.gform_wrapper');
+
       for (var i = 0; i < wrappers.length; i++) {
         if (hasVisibleValidationErrors(wrappers[i])) return true;
       }
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 
 function hasConfirmationMessage(formId) {
     var fid = safeFormId(formId);
+
     try {
       var nodes = document.querySelectorAll(
         '.gform_confirmation_message, [id^="gform_confirmation_message_"], [id^="gform_confirmation_wrapper_"]'
       );
+
       for (var i = 0; i < nodes.length; i++) {
         var node = nodes[i];
         if (isNodeHidden(node)) continue;
@@ -139,6 +159,7 @@ function hasConfirmationMessage(formId) {
         // ancestor confirmation-wrapper id).
         var taggedId = null;
         var m = /gform_confirmation_(?:message|wrapper)_(\d+)/.exec(node.id || '');
+
         if (m) {
           taggedId = m[1];
         } else if (node.closest) {
@@ -150,11 +171,13 @@ function hasConfirmationMessage(formId) {
             // .closest unavailable — treat as untagged
           }
         }
+
         if (taggedId === fid) return true;
       }
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 var pending={},complete={},TTL=120000,markerKey='__ct_gallery_gf_pending_v3';
@@ -166,6 +189,7 @@ function emitConfirmed(id,form,uniqueAccepted){id=safeFormId(id);if(!id||(!uniqu
 function fireLegacy(id){id=safeFormId(id);if(modernHookInstalled||!id||!pending[id]||complete[id])return;var form=pending[id].form;forget(id);emitConfirmed(id,form);}
 function attempt(form,method,type){
  if(!isGravityForm(form))return;var id=safeFormId(getFormId(form));if(!id)return;
+
  if(modernHookInstalled){return;}
  if(type&&type!=='submit'){forget(id);discardNotice(id,'nonfinal');return;}
  forget(id);complete[id]=false;
@@ -174,6 +198,7 @@ function attempt(form,method,type){
 }
 function acceptedIframe(frame){
  if(modernHookInstalled||!frame||frame.tagName!=='IFRAME'||!/^gform_ajax_frame_\d+$/.test(frame.id||''))return;
+
  var id=frame.id.replace('gform_ajax_frame_','');if(!pending[id])return;
  try{var doc=frame.contentDocument;if(!doc||!doc.querySelector('.GF_AJAX_POSTBACK'))return;if(doc.querySelector('.gform_validation_error, .gform_validation_errors, .gfield_error, [aria-invalid=\"true\"]')){forget(id);discardNotice(id,'rejected');return;}var confirmation=doc.querySelector('#gform_confirmation_wrapper_'+id+', #gform_confirmation_message_'+id);if(confirmation&&!isNodeHidden(confirmation))fireLegacy(id);}catch(e){}
 }
@@ -182,6 +207,7 @@ var jqueryHooked=false;
 function hook(){
  if(!jqueryHooked&&typeof window.jQuery==='function'){jqueryHooked=true;window.jQuery(document).on('gform_confirmation_loaded.ctGallery',function(_event,id){fireLegacy(id);});}
  if(modernHookInstalled||!window.gform||!gform.utils||!gform.utils.addAsyncFilter)return;
+
  modernHookInstalled=true;
  gform.utils.addAsyncFilter('gform/submission/pre_submission',function(data){
   var form=data&&data.form;if(form&&!form.tagName&&form[0])form=form[0];var id=safeFormId(getFormId(form));

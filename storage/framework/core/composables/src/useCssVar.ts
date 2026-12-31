@@ -21,11 +21,13 @@ export function useCssVar(
     const t = unref(target)
     if (t) return t as HTMLElement
     if (typeof document !== 'undefined') return document.documentElement
+
     return null
   }
 
   // Read initial value
   const el = getEl()
+
   if (el) {
     const current = getComputedStyle(el).getPropertyValue(unref(name)).trim()
     if (current)

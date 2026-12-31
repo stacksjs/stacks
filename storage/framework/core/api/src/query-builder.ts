@@ -214,21 +214,25 @@ function splitDelimited(value: unknown, delimiter = ','): string[] {
   if (Array.isArray(value)) {
     return value.flatMap(v => splitDelimited(v, delimiter))
   }
+
   if (typeof value !== 'string')
     return value === undefined || value === null ? [] : [String(value)]
   if (!delimiter)
     return value.length > 0 ? [value] : []
+
   return value.split(delimiter).map(s => s.trim()).filter(Boolean)
 }
 
 function parsePositiveInt(raw: unknown): number | undefined {
   if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0)
     return raw
+
   if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
     const n = Number(raw.trim())
     if (Number.isSafeInteger(n) && n > 0)
       return n
   }
+
   return undefined
 }
 
@@ -240,9 +244,11 @@ function assignFilterEntry(
 ): void {
   if (!field || FORBIDDEN_KEYS.has(field))
     return
+
   if (op !== undefined) {
     if (!op || FORBIDDEN_KEYS.has(op))
       return
+
     const existing = filters[field]
     const opMap: Record<string, string | string[]> = existing && typeof existing === 'object' && !Array.isArray(existing)
       ? existing
@@ -252,10 +258,12 @@ function assignFilterEntry(
   }
   else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     const opMap: Record<string, string | string[]> = Object.create(null)
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (!FORBIDDEN_KEYS.has(k))
         opMap[k] = Array.isArray(v) ? v.map(String) : String(v ?? '')
     }
+
     filters[field] = opMap
   }
   else {
@@ -269,12 +277,15 @@ function collectRawEntries(input: QueryInput): Array<[string, unknown]> {
     const params = new URLSearchParams(qs)
     return [...params.entries()]
   }
+
   if (input instanceof URL) {
     return [...input.searchParams.entries()]
   }
+
   if (input instanceof URLSearchParams) {
     return [...input.entries()]
   }
+
   if (typeof Request !== 'undefined' && input instanceof Request) {
     try {
       return [...new URL(input.url).searchParams.entries()]
@@ -283,8 +294,10 @@ function collectRawEntries(input: QueryInput): Array<[string, unknown]> {
       return []
     }
   }
+
   if (input && typeof input === 'object') {
     const rec = input as { url?: unknown, query?: unknown }
+
     if (typeof rec.url === 'string' && rec.url.includes('?')) {
       try {
         return [...new URL(rec.url, 'http://stacks.local').searchParams.entries()]
@@ -293,11 +306,14 @@ function collectRawEntries(input: QueryInput): Array<[string, unknown]> {
         // Fall through to `.query` or object entries
       }
     }
+
     if (rec.query && typeof rec.query === 'object' && !Array.isArray(rec.query)) {
       return Object.entries(rec.query as Record<string, unknown>)
     }
+
     return Object.entries(input as Record<string, unknown>)
   }
+
   return []
 }
 
@@ -323,6 +339,7 @@ export function parseApiQueryParams(input: QueryInput): ParsedApiQuery {
 
     // Bracket notation: `filter[price][gte]=100`
     const filterOpMatch = /^filter\[([^\]]+)\]\[([^\]]+)\]$/.exec(rawKey)
+
     if (filterOpMatch) {
       assignFilterEntry(filters, filterOpMatch[1]!, filterOpMatch[2]!, rawVal)
       continue
@@ -330,6 +347,7 @@ export function parseApiQueryParams(input: QueryInput): ParsedApiQuery {
 
     // Bracket notation: `filter[status]=active,pending`
     const filterMatch = /^filter\[([^\]]+)\]$/.exec(rawKey)
+
     if (filterMatch) {
       assignFilterEntry(filters, filterMatch[1]!, undefined, rawVal)
       continue
@@ -364,8 +382,10 @@ export function parseApiQueryParams(input: QueryInput): ParsedApiQuery {
 
     // `fields[users]=id,name`
     const fieldsMatch = /^fields\[([^\]]+)\]$/.exec(rawKey)
+
     if (fieldsMatch) {
       const resource = fieldsMatch[1]!
+
       if (!FORBIDDEN_KEYS.has(resource)) {
         const cols = splitDelimited(rawVal).filter(c => !FORBIDDEN_KEYS.has(c))
         if (cols.length > 0)
@@ -379,6 +399,7 @@ export function parseApiQueryParams(input: QueryInput): ParsedApiQuery {
         for (const [res, colsVal] of Object.entries(rawVal as Record<string, unknown>)) {
           if (FORBIDDEN_KEYS.has(res))
             continue
+
           const cols = splitDelimited(colsVal).filter(c => !FORBIDDEN_KEYS.has(c))
           if (cols.length > 0)
             fields[res] = cols
@@ -406,10 +427,12 @@ export function parseApiQueryParams(input: QueryInput): ParsedApiQuery {
       }
       continue
     }
+
     if (rawKey === 'per_page' || rawKey === 'perPage' || rawKey === 'page[size]') {
       perPage = parsePositiveInt(rawVal) ?? perPage
       continue
     }
+
     if (rawKey === 'cursor' || rawKey === 'page[cursor]') {
       if (typeof rawVal === 'string' && rawVal.trim())
         cursor = rawVal.trim()
@@ -424,11 +447,13 @@ function coerceScalarValue(raw: string): string | number | boolean {
     return true
   if (raw === 'false')
     return false
+
   if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
     const n = Number(raw)
     if (Number.isFinite(n))
       return n
   }
+
   return raw
 }
 
@@ -453,6 +478,7 @@ function resolveInitialQuery<TQuery>(subject: TQuery): TQuery {
   const candidate = subject as ApiQuerySubjectLike | null | undefined
   if ((subject && (typeof subject === 'object' || typeof subject === 'function')) && typeof candidate?.query === 'function')
     return candidate.query() as TQuery
+
   return subject
 }
 
@@ -545,20 +571,25 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     if (Array.isArray(fields)) {
       const flat = new Set<string>()
       const byResource = new Map<string, Set<string>>()
+
       for (const f of fields) {
         flat.add(f)
         const dot = f.indexOf('.')
+
         if (dot > 0) {
           const res = f.slice(0, dot)
           const col = f.slice(dot + 1)
           let set = byResource.get(res)
+
           if (!set) {
             set = new Set<string>()
             byResource.set(res, set)
           }
+
           set.add(col)
         }
       }
+
       this.allowedFieldsConfig = byResource.size > 0 && byResource.size === fields.filter(f => f.includes('.')).length && flat.size === fields.filter(f => f.includes('.')).length
         ? byResource
         : flat
@@ -569,6 +600,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         byResource.set(res, new Set(cols))
       this.allowedFieldsConfig = byResource
     }
+
     return this
   }
 
@@ -613,9 +645,11 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       const def = this.filtersMap.get(name)
       if (!def)
         continue
+
       const rawVal = this.parsed.filters[name]
       q = this.applySingleFilter(q, def, rawVal)
     }
+
     return q
   }
 
@@ -638,6 +672,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         return ((namedScope as (...a: unknown[]) => unknown).call(q, ...args) ?? q) as ApiQuerySubjectLike
       if (typeof q?.scope === 'function')
         return (q.scope(scopeName, ...args) ?? q) as ApiQuerySubjectLike
+
       return q
     }
 
@@ -646,6 +681,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       const escaped = escapeSqlLikePattern(strVal)
       if (typeof q?.where === 'function')
         return (q.where(def.column, 'like', `%${escaped}%`) ?? q) as ApiQuerySubjectLike
+
       return q
     }
 
@@ -657,13 +693,16 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
 
       for (const [rawOp, opVal] of pairs) {
         const op = rawOp.toLowerCase() as FilterOperator
+
         if (!allowedOps.has(op)) {
           if (this._strict)
             throw new InvalidQueryError('operator', [`${def.name}.${rawOp}`], [...allowedOps])
           continue
         }
+
         q = this.applyOperatorCondition(q, def.column, op, opVal, def.arrayValueDelimiter ?? ',')
       }
+
       return q
     }
 
@@ -672,10 +711,12 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       // Unexpected operator map on an exact filter
       if (this._strict)
         throw new InvalidQueryError('operator', Object.keys(rawVal as Record<string, unknown>).map(k => `${def.name}.${k}`), ['eq'])
+
       return q
     }
 
     const parts = splitDelimited(rawVal, def.arrayValueDelimiter ?? ',').slice(0, this._maxInValues)
+
     if (parts.length > 1) {
       const values = parts.map(coerceScalarValue)
       if (typeof q?.whereIn === 'function')
@@ -688,6 +729,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       if (typeof q?.where === 'function')
         return (q.where(def.column, '=', value) ?? q) as ApiQuerySubjectLike
     }
+
     return q
   }
 
@@ -704,35 +746,44 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         return (q.whereIn(column, values) ?? q) as ApiQuerySubjectLike
       if (typeof q?.where === 'function')
         return (q.where(column, 'in', values) ?? q) as ApiQuerySubjectLike
+
       return q
     }
+
     if (op === 'nin') {
       const values = splitDelimited(rawVal, delimiter).slice(0, this._maxInValues).map(coerceScalarValue)
       if (typeof q?.whereNotIn === 'function')
         return (q.whereNotIn(column, values) ?? q) as ApiQuerySubjectLike
       if (typeof q?.where === 'function')
         return (q.where(column, 'not in', values) ?? q) as ApiQuerySubjectLike
+
       return q
     }
+
     if (op === 'like') {
       const pattern = String(Array.isArray(rawVal) ? rawVal[0] ?? '' : rawVal ?? '')
       const escaped = escapeSqlLikePattern(pattern)
       if (typeof q?.where === 'function')
         return (q.where(column, 'like', `%${escaped}%`) ?? q) as ApiQuerySubjectLike
+
       return q
     }
+
     const sqlOp = OPERATOR_TO_SQL[op]
     const scalar = coerceScalarValue(String(Array.isArray(rawVal) ? rawVal[0] ?? '' : rawVal ?? ''))
     if (typeof q?.where === 'function')
       return (q.where(column, sqlOp, scalar) ?? q) as ApiQuerySubjectLike
+
     return q
   }
 
   private applySorts(q: ApiQuerySubjectLike): ApiQuerySubjectLike {
     const requested = this.parsed.sorts
+
     if (requested.length === 0) {
       for (const s of this.defaultSorts) {
         const def = this.sortsMap.get(s.field)
+
         if (def?.kind === 'callback' && def.callback) {
           q = (def.callback(q as unknown as TQuery, s.direction === 'desc', def.name) ?? q) as unknown as ApiQuerySubjectLike
         }
@@ -740,6 +791,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
           q = (q.orderBy(def?.column ?? s.field, s.direction) ?? q) as ApiQuerySubjectLike
         }
       }
+
       return q
     }
 
@@ -752,6 +804,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       const def = this.sortsMap.get(s.field)
       if (!def)
         continue
+
       if (def.kind === 'callback' && def.callback) {
         q = (def.callback(q as unknown as TQuery, s.direction === 'desc', def.name) ?? q) as unknown as ApiQuerySubjectLike
       }
@@ -759,6 +812,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         q = (q.orderBy(def.column, s.direction) ?? q) as ApiQuerySubjectLike
       }
     }
+
     return q
   }
 
@@ -773,10 +827,12 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     }
 
     const relationsToLoad: string[] = []
+
     for (const name of requested) {
       const def = this.includesMap.get(name)
       if (!def)
         continue
+
       if (def.kind === 'callback' && def.callback) {
         q = (def.callback(q as unknown as TQuery, def.name) ?? q) as unknown as ApiQuerySubjectLike
       }
@@ -788,6 +844,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     if (relationsToLoad.length > 0 && typeof q?.with === 'function') {
       q = (q.with(relationsToLoad) ?? q) as ApiQuerySubjectLike
     }
+
     return q
   }
 
@@ -802,9 +859,11 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
 
     if (this.allowedFieldsConfig instanceof Set) {
       allAllowedList.push(...this.allowedFieldsConfig)
+
       for (const [resource, cols] of requestedEntries) {
         for (const col of cols) {
           const qualified = resource !== '*' ? `${resource}.${col}` : col
+
           if (this.allowedFieldsConfig.has(col) || this.allowedFieldsConfig.has(qualified)) {
             allowedCols.push(col)
           }
@@ -819,8 +878,10 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         for (const col of set)
           allAllowedList.push(`${res}.${col}`)
       }
+
       for (const [resource, cols] of requestedEntries) {
         const resSet = this.allowedFieldsConfig.get(resource)
+
         for (const col of cols) {
           if (resSet?.has(col)) {
             allowedCols.push(col)
@@ -845,6 +906,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     if (allowedCols.length > 0 && typeof q?.select === 'function') {
       q = (q.select(allowedCols) ?? q) as ApiQuerySubjectLike
     }
+
     return q
   }
 
@@ -855,6 +917,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
       return await q.get() as TResult[]
     if (typeof q?.execute === 'function')
       return await q.execute() as TResult[]
+
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement get() or execute().')
   }
 
@@ -863,6 +926,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     const q = this.toQuery() as unknown as ApiQuerySubjectLike
     if (typeof q?.first === 'function')
       return await q.first() as TResult | null
+
     const rows = await this.get()
     return rows[0] ?? null
   }
@@ -875,6 +939,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     const resolvedPage = Math.max(1, Math.floor(page ?? this.parsed.page ?? 1))
     if (typeof q?.paginate === 'function')
       return await q.paginate({ limit: resolvedPerPage, page: resolvedPage, perPage: resolvedPerPage }) as Paginator<TResult>
+
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement paginate().')
   }
 
@@ -884,6 +949,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
     const rawPerPage = perPage ?? this.parsed.perPage ?? 15
     const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
     const resolvedCursor = cursor ?? this.parsed.cursor
+
     if (typeof q?.cursorPaginate === 'function') {
       return await q.cursorPaginate({
         ...options,
@@ -892,6 +958,7 @@ export class ApiQueryBuilder<TQuery = unknown, TResult = InferQueryResult<TQuery
         ...(resolvedCursor ? { cursor: resolvedCursor } : {}),
       }) as CursorPaginator<TResult>
     }
+
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement cursorPaginate().')
   }
 }
@@ -923,8 +990,10 @@ export function apiQueryOpenApiParameters(spec: ApiQueryOpenApiSpec): ApiQueryOp
   if (spec.filters) {
     for (const raw of spec.filters) {
       const def = typeof raw === 'string' ? AllowedFilter.exact(raw) : raw
+
       if (def.kind === 'operator') {
         const ops = def.operators ?? ALL_OPERATORS
+
         for (const op of ops) {
           params.push({
             name: `filter[${def.name}][${op}]`,

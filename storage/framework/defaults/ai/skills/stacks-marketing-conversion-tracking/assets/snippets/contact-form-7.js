@@ -20,8 +20,10 @@
 
   function isContactForm7Form(formEl) {
     if (!formEl || (formEl.tagName || '').toLowerCase() !== 'form') return false;
+
     try {
       if (formEl.classList && formEl.classList.contains('wpcf7-form')) return true;
+
       return !!(formEl.closest && formEl.closest('.wpcf7'));
     } catch (e) {
       return false;
@@ -31,6 +33,7 @@
   function validFormId(value) {
     if (typeof value === 'number' && Number.isFinite(value) && Math.floor(value) === value && value > 0 && value <= 9007199254740991) return String(value);
     if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return '';
+
     var number = Number(value);
     return Number.isFinite(number) && number <= 9007199254740991 && String(number) === value ? value : '';
   }
@@ -38,6 +41,7 @@
   function readFormId(formEl, event) {
     // CF7 6.1.6's event detail has contactFormId; read no other detail keys.
     var detailId = '';
+
     try {
       detailId = validFormId(event && event.detail && event.detail.contactFormId);
     } catch (e) {}
@@ -47,6 +51,7 @@
     try {
       var directId = validFormId(formEl.getAttribute && formEl.getAttribute('data-wpcf7-id'));
       if (directId) return directId;
+
       var wrap = formEl.closest && formEl.closest('.wpcf7');
       return validFormId(wrap && wrap.getAttribute && wrap.getAttribute('data-wpcf7-id'));
     } catch (e) {
@@ -69,9 +74,11 @@
     if (!isContactForm7Form(formEl)) return;
     if (seenEvents) {
       if (seenEvents.has(event)) return;
+
       seenEvents.add(event);
     } else {
       if (seenEventFallback.indexOf(event) !== -1) return;
+
       seenEventFallback.push(event);
       if (seenEventFallback.length > 50) seenEventFallback.shift();
     }

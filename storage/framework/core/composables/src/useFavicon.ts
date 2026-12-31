@@ -16,12 +16,14 @@ export function useFavicon(newIcon?: MaybeRefOrGetter<string | null | undefined>
       return
 
     let link = document.querySelector<HTMLLinkElement>('link[rel*="icon"]')
+
     if (!link) {
       link = document.createElement('link')
       link.rel = 'icon'
       link.type = 'image/x-icon'
       document.head.appendChild(link)
     }
+
     link.href = icon
   }
 

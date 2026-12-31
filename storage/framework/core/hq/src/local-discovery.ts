@@ -78,19 +78,24 @@ function sanitizeScanRoots(roots: readonly string[], fallback: () => string[]): 
   const home = resolve(homedir())
   const safe: string[] = []
   const seen = new Set<string>()
+
   for (const raw of roots) {
     const text = String(raw ?? '').trim()
     if (!text)
       continue
+
     const expanded = resolve(expandHome(text))
     if (!isWithinDirectory(expanded, home))
       continue
+
     const normalized = toTildePath(expanded)
+
     if (!seen.has(normalized)) {
       seen.add(normalized)
       safe.push(normalized)
     }
   }
+
   return safe.length > 0 ? safe : fallback()
 }
 
@@ -104,6 +109,7 @@ function isAllowedDesktopRequest(request: Request, spec: ServiceDiscoverySpec): 
     return false
 
   const fetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase()
+
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
     if (fetchSite === 'cross-site' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return false
@@ -116,23 +122,27 @@ function isAllowedDesktopRequest(request: Request, spec: ServiceDiscoverySpec): 
   }
 
   const origin = request.headers.get('origin')?.trim()
+
   if (origin) {
     if (origin === 'null')
       return false
     if (origin.startsWith('craft://') || origin.startsWith('tauri://') || origin.startsWith('app://'))
       return true
+
     try {
       const parsedOrigin = new URL(origin)
       if (LOOPBACK_HOSTS.has(parsedOrigin.hostname.toLowerCase()))
         return true
       if (spec.allowedOrigins?.includes(parsedOrigin.origin))
         return true
+
       return false
     }
     catch {
       return false
     }
   }
+
   return true
 }
 
@@ -166,22 +176,27 @@ function normalizeHostUrl(raw: string | undefined, fallback: string): string {
     throw new Error('URL must use https:// (or http:// on loopback).')
   if (parsed.username || parsed.password || parsed.search || parsed.hash)
     throw new Error('URL cannot contain credentials, query strings, or fragments.')
+
   return parsed.origin
 }
 
 function parseEnvContent(text: string): Record<string, string> {
   const result: Record<string, string> = {}
+
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (!line || line.startsWith('#')) continue
+
     const eq = line.indexOf('=')
     if (eq <= 0) continue
+
     const key = line.slice(0, eq).trim()
     let val = line.slice(eq + 1).trim()
     if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith('\'') && val.endsWith('\'')))
       val = val.slice(1, -1)
     result[key] = val
   }
+
   return result
 }
 
@@ -192,12 +207,14 @@ async function scanDirectoriesAsync(roots: readonly string[], maxDepth = 3): Pro
 
   async function walk(dir: string, depth: number, realRoot: string): Promise<void> {
     if (depth > maxDepth || found.length >= 250) return
+
     let real: string
     try { real = await realpath(dir) }
     catch { return }
     // Prevent symlink escape outside the approved scan root or user home directory.
     if (!isWithinDirectory(real, realRoot) || !isWithinDirectory(real, realHome)) return
     if (visited.has(real)) return
+
     visited.add(real)
 
     const entries = await readdir(real, { withFileTypes: true }).catch(() => [])
@@ -205,8 +222,10 @@ async function scanDirectoriesAsync(roots: readonly string[], maxDepth = 3): Pro
     if (hasEnv) found.push(real)
 
     if (depth === maxDepth) return
+
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
+
       await walk(join(real, entry.name), depth + 1, realRoot)
     }
   }
@@ -215,14 +234,18 @@ async function scanDirectoriesAsync(roots: readonly string[], maxDepth = 3): Pro
     const abs = resolve(expandHome(root))
     if (!isWithinDirectory(abs, resolve(homedir())))
       continue
+
     const info = await stat(abs).catch(() => null)
     if (!info?.isDirectory())
       continue
+
     const realRoot = await realpath(abs).catch(() => null)
     if (!realRoot || !isWithinDirectory(realRoot, realHome))
       continue
+
     await walk(realRoot, 0, realRoot)
   }
+
   return found
 }
 
@@ -279,23 +302,30 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
   async function buildSnapshot(forceRescan: boolean): Promise<DiscoverySnapshot> {
     const settings = await readSettings()
     const saved = await readSaved()
+
     if (forceRescan || cachedEnvProfiles === null) {
       const discovered: DiscoveredProfile[] = []
+
       if (settings.autoScan) {
         const dirs = await scanDirectoriesAsync(settings.scanRoots)
+
         for (const dir of dirs) {
           for (const envName of ['.env.local', '.env']) {
             const envFilePath = join(dir, envName)
             const envStat = await stat(envFilePath).catch(() => null)
             if (!envStat?.isFile() || envStat.size > MAX_ENV_FILE_BYTES) continue
+
             const raw = await readFile(envFilePath, 'utf8').catch(() => null)
             if (!raw) continue
+
             const vars = parseEnvContent(raw)
             const readKey = spec.readKeyKeys.map(k => vars[k]).find(Boolean)
             if (!readKey || readKey.startsWith('encrypted:') || readKey.startsWith('enc:')) continue
+
             const urlVal = spec.urlKeys.map(k => vars[k]).find(Boolean)
             const project = spec.projectKeys?.map(k => vars[k]).find(Boolean)
             if (spec.requireProject && !project) continue
+
             let host: string
             try { host = normalizeHostUrl(urlVal, spec.defaultUrl) }
             catch { continue }
@@ -315,6 +345,7 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
           }
         }
       }
+
       cachedEnvProfiles = discovered
     }
 
@@ -357,9 +388,11 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
       const payload = await request.json().catch(() => null) as { id?: string } | null
       const id = String(payload?.id ?? '').trim()
       if (!id) return jsonResponse({ error: 'Profile id is required.' }, 400)
+
       const snapshot = await buildSnapshot(false)
       if (!snapshot.profiles.some(p => p.id === id))
         return jsonResponse({ error: 'Profile not found.' }, 404)
+
       const saved = await readSaved()
       saved.activeId = id
       await writeSecureJson(profilesFile, saved)
@@ -372,6 +405,7 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
       const project = String(payload?.project ?? '').trim() || undefined
       if (!readKey) return jsonResponse({ error: 'Read key is required.' }, 400)
       if (spec.requireProject && !project) return jsonResponse({ error: 'Project ID is required.' }, 400)
+
       let host: string
       try { host = normalizeHostUrl(payload?.url, spec.defaultUrl) }
       catch (err) { return jsonResponse({ error: err instanceof Error ? err.message : 'Invalid URL.' }, 400) }
@@ -398,11 +432,13 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
     if (request.method === 'DELETE' && url.pathname === '/__desktop/local-projects') {
       const targetId = url.searchParams.get('id')?.trim() || ''
       const saved = await readSaved()
+
       if (targetId) {
         saved.profiles = saved.profiles.filter(p => p.id !== targetId)
         if (saved.activeId === targetId) saved.activeId = saved.profiles[0]?.id ?? null
         await writeSecureJson(profilesFile, saved)
       }
+
       return jsonResponse({ ok: true, snapshot: await buildSnapshot(false) })
     }
 
@@ -412,6 +448,7 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
     if (request.method === 'POST' && url.pathname === '/__desktop/settings') {
       const payload = await request.json().catch(() => null) as Partial<DesktopSettingsState> & { resetRoots?: boolean } | null
       const current = await readSettings()
+
       if (Array.isArray(payload?.scanRoots)) {
         const home = resolve(homedir())
         const hasOutOfHomeRoot = payload.scanRoots.some((entry) => {
@@ -421,6 +458,7 @@ export function createHqLocalDiscoveryAgent(spec: ServiceDiscoverySpec): (reques
         if (hasOutOfHomeRoot)
           return jsonResponse({ error: 'scan_roots_must_stay_within_home' }, 400)
       }
+
       const next: DesktopSettingsState = {
         autoScan: typeof payload?.autoScan === 'boolean' ? payload.autoScan : current.autoScan,
         scanRoots: payload?.resetRoots

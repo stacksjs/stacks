@@ -94,6 +94,7 @@ function sortExpression(sort: DeliveryRouteSort, dialect: QueryBuilderDialect): 
 export function deliveryRouteFilter(query: Pick<DeliveryRouteListQuery, 'search'>, dialect: QueryBuilderDialect): { where: string, values: unknown[] } {
   if (!query.search)
     return { where: '', values: [] }
+
   const { bind, values } = binder(dialect)
   const pattern = containsPattern(query.search)
   const columns = [
@@ -114,6 +115,7 @@ function orderBy(query: Pick<DeliveryRouteListQuery, 'sort' | 'direction'>, dial
   // so pages never repeat or skip a route.
   if (query.sort === 'active' || query.sort === 'id')
     return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, r.id ${direction}`
+
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, ${lastActive(dialect)} DESC, r.id DESC`
 }
 
@@ -121,6 +123,7 @@ function orderBy(query: Pick<DeliveryRouteListQuery, 'sort' | 'direction'>, dial
 async function recordsFor(routes: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<DeliveryRouteRecord[]> {
   if (routes.length === 0)
     return []
+
   const courierIds = referencedIds(routes, 'courier_id')
   const couriers = courierIds.length > 0
     ? await run.unsafe(`SELECT id, name, vehicle_number, status FROM couriers WHERE id IN (${idPlaceholders(courierIds, dialect)})`, courierIds).execute()

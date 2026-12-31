@@ -81,26 +81,32 @@ function resolveRef(
   rootSpec: OpenApiSpecLike | undefined,
 ): Record<string, unknown> | undefined {
   if (!rootSpec || !ref.startsWith('#/')) return undefined
+
   const parts = ref.slice(2)
     .split('/')
     .map((part) => {
       let decoded = part
+
       try {
         decoded = decodeURIComponent(part)
       }
       catch {
         // Invalid percent-encoding: fall back to raw segment so lookup fails cleanly.
       }
+
       return decoded.replace(/~1/g, '/').replace(/~0/g, '~')
     })
 
   let current: unknown = rootSpec
+
   for (const part of parts) {
     if (!current || typeof current !== 'object' || !Object.hasOwn(current, part)) {
       return undefined
     }
+
     current = (current as Record<string, unknown>)[part]
   }
+
   return current && typeof current === 'object' ? (current as Record<string, unknown>) : undefined
 }
 
@@ -108,6 +114,7 @@ function describeRuntimeType(value: unknown): string {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
   if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number'
+
   return typeof value
 }
 
@@ -145,17 +152,21 @@ function validateInternal(
   // Resolve `$ref` chains (also supports OpenAPI 3.1 sibling keywords alongside `$ref`)
   let schema = rawSchema
   let nextVisited = visitedRefs
+
   while (typeof schema.$ref === 'string') {
     const ref = schema.$ref
     if (nextVisited.has(ref)) return []
+
     const resolved = resolveRef(ref, rootSpec)
     if (!resolved) {
       return [{ path, message: `Unresolved OpenAPI $ref "${ref}"` }]
     }
+
     const updatedVisited = new Set(nextVisited)
     updatedVisited.add(ref)
     nextVisited = updatedVisited
     const siblings: Record<string, unknown> = {}
+
     for (const [key, val] of Object.entries(schema)) {
       if (key !== '$ref') siblings[key] = val
     }
@@ -172,8 +183,10 @@ function validateInternal(
 
   // Determine allowed types (handles both OpenAPI 3.0 `nullable: true` and 3.1 `type: ['string', 'null']`)
   const allowedTypes: string[] = []
+
   if (typeof schema.type === 'string') {
     allowedTypes.push(schema.type)
+
     if (schema.nullable === true && !allowedTypes.includes('null')) {
       allowedTypes.push('null')
     }
@@ -184,6 +197,7 @@ function validateInternal(
         allowedTypes.push(entry)
       }
     }
+
     if (schema.nullable === true && !allowedTypes.includes('null')) {
       allowedTypes.push('null')
     }
@@ -192,6 +206,7 @@ function validateInternal(
   // Type check
   if (allowedTypes.length > 0) {
     const typeMatched = allowedTypes.some(t => matchesSingleType(value, t))
+
     if (!typeMatched) {
       errors.push({
         path,
@@ -217,6 +232,7 @@ function validateInternal(
   // `enum` check
   if (Array.isArray(schema.enum)) {
     const matched = schema.enum.some(allowed => deepEqual(value, allowed))
+
     if (!matched) {
       errors.push({
         path,
@@ -239,6 +255,7 @@ function validateInternal(
           actual: String(value.length),
         })
       }
+
       if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) {
         errors.push({
           path,
@@ -247,9 +264,11 @@ function validateInternal(
           actual: String(value.length),
         })
       }
+
       if (typeof schema.pattern === 'string') {
         try {
           const regex = new RegExp(schema.pattern)
+
           if (!regex.test(value)) {
             errors.push({
               path,
@@ -269,6 +288,7 @@ function validateInternal(
     if (typeof value === 'number') {
       if (typeof schema.minimum === 'number') {
         const failed = schema.exclusiveMinimum === true ? value <= schema.minimum : value < schema.minimum
+
         if (failed) {
           errors.push({
             path,
@@ -278,6 +298,7 @@ function validateInternal(
           })
         }
       }
+
       if (typeof schema.exclusiveMinimum === 'number' && value <= schema.exclusiveMinimum) {
         errors.push({
           path,
@@ -286,8 +307,10 @@ function validateInternal(
           actual: String(value),
         })
       }
+
       if (typeof schema.maximum === 'number') {
         const failed = schema.exclusiveMaximum === true ? value >= schema.maximum : value > schema.maximum
+
         if (failed) {
           errors.push({
             path,
@@ -297,6 +320,7 @@ function validateInternal(
           })
         }
       }
+
       if (typeof schema.exclusiveMaximum === 'number' && value >= schema.exclusiveMaximum) {
         errors.push({
           path,
@@ -317,6 +341,7 @@ function validateInternal(
           actual: String(value.length),
         })
       }
+
       if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) {
         errors.push({
           path,
@@ -325,6 +350,7 @@ function validateInternal(
           actual: String(value.length),
         })
       }
+
       if (schema.items && typeof schema.items === 'object') {
         for (let i = 0; i < value.length; i++) {
           errors.push(...validateInternal(value[i], schema.items, rootSpec, `${path}[${i}]`, new Set(), depth + 1))
@@ -350,6 +376,7 @@ function validateInternal(
       }
 
       const props = schema.properties ?? {}
+
       for (const [propKey, propSchema] of Object.entries(props)) {
         if (Object.hasOwn(record, propKey) && record[propKey] !== undefined) {
           errors.push(...validateInternal(record[propKey], propSchema, rootSpec, `${path}.${propKey}`, new Set(), depth + 1))
@@ -359,6 +386,7 @@ function validateInternal(
       if (schema.additionalProperties !== undefined) {
         for (const key of Object.keys(record)) {
           if (Object.hasOwn(props, key)) continue
+
           if (schema.additionalProperties === false) {
             errors.push({
               path: `${path}.${key}`,
@@ -386,6 +414,7 @@ function validateInternal(
   if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
     const branchErrors = schema.anyOf.map(sub => validateInternal(value, sub, rootSpec, path, nextVisited, depth))
     const anyPassed = branchErrors.some(errs => errs.length === 0)
+
     if (!anyPassed) {
       errors.push({
         path,
@@ -397,6 +426,7 @@ function validateInternal(
   // Composition: `oneOf`
   if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
     const passedCount = schema.oneOf.filter(sub => validateInternal(value, sub, rootSpec, path, nextVisited, depth).length === 0).length
+
     if (passedCount !== 1) {
       errors.push({
         path,
@@ -431,6 +461,7 @@ function normalizeRoutePath(rawPath: string): string {
   const noQuery = rawPath.split(/[?#]/)[0] ?? rawPath
   const trimmed = noQuery.trim()
   if (!trimmed || trimmed === '/') return '/'
+
   const withLead = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
   return withLead.length > 1 ? withLead.replace(/\/+$/, '') : withLead
 }
@@ -458,9 +489,11 @@ function matchPathTemplate(
 
     let matched = true
     let literalScore = 0
+
     for (let i = 0; i < templateSegments.length; i++) {
       const tplSeg = templateSegments[i]!
       const actSeg = actualSegments[i]!
+
       if (/^\{[^/]+\}$/.test(tplSeg)) {
         if (!actSeg) {
           matched = false
@@ -508,6 +541,7 @@ function matchContentEntry(
     if (targetType && normalized === `${targetType}/*`) {
       return { mediaType: key, media }
     }
+
     if (normalized === '*/*') fallback = { mediaType: key, media }
   }
 
@@ -530,6 +564,7 @@ export function assertMatchesOpenApi(spec: OpenApiSpecLike, input: AssertMatches
 
   const method = input.method.toLowerCase()
   const operation = matchedPath.item[method] as OpenApiOperationLike | undefined
+
   if (!operation || typeof operation !== 'object') {
     const declaredMethods = Object.keys(matchedPath.item).filter(k =>
       ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'].includes(k.toLowerCase()),
@@ -556,15 +591,18 @@ export function assertMatchesOpenApi(spec: OpenApiSpecLike, input: AssertMatches
   }
 
   const visitedResponses = new Set<string>()
+
   while (responseSpec.$ref) {
     if (visitedResponses.has(responseSpec.$ref)) {
       throw new Error(`OpenAPI conformance failed: cyclic response $ref "${responseSpec.$ref}"`)
     }
+
     visitedResponses.add(responseSpec.$ref)
     const resolved = resolveRef(responseSpec.$ref, spec)
     if (!resolved) {
       throw new Error(`OpenAPI conformance failed: unresolved response $ref "${responseSpec.$ref}"`)
     }
+
     responseSpec = resolved as OpenApiResponseLike
   }
 
@@ -585,6 +623,7 @@ export function assertMatchesOpenApi(spec: OpenApiSpecLike, input: AssertMatches
   }
 
   const validation = validateAgainstOpenApiSchema(input.body, matchedMedia.media.schema, spec, '$')
+
   if (!validation.valid) {
     const details = validation.errors
       .map(err => `  - ${err.path}: ${err.message}`)

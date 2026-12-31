@@ -16,10 +16,12 @@ export async function wrotePost(post: unknown, user: { id?: unknown, email?: unk
     return Number(ownerId) === Number(user.id)
   if (authorId === undefined || authorId === null)
     return false
+
   const author = await authors.fetchById(Number(authorId)) as { user_id?: unknown, email?: unknown } | undefined
   if (!author)
     return false
   if (author.user_id !== undefined && author.user_id !== null)
     return Number(author.user_id) === Number(user.id)
+
   return typeof author.email === 'string' && author.email !== '' && author.email === user.email
 }

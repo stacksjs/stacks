@@ -37,7 +37,9 @@ export async function waitForDevFrontendReady(port: number, token: string, signa
     }).catch(() => null)
     if (response?.status === 204 && response.headers.get(readyHeader) === token)
       return true
+
     await Bun.sleep(50)
   }
+
   return false
 }

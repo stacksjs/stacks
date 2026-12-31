@@ -115,10 +115,12 @@ export function plaintextSecrets(
       if (!isValidPublicKey(value)) findings.push({ key, reason: 'invalid-public-key' })
       continue
     }
+
     if (key.startsWith('DOTENV_PRIVATE_KEY')) {
       if (value.trim()) findings.push({ key, reason: 'private-key-material' })
       continue
     }
+
     if (!value || value.trim() === '')
       continue
     if (isEncryptedValue(value))

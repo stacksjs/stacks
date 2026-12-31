@@ -59,13 +59,16 @@ export function validateCouponStacking(
 ): CouponStackingResult {
   const count = couponIds.length
   if (count <= 1) return { ok: true, count }
+
   if (!policy.allowMultiple) {
     return { ok: false, count, reason: 'multiple-not-allowed' }
   }
+
   const cap = policy.maxStacked ?? Number.POSITIVE_INFINITY
   if (count > cap) {
     return { ok: false, count, reason: 'exceeds-max-stacked' }
   }
+
   return { ok: true, count }
 }
 
@@ -102,6 +105,7 @@ export async function validateQuantityBounds(
     return { ok: false, productId, quantity, reason: 'non-positive' }
 
   let product: { min_order_qty?: number | null, max_order_qty?: number | null } | undefined
+
   try {
     product = await db
       .selectFrom('products')
@@ -206,10 +210,12 @@ export async function cleanupAbandonedCarts(
       const found = idsOf(await trx.unsafe(`SELECT id FROM carts WHERE ${isStale(p(1))} ORDER BY id LIMIT ${p(2)}`, [cutoffAt, limit]))
       if (found.length === 0)
         return 0
+
       await lockRows(trx, 'carts', found)
       const ids = idsOf(await trx.unsafe(`SELECT id FROM carts WHERE id IN (${found.map((_, index) => p(index + 1)).join(', ')}) AND ${isStale(p(found.length + 1))}`, [...found, cutoffAt]))
       if (ids.length === 0)
         return 0
+
       await trx.deleteFrom('cart_items').where('cart_id', 'in', ids).execute()
       return mutationCount(await trx.deleteFrom('carts').where('id', 'in', ids).executeTakeFirst())
     }, sqliteWriteOptions())
@@ -218,6 +224,7 @@ export async function cleanupAbandonedCarts(
   catch (error) {
     if (isMissingTableError(error))
       return { deleted: 0, cutoffAt }
+
     throw error
   }
 }

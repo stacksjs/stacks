@@ -14,6 +14,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product waitlist entry')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()

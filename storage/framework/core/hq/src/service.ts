@@ -224,6 +224,7 @@ async function openGrant(code: string, sealed: string): Promise<ConnectGrant | L
     const [iv, body] = sealed.split('.')
     if (!iv || !body)
       return null
+
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64Url(iv) }, await grantKey(code), fromBase64Url(body))
     return JSON.parse(new TextDecoder().decode(plain)) as ConnectGrant | LicenseGrant
   }
@@ -275,10 +276,12 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
       if (entry.expiresAt <= at)
         failedAttempts.delete(hash)
     }
+
     while (failedAttempts.size > MAX_TRACKED_ATTEMPTS) {
       const oldest = failedAttempts.keys().next().value
       if (oldest === undefined)
         break
+
       failedAttempts.delete(oldest)
     }
   }
@@ -287,6 +290,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
   async function live(code: string) {
     if (!CODE.test(code))
       return null
+
     const codeHash = await hashConnectCode(code)
     const record = await adapter.codes.find(codeHash)
     return record && record.expiresAt > now().getTime() ? record : null
@@ -294,6 +298,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
 
   async function startConnect(request: HqRequest): Promise<Response> {
     let body: unknown
+
     if (request.jsonBody !== undefined) {
       body = request.jsonBody
     }
@@ -324,9 +329,11 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     const record = await live(code)
     if (!record || record.status !== 'pending')
       return null
+
     const attempts = failedAttempts.get(record.codeHash)
     if (attempts && attempts.count >= maxAttempts)
       return null
+
     return { app: record.app, expiresAt: record.expiresAt }
   }
 
@@ -355,6 +362,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
       failedAttempts.set(record.codeHash, { count: nextCount, expiresAt: record.expiresAt })
       if (nextCount >= maxAttempts)
         return { ok: false, reason: 'too_many_attempts' }
+
       return { ok: false, reason: 'confirmation_mismatch' }
     }
 
@@ -362,8 +370,10 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     // claim after a worker crash) BEFORE provisioning resources.
     if (claiming.has(record.codeHash))
       return { ok: false, reason: 'already_approved' }
+
     claiming.add(record.codeHash)
     let claimToken: string | null = null
+
     try {
       if (adapter.codes.claim) {
         claimToken = await adapter.codes.claim(record.codeHash, { now: at, staleBefore: at - claimTimeoutMs })
@@ -372,6 +382,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
       }
 
       let grant: ConnectGrant | LicenseGrant
+
       try {
         grant = await adapter.provision(user, { app: record.app })
       }
@@ -387,6 +398,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
         : await adapter.codes.approve(record.codeHash, sealed)
       if (!approved)
         return { ok: false, reason: 'already_approved' }
+
       failedAttempts.delete(record.codeHash)
       return { ok: true, project: grant.project }
     }
@@ -415,6 +427,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     const grant = taken?.sealedGrant ? await openGrant(code, taken.sealedGrant) : null
     if (!grant)
       return expired()
+
     return json({ status: 'approved', ...grant } satisfies ConnectPollResponse)
   }
 
@@ -423,6 +436,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
   async function usage(request: HqRequest): Promise<Response> {
     if (!adapter.authenticateReadKey || !adapter.usage)
       return json({ error: 'not found' }, 404)
+
     const key = bearer(request)
     const principal = key ? await adapter.authenticateReadKey(key) : null
     if (!principal)
@@ -459,6 +473,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
       return pollConnect(request, safeDecode(path.slice(CONNECT_PATH.length + 1)))
     if (metered && method === 'GET' && path === USAGE_PATH)
       return usage(request)
+
     return null
   }
 

@@ -111,12 +111,15 @@ function resolveTransformDisk(manager: TransformManager, requested: unknown) {
   const name = typeof requested === 'string' && requested.trim() ? requested.trim() : DEFAULT_DISK
   if (isReservedQuarantineDisk(name))
     throw new DashboardFileError(`Storage disk "${name}" is restricted to Security -> Quarantine.`, 403)
+
   const configured = manager.getConfiguredDisks()
   if (!configured.includes(name))
     throw new DashboardFileError(`Storage disk "${name}" is not configured.`, 404)
+
   const diskConfig = manager.getDiskConfig(name)
   if (!diskConfig)
     throw new DashboardFileError(`Storage disk "${name}" is not configured.`, 404)
+
   return {
     name,
     config: diskConfig,
@@ -139,6 +142,7 @@ async function resolvePublicUrl(
     return undefined
   if (options.servesProjectPublic)
     return publicUrlPath(path)
+
   try {
     return await adapter.publicUrl(path)
   }
@@ -150,18 +154,22 @@ async function resolvePublicUrl(
 function computeAspectRatio(width: number, height: number): string {
   if (width <= 0 || height <= 0)
     return ''
+
   let a = Math.round(width)
   let b = Math.round(height)
+
   while (b !== 0) {
     const t = b
     b = a % b
     a = t
   }
+
   const divisor = Math.max(1, a)
   const rw = Math.round(width / divisor)
   const rh = Math.round(height / divisor)
   if (rw <= 32 && rh <= 32)
     return `${rw}:${rh}`
+
   return `${(width / height).toFixed(2)}:1`
 }
 
@@ -173,6 +181,7 @@ function rgbToHex(r: number, g: number, b: number): string {
 function parseOptionalDimension(raw: unknown, field: 'width' | 'height'): number | undefined {
   if (raw === undefined || raw === null || raw === '')
     return undefined
+
   const num = typeof raw === 'number' ? raw : Number(String(raw).trim())
   if (!Number.isInteger(num) || num < 1 || num > MAX_OUTPUT_DIMENSION) {
     throw new DashboardFileError(
@@ -181,24 +190,29 @@ function parseOptionalDimension(raw: unknown, field: 'width' | 'height'): number
       { [field]: `Enter a whole pixel size between 1 and ${MAX_OUTPUT_DIMENSION}.` },
     )
   }
+
   return num
 }
 
 function parseQuality(raw: unknown): number {
   if (raw === undefined || raw === null || raw === '')
     return 85
+
   const num = typeof raw === 'number' ? raw : Number(String(raw).trim())
   if (!Number.isInteger(num) || num < 1 || num > 100)
     throw new DashboardFileError('Quality must be an integer between 1 and 100.', 422, { quality: 'Choose a quality between 1 and 100.' })
+
   return num
 }
 
 function parseFit(raw: unknown): ResizeFit {
   if (raw === undefined || raw === null || raw === '')
     return 'inside'
+
   const val = String(raw).trim().toLowerCase() as ResizeFit
   if (!TRANSFORM_FITS.includes(val))
     throw new DashboardFileError(`Unsupported resize fit "${val}".`, 422, { fit: `Choose one of ${TRANSFORM_FITS.join(', ')}.` })
+
   return val
 }
 
@@ -207,30 +221,37 @@ function parseFormat(raw: unknown, fallbackMime: string): ImageFormat {
     if (fallbackMime === 'image/png') return 'png'
     if (fallbackMime === 'image/jpeg' || fallbackMime === 'image/jpg') return 'jpeg'
     if (fallbackMime === 'image/avif') return 'avif'
+
     return 'webp'
   }
+
   const normalized = String(raw).trim().toLowerCase()
   const mapped = normalized === 'jpg' ? 'jpeg' : normalized
   if (!TRANSFORM_FORMATS.includes(mapped as ImageFormat))
     throw new DashboardFileError(`Unsupported output format "${normalized}".`, 422, { format: `Choose one of ${TRANSFORM_FORMATS.join(', ')}.` })
+
   return mapped as ImageFormat
 }
 
 function parseRotation(raw: unknown): DashboardImageRotation {
   if (raw === undefined || raw === null || raw === '')
     return 0
+
   const num = typeof raw === 'number' ? raw : Number(String(raw).trim())
   if (!TRANSFORM_ROTATIONS.includes(num as DashboardImageRotation))
     throw new DashboardFileError('Rotation must be 0, 90, 180, or 270 degrees.', 422, { rotate: 'Choose 0, 90, 180, or 270.' })
+
   return num as DashboardImageRotation
 }
 
 function parseEffect(raw: unknown): DashboardImageEffect {
   if (raw === undefined || raw === null || raw === '')
     return 'none'
+
   const val = String(raw).trim().toLowerCase() as DashboardImageEffect
   if (!TRANSFORM_EFFECTS.includes(val))
     throw new DashboardFileError(`Unsupported image effect "${val}".`, 422, { effect: `Choose one of ${TRANSFORM_EFFECTS.join(', ')}.` })
+
   return val
 }
 
@@ -244,6 +265,7 @@ async function listGeneratedVariants(
   options: { public: boolean, servesProjectPublic: boolean },
 ): Promise<DashboardMediaVariant[]> {
   const variantDir = variantsPathFor(path)
+
   try {
     if (!(await adapter.directoryExists(variantDir)))
       return []
@@ -253,14 +275,18 @@ async function listGeneratedVariants(
   }
 
   const variants: DashboardMediaVariant[] = []
+
   try {
     for await (const entry of adapter.list(variantDir, { deep: true })) {
       if (entry.type !== 'file')
         continue
+
       const variantPath = normalizeListedVariantPath(String(entry.path))
       if (!variantPath)
         continue
+
       let bytes = 0
+
       try {
         const meta = await adapter.stat(variantPath)
         bytes = Number(meta.size) || 0
@@ -268,6 +294,7 @@ async function listGeneratedVariants(
       catch {
         bytes = 0
       }
+
       const url = await resolvePublicUrl(adapter, variantPath, options)
       variants.push({
         name: posix.basename(variantPath),
@@ -295,6 +322,7 @@ function assertRasterImageBytes(bytes: Uint8Array, path: string, claimedMime: st
       { path: 'Select a raster image (PNG, JPEG, WebP, AVIF, GIF, or BMP).' },
     )
   }
+
   const headText = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.byteLength, 512)))
   if (ACTIVE_MARKUP_RE.test(headText)) {
     throw new DashboardFileError(
@@ -303,6 +331,7 @@ function assertRasterImageBytes(bytes: Uint8Array, path: string, claimedMime: st
       { path: 'Select a genuine raster image (PNG, JPEG, WebP, AVIF, GIF, or BMP).' },
     )
   }
+
   const sniffed = resolveMime(bytes, path)
   const effectiveMime = sniffed.source === 'magic-bytes' ? bareMime(sniffed.mime) : claimedMime
   if (!DECODABLE_IMAGE_MIMES.has(effectiveMime)) {
@@ -339,6 +368,7 @@ async function pickNonCollidingOutputPath(
     const target = dir === '.' ? customName : `${dir}/${customName}`
     if (await adapter.fileExists(target) || await adapter.directoryExists(target))
       throw new DashboardFileError(`An asset named "${customName}" already exists in this folder.`, 409, { outputName: 'Choose a different filename.' })
+
     return target
   }
 
@@ -365,6 +395,7 @@ async function pickNonCollidingOutputPath(
     tags.push(options.format)
 
   const baseName = `${stem}-${tags.join('-')}`
+
   for (let attempt = 1; attempt <= 50; attempt++) {
     const suffix = attempt === 1 ? '' : `-${attempt}`
     const candidateName = `${baseName}${suffix}.${ext}`
@@ -396,6 +427,7 @@ export async function inspectDashboardMediaAsset(
   const variants = await listGeneratedVariants(selected.adapter, path, selected)
 
   const isRasterImage = DECODABLE_IMAGE_MIMES.has(mimeType)
+
   if (!isRasterImage || bytes === 0 || bytes > MAX_TRANSFORM_SOURCE_BYTES) {
     return {
       disk: selected.name,
@@ -415,6 +447,7 @@ export async function inspectDashboardMediaAsset(
   const rawBytes = new Uint8Array(await selected.adapter.readToBuffer(path))
   const sniffed = resolveMime(rawBytes, path)
   const verifiedMime = sniffed.source === 'magic-bytes' ? bareMime(sniffed.mime) : mimeType
+
   if (!DECODABLE_IMAGE_MIMES.has(verifiedMime)) {
     return {
       disk: selected.name,
@@ -437,6 +470,7 @@ export async function inspectDashboardMediaAsset(
   let dominantColor: string | null = null
 
   const headerDims = probeImageHeaderDimensions(rawBytes)
+
   if (headerDims && headerDims.width > 0 && headerDims.height > 0) {
     width = headerDims.width
     height = headerDims.height
@@ -445,12 +479,14 @@ export async function inspectDashboardMediaAsset(
   try {
     const { decode, getDominantColor, getMetadata } = await import('ts-images')
     const meta = await getMetadata(rawBytes).catch(() => undefined)
+
     if (meta && meta.width > 0 && meta.height > 0) {
       width = meta.width
       height = meta.height
       if (meta.format)
         format = String(meta.format).toLowerCase()
     }
+
     if (width && height && width * height <= MAX_DOMINANT_COLOR_PIXELS) {
       const decoded = await decode(rawBytes)
       width = decoded.width
@@ -527,6 +563,7 @@ export async function transformDashboardImage(
     throw new DashboardFileError(`Image dimensions (${meta.width}x${meta.height}) exceed the ${MAX_TRANSFORM_PIXELS} pixel transform limit.`, 413)
 
   let img: ImageData
+
   try {
     img = await tsImages.decode(sourceBytes)
   }
@@ -537,6 +574,7 @@ export async function transformDashboardImage(
       { path: 'Upload or select a valid PNG, JPEG, WebP, AVIF, GIF, or BMP image.' },
     )
   }
+
   if (img.width * img.height > MAX_TRANSFORM_PIXELS)
     throw new DashboardFileError(`Decoded image (${img.width}x${img.height}) exceeds the ${MAX_TRANSFORM_PIXELS} pixel transform limit.`, 413)
 

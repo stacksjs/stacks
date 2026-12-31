@@ -86,10 +86,12 @@ function evictPooledSession(key: string, target?: http2.ClientHttp2Session): voi
     return
   if (target && entry.session !== target)
     return
+
   if (entry.idleTimer) {
     clearTimeout(entry.idleTimer)
     entry.idleTimer = undefined
   }
+
   sessionPool.delete(key)
   if (!entry.session.destroyed)
     entry.session.destroy()
@@ -100,15 +102,18 @@ function scheduleIdleEviction(entry: PooledApnsSession): void {
     clearTimeout(entry.idleTimer)
     entry.idleTimer = undefined
   }
+
   if (entry.activeStreams > 0 || poolIdleTtlMs <= 0)
     return
   if (sessionPool.get(entry.key) !== entry || entry.session.destroyed || entry.session.closed)
     return
+
   entry.idleTimer = setTimeout(() => {
     entry.idleTimer = undefined
     if (entry.activeStreams === 0)
       evictPooledSession(entry.key, entry.session)
   }, poolIdleTtlMs)
+
   if (typeof entry.idleTimer === 'object' && entry.idleTimer && 'unref' in entry.idleTimer)
     (entry.idleTimer as { unref: () => void }).unref()
 }
@@ -122,15 +127,18 @@ function authorityKey(authority: string): string {
 function acquireApnsSession(authority: string): PooledApnsSession {
   const key = authorityKey(authority)
   const existing = sessionPool.get(key)
+
   if (existing && !existing.session.destroyed && !existing.session.closed) {
     if (existing.idleTimer) {
       clearTimeout(existing.idleTimer)
       existing.idleTimer = undefined
     }
+
     existing.activeStreams++
     existing.lastUsedAt = Date.now()
     return existing
   }
+
   if (existing)
     evictPooledSession(key, existing.session)
 
@@ -170,14 +178,17 @@ export async function closeApnsPool(): Promise<void> {
   await Promise.all(entries.map(entry => new Promise<void>((resolve) => {
     if (entry.idleTimer)
       clearTimeout(entry.idleTimer)
+
     if (entry.session.destroyed) {
       resolve()
       return
     }
+
     let done = false
     const finish = () => {
       if (done)
         return
+
       done = true
       resolve()
     }
@@ -192,6 +203,7 @@ export async function closeApnsPool(): Promise<void> {
       clearTimeout(timer)
       finish()
     })
+
     try {
       entry.session.close(() => {
         clearTimeout(timer)
@@ -227,6 +239,7 @@ export function buildProviderToken(teamId: string, keyId: string, privateKey: st
   const key = createPrivateKey(privateKey.replace(/\\n/g, '\n'))
   if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1')
     throw new Error('APNs requires an ES256 P-256 signing key')
+
   return `${unsigned}.${sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`
 }
 
@@ -235,6 +248,7 @@ export function resolvePushType(message: APNSMessage): APNSPushType {
     return message.pushType
   if (message.contentAvailable && !message.title && !message.body)
     return 'background'
+
   return 'alert'
 }
 
@@ -266,6 +280,7 @@ export function buildPayload(message: APNSMessage): string {
   const payload = JSON.stringify({ ...message.data, aps })
   if (Buffer.byteLength(payload) > 4096)
     throw new Error('APNs notification exceeds 4096 bytes')
+
   return payload
 }
 
@@ -304,6 +319,7 @@ function seconds(value: Date | number): number {
   const at = value instanceof Date ? value.valueOf() / 1000 : value
   if (!Number.isFinite(at))
     throw new Error('A Live Activity date must be a valid Date or a number of seconds')
+
   return Math.floor(at)
 }
 
@@ -312,6 +328,7 @@ export function buildLiveActivityPayload(update: APNSLiveActivityUpdate, now: nu
     throw new Error('A Live Activity push is an update or an end')
   if (!update.contentState || typeof update.contentState !== 'object' || Array.isArray(update.contentState))
     throw new Error('A Live Activity push carries the activity\'s whole content state')
+
   const payload = JSON.stringify({
     aps: {
       timestamp: update.timestamp === undefined ? now : seconds(update.timestamp),
@@ -325,6 +342,7 @@ export function buildLiveActivityPayload(update: APNSLiveActivityUpdate, now: nu
   })
   if (Buffer.byteLength(payload) > 4096)
     throw new Error('APNs Live Activity update exceeds 4096 bytes')
+
   return payload
 }
 
@@ -370,16 +388,19 @@ export interface CraftActivityState {
 export function craftActivityState(state: CraftActivityState): Record<string, unknown> {
   if (typeof state?.status !== 'string' || !state.status.trim())
     throw new Error('A Craft Live Activity state needs a status')
+
   const complete: Record<string, unknown> = {
     distanceMeters: 0,
     durationSeconds: 0,
     progress: 0,
     ...(state.distanceMeters === undefined ? { showsDistance: false } : {}),
   }
+
   for (const [key, value] of Object.entries(state)) {
     if (value !== undefined && value !== null)
       complete[key] = value
   }
+
   if (Array.isArray(complete.actions))
     complete.actions = (complete.actions as CraftActivityState['actions'])!.slice(0, 2)
   return complete
@@ -414,11 +435,13 @@ function resolveProviderToken(
       if (now - v.issuedAt >= 3000 || now < v.issuedAt)
         cached.delete(k)
     }
+
     if (cached.size >= MAX_CACHED_PROVIDER_TOKENS) {
       const oldest = cached.keys().next().value
       if (oldest !== undefined)
         cached.delete(oldest)
     }
+
     entry = { token: buildProviderToken(teamId, keyId, privateKey, now), issuedAt: now }
     cached.set(identity, entry)
   }
@@ -438,6 +461,7 @@ function sendOnSession(
     const finish = (delivery: Delivery & { transportRetryable?: boolean }) => {
       if (settled)
         return
+
       settled = true
       if (deadline)
         clearTimeout(deadline)
@@ -450,6 +474,7 @@ function sendOnSession(
     }
 
     let stream: http2.ClientHttp2Stream
+
     try {
       stream = session.request({
         ':method': 'POST',
@@ -483,8 +508,10 @@ function sendOnSession(
     stream.on('data', (chunk: string) => {
       if (bodyBytes >= MAX_APNS_RESPONSE_BODY_BYTES)
         return
+
       const chunkBuf = Buffer.from(chunk, 'utf8')
       const remaining = MAX_APNS_RESPONSE_BODY_BYTES - bodyBytes
+
       if (chunkBuf.byteLength <= remaining) {
         body += chunk
         bodyBytes += chunkBuf.byteLength
@@ -497,6 +524,7 @@ function sendOnSession(
     stream.on('error', () => finish({ success: false, status, reason: 'TransportError', transportRetryable: status === 0 }))
     stream.on('end', () => {
       let reason: string | undefined
+
       try {
         reason = JSON.parse(body).reason
       }
@@ -522,6 +550,7 @@ async function deliver(
   const sendWithToken = async (deviceToken: string, token: string): Promise<Delivery> => {
     const pooled = acquireApnsSession(authority)
     let first: Delivery & { transportRetryable?: boolean }
+
     try {
       first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
     }
@@ -532,6 +561,7 @@ async function deliver(
     if (first.transportRetryable) {
       evictPooledSession(pooled.key, pooled.session)
       const fresh = acquireApnsSession(authority)
+
       try {
         const retry = await sendOnSession(fresh.session, deviceToken, token, payload, headers)
         return { success: retry.success, status: retry.status, reason: retry.reason, messageId: retry.messageId }
@@ -549,10 +579,12 @@ async function deliver(
     // send an expired token, and coalesce concurrent 403 ExpiredProviderToken refreshes.
     const { token } = resolveProviderToken(teamId, keyId, privateKey)
     const outcome = await sendWithToken(deviceToken, token)
+
     if (outcome.status === 403 && outcome.reason === 'ExpiredProviderToken') {
       const refreshed = resolveProviderToken(teamId, keyId, privateKey, token)
       return await sendWithToken(deviceToken, refreshed.token)
     }
+
     return outcome
   }
 
@@ -563,6 +595,7 @@ async function deliver(
       const index = cursor++
       if (index >= tokens.length)
         break
+
       results[index] = await sendOne(tokens[index]!)
     }
   })
@@ -577,19 +610,24 @@ function readKeyFile(path: string | undefined): string | undefined {
   const resolved = present(path)
   if (!resolved || !existsSync(resolved))
     return undefined
+
   try {
     const stat = statSync(resolved)
     const cachedEntry = keyFileCache.get(resolved)
     if (cachedEntry && cachedEntry.mtimeMs === stat.mtimeMs)
       return cachedEntry.content
+
     const content = present(readFileSync(resolved, 'utf8'))
     keyFileCache.delete(resolved)
     keyFileCache.set(resolved, { mtimeMs: stat.mtimeMs, content })
+
     while (keyFileCache.size > MAX_CACHED_KEY_FILES) {
       const oldest = keyFileCache.keys().next().value
       if (oldest === undefined) break
+
       keyFileCache.delete(oldest)
     }
+
     return content
   }
   catch {
@@ -603,6 +641,7 @@ function parseOptionalBoolean(value: string | undefined): boolean | undefined {
     return true
   if (normalized === 'false' || normalized === '0')
     return false
+
   return undefined
 }
 
@@ -613,6 +652,7 @@ function parseOptionalBoolean(value: string | undefined): boolean | undefined {
  */
 export async function resolveConfig(credentials: APNSConfig = {}): Promise<APNSConfig> {
   let service: { teamId?: string, keyId?: string, privateKey?: string, topic?: string, sandbox?: boolean } | undefined
+
   try {
     service = (await appServices()).apns
   }
@@ -666,9 +706,11 @@ export async function send(to: string | string[], message: APNSMessage, credenti
   // caller that retires dead registrations retires these instead of retrying.
   if (!validTokens.length)
     return { success: false, provider: 'apns', message: 'A valid Apple device token is required', data: { results: tokens.map(() => ({ success: false, status: 400, reason: 'BadDeviceToken' })) } }
+
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)
     return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
+
   try {
     const payload = buildPayload(message)
     const pushType = resolvePushType(message)
@@ -681,12 +723,14 @@ export async function send(to: string | string[], message: APNSMessage, credenti
       'apns-priority': priority,
       ...(message.collapseId ? { 'apns-collapse-id': apnsCollapseId(message.collapseId) } : {}),
     }
+
     if (message.expiration !== undefined) {
       const exp = message.expiration instanceof Date
         ? Math.floor(message.expiration.getTime() / 1000)
         : Math.floor(message.expiration)
       if (!Number.isFinite(exp) || exp < 0)
         throw new RangeError('APNs expiration must be a non-negative Unix timestamp or Date')
+
       headers['apns-expiration'] = String(exp)
     }
 
@@ -725,9 +769,11 @@ export async function sendLiveActivity(to: string | string[], update: APNSLiveAc
   })
   if (!validTokens.length)
     return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
+
   const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)
     return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
+
   try {
     const payload = buildLiveActivityPayload(update)
     const delivered = await deliver(validTokens, payload, {

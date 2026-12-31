@@ -110,9 +110,11 @@ function rgbToHex(r: number, g: number, b: number): string {
 function decodePlaceholderBytes(placeholder: string | Uint8Array): Uint8Array | null {
   if (placeholder instanceof Uint8Array)
     return placeholder.byteLength > 0 ? placeholder : null
+
   const trimmed = placeholder.trim()
   if (!trimmed)
     return null
+
   try {
     const decoded = new Uint8Array(Buffer.from(trimmed, 'base64url'))
     return decoded.byteLength >= 16 ? decoded : null
@@ -140,6 +142,7 @@ export function renderLqipSvgDataUri(
   const viewH = Math.max(1, safeHeight)
 
   const bytes = decodePlaceholderBytes(placeholder)
+
   if (!bytes) {
     const fallbackColor = typeof placeholder === 'string' && /^#[0-9a-f]{3,8}$/i.test(placeholder.trim())
       ? placeholder.trim()
@@ -149,6 +152,7 @@ export function renderLqipSvgDataUri(
   }
 
   let decoded: { width: number, height: number, rgba: Uint8Array | Uint8ClampedArray }
+
   try {
     decoded = splatHashToRgba(bytes)
   }
@@ -181,6 +185,7 @@ export function renderLqipSvgDataUri(
       let sumG = 0
       let sumB = 0
       let count = 0
+
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const offset = (y * decoded.width + x) * 4
@@ -190,6 +195,7 @@ export function renderLqipSvgDataUri(
           count++
         }
       }
+
       const r = count ? sumR / count : 128
       const g = count ? sumG / count : 128
       const b = count ? sumB / count : 128
@@ -250,6 +256,7 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
     throw new Error('Cannot render <picture> from an empty ImageManifest')
 
   const byFormat = new Map<ImageFormat, ImageVariant[]>()
+
   for (const variant of manifest.variants) {
     const list = byFormat.get(variant.format) ?? []
     list.push(variant)
@@ -262,12 +269,15 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
   const fallbackVariant = fallbackVariants.at(-1)!
 
   const sourceTags: string[] = []
+
   for (const fmt of FORMAT_ORDER) {
     if (fmt === fallbackFormat)
       continue
+
     const variants = byFormat.get(fmt)
     if (!variants?.length)
       continue
+
     const srcset = buildSrcset(variants)
     const attrs = [
       `type="${FORMAT_MIME[fmt]}"`,
@@ -281,11 +291,13 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
   const imgAttrs: string[] = [
     `src="${escapeHtmlAttr(fallbackVariant.url)}"`,
   ]
+
   if (fallbackVariants.length > 1) {
     imgAttrs.push(`srcset="${escapeHtmlAttr(buildSrcset(fallbackVariants))}"`)
     if (sizes)
       imgAttrs.push(`sizes="${escapeHtmlAttr(sizes)}"`)
   }
+
   imgAttrs.push(`alt="${escapeHtmlAttr(alt)}"`)
   if (Number.isFinite(width) && width > 0)
     imgAttrs.push(`width="${Math.round(width)}"`)
@@ -302,6 +314,7 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
     imgAttrs.push(`fetchpriority="${fetchPriority}"`)
 
   const styles: string[] = []
+
   if (lqip) {
     const rawUri = typeof lqip === 'string'
       ? lqip
@@ -311,6 +324,7 @@ export function renderPictureHtml(options: RenderPictureOptions): string {
       : renderLqipSvgDataUri('#e5e7eb', width, height)
     styles.push(`background-image:url('${safeUri}')`, 'background-size:cover', 'background-position:center')
   }
+
   if (style)
     styles.push(style.replace(/;+$/, ''))
   if (styles.length)

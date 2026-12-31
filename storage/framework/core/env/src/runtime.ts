@@ -31,6 +31,7 @@ const warnedUndecryptable: Set<string> = ((globalThis as Record<symbol, unknown>
 function warnUndecryptable(key: string): void {
   if (warnedUndecryptable.has(key))
     return
+
   warnedUndecryptable.add(key)
 
   const preWarned = p.env.__STACKS_ENV_SKIPPED_KEYS__
@@ -70,11 +71,13 @@ const handler: ProxyHandler<StacksEnv> = {
     // config falls back to its default — the same resolution the preloader does.
     if (typeof value === 'string' && (value.startsWith('encrypted:') || value.startsWith('enc:'))) {
       const decrypted = getDecryptionRuntime().decryptEnvValue(value)
+
       if (decrypted === undefined) {
         warnUndecryptable(key)
         delete bag[key]
         return undefined
       }
+
       bag[key] = decrypted
       value = decrypted
     }
@@ -133,6 +136,7 @@ export const env: StacksEnv = new Proxy(process(), handler)
 export function writeEnv(key: EnvKey, value: string, options?: { path: string }): void {
   if (!key || /[\r\n=\0]/.test(String(key)))
     throw new TypeError(`Invalid environment variable name: ${JSON.stringify(key)}`)
+
   const envPath = options?.path || projectPath('.env')
   const env = fs.readFileSync(envPath, 'utf-8')
 
@@ -145,11 +149,13 @@ export function writeEnv(key: EnvKey, value: string, options?: { path: string })
 
   // The parser uses the last assignment, including exported declarations.
   const lines = env.split(/(?<=\n)/)
+
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!
     const equals = line.indexOf('=')
     if (equals < 0 || line.slice(0, equals).trim().replace(/^export\s+/, '') !== key)
       continue
+
     const raw = line.slice(equals + 1)
     const comment = inlineCommentIndex(raw)
     const prefix = line.slice(0, equals + 1)
@@ -175,8 +181,10 @@ export function validateEnv(envProxy: StacksEnv = env): string[] {
   // Validating every declared key, so the read is dynamic by nature - see the
   // note on the proxy handler above.
   const bag = envProxy as unknown as Record<string, string | number | boolean | undefined>
+
   for (const [key, allowedValues] of Object.entries(envEnum) as Array<[string, readonly string[]]>) {
     const value = bag[key]
+
     if (value !== undefined && value !== '' && !allowedValues.includes(String(value))) {
       errors.push(`${key}="${value}" is not valid. Allowed values: ${allowedValues.join(', ')}`)
     }
@@ -215,12 +223,15 @@ export function requireEnv<const Keys extends ReadonlyArray<EnvKey | (string & {
 ): RequiredEnv<Keys[number]> {
   const missing: string[] = []
   const bag = envProxy as unknown as Record<string, string | number | boolean | undefined>
+
   for (const key of keys) {
     const value = bag[key]
     if (value === undefined || value === '' || value === null || typeof value === 'function') missing.push(key)
   }
+
   if (missing.length > 0) {
     throw new Error(`[env] Missing required environment variable(s): ${missing.join(', ')}. Set them in .env or your process environment before booting.`)
   }
+
   return envProxy as RequiredEnv<Keys[number]>
 }

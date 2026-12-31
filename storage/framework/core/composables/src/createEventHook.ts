@@ -38,6 +38,7 @@ export function createEventHook<T = unknown>(): EventHookOn<T> {
 
   function trigger(param: T): void
   function trigger(...args: EventHookTriggerArgs<T>): void
+
   function trigger(...args: unknown[]): void {
     const param = args[0] as T
     for (const fn of fns)

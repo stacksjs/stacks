@@ -23,13 +23,16 @@ function deriveWebhookKey(masterKey: string | Buffer): Buffer {
   if (!Buffer.isBuffer(mat) || mat.length === 0 || (typeof masterKey === 'string' && masterKey.trim().length === 0)) {
     throw new RangeError('Webhook master encryption key must not be empty')
   }
+
   return Buffer.from(hkdfSync('sha256', mat, WEBHOOK_HKDF_SALT, Buffer.from('stacks:webhook-secret-key', 'utf8'), 32))
 }
 
 export function encryptWebhookSecret(plainSecret: string, masterKey: string | Buffer): string {
   if (!plainSecret) throw new RangeError('Webhook secret must not be empty')
+
   const key = deriveWebhookKey(masterKey)
   const iv = randomBytes(12)
+
   try {
     const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
     const encrypted = Buffer.concat([cipher.update(Buffer.from(plainSecret, 'utf8')), cipher.final()])
@@ -45,16 +48,20 @@ export function decryptWebhookSecret(storedSecret: string, masterKey: string | B
   if (!storedSecret.startsWith(WEBHOOK_SECRET_PREFIX)) {
     return storedSecret
   }
+
   const body = storedSecret.slice(WEBHOOK_SECRET_PREFIX.length)
   const parts = body.split(':')
   if (parts.length !== 3) {
     throw new Error('Malformed encrypted webhook secret envelope')
   }
+
   const [ivHex, tagHex, dataB64] = parts as [string, string, string]
   if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex)) {
     throw new Error('Invalid IV or auth tag in encrypted webhook secret')
   }
+
   const key = deriveWebhookKey(masterKey)
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
@@ -67,18 +74,24 @@ export function decryptWebhookSecret(storedSecret: string, masterKey: string | B
 
 export function scrubWebhookSecrets(value: unknown, depth = 0): unknown {
   if (depth > 16) return '[REDACTED_DEPTH_LIMIT]'
+
   if (typeof value === 'string') {
     let out = value
+
     for (const pattern of SCRUB_PATTERNS) {
       out = out.replace(pattern, '[REDACTED]')
     }
+
     return out
   }
+
   if (Array.isArray(value)) {
     return value.map(item => scrubWebhookSecrets(item, depth + 1))
   }
+
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (/(?:secret|token|password|private_?key|api_?key|authorization|cookie)/i.test(k)) {
         out[k] = '[REDACTED]'
@@ -87,8 +100,10 @@ export function scrubWebhookSecrets(value: unknown, depth = 0): unknown {
         out[k] = scrubWebhookSecrets(v, depth + 1)
       }
     }
+
     return out
   }
+
   return value
 }
 
@@ -103,10 +118,12 @@ export function isSafeWebhookUrl(rawUrl: string, resolvedIps: string[] = []): { 
   catch {
     return { safe: false, reason: 'Malformed webhook URL.' }
   }
+
   const ssrf = validateOutboundSsrfUrl(rawUrl, resolvedIps)
   if (!ssrf.allowed) {
     return { safe: false, reason: `Webhook destination blocked by SSRF policy (${ssrf.reason ?? 'blocked'}).` }
   }
+
   return { safe: true }
 }
 
@@ -153,6 +170,7 @@ export function buildSignedWebhookEnvelope(
   const cleanPayload = options?.scrubSecrets ? scrubWebhookSecrets(payload) : payload
   const body = JSON.stringify({ event, timestamp, data: cleanPayload })
   const check = isSafeWebhookUrl(endpoint.url, options?.resolvedIps)
+
   if (!check.safe) {
     return {
       safe: false,
@@ -177,6 +195,7 @@ export function buildSignedWebhookEnvelope(
 
   const sigPrimary = createHmac('sha256', endpoint.secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
   const signatures = [`v1=${sigPrimary}`]
+
   if (endpoint.previousSecret && !endpoint.previousSecret.startsWith('enc:v1:')) {
     const sigPrev = createHmac('sha256', endpoint.previousSecret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
     signatures.push(`v1_prev=${sigPrev}`)
@@ -284,6 +303,7 @@ export const WEBHOOK_35H_BACKOFF_SECONDS: readonly number[] = [300, 1800, 7200, 
 
 export function compute35hWebhookRetryDelay(attempt: number, random: () => number = Math.random): number | null {
   if (attempt < 1 || attempt > WEBHOOK_35H_BACKOFF_SECONDS.length) return null
+
   const base = WEBHOOK_35H_BACKOFF_SECONDS[attempt - 1]!
   // Up to 20% negative jitter so retry storms spread smoothly
   const jitter = Math.floor(base * 0.2 * Math.max(0, Math.min(1, random())))
@@ -313,6 +333,7 @@ export function computeWebhookCanaryTransition(
   downThreshold = 8,
 ): WebhookCanaryState {
   const iso = now.toISOString()
+
   if (ok) {
     return {
       status: 'up',
@@ -322,7 +343,9 @@ export function computeWebhookCanaryTransition(
       lastFailureAt: current.lastFailureAt,
     }
   }
+
   const failures = current.consecutiveFailures + 1
+
   if (failures >= downThreshold) {
     const downStep = failures - downThreshold
     const delaySec = Math.min(3600, 60 * (2 ** Math.min(downStep, 6)))
@@ -334,6 +357,7 @@ export function computeWebhookCanaryTransition(
       lastFailureAt: iso,
     }
   }
+
   return {
     status: 'retrying',
     consecutiveFailures: failures,
@@ -358,11 +382,13 @@ export function buildRawHmacWebhookEnvelope(options: {
   resolvedIps?: string[]
   now?: Date
 }): SignedWebhookEnvelope {
+
   const timestamp = Math.floor((options.now ?? new Date()).getTime() / 1000)
   const check = isSafeWebhookUrl(options.url, options.resolvedIps)
   if (!check.safe) {
     return { safe: false, reason: check.reason, url: options.url, timestamp, body: options.rawBody, headers: {} }
   }
+
   const hex = createHmac('sha256', options.secret).update(`${timestamp}.${options.rawBody}`, 'utf8').digest('hex')
   const tsHeader = options.timestampHeader ?? 'X-CommsHQ-Timestamp'
   const sigHeader = options.signatureHeader ?? 'X-CommsHQ-Signature'

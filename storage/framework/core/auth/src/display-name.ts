@@ -78,6 +78,7 @@ const ALLOWED = /^[\p{L}\p{M}\p{N} .,'\u2019()\-]+$/u
 export function normalizeDisplayName(name: unknown): string {
   if (typeof name !== 'string')
     return ''
+
   return name.normalize('NFKC').replace(/[^\S\n\r]+/g, ' ').trim()
 }
 

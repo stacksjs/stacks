@@ -185,6 +185,7 @@ async function summarize(
   } = options
 
   let styleInstruction: string
+
   switch (style) {
     case 'bullet-points':
       styleInstruction = 'Use bullet points to organize the key points.'
@@ -299,6 +300,7 @@ export function recordInteraction(profile: UserProfile, interaction: Interaction
 
   const weight = Object.hasOwn(weights, interaction.type) ? weights[interaction.type]! : 0.1
   const key = interaction.itemId
+
   if (!FORBIDDEN_PREF_KEYS.has(key)) {
     const current = Object.hasOwn(profile.preferences, key) ? profile.preferences[key]! : 0
     profile.preferences[key] = current + weight

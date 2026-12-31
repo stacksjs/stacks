@@ -54,6 +54,7 @@ export class CommercePosAvailabilityError extends Error {
 function money(value: number): number {
   if (!Number.isSafeInteger(value) || value < 0)
     throw new TypeError('POS totals must be safe integer minor units.')
+
   return value
 }
 
@@ -70,12 +71,15 @@ function roundedTax(subtotal: number, rate: number): number {
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
+
   for (const key of keys) {
     const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -88,12 +92,14 @@ function identifier(input: unknown, source: string, field = 'id'): string {
     return input.trim()
   if (typeof input === 'number' && Number.isSafeInteger(input) && input > 0)
     return String(input)
+
   throw recordError(source, field, 'a positive integer or non-empty string')
 }
 
 function requiredText(input: unknown, source: string, field: string): string {
   if (typeof input !== 'string' || !input.trim())
     throw recordError(source, field, 'a non-empty string')
+
   return input.trim()
 }
 
@@ -114,6 +120,7 @@ function storedNumber(
     throw recordError(source, field, `at least ${options.min}`)
   if (options.max !== undefined && result > options.max)
     throw recordError(source, field, `at most ${options.max}`)
+
   return result
 }
 
@@ -122,6 +129,7 @@ function storedBoolean(input: unknown, source: string, field: string): boolean {
     return true
   if (input === false || input === 0 || input === '0' || input === 'false')
     return false
+
   throw recordError(source, field, 'a boolean')
 }
 
@@ -134,6 +142,7 @@ export function deriveCommercePosTaxRate(subtotal: number, taxAmount: number): n
     throw new TypeError('A zero-subtotal receipt cannot contain tax.')
   if (subtotal === 0)
     return 0
+
   return Math.round((taxAmount / subtotal * 100 + Number.EPSILON) * 10000) / 10000
 }
 
@@ -159,9 +168,11 @@ export function parseCommercePosLines(input: unknown): CommercePosLineInputResul
     return { lines: [], error: 'A sale may contain at most 100 distinct products.' }
 
   const merged = new Map<number, CommercePosCheckoutLine>()
+
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw))
       return { lines: [], error: 'Every sale line must be an object.' }
+
     const item = raw as Record<string, unknown>
     const productId = typeof item.productId === 'number' ? item.productId : Number.NaN
     const quantity = typeof item.quantity === 'number' ? item.quantity : Number.NaN
@@ -182,15 +193,18 @@ export function parseCommercePosLines(input: unknown): CommercePosLineInputResul
     const existing = merged.get(productId)
     if (existing?.specialInstructions && specialInstructions && existing.specialInstructions !== specialInstructions)
       return { lines: [], error: 'Resolve conflicting instructions for the same product before checkout.' }
+
     const nextQuantity = (existing?.quantity || 0) + quantity
     if (nextQuantity > 999)
       return { lines: [], error: 'The combined quantity for a product may not exceed 999.' }
+
     merged.set(productId, {
       productId,
       quantity: nextQuantity,
       specialInstructions: specialInstructions || existing?.specialInstructions || '',
     })
   }
+
   return { lines: [...merged.values()], error: '' }
 }
 
@@ -207,6 +221,7 @@ export function calculateCommercePosSale(
       throw new TypeError(`Product ${id} has an invalid price: expected integer minor units.`)
     if (product.inventoryCount !== null && (!Number.isSafeInteger(product.inventoryCount) || product.inventoryCount < 0))
       throw new TypeError(`Product ${id} has an invalid inventory count.`)
+
     return [id, product] as const
   }))
   const lines = checkoutLines.map((line) => {
@@ -217,6 +232,7 @@ export function calculateCommercePosSale(
       throw new CommercePosAvailabilityError(`${product.name} is not available for sale.`)
     if (product.inventoryCount !== null && line.quantity > product.inventoryCount)
       throw new CommercePosAvailabilityError(`${product.name} has only ${product.inventoryCount} available.`)
+
     const lineTotal = money(product.price * line.quantity)
     return {
       ...line,
@@ -228,6 +244,7 @@ export function calculateCommercePosSale(
   const subtotal = money(lines.reduce((sum, line) => sum + line.lineTotal, 0))
   if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100)
     throw new TypeError('Tax rate must be between 0 and 100.')
+
   const taxAmount = roundedTax(subtotal, taxRate)
   return {
     lines,
@@ -245,6 +262,7 @@ export function selectCommercePosTaxRate(records: readonly unknown[]): number {
     const status = requiredText(value(record, 'status'), source, 'status')
     if (status !== 'active' && status !== 'inactive')
       throw recordError(source, 'status', 'active or inactive')
+
     return {
       status,
       isDefault: storedBoolean(value(record, 'is_default', 'isDefault'), source, 'is_default'),

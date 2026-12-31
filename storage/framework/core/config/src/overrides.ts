@@ -233,14 +233,18 @@ const FORBIDDEN_CACHE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 function sanitizeCacheValue(value: unknown): unknown {
   if (Array.isArray(value))
     return value.map(sanitizeCacheValue)
+
   if (value !== null && typeof value === 'object') {
     const clean: Record<string, unknown> = Object.create(null)
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (!FORBIDDEN_CACHE_KEYS.has(k))
         clean[k] = sanitizeCacheValue(v)
     }
+
     return clean
   }
+
   return value
 }
 
@@ -248,10 +252,12 @@ function readCachedConfigSnapshot(root: string): Record<string, unknown> | null 
   const cachePath = resolve(root, 'storage', 'framework', 'cache', 'config.json')
   if (!existsSync(cachePath))
     return null
+
   try {
     const parsed: unknown = JSON.parse(readFileSync(cachePath, 'utf-8'))
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
       return null
+
     return sanitizeCacheValue(parsed) as Record<string, unknown>
   }
   catch {
@@ -282,8 +288,10 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
   /** Import `config/<name>.ts` and store its default export as `config.<key>`. */
   async function loadConfigFile(key: string, name: string): Promise<void> {
     const modulePath = bundled ? `config/${name}.ts (compiled in)` : userConfigUrl(name, root)
+
     try {
       const mod = bundled ? await bundled[name]!() as ConfigModule : await import(modulePath) as ConfigModule
+
       if (mod?.default !== undefined) {
         (overrides as Record<string, unknown>)[key] = mod.default
         source.loaded.push(name)
@@ -314,6 +322,7 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
         // eslint-disable-next-line no-console
         console.warn(`[config] ${issue.path}: ${issue.message} (not loaded)`)
       }
+
       return overrides
     }
 
@@ -322,19 +331,23 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       ...validateConfig(overrides),
       ...await runConfigValidators(validators, overrides as Record<string, unknown>),
     ]
+
     if (issues.length > 0) {
       // eslint-disable-next-line no-console
       console.error('[config] Configuration issues detected:')
+
       for (const issue of issues) {
         // eslint-disable-next-line no-console
         console.error(`  • ${issue.path}: ${issue.message}`)
       }
+
       const summary = issues.map(i => `  • ${i.path}: ${i.message}`).join('\n')
       throw new Error(
         `[config] ${issues.length} configuration issue(s) detected at boot:\n${summary}\n`
         + `Set SKIP_CONFIG_VALIDATION=true to bypass (e.g. when running migrations against partial config).`,
       )
     }
+
     return overrides
   }
 
@@ -354,8 +367,10 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
       ? Promise.resolve().then(() => {
         for (const [key, section] of Object.entries(cachedSnapshot)) {
           if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+
           ;(overrides as Record<string, unknown>)[key] = section
         }
+
         recordConfigSource(source)
         return validateLoadedConfig([])
       })
@@ -363,23 +378,29 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
         if (bundled) {
           const name = bundledConfigName(bundled, names)
           if (name === undefined) return
+
           await loadConfigFile(key, name)
           return
         }
+
         if (presentConfigFiles) {
           const present = names.filter(candidate => presentConfigFiles.has(`${candidate}.ts`))
           if (present.length === 0) return
+
           if (present.length > 1) {
             console.warn(
               `[config] config/${present.join('.ts and config/')}.ts both exist and configure the same thing. `
               + `Using config/${present[0]}.ts; delete the other so every consumer agrees on one.`,
             )
           }
+
           await loadConfigFile(key, present[0]!)
           return
         }
+
         const name = resolveUserConfigName(names as [string, ...string[]], root)
         if (name === undefined) return
+
         await loadConfigFile(key, name)
       })).then(async () => {
         // The app's own namespaces load after the framework's, so a framework
@@ -456,6 +477,7 @@ export function appConfigNamespaces(entries: readonly string[]): { names: string
 
   for (const name of appConfigFileNames(entries)) {
     const file = `config/${name}.ts`
+
     if (!/^[A-Z_$][\w$]*$/i.test(name)) {
       const suggestion = name.replace(/[^\w$]+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '').replace(/^\d+/, '')
       skipped.push({
@@ -464,6 +486,7 @@ export function appConfigNamespaces(entries: readonly string[]): { names: string
       })
       continue
     }
+
     if (frameworkKeys.has(name)) {
       const owner = USER_CONFIG_FILES.find(([key]) => key === name)
       issues.push({
@@ -474,10 +497,12 @@ export function appConfigNamespaces(entries: readonly string[]): { names: string
       })
       continue
     }
+
     if (isReservedKey(name)) {
       issues.push({ path: file, message: `"${name}" is reserved and cannot be a config key. Rename ${file}.` })
       continue
     }
+
     names.push(name)
   }
 
@@ -499,6 +524,7 @@ export async function runConfigValidators(
 
   for (const { key, name, validate } of validators) {
     let result: unknown
+
     try {
       result = await validate(sections[key])
     }
@@ -509,6 +535,7 @@ export async function runConfigValidators(
 
     if (result === undefined || result === null || result === true)
       continue
+
     if (result === false) {
       issues.push({ path: key, message: `rejected by validate() in config/${name}.ts` })
       continue

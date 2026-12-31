@@ -22,6 +22,7 @@ export default new Action({
       // The local row can still say active while its cancellation webhook is pending.
       if (!active || active.providerSubscription.status === 'canceled')
         return response.json(null)
+
       return response.json({ subscription: active.subscription, providerSubscription: forBrowser(active.providerSubscription) })
     }
     catch (error) {

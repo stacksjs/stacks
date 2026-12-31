@@ -57,6 +57,7 @@ export function isDuplicateSuppressionError(err: unknown): boolean {
 export function isSuppressionStoreUnavailable(err: unknown): boolean {
   if (isMissingTableError(err) || isMissingDatabaseError(err))
     return true
+
   const msg = ((err as { message?: string } | null)?.message ?? '').toLowerCase()
   return msg.includes('connection closed')
     || msg.includes('unable to open database')

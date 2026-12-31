@@ -879,6 +879,7 @@ export function evaluateRiskRegister(checkResults: readonly ComplianceCheckResul
       const found = byId.get(id)
       if (!found)
         continue
+
       if (found.status === 'pass')
         passingChecks.push(id)
       else if (found.status === 'fail')

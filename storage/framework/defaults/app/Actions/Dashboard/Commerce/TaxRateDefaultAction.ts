@@ -15,15 +15,18 @@ export default new Action({
       return response.json({ error: 'A valid tax rate id is required.' }, 400)
     if (typeof request.get('isDefault') !== 'boolean')
       return response.json({ error: 'isDefault must be a boolean.' }, 422)
+
     const isDefault = request.boolean('isDefault')
 
     let updated
+
     try {
       updated = await tax.updateDefaultStatus(id, isDefault)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Tax rate default could not be updated.', 'TaxRateDefaultAction', 500)
     }
+
     if (!updated)
       return response.notFound('Tax rate not found')
 

@@ -155,6 +155,7 @@ function normalizedDriver(value: string | undefined): MailDriver {
     return 'log'
   if (!MAIL_DRIVERS.includes(value as MailDriver))
     throw new TypeError(`MAIL_MAILER must be one of: ${MAIL_DRIVERS.join(', ')}.`)
+
   return value as MailDriver
 }
 
@@ -163,26 +164,31 @@ function normalizedEncryption(value: string | undefined): '' | 'tls' | 'ssl' {
     return ''
   if (value !== 'tls' && value !== 'ssl')
     throw new TypeError('MAIL_ENCRYPTION must be empty, tls, or ssl.')
+
   return value
 }
 
 function portValue(value: string | undefined): number {
   if (value === undefined)
     return 2525
+
   const parsed = Number(value)
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535)
     throw new TypeError('MAIL_PORT must be an integer from 1 to 65535.')
+
   return parsed
 }
 
 export async function readMailSettings(options: EnvironmentLayersOptions = {}): Promise<MailSettingsState> {
   const layers = await readEnvironmentLayers(options)
   const environmentIssues = environmentLayerIssues(layers)
+
   if (environmentIssues.length) {
     const issue = environmentIssues[0]!
     const location = issue.line > 0 ? ` on line ${issue.line} of ${issue.file}` : ` (${issue.file})`
     throw new TypeError(`The environment file is invalid${location}: ${issue.message}`)
   }
+
   const { entries } = layers
   const read = MAIL_KEYS.filter(key => layers.sources[key])
   const sources = layers.layers.map(layer => layer.file).filter(file => read.some(key => layers.sources[key] === file))
@@ -244,6 +250,7 @@ function secretUpdate(value: string, clear: boolean): string | undefined {
     return value
   if (clear)
     return ''
+
   return undefined
 }
 
@@ -376,6 +383,7 @@ export async function updateMailSettings(
         fields['mailtrap.host'] = 'Enter a valid Mailtrap API URL.'
       }
     }
+
     if (inboxId && (!/^\d+$/.test(inboxId) || Number(inboxId) < 1))
       fields['mailtrap.inboxId'] = 'Enter a positive Mailtrap inbox ID, or leave it blank to deliver mail.'
     if (!token && input.mailtrap?.clearToken !== true && !configured(currentEntries.MAILTRAP_TOKEN))
@@ -397,6 +405,7 @@ export async function updateMailSettings(
   const result = await updateEnvironmentLayers(updates, revision, { ...options, secrets: SECRET_KEYS })
   if (result.conflict)
     return { conflict: true }
+
   if (result.issues?.length) {
     return {
       validation: {

@@ -52,6 +52,7 @@ function negotiatedMiddlewareError(
   message: string,
 ): Response {
   const reqId = (req as unknown as { _requestId?: string })._requestId
+
   if (wantsProblemJson(req.headers)) {
     const res = negotiatedErrorResponse(
       {
@@ -64,10 +65,12 @@ function negotiatedMiddlewareError(
       },
       req,
     )
+
     for (const [k, v] of Object.entries(BASELINE_ERROR_SECURITY_HEADERS)) {
       if (!res.headers.has(k))
         res.headers.set(k, v)
     }
+
     return res
   }
 
@@ -110,6 +113,7 @@ const MAX_TRANSFORM_DEPTH = 32
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object')
     return false
+
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
@@ -125,23 +129,31 @@ function transformObjectStrings(
   if (typeof value === 'string') {
     return except.has(keyPath) ? value : transform(value)
   }
+
   if (depth >= MAX_TRANSFORM_DEPTH)
     return value
+
   if (Array.isArray(value)) {
     if (seen.has(value))
       return value
+
     seen.add(value)
     return value.map(item => transformObjectStrings(item, except, transform, keyPath, depth + 1, seen))
   }
+
   if (isPlainObject(value)) {
     if (seen.has(value))
       return value
+
     seen.add(value)
     const out: Record<string, unknown> = Object.getPrototypeOf(value) === null ? Object.create(null) : {}
+
     for (const [k, v] of Object.entries(value)) {
       if (FORBIDDEN_OBJECT_KEYS.has(k))
         continue
+
       const fullPath = keyPath ? `${keyPath}.${k}` : k
+
       if (except.has(k) || except.has(fullPath)) {
         out[k] = v
       }
@@ -149,8 +161,10 @@ function transformObjectStrings(
         out[k] = transformObjectStrings(v, except, transform, fullPath, depth + 1, seen)
       }
     }
+
     return out
   }
+
   return value
 }
 
@@ -162,12 +176,16 @@ function mutateRequestInput(
   if (req.jsonBody && typeof req.jsonBody === 'object') {
     req.jsonBody = transformObjectStrings(req.jsonBody, except, transform) as EnhancedRequest['jsonBody']
   }
+
   if (req.formBody && typeof req.formBody === 'object') {
     req.formBody = transformObjectStrings(req.formBody, except, transform) as EnhancedRequest['formBody']
   }
+
   const query = req.query as Record<string, unknown> | undefined
+
   if (query && typeof query === 'object') {
     const transformed = transformObjectStrings(query, except, transform) as Record<string, unknown>
+
     for (const [k, v] of Object.entries(transformed)) {
       query[k] = v
     }
@@ -184,6 +202,7 @@ function mutateRequestInput(
  */
 export function createTrimStringsMiddleware(options: TrimStringsOptions = {}): BunMiddlewareHandler {
   const except = new Set<string>(options.includePasswords ? [] : DEFAULT_TRIM_EXCEPT)
+
   if (options.except) {
     for (const key of options.except)
       except.add(key)
@@ -237,6 +256,7 @@ function normalizeIp(ip: string): string {
 function isValidPort(port: string): boolean {
   if (!/^\d{1,5}$/.test(port))
     return false
+
   const num = Number(port)
   return num >= 1 && num <= 65535
 }
@@ -244,13 +264,18 @@ function isValidPort(port: string): boolean {
 function ipv4ToInt(ip: string): number | null {
   const parts = ip.split('.')
   if (parts.length !== 4) return null
+
   let result = 0
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part)) return null
+
     const octet = Number(part)
     if (octet < 0 || octet > 255) return null
+
     result = ((result << 8) | octet) >>> 0
   }
+
   return result
 }
 
@@ -258,35 +283,47 @@ function ipv6ToBigInt(ip: string): bigint | null {
   const clean = ip.replace(/^\[|\]$/g, '').split('%')[0]!.toLowerCase()
   if (!clean.includes(':'))
     return null
+
   const halves = clean.split('::')
   if (halves.length > 2)
     return null
+
   const parsePart = (part: string): number[] | null => {
     if (!part)
       return []
+
     const tokens = part.split(':')
     const out: number[] = []
+
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i]!
+
       if (tok.includes('.')) {
         if (i !== tokens.length - 1) return null
+
         const v4 = ipv4ToInt(tok)
         if (v4 === null) return null
+
         out.push((v4 >>> 16) & 0xFFFF, v4 & 0xFFFF)
       }
       else {
         if (!/^[0-9a-f]{1,4}$/.test(tok)) return null
+
         out.push(Number.parseInt(tok, 16))
       }
     }
+
     return out
   }
+
   const left = parsePart(halves[0]!)
   if (left === null) return null
+
   const right = halves.length === 2 ? parsePart(halves[1]!) : []
   if (right === null) return null
   if (halves.length === 1 && left.length !== 8) return null
   if (halves.length === 2 && left.length + right.length >= 8) return null
+
   const zeros = halves.length === 2 ? 8 - left.length - right.length : 0
   const groups = [...left, ...Array<number>(zeros).fill(0), ...right]
   let acc = 0n
@@ -309,25 +346,33 @@ function compileProxyRule(rule: string): CompiledProxyRule | null {
     return { kind: 'wildcard' }
 
   const slashIdx = normRule.indexOf('/')
+
   if (slashIdx !== -1) {
     const netStr = normRule.slice(0, slashIdx)
     const prefixLen = Number(normRule.slice(slashIdx + 1))
     const netInt = ipv4ToInt(netStr)
+
     if (netInt !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 32) {
       if (prefixLen === 0)
         return { kind: 'cidr4', net: 0, mask: 0, zeroPrefix: true }
+
       const mask = (~0 << (32 - prefixLen)) >>> 0
       return { kind: 'cidr4', net: (netInt & mask) >>> 0, mask, zeroPrefix: false }
     }
+
     const net6 = ipv6ToBigInt(netStr)
+
     if (net6 !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 128) {
       if (prefixLen === 0)
         return { kind: 'cidr6', net: 0n, shift: 128n, zeroPrefix: true }
+
       const shift = BigInt(128 - prefixLen)
       return { kind: 'cidr6', net: net6 >> shift, shift, zeroPrefix: false }
     }
+
     return null
   }
+
   return { kind: 'exact', value: normRule }
 }
 
@@ -343,9 +388,11 @@ function matchesCompiledRule(normIp: string, ip4: number | null, ip6: bigint | n
       return normIp === rule.value
     case 'cidr4':
       if (ip4 === null) return false
+
       return rule.zeroPrefix || (((ip4 & rule.mask) >>> 0) === rule.net)
     case 'cidr6':
       if (ip6 === null) return false
+
       return rule.zeroPrefix || ((ip6 >> rule.shift) === rule.net)
   }
 }
@@ -355,13 +402,16 @@ function matchesCompiledRules(ip: string | undefined, compiled: CompiledProxyRul
     return true
   if (!ip)
     return false
+
   const normIp = normalizeIp(ip)
   const ip4 = ipv4ToInt(normIp)
   const ip6 = ip4 === null ? ipv6ToBigInt(normIp) : null
+
   for (let i = 0; i < compiled.length; i++) {
     if (matchesCompiledRule(normIp, ip4, ip6, compiled[i]!))
       return true
   }
+
   return false
 }
 
@@ -369,11 +419,13 @@ function readPeerAddress(req: EnhancedRequest): string | undefined {
   const socket = peerSocket(req as unknown as Request)
   if (socket?.address)
     return socket.address
+
   const rec = req as unknown as Record<string, unknown>
   if (typeof rec._peerAddress === 'string' && rec._peerAddress)
     return rec._peerAddress
   if (typeof rec.remoteAddress === 'string' && rec.remoteAddress)
     return rec.remoteAddress
+
   return undefined
 }
 
@@ -407,10 +459,12 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
 
     if (allowed.has('for')) {
       const xff = req.headers.get('x-forwarded-for')
+
       if (xff) {
         const hops = xff.split(',').map(s => normalizeIp(s)).filter(s => s.length > 0 && isValidIpAddress(s))
         // Walk right-to-left skipping trusted proxy hops so a spoofed leftmost entry cannot forge client IP
         let clientIp = hops[0]
+
         if (!trustAll) {
           for (let i = hops.length - 1; i >= 0; i--) {
             if (!matchesCompiledRules(hops[i], compiledRules, false)) {
@@ -419,6 +473,7 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
             }
           }
         }
+
         if (clientIp) {
           rec._trustedClientIp = clientIp
           rec.ip = clientIp
@@ -434,6 +489,7 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
 
     if (allowed.has('proto')) {
       const proto = req.headers.get('x-forwarded-proto')?.split(',').at(-1)?.trim().toLowerCase()
+
       if (proto === 'http' || proto === 'https') {
         rec._forwardedProto = proto
       }
@@ -441,6 +497,7 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
 
     if (allowed.has('host')) {
       const host = req.headers.get('x-forwarded-host')?.split(',').at(-1)?.trim()
+
       if (host && !/[\r\n\s]/.test(host)) {
         rec._forwardedHost = host
       }
@@ -448,6 +505,7 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
 
     if (allowed.has('port')) {
       const port = req.headers.get('x-forwarded-port')?.split(',').at(-1)?.trim()
+
       if (port && isValidPort(port)) {
         rec._forwardedPort = Number(port)
       }
@@ -465,6 +523,7 @@ export interface TrustHostsOptions {
 function compileHostMatcher(pattern: string | RegExp): RegExp {
   if (pattern instanceof RegExp)
     return pattern
+
   const trimmed = pattern.trim().toLowerCase()
   const escaped = trimmed
     .split('*')
@@ -481,19 +540,25 @@ function extractHostname(hostHeader: string): string | null {
   if (trimmed.startsWith('[')) {
     const end = trimmed.indexOf(']')
     if (end === -1) return null
+
     const rest = trimmed.slice(end + 1)
     if (rest.length > 0 && (!rest.startsWith(':') || !isValidPort(rest.slice(1))))
       return null
+
     return trimmed.slice(0, end + 1).toLowerCase()
   }
+
   const colonIdx = trimmed.indexOf(':')
+
   if (colonIdx !== -1) {
     const port = trimmed.slice(colonIdx + 1)
     if (!isValidPort(port))
       return null
+
     const host = trimmed.slice(0, colonIdx)
     return host ? host.toLowerCase() : null
   }
+
   return trimmed.toLowerCase()
 }
 
@@ -506,6 +571,7 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions): BunMiddl
 
   return async (req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
     let rawHost = req.headers.get('host')
+
     if (!rawHost) {
       try {
         rawHost = new URL(req.url).host
@@ -514,10 +580,12 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions): BunMiddl
         rawHost = null
       }
     }
+
     const hostname = rawHost ? extractHostname(rawHost) : null
     if (!hostname || !matchers.some(re => re.test(hostname))) {
       return negotiatedMiddlewareError(req, 400, 'Bad Request', 'Untrusted Host header')
     }
+
     return await next()
   }
 }
@@ -529,12 +597,14 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions): BunMiddl
 function ifMatchMatches(header: string | null, etag: string | null): boolean {
   if (!header) return true
   if (!etag) return false
+
   const target = etag.trim()
   const isTargetWeak = target.startsWith('W/')
   return header.split(',').some((rawTag) => {
     const tag = rawTag.trim()
     if (tag === '*') return true
     if (isTargetWeak || tag.startsWith('W/')) return false
+
     return tag === target
   })
 }
@@ -565,6 +635,7 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
       const ifMatch = req.headers.get('if-match')
       const ifUnmodifiedSince = req.headers.get('if-unmodified-since')
       const ifNoneMatch = !isSafeRead ? req.headers.get('if-none-match') : null
+
       if (ifMatch || ifUnmodifiedSince || ifNoneMatch) {
         const state = await options.resolvePreconditionState(req)
         const currentEtag = state?.etag ?? null
@@ -573,12 +644,14 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
           : (state?.lastModified ?? null)
         if (ifMatch && !ifMatchMatches(ifMatch, currentEtag))
           return new Response(null, { status: 412 })
+
         if (ifUnmodifiedSince && !ifMatch && currentLm) {
           const iusMs = Date.parse(ifUnmodifiedSince)
           const lmMs = Date.parse(currentLm)
           if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs)
             return new Response(null, { status: 412 })
         }
+
         if (ifNoneMatch && currentEtag && ifNoneMatchMatches(ifNoneMatch, currentEtag))
           return new Response(null, { status: 412 })
       }
@@ -592,6 +665,7 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
 
     // Evaluate `If-Modified-Since` -> 304 when `If-None-Match` was not present
     const lastModified = response.headers.get('last-modified')
+
     if (
       response.status === 200
       && isSafeRead
@@ -599,9 +673,11 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
       && lastModified
     ) {
       const ims = req.headers.get('if-modified-since')
+
       if (ims) {
         const imsMs = Date.parse(ims)
         const lmMs = Date.parse(lastModified)
+
         if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
           response.body?.cancel().catch(() => {})
           const headers = new Headers(response.headers)
@@ -617,8 +693,10 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
     // Evaluate post-handler preconditions only when not already checked pre-handler.
     if (!options.resolvePreconditionState) {
       const ifMatch = req.headers.get('if-match')
+
       if (ifMatch && isSafeRead) {
         const etag = response.headers.get('etag')
+
         if (!ifMatchMatches(ifMatch, etag)) {
           response.body?.cancel().catch(() => {})
           return new Response(null, { status: 412 })
@@ -626,9 +704,11 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
       }
 
       const ifUnmodifiedSince = req.headers.get('if-unmodified-since')
+
       if (ifUnmodifiedSince && !ifMatch && isSafeRead && lastModified) {
         const iusMs = Date.parse(ifUnmodifiedSince)
         const lmMs = Date.parse(lastModified)
+
         if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs) {
           response.body?.cancel().catch(() => {})
           return new Response(null, { status: 412 })
@@ -637,6 +717,7 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
 
       // Preserve existing non-GET `If-None-Match` handling when no pre-handler resolver was supplied.
       const ifNoneMatch = req.headers.get('if-none-match')
+
       if (ifNoneMatch && !isSafeRead) {
         const etag = response.headers.get('etag')
         if (etag && ifNoneMatchMatches(ifNoneMatch, etag)) {
@@ -680,10 +761,12 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   get(key: string): IdempotencyRecord | undefined {
     const entry = this.entries.get(key)
     if (!entry) return undefined
+
     if (Date.now() > entry.expiresAt) {
       this.entries.delete(key)
       return undefined
     }
+
     return entry
   }
 
@@ -693,12 +776,14 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
       if (oldest !== undefined)
         this.entries.delete(oldest)
     }
+
     this.entries.set(key, record)
   }
 
   setIfAbsent(key: string, record: IdempotencyRecord): boolean {
     if (this.get(key) !== undefined)
       return false
+
     this.set(key, record)
     return true
   }
@@ -741,12 +826,15 @@ function defaultIdempotencyScope(req: EnhancedRequest): string {
   const user = (req as unknown as { _authenticatedUser?: { id?: string | number } })._authenticatedUser
   if (user?.id !== undefined && user.id !== null)
     return `user:${String(user.id)}`
+
   const auth = req.headers.get('authorization')?.trim()
   if (auth)
     return `auth:${new Bun.CryptoHasher('sha256').update(auth).digest('hex').slice(0, 24)}`
+
   const cookie = req.headers.get('cookie')?.trim()
   if (cookie)
     return `cookie:${new Bun.CryptoHasher('sha256').update(cookie).digest('hex').slice(0, 24)}`
+
   const rec = req as unknown as { _trustedClientIp?: string, ip?: string }
   const clientIp = rec._trustedClientIp ?? rec.ip ?? 'unknown'
   return `anon:${new Bun.CryptoHasher('sha256').update(String(clientIp)).digest('hex').slice(0, 16)}`
@@ -762,20 +850,26 @@ async function readStreamCapped(
   try {
     while (true) {
       const { done, value } = await reader.read()
+
       if (done) {
         reader.releaseLock()
         const merged = new Uint8Array(total)
         let offset = 0
+
         for (const chunk of chunks) {
           merged.set(chunk, offset)
           offset += chunk.byteLength
         }
+
         return { exceeded: false, bytes: merged }
       }
+
       if (!value || value.byteLength === 0)
         continue
+
       chunks.push(value)
       total += value.byteLength
+
       if (total > maxBytes) {
         let idx = 0
         const passthrough = new ReadableStream<Uint8Array>({
@@ -784,7 +878,9 @@ async function readStreamCapped(
               controller.enqueue(chunks[idx++]!)
               return
             }
+
             const next = await reader.read()
+
             if (next.done) {
               reader.releaseLock()
               controller.close()
@@ -827,23 +923,29 @@ async function computeRequestFingerprint(req: EnhancedRequest, maxBodyBytes = DE
   }
   else if (req.body !== null) {
     const cap = Math.max(1024, maxBodyBytes)
+
     try {
       const cloned = req.clone()
+
       if (cloned.body) {
         const reader = cloned.body.getReader()
         let readBytes = 0
+
         try {
           while (true) {
             const { done, value } = await reader.read()
             if (done)
               break
+
             if (value) {
               readBytes += value.byteLength
+
               if (readBytes > cap) {
                 hasher.update(`:truncated:${cap}`)
                 await reader.cancel().catch(() => {})
                 break
               }
+
               hasher.update(value)
             }
           }
@@ -930,19 +1032,23 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
 
     let claimed = false
     let addedLocalClaim = false
+
     try {
       if (typeof store.setIfAbsent === 'function') {
         claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
+
         if (!claimed) {
           const existing = await store.get(scopedKey)
           if (existing)
             return replayOrRejectExisting(req, existing, fingerprint, headerName)
           // Expired between setIfAbsent and get — retry claim once.
           claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
+
           if (!claimed) {
             const retryExisting = await store.get(scopedKey)
             if (retryExisting)
               return replayOrRejectExisting(req, retryExisting, fingerprint, headerName)
+
             return negotiatedMiddlewareError(
               req,
               409,
@@ -957,6 +1063,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
           const existing = await store.get(scopedKey)
           if (existing)
             return replayOrRejectExisting(req, existing, fingerprint, headerName)
+
           return negotiatedMiddlewareError(
             req,
             409,
@@ -964,16 +1071,19 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
             `A request with this ${headerName} is currently in progress.`,
           )
         }
+
         inProcessClaims.add(scopedKey)
         addedLocalClaim = true
         const existing = await store.get(scopedKey)
         if (existing)
           return replayOrRejectExisting(req, existing, fingerprint, headerName)
+
         await store.set(scopedKey, inFlightRecord, ttlSeconds)
         claimed = true
       }
 
       const response = await next()
+
       if (!response) {
         await store.delete(scopedKey)
         return response
@@ -985,6 +1095,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       }
 
       const contentLength = Number(response.headers.get('content-length') ?? Number.NaN)
+
       if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
         await store.delete(scopedKey)
         return response
@@ -992,8 +1103,10 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
 
       const noBody = response.status === 204 || response.status === 205 || response.status === 304
       let rawBytes: Uint8Array = new Uint8Array(0)
+
       if (!noBody && response.body) {
         const bounded = await readStreamCapped(response.body, maxBodyBytes)
+
         if (bounded.exceeded) {
           await store.delete(scopedKey)
           return new Response(bounded.stream, {
@@ -1002,6 +1115,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
             headers: response.headers,
           })
         }
+
         rawBytes = bounded.bytes
       }
 
@@ -1034,6 +1148,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
         try { await store.delete(scopedKey) }
         catch { /* ignore cleanup failure so original error surfaces */ }
       }
+
       throw err
     }
     finally {

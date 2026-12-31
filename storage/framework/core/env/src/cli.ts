@@ -79,6 +79,7 @@ export interface GetOptions {
 /** Replace key material atomically without exposing it through the process umask. */
 function writePrivateKeys(path: string, content: string | Buffer): void {
   const temporary = resolve(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`)
+
   try {
     writeFileSync(temporary, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
     chmodSync(temporary, 0o600)
@@ -159,6 +160,7 @@ function decodeEnvAssignmentValue(raw: string): DecodedAssignmentValue {
       if (ch === 'r') return '\r'
       if (ch === 't') return '\t'
       if (ch === '$') return ESCAPED_DOLLAR_SENTINEL
+
       return ch
     })
   }
@@ -212,16 +214,20 @@ function unexpandedReferenceNotice(keys: readonly string[], viaSet = false): str
 /** The variables in a decrypted env body that an encrypt pass would rewrite. */
 function encryptableKeys(envContent: string, options: Pick<EncryptOptions, 'key' | 'excludeKey'>): string[] {
   const keys: string[] = []
+
   for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#')) continue
     if (trimmed.startsWith('DOTENV_PUBLIC_KEY')) continue
+
     const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match || match[1] === undefined || match[2] === undefined) continue
+
     const key = match[1].trim()
     const decoded = decodeEnvAssignmentValue(match[2])
     if (shouldEncryptAssignment(key, decoded, options)) keys.push(key)
   }
+
   return keys
 }
 
@@ -253,25 +259,31 @@ function encryptedEnvContent(
     if (trimmed.startsWith('DOTENV_PUBLIC_KEY')) continue
     // The blank the header block already ends with.
     if (!trimmed && !seenBody) continue
+
     if (!trimmed || trimmed.startsWith('#')) {
       seenBody = true
       encryptedLines.push(line)
       continue
     }
+
     seenBody = true
     const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
+
     if (!match || match[1] === undefined || match[2] === undefined) {
       encryptedLines.push(line)
       continue
     }
+
     const key = match[1].trim()
     const decoded = decodeEnvAssignmentValue(match[2])
     let value = decoded.value
+
     if (shouldEncryptAssignment(key, decoded, options)) {
       if (decoded.containsReference)
         unexpandedReferenceKeys.push(key)
       value = encryptValue(value, publicKey)
     }
+
     encryptedLines.push(`${key}="${escapeEnvDoubleQuoted(value)}"`)
   }
   return { content: encryptedLines.join('\n'), unexpandedReferenceKeys }
@@ -355,10 +367,12 @@ export function envPrivateKeyNames(file?: string): string[] {
 export function resolveEnvPrivateKey(options: { file?: string, keysFile?: string, cwd?: string } = {}): string | undefined {
   const keysPath = resolve(options.cwd || process.cwd(), options.keysFile || '.env.keys')
   const keys = existsSync(keysPath) ? parse(readFileSync(keysPath, 'utf8')).parsed : {}
+
   for (const name of envPrivateKeyNames(options.file)) {
     const value = keys[name] || process.env[name]
     if (value) return value
   }
+
   return undefined
 }
 
@@ -372,6 +386,7 @@ export function existingEnvKeypair(keysPath: string, file?: string): { name: str
   const keys = existsSync(keysPath) ? parse(readFileSync(keysPath, 'utf8')).parsed : {}
   const publicNames = envPublicKeyNames(file)
   const privateNames = envPrivateKeyNames(file)
+
   for (let i = 0; i < publicNames.length; i++) {
     const name = publicNames[i]!
     const publicKey = keys[name] || process.env[name]
@@ -379,6 +394,7 @@ export function existingEnvKeypair(keysPath: string, file?: string): { name: str
     if (publicKey && privateKey && publicKeyMatchesPrivateKey(publicKey, privateKey))
       return { name, publicKey }
   }
+
   return undefined
 }
 
@@ -404,13 +420,16 @@ export function envHasCiphertext(envContent: string): boolean {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#'))
       continue
+
     const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
     if (!match?.[1] || match[2] === undefined)
       continue
+
     const value = match[2].trim().replace(/^["']|["']$/g, '')
     if (value.startsWith('encrypted:') || value.startsWith('enc:'))
       return true
   }
+
   return false
 }
 
@@ -420,17 +439,21 @@ export function envHasCiphertext(envContent: string): boolean {
  */
 export function declaredEnvPublicKey(envContent: string, file?: string): { name: string, key: string } | undefined {
   const names = envPublicKeyNames(file)
+
   for (const line of splitEnvLines(envContent)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#'))
       continue
+
     const match = trimmed.match(/^([^=]+)=["']?([^"'\n]+)["']?/)
     if (!match?.[1] || !match[2])
       continue
+
     const key = match[1].trim()
     if (names.includes(key))
       return { name: key, key: match[2] }
   }
+
   return undefined
 }
 
@@ -590,6 +613,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
     if (!privateKey) {
       if (!existsSync(keysPath))
         return { success: false, error: `Keys file not found: ${keysPath}` }
+
       return { success: false, error: `Private key not found: ${privateKeyName}` }
     }
 
@@ -623,6 +647,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
 
       // Parse key=value
       const match = trimmed.match(/^([^=]+)=([\s\S]*)$/)
+
       if (!match || match[1] === undefined || match[2] === undefined) {
         decryptedLines.push(line)
         continue
@@ -655,6 +680,7 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
         const normalized = value.startsWith('enc:') ? `encrypted:${value.slice(4)}` : value
         let decrypted: string | undefined
         let lastError: unknown
+
         for (const candidate of privateKeys) {
           try {
             decrypted = decryptValue(normalized, candidate)
@@ -664,8 +690,10 @@ export function decryptEnv(options: DecryptOptions = {}): { success: boolean, ou
             lastError = error
           }
         }
+
         if (decrypted === undefined)
           throw lastError instanceof Error ? lastError : new Error(`Unable to decrypt ${key}`)
+
         value = decrypted
       }
 
@@ -722,6 +750,7 @@ export function setEnv(
     const skipEncryption = Boolean(options.plain) || isPureReference
     if (!skipEncryption && existsSync(keysPath)) chmodSync(keysPath, 0o600)
     let content = ''
+
     if (existsSync(envPath)) {
       content = readFileSync(envPath, 'utf-8')
     }
@@ -755,6 +784,7 @@ export function setEnv(
     // ever decrypt again.
     if (publicKey) {
       let hasMatchingPrivateKey = false
+
       if (existsSync(keysPath)) {
         const keysContent = readFileSync(keysPath, 'utf-8')
         const { parsed: keys } = parse(keysContent)
@@ -774,6 +804,7 @@ export function setEnv(
       // to stay. Only when the file carries no ciphertext, and no private key is
       // reachable either way, is a fresh keypair the safe answer.
       const privateKeyInEnv = envPrivateKeyNames(options.file).some(name => Boolean(process.env[name]))
+
       if (!hasMatchingPrivateKey && !privateKeyInEnv && !envHasCiphertext(content)) {
         publicKey = undefined
       }
@@ -810,11 +841,13 @@ export function setEnv(
       // declaring the plain form ends up with two declarations naming
       // different keys (stacksjs/stacks#2489).
       const staleNames = envPublicKeyNames(options.file)
+
       for (let i = lines.length - 1; i >= 0; i--) {
         const lineEntry = lines[i]
         if (lineEntry !== undefined && staleNames.some(stale => lineEntry.trim().startsWith(`${stale}=`)))
           lines.splice(i, 1)
       }
+
       lines.unshift(`${name}="${key}"`)
     }
 
@@ -833,6 +866,7 @@ export function setEnv(
      */
     if (!skipEncryption && !publicKey) {
       const existing = existingEnvKeypair(keysPath, options.file)
+
       if (existing) {
         publicKey = existing.publicKey
         // Under the name the pair is kept by, so the private half is looked
@@ -848,6 +882,7 @@ export function setEnv(
 
       // Save keys
       let keysContent = ''
+
       if (existsSync(keysPath)) {
         keysContent = readFileSync(keysPath, 'utf-8')
       }
@@ -864,6 +899,7 @@ export function setEnv(
     // Encrypt value if needed
     let finalValue = value
     let notice: string | undefined
+
     if (!skipEncryption && publicKey) {
       assertMatchingPrivateKey(publicKey, keysPath, options.file)
       finalValue = encryptValue(value, publicKey)
@@ -873,10 +909,13 @@ export function setEnv(
 
     // Second pass: update or add key
     const serializedValue = `${key}="${escapeEnvDoubleQuoted(finalValue)}"`
+
     for (let i = 0; i < lines.length; i++) {
       const lineEntry = lines[i]
       if (lineEntry === undefined) continue
+
       const line = lineEntry.trim()
+
       if (line.startsWith(`${key}=`)) {
         lines[i] = serializedValue
         found = true
@@ -938,23 +977,29 @@ export function rotateAppKeyFile(newKey: string, options: Pick<SetOptions, 'file
     const stored = declared ? encryptValue(value, declared.key) : value
     return `"${escapeEnvDoubleQuoted(stored).replace(/\$/g, '\\$')}"`
   }
+
   const replacement = new Map([
     ['APP_KEY', encoded(newKey)],
     ['APP_PREVIOUS_KEYS', encoded(ring.join(','))],
   ])
   const output: string[] = []
+
   for (const line of lines) {
     const name = line.match(assignment)?.[1]
+
     if (!name) {
       output.push(line)
       continue
     }
+
     const value = replacement.get(name)
+
     if (value !== undefined) {
       output.push(`${name}=${value}`)
       replacement.delete(name)
     }
   }
+
   while (output.at(-1) === '') output.pop()
   for (const [name, value] of replacement) output.push(`${name}=${value}`)
   output.push('')
@@ -1044,6 +1089,7 @@ export function getEnv(
     const assertSafeEnvKey = (key: string): string => {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
         throw new Error(`Invalid environment variable identifier: ${JSON.stringify(key)}`)
+
       return key
     }
 
@@ -1168,9 +1214,11 @@ function rotatedKeysContent(
   const lines = keysContent.split('\n')
   let replacedPublic = false
   let replacedPrivate = false
+
   for (let i = 0; i < lines.length; i++) {
     const entry = lines[i]
     if (entry === undefined) continue
+
     if (entry.startsWith(`${publicKeyName}=`)) {
       lines[i] = `${publicKeyName}="${keypair.publicKey}"`
       replacedPublic = true
@@ -1180,6 +1228,7 @@ function rotatedKeysContent(
       replacedPrivate = true
     }
   }
+
   if (!replacedPublic) lines.push(`${publicKeyName}="${keypair.publicKey}"`)
   if (!replacedPrivate) lines.push(`${privateKeyName}="${keypair.privateKey}"`)
   return `${lines.join('\n').replace(/\n+$/, '')}\n`
@@ -1263,10 +1312,12 @@ export function rotateKeypair(options: RotateOptions = {}): RotateResult {
   const token = `${process.pid}-${Date.now()}`
   const envTemp = resolve(dirname(envPath), `.${basename(envPath)}.${token}.rotate`)
   const keysTemp = resolve(dirname(keysPath), `.${basename(keysPath)}.${token}.rotate`)
+
   try {
     writeFileSync(envTemp, nextEnv, { encoding: 'utf8', mode: 0o600 })
     writeFileSync(keysTemp, nextKeys, { encoding: 'utf8', mode: 0o600 })
     renameSync(envTemp, envPath)
+
     try {
       renameSync(keysTemp, keysPath)
     }
@@ -1274,6 +1325,7 @@ export function rotateKeypair(options: RotateOptions = {}): RotateResult {
       writeFileSync(envPath, originalEnv)
       throw error
     }
+
     return {
       success: true,
       output: `✔ rotated (${envFileName}) to encrypted:v2`,

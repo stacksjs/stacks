@@ -97,6 +97,7 @@ function resolveCorsConfig(): ResolvedCorsConfig {
     const userConfig: CorsConfig | undefined = config.cors
     if (!userConfig)
       return DEFAULT_CORS
+
     return {
       origin: userConfig.origin ?? DEFAULT_CORS.origin,
       methods: userConfig.methods ?? DEFAULT_CORS.methods,
@@ -125,6 +126,7 @@ function isOriginAllowed(origin: string, policy: ResolvedCorsConfig['origin'], r
     return policy.includes(origin)
   if (typeof policy === 'function')
     return policy(origin, request)
+
   return false
 }
 
@@ -160,9 +162,11 @@ function computeAllowOrigin(
 ): string | null {
   if (!requestOrigin)
     return cfg.origin === '*' && !cfg.credentials ? '*' : null
+
   const result = isOriginAllowed(requestOrigin, cfg.origin, request)
   if (typeof result !== 'boolean')
     return null
+
   return resolveAllowOrigin(requestOrigin, cfg, result)
 }
 
@@ -173,6 +177,7 @@ async function computeAllowOriginAsync(
 ): Promise<string | null> {
   if (!requestOrigin)
     return cfg.origin === '*' && !cfg.credentials ? '*' : null
+
   try {
     const allowed = await isOriginAllowed(requestOrigin, cfg.origin, request)
     return resolveAllowOrigin(requestOrigin, cfg, allowed === true)
@@ -188,6 +193,7 @@ let warnedWildcardWithCredentials = false
 function warnWildcardWithCredentials(): void {
   if (warnedWildcardWithCredentials)
     return
+
   warnedWildcardWithCredentials = true
   console.warn('[cors] `origin: \'*\'` with `credentials: true` allows no cross-origin request: list the origins that may send credentials in config/cors.ts, or set credentials to false.')
 }
@@ -199,9 +205,11 @@ function warnWildcardWithCredentials(): void {
 function appendVary(existing: string | null, token: string): string {
   if (!existing)
     return token
+
   const tokens = existing.split(',').map(s => s.trim().toLowerCase())
   if (tokens.includes(token.toLowerCase()))
     return existing
+
   return `${existing}, ${token}`
 }
 
@@ -226,6 +234,7 @@ function allowedRequestHeaders(requested: string | null, cfg: ResolvedCorsConfig
     return cfg.allowedHeaders.filter(header => header !== '*')
   if (!cfg.credentials && cfg.allowedHeaders.includes('*'))
     return wanted
+
   const allowed = new Set(cfg.allowedHeaders.filter(header => header !== '*').map(header => header.toLowerCase()))
   return wanted.filter(header => allowed.has(header.toLowerCase()))
 }
@@ -299,6 +308,7 @@ export function applyCorsHeaders(request: Request, response: Response, cfg?: Res
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
     }
   }
+
   const requestOrigin = request.headers.get('origin')
   const precomputed = (request as { _corsAllowOrigin?: string | null })._corsAllowOrigin
   const allowOrigin = precomputed !== undefined ? precomputed : computeAllowOrigin(requestOrigin, config, request)

@@ -77,47 +77,59 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function sanitizeRecord(raw: Record<string, unknown>, env: Record<string, string | undefined>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(raw)) {
     if (BLOCKED_KEYS.has(key))
       continue
+
     out[key] = resolveEnvReferences(value, env)
   }
+
   return out
 }
 
 function resolveEnvReferences(value: unknown, env: Record<string, string | undefined>): unknown {
   if (Array.isArray(value))
     return value.map(item => resolveEnvReferences(item, env))
+
   if (isPlainObject(value)) {
     const keys = Object.keys(value).filter(k => !BLOCKED_KEYS.has(k))
     if (keys.length === 1 && keys[0] === 'env' && typeof value.env === 'string' && /^[A-Z0-9_]+$/i.test(value.env))
       return env[value.env] ?? ''
+
     return sanitizeRecord(value, env)
   }
+
   return value
 }
 
 function uniqueStrings(values: readonly unknown[]): string[] {
   const out: string[] = []
   const seen = new Set<string>()
+
   for (const item of values) {
     if (typeof item !== 'string')
       continue
+
     const trimmed = item.trim()
     if (!trimmed || seen.has(trimmed))
       continue
+
     seen.add(trimmed)
     out.push(trimmed)
   }
+
   return out
 }
 
 function uniquePorts(values: readonly unknown[]): number[] {
   const seen = new Set<number>()
+
   for (const item of values) {
     if (typeof item === 'number' && Number.isInteger(item) && item >= 1 && item <= 65535)
       seen.add(item)
   }
+
   return [...seen].sort((a, b) => a - b)
 }
 
@@ -128,13 +140,16 @@ function mergeKeyedRecords(
 ): Array<Record<string, unknown>> {
   const result = base.map(entry => ({ ...entry }))
   const indexByKey = new Map<string, number>()
+
   for (let i = 0; i < result.length; i++) {
     const key = keyFn(result[i]!)
     if (key)
       indexByKey.set(key, i)
   }
+
   for (const entry of incoming) {
     const key = keyFn(entry)
+
     if (key && indexByKey.has(key)) {
       const idx = indexByKey.get(key)!
       result[idx] = { ...result[idx], ...entry }
@@ -145,6 +160,7 @@ function mergeKeyedRecords(
       result.push({ ...entry })
     }
   }
+
   return result
 }
 
@@ -157,11 +173,13 @@ function mergeFilesystems(
 
   const result: Array<string | Record<string, unknown>> = base.map(entry => typeof entry === 'string' ? entry : { ...entry })
   const indexByPath = new Map<string, number>()
+
   for (let i = 0; i < result.length; i++) {
     const p = pathOf(result[i]!)
     if (p)
       indexByPath.set(p, i)
   }
+
   for (const entry of incoming) {
     const p = pathOf(entry)
     const copy = typeof entry === 'string' ? entry : { ...entry }
@@ -173,6 +191,7 @@ function mergeFilesystems(
       result.push(copy)
     }
   }
+
   return result
 }
 
@@ -181,18 +200,23 @@ function mergeManagedServices(
   incoming: Record<string, Record<string, unknown>>,
 ): Record<string, Record<string, unknown>> {
   const merged: Record<string, Record<string, unknown>> = { ...base }
+
   for (const [serviceName, svc] of Object.entries(incoming)) {
     if (BLOCKED_KEYS.has(serviceName) || !isPlainObject(svc))
       continue
+
     const existing = isPlainObject(merged[serviceName]) ? merged[serviceName] : {}
     const next: Record<string, unknown> = { ...existing, ...svc }
+
     if (Array.isArray(existing.keyspaces) || Array.isArray(svc.keyspaces)) {
       const baseKs = Array.isArray(existing.keyspaces) ? existing.keyspaces.filter(isPlainObject) : []
       const incKs = Array.isArray(svc.keyspaces) ? svc.keyspaces.filter(isPlainObject) : []
       next.keyspaces = mergeKeyedRecords(baseKs, incKs, entry => typeof entry.name === 'string' ? entry.name : null)
     }
+
     merged[serviceName] = next
   }
+
   return merged
 }
 
@@ -270,24 +294,29 @@ function mergeCompute(base: PrivateComputeOverlay, incoming: PrivateComputeOverl
 
 function mergeOverlays(base: PrivateCloudOverlay, incoming: PrivateCloudOverlay): PrivateCloudOverlay {
   const next: PrivateCloudOverlay = { ...base }
+
   if (incoming.cloud?.attachTo && typeof incoming.cloud.attachTo === 'string' && incoming.cloud.attachTo.trim()) {
     next.cloud = { ...base.cloud, attachTo: incoming.cloud.attachTo.trim() }
   }
+
   if (incoming.notifications && isPlainObject(incoming.notifications)) {
     next.notifications = { ...base.notifications, ...incoming.notifications }
   }
+
   if (incoming.infrastructure?.compute && isPlainObject(incoming.infrastructure.compute)) {
     next.infrastructure = {
       ...base.infrastructure,
       compute: mergeCompute(base.infrastructure?.compute ?? {}, incoming.infrastructure.compute),
     }
   }
+
   return next
 }
 
 function normalizeOverlay(raw: unknown, env: Record<string, string | undefined>): PrivateCloudOverlay | null {
   if (!isPlainObject(raw))
     return null
+
   const clean = sanitizeRecord(raw, env)
   const overlay: PrivateCloudOverlay = {}
   if (isPlainObject(clean.cloud) && typeof clean.cloud.attachTo === 'string' && clean.cloud.attachTo.trim())
@@ -321,9 +350,11 @@ export function resolvePrivateCloudOverlay(options: PrivateCloudOverlayOptions =
   for (const filePath of [...privateCloudOverlayFiles(options)].reverse()) {
     if (!existsSync(filePath))
       continue
+
     try {
       const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown
       const normalized = normalizeOverlay(parsed, env)
+
       if (normalized) {
         merged = merged ? mergeOverlays(merged, normalized) : normalized
         sources.push(filePath)
@@ -335,10 +366,12 @@ export function resolvePrivateCloudOverlay(options: PrivateCloudOverlayOptions =
   }
 
   const rawEnv = env.STACKS_CLOUD_HOST_OVERLAY?.trim()
+
   if (rawEnv) {
     try {
       const parsed = JSON.parse(rawEnv) as unknown
       const normalized = normalizeOverlay(parsed, env)
+
       if (normalized) {
         merged = merged ? mergeOverlays(merged, normalized) : normalized
         sources.push('env:STACKS_CLOUD_HOST_OVERLAY')

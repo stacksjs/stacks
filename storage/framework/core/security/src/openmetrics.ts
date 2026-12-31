@@ -29,8 +29,10 @@ export function buildOpenMetricsText(samples: readonly OpenMetricSample[]): stri
   for (const sample of samples) {
     if (!Number.isFinite(sample.value))
       continue
+
     const name = safeMetricName(sample.name)
     let family = families.get(name)
+
     if (!family) {
       family = {
         help: sample.help.replace(/[\r\n]+/g, ' '),
@@ -39,6 +41,7 @@ export function buildOpenMetricsText(samples: readonly OpenMetricSample[]): stri
       }
       families.set(name, family)
     }
+
     const labelPairs = sample.labels
       ? Object.entries(sample.labels)
           .filter(([k]) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k))
@@ -49,6 +52,7 @@ export function buildOpenMetricsText(samples: readonly OpenMetricSample[]): stri
   }
 
   const lines: string[] = []
+
   for (const [name, family] of families.entries()) {
     lines.push(`# HELP ${name} ${family.help}`)
     lines.push(`# TYPE ${name} ${family.type}`)

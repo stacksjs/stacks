@@ -1,4 +1,5 @@
 import type { GiftCard, ModelRow, NewModelData } from '@stacksjs/orm'
+
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
 type NewGiftCard = NewModelData<typeof GiftCard>
 import { randomUUIDv7 } from 'bun'
@@ -15,10 +16,12 @@ import { insertedId } from '../utils/inserted-id'
  */
 export function giftCardDates(data: Record<string, unknown>): Record<string, unknown> {
   const dates: Record<string, unknown> = {}
+
   for (const column of ['expiry_date', 'last_used_date']) {
     if (Object.prototype.hasOwnProperty.call(data, column))
       dates[column] = sqlDateTimeInput(data[column])
   }
+
   return dates
 }
 
@@ -87,6 +90,7 @@ export async function store(data: NewGiftCard): Promise<GiftCardJsonResponse | u
       throw new HttpError(409, 'A gift card with this code already exists')
     if (error instanceof Error)
       throw new Error(`Failed to create gift card: ${error.message}`)
+
     throw error
   }
 }

@@ -1,5 +1,6 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 import type { DeliveryRoute, NewModelData } from '@stacksjs/orm'
+
 type DeliveryRouteJsonResponse = RowOf<'delivery_routes'>
 type NewDeliveryRoute = NewModelData<typeof DeliveryRoute>
 type DeliveryRouteInput = NewDeliveryRoute & Partial<{
@@ -48,6 +49,7 @@ export async function store(data: DeliveryRouteInput): Promise<DeliveryRouteJson
   catch (error) {
     if (error instanceof DeliveryRouteInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to create delivery route: ${error.message}`)
     }

@@ -17,11 +17,14 @@ export async function retry<T>(fn: () => Promise<T>, options: RetryOptions = {})
   const { retries = 3, initialDelay = 1000, backoffFactor = 2, jitter = true } = options
   if (!Number.isSafeInteger(retries) || retries < 0)
     throw new RangeError('Retries must be a non-negative safe integer')
+
   validateTiming(initialDelay, backoffFactor)
+
   for (let attempt = 0; ; attempt++) {
     try { return await fn() }
     catch (error) {
       if (attempt >= retries) throw error
+
       await new Promise<void>(resolve => setTimeout(resolve, calculateDelay(attempt, initialDelay, backoffFactor, jitter)))
     }
   }
@@ -31,8 +34,10 @@ export async function retry<T>(fn: () => Promise<T>, options: RetryOptions = {})
 export function calculateDelay(attemptCount: number, initialDelay: number, backoffFactor: number, jitter?: boolean): number {
   if (!Number.isSafeInteger(attemptCount) || attemptCount < 0)
     throw new RangeError('Retry attempts must be non-negative safe integers')
+
   validateTiming(initialDelay, backoffFactor)
   let delay = initialDelay === 0 ? 0 : initialDelay * backoffFactor ** attemptCount
+
   if (!Number.isFinite(delay) || (delay === 0 && initialDelay > 0 && backoffFactor > 0)) {
     // The power alone may overflow/underflow even when the combined product is representable.
     delay = Math.exp(Math.log(initialDelay) + attemptCount * Math.log(backoffFactor))

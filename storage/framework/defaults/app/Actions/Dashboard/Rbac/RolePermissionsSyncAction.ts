@@ -37,17 +37,22 @@ export default new Action({
     if (!Array.isArray(body.permissions)) {
       return response.json({ message: '`permissions` must be an array of permission names (possibly empty).', error: '`permissions` must be an array of permission names (possibly empty).' }, 400)
     }
+
     if (body.permissions.length > 500) {
       const msg = '`permissions` cannot exceed 500 entries.'
       return response.json({ message: msg, error: msg }, 422)
     }
+
     const names: string[] = []
+
     for (const v of body.permissions) {
       if (typeof v !== 'string' || !v.trim() || v.trim().length > 100) {
         return response.json({ message: '`permissions` must contain non-empty strings.', error: '`permissions` must contain non-empty strings.' }, 400)
       }
+
       names.push(v.trim())
     }
+
     const guardName = typeof body.guardName === 'string' && body.guardName ? body.guardName.trim() : 'web'
     if (!guardName || guardName.length > 60) {
       return response.json({ message: '`guardName` must be 1-60 characters.', error: '`guardName` must be 1-60 characters.' }, 400)
@@ -61,6 +66,7 @@ export default new Action({
       if (!role) {
         return response.json({ message: 'Role not found after sync.', error: 'Role not found after sync.' }, 404)
       }
+
       const after = (await getRolePermissions(role.id)).filter(permission => permission.guard_name === guardName)
       const actor = await request.user().catch(() => null)
       log.info('[dashboard/rbac] role permissions synced', {

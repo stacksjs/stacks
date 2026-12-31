@@ -90,6 +90,7 @@ export async function frameworkManagedColumns(): Promise<Map<string, Set<string>
 
   try {
     const { findRelationForeignKeys } = await import('./relation-columns')
+
     for (const [table, columns] of await findRelationForeignKeys()) {
       for (const column of columns)
         add(table, column)
@@ -173,11 +174,14 @@ export function withoutManagedColumnDropSql(
       removed.push(statement)
       return false
     }
+
     const match = statement.match(DROP_COLUMN_RE)
+
     if (match?.[1] && match[2] && (managed.get(match[1])?.has(match[2]) ?? false)) {
       removed.push(statement)
       return false
     }
+
     return true
   })
 

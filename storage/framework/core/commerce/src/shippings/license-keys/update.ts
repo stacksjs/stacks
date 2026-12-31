@@ -5,6 +5,7 @@ import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { licenseKeyWriteData } from '../write-data'
 import { LicenseKeyInputError, validateLicenseKeyWrite } from './validate-write'
+
 type LicenseKeyJsonResponse = ModelRow<typeof LicenseKey>
 type LicenseKeyUpdate = UpdateModelData<typeof LicenseKey>
 
@@ -27,6 +28,7 @@ export async function update(id: number, data: LicenseKeyUpdate): Promise<Licens
       .executeTakeFirst()
     if (!current)
       return undefined
+
     const input = licenseKeyWriteData(data as Record<string, unknown>)
     const validated = await validateLicenseKeyWrite(input, current as Record<string, unknown>)
 
@@ -48,9 +50,11 @@ export async function update(id: number, data: LicenseKeyUpdate): Promise<Licens
   catch (error) {
     if (error instanceof LicenseKeyInputError)
       throw error
+
     if (error instanceof Error) {
       if (error.message.includes('UNIQUE constraint failed: license_keys.key'))
         throw new LicenseKeyInputError('A license key with this value already exists.')
+
       throw new TypeError(`Failed to update license key: ${error.message}`)
     }
 

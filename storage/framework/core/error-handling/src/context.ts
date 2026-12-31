@@ -48,10 +48,12 @@ function getActiveState(createIfRequest: boolean): ErrorContextState | undefined
     return undefined
 
   let state = req[REQUEST_ERROR_CONTEXT_STATE_KEY] as ErrorContextState | undefined
+
   if (!state && createIfRequest) {
     state = { tags: new Map<string, string>(), user: null }
     req[REQUEST_ERROR_CONTEXT_STATE_KEY] = state
   }
+
   return state
 }
 
@@ -81,6 +83,7 @@ export const errorContext = {
     initial?: ErrorContextInitial,
   ): T {
     const state = cloneState(getActiveState(false))
+
     if (initial?.tags) {
       for (const [rawKey, rawValue] of Object.entries(initial.tags)) {
         const key = rawKey.trim()
@@ -88,6 +91,7 @@ export const errorContext = {
           state.tags.set(key, String(rawValue))
       }
     }
+
     if (initial && 'user' in initial)
       state.user = initial.user ? { ...initial.user } : null
     return errorContextStorage.run(state, fn)
@@ -98,9 +102,11 @@ export const errorContext = {
     const trimmed = key.trim()
     if (!trimmed)
       return
+
     const state = getActiveState(true)
     if (!state)
       return
+
     state.tags.set(trimmed, String(value))
   },
 
@@ -109,10 +115,12 @@ export const errorContext = {
     const state = getActiveState(true)
     if (!state)
       return
+
     for (const [rawKey, rawValue] of Object.entries(tags)) {
       const key = rawKey.trim()
       if (!key)
         continue
+
       if (rawValue === null || rawValue === undefined)
         state.tags.delete(key)
       else
@@ -131,6 +139,7 @@ export const errorContext = {
     const state = getActiveState(true)
     if (!state)
       return
+
     state.user = user ? { ...user } : null
   },
 
@@ -139,6 +148,7 @@ export const errorContext = {
     const state = getActiveState(false)
     if (!state || state.tags.size === 0)
       return {}
+
     const out: Record<string, string> = {}
     for (const [k, v] of state.tags)
       out[k] = v
@@ -164,6 +174,7 @@ export const errorContext = {
     const state = getActiveState(false)
     if (!state)
       return
+
     state.tags.clear()
     state.user = null
   },
@@ -184,9 +195,11 @@ const TAG_KEY = /^[\w.-]{1,64}$/
 export function setErrorTag(key: string, value: ErrorTagValue): boolean {
   if (!TAG_KEY.test(key))
     return false
+
   const state = getActiveState(true)
   if (!state)
     return false
+
   state.tags.set(key, String(value).slice(0, 200))
   return true
 }

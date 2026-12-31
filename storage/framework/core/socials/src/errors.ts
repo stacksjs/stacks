@@ -56,12 +56,14 @@ export class SocialApiError extends Error {
 function untilMoment(value: string, now: number): number | undefined {
   const trimmed = value.trim()
   if (!trimmed) return undefined
+
   if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
     const number = Number(trimmed)
     if (!Number.isFinite(number)) return undefined
     // A Unix time in seconds (X, Bluesky) rather than a number of seconds to wait.
     return number > 1e9 ? Math.max(0, Math.round(number * 1000 - now)) : Math.round(number * 1000)
   }
+
   const at = Date.parse(trimmed)
   return Number.isNaN(at) ? undefined : Math.max(0, at - now)
 }
@@ -84,10 +86,12 @@ function untilMoment(value: string, now: number): number | undefined {
 export function retryAfterMs(headers: Headers, options: { rateLimited: boolean, now?: number }): number | undefined {
   const now = options.now ?? Date.now()
   const retryAfter = headers.get('retry-after')
+
   if (retryAfter) {
     const wait = untilMoment(retryAfter, now)
     if (wait !== undefined) return wait
   }
+
   if (!options.rateLimited) return undefined
 
   for (const name of ['x-rate-limit-reset', 'ratelimit-reset', 'x-ratelimit-reset']) {
@@ -97,12 +101,15 @@ export function retryAfterMs(headers: Headers, options: { rateLimited: boolean, 
   }
 
   let minutes = 0
+
   for (const name of ['x-business-use-case-usage', 'x-app-usage']) {
     const value = headers.get(name)
     if (!value) continue
+
     try {
       const usage = JSON.parse(value) as unknown
       const entries = Array.isArray(usage) ? usage : Object.values((usage ?? {}) as Record<string, unknown>).flat()
+
       for (const entry of [usage, ...entries]) {
         const estimate = Number((entry as { estimated_time_to_regain_access?: unknown } | null)?.estimated_time_to_regain_access)
         if (Number.isFinite(estimate) && estimate > minutes) minutes = estimate
@@ -110,6 +117,7 @@ export function retryAfterMs(headers: Headers, options: { rateLimited: boolean, 
     }
     catch {}
   }
+
   return minutes > 0 ? minutes * 60_000 : undefined
 }
 

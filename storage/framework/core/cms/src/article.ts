@@ -53,15 +53,18 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
     const chunk = ascii(12, 4)
     if (chunk === 'VP8 ')
       return { width: view.getUint16(26, true) & 0x3FFF, height: view.getUint16(28, true) & 0x3FFF }
+
     if (chunk === 'VP8L') {
       const b = view.getUint32(21, true)
       return { width: (b & 0x3FFF) + 1, height: ((b >> 14) & 0x3FFF) + 1 }
     }
+
     if (chunk === 'VP8X') {
       const w = bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16)
       const h = bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16)
       return { width: w + 1, height: h + 1 }
     }
+
     return null
   }
 
@@ -71,12 +74,14 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
       if (bytes[i] === 0x69 && ascii(i, 4) === 'ispe')
         return { width: view.getUint32(i + 8), height: view.getUint32(i + 12) }
     }
+
     return null
   }
 
   // JPEG: walk the markers to the first start-of-frame.
   if (bytes.length >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8) {
     let i = 2
+
     while (i + 3 < bytes.length) {
       if (bytes[i] !== 0xFF) {
         i++
@@ -87,13 +92,17 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
         i++
       if (i + 1 >= bytes.length)
         break
+
       const marker = bytes[i + 1]!
+
       if (marker === 0xD8 || marker === 0xD9 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
         i += 2
         continue
       }
+
       if (i + 3 >= bytes.length)
         break
+
       const length = view.getUint16(i + 2)
       if (length < 2)
         break
@@ -101,10 +110,12 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
       if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
         if (i + 8 >= bytes.length)
           break
+
         const width = view.getUint16(i + 7)
         const height = view.getUint16(i + 5)
         return width > 0 && height > 0 ? { width, height } : null
       }
+
       i += 2 + length
     }
   }
@@ -115,6 +126,7 @@ export function imageSize(bytes: Uint8Array): ImageSize | null {
 /** The first 64 KB is where every header above lives, AVIF's `ispe` included. */
 function readHead(file: string): Uint8Array {
   const fd = openSync(file, 'r')
+
   try {
     const buffer = new Uint8Array(65536)
     const read = readSync(fd, buffer, 0, buffer.length, 0)
@@ -136,25 +148,32 @@ const sizeCache = new Map<string, { mtime: number, size: ImageSize | null }>()
 export function publicImageResolver(publicDir: string = join(process.cwd(), 'public')): (src: string) => ImageSize | null {
   const root = normalize(publicDir + sep)
   let realRoot: string | null = null
+
   try {
     realRoot = normalize(realpathSync(publicDir) + sep)
   }
   catch {
     realRoot = null
   }
+
   return (src: string) => {
     if (!src.startsWith('/') || src.startsWith('//') || src.includes('\0'))
       return null
+
     let path: string
+
     try {
       path = normalize(join(root, decodeURIComponent(src.split(/[?#]/)[0]!)))
     }
     catch {
       return null
     }
+
     if (!path.startsWith(root) || !existsSync(path))
       return null
+
     let canonicalPath: string
+
     try {
       const resolvedRoot = realRoot ?? normalize(realpathSync(publicDir) + sep)
       canonicalPath = realpathSync(path)
@@ -164,25 +183,32 @@ export function publicImageResolver(publicDir: string = join(process.cwd(), 'pub
     catch {
       return null
     }
+
     const stat = statSync(canonicalPath)
     if (!stat.isFile())
       return null
+
     const mtime = stat.mtimeMs
     const cached = sizeCache.get(canonicalPath)
     if (cached && cached.mtime === mtime)
       return cached.size
+
     let size: ImageSize | null = null
+
     try {
       size = imageSize(readHead(canonicalPath))
     }
     catch {}
     sizeCache.delete(canonicalPath)
     sizeCache.set(canonicalPath, { mtime, size })
+
     while (sizeCache.size > MAX_SIZE_CACHE_ENTRIES) {
       const oldest = sizeCache.keys().next().value
       if (oldest === undefined) break
+
       sizeCache.delete(oldest)
     }
+
     return size
   }
 }
@@ -241,5 +267,6 @@ export function articleScript(): string {
       ? `<script type="module" data-stx-scoped>${source.slice(0, exports.index)}\n${binding}()</script>`
       : ''
   }
+
   return cachedScript
 }

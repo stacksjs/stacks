@@ -23,6 +23,7 @@ export const cacheCollector: Collector = {
       const operation = message as CacheOperation
       if (!collection || typeof operation?.key !== 'string')
         return
+
       const safeKey = operation.key
         .split(/([:/])/)
         .map(segment => (segment === ':' || segment === '/' || !looksLikeSecret(segment)) ? segment : REDACTED)
@@ -42,6 +43,7 @@ export const cacheCollector: Collector = {
     const operations = collection.list<CacheEntry>('cache')
     if (operations.length === 0)
       return undefined
+
     const count = (type: CacheEntry['type']): number => operations.filter(operation => operation.type === type).length
     return {
       hits: count('hit'),

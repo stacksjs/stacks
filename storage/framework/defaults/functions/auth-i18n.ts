@@ -248,6 +248,7 @@ export function authMessage(
     : defaultSection[field]!
   if (!values)
     return raw
+
   return raw.replace(/\{(\w+)\}/g, (match, name: string) =>
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match)
 }
@@ -262,6 +263,7 @@ export function localizeAuthHref(href: string, localePrefix: string): string {
     return href
   if (!href.startsWith('/') || href.startsWith('//'))
     return href
+
   const normalizedPrefix = localePrefix.startsWith('/')
     ? localePrefix.replace(/\/+$/, '')
     : `/${localePrefix.replace(/\/+$/, '')}`
@@ -269,5 +271,6 @@ export function localizeAuthHref(href: string, localePrefix: string): string {
     return href
   if (href === normalizedPrefix || href.startsWith(`${normalizedPrefix}/`) || href.startsWith(`${normalizedPrefix}?`))
     return href
+
   return href === '/' ? `${normalizedPrefix}/` : `${normalizedPrefix}${href}`
 }

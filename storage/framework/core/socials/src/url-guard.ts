@@ -20,14 +20,17 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
 function parseAllowedLoopbackHttp(rawUrl: string): URL | null {
   let parsed: URL
+
   try {
     parsed = new URL(rawUrl)
   }
   catch {
     return null
   }
+
   if (parsed.protocol !== 'http:' || parsed.username || parsed.password)
     return null
+
   const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
   return LOOPBACK_HOSTS.has(host) ? parsed : null
 }
@@ -51,7 +54,9 @@ export function assertSafePublicHttpsUrl(
     if (loopback)
       return loopback
   }
+
   const problem = outboundUrlProblem(rawUrl, { allowHttp: false, allowPrivate: false })
+
   if (problem) {
     if (problem.reason === 'invalid')
       throw new Error(`${label} must be a valid HTTPS URL`)
@@ -59,12 +64,15 @@ export function assertSafePublicHttpsUrl(
       throw new Error(`${label} must use https://`)
     if (problem.reason === 'credentials')
       throw new Error(`${label} must not contain embedded credentials`)
+
     throw new Error(`${label} must target a public host (private, loopback, and metadata addresses are disallowed)`)
   }
+
   const parsed = new URL(rawUrl)
   const strippedHost = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
   if (strippedHost === 'metadata.goog' || strippedHost === 'metadata.google.internal')
     throw new Error(`${label} must target a public host (private, loopback, and metadata addresses are disallowed)`)
+
   return parsed
 }
 
@@ -119,6 +127,7 @@ function pinFetchTarget(parsed: URL, address: string | undefined, init: RequestI
  */
 export async function readBoundedResponseText(response: Response, maxBytes: number, label = 'Response'): Promise<string> {
   const declared = Number(response.headers?.get('content-length') ?? Number.NaN)
+
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => {})
     throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
@@ -128,12 +137,14 @@ export async function readBoundedResponseText(response: Response, maxBytes: numb
     const text = await response.text()
     if (new TextEncoder().encode(text).byteLength > maxBytes)
       throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
+
     return text
   }
 
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -141,11 +152,14 @@ export async function readBoundedResponseText(response: Response, maxBytes: numb
         break
       if (!value || value.byteLength === 0)
         continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
         throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
       }
+
       chunks.push(value)
     }
   }
@@ -155,10 +169,12 @@ export async function readBoundedResponseText(response: Response, maxBytes: numb
 
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return textDecoder.decode(merged)
 }
 

@@ -50,6 +50,7 @@ const FATAL_CLOSE = new Set([4004, 4010, 4011, 4012, 4013, 4014])
 function isTrustedDiscordGatewayUrl(raw: unknown): raw is string {
   if (typeof raw !== 'string')
     return false
+
   try {
     const parsed = new URL(raw)
     if (parsed.protocol !== 'wss:')
@@ -58,6 +59,7 @@ function isTrustedDiscordGatewayUrl(raw: unknown): raw is string {
       return false
     if (parsed.port !== '' && parsed.port !== '443')
       return false
+
     return /(?:^|\.)discord(?:\.gg|\.com)$/i.test(parsed.hostname)
   }
   catch {
@@ -100,6 +102,7 @@ export class DiscordGateway {
       return Promise.resolve(this.ready)
     if (this.stopped)
       return Promise.reject(new Error('Discord gateway is stopped.'))
+
     if (!this.socket && !this.stopped)
       this.connect()
     return new Promise((resolve, reject) => {
@@ -120,6 +123,7 @@ export class DiscordGateway {
   connect(): void {
     if (this.stopped)
       return
+
     const url = this.sessionId && this.resumeUrl ? `${this.resumeUrl}/?encoding=json&v=9` : this.url
     const socket = new this.Socket(url)
     this.socket = socket
@@ -131,10 +135,12 @@ export class DiscordGateway {
   stop(): void {
     this.stopped = true
     this.clearHeartbeat()
+
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
+
     this.rejectReadyWaiters(new Error('Discord gateway stopped before READY.'))
     this.socket?.close()
     this.socket = null
@@ -147,6 +153,7 @@ export class DiscordGateway {
     // Guard against readyState !== OPEN (1) when a socket exposes readyState.
     if (typeof socket.readyState === 'number' && socket.readyState !== 1)
       return
+
     try {
       socket.send(JSON.stringify(payload))
     }
@@ -163,15 +170,19 @@ export class DiscordGateway {
   private onMessage(socket: WebSocket, raw: string): void {
     if (socket !== this.socket)
       return
+
     let packet: { op: number, d?: unknown, s?: number | null, t?: string | null }
+
     try {
       packet = JSON.parse(raw) as { op: number, d?: unknown, s?: number | null, t?: string | null }
     }
     catch {
       return
     }
+
     if (packet.s != null)
       this.sequence = packet.s
+
     switch (packet.op) {
       case OP.HELLO: {
         const hello = (packet.d && typeof packet.d === 'object' ? packet.d : {}) as { heartbeat_interval?: number }
@@ -197,6 +208,7 @@ export class DiscordGateway {
           this.sessionId = null
           this.sequence = null
         }
+
         if (this.reconnectTimer)
           clearTimeout(this.reconnectTimer)
         this.reconnectTimer = setTimeout(() => {
@@ -213,6 +225,7 @@ export class DiscordGateway {
           this.sessionId = dispatchData.session_id ?? null
           this.resumeUrl = isTrustedDiscordGatewayUrl(dispatchData.resume_gateway_url) ? dispatchData.resume_gateway_url : null
           this.ready = dispatchData
+
           for (const waiter of this.readyWaiters.splice(0)) {
             clearTimeout(waiter.timer)
             waiter.resolve(dispatchData)
@@ -250,6 +263,7 @@ export class DiscordGateway {
         this.socket?.close()
         return
       }
+
       this.acknowledged = false
       this.send({ op: OP.HEARTBEAT, d: this.sequence })
     }
@@ -257,6 +271,7 @@ export class DiscordGateway {
       this.jitterTimer = null
       if (this.stopped || !this.socket)
         return
+
       beat()
       this.heartbeat = setInterval(beat, interval)
       this.heartbeat.unref?.()
@@ -276,10 +291,12 @@ export class DiscordGateway {
   private onClose(socket: WebSocket, code: number, reason: string): void {
     if (socket !== this.socket)
       return
+
     this.socket = null
     this.clearHeartbeat()
     if (this.stopped)
       return
+
     if (FATAL_CLOSE.has(code)) {
       this.stopped = true
       const detail = reason || `closed with ${code}`
@@ -287,11 +304,13 @@ export class DiscordGateway {
       this.options.onAuthFailed?.(detail)
       return
     }
+
     if (code === 4007 || code === 4009) {
       // Sequence or session no longer valid: start a new session.
       this.sessionId = null
       this.sequence = null
     }
+
     const delay = Math.min(60_000, 1000 * 2 ** Math.min(this.failures++, 6))
     if (this.reconnectTimer)
       clearTimeout(this.reconnectTimer)

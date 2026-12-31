@@ -96,6 +96,7 @@ export function stacksIdempotencyKey(scope: string, ...parts: Array<string | num
   const hashed = createHash('sha256').update(tail).digest('hex').slice(0, 32)
   const compact = `${KEY_PREFIX}:${scope}:${hashed}:${KEY_VERSION}`
   if (compact.length <= MAX_KEY_LENGTH) return compact
+
   const fullHash = createHash('sha256').update(raw).digest('hex').slice(0, 48)
   return `${KEY_PREFIX}:h:${fullHash}:${KEY_VERSION}`
 }
@@ -134,6 +135,7 @@ function stableJson(value: unknown): string {
     return Number.isFinite(value.getTime()) ? JSON.stringify(value.toISOString()) : 'null'
   if (Array.isArray(value))
     return `[${value.map(item => stableJson(item === undefined ? null : item)).join(',')}]`
+
   const entries = Object.keys(value as Record<string, unknown>)
     .filter(key => (value as Record<string, unknown>)[key] !== undefined)
     .sort()

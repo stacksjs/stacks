@@ -120,6 +120,7 @@ export class GdprSubjectNotFoundError extends Error {
 async function loadPlan(models?: GdprModels, options: GdprPlanOptions = {}): Promise<GdprPlan> {
   if (models)
     return assertGdprPlan(resolveGdprPlan(models, options))
+
   const { loadGdprModels } = await import('./models')
   return assertGdprPlan(resolveGdprPlan(await loadGdprModels(), options))
 }
@@ -163,6 +164,7 @@ async function liveTables(handle: Handle = defaultHandle()): Promise<Set<string>
         : null
   if (!query)
     return null
+
   const rows = await handle.unsafe(query).execute() as Array<{ name?: string, NAME?: string }>
   return new Set(rows.map(row => String(row.name ?? row.NAME ?? '').toLowerCase()).filter(Boolean))
 }
@@ -182,6 +184,7 @@ export async function gdprTableExists(table: string, handle: Handle = defaultHan
   catch (error) {
     if (MISSING_TABLE.test(error instanceof Error ? error.message : String(error)))
       return false
+
     throw error
   }
 }
@@ -194,11 +197,13 @@ function subjectPlanFor(plan: GdprPlan): { table: string, primaryKey: string } {
 function normalizeReference(reference: number | string): { kind: 'id', value: number } | { kind: 'email', value: string } | { kind: 'uuid', value: string } {
   if (typeof reference === 'number')
     return { kind: 'id', value: reference }
+
   const trimmed = String(reference).trim()
   if (/^\d+$/.test(trimmed))
     return { kind: 'id', value: Number(trimmed) }
   if (trimmed.includes('@'))
     return { kind: 'email', value: trimmed }
+
   return { kind: 'uuid', value: trimmed }
 }
 
@@ -213,6 +218,7 @@ async function findSubject(plan: GdprPlan, reference: number | string, handle: H
   const ref = normalizeReference(reference)
 
   let row: Row | undefined
+
   if (ref.kind === 'id') {
     row = (await handle.selectFrom(table).selectAll().where(primaryKey, '=', ref.value).limit(1).execute())[0]
   }
@@ -229,6 +235,7 @@ async function findSubject(plan: GdprPlan, reference: number | string, handle: H
 
   if (!row)
     return null
+
   return { id: row[primaryKey] as number | string, email: typeof row.email === 'string' ? row.email : null }
 }
 
@@ -301,19 +308,23 @@ async function exportable(value: unknown): Promise<unknown> {
     return Number.isSafeInteger(Number(value)) ? Number(value) : value.toString()
   if (value instanceof Date)
     return value.toISOString()
+
   return value
 }
 
 async function project(model: GdprModelPlan, row: Row): Promise<Row> {
   const out: Row = {}
+
   for (const column of model.exportColumns) {
     if (column in row)
       out[column] = await exportable(row[column])
   }
+
   for (const field of model.personal) {
     if (field.export && field.column in row)
       out[field.column] = await exportable(row[field.column])
   }
+
   return out
 }
 
@@ -332,41 +343,51 @@ function same(stored: unknown, target: unknown): boolean {
     return (stored === null || stored === undefined) && (target === null || target === undefined)
   if (typeof target === 'boolean')
     return Number(stored) === Number(target)
+
   return String(stored) === String(target)
 }
 
 async function needsAnonymizing(model: GdprModelPlan, row: Row): Promise<boolean> {
   const target = targetValues(model, row)
+
   for (const { column, sensitive } of model.personal) {
     const value = row[column]
+
     if (sensitive && value != null) {
       if (!isEncrypted(value))
         return true
       if (same(await decryptValue(value, { model: model.model, table: model.table, attribute: column }), target[column]) && target[column] != null)
         continue
+
       return true
     }
+
     if (!same(value, target[column]))
       return true
   }
+
   return false
 }
 
 async function rowsToAnonymize(model: GdprModelPlan, rows: Row[]): Promise<Row[]> {
   const pending: Row[] = []
+
   for (const row of rows) {
     if (await needsAnonymizing(model, row))
       pending.push(row)
   }
+
   return pending
 }
 
 async function encryptedTargetValues(model: GdprModelPlan, row: Row): Promise<Row> {
   const values = targetValues(model, row)
+
   for (const { column, sensitive } of model.personal) {
     if (sensitive)
       values[column] = await encryptValueInPlace(values[column], column)
   }
+
   return values
 }
 
@@ -388,15 +409,18 @@ export async function anonymizedRows(modelName: string, rows: Row[], options: Gd
   const model = plan.models.find(candidate => candidate.model === modelName)
   if (!model || model.personal.length === 0)
     return rows.map(() => false)
+
   return Promise.all(rows.map(async (row) => {
     const targets = targetValues(model, row)
     const carried = model.personal.filter(field => field.column in row)
+
     for (const { column, sensitive } of carried) {
       const raw = row[column]
       const value = sensitive && isEncrypted(raw) ? await decryptValue(raw, { model: model.model, table: model.table, attribute: column }) : raw
       if (!same(value, targets[column]))
         return false
     }
+
     return carried.length > 0
   }))
 }
@@ -418,11 +442,13 @@ export async function personalColumns(modelName: string, options: GdprRunOptions
 async function anonymizeRows(handle: Handle, model: GdprModelPlan, rows: Row[]): Promise<void> {
   if (!rows.length)
     return
+
   if (model.personal.some(field => field.perRow || field.sensitive)) {
     for (const row of rows)
       await handle.updateTable(model.table).set(await encryptedTargetValues(model, row)).where(model.primaryKey, '=', row[model.primaryKey]).execute()
     return
   }
+
   const values = targetValues(model, rows[0]!)
   for (const ids of chunks(rows.map(row => row[model.primaryKey])))
     await handle.updateTable(model.table).set(values).where(model.primaryKey, 'in', ids).execute()
@@ -459,6 +485,7 @@ async function existingTables(models: GdprModelPlan[]): Promise<{ present: GdprM
   const skipped: string[] = []
   const tables = await liveTables()
   const known = new Map<string, boolean>()
+
   for (const model of models) {
     if (!known.has(model.table))
       known.set(model.table, tables ? tables.has(model.table.toLowerCase()) : await gdprTableExists(model.table))
@@ -467,6 +494,7 @@ async function existingTables(models: GdprModelPlan[]): Promise<{ present: GdprM
     else
       skipped.push(model.table)
   }
+
   return { present, skipped: [...new Set(skipped)].sort() }
 }
 
@@ -503,6 +531,7 @@ export async function exportSubjectData(reference: number | string, options: Gdp
     const rows = await matchRows(db, plans, model, subject, memo)
     if (!rows.length)
       continue
+
     data[model.model] = await Promise.all(rows.map(row => project(model, row)))
     processing[model.model] = { purpose: model.purpose, basis: model.basis, retentionDays: model.retention?.days ?? null }
   }
@@ -523,6 +552,7 @@ function erasureOrder(models: GdprModelPlan[]): GdprModelPlan[] {
       return aSelf - bSelf
     if (a.depth !== b.depth)
       return b.depth - a.depth
+
     return a.model.localeCompare(b.model)
   })
 }
@@ -552,6 +582,7 @@ export async function eraseSubject(reference: number | string, options: GdprEras
   const linked = plan.models.filter(model => model.subject)
   const { present, skipped } = await existingTables(linked)
   const plans = new Map(present.map(model => [model.model, model]))
+
   for (const model of present) {
     if (model.subject?.kind === 'via' && !plans.has(model.subject.model))
       plans.delete(model.model)
@@ -565,8 +596,10 @@ export async function eraseSubject(reference: number | string, options: GdprEras
       await matchRows(handle, plans, model, subject, memo)
 
     const changes: GdprModelChange[] = []
+
     for (const model of erasureOrder([...plans.values()])) {
       const rows = memo.get(model.model) ?? []
+
       if (model.erasure === 'delete') {
         if (!dryRun)
           await deleteRows(handle, model, rows)
@@ -589,6 +622,7 @@ export async function eraseSubject(reference: number | string, options: GdprEras
         skipped,
       })
     }
+
     return changes
   }
 
@@ -617,6 +651,7 @@ async function revokeCredentials(subjectId: number | string): Promise<boolean> {
     sessionDestroyAll?: (id: number) => Promise<void>
     forgetPasswordHistory?: (id: number) => Promise<number>
   }
+
   try {
     auth = await loadOptionalPackage<typeof auth>('@stacksjs/auth')
   }
@@ -660,6 +695,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
   if (!Number.isFinite(now.getTime())) throw new RangeError('Retention requires a valid date')
   if (options.batchSize !== undefined && (!Number.isSafeInteger(options.batchSize) || options.batchSize < 1 || options.batchSize > 10000))
     throw new RangeError('Retention batchSize must be an integer from 1 to 10000')
+
   const next: Record<string, string | number> = {}
   const plan = await loadPlan(options.models, { retentionDefaults: options.retentionDefaults ?? await gdprRetentionDefaults() })
   const policies = plan.models.filter(model => model.retention)
@@ -695,6 +731,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
 
       const size = options.batchSize ?? CHUNK
       let last: unknown = options.after?.[model.model]
+
       for (;;) {
         const handle: Handle = defaultHandle()
         let query = handle.selectFrom(model.table).selectAll().where(retention.column, '<', bound)
@@ -703,15 +740,19 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
         const page: Row[] = await query.orderBy(model.primaryKey, 'asc').limit(size).execute()
         if (!page.length)
           break
+
         const expired = page.filter((row) => {
           const at = parseSqlDateTime(row[retention.column])
           return Boolean(at && at.getTime() < cutoff.getTime())
         })
+
         const pending = retention.action === 'delete' ? expired : await rowsToAnonymize(model, expired)
         last = page[page.length - 1]![model.primaryKey]
+
         if (options.batchSize !== undefined && page.length === size) {
           if (typeof last === 'bigint') last = last.toString()
           if (typeof last !== 'string' && typeof last !== 'number') throw new TypeError('Retention requires a string or numeric primary key')
+
           next[model.model] = last
         }
 
@@ -725,12 +766,14 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
               await deleteRows(txHandle, model, pending)
             else
               await anonymizeRows(txHandle, model, pending)
+
             if (options.batchSize !== undefined) await recordAudit(txHandle, 'retention', null, actor, {
               changes: [{ model: model.model, action: retention.action, matched: expired.length, changed: pending.length }],
               cutoffs: { [model.model]: cutoff.toISOString() },
             })
           })
         }
+
         change.matched += expired.length
         change.changed += pending.length
 
@@ -745,6 +788,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
       await recordAudit(defaultHandle(), 'retention', null, actor, { changes: summarize(), cutoffs, error: error instanceof Error ? error.message : String(error) }, 'failed')
         .catch(() => {})
     }
+
     throw error
   }
 

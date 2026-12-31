@@ -90,6 +90,7 @@ export async function installTrayMenu(projects: string[], onAction: TrayActionHa
   const remove = () => {
     if (removeInstalledMenu !== remove)
       return
+
     removeInstalledMenu = undefined
     removeClick()
     globalThis.removeEventListener('craft:tray:menuAction', listener)

@@ -108,8 +108,10 @@ export class Email {
         const { path: p } = await import('@stacksjs/path')
         const viewsRoot = resolve(p.resourcesPath('views/emails'))
         const templatePath = resolve(viewsRoot, `${candidate}.html`)
+
         if (templatePath.startsWith(`${viewsRoot}${sep}`)) {
           const file = Bun.file(templatePath)
+
           if (await file.exists()) {
             const realRoot = realpathSync(viewsRoot)
             const realTarget = realpathSync(templatePath)
@@ -128,6 +130,7 @@ export class Email {
     if (this.template.includes('<')) {
       return this.template
     }
+
     const escaped = this.template
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -142,6 +145,7 @@ export class Email {
     const recipients: string[] = typeof target === 'string'
       ? (target ? [target] : [])
       : [...target]
+
     if (recipients.length === 0) {
       throw new Error('No recipient specified for email')
     }
@@ -172,6 +176,7 @@ export class Email {
       if (this.onError) {
         return this.onError(error instanceof Error ? error : new Error(String(error)))
       }
+
       throw error
     }
   }
@@ -211,10 +216,13 @@ export class Mail {
 
     // Composite drivers (failover & round-robin) resolved from config or env.
     const failoverList = this.resolveConfiguredDriverList('failover', process.env.MAIL_FAILOVER_DRIVERS)
+
     if (failoverList.length > 0) {
       this.drivers.set('failover', new FailoverEmailDriver(failoverList))
     }
+
     const roundRobinList = this.resolveConfiguredDriverList('roundRobin', process.env.MAIL_ROUND_ROBIN_DRIVERS)
+
     if (roundRobinList.length > 0) {
       this.drivers.set('round-robin', new RoundRobinEmailDriver(roundRobinList))
     }
@@ -225,6 +233,7 @@ export class Mail {
     const configuredNames: string[] = []
 
     const rawCfg = emailCfg?.[configKey]
+
     if (Array.isArray(rawCfg)) {
       for (const item of rawCfg) {
         if (typeof item === 'string' && item.trim()) configuredNames.push(item.trim())
@@ -237,10 +246,12 @@ export class Mail {
     }
 
     const resolved: EmailDriver[] = []
+
     for (const name of configuredNames) {
       const drv = this.drivers.get(name)
       if (drv) resolved.push(drv)
     }
+
     return resolved
   }
 
@@ -380,6 +391,7 @@ export class Mail {
 
     // Atomic idempotency claim (prevents TOCTOU duplicate sends under concurrency).
     const idemKey = message.idempotencyKey
+
     if (idemKey) {
       const existingInFlight = Mail.inFlightIdempotency.get(idemKey)
       if (existingInFlight)
@@ -387,9 +399,11 @@ export class Mail {
 
       const work = (async (): Promise<EmailResult> => {
         const claim = await claimEmailIdempotency(idemKey, outgoing)
+
         if (claim === 'duplicate') {
           const cached = await findEmailByIdempotencyKey(idemKey)
           if (cached) return cached
+
           return {
             success: false,
             message: `Idempotency key '${idemKey}' is already in flight`,
@@ -398,6 +412,7 @@ export class Mail {
         }
 
         let result: EmailResult
+
         try {
           // Suppression check runs after global overrides so `alwaysTo` evaluates
           // against the actual recipient.
@@ -418,10 +433,12 @@ export class Mail {
           else
             await releaseEmailIdempotency(idemKey).catch(() => {})
         }
+
         return result
       })()
 
       Mail.inFlightIdempotency.set(idemKey, work)
+
       try {
         return await work
       }
@@ -449,6 +466,7 @@ export class Mail {
   private async deliver(driver: EmailDriver, outgoing: EmailMessage): Promise<EmailResult> {
     const started = mailSentChannel.hasSubscribers ? performance.now() : 0
     const result = await driver.send(outgoing)
+
     if (mailSentChannel.hasSubscribers) {
       mailSentChannel.publish({
         message: outgoing,
@@ -478,6 +496,7 @@ export class Mail {
           log.error(`[email] a message was delivered, but its idempotency key could not be recorded: ${error instanceof Error ? error.message : String(error)}`)
           return
         }
+
         await new Promise(resolve => setTimeout(resolve, attempt * 100))
       }
     }
@@ -503,11 +522,13 @@ export class Mail {
     if (!this.drivers.has(driver)) {
       throw new Error(`Email driver '${driver}' is not available`)
     }
+
     const instance = new Mail({ defaultDriver: driver })
     // Carry over custom-registered drivers and global overrides
     for (const [name, drv] of this.drivers.entries()) {
       instance.drivers.set(name, drv)
     }
+
     instance._alwaysTo = this._alwaysTo
     instance._alwaysFrom = this._alwaysFrom
     instance._alwaysReplyTo = this._alwaysReplyTo
@@ -559,9 +580,11 @@ export class Mail {
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
       let pending = job('SendEmailJob', payload).onQueue(queueName)
+
       if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
         pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
+
       await pending.dispatch()
     }, { context: 'queue', queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
@@ -579,9 +602,11 @@ export class Mail {
       let pending = job('SendEmailJob', payload)
         .onQueue(queueName)
         .delay(delaySeconds)
+
       if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
         pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
+
       await pending.dispatch()
     }
 
@@ -611,9 +636,11 @@ export class Mail {
     await this.dispatchOrFallback(message, async () => {
       const { job } = await import('@stacksjs/queue')
       let pending = job('SendEmailJob', payload).onQueue(queueName)
+
       if (payload.connection && typeof (pending as unknown as { onConnection?: (c: string) => typeof pending }).onConnection === 'function') {
         pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
+
       await pending.dispatch()
     }, { context: 'queueOn', queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
@@ -644,6 +671,7 @@ export class Mail {
         { ...logExtra, reason },
       )
     }
+
     await this.sendOrFail(message)
   }
 }
@@ -652,6 +680,7 @@ function normalizeSingleAddress(address: string | EmailAddress, name?: string): 
   if (typeof address === 'string') {
     return name ? { address, name } : { address }
   }
+
   return name ? { ...address, name } : { ...address }
 }
 
@@ -669,16 +698,19 @@ function normalizeSingleAddress(address: string | EmailAddress, name?: string): 
 function hasReplyTo(replyTo: EmailMessage['replyTo']): boolean {
   if (Array.isArray(replyTo))
     return replyTo.length > 0
+
   return Boolean(replyTo)
 }
 
 async function checkSuppressionForFirstRecipient(message: EmailMessage): Promise<string | null> {
   const recipients = collectRecipientAddresses(message)
   if (recipients.length === 0) return null
+
   for (const addr of recipients) {
     const matched = await checkSuppressionFor(addr, message.tag)
     if (matched) return matched
   }
+
   return null
 }
 
@@ -694,9 +726,11 @@ function collectRecipientAddresses(message: EmailMessage): string[] {
     if (v && typeof v === 'object' && 'address' in v && typeof (v as { address: unknown }).address === 'string')
       out.push((v as { address: string }).address)
   }
+
   for (const field of ['to', 'cc', 'bcc'] as const) {
     const v = (message as unknown as Record<string, unknown>)[field]
     if (!v) continue
+
     if (Array.isArray(v)) {
       for (const item of v) pushOne(item)
     }
@@ -704,6 +738,7 @@ function collectRecipientAddresses(message: EmailMessage): string[] {
       pushOne(v)
     }
   }
+
   return out
 }
 
@@ -714,6 +749,7 @@ function collectRecipientAddresses(message: EmailMessage): string[] {
 // its `await import('~/config/*')` chain. Deferring the read to first method
 // call sidesteps the cycle entirely without changing the public API.
 let _mail: Mail | undefined
+
 function getMail(): Mail {
   if (!_mail) {
     // An app that named a mailer keeps it. One that did not, and is connected
@@ -729,6 +765,7 @@ function getMail(): Mail {
     })
     _mail = new Mail({ defaultDriver: driver })
   }
+
   return _mail
 }
 

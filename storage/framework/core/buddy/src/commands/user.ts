@@ -154,6 +154,7 @@ export async function suspectAccounts(rows: Array<Record<string, unknown>>): Pro
     const reason = problem ? AUDIT_REASONS[problem] : undefined
     if (!problem || !reason)
       continue
+
     found.push({
       id: row.id,
       email: String(row.email ?? ''),
@@ -199,6 +200,7 @@ export interface NamedAccount {
 export async function findNamedAccount(value: string): Promise<NamedAccount | undefined> {
   const named = String(value ?? '').trim()
   let row: Record<string, unknown> | undefined
+
   if (/^[1-9]\d*$/.test(named) && Number.isSafeInteger(Number(named))) {
     const { db } = await import('@stacksjs/database')
     row = await db.selectFrom('users').select(['id', 'email']).where('id', '=', Number(named)).executeTakeFirst() as Record<string, unknown> | undefined
@@ -207,6 +209,7 @@ export async function findNamedAccount(value: string): Promise<NamedAccount | un
     const { findAuthUserRowByEmail } = await import('@stacksjs/auth')
     row = await findAuthUserRowByEmail(named)
   }
+
   return row ? { id: Number(row.id), email: String(row.email ?? '') } : undefined
 }
 
@@ -240,15 +243,19 @@ const accountMarks: AccountMarkStore = {
  */
 export async function markAccount(id: number, marks: AccountMarks, store: AccountMarkStore = accountMarks): Promise<string[]> {
   const done: string[] = []
+
   if (marks.verified) {
     await store.verify(id)
     done.push('Marked the email address as verified')
   }
+
   if (marks.mustChangePassword) {
     if (!await store.requirePasswordChange(id))
       throw new Error('The account could not be told to change its password.')
+
     done.push('They choose a new password at the next sign-in')
   }
+
   return done
 }
 
@@ -260,6 +267,7 @@ export function accountStatusMessage(account: NamedAccount, change: 'disable' | 
     return `${account.email} is not disabled. Nothing changed.`
   if (change === 'enable')
     return `Enabled ${account.email}. It can sign in again; the sessions, tokens and API keys it had stay revoked.`
+
   const keys = result.revokedApiKeys === 1 ? '1 API key was' : `${result.revokedApiKeys} API keys were`
   return `Disabled ${account.email}. It cannot sign in, its sessions and tokens are revoked, and ${keys} revoked.`
 }
@@ -274,6 +282,7 @@ export function accountStatusMessage(account: NamedAccount, change: 'disable' | 
  */
 async function changeAccountStatus(account: string, change: 'disable' | 'enable'): Promise<void> {
   const found = await findNamedAccount(account)
+
   if (!found) {
     await log.error(`No account has the id or email address \`${account}\`.`)
     await log.flush()
@@ -282,6 +291,7 @@ async function changeAccountStatus(account: string, change: 'disable' | 'enable'
 
   const { disableUser, enableUser, securityEventsSettled } = await import('@stacksjs/auth')
   let result: AccountStatusChange | null
+
   try {
     result = change === 'disable' ? await disableUser(found.id) : await enableUser(found.id)
   }
@@ -290,6 +300,7 @@ async function changeAccountStatus(account: string, change: 'disable' | 'enable'
     await log.flush()
     process.exit(ExitCode.FatalError)
   }
+
   await securityEventsSettled()
 
   if (!result) {
@@ -345,6 +356,7 @@ export function user(buddy: CLI): void {
       }
 
       const existed = Boolean(account)
+
       if (existed) {
         // A query-builder update runs no model setter: hash it here.
         const { make } = await import('@stacksjs/security')
@@ -366,6 +378,7 @@ export function user(buddy: CLI): void {
         await log.flush()
         process.exit(ExitCode.FatalError)
       }
+
       log.success(`${existed ? 'Updated' : 'Created'} ${address}`)
 
       if (options.withoutTwoFactor && account?.id) {
@@ -393,6 +406,7 @@ export function user(buddy: CLI): void {
       }
 
       let roleFailed = false
+
       if (options.role) {
         const { createBqbRbacStore, Rbac, seedDefaultRoles } = await import('@stacksjs/auth')
 
@@ -409,6 +423,7 @@ export function user(buddy: CLI): void {
 
           if (account?.id == null)
             throw new Error('Could not resolve account id after creation.')
+
           await Rbac.assignRole({ id: Number(account.id) }, options.role)
           log.success(`Assigned the ${options.role} role`)
         }
@@ -469,11 +484,13 @@ export function user(buddy: CLI): void {
     .example('buddy user:require-password-change colleague@example.com')
     .action(async (account: string) => {
       const found = await findNamedAccount(account)
+
       if (!found) {
         await log.error(`No account has the id or email address \`${account}\`.`)
         await log.flush()
         process.exit(ExitCode.FatalError)
       }
+
       try {
         await markAccount(found.id, { mustChangePassword: true })
       }
@@ -482,6 +499,7 @@ export function user(buddy: CLI): void {
         await log.flush()
         process.exit(ExitCode.FatalError)
       }
+
       log.success(`${found.email} chooses a new password before it can do anything else. Its current password still signs in.`)
       await log.flush()
       process.exit(ExitCode.Success)

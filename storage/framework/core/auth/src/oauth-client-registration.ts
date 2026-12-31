@@ -158,12 +158,14 @@ export function validateOAuthClientRegistration(
   }
 
   const scopes = explicitUnique('scope', input.scopes, { required: true })
+
   for (const scope of scopes) {
     if (!provider.scopes[scope])
       reject(`OAuth client requested an unregistered scope: ${scope}`)
   }
 
   const resources = explicitUnique('resource', input.resources)
+
   for (const resource of resources) {
     if (!provider.resources[resource])
       reject(`OAuth client requested an unregistered resource: ${resource}`)
@@ -258,6 +260,7 @@ export async function loadOAuthAuthorizationClientDetails(clientId: string): Pro
   const name = typeof stored?.row.name === 'string' ? stored.row.name.trim() : ''
   if (!stored || !name || name.length > 100 || /[\u0000-\u001F\u007F]/.test(name))
     return null
+
   return { ...stored.client, name }
 }
 
@@ -283,6 +286,7 @@ export async function listOAuthClients(ownerId: number): Promise<ManagedOAuthCli
     const createdAt = parseSqlDateTime(row.created_at)
     if (!client || !Number.isSafeInteger(storedOwnerId) || storedOwnerId !== ownerId || !createdAt)
       return []
+
     return [{
       id,
       ownerId,
@@ -375,12 +379,14 @@ export async function updateOAuthClient(
     ])
     if (mutationCount(updated) !== 1)
       return null
+
     if (policyChanged)
       await revokeOAuthClientAuthorizationState(trx, sql, clientId, now)
     return { changed: true, client }
   })
   if (!result)
     return null
+
   if (result.changed)
     markContextWrote()
   return result.client
@@ -403,6 +409,7 @@ export async function withAuthenticatedOAuthTokenClient<T>(
       await verifyHash(secret.slice(0, 32), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
       return false
     }
+
     return verifyHash(secret, storedHash)
   }
   const lock = sql.isPostgres ? ' FOR SHARE' : sql.isMysql ? ' LOCK IN SHARE MODE' : ''
@@ -416,18 +423,22 @@ export async function withAuthenticatedOAuthTokenClient<T>(
     `, [id]) as unknown as StoredOAuthClient[]
     const row = rows[0]
     const client = oauthAuthorizationClientFromStored(row, id)
+
     if (!row || !client || client.revoked) {
       if (clientSecret)
         await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
       return null
     }
+
     if (client.type === 'public') {
       if (clientSecret !== undefined) {
         await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
         return null
       }
+
       return complete(client)
     }
+
     if (!clientSecret || !row.secret) {
       if (clientSecret)
         await verifyHash(clientSecret.slice(0, 72), DUMMY_CLIENT_SECRET_HASH).catch(() => false)
@@ -439,6 +450,7 @@ export async function withAuthenticatedOAuthTokenClient<T>(
     catch {
       return null
     }
+
     return verified ? complete(client) : null
   })
 }
@@ -458,9 +470,11 @@ export async function registerOAuthClient(
 /** Provider-controlled anonymous clients cannot acquire owner-management authority. */
 export async function registerDynamicOAuthClient(provider: ResolvedOAuthProviderConfig, input: OAuthClientRegistrationInput): Promise<RegisteredOAuthClientResult> {
   input = validateOAuthClientRegistration(provider, input)
+
   if (!provider.dynamicRegistration || input.grantTypes.some(grant => !['authorization_code', 'refresh_token'].includes(grant))
     || !input.redirectUris.length || input.redirectUris.some(uri => !provider.dynamicRegistration!.allowedRedirectOrigins.includes(new URL(uri).origin)))
     throw new OAuthClientRegistrationError('Dynamic client registration is not allowed for this client.')
+
   return persistOAuthClient(provider, null, input)
 }
 
@@ -513,7 +527,9 @@ async function persistOAuthClient(provider: ResolvedOAuthProviderConfig, ownerId
         personal_access_client, password_client, revoked, created_at
       FROM oauth_clients WHERE id = ${sql.param(1)} LIMIT 1
     `, [id]) as StoredOAuthClient[]
+
     const row = rows[0]
+
     if (!row
       || String(row.user_id) !== String(ownerId)
       || row.name !== client.name
@@ -574,6 +590,7 @@ export async function rotateOAuthClientSecret(ownerId: number, clientId: number)
       revoked: boolean | number
     }>
     const client = rows[0]
+
     if (!client
       || client.client_type !== 'confidential'
       || client.token_endpoint_auth_method !== 'client_secret_basic'
@@ -591,11 +608,13 @@ export async function rotateOAuthClientSecret(ownerId: number, clientId: number)
     `, [storedSecret, now, clientId, ownerId, 'confidential', 'client_secret_basic', active])
     if (mutationCount(changed) !== 1)
       return false
+
     await revokeOAuthClientAuthorizationState(trx, sql, clientId, now)
     return true
   })
   if (!rotated)
     return null
+
   markContextWrote()
   return plainTextSecret
 }

@@ -36,8 +36,10 @@ function printChanges(changes: ChangeRow[], dryRun: boolean): void {
     process.stdout.write('  Nothing declared for this request.\n')
     return
   }
+
   const verb = dryRun ? 'would change' : 'changed'
   const width = Math.max(...changes.map(change => change.model.length))
+
   for (const change of changes) {
     const fields = change.fields.length ? `  (${change.fields.join(', ')})` : ''
     process.stdout.write(`  ${change.model.padEnd(width)}  ${change.action.padEnd(9)}  ${String(change.matched).padStart(5)} matched  ${String(change.changed).padStart(5)} ${verb}${fields}\n`)
@@ -76,6 +78,7 @@ export function gdpr(buddy: CLI): void {
     .action(async (subject: string, options: { out?: string }) => {
       const { exportSubjectData } = await import('@stacksjs/orm')
       let result
+
       try {
         result = await exportSubjectData(subject, { actor: 'cli' })
       }
@@ -84,6 +87,7 @@ export function gdpr(buddy: CLI): void {
       }
 
       const json = `${JSON.stringify(result, null, 2)}\n`
+
       if (options.out) {
         const file = resolve(process.cwd(), options.out)
         mkdirSync(dirname(file), { recursive: true })
@@ -93,6 +97,7 @@ export function gdpr(buddy: CLI): void {
       else {
         process.stdout.write(json)
       }
+
       await log.flush()
       process.exit(ExitCode.Success)
     })
@@ -109,6 +114,7 @@ export function gdpr(buddy: CLI): void {
       // Always preview first: the confirmation is only worth anything if it
       // says what it is confirming.
       let preview
+
       try {
         preview = await eraseSubject(subject, { dryRun: true })
       }
@@ -131,8 +137,10 @@ export function gdpr(buddy: CLI): void {
       if (!options.yes) {
         if (isCI || !hasTTY)
           return fail('Refusing to erase without confirmation in a non-interactive environment. Re-run with --yes.')
+
         await log.flush()
         const proceed = await confirm({ message: 'Erase this subject? This cannot be undone.', initial: false })
+
         if (!proceed) {
           log.info('Cancelled. Nothing was changed.')
           await log.flush()
@@ -141,6 +149,7 @@ export function gdpr(buddy: CLI): void {
       }
 
       let result
+
       try {
         result = await eraseSubject(subject, { actor: 'cli' })
       }
@@ -163,6 +172,7 @@ export function gdpr(buddy: CLI): void {
     .action(async (options: { dryRun?: boolean }) => {
       const { pruneRetainedData } = await import('@stacksjs/orm')
       let result
+
       try {
         result = await pruneRetainedData({ dryRun: options.dryRun === true, actor: 'cli' })
       }
@@ -179,6 +189,7 @@ export function gdpr(buddy: CLI): void {
           process.stdout.write(`  Not in this database: ${result.skipped.join(', ')}\n`)
         log.info(result.dryRun ? 'Dry run: nothing was changed.' : 'Retention applied.')
       }
+
       await log.flush()
       process.exit(ExitCode.Success)
     })
@@ -194,21 +205,27 @@ export function gdpr(buddy: CLI): void {
     .action(async (options: { format?: string, out?: string, stdout?: boolean, check?: boolean }) => {
       const format = options.format === 'json' ? 'json' : 'markdown'
       const file = registerPath(format, options.out)
+
       if (options.check) {
         if (!existsSync(file))
           return fail(`${file} does not exist. Run \`buddy gdpr:register\` and commit it.`)
+
         const rendered = await renderRegister(format)
         if (readFileSync(file, 'utf8') !== rendered)
           return fail(`${file} is out of date with the model declarations. Run \`buddy gdpr:register\` and commit the result.`)
+
         log.success(`${file} is current.`)
         await log.flush()
         process.exit(ExitCode.Success)
       }
+
       const rendered = await renderRegister(format)
+
       if (options.stdout) {
         process.stdout.write(rendered)
         process.exit(ExitCode.Success)
       }
+
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, rendered)
       log.success(`Wrote ${file}`)

@@ -59,6 +59,7 @@ const refusalMessages: Record<WafRefusal['reason'], string> = {
 async function refuse(request: Request, settings: WafSecurityOptions, info: WafRefusal): Promise<never> {
   if (settings.refusal)
     throw await settings.refusal(info, request)
+
   throw new HttpError(info.status, refusalMessages[info.reason])
 }
 
@@ -71,6 +72,7 @@ function fromProject(file: string): string {
 function engineFor(settings: WafSecurityOptions): Waf {
   const key = JSON.stringify(settings)
   let waf = engines.get(key)
+
   if (!waf) {
     waf = new Waf({
       ...settings,
@@ -82,6 +84,7 @@ function engineFor(settings: WafSecurityOptions): Waf {
       log.warn(`[waf] ${warning}`)
     engines.set(key, waf)
   }
+
   return waf
 }
 
@@ -98,6 +101,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
     return null
 
   let waf: Waf
+
   try {
     waf = engineFor(settings)
   }
@@ -112,6 +116,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
 
   const url = new URL(request.url)
   const body = await bodyPrefix(request, waf.maxBodyBytes)
+
   if (body.oversized) {
     // Past maxBodyBytes the engine sees only the start, so padding a request
     // would carry anything past every rule. Blocking refuses it; detection
@@ -137,6 +142,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
     if (decision.enforced)
       await refuse(request, settings, { status: decision.status ?? 403, ruleId: decision.ruleId, reason: 'rule' })
   }
+
   return decision
 }
 
@@ -158,6 +164,7 @@ async function bodyPrefix(request: Request, limit: number): Promise<{ bytes?: Ui
     return { oversized: true }
 
   const buffered = (request as { _rawBody?: unknown })._rawBody
+
   if (typeof buffered === 'string') {
     const all = new TextEncoder().encode(buffered)
     return { bytes: all.subarray(0, limit), oversized: all.length > limit }
@@ -171,23 +178,28 @@ async function bodyPrefix(request: Request, limit: number): Promise<{ bytes?: Ui
     // Reconstruct from parsed body fields if available so WAF still inspects it.
     const parsed = (request as { jsonBody?: unknown, formBody?: unknown }).jsonBody
       ?? (request as { jsonBody?: unknown, formBody?: unknown }).formBody
+
     if (parsed !== undefined) {
       const serialized = new TextEncoder().encode(JSON.stringify(parsed))
       return { bytes: serialized.subarray(0, limit), oversized: serialized.length > limit }
     }
+
     return { oversized: false }
   }
 
   const reader = request.clone().body!.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
+
   while (size <= limit) {
     const { done, value } = await reader.read()
     if (done)
       break
+
     chunks.push(value)
     size += value.length
   }
+
   const oversized = size > limit
   // Cancelled so this branch stops buffering what the action goes on to read,
   // and not awaited: a tee branch's cancel settles only once both branches
@@ -198,12 +210,15 @@ async function bodyPrefix(request: Request, limit: number): Promise<{ bytes?: Ui
 
   const bytes = new Uint8Array(Math.min(size, limit))
   let offset = 0
+
   for (const chunk of chunks) {
     if (offset >= bytes.length)
       break
+
     const part = chunk.subarray(0, bytes.length - offset)
     bytes.set(part, offset)
     offset += part.length
   }
+
   return { bytes, oversized }
 }

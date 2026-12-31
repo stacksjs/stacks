@@ -116,16 +116,20 @@ export abstract class AbstractProvider implements ProviderInterface {
     if (typeof url !== 'string' || url.length === 0) {
       throw new Error('[socials] setRedirectUrl requires a non-empty string')
     }
+
     let parsed: URL
+
     try {
       parsed = new URL(url)
     }
     catch {
       throw new Error(`[socials] setRedirectUrl: invalid URL: ${url}`)
     }
+
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new Error(`[socials] setRedirectUrl protocol must be http(s)://, got ${parsed.protocol}`)
     }
+
     this.redirectUrl = url
     return this
   }
@@ -141,6 +145,7 @@ export abstract class AbstractProvider implements ProviderInterface {
   public withState(state: string): this {
     if (typeof state !== 'string' || state.length === 0)
       throw new Error('[socials] withState requires a non-empty string')
+
     this._state = state
     return this
   }
@@ -193,9 +198,11 @@ export abstract class AbstractProvider implements ProviderInterface {
     }
     catch {
       let diff = 0
+
       for (let i = 0; i < expected.length; i++) {
         diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i)
       }
+
       return diff === 0
     }
   }

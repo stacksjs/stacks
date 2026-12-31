@@ -73,6 +73,7 @@ export function driverOptions(
     return credentials.service ? { service: credentials.service } : {}
   if (platform === 'linkedin')
     return credentials.apiVersion ? { apiVersion: credentials.apiVersion } : {}
+
   return {}
 }
 
@@ -83,6 +84,7 @@ export function driverOptions(
  */
 export function blueskyTargetOptions(options: SocialDriverOptions, session: { service?: string }): SocialDriverOptions {
   if (options.service || !session.service) return options
+
   return { ...options, service: session.service }
 }
 

@@ -67,5 +67,6 @@ export function oauthAuthorizationRequestErrorResponse(
 ): Response | null {
   if (error.redirectUri === null)
     return null
+
   return redirectResponse(error.redirectUri, { error: error.code }, error.state, issuer)
 }

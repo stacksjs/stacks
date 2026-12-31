@@ -32,6 +32,7 @@ export interface PrintDeviceSummary {
 function printDeviceTimestamp(input: unknown, source: string): number {
   if (input === 0 || input === '0')
     return 0
+
   return new Date(commerceTimestamp(input, source, 'last_ping')).getTime()
 }
 

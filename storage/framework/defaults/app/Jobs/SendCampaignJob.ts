@@ -94,6 +94,7 @@ export default new Job({
         .where('status', '=', campaign.status)
         .executeTakeFirst()
       const affected = Number((updated as { numUpdatedRows?: number | bigint } | undefined)?.numUpdatedRows ?? 0)
+
       if (affected === 0) {
         log.warn(`[SendCampaign] Skipping campaign ${campaign.id}: claimed concurrently by another worker`)
         return { sent: 0, skipped: true }
@@ -119,6 +120,7 @@ export default new Job({
 
     for (let offset = 0; offset < recipients.length; offset += chunkSize) {
       const currentCampaign = await Campaign.find(campaign.id)
+
       if (!currentCampaign || ['cancelled', 'sent', 'paused'].includes(currentCampaign.status)) {
         log.warn(`[SendCampaign] Stopping campaign ${campaign.id} in status '${currentCampaign?.status || 'missing'}'`)
         return { sent, failed, stopped: true }
@@ -131,11 +133,13 @@ export default new Job({
         .map(r => r.subscriberId)
         .filter((id): id is number => typeof id === 'number' || typeof id === 'string')
       const existingBySubscriber = new Map<string, Awaited<ReturnType<typeof CampaignSend.create>>>()
+
       if (subscriberIds.length > 0) {
         const existingRows = await CampaignSend
           .where('campaign_id', campaign.id)
           .whereIn('subscriber_id', subscriberIds)
           .get()
+
         if (Array.isArray(existingRows)) {
           for (const row of existingRows) {
             existingBySubscriber.set(String(row.subscriber_id), row)
@@ -169,6 +173,7 @@ export default new Job({
 
         let html: string
         let text: string | undefined
+
         if (typeof effectiveTemplate === 'string' && effectiveTemplate.trimStart().startsWith('<')) {
           // Raw HTML passed directly on the campaign/variant — skip template file lookup.
           html = effectiveTemplate
@@ -256,6 +261,7 @@ export default new Job({
     }
 
     const completedCampaign = await Campaign.find(campaign.id)
+
     if (!completedCampaign || ['cancelled', 'paused'].includes(completedCampaign.status)) {
       log.warn(`[SendCampaign] Not completing ${completedCampaign?.status || 'missing'} campaign ${campaign.id}`)
       return { sent, failed, stopped: true }
@@ -270,6 +276,7 @@ export default new Job({
     }
 
     let totalSentCount = sent
+
     try {
       const countRow = await db
         .selectFrom('campaign_sends')

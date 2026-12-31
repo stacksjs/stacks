@@ -26,15 +26,18 @@ interface BedrockAwsModule {
 // boot. With this shim, modules that don't actually call the helpers
 // below load fine, and callers who do use Bedrock get a clear error.
 let _client: BedrockClientLike | null = null
+
 async function getClient(): Promise<BedrockClientLike> {
   if (_client)
     return _client
+
   const mod = await import('@stacksjs/ts-cloud/aws') as BedrockAwsModule
   if (!mod?.BedrockClient) {
     throw new Error(
       '@stacksjs/ts-cloud/aws does not export BedrockClient - rebuild ts-cloud or remove the AI dependency.',
     )
   }
+
   _client = new mod.BedrockClient(bedrockRegion())
   return _client
 }

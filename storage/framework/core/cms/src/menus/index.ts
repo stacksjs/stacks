@@ -79,8 +79,10 @@ export async function fetchMenuTree(siteId: number, handle: string): Promise<Men
   const roots: MenuTreeItem[] = []
 
   const parentById = new Map<number, number | null>()
+
   for (const row of rows) {
     const item = toItem(row)
+
     if (item) {
       byId.set(row.id, item)
       parentById.set(row.id, row.parent_id ?? null)
@@ -90,12 +92,15 @@ export async function fetchMenuTree(siteId: number, handle: string): Promise<Men
   const wouldCycle = (itemId: number, parentId: number): boolean => {
     let cursor: number | null | undefined = parentId
     const seen = new Set<number>([itemId])
+
     while (cursor != null) {
       if (seen.has(cursor))
         return true
+
       seen.add(cursor)
       cursor = parentById.get(cursor)
     }
+
     return false
   }
 
@@ -106,6 +111,7 @@ export async function fetchMenuTree(siteId: number, handle: string): Promise<Men
 
     const parentId = row.parent_id
     const parent = parentId && !wouldCycle(row.id, parentId) ? byId.get(parentId) : undefined
+
     if (parent) {
       parent.children.push(item)
     }

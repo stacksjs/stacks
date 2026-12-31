@@ -52,6 +52,7 @@ export default new Action({
     catch (error) {
       if (error instanceof RemoteCommandError)
         return response.json({ message: error.message }, error.status)
+
       throw error
     }
   },

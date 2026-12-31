@@ -53,6 +53,7 @@ export function declaredPantryRange(cwd: string): { range: string, file: string 
     const path = join(cwd, file)
     if (!existsSync(path))
       continue
+
     try {
       const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, Record<string, string> | undefined>
       const range = manifest.dependencies?.['ts-pantry'] ?? manifest.devDependencies?.['ts-pantry']
@@ -63,6 +64,7 @@ export function declaredPantryRange(cwd: string): { range: string, file: string 
       // An unreadable manifest declares nothing; the next one may.
     }
   }
+
   return undefined
 }
 
@@ -75,14 +77,17 @@ export function declaredPantryWorkflowVersions(cwd: string): Array<{ file: strin
   const workflowDir = join(cwd, '.github/workflows')
   if (!existsSync(workflowDir))
     return versions
+
   const files = readdirSync(workflowDir)
     .filter(name => (name.endsWith('.yml') || name.endsWith('.yaml')) && !WORKFLOW_PIN_EXCLUSIONS.has(name))
     .sort()
+
   for (const name of files) {
     const file = `.github/workflows/${name}`
     const workflow = Bun.YAML.parse(readFileSync(join(workflowDir, name), 'utf8')) as {
       jobs?: Record<string, { steps?: Array<{ uses?: string, with?: { version?: unknown } }> }>
     } | null
+
     for (const [job, config] of Object.entries(workflow?.jobs ?? {})) {
       for (const step of config.steps ?? []) {
         if (step.uses?.startsWith('pantry-pm/pantry/packages/action@'))
@@ -90,11 +95,13 @@ export function declaredPantryWorkflowVersions(cwd: string): Array<{ file: strin
       }
     }
   }
+
   return versions
 }
 
 function probeVersion(bin: string, options: PantryToolchainOptions): { exitCode: number, stdout: string, missing?: boolean } {
   const env = options.env ?? process.env
+
   try {
     const result = Bun.spawnSync([bin, '--version'], { cwd: options.cwd, env, stdout: 'pipe', stderr: 'pipe', timeout: options.timeoutMs ?? 15_000 })
     return { exitCode: result.exitCode ?? 1, stdout: `${result.stdout.toString()}${result.stderr.toString()}` }
@@ -158,8 +165,10 @@ export function resolvePantryToolchain(options: PantryToolchainOptions): PantryT
         { file: 'storage/framework/core/buddy/src/commands/setup.ts', job: 'setup', pattern: /PINNED_PANTRY_VERSION\s*=\s*['"]([0-9.]+)['"]/ },
         { file: 'storage/framework/core/buddy/src/workflow-template.ts', job: 'workflow-template', pattern: /config\.pantry\s*\?\?\s*['"]([0-9.]+)['"]/ },
       ]
+
       for (const { file, job, pattern } of filePins) {
         const filePath = join(options.cwd, file)
+
         if (existsSync(filePath)) {
           pins.push({
             file,
@@ -168,8 +177,10 @@ export function resolvePantryToolchain(options: PantryToolchainOptions): PantryT
           })
         }
       }
+
       const mismatches = pins
         .filter(pin => !/^\d+\.\d+\.\d+$/.test(pin.version) || !Bun.semver.satisfies(pin.version, declared.range))
+
       if (mismatches.length) return {
         ok: false,
         bin,

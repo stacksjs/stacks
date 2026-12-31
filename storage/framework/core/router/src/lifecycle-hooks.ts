@@ -139,7 +139,9 @@ export function resetShutdownHooks(): void {
 export function warnOnMultipleRouterInstances(): boolean {
   if (loadedRouterInstances.size <= 1)
     return false
+
   const g = globalThis as Record<symbol, unknown>
+
   if (!g[MULTI_INSTANCE_WARNED_KEY]) {
     g[MULTI_INSTANCE_WARNED_KEY] = true
     const paths = [...loadedRouterInstances].map(p => `    - ${p}`).join('\n')
@@ -151,5 +153,6 @@ export function warnOnMultipleRouterInstances(): boolean {
       + `Loaded instances:\n${paths}`,
     )
   }
+
   return true
 }

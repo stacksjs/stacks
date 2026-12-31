@@ -150,6 +150,7 @@ export function adyenSigningPayload(item: NotificationItem): string {
 export function adyenSignature(item: NotificationItem, hmacKey: string): string {
   if (!hmacKey || hmacKey.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hmacKey))
     throw new Error('Adyen HMAC key must be a non-empty even-length hexadecimal string.')
+
   return createHmac('sha256', Buffer.from(hmacKey, 'hex')).update(adyenSigningPayload(item), 'utf8').digest('base64')
 }
 
@@ -166,6 +167,7 @@ export class AdyenDriver implements PaymentDriver {
       throw new Error('The Adyen payment driver needs a merchant account: set ADYEN_MERCHANT_ACCOUNT or payment.adyen.merchantAccount.')
     if (config.environment === 'live' && !config.liveUrlPrefix)
       throw new Error('Adyen live requests go to your account\'s own endpoint: set ADYEN_LIVE_URL_PREFIX or payment.adyen.liveUrlPrefix.')
+
     this.config = config
     this.fetch = options.fetch ?? fetch
   }
@@ -206,8 +208,10 @@ export class AdyenDriver implements PaymentDriver {
 
     if (response.status === 204)
       return undefined as T
+
     const text = await response.text()
     let body: unknown
+
     if (text) {
       try {
         body = JSON.parse(text)
@@ -215,29 +219,35 @@ export class AdyenDriver implements PaymentDriver {
       catch {
         if (!response.ok)
           throw new PaymentProviderError('adyen', response.status, response.statusText || text.slice(0, 200), null)
+
         throw new PaymentProviderError('adyen', response.status, 'Invalid JSON response from Adyen API', null)
       }
     }
+
     if (!response.ok) {
       const error = body as { message?: string, errorCode?: string } | undefined
       throw new PaymentProviderError('adyen', response.status, error?.message ?? response.statusText, error?.errorCode ?? null)
     }
+
     return body as T
   }
 
   /** Refuse a return URL off the application's origin or with an unsafe scheme. */
   private assertReturnUrl(url: string, label: string): void {
     let target: URL
+
     try {
       target = new URL(url)
     }
     catch {
       throw new TypeError(`${label} is not a valid URL: ${url}`)
     }
+
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
     if (!this.config.appUrl || !this.config.appUrl.trim())
       throw new TypeError(`${label} cannot be verified because payment.adyen.appUrl (APP_URL) is not configured`)
+
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -282,6 +292,7 @@ export class AdyenDriver implements PaymentDriver {
   async createPayment(payer: Payer, amount: Money, options: CreatePaymentOptions = {}): Promise<PaymentResult> {
     if (!options.returnUrl)
       throw new TypeError('An Adyen payment session needs a returnUrl: where the payer comes back after authenticating.')
+
     this.assertReturnUrl(options.returnUrl, 'returnUrl')
     const session = await this.request<{ id: string, sessionData: string }>('POST', '/sessions', {
       body: {
@@ -345,12 +356,15 @@ export class AdyenDriver implements PaymentDriver {
       throw new PaymentUnsupportedError('adyen', 'automatic tax', 'Adyen does not calculate tax; price each line including it')
     if (!request.currency)
       throw new TypeError('An Adyen checkout needs a currency.')
+
     const allowedPaymentMethods = request.paymentMethods?.map((method) => {
       const adyen = ADYEN_PAYMENT_METHODS[method]
       if (!adyen)
         throw new PaymentUnsupportedError('adyen', `the ${method} payment method`, 'name it in Adyen\'s own terms through the Customer Area, or offer card and sepa_debit')
+
       return adyen
     })
+
     this.assertReturnUrl(request.successUrl, 'successUrl')
 
     const lines = request.lines.map((line) => {
@@ -360,15 +374,18 @@ export class AdyenDriver implements PaymentDriver {
         throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1).`)
       if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount < 0)
         throw new TypeError(`Checkout line "${line.name}" unitAmount must be a non-negative safe integer (>= 0).`)
+
       const lineTotal = line.unitAmount * line.quantity
       if (!Number.isSafeInteger(lineTotal))
         throw new RangeError(`Checkout line "${line.name}" total overflows safe integer range.`)
+
       return line
     })
     const total = lines.reduce((sum, line) => {
       const next = sum + line.unitAmount * line.quantity
       if (!Number.isSafeInteger(next))
         throw new RangeError('Checkout total overflows safe integer range.')
+
       return next
     }, 0)
     const setup = request.mode === 'setup'
@@ -400,6 +417,7 @@ export class AdyenDriver implements PaymentDriver {
 
     if (!session.url)
       throw new PaymentProviderError('adyen', 200, 'the hosted session came back without a url')
+
     return { id: session.id, url: session.url, expiresAt: session.expiresAt ? new Date(session.expiresAt) : null, raw: session }
   }
 
@@ -458,6 +476,7 @@ export class AdyenDriver implements PaymentDriver {
       throw new WebhookNotConfiguredError('adyen', 'Adyen webhooks cannot be verified without the HMAC key: set ADYEN_HMAC_KEY or payment.adyen.hmacKey.')
 
     let body: { notificationItems?: Array<{ NotificationRequestItem?: NotificationItem }> }
+
     try {
       body = JSON.parse(request.payload)
     }
@@ -475,6 +494,7 @@ export class AdyenDriver implements PaymentDriver {
       const given = item.additionalData?.hmacSignature
       if (!given)
         throw new WebhookSignatureError('adyen', `item ${item.pspReference ?? '?'} has no hmacSignature`)
+
       const expected = Buffer.from(adyenSignature(item, this.config.hmacKey!))
       const actual = Buffer.from(given)
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual))

@@ -50,10 +50,12 @@ const MIN_KEY_UNIQUE_BYTES = 8
 
 function hasSufficientEntropy(bytes: Uint8Array): boolean {
   const unique = new Set<number>()
+
   for (const byte of bytes) {
     unique.add(byte)
     if (unique.size >= MIN_KEY_UNIQUE_BYTES) return true
   }
+
   return false
 }
 
@@ -63,12 +65,15 @@ const DAY_MS = 24 * HOUR_MS
 /** Preserve small overruns in the same units as the reported limit. */
 function duration(ms: number, largest: number): string {
   const parts: string[] = []
+
   for (const [size, unit] of [[DAY_MS, 'day'], [HOUR_MS, 'hour'], [60_000, 'minute'], [1000, 'second']] as const) {
     if (size > largest) continue
+
     const count = unit === 'second' ? ms / size : Math.floor(ms / size)
     if (count) parts.push(`${count} ${unit}${count === 1 ? '' : 's'}`)
     ms %= size
   }
+
   return clauses(parts)
 }
 
@@ -91,13 +96,16 @@ const API_KEY_LIFETIME_SLACK_MS = 1000
 function reportedApiKeys(value: unknown): { live: number, withoutExpiry: number, lifetimesMs: number[] } | null {
   if (typeof value !== 'object' || value === null)
     return null
+
   const { live, withoutExpiry, lifetimesMs } = value as Record<string, unknown>
   if (!Number.isInteger(live) || !Number.isInteger(withoutExpiry) || !Array.isArray(lifetimesMs))
     return null
+
   for (const ms of lifetimesMs) {
     if (!Number.isFinite(ms))
       return null
   }
+
   return { live: live as number, withoutExpiry: withoutExpiry as number, lifetimesMs: lifetimesMs as number[] }
 }
 
@@ -110,17 +118,20 @@ function clauses(parts: string[]): string {
 function reportedPasswordPolicy(value: unknown): ComplianceInputs['auth']['passwordPolicy'] | null {
   if (typeof value !== 'object' || value === null)
     return null
+
   const { minLength, breached, history } = value as Record<string, unknown>
   if (!Number.isInteger(minLength) || !Number.isInteger(history))
     return null
   if (breached !== false && (typeof breached !== 'string' || breached === ''))
     return null
+
   return { minLength: minLength as number, breached, history: history as number }
 }
 
 function databaseTls(database: ComplianceInputs['database']): ComplianceFinding {
   const fix = 'Set DB_SSL=true in the production env, so the connection uses TLS.'
   const driver = (database.driver ?? '').trim().toLowerCase()
+
   switch (driver) {
     case 'sqlite':
       return pass('SQLite is a file on this host, so no connection crosses the network.')
@@ -132,6 +143,7 @@ function databaseTls(database: ComplianceInputs['database']): ComplianceFinding 
       if (database.ssl && database.tlsRequired) return pass(`The ${driver} connection to ${database.host ?? 'its host'} uses TLS: the compliance profile requires it wherever the app is deployed, and the app does not start with DB_SSL turning it off.`)
       if (database.ssl) return pass(`The ${driver} connection uses TLS (DB_SSL).`)
       if (isLocalHost(database.host)) return pass(`The ${driver} server is on this host (${database.host}), so the connection does not cross the network.`)
+
       return fail(`The ${driver} connection to ${database.host ?? 'its host'} does not use TLS: DB_SSL is not set.`, fix)
     case 'turso':
     case 'dynamodb': {
@@ -170,9 +182,11 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('APP_KEY is a placeholder value.', fix)
 
       let rawBytes: Uint8Array
+
       if (isBase64) {
         if (!body || !/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 !== 0)
           return fail('APP_KEY has a base64: prefix but is not valid base64.', fix)
+
         rawBytes = Buffer.from(body, 'base64')
         if (rawBytes.length < 32)
           return fail('APP_KEY decodes to fewer than 32 bytes.', fix)
@@ -197,12 +211,14 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     gdpr: ['Art. 32(1)(a)', 'Art. 32(1)(b)'],
     run: ({ committedEnv }) => {
       if (committedEnv === null) return manual('This project is not a git repository, so which env files are committed cannot be told.', 'Run the check in the repository, or confirm no committed env file holds a plaintext secret.')
+
       const leaking = committedEnv.filter(file => file.plaintext.length > 0)
       if (leaking.length === 0) {
         return pass(committedEnv.length === 0
           ? 'No env file is committed.'
           : `No plaintext secrets in ${committedEnv.map(file => file.file).join(', ')}.`)
       }
+
       return fail(
         `Plaintext secrets in committed env files: ${leaking.map(file => `${file.file}: ${file.plaintext.join(', ')}`).join('; ')}.`,
         'Run `buddy env:encrypt`, then rotate those secrets: they are in git history.',
@@ -217,12 +233,14 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     gdpr: ['Art. 25(1)', 'Art. 32(1)(b)'],
     run: ({ headers }) => {
       if (headers.disabled) return fail('STACKS_SECURITY_HEADERS_DISABLE=true turns every security header off, on pages and API responses alike.', 'Remove STACKS_SECURITY_HEADERS_DISABLE from the production env. Under a compliance profile it is ignored wherever the app is deployed.')
+
       const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
       const csp = headers.csp === 'off' ? 'Content-Security-Policy is off' : headers.csp === 'report-only' ? 'Content-Security-Policy only reports' : 'Content-Security-Policy is enforced'
       if (off.length) return fail(`${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} turned off. ${csp}.`, `Remove \`${off.join(': false` and `')}: false\` from \`server.security\`.`)
       // Report-only passes, and has to: it is what the profile itself sends
       // when `csp` is unset, so failing it would fail every app on its defaults.
       if (headers.csp === 'off') return fail('Content-Security-Policy is turned off, leaving pages without script and framing restrictions.', 'Set `security: { csp: true }` in `config/server.ts`, or `csp: \'report-only\'` while you tune it.')
+
       const api = headers.apiCsp === undefined ? '' : headers.apiCsp ? ` JSON responses carry ${headers.apiCsp.header}: ${headers.apiCsp.value}.` : ' JSON responses carry no Content-Security-Policy.'
       const ignored = headers.disableIgnored ? ' STACKS_SECURITY_HEADERS_DISABLE is set and ignored: the compliance profile keeps the headers on.' : ''
       return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.${api}${ignored}`)
@@ -237,6 +255,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     run: ({ app, headers }) => {
       if (headers.hsts) return pass(`Pages send Strict-Transport-Security: ${headers.hsts}.`)
       if (headers.hstsTurnedOff) return fail('`server.security.hsts` is false, so no Strict-Transport-Security header is sent.', 'Remove `hsts: false` from `server.security`.')
+
       return fail(`APP_URL is ${app.url || 'not set'}, which is not https on a public host, so no Strict-Transport-Security header is sent.`, 'Set APP_URL to the https:// production address, and run this check with the production env.')
     },
   },
@@ -257,9 +276,11 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     run: ({ auth }, profile) => {
       if (!Number.isFinite(auth.idleTimeoutMs) || auth.idleTimeoutMs <= 0)
         return fail('No idle timeout applies, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds (`15 * 60_000` is 15 minutes), or leave it unset under a compliance profile, which uses 15 minutes.')
+
       const maxMs = MAX_IDLE_TIMEOUT_MS[profile]
       if (auth.idleTimeoutMs > maxMs)
         return fail(`Idle session timeout is ${minutes(auth.idleTimeoutMs)}; ${STANDARD_NAMES[profile]} requires ${minutes(maxMs)} or less.`, `Lower \`idleTimeout\` in config/auth.ts to ${minutes(maxMs)} (${maxMs} ms) or less.`)
+
       return pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
     },
   },
@@ -274,6 +295,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail('No session lifetime applies, so a session that keeps refreshing never has to sign in again.', 'Set `sessionLifetime` in config/auth.ts, in milliseconds (`12 * 60 * 60_000` is 12 hours), or leave it unset under a compliance profile, which uses 12 hours.')
       if (auth.sessionLifetimeMs > MAX_SESSION_LIFETIME_MS)
         return fail(`A session lasts ${hours(auth.sessionLifetimeMs)} from sign-in; NIST SP 800-63B-4 says 24 hours or less.`, `Lower \`sessionLifetime\` in config/auth.ts to 24 hours (${MAX_SESSION_LIFETIME_MS} ms) or less.`)
+
       return pass(`A session ends ${hours(auth.sessionLifetimeMs)} after sign-in, however often it is refreshed.`)
     },
   },
@@ -298,6 +320,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         : []
       if (roles.length === 0)
         return fail('Nothing requires a second factor: each account chooses whether to set one up.', fix)
+
       const named = roles.length === 1 ? roles[0] : `${roles.slice(0, -1).join(', ')} or ${roles.at(-1)}`
       return manual(
         `Accounts with the ${named} role must have a second factor. Every other account chooses.`,
@@ -318,6 +341,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const standard = `the ${STANDARD_NAMES[profile]} profile`
       if (auth.passwordPolicyInvalid)
         return fail(auth.passwordPolicyInvalid, 'Correct `passwordPolicy` in config/auth.ts as the message says, or remove it to follow the compliance profile.')
+
       const policy = reportedPasswordPolicy(auth.passwordPolicy)
       const settings = `\`passwordPolicy: { minLength: ${wanted.passwordMinLength}, breached: ${wanted.breachedPasswords}, history: ${wanted.passwordHistory} }\``
       if (!policy)
@@ -325,19 +349,23 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
 
       const gaps: string[] = []
       const fixes: string[] = []
+
       if (policy.minLength < wanted.passwordMinLength) {
         gaps.push(`A new password needs ${policy.minLength} characters; ${standard} asks for ${wanted.passwordMinLength}.`)
         fixes.push(`set \`minLength\` to ${wanted.passwordMinLength} or more`)
       }
+
       if (wanted.breachedPasswords && policy.breached === false) {
         gaps.push('No breach check runs, so a password from a known data breach is accepted.')
         fixes.push('set `breached` to true')
       }
+
       if (policy.history < wanted.passwordHistory) {
         const compared = policy.history === 0 ? 'is not compared with any earlier one' : policy.history === 1 ? 'is compared with the current one only' : `is compared with the last ${policy.history} only`
         gaps.push(`A new password ${compared}; ${standard} asks for the last ${wanted.passwordHistory}.`)
         fixes.push(`set \`history\` to ${wanted.passwordHistory} or more`)
       }
+
       if (gaps.length > 0)
         return fail(gaps.join(' '), `In \`passwordPolicy\` in config/auth.ts, ${clauses(fixes)}. Or leave a setting unset under a compliance profile, which asks for those.`)
 
@@ -362,6 +390,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const wanted = COMPLIANCE_PROFILES[profile].apiKeyMaxLifetime
       if (auth.apiKeyMaxLifetimeInvalid)
         return fail(auth.apiKeyMaxLifetimeInvalid, 'Correct `apiKeys.maxLifetime` in config/auth.ts as the message says, or remove it to follow the compliance profile.')
+
       const max = auth.apiKeyMaxLifetimeMs
       if (typeof max !== 'number' || !Number.isFinite(max) || max <= 0)
         return fail('No maximum lifetime applies, so an API key made without an expiry works until someone revokes it.', `Set \`apiKeys: { maxLifetime: ${durationExpression(wanted)} }\` (${days(wanted)}) in config/auth.ts, or leave it unset under a compliance profile, which uses ${days(wanted)}.`)
@@ -370,6 +399,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
 
       const newKeys = `A new API key expires within ${days(max)} of being made`
       const keys = reportedApiKeys(apiKeys)
+
       if (!keys) {
         const why = typeof apiKeys === 'object' && apiKeys !== null && typeof (apiKeys as { unreadable?: unknown }).unreadable === 'string'
           ? (apiKeys as { unreadable: string }).unreadable
@@ -378,20 +408,25 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       }
 
       const outliving = keys.lifetimesMs.filter(ms => ms > max + API_KEY_LIFETIME_SLACK_MS).length
+
       if (keys.withoutExpiry > 0 || outliving > 0) {
         const gaps: string[] = []
         if (keys.withoutExpiry > 0)
           gaps.push(keys.withoutExpiry === 1 ? '1 API key in use never expires' : `${keys.withoutExpiry} API keys in use never expire`)
+
         if (outliving > 0) {
           const subject = keys.withoutExpiry > 0 ? `${outliving}` : outliving === 1 ? '1 API key in use' : `${outliving} API keys in use`
           gaps.push(`${subject} ${outliving === 1 ? 'lives' : 'live'} longer than ${days(max)}`)
         }
+
         return fail(`${gaps.join(', and ')}. A key made before the maximum applied keeps the expiry it was made with.`, 'Rotate each with `rotateApiKey(id)`, with `overlapSeconds` if its clients need time to move: the replacement expires within the maximum. Revoke any key nothing uses.')
       }
+
       if (keys.withoutExpiry < 0 || keys.live !== keys.withoutExpiry + keys.lifetimesMs.length || keys.lifetimesMs.some(ms => ms < 0))
         return manual(`${newKeys}. The reported counts and lifetimes for existing API keys are inconsistent.`, 'Verify the API key creation and expiry dates and repeat the count.')
       if (keys.live === 0)
         return pass(`${newKeys}, and no API key is in use.`)
+
       return pass(`${newKeys}, and ${keys.live === 1 ? 'the API key in use expires' : `each of the ${keys.live} API keys in use expires`} within that.`)
     },
   },
@@ -414,8 +449,10 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     gdpr: ['Art. 5(2)', 'Art. 32(1)(b)'],
     run: ({ identityModels }) => {
       if (identityModels.length === 0) return manual('No loaded model has the `useAuth` trait.', 'Confirm where accounts live and that changes to them are recorded.')
+
       const missing = identityModels.filter(model => !model.audit && !model.activityLog).map(model => model.name)
       if (missing.length) return fail(`${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} neither \`useAudit\` nor \`useActivityLog\`, so changes to ${missing.length === 1 ? 'its' : 'their'} rows are not recorded.`, `Add \`useAudit: true\` to the traits of ${missing.join(', ')}.`)
+
       return pass(`${identityModels.map(model => model.name).join(', ')} ${identityModels.length === 1 ? 'records' : 'record'} every change.`)
     },
   },
@@ -428,6 +465,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     run: ({ sensitiveFields = [] }, profile) => {
       if (!sensitiveFields.length)
         return pass('No loaded model declares sensitive attributes.')
+
       const detail = sensitiveFields.map(field => {
         const state = [
           field.encrypted ? 'encrypted' : 'unencrypted',
@@ -439,6 +477,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         ]
         return `${field.model}.${field.field} (${state.join(', ')})`
       }).join('. ')
+
       const unsafe = sensitiveFields.some(field => !field.encrypted || !field.hidden || !field.personal || !field.searchExcluded || !field.logRedacted || (profile === 'hipaa' && !field.readAudited))
       return unsafe
         ? fail(`${detail}.`, 'Define sensitive attributes with `defineModel()`, enable log scrubbing, and enable read auditing for HIPAA.')
@@ -455,6 +494,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const fix = 'Set `backups.destination` in config/database.ts (or DB_BACKUP_DESTINATION), for example `disk://backups`.'
       if (backup.invalid) return fail(`The backup destination cannot be used: ${backup.invalid}`, fix)
       if (!backup.destination) return fail('No backup destination is set, so `buddy db:backup` dumps stay on the same disk as the database.', fix)
+
       return pass(`\`buddy db:backup\` copies each dump to ${backup.destination}.`)
     },
   },
@@ -468,6 +508,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const fix = 'Make a key with `buddy db:backup-key`, keep a copy somewhere other than the backups, and set it as DB_BACKUP_KEY wherever backups are taken.'
       if (backup.keyInvalid) return fail(`The backup key cannot be used: ${backup.keyInvalid}`, fix)
       if (!backup.key) return fail('No backup key is set, so a dump is written, and copied offsite, as plaintext.', fix)
+
       return pass(`Each dump is encrypted with backup key ${backup.key.id} before it is written or copied offsite.`)
     },
   },
@@ -485,13 +526,16 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           'Run this check on the server that takes the backups, or confirm the newest copy at the offsite destination. A compliance profile schedules `buddy db:backup` daily.',
         )
       }
+
       const what = `${last.file}, ${last.tables} tables and ${last.rows} rows${last.encrypted ? ', encrypted' : ''}`
+
       if (!Number.isFinite(last.ageHours) || last.ageHours < 0) {
         return fail(
           `The newest dump has an invalid age: ${what}.`,
           'Check server clocks and the backup manifest, then take a fresh dump with `buddy db:backup`.',
         )
       }
+
       if (last.ageHours > BACKUP_MAX_AGE_HOURS) {
         const totalHours = Math.round(last.ageHours)
         const days = Math.floor(totalHours / 24)
@@ -501,6 +545,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           'Check that the scheduler runs on this server, and take one now with `buddy db:backup`.',
         )
       }
+
       return pass(`The newest dump was taken ${Math.round(last.ageHours)} hours ago: ${what}.`)
     },
   },
@@ -520,6 +565,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         return fail(`The last restore test, ${test.ageDays} days ago, failed: ${test.problems[0] ?? 'see its receipt'}`, `Read receipts/${test.file}, fix what it names, and run \`buddy db:restore-test\` again.`)
       if (test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
         return fail(`The last restore test passed ${test.ageDays} days ago, more than a month.`, fix)
+
       return pass(`The last restore test, ${test.ageDays} days ago, restored a backup into a scratch database and matched every table's row count.`)
     },
   },
@@ -536,12 +582,14 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           'Remove `enabled: false` from `scrub` in config/logging.ts.',
         )
       }
+
       if (logRedaction.ignored.length > 0) {
         return fail(
           `\`scrub.keys\` in config/logging.ts lists what the logger cannot use, so a value under it is written as it is: ${logRedaction.ignored.join(', ')}.`,
           'List each key as a string, which matches any key that contains it, or a RegExp tested against the key.',
         )
       }
+
       const count = logRedaction.keys.length
       const added = count === 0 ? '' : `, ${count === 1 ? 'the key' : `the ${count} keys`} config/logging.ts adds (${logRedaction.keys.join(', ')})`
       return pass(`Values under passwords, tokens, secrets, authorization headers, cookies, API keys, one-time codes and similar keys${added}, and under each attribute a model declares \`encrypted: true\`, are replaced with [REDACTED] in every log line, transport record and error report.`)
@@ -557,6 +605,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const minimum = COMPLIANCE_PROFILES[profile].auditRetentionDays
       if (!Number.isSafeInteger(logRetentionDays) || logRetentionDays < 0)
         return fail('The log retention period is invalid.', `Set \`retentionDays\` in config/logging.ts to a whole number of at least ${minimum} days.`)
+
       if (logRetentionDays === 0) {
         if (profile === 'gdpr') {
           return fail(
@@ -564,9 +613,12 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
             `Set \`retentionDays\` in config/logging.ts (or LOG_RETENTION_DAYS) to a finite limit of at least ${minimum} days.`,
           )
         }
+
         return pass('Daily log files are never pruned.')
       }
+
       if (logRetentionDays >= minimum) return pass(`Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`)
+
       return fail(
         `Daily log files are kept ${logRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
         profile === 'gdpr'
@@ -586,6 +638,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const verify = '`buddy audit-log:verify` checks that none was edited or deleted.'
       if (!Number.isSafeInteger(auditRetentionDays) || auditRetentionDays < 0)
         return fail('The audit retention period is invalid.', `Set \`auditRetentionDays\` in config/logging.ts to a whole number of at least ${minimum} days.`)
+
       if (auditRetentionDays === 0) {
         if (profile === 'gdpr') {
           return fail(
@@ -593,9 +646,12 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
             `Set \`auditRetentionDays\` in config/logging.ts (or AUDIT_RETENTION_DAYS) to a finite limit of at least ${minimum} days, or leave it unset under the gdpr profile, which keeps ${minimum} days.`,
           )
         }
+
         return pass(`Audit rows are never pruned. ${verify}`)
       }
+
       if (auditRetentionDays >= minimum) return pass(`Audit rows are kept ${auditRetentionDays} days, then pruned daily; ${STANDARD_NAMES[profile]} asks for at least ${minimum}. ${verify}`)
+
       return fail(
         `Audit rows are kept ${auditRetentionDays} days; ${STANDARD_NAMES[profile]} asks for at least ${minimum}.`,
         profile === 'gdpr'
@@ -616,6 +672,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           ? manual('No personal-data model declarations were gathered.', 'Run `buddy gdpr:register --stdout` to inspect personal data models and confirm access, erasure and retention policies.')
           : pass('No personal-data declaration issues were reported.')
       }
+
       if (gdpr.problems.length > 0) {
         const list = gdpr.problems.map(problem => `${problem.model}: ${problem.message}`).join('; ')
         return fail(
@@ -623,11 +680,13 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           'Fix each model\'s `personal` attributes and `traits.gdpr` declaration, then verify with `buddy gdpr:register --stdout`.',
         )
       }
+
       if (gdpr.models === 0) {
         return profile === 'gdpr'
           ? manual('No loaded model declares `personal` attributes or a `gdpr` trait.', 'Mark personal attributes with `personal: true` and declare `traits.gdpr` on each model that holds personal data, or confirm the app stores none.')
           : pass('No loaded model declares personal data.')
       }
+
       if (profile === 'gdpr' && gdpr.withoutLawfulBasis.length > 0) {
         const list = gdpr.withoutLawfulBasis.join(', ')
         return fail(
@@ -635,6 +694,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
           `Add \`traits.gdpr: { basis, purpose }\` to ${list}, then refresh the register with \`buddy gdpr:register\`.`,
         )
       }
+
       const retentionNote = gdpr.withRetention > 0
         ? `, and ${gdpr.withRetention} ${gdpr.withRetention === 1 ? 'declares' : 'declare'} a retention policy`
         : ''
@@ -649,28 +709,34 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     gdpr: ['Art. 30'],
     run: ({ gdpr }, profile) => {
       const register = gdpr?.register
+
       if (!register) {
         return profile === 'gdpr'
           ? fail('No Article 30 processing register status was gathered.', 'Run `buddy gdpr:register` and commit `database/processing-register.md` (or `.json`).')
           : pass(`No GDPR processing register is committed; not required under ${STANDARD_NAMES[profile]}.`)
       }
+
       if (register.error) {
         return fail(`Could not verify the Article 30 processing register: ${register.error}`, 'Fix the GDPR model declarations and regenerate with `buddy gdpr:register`.')
       }
+
       if (register.file) {
         if (register.fresh)
           return pass(`The Article 30 processing register at ${register.file} matches the current model declarations.`)
+
         return fail(
           `The Article 30 processing register at ${register.file} is out of date with the app's model declarations.`,
           'Run `buddy gdpr:register` and commit the updated file (or run `buddy gdpr:register --check` in CI).',
         )
       }
+
       if (profile === 'gdpr') {
         return fail(
           'No Article 30 processing register is committed at database/processing-register.md or database/processing-register.json.',
           'Run `buddy gdpr:register` and commit the generated processing register.',
         )
       }
+
       return pass(`No GDPR processing register is committed; not required under ${STANDARD_NAMES[profile]}.`)
     },
   },

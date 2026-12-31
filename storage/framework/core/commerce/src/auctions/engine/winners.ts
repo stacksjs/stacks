@@ -25,6 +25,7 @@ export function determineWinner(item: Pick<AuctionItemRow, 'id' | 'lot_number' |
   const sorted = [...live].sort((a, b) => {
     if (b.amount !== a.amount)
       return b.amount - a.amount
+
     return new Date(a.placed_at).getTime() - new Date(b.placed_at).getTime()
   })
 

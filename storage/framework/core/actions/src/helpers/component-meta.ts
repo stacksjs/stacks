@@ -32,8 +32,10 @@ import { readFileSync } from 'node:fs'
  * @stacksjs/ts-md is missing we just return the raw description.
  */
 let parseMarkdownFn: ((_s: string) => string) | null = null
+
 async function getMarkdownParser(): Promise<(s: string) => string> {
   if (parseMarkdownFn) return parseMarkdownFn
+
   try {
     const mod = await import('@stacksjs/ts-md')
     parseMarkdownFn = mod.parseMarkdown
@@ -41,6 +43,7 @@ async function getMarkdownParser(): Promise<(s: string) => string> {
   catch {
     parseMarkdownFn = (s: string) => s
   }
+
   return parseMarkdownFn!
 }
 
@@ -101,6 +104,7 @@ export async function generateComponentMeta(): Promise<void> {
   ]
 
   const metaDirPath = frameworkPath('component-meta')
+
   if (!existsSync(metaDirPath)) {
     mkdirSync(metaDirPath, { recursive: true })
   }
@@ -141,6 +145,7 @@ export function parseStxComponentMeta(componentPath: string): ComponentApi {
 function extractFirstScriptBlock(source: string): string | null {
   const serverMatch = /<script\b[^>]*\bserver\b[^>]*>([\s\S]*?)<\/script>/i.exec(source)
   if (serverMatch?.[1]) return serverMatch[1]
+
   const anyMatch = /<script\b[^>]*>([\s\S]*?)<\/script>/i.exec(source)
   return anyMatch?.[1] ?? null
 }
@@ -153,6 +158,7 @@ function extractFirstScriptBlock(source: string): string | null {
 function extractTemplate(source: string): string {
   const templateMatch = /<template\b[^>]*>([\s\S]*?)<\/template>/i.exec(source)
   if (templateMatch?.[1]) return templateMatch[1]
+
   return source
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -210,6 +216,7 @@ function collectInterfaces(script: string): Map<string, string> {
   while ((m = ifaceRe.exec(script)) !== null) {
     const name = m[1]
     if (!name) continue
+
     const start = m.index + m[0].length
     const body = sliceBalanced(script, start - 1, '{', '}')
     if (body !== null) interfaces.set(name, body)
@@ -220,10 +227,12 @@ function collectInterfaces(script: string): Map<string, string> {
   while ((m = typeAliasRe.exec(script)) !== null) {
     const name = m[1]
     if (!name) continue
+
     const start = m.index + m[0].length
     const body = sliceBalanced(script, start - 1, '{', '}')
     if (body !== null) interfaces.set(name, body)
   }
+
   return interfaces
 }
 
@@ -248,6 +257,7 @@ function locatePropsType(script: string, interfaces: Map<string, string>): strin
   // and look up the leading identifier.
   const ref = generic.replace(/[<>(].*$/, '').split('&')[0]?.trim()
   if (!ref) return null
+
   return interfaces.get(ref) ?? null
 }
 
@@ -262,21 +272,25 @@ function parseTypeBody(body: string, interfaces: Map<string, string>): RawPropFi
   const statements = splitTopLevel(body, [';', '\n'])
 
   let pendingDoc = ''
+
   for (const raw of statements) {
     const stmt = raw.trim()
     if (!stmt) continue
 
     // Capture JSDoc/line comment that precedes the next field.
     const docMatch = /^\/\*\*([\s\S]*?)\*\/\s*([\s\S]*)$/.exec(stmt)
+
     if (docMatch) {
       pendingDoc = (docMatch[1] ?? '').split('\n').map(l => l.replace(/^\s*\*\s?/, '')).join('\n').trim()
       const remainder = (docMatch[2] ?? '').trim()
       if (!remainder) continue
+
       const field = parseFieldLine(remainder, pendingDoc, interfaces)
       if (field) fields.push(field)
       pendingDoc = ''
       continue
     }
+
     if (stmt.startsWith('//')) {
       pendingDoc = stmt.replace(/^\/\/\s?/, '')
       continue
@@ -301,10 +315,12 @@ function parseFieldLine(line: string, description: string, _interfaces: Map<stri
 
   const m = /^([a-zA-Z_$][\w$]*)\s*(\??)\s*:\s*([\s\S]+?)\s*[;,]?\s*$/.exec(line)
   if (!m) return null
+
   const name = m[1]
   const optional = m[2] ?? ''
   const type = m[3]
   if (!name || !type) return null
+
   return {
     name,
     type: collapseWhitespace(type),
@@ -332,20 +348,26 @@ function extractDefaults(script: string): Record<string, string> {
   // withDefaults(_, { … })  — walk past the inner defineProps<…>() then
   // consume the second-arg object literal.
   const withDefaultsIdx = script.indexOf('withDefaults(')
+
   if (withDefaultsIdx >= 0) {
     const afterDefine = script.indexOf('defineProps', withDefaultsIdx)
+
     if (afterDefine > 0) {
       const genericOpen = script.indexOf('<', afterDefine)
       let searchFrom = afterDefine
+
       if (genericOpen >= 0) {
         const genericBody = sliceBalanced(script, genericOpen, '<', '>')
         if (genericBody !== null)
           searchFrom = genericOpen + genericBody.length + 2
       }
+
       const closeParen = script.indexOf(')', searchFrom)
+
       if (closeParen > 0) {
         const commaIdx = script.indexOf(',', closeParen)
         const objStart = commaIdx >= 0 ? script.indexOf('{', commaIdx) : -1
+
         if (objStart > 0) {
           const body = sliceBalanced(script, objStart, '{', '}')
           if (body) parseObjectDefaults(body, defaults)
@@ -382,25 +404,33 @@ function parseObjectDefaults(objectBody: string, out: Record<string, string>): v
 function extractEvents(script: string): ComponentApiEvent[] {
   const m = /defineEmits\s*<\s*\{([\s\S]*?)\}\s*>\s*\(/.exec(script)
   if (!m?.[1]) return []
+
   const events: ComponentApiEvent[] = []
+
   for (const part of splitTopLevel(m[1], [';', '\n'])) {
     const trimmed = part.trim()
     if (!trimmed) continue
     // Format options: `'click': [arg: T]` or `click(arg: T): void`
     const tuple = /^['"]?([\w-]+)['"]?\s*:\s*\[(.*?)\]\s*$/.exec(trimmed)
+
     if (tuple) {
       const name = tuple[1]
       if (!name) continue
+
       events.push({ name, type: tuple[2]?.trim() || 'void', description: '' })
       continue
     }
+
     const fn = /^([a-zA-Z_$][\w$]*)\s*\(([\s\S]*?)\)\s*:\s*([\s\S]+)$/.exec(trimmed)
+
     if (fn) {
       const name = fn[1]
       if (!name) continue
+
       events.push({ name, type: fn[2]?.trim() || 'void', description: '' })
     }
   }
+
   return events
 }
 
@@ -422,9 +452,11 @@ function extractSlots(template: string): ComponentApiSlot[] {
     const nameMatch = /\bname\s*=\s*["']([^"']+)["']/.exec(attrs)
     const name = nameMatch?.[1] ?? 'default'
     if (seen.has(name)) continue
+
     seen.add(name)
     slots.push({ name, description: '' })
   }
+
   return slots
 }
 
@@ -439,40 +471,49 @@ function extractSlots(template: string): ComponentApiSlot[] {
  */
 function sliceBalanced(source: string, openIdx: number, open: string, close: string): string | null {
   if (source[openIdx] !== open) return null
+
   let depth = 0
   let i = openIdx
   let inString: string | null = null
+
   while (i < source.length) {
     const ch = source[i]
     if (ch === undefined) break
+
     if (inString) {
       if (ch === '\\') { i += 2; continue }
       if (ch === inString) inString = null
       i++
       continue
     }
+
     if (ch === '/' && source[i + 1] === '*') {
       const end = source.indexOf('*/', i + 2)
       i = end === -1 ? source.length : end + 2
       continue
     }
+
     if (ch === '/' && source[i + 1] === '/') {
       const end = source.indexOf('\n', i + 2)
       i = end === -1 ? source.length : end + 1
       continue
     }
+
     if (ch === '"' || ch === '\'' || ch === '`') {
       inString = ch
       i++
       continue
     }
+
     if (ch === open) depth++
     else if (ch === close && !(close === '>' && source[i - 1] === '=')) {
       depth--
       if (depth === 0) return source.slice(openIdx + 1, i)
     }
+
     i++
   }
+
   return null
 }
 
@@ -487,33 +528,41 @@ function splitTopLevel(source: string, separators: string[]): string[] {
   let depth = 0
   let inString: string | null = null
   let start = 0
+
   for (let i = 0; i < source.length; i++) {
     const ch = source[i]
     if (ch === undefined) break
+
     if (inString) {
       if (ch === '\\') { i++; continue }
       if (ch === inString) inString = null
       continue
     }
+
     if (ch === '/' && source[i + 1] === '*') {
       const end = source.indexOf('*/', i + 2)
       i = end === -1 ? source.length - 1 : end + 1
       continue
     }
+
     if (ch === '/' && source[i + 1] === '/') {
       const end = source.indexOf('\n', i + 2)
       if (end === -1) break
+
       if (depth === 0 && sepSet.has('\n')) {
         out.push(source.slice(start, end))
         start = end + 1
       }
+
       i = end
       continue
     }
+
     if (ch === '"' || ch === '\'' || ch === '`') {
       inString = ch
       continue
     }
+
     if (ch === '{' || ch === '[' || ch === '(' || ch === '<') depth++
     else if (ch === '}' || ch === ']' || ch === ')' || (ch === '>' && source[i - 1] !== '=')) {
       if (depth > 0) depth--
@@ -523,6 +572,7 @@ function splitTopLevel(source: string, separators: string[]): string[] {
       start = i + 1
     }
   }
+
   out.push(source.slice(start))
   return out
 }

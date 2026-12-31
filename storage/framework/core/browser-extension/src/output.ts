@@ -12,6 +12,7 @@ function contains(directory: string, path: string): boolean {
 function physicalPath(path: string): string {
   let ancestor = resolve(path)
   const suffix: string[] = []
+
   while (true) {
     try {
       return join(realpathSync.native(ancestor), ...suffix)
@@ -20,6 +21,7 @@ function physicalPath(path: string): string {
       const parent = dirname(ancestor)
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === ancestor)
         throw error
+
       suffix.unshift(basename(ancestor))
       ancestor = parent
     }
@@ -33,5 +35,6 @@ export function containsPath(directory: string, path: string): boolean {
 export async function cleanOutput(outdir: string, cwd: string): Promise<void> {
   if (containsPath(outdir, cwd))
     throw new Error(`[browser-extension] output directory would delete the project root: ${outdir}`)
+
   await rm(outdir, { recursive: true, force: true })
 }

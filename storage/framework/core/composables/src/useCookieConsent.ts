@@ -129,6 +129,7 @@ export function parseDecision(raw: string | null, policyVersion: string): Consen
     return null
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(raw)
   }
@@ -275,15 +276,18 @@ export function useCookieConsent(options: UseCookieConsentOptions = {}): UseCook
     allows(category) {
       if (category === 'necessary')
         return true
+
       return decision.value?.categories[category] === true
     },
 
     accept(categories = OPTIONAL_CATEGORIES) {
       const next = emptyCategories()
+
       for (const category of categories) {
         if (category !== 'necessary')
           next[category] = true
       }
+
       return commit(next)
     },
 

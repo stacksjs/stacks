@@ -27,21 +27,25 @@ import { createRequire } from 'node:module'
 const lazyRequire = createRequire(import.meta.url)
 
 let _httpMod: typeof import('@stacksjs/http') | undefined
+
 function httpMod(): typeof import('@stacksjs/http') {
   return _httpMod ??= lazyRequire('@stacksjs/http') as typeof import('@stacksjs/http')
 }
 
 let _notificationsMod: typeof import('@stacksjs/notifications') | undefined
+
 function notificationsMod(): typeof import('@stacksjs/notifications') {
   return _notificationsMod ??= lazyRequire('@stacksjs/notifications') as typeof import('@stacksjs/notifications')
 }
 
 let _queueMod: typeof import('@stacksjs/queue') | undefined
+
 function queueMod(): typeof import('@stacksjs/queue') {
   return _queueMod ??= lazyRequire('@stacksjs/queue') as typeof import('@stacksjs/queue')
 }
 
 let _storageMod: typeof import('@stacksjs/storage') | undefined
+
 function storageMod(): typeof import('@stacksjs/storage') {
   return _storageMod ??= lazyRequire('@stacksjs/storage') as typeof import('@stacksjs/storage')
 }
@@ -116,6 +120,7 @@ export function httpFake(stubs?: FakeStubs): HttpFakeHandle {
 export function restoreHttp(): void {
   if (!httpIsFaked)
     return
+
   httpMod().Http.restore()
   httpIsFaked = false
 }
@@ -200,6 +205,7 @@ export function notificationFake(): NotificationFakeHandle {
 export function restoreNotifications(): void {
   if (!notificationsFaked)
     return
+
   notificationsMod().restoreNotifications()
   notificationsFaked = false
 }
@@ -249,6 +255,7 @@ function requireFakeQueue(): FakeQueue {
       + 'Call busFake() or queueFake() before dispatching jobs.',
     )
   }
+
   return queue
 }
 
@@ -300,6 +307,7 @@ export function queueFake(): BusFakeHandle {
 export function restoreBus(): void {
   if (!busIsFaked)
     return
+
   queueMod().restore()
   busIsFaked = false
 }

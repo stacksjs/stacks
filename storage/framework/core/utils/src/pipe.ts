@@ -55,6 +55,7 @@ export function pipe<A, B, C, D, E, F, G>(value: A, ab: (input: A) => B, bc: (in
 export function pipe<A, B, C, D, E, F, G, H>(value: A, ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D, de: (input: D) => E, ef: (input: E) => F, fg: (input: F) => G, gh: (input: G) => H): H
 export function pipe<A, B, C, D, E, F, G, H, I>(value: A, ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D, de: (input: D) => E, ef: (input: E) => F, fg: (input: F) => G, gh: (input: G) => H, hi: (input: H) => I): I
 export function pipe<A, B, C, D, E, F, G, H, I, J>(value: A, ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D, de: (input: D) => E, ef: (input: E) => F, fg: (input: F) => G, gh: (input: G) => H, hi: (input: H) => I, ij: (input: I) => J): J
+
 export function pipe(value: unknown, ...steps: ReadonlyArray<(input: never) => unknown>): unknown {
   return runSteps(value, steps)
 }
@@ -82,6 +83,7 @@ export function piped<A, B, C>(ab: (input: A) => B, bc: (input: B) => C): (input
 export function piped<A, B, C, D>(ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D): (input: A) => D
 export function piped<A, B, C, D, E>(ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D, de: (input: D) => E): (input: A) => E
 export function piped<A, B, C, D, E, F>(ab: (input: A) => B, bc: (input: B) => C, cd: (input: C) => D, de: (input: D) => E, ef: (input: E) => F): (input: A) => F
+
 export function piped(...steps: ReadonlyArray<(input: never) => unknown>): (input: unknown) => unknown {
   return (input: unknown) => runSteps(input, steps)
 }

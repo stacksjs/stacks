@@ -159,6 +159,7 @@ export function link(buddy: CLI): void {
 
       for (const name of wanted) {
         const source = available.get(name)
+
         if (!source) {
           log.warn(`${name} is not in ${italic(framework)} - skipped.`)
           continue
@@ -220,6 +221,7 @@ export function link(buddy: CLI): void {
 
       let removed = 0
       const unlinked = new Set<string>()
+
       for (const name of wanted) {
         const target = join(modulesDir, name)
         if (!isSymlink(target))

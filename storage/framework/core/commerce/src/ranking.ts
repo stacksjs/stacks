@@ -122,6 +122,7 @@ export function bayesianRating(
   const safeAverage = Math.max(0, Math.min(5, Number.isFinite(average) ? average : 0))
   if (safeCount === 0)
     return 0
+
   return (priorWeight * priorMean + safeCount * safeAverage) / (priorWeight + safeCount)
 }
 
@@ -211,6 +212,7 @@ export function aggregateDishSentiment(
       topOrderedCount = orderCount
       topOrderedId = item.productId
     }
+
     if (reorderCount >= 3 && reorderCount > topReorderedCount) {
       topReorderedCount = reorderCount
       topReorderedId = item.productId
@@ -233,6 +235,7 @@ export function aggregateDishSentiment(
     if (entry && entry.badge === null)
       entry.badge = 'most_ordered'
   }
+
   if (topReorderedId !== null) {
     const entry = summaries.get(topReorderedId)
     if (entry && entry.badge === null)

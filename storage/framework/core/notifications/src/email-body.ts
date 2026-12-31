@@ -158,12 +158,15 @@ const LOCATION_FIELD_KEYS = new Set(['where', 'location', 'frame', 'file'])
 function repairLocationDelimiters(raw: string): string {
   const trimmed = raw.trim()
   if (!trimmed) return ''
+
   const expected: string[] = []
+
   for (const ch of trimmed) {
     if (ch === '(') expected.push(')')
     else if (ch === '[') expected.push(']')
     else if ((ch === ')' || ch === ']') && expected.at(-1) === ch) expected.pop()
   }
+
   let fixed = trimmed
   while (expected.length > 0)
     fixed += expected.pop()!
@@ -176,20 +179,25 @@ function repairLocationDelimiters(raw: string): string {
  */
 function trimUrlCandidate(candidate: string): string {
   let url = candidate
+
   while (url.length > 0) {
     const last = url[url.length - 1]!
+
     if (/[.,;:!?]/.test(last)) {
       url = url.slice(0, -1)
       continue
     }
+
     if (last === ')' || last === ']') {
       const open = last === ')' ? '(' : '['
       let opens = 0
       let closes = 0
+
       for (const ch of url) {
         if (ch === open) opens++
         else if (ch === last) closes++
       }
+
       if (closes > opens) {
         url = url.slice(0, -1)
         continue
@@ -197,18 +205,22 @@ function trimUrlCandidate(candidate: string): string {
     }
     break
   }
+
   return url
 }
 
 function splitInlineFormatting(text: string): EmailBodyPart[] {
   if (!text) return []
+
   const parts: EmailBodyPart[] = []
   let last = 0
+
   for (const match of text.matchAll(INLINE_TOKEN_PATTERN)) {
     const idx = match.index!
     if (idx > last)
       parts.push({ text: text.slice(last, idx) })
     const token = match[0]!
+
     if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
       parts.push({ code: token.slice(1, -1) })
     }
@@ -218,8 +230,10 @@ function splitInlineFormatting(text: string): EmailBodyPart[] {
     else {
       parts.push({ text: token })
     }
+
     last = idx + token.length
   }
+
   if (last < text.length)
     parts.push({ text: text.slice(last) })
   return parts
@@ -234,8 +248,10 @@ export function emailInlineCodeParts(text: string): EmailBodyPart[] {
   const input = String(text ?? '')
   if (!input.includes('`'))
     return input ? [{ text: input }] : []
+
   const parts: EmailBodyPart[] = []
   let last = 0
+
   for (const match of input.matchAll(/`([^`\n]+)`/g)) {
     const idx = match.index!
     if (idx > last)
@@ -243,6 +259,7 @@ export function emailInlineCodeParts(text: string): EmailBodyPart[] {
     parts.push({ code: match[1]! })
     last = idx + match[0]!.length
   }
+
   if (last < input.length)
     parts.push({ text: input.slice(last) })
   return parts
@@ -255,6 +272,7 @@ export function emailInlineCodeParts(text: string): EmailBodyPart[] {
  */
 export function normalizeNotificationFields(fields?: NotificationFieldsInput): NotificationDetailRow[] {
   if (!fields) return []
+
   const entries: NotificationDetailRow[] = Array.isArray(fields)
     ? fields
         .filter(row => row && String(row.label ?? '').trim() && String(row.value ?? '').trim())
@@ -304,16 +322,19 @@ export function emailParagraphs(body: string): EmailBodyPart[][] {
         if (index > 0)
           parts.push({ br: true })
         let last = 0
+
         for (const match of line.matchAll(URL_CANDIDATE_PATTERN)) {
           const start = match.index!
           const cleaned = trimUrlCandidate(match[0]!)
           if (!cleaned || cleaned === 'http://' || cleaned === 'https://')
             continue
+
           if (start > last)
             parts.push(...splitInlineFormatting(line.slice(last, start)))
           parts.push({ url: cleaned })
           last = start + cleaned.length
         }
+
         if (last < line.length)
           parts.push(...splitInlineFormatting(line.slice(last)))
       })
@@ -349,6 +370,7 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
   const subject = payload.subject ?? ''
   const headingParts = subject.includes('`') ? emailInlineCodeParts(subject) : []
   const preheaderSource = String(payload.eyebrow || payload.body || subject || '').replace(/\s+/g, ' ').trim()
+
   try {
     const { html } = await templateByName(payload.emailTemplate?.name || 'notification', {
       subject,
@@ -389,6 +411,7 @@ export async function notificationEmailHtml(payload: NotificationEmailPayload): 
   catch {
     // The fallback below still carries the message.
   }
+
   const eyebrow = payload.eyebrow ? `<p>${escapeHtml(payload.eyebrow)}</p>` : ''
   const body = payload.body ? `<p>${escapeHtml(payload.body)}</p>` : ''
   const code = payload.codeBlock ? `<pre><code>${escapeHtml(payload.codeBlock)}</code></pre>` : ''
@@ -445,10 +468,12 @@ const UNSAFE_UNSUBSCRIBE_URL = /[\r\n\0<>]/
 function safeHeaderUrl(raw: string): string | null {
   if (!raw || UNSAFE_UNSUBSCRIBE_URL.test(raw))
     return null
+
   try {
     const parsed = new URL(raw)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
       return null
+
     return parsed.toString()
   }
   catch {
@@ -459,11 +484,13 @@ function safeHeaderUrl(raw: string): string | null {
 export function listUnsubscribeHeaders(unsubscribe?: NotificationUnsubscribe): Record<string, string> {
   if (!unsubscribe?.url)
     return {}
+
   const safeOneClick = unsubscribe.oneClickUrl ? safeHeaderUrl(unsubscribe.oneClickUrl) : null
   const safeUrl = safeHeaderUrl(unsubscribe.url)
   const target = safeOneClick ?? safeUrl
   if (!target)
     return {}
+
   return {
     'List-Unsubscribe': `<${target}>`,
     ...(safeOneClick ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}),
@@ -515,8 +542,10 @@ export function notificationSmsBody(payload: { body: string, smsSender?: string,
     body = `${prefix}${body.trimStart()}`
   if (payload.smsOptOut === false)
     return body
+
   const line = typeof payload.smsOptOut === 'string' ? payload.smsOptOut.trim() : category === 'marketing' ? notificationFrameStrings(payload.locale, payload.strings).smsOptOut : ''
   if (!line || body.toLowerCase().includes(line.toLowerCase()))
     return body
+
   return `${body.trimEnd()}\n\n${line}`
 }

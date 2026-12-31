@@ -49,6 +49,7 @@ export function configureMiddlewareRuntime(nextHost: MiddlewareRuntimeHost): voi
 function getHost(): MiddlewareRuntimeHost {
   if (!host)
     throw new Error('[Router] Middleware runtime was used before being configured.')
+
   return host
 }
 
@@ -66,6 +67,7 @@ export function adaptMiddlewareForBunRouter(
   ) {
     return (middleware as Middleware).toRouterHandler()
   }
+
   if (
     middleware
     && typeof middleware === 'object'
@@ -79,12 +81,15 @@ export function adaptMiddlewareForBunRouter(
       }
       catch (thrown) {
         if (thrown instanceof Response) return thrown
+
         throw thrown
       }
+
       return next()
     }
     return wrapper
   }
+
   return middleware as BunMiddlewareHandler
 }
 
@@ -101,8 +106,10 @@ let pascalCaseCache: Map<string, string> | undefined
 
 function toPascalCase(input: string): string {
   if (!input) return input
+
   const cached = pascalCaseCache?.get(input)
   if (cached !== undefined) return cached
+
   const out = input
     .split(PASCAL_SPLIT_REGEX)
     .filter(Boolean)
@@ -115,6 +122,7 @@ function toPascalCase(input: string): string {
 
 async function getMiddlewareAliases(): Promise<Record<string, string>> {
   if (middlewareAliasesPromise) return middlewareAliasesPromise
+
   const loading = (async (): Promise<Record<string, string>> => {
     const merged: Record<string, string> = {}
 
@@ -128,16 +136,19 @@ async function getMiddlewareAliases(): Promise<Record<string, string>> {
           throw new Error(`[Router] Could not load the bundled middleware aliases: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
         }
       }
+
       return merged
     }
 
     const { frameworkDefaultsPath } = getHost()
+
     for (const file of [frameworkDefaultsPath('app/Middleware.ts'), appPath('Middleware.ts')]) {
       // Either file may be missing. One that is there and does not load is an
       // error: without its aliases, a route guarded by one of them would run
       // whichever middleware the name falls back to, or none.
       if (!existsSync(file))
         continue
+
       try {
         const module = await import(file)
         Object.assign(merged, module.default ?? {})
@@ -149,6 +160,7 @@ async function getMiddlewareAliases(): Promise<Record<string, string>> {
 
     return merged
   })()
+
   middlewareAliasesPromise = loading
   loading.catch(() => {
     // Ask again next time, so a repaired file is picked up.
@@ -217,15 +229,18 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
   const className = await resolveMiddlewareName(name)
 
   const provided = providedMiddleware.get(className) ?? providedMiddleware.get(name)
+
   if (provided) {
     try {
       const middleware = await provided()
       const handler = (middleware.default ?? null) as MiddlewareHandler | null
+
       if (!handler || typeof handler.handle !== 'function') {
         log.error(`[Router] Middleware '${name}' was provided by the build, but its module has no default export with a handle() method`)
         cachedMiddleware.set(name, null)
         return null
       }
+
       cachedMiddleware.set(name, handler)
       return handler
     }
@@ -237,15 +252,18 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
 
   const registry = await getMiddlewareRegistry()
   const registered = registry?.[className]
+
   if (registered) {
     try {
       const middleware = await import(registered)
       const handler = (middleware.default ?? null) as MiddlewareHandler | null
+
       if (!handler || typeof handler.handle !== 'function') {
         log.error(`[Router] Middleware '${name}' resolved to ${registered}, but the file has no default export with a handle() method`)
         cachedMiddleware.set(name, null)
         return null
       }
+
       cachedMiddleware.set(name, handler)
       return handler
     }
@@ -256,15 +274,18 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
   }
 
   let userPathError: unknown
+
   try {
     const userPath = appPath(`Middleware/${className}.ts`)
     const middleware = await import(userPath)
     const handler = (middleware.default ?? null) as MiddlewareHandler | null
+
     if (!handler || typeof handler.handle !== 'function') {
       log.error(`[Router] Middleware '${name}' resolved to ${userPath}, but the file has no default export with a handle() method`)
       cachedMiddleware.set(name, null)
       return null
     }
+
     cachedMiddleware.set(name, handler)
     return handler
   }
@@ -275,6 +296,7 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
       log.error(`[Router] Failed to load middleware '${name}' from ${appPath(`Middleware/${className}.ts`)}:`, err)
       return null
     }
+
     userPathError = err
   }
 
@@ -282,11 +304,13 @@ async function loadMiddleware(name: string): Promise<MiddlewareHandler | null> {
     const defaultPath = getHost().resolveDefaultsPath(`app/Middleware/${className}.ts`)
     const middleware = await import(defaultPath)
     const handler = (middleware.default ?? null) as MiddlewareHandler | null
+
     if (!handler || typeof handler.handle !== 'function') {
       log.error(`[Router] Middleware '${name}' resolved to ${defaultPath}, but the file has no default export with a handle() method`)
       cachedMiddleware.set(name, null)
       return null
     }
+
     cachedMiddleware.set(name, handler)
     return handler
   }
@@ -312,6 +336,7 @@ export async function loadMiddlewareHandlers(): Promise<Record<string, Middlewar
   const handlers: Record<string, MiddlewareHandler> = {}
 
   const byClass = new Map<string, string[]>()
+
   for (const reference of references) {
     const className = aliases[reference] ?? reference
     const group = byClass.get(className) ?? []
@@ -323,6 +348,7 @@ export async function loadMiddlewareHandlers(): Promise<Record<string, Middlewar
     const handler = await loadMiddleware(className)
     if (!handler)
       continue
+
     for (const ref of refs)
       handlers[ref] = handler
   }
@@ -341,6 +367,7 @@ function isRefusal(thrown: unknown): boolean {
     return true
   if (typeof thrown !== 'object' || thrown === null)
     return false
+
   const error = thrown as { status?: unknown, statusCode?: unknown }
   const status = Number(error.status ?? error.statusCode)
   return status >= 300 && status < 500
@@ -396,6 +423,7 @@ export function installMiddlewareHotReload(): () => void {
   if (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production') {
     return () => { /* no-op outside dev */ }
   }
+
   const { clearAllMiddlewareCaches } = getHost()
   let fsWatchers: Array<{ close: () => void }> = []
   void (async () => {
@@ -405,13 +433,16 @@ export function installMiddlewareHotReload(): () => void {
         appPath('Middleware'),
         appPath('Middleware.ts'),
       ]
+
       for (const target of targets) {
         try {
           if (!fs.existsSync(target)) continue
+
           const w = fs.watch(target, { recursive: true }, () => {
             log.debug('[middleware] hot-reload: clearing cache')
             clearAllMiddlewareCaches()
           })
+
           fsWatchers.push(w)
         }
         catch { /* file not watchable — skip */ }
@@ -424,6 +455,7 @@ export function installMiddlewareHotReload(): () => void {
       try { w.close() }
       catch { /* ignore */ }
     }
+
     fsWatchers = []
   }
 }
@@ -431,6 +463,7 @@ export function installMiddlewareHotReload(): () => void {
 export function parseMiddlewareEntry(middleware: string): ParsedMiddleware | Promise<ParsedMiddleware> {
   const cache = parsedMiddlewareCache ??= new Map()
   let parsed = cache.get(middleware)
+
   if (!parsed) {
     parsed = parseMiddlewareEntryUncached(middleware).then((resolved) => {
       cache.set(middleware, resolved)
@@ -439,8 +472,10 @@ export function parseMiddlewareEntry(middleware: string): ParsedMiddleware | Pro
       cache.delete(middleware)
       throw error
     })
+
     cache.set(middleware, parsed)
   }
+
   return parsed
 }
 
@@ -467,11 +502,13 @@ async function parseMiddlewareEntryUncached(middleware: string): Promise<ParsedM
 
 export async function findUnresolvableRouteMiddleware(): Promise<Array<{ alias: string, routes: string[] }>> {
   const usage = new Map<string, { parsed: ParsedMiddleware, routes: string[] }>()
+
   for (const registry of getHost().getRouteStateRegistries()) {
     for (const [routeKey, state] of registry) {
       const entries = state.middleware
       if (!entries)
         continue
+
       for (const entry of entries) {
         const pending = parseMiddlewareEntry(entry)
         const parsed = pending instanceof Promise ? await pending : pending
@@ -482,15 +519,18 @@ export async function findUnresolvableRouteMiddleware(): Promise<Array<{ alias: 
       }
     }
   }
+
   if (!usage.has('csrf'))
     usage.set('csrf', { parsed: { name: 'csrf', negated: false, timingName: 'csrf' }, routes: ['(auto-injected on POST/PUT/PATCH/DELETE)'] })
 
   const unresolvable: Array<{ alias: string, routes: string[] }> = []
+
   for (const [alias, { parsed, routes }] of usage) {
     const handler = await loadParsedMiddleware(parsed)
     if (!handler || typeof handler.handle !== 'function')
       unresolvable.push({ alias, routes })
   }
+
   return unresolvable
 }
 
@@ -498,6 +538,7 @@ export async function assertRouteMiddlewareResolvable(): Promise<void> {
   const unresolvable = await findUnresolvableRouteMiddleware()
   if (unresolvable.length === 0)
     return
+
   const detail = unresolvable
     .map(u => `"${u.alias}" (used by ${u.routes.join(', ')})`)
     .join('; ')

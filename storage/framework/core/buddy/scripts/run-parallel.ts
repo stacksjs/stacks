@@ -1,6 +1,7 @@
 import process from 'node:process'
 
 const scripts = process.argv.slice(2)
+
 if (!scripts.length) {
   console.error('Usage: bun scripts/run-parallel.ts <script1> <script2> ...')
   process.exit(1)
@@ -24,6 +25,7 @@ const results = await Promise.all(scripts.map(async (script) => {
 }))
 
 let failed = false
+
 for (const res of results) {
   console.log(`::group::${res.script} (${res.code === 0 ? 'ok' : `exit ${res.code}`}, ${res.seconds}s)`)
   if (res.stdout) process.stdout.write(res.stdout)

@@ -117,6 +117,7 @@ function failureFor(status: number): FiskalyFailure {
   if (status === 409) return 'conflict'
   if (status === 400 || status === 422) return 'invalid'
   if (status === 429) return 'rate_limited'
+
   return 'failed'
 }
 
@@ -157,6 +158,7 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
 
   async function send(method: string, path: string, body: unknown, bearer: string | null, timeout = timeoutMs): Promise<SendResult> {
     let res: Response
+
     try {
       res = await doFetch(`${base}${path}`, {
         method,
@@ -172,15 +174,18 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
     catch (error) {
       throw new FiskalyError(`Could not reach fiskaly: ${error instanceof Error ? error.message : String(error)}`, 'unreachable', 0)
     }
+
     const text = await res.text()
     let json: unknown = null
     try { json = text ? JSON.parse(text) : null }
     catch { json = null }
+
     if (!res.ok) {
       const payload = asJsonRecord(json)
       const message = typeof payload?.message === 'string' && payload.message ? payload.message : `fiskaly answered ${res.status}`
       throw new FiskalyError(message, failureFor(res.status), res.status, typeof payload?.code === 'string' ? payload.code : null)
     }
+
     return { status: res.status, json }
   }
 
@@ -194,12 +199,14 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
       expiresAt: Number.isFinite(expiresAt) && expiresAt > 0 ? expiresAt * 1000 : Date.now() + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 300) * 1000,
     }
     if (!token.accessToken) throw new FiskalyError('fiskaly answered no access token', 'failed', 200)
+
     return token
   }
 
   /** A bearer token, refreshed a minute before it runs out. */
   async function bearer(): Promise<string> {
     if (token && token.expiresAt - 60_000 > Date.now()) return token.accessToken
+
     if (token?.refreshToken) {
       try {
         return keep((await send('POST', '/auth', { refresh_token: token.refreshToken }, null)).json).accessToken
@@ -208,6 +215,7 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
         if (!(error instanceof FiskalyError) || error.failure !== 'rejected') throw error
       }
     }
+
     return keep((await send('POST', '/auth', { api_key: options.apiKey, api_secret: options.apiSecret }, null)).json).accessToken
   }
 
@@ -221,6 +229,7 @@ export function fiskalySignDe(options: FiskalyOptions): FiskalySignDe {
         token = null
         return (await send(method, path, body, await bearer(), timeout)).json as T
       }
+
       throw error
     }
   }
@@ -283,24 +292,31 @@ export interface ProvisionResult {
 export async function provisionTss(api: FiskalySignDe, input: ProvisionInput): Promise<ProvisionResult> {
   let tss: FiskalyTss | null = null
   let adminPuk = input.adminPuk ?? null
+
   try {
     tss = await api.retrieveTss(input.tssId)
   }
   catch (error) {
     if (!(error instanceof FiskalyError) || error.failure !== 'not_found') throw error
   }
+
   if (!tss) {
     tss = await api.createTss(input.tssId, input.metadata)
     if (tss.admin_puk) adminPuk = tss.admin_puk
   }
+
   if (tss.state === 'DISABLED' || tss.state === 'DEFECTIVE' || tss.state === 'DELETED' || tss.state === 'EVICTED')
     throw new FiskalyError(`The TSE is ${tss.state.toLowerCase()} and cannot sign`, 'invalid', 409, 'E_TSS_STATE')
+
   if (tss.state === 'CREATED') {
     tss = await api.setTssState(input.tssId, 'UNINITIALIZED')
     if (!adminPuk) throw new FiskalyError('The admin PUK of this TSE was not kept, so its PIN cannot be set', 'invalid', 409, 'E_ADMIN_PUK_MISSING')
+
     await api.changeAdminPin(input.tssId, adminPuk, input.adminPin)
   }
+
   await api.authenticateAdmin(input.tssId, input.adminPin)
+
   try {
     if (tss.state === 'UNINITIALIZED') tss = await api.setTssState(input.tssId, 'INITIALIZED')
     const client = await api.upsertClient(input.tssId, input.clientId, input.clientSerialNumber)
@@ -315,13 +331,16 @@ export async function provisionTss(api: FiskalySignDe, input: ProvisionInput): P
 /** A random admin PIN of digits (fiskaly asks for at least 6 characters). */
 export function newAdminPin(length = 10): string {
   if (!Number.isSafeInteger(length) || length < 6) throw new Error('An admin PIN needs at least 6 characters')
+
   let pin = ''
+
   while (pin.length < length) {
     const bytes = new Uint8Array(length)
     crypto.getRandomValues(bytes)
     // 250 is the largest multiple of 10 below 256: higher bytes would favour 0 to 5.
     for (const byte of bytes) if (byte < 250 && pin.length < length) pin += String(byte % 10)
   }
+
   return pin
 }
 

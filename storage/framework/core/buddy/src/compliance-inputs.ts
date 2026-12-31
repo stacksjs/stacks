@@ -95,12 +95,14 @@ async function database(config: ComplianceSettings): Promise<ComplianceInputs['d
   // included.
   const { assertDatabaseTlsAtBoot, resolveDatabaseTls } = await import('@stacksjs/database')
   let tlsRefusal: string | undefined
+
   try {
     await assertDatabaseTlsAtBoot()
   }
   catch (error) {
     tlsRefusal = error instanceof Error ? error.message : String(error)
   }
+
   return {
     driver,
     host,
@@ -126,18 +128,22 @@ async function apiKeys(root: string): Promise<ComplianceInputs['apiKeys']> {
   try {
     const { ensureDatabaseConfigLoaded, fetchSqliteFile, resolvedDatabaseConfig } = await import('@stacksjs/database')
     await ensureDatabaseConfigLoaded()
+
     if (resolvedDatabaseConfig().driver === 'sqlite') {
       const file = fetchSqliteFile()
+
       if (!existsSync(file)) {
         const shown = relative(root, file)
         return { unreadable: `There is no SQLite database at ${shown && !shown.startsWith('..') && !isAbsolute(shown) ? shown : file}.` }
       }
     }
+
     const { apiKeysInUse } = await import('@stacksjs/auth/api-keys')
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`The database did not answer within ${API_KEY_COUNT_TIMEOUT_MS / 1000} seconds.`)), API_KEY_COUNT_TIMEOUT_MS)
     })
+
     try {
       return await Promise.race([apiKeysInUse(), late])
     }
@@ -167,6 +173,7 @@ export async function newestBackupRecords(config: ComplianceSettings, root: stri
   const entries = (path: string): string[] => existsSync(path) ? readdirSync(path) : []
 
   let dump: BackupManifest | null = null
+
   try {
     dump = (await newestTestableDump(dir, entries(dir).filter(isBackupFileName)))?.manifest ?? null
   }
@@ -176,11 +183,13 @@ export async function newestBackupRecords(config: ComplianceSettings, root: stri
 
   let receipt: { file: string, body: ReadRestoreTestReceipt } | null = null
   const receipts = join(dir, RECEIPTS_DIR)
+
   for (const file of entries(receipts).filter(entry => entry.endsWith('.json')).sort().reverse()) {
     try {
       const body = JSON.parse(readFileSync(join(receipts, file), 'utf8')) as Record<string, unknown>
       if (typeof body.testedAt !== 'string' || typeof body.passed !== 'boolean')
         continue
+
       receipt = { file, body: body as ReadRestoreTestReceipt }
       break
     }
@@ -199,6 +208,7 @@ async function backup(config: ComplianceSettings, root: string, now: Date): Prom
 
   const configured = process.env.DB_BACKUP_DESTINATION ?? config.database?.backups?.destination
   let destination: Pick<ComplianceInputs['backup'], 'destination' | 'invalid'>
+
   try {
     destination = { destination: resolveBackupDestination(config.database as Parameters<typeof resolveBackupDestination>[0], process.env) ? String(configured).trim() : null }
   }
@@ -207,6 +217,7 @@ async function backup(config: ComplianceSettings, root: string, now: Date): Prom
   }
 
   let key: Pick<ComplianceInputs['backup'], 'key' | 'keyInvalid'>
+
   try {
     const resolved = resolveBackupKey(config.database as Parameters<typeof resolveBackupKey>[0], process.env)
     key = { key: resolved ? { id: resolved.id } : null }
@@ -277,6 +288,7 @@ async function sensitiveFields(models: ComplianceModelDef[], scrubEnabled: boole
       const flags = attribute as { sensitive?: boolean, encrypted?: boolean, hidden?: boolean, personal?: unknown }
       if (!flags?.sensitive)
         return []
+
       return [{
         model: String(model.name),
         field,
@@ -329,6 +341,7 @@ async function gdprDeclarations(root: string): Promise<ComplianceInputs['gdpr']>
   }
 
   let fresh = false
+
   if (existing) {
     const rendered = renderProcessingRegister(buildProcessingRegister(plan), existing.format)
     const onDisk = readFileSync(existing.abs, 'utf8')
@@ -424,6 +437,7 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
   // A misspelt requirement throws where it is read; here it is a failed check.
   let mfaRequired: boolean | { roles: string[] } = false
   let mfaInvalid: string | undefined
+
   try {
     mfaRequired = mfaRequirement()
   }
@@ -435,6 +449,7 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
   const { passwordPolicy } = await import('@stacksjs/auth/password-policy')
   let policy: ComplianceInputs['auth']['passwordPolicy'] = { minLength: 8, breached: false, history: 0 }
   let passwordPolicyInvalid: string | undefined
+
   try {
     const read = passwordPolicy(settings.auth as Parameters<typeof passwordPolicy>[0])
     policy = { minLength: read.minLength, breached: read.breached === false ? false : new URL(read.breached.endpoint).host, history: read.history }
@@ -450,6 +465,7 @@ export async function gatherComplianceInputs(root: string, options: GatherCompli
   const { apiKeyMaxLifetimeMs } = await import('@stacksjs/auth/api-key-policy')
   let apiKeyMaxLifetime = 0
   let apiKeyMaxLifetimeInvalid: string | undefined
+
   try {
     apiKeyMaxLifetime = apiKeyMaxLifetimeMs(settings.auth as Parameters<typeof apiKeyMaxLifetimeMs>[0])
   }

@@ -70,13 +70,16 @@ function pascalToKebab(s: string): string {
 function pluralize(word: string): string {
   if (word.endsWith('y') && !/[aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
   if (/(?:s|x|ch|sh)$/.test(word)) return `${word}es`
+
   return `${word}s`
 }
 
 function categorize(model: { source: 'userland' | 'framework', file: string }): string {
   if (model.source === 'userland') return 'userland'
+
   const segs = model.file.split('/Models/')[1]?.split('/') ?? []
   if (segs.length > 1 && segs[0]) return segs[0].toLowerCase()
+
   return 'framework'
 }
 
@@ -118,6 +121,7 @@ export default new Action({
     let merged: DiscoveredModel[]
     // Listed once, and handed to every resolve below.
     let sources: ReturnType<typeof dashboardModelSources>
+
     try {
       sources = dashboardModelSources()
       merged = sources.map(model => ({
@@ -132,9 +136,11 @@ export default new Action({
 
     const candidates: Array<ModelRow | null> = []
     const CONCURRENCY = 8
+
     for (let i = 0; i < merged.length; i += CONCURRENCY) {
       const batch = await Promise.all(merged.slice(i, i + CONCURRENCY).map(async (m): Promise<ModelRow | null> => {
         let Model: DashboardModelLike | null
+
         try {
           const module = await import(m.file)
           Model = await resolveDashboardModel(m.name, module.default ?? module, sources) as DashboardModelLike | null
@@ -148,6 +154,7 @@ export default new Action({
         }
 
         let api: ReturnType<typeof modelApiConfiguration>
+
         try {
           api = modelApiConfiguration(Model)
         }
@@ -157,10 +164,12 @@ export default new Action({
             dashboardOperationalIssue(error, 'Model metadata could not be loaded.', `ModelsIndexAction.metadata.${m.name}`),
           )
         }
+
         const table = String(Model.table || pluralize(pascalToSnake(m.name)))
         let count: number | null = null
         let error: string | null = null
         let migrated = true
+
         try {
           count = await countRows(Model)
         }
@@ -201,6 +210,7 @@ export default new Action({
     const unmigratedModels = enriched.filter(m => !m.migrated).length
 
     const groupMap = new Map<string, ModelRow[]>()
+
     for (const m of enriched) {
       const bucket = groupMap.get(m.category) ?? []
       bucket.push(m)

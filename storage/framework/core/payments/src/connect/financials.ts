@@ -39,6 +39,7 @@ export interface DirectChargeFeeAmounts {
 export function directChargeFeeAmounts(facts: DirectChargeFinancials): DirectChargeFeeAmounts {
   const cents = (value: unknown) => {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid direct-charge fee amount')
+
     return value
   }
   const currency = facts.charge.currency.toUpperCase()
@@ -47,6 +48,7 @@ export function directChargeFeeAmounts(facts: DirectChargeFinancials): DirectCha
   const known = (returnedCents: number) => ({ currency, chargedCents, returnedCents, remainingCents: chargedCents - returnedCents, requiresReview: false })
   const fee = facts.applicationFee
   if (!fee) return chargedCents === 0 && !facts.applicationFeeRefunds.length ? known(0) : unknown()
+
   const amount = cents(fee.amount)
   const returned = cents(fee.amount_refunded)
   const feeCurrency = fee.currency?.toUpperCase()
@@ -64,6 +66,7 @@ export function directChargeFeeAmounts(facts: DirectChargeFinancials): DirectCha
   // Partial settlement-currency returns establish neither presentment amount.
   if (returned === 0) return known(0)
   if (returned === amount) return known(chargedCents)
+
   return unknown()
 }
 
@@ -81,50 +84,71 @@ function id(value: unknown): string {
 export async function directChargeFinancials(paymentIntentId: string, account: string, client: Stripe = stripe): Promise<DirectChargeFinancials> {
   const options = asAccount(account)
   if (!/^pi_[a-z0-9_]+$/i.test(paymentIntentId)) throw new Error('Expected a Stripe PaymentIntent ID')
+
   const intent = await client.paymentIntents.retrieve(paymentIntentId, {}, options)
   if (intent.id !== paymentIntentId || intent.status !== 'succeeded' || !id(intent.latest_charge)) throw new DirectChargeFinancialsPendingError('The original payment has no successful charge yet')
+
   const charge = await client.charges.retrieve(id(intent.latest_charge), {}, options)
   if (id(charge.payment_intent) !== paymentIntentId || charge.id !== id(intent.latest_charge) || !charge.paid || !charge.captured) throw new Error('Charge does not match the successful direct payment')
+
   const refunds = await allPages<Stripe.Refund>(after => client.refunds.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, options))
   const disputes = await allPages<Stripe.Dispute>(after => client.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, options))
+
   for (const item of [...refunds, ...disputes]) {
     if (id(item.charge) !== charge.id || (item.payment_intent && id(item.payment_intent) !== paymentIntentId)) throw new Error('Foreign refund or dispute in direct-charge financials')
   }
+
   let applicationFee: Stripe.ApplicationFee | null = null
   if (id(charge.application_fee)) applicationFee = await client.applicationFees.retrieve(id(charge.application_fee))
   else if (Number(charge.application_fee_amount) > 0) {
     const fees = await allPages<Stripe.ApplicationFee>(after => client.applicationFees.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }))
     if (fees.length !== 1) throw new DirectChargeFinancialsPendingError('The direct-charge application fee is not available yet')
+
     applicationFee = fees[0]!
   }
+
   if (applicationFee && (id(applicationFee.account) !== account || id(applicationFee.charge) !== charge.id)) throw new Error('Application fee belongs to another direct charge or account')
+
   const applicationFeeRefunds = applicationFee ? await allPages<Stripe.FeeRefund>(after => client.applicationFees.listRefunds(applicationFee!.id, { limit: 100, ...(after ? { starting_after: after } : {}) })) : []
   if (applicationFeeRefunds.some(refund => id(refund.fee) !== applicationFee!.id)) throw new Error('Foreign application-fee refund')
+
   const movements: DirectChargeMovement[] = []
   const seen = new Map<string, DirectChargeMovement>()
+
   async function movement(reference: unknown, sourceId: string, kind: DirectChargeMovement['kind'], scope: string, required = true, providerSourceId = sourceId) {
     const transactionId = id(reference)
+
     if (!transactionId) {
       if (required) throw new DirectChargeFinancialsPendingError('A provider balance transaction is not available yet')
+
       return
     }
+
     if (!/^txn_[a-z0-9_]+$/i.test(transactionId)) throw new Error('Invalid provider balance transaction')
+
     const transaction = await client.balanceTransactions.retrieve(transactionId, {}, scope === 'platform' ? undefined : options)
     if (transaction.id !== transactionId || (id(transaction.source) && id(transaction.source) !== providerSourceId)) throw new Error('Foreign provider balance transaction')
+
     const entry: DirectChargeMovement = { account: scope, sourceId, kind, transaction }
     const key = `${scope}:${transactionId}`
+
     if (seen.has(key)) {
       if (JSON.stringify(seen.get(key)) !== JSON.stringify(entry)) throw new Error('Conflicting provider balance transaction')
+
       return
     }
+
     seen.set(key, entry)
     movements.push(entry)
   }
+
   await movement(charge.balance_transaction, charge.id, 'charge', account)
+
   for (const refund of refunds) {
     await movement(refund.balance_transaction, refund.id, 'refund', account, refund.status === 'succeeded')
     await movement(refund.failure_balance_transaction, refund.id, 'refund', account, false)
   }
+
   for (const dispute of disputes)
     for (const transaction of dispute.balance_transactions) await movement(transaction, dispute.id, 'dispute', account)
   if (applicationFee) await movement(applicationFee.balance_transaction, applicationFee.id, 'application_fee', 'platform')

@@ -69,6 +69,7 @@ async function lockedAccount(id: number): Promise<Record<string, unknown> | unde
   const row = await query.executeTakeFirst() as Record<string, unknown> | undefined
   if (row && !Object.hasOwn(row, 'disabled_at'))
     throw new DisabledAtMissingError()
+
   return row
 }
 
@@ -99,6 +100,7 @@ export async function disableUser(userId: number | string): Promise<AccountStatu
   const id = accountId(userId)
   if (id === null)
     return null
+
   return db.transaction(async (tx) => {
     const row = await lockedAccount(id)
     if (!row)
@@ -126,6 +128,7 @@ export async function enableUser(userId: number | string): Promise<AccountStatus
   const id = accountId(userId)
   if (id === null)
     return null
+
   return db.transaction(async () => {
     const row = await lockedAccount(id)
     if (!row)

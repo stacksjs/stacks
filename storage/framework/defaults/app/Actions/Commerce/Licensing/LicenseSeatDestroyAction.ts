@@ -14,6 +14,7 @@ export default new Action({
     const access = await seatLicense(request)
     if (access.error)
       return access.error
+
     const userId = Number(request.get('userId'))
     if (!Number.isSafeInteger(userId) || userId < 1)
       return response.json({ ok: false, reason: 'invalid-user', message: 'userId must be a team member\'s user id.' }, 422)

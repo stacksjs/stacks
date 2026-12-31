@@ -40,16 +40,20 @@ export function detectInstallation(options: { platform?: string, execPath?: stri
     if (bundleEnv && bundleEnv.endsWith('.app'))
       return { kind: 'macos-bundle', path: bundleEnv, executable: env.STACKS_DESKTOP_EXECUTABLE?.trim() || execPath }
   }
+
   const name = (platform === 'win32' ? win32.basename(execPath) : basename(execPath)).toLowerCase()
   // `bun app.ts`: a run from source, with nothing installed to replace.
   if (name === 'bun' || name === 'bun.exe') return { kind: 'unmanaged', executable: execPath }
+
   if (platform === 'darwin') {
     const bundle = execPath.match(/^(.*\.app)\/Contents\/MacOS\/[^/]+$/)
     return bundle ? { kind: 'macos-bundle', path: bundle[1]!, executable: execPath } : { kind: 'unmanaged', executable: execPath }
   }
+
   if (platform === 'win32') return { kind: 'windows-msi', executable: execPath }
   // The AppImage runtime names the image it mounted; the executable itself is inside the mount.
   if (env.APPIMAGE) return { kind: 'linux-appimage', path: env.APPIMAGE, executable: env.APPIMAGE }
+
   return execPath.startsWith('/usr/') || execPath.startsWith('/opt/') ? { kind: 'linux-package', executable: execPath } : { kind: 'unmanaged', executable: execPath }
 }
 
@@ -99,10 +103,13 @@ export function assertMacosBundleTrusted(current: string, next: string, options:
   const verified = run(['codesign', '--verify', '--deep', '--strict', next])
   const running = macosSigner(current, run)
   const incoming = macosSigner(next, run)
+
   if (!running.teamId) {
     if (!options.allowUnsigned) throw new Error('The running app is not signed with a Developer ID, so an update cannot be checked against it.')
+
     return
   }
+
   if (verified.exitCode !== 0) throw new Error(`The update's signature is not valid: ${(verified.stderr || verified.stdout).trim()}`)
   if (incoming.teamId !== running.teamId) throw new Error(`The update is signed by ${incoming.teamId ?? 'no one'}, not by this app's team ${running.teamId}.`)
   if (incoming.identifier !== running.identifier) throw new Error(`The update is a different app (${incoming.identifier ?? 'unknown'}), not ${running.identifier}.`)
@@ -127,6 +134,7 @@ function availableTarget(path: string): string {
   const target = join(realpathSync.native(dirname(absolute)), basename(absolute))
   if (pendingSwaps.has(target))
     throw new Error(`A desktop update is already in progress for ${target}.`)
+
   return target
 }
 
@@ -141,13 +149,16 @@ export function swapMacosBundle(options: { archive: string, bundle: string, extr
   // Beside the bundle, so the final rename stays on one volume and is atomic.
   const scratch = mkdtempSync(join(dirname(bundle), '.update-'))
   const aside = `${bundle}.previous-${crypto.randomUUID()}`
+
   try {
     ;(options.extract ?? dittoExtract)(options.archive, scratch)
     const unpacked = readdirSync(scratch).filter(entry => entry.endsWith('.app'))
     if (unpacked.length !== 1) throw new Error(`The update archive holds ${unpacked.length} apps; it has to hold exactly one.`)
+
     const next = join(scratch, unpacked[0]!)
     assertMacosBundleTrusted(bundle, next, { run: options.run, allowUnsigned: options.allowUnsigned })
     renameSync(bundle, aside)
+
     try {
       renameSync(next, bundle)
     }
@@ -155,6 +166,7 @@ export function swapMacosBundle(options: { archive: string, bundle: string, extr
       renameSync(aside, bundle)
       throw error
     }
+
     rmSync(aside, { recursive: true, force: true })
   }
   finally {
@@ -166,6 +178,7 @@ export function swapMacosBundle(options: { archive: string, bundle: string, extr
 export function replaceAppImage(staged: string, appImage: string): void {
   availableTarget(appImage)
   const incoming = `${appImage}.update-${crypto.randomUUID()}`
+
   try {
     // The staged file may be on another filesystem (the data directory), where a rename would fail.
     copyFileSync(staged, incoming)
@@ -187,6 +200,7 @@ export function windowsSigner(file: string, run: RunUpdateCommand = runCommand):
   })
   if (result.exitCode !== 0)
     throw new Error(`Windows Authenticode verification command failed (exit ${result.exitCode}): ${result.stderr || 'unknown error'}`)
+
   const [status, subject] = result.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
   return { valid: status === 'Valid', ...(subject ? { subject } : {}) }
 }
@@ -200,10 +214,13 @@ export function windowsSigner(file: string, run: RunUpdateCommand = runCommand):
  */
 export function assertWindowsInstallerTrusted(executable: string, installer: string, options: { run?: RunUpdateCommand, allowUnsigned?: boolean } = {}): void {
   const running = windowsSigner(executable, options.run)
+
   if (!running.valid) {
     if (!options.allowUnsigned) throw new Error('The running app is not Authenticode-signed, so an update cannot be checked against it.')
+
     return
   }
+
   const incoming = windowsSigner(installer, options.run)
   if (!incoming.valid) throw new Error('The update installer is not validly signed.')
   if (incoming.subject !== running.subject) throw new Error(`The update is signed by ${incoming.subject ?? 'no one'}, not by this app's publisher ${running.subject}.`)
@@ -245,6 +262,7 @@ export function installDesktopUpdate(options: InstallDesktopUpdateOptions): Inst
   const spawn = options.spawn ?? spawnDetached
   const pid = options.pid ?? process.pid
   const name = options.appName ?? 'The app'
+
   switch (installation.kind) {
     case 'macos-bundle': {
       swapMacosBundle({ archive: options.staged, bundle: installation.path!, extract: options.extract, run: options.run, allowUnsigned: options.allowUnsigned })
@@ -283,17 +301,20 @@ export function computePathDigest(targetPath: string): string {
   if (!stats.isDirectory()) {
     return createHash('sha256').update(readFileSync(targetPath)).digest('hex')
   }
+
   const hash = createHash('sha256')
   const walk = (dir: string, prefix = ''): void => {
     for (const name of readdirSync(dir).sort()) {
       const absolute = join(dir, name)
       const rel = prefix ? `${prefix}/${name}` : name
       const entryStats = lstatSync(absolute)
+
       if (entryStats.isDirectory()) {
         walk(absolute, rel)
       }
       else {
         hash.update(rel)
+
         if (entryStats.isSymbolicLink()) {
           hash.update('\u0002')
           hash.update(readlinkSync(absolute))
@@ -361,6 +382,7 @@ export async function swapMacosBundleWithVerification(options: {
   verifyInstalled?: DesktopInstallVerifyHook
   signal?: AbortSignal
 }): Promise<DesktopSwapVerificationResult> {
+
   const { bundle, signal } = options
   const steps: DesktopUpdateInstallLifecycleStep[] = []
   const target = availableTarget(bundle)
@@ -377,11 +399,13 @@ export async function swapMacosBundleWithVerification(options: {
   const failedCopy = `${bundle}.failed-${crypto.randomUUID()}`
 
   pendingSwaps.add(target)
+
   try {
     ;(options.extract ?? dittoExtract)(options.archive, scratch)
     const unpacked = readdirSync(scratch).filter(entry => entry.endsWith('.app'))
     if (unpacked.length !== 1)
       throw new Error(`The update archive holds ${unpacked.length} apps; it has to hold exactly one.`)
+
     const next = join(scratch, unpacked[0]!)
     steps.push({ name: 'extract-update', status: 'passed', detail: unpacked[0]! })
 
@@ -395,6 +419,7 @@ export async function swapMacosBundleWithVerification(options: {
     }
 
     renameSync(bundle, aside)
+
     try {
       renameSync(next, bundle)
       steps.push({ name: 'swap-bundle', status: 'passed', sha256: incomingDigest })
@@ -410,11 +435,13 @@ export async function swapMacosBundleWithVerification(options: {
       try {
         if (signal?.aborted)
           throw new Error('Update installation was cancelled before post-install verification.')
+
         await options.verifyInstalled(bundle, { kind: 'macos-bundle', previousBackupPath: aside, signal })
         if (signal?.aborted)
           throw new Error('Update installation was cancelled during post-install verification.')
         if (computePathDigest(bundle) !== incomingDigest)
           throw new Error('The installed application changed during post-install verification.')
+
         steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
       }
       catch (verifyError) {
@@ -427,6 +454,7 @@ export async function swapMacosBundleWithVerification(options: {
         const restoredDigest = computePathDigest(bundle)
         if (restoredDigest !== previousDigest)
           throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
+
         steps.push({ name: 'rollback-bundle', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous bundle byte-for-byte after post-install verification failure.' })
         return {
           previousDigest,
@@ -466,6 +494,7 @@ export async function replaceAppImageWithVerification(options: {
   verifyInstalled?: DesktopInstallVerifyHook
   signal?: AbortSignal
 }): Promise<DesktopSwapVerificationResult> {
+
   const { staged, appImage, signal } = options
   const steps: DesktopUpdateInstallLifecycleStep[] = []
   const target = availableTarget(appImage)
@@ -482,6 +511,7 @@ export async function replaceAppImageWithVerification(options: {
   const failedCopy = `${appImage}.failed-${crypto.randomUUID()}`
 
   pendingSwaps.add(target)
+
   try {
     copyFileSync(staged, incoming)
     chmodSync(incoming, 0o755)
@@ -494,6 +524,7 @@ export async function replaceAppImageWithVerification(options: {
     }
 
     renameSync(appImage, aside)
+
     try {
       renameSync(incoming, appImage)
       steps.push({ name: 'swap-appimage', status: 'passed', sha256: incomingDigest })
@@ -509,14 +540,17 @@ export async function replaceAppImageWithVerification(options: {
       try {
         if (signal?.aborted)
           throw new Error('Update installation was cancelled before post-install verification.')
+
         await options.verifyInstalled(appImage, { kind: 'linux-appimage', previousBackupPath: aside, signal })
         if (signal?.aborted)
           throw new Error('Update installation was cancelled during post-install verification.')
         if (!lstatSync(appImage).isFile())
           throw new Error('The installed AppImage is no longer a regular file.')
+
         accessSync(appImage, constants.X_OK)
         if (computePathDigest(appImage) !== incomingDigest)
           throw new Error('The installed application changed during post-install verification.')
+
         steps.push({ name: 'verify-installed', status: 'passed', sha256: incomingDigest })
       }
       catch (verifyError) {
@@ -529,6 +563,7 @@ export async function replaceAppImageWithVerification(options: {
         const restoredDigest = computePathDigest(appImage)
         if (restoredDigest !== previousDigest)
           throw new Error(`Rollback verification failed: restored digest ${restoredDigest} does not match ${previousDigest}.`)
+
         steps.push({ name: 'rollback-appimage', status: 'rolled-back', sha256: restoredDigest, detail: 'Restored previous AppImage byte-for-byte after post-install verification failure.' })
         return {
           previousDigest,
@@ -845,6 +880,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
   const enqueueCheck = (work: () => Promise<void>): Promise<DesktopUpdateStatus> => {
     if (activeCheck)
       return activeCheck
+
     const prior = activeInstall
     const promise = (prior ? prior.then(() => runWork(work)) : runWork(work)).finally(() => {
       if (activeCheck === promise)
@@ -857,6 +893,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
   const enqueueInstall = (work: () => Promise<void>): Promise<DesktopUpdateStatus> => {
     if (activeInstall)
       return activeInstall
+
     const prior = activeCheck
     const promise = (prior ? prior.then(() => runWork(work)) : runWork(work)).finally(() => {
       if (activeInstall === promise)
@@ -871,6 +908,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
     check: () => enqueueCheck(async () => {
       // An update already in place is not looked for again; the next launch runs it.
       if (state === 'installed' || state === 'installing') return
+
       state = 'checking'
       manifest = null
       error = warning = message = undefined
@@ -881,39 +919,49 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
         fetcher: options.fetcher,
         target,
       })
+
       if (!manifest) {
         state = 'current'
         return
       }
+
       const verdict = await options.beforeUpdate?.(manifest, { version: options.currentVersion })
+
       if (verdict && 'refuse' in verdict) {
         state = 'refused'
         message = verdict.refuse
         return
       }
+
       if (verdict && 'warn' in verdict) warning = verdict.warn
       state = 'available'
     }),
     install: (install = {}) => enqueueInstall(async () => {
       if (state === 'installed' || state === 'installing') return
+
       if (state === 'error' && warning && manifest) {
         state = 'available'
         error = undefined
       }
+
       if (state !== 'available' || !manifest) throw new Error('There is no update to install. Check first.')
       if (warning && !install.acknowledge) throw new Error(warning)
+
       warning = undefined
+
       if (!selfUpdating) {
         const outcome = (options.install ?? installDesktopUpdate)({ staged: '', manifest, appName: options.appName, installation })
         message = outcome.status === 'notice' ? outcome.message : undefined
         return
       }
+
       const directory = join(options.updatesDir, manifest.version)
       mkdirSync(directory, { recursive: true })
       state = 'downloading'
       progress = { received: 0, total: manifest.size, percent: 0 }
       downloadController = new AbortController()
       let staged
+
       try {
         staged = await stageDesktopUpdate(
           manifest,
@@ -931,19 +979,23 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
         const wasAborted = downloadController.signal.aborted
         progress = undefined
         downloadController = undefined
+
         if (wasAborted) {
           state = manifest ? 'available' : 'idle'
           error = undefined
           return
         }
+
         throw downloadError
       }
       finally {
         downloadController = undefined
       }
+
       progress = undefined
       await options.beforeInstall?.(manifest, { version: options.currentVersion })
       let outcome: InstallDesktopUpdateResult
+
       if (options.install) {
         outcome = options.install({ staged: staged.path, manifest, appName: options.appName, installation, allowUnsigned: options.allowUnsigned })
       }
@@ -958,6 +1010,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
         })
         if (verified.status === 'rolled-back' || verified.status === 'cancelled')
           throw new Error(verified.error || 'Update failed post-install verification and was rolled back.')
+
         outcome = verified.status === 'installed'
           ? { status: 'installed', relaunch: verified.relaunch! }
           : verified.status === 'installing'
@@ -967,11 +1020,14 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
       else {
         outcome = installDesktopUpdate({ staged: staged.path, manifest, appName: options.appName, installation, allowUnsigned: options.allowUnsigned })
       }
+
       if (outcome.status === 'notice') {
         message = outcome.message
         return
       }
+
       state = outcome.status
+
       if (outcome.status === 'installed') {
         relaunch = outcome.relaunch
         // The new version is in place; what was downloaded has done its job.
@@ -991,6 +1047,7 @@ export function createDesktopUpdater(options: DesktopUpdaterOptions): DesktopUpd
         state = manifest ? 'available' : 'idle'
         error = undefined
       }
+
       return status()
     },
     async relaunchIfInstalled() {
@@ -1014,10 +1071,12 @@ export function updateRequestHandler(updater: DesktopUpdater): (request: Request
     if (new URL(request.url).pathname !== UPDATE_PATH) return undefined
     if (request.method === 'GET') return json(updater.status())
     if (request.method !== 'POST') return json(errorBody({ error: 'Method Not Allowed', message: 'Read the status with GET, or POST an action.', status: 405 }), 405)
+
     const body = await request.json().catch(() => null) as { action?: string, acknowledge?: boolean } | null
     if (body?.action === 'check') return json(await updater.check())
     if (body?.action === 'install') return json(await updater.install({ acknowledge: body.acknowledge === true }))
     if (body?.action === 'cancel') return json(updater.cancel ? updater.cancel() : updater.status())
+
     return json(errorBody({ error: 'Bad Request', message: 'Send { action: "check" } or { action: "install" }.', status: 400 }), 400)
   }
 }

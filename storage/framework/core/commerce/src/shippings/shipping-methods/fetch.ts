@@ -1,4 +1,5 @@
 import type { ModelRow, ShippingMethod } from '@stacksjs/orm'
+
 type ShippingMethodJsonResponse = ModelRow<typeof ShippingMethod>
 import { db } from '@stacksjs/database/runtime'
 
@@ -46,13 +47,17 @@ export async function fetchAll(): Promise<ShippingMethodJsonResponse[]> {
   // Group shipping zones by shipping method ID
   const shippingZonesByMethodId = allShippingZones.reduce<Record<number, typeof allShippingZones>>((acc, zone) => {
     const methodId = zone.shipping_method_id
+
     if (methodId !== null && methodId !== undefined) {
       const key = Number(methodId)
+
       if (!acc[key]) {
         acc[key] = []
       }
+
       acc[key].push(zone)
     }
+
     return acc
   }, {})
 

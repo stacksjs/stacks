@@ -131,6 +131,7 @@ export class Stringable {
   trim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trim())
     if (characters === '') return new Stringable(this.raw)
+
     const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
     return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+|[${escaped}]+$`, 'gu'), ''))
   }
@@ -138,6 +139,7 @@ export class Stringable {
   ltrim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trimStart())
     if (characters === '') return new Stringable(this.raw)
+
     const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
     return new Stringable(this.raw.replace(new RegExp(`^[${escaped}]+`, 'gu'), ''))
   }
@@ -145,6 +147,7 @@ export class Stringable {
   rtrim(characters?: string): Stringable {
     if (characters === undefined) return new Stringable(this.raw.trimEnd())
     if (characters === '') return new Stringable(this.raw)
+
     const escaped = characters.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
     return new Stringable(this.raw.replace(new RegExp(`[${escaped}]+$`, 'gu'), ''))
   }
@@ -161,9 +164,11 @@ export class Stringable {
   substr(start: number, length?: number): Stringable {
     const chars = Array.from(this.raw)
     const from = start < 0 ? Math.max(0, chars.length + start) : start
+
     if (length === undefined) {
       return new Stringable(chars.slice(from).join(''))
     }
+
     const end = length < 0 ? Math.max(from, chars.length + length) : from + length
     return new Stringable(chars.slice(from, end).join(''))
   }
@@ -208,7 +213,9 @@ export class Stringable {
     if (search instanceof RegExp) {
       return new Stringable(this.raw.replace(freshPattern(search), replacement))
     }
+
     if (search === '') return new Stringable(this.raw)
+
     return new Stringable(this.raw.split(search).join(replacement))
   }
 
@@ -227,11 +234,14 @@ export class Stringable {
   remove(search: string | readonly string[], caseSensitive = true): Stringable {
     const needles = Array.isArray(search) ? search : [search]
     let result = this.raw
+
     for (const needle of needles) {
       if (!needle) continue
+
       const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       result = result.replace(new RegExp(escaped, caseSensitive ? 'g' : 'gi'), '')
     }
+
     return new Stringable(result)
   }
 
@@ -331,6 +341,7 @@ export class Stringable {
   match(pattern: RegExp): Stringable {
     const m = freshPattern(pattern).exec(this.raw)
     if (!m) return new Stringable('')
+
     return new Stringable(m[1] ?? m[0] ?? '')
   }
 
@@ -352,6 +363,7 @@ export class Stringable {
       return parts.length > limit ? [...parts.slice(0, limit - 1), parts.slice(limit - 1).join(delimiter)] : parts
     if (limit < 0)
       return parts.slice(0, limit)
+
     return [this.raw]
   }
 
@@ -373,12 +385,15 @@ export class Stringable {
     const resolved = typeof condition === 'function'
       ? (condition as (str: Stringable) => V)(this)
       : condition
+
     if (resolved) {
       return wrapIfString(callback(this, resolved as NonNullable<V>))
     }
+
     if (defaultCallback) {
       return wrapIfString(defaultCallback(this, resolved))
     }
+
     return this
   }
 
@@ -390,12 +405,15 @@ export class Stringable {
     const resolved = typeof condition === 'function'
       ? (condition as (str: Stringable) => V)(this)
       : condition
+
     if (!resolved) {
       return wrapIfString(callback(this, resolved))
     }
+
     if (defaultCallback) {
       return wrapIfString(defaultCallback(this, resolved as NonNullable<V>))
     }
+
     return this
   }
 
@@ -436,6 +454,7 @@ export class Stringable {
     if (normalized === 'true' || normalized === '1' || normalized === 'on' || normalized === 'yes') {
       return true
     }
+
     return false
   }
 }

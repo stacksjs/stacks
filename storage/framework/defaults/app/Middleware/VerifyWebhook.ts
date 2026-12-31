@@ -38,6 +38,7 @@ function resolveWebhookConfig(param?: string): InboundWebhookMiddlewareOptions {
   if (!VALID_PROVIDERS.has(rawProvider)) {
     throw new Error(`[VerifyWebhook] Unknown webhook provider "${rawProvider}". Allowed providers: ${[...VALID_PROVIDERS].join(', ')}`)
   }
+
   const provider = rawProvider as WebhookProvider
   const explicitSecretKey = parts[1]
 
@@ -49,10 +50,12 @@ function resolveWebhookConfig(param?: string): InboundWebhookMiddlewareOptions {
       return process.env[explicitSecretKey]!
     if (configured?.secret)
       return configured.secret
+
     for (const envKey of PROVIDER_ENV_KEYS[provider] ?? ['WEBHOOK_SECRET']) {
       if (process.env[envKey])
         return process.env[envKey]!
     }
+
     return ''
   }
 
@@ -87,12 +90,14 @@ function getOrCreateWebhookMiddleware(param?: string): InboundWebhookMiddleware 
   const options = resolveWebhookConfig(normalized)
   const storeKey = `${options.provider}:${normalized}`
   let store = applicationStore ?? sharedIdempotencyStores.get(storeKey)
+
   if (!store) {
     if (sharedIdempotencyStores.size >= MAX_CACHED_MIDDLEWARES) {
       const oldest = sharedIdempotencyStores.keys().next().value
       if (oldest !== undefined)
         sharedIdempotencyStores.delete(oldest)
     }
+
     store = new MemoryWebhookIdempotencyStore()
     sharedIdempotencyStores.set(storeKey, store)
   }
@@ -101,11 +106,13 @@ function getOrCreateWebhookMiddleware(param?: string): InboundWebhookMiddleware 
     ...options,
     idempotencyStore: store,
   })
+
   if (cachedMiddlewares.size >= MAX_CACHED_MIDDLEWARES) {
     const oldest = cachedMiddlewares.keys().next().value
     if (oldest !== undefined)
       cachedMiddlewares.delete(oldest)
   }
+
   cachedMiddlewares.set(normalized, middleware)
   return middleware
 }
@@ -164,6 +171,7 @@ export default new Middleware({
     // then refuses or fails, the provider sends it again, and that retry has
     // to reach the route rather than be answered as a duplicate.
     const deliveryId = incoming._webhookDeliveryId
+
     if (deliveryId) {
       const store = webhookStore(param)
       ;(incoming._afterResponse ??= []).push(({ status }) => {

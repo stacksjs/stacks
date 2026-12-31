@@ -129,6 +129,7 @@ export function mapShopifyCustomer(raw: ShopifyCustomerPayload): MappedAccountRe
   const externalId = raw?.id === undefined || raw.id === null ? '' : String(raw.id)
   const warnings: CatalogWarning[] = []
   const email = normalizeEmail(raw?.email)
+
   if (!externalId || !email) {
     warnings.push({ externalId: externalId || undefined, message: 'skipped: the customer has no valid email address, which Stacks customers are keyed by' })
     return { record: null, warnings }
@@ -136,12 +137,14 @@ export function mapShopifyCustomer(raw: ShopifyCustomerPayload): MappedAccountRe
 
   const currency = currencyCode(raw.currency)
   let totalSpentMinor: number | null = null
+
   try {
     totalSpentMinor = signedMinor(raw.total_spent, currencyExponent(currency))
   }
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `total_spent: ${error.message}; not imported` })
   }
 
@@ -185,12 +188,14 @@ export function shopifyOrderStatus(raw: Pick<ShopifyOrderPayload, 'financial_sta
     return { status: 'PROCESSING', mapped: true }
   if (financial === 'pending' || financial === 'expired' || financial === '')
     return { status: 'PENDING', mapped: true }
+
   return { status: 'PENDING', mapped: false }
 }
 
 function shippingAddressOf(address: ShopifyAddressPayload | null | undefined): string | null {
   if (!address)
     return null
+
   return addressLine(
     personName(address.first_name, address.last_name) ?? address.name,
     address.address1,
@@ -205,6 +210,7 @@ function shippingAddressOf(address: ShopifyAddressPayload | null | undefined): s
 export function mapShopifyOrder(raw: ShopifyOrderPayload, context: { currency?: string } = {}): MappedAccountRecord<AccountOrder> {
   const externalId = raw?.id === undefined || raw.id === null ? '' : String(raw.id)
   const warnings: CatalogWarning[] = []
+
   if (!externalId) {
     warnings.push({ message: 'skipped: a Shopify order has no id' })
     return { record: null, warnings }
@@ -213,10 +219,12 @@ export function mapShopifyOrder(raw: ShopifyOrderPayload, context: { currency?: 
   // Order amounts are in the shop currency (`currency`); `presentment_currency`
   // is what the buyer saw, and only the `*_set` fields carry it.
   const currency = currencyCode(raw.currency) ?? currencyCode(context.currency)
+
   if (!currency) {
     warnings.push({ externalId, message: 'skipped: the order names no currency; pass --currency' })
     return { record: null, warnings }
   }
+
   const exponent = currencyExponent(currency)
   const amount = (value: unknown, label: string) => amountOrZero(value, exponent, label, externalId, warnings)
 
@@ -226,14 +234,17 @@ export function mapShopifyOrder(raw: ShopifyOrderPayload, context: { currency?: 
     : (raw.shipping_lines ?? []).reduce((sum, line) => sum + amount(line?.price, 'shipping line'), 0)
 
   const lines: AccountOrderLine[] = []
+
   for (const item of raw.line_items ?? []) {
     const lineId = item?.id === undefined || item.id === null ? '' : String(item.id)
     const quantity = quantityOf(item?.quantity)
     const name = optionalString(item?.name) ?? personName(item?.title, item?.variant_title) ?? `Line ${lineId}`
+
     if (!lineId || quantity === null) {
       warnings.push({ externalId, message: `line "${name}" has no id or quantity; left out` })
       continue
     }
+
     lines.push({
       externalId: lineId,
       productExternalId: item.product_id === undefined || item.product_id === null ? null : String(item.product_id),
@@ -287,10 +298,12 @@ export function mapShopifyOrder(raw: ShopifyOrderPayload, context: { currency?: 
 export function nextPageInfo(link: string | null | undefined): string | null {
   if (!link)
     return null
+
   for (const part of link.split(',')) {
     const match = /<([^>]+)>\s*;\s*rel="?next"?/i.exec(part)
     if (!match)
       continue
+
     try {
       return new URL(match[1]!).searchParams.get('page_info')
     }
@@ -298,6 +311,7 @@ export function nextPageInfo(link: string | null | undefined): string | null {
       return null
     }
   }
+
   return null
 }
 
@@ -306,6 +320,7 @@ export function shopifyAdminBase(storeUrl: string, adminUrl?: string): string {
   const base = normalizeStoreUrl(adminUrl ?? storeUrl)
   if (!base.startsWith('https://'))
     throw new TypeError(`${base} is not HTTPS. The Shopify Admin API is HTTPS only, and the access token must never travel in plain text.`)
+
   return base
 }
 
@@ -350,15 +365,19 @@ async function* shopifyResource<Raw extends { id?: unknown }, Out>(storeUrl: str
     const ids = raw.map(entry => String(entry?.id))
     if (page > 1 && ids.length > 0 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${url} repeated ${spec.resource} from an earlier page; stopping rather than looping.`)
+
     ids.forEach(id => seen.add(id))
 
     const items: Out[] = []
     const warnings: CatalogWarning[] = []
+
     for (const entry of raw) {
       if (limit && emitted >= limit)
         break
+
       const mapped = spec.map(entry)
       warnings.push(...mapped.warnings)
+
       if (mapped.record) {
         items.push(mapped.record)
         emitted++
@@ -370,6 +389,7 @@ async function* shopifyResource<Raw extends { id?: unknown }, Out>(storeUrl: str
     const cursor = nextPageInfo(headers.get('link'))
     if (!cursor || raw.length === 0 || (limit && emitted >= limit))
       return
+
     url = `${endpoint}?limit=${pageSize}&fields=${fields}&page_info=${encodeURIComponent(cursor)}`
   }
 

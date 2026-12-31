@@ -15,6 +15,7 @@ async function uploadedBytes(file: UploadedFileLike): Promise<Uint8Array | undef
     return new Uint8Array(await file.arrayBuffer())
   if (file.buffer)
     return file.buffer instanceof ArrayBuffer ? new Uint8Array(file.buffer) : new Uint8Array(file.buffer)
+
   return undefined
 }
 
@@ -41,6 +42,7 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'))
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     const { Model, modelName } = resolved
     const capabilities = modelWriteCapabilities(Model)
     if (!capabilities.create && !capabilities.update)
@@ -61,6 +63,7 @@ export default new Action({
     const bytes = await uploadedBytes(file)
     if (bytes && bytes.byteLength > MODEL_UPLOAD_BYTES)
       return response.json({ message: 'The file must be 10 MB or smaller.', fields: { [field.name]: 'The file must be 10 MB or smaller.' } }, 422)
+
     if (!uploadAccepts(field.accept, { type: file.mimeType ?? file.mimetype, name: file.name ?? file.originalName, bytes })) {
       const acceptList = (field.accept ?? '').trim()
       const message = acceptList

@@ -45,6 +45,7 @@ type _GatherSpeech = Expect<Equal<GatherStep['speechTimeout'], GatherSpeechTimeo
 
 // OperationClaimResult narrows acquired=true to pending record
 declare const claim: OperationClaimResult
+
 if (claim.acquired) {
   type _Pending = Expect<Equal<typeof claim.record.state, 'pending'>>
   const _state: 'pending' = claim.record.state

@@ -87,6 +87,7 @@ function isExcluded(urlPath: string): boolean {
       return true
     }
   }
+
   return false
 }
 
@@ -99,6 +100,7 @@ function fileToUrl(viewsRoot: string, file: string): string | null {
   // index.stx → '' (root)
   if (rel === 'index')
     return '/'
+
   if (rel.endsWith('/index'))
     rel = rel.slice(0, -'/index'.length)
   return `/${rel}`
@@ -110,19 +112,24 @@ let staticEntriesCache: { key: string, expiresAt: number, entries: SitemapEntry[
 
 async function walkViews(root: string, maxDepth = MAX_VIEW_WALK_DEPTH): Promise<string[]> {
   const out: string[] = []
+
   async function visit(dir: string, depth: number): Promise<void> {
     if (depth > maxDepth)
       return
+
     let entries: string[]
+
     try {
       entries = await readdir(dir)
     }
     catch {
       return
     }
+
     for (const name of entries) {
       const full = join(dir, name)
       let s
+
       try {
         s = await lstat(full)
       }
@@ -136,6 +143,7 @@ async function walkViews(root: string, maxDepth = MAX_VIEW_WALK_DEPTH): Promise<
       if (s.isDirectory()) {
         if (name === 'layouts' || name === 'components' || name === 'partials' || name === 'emails' || name === 'dashboard')
           continue
+
         await visit(full, depth + 1)
       }
       else if (s.isFile() && /\.(?:stx|md|html)$/i.test(name)) {
@@ -143,6 +151,7 @@ async function walkViews(root: string, maxDepth = MAX_VIEW_WALK_DEPTH): Promise<
       }
     }
   }
+
   await visit(root, 0)
   return out
 }
@@ -153,6 +162,7 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
   // an empty list and the sitemap silently omits this section.
   const dialect = (process.env.DB_CONNECTION || config.database?.default || 'sqlite').toLowerCase()
   const availableValue = dialect === 'postgres' || dialect === 'postgresql' ? true : 1
+
   try {
     const rows = await db
       .selectFrom('products')
@@ -164,11 +174,13 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
       .filter(r => r.slug)
       .map((r) => {
         let lastmod: string | undefined
+
         if (r.updated_at) {
           const parsed = new Date(r.updated_at)
           if (!Number.isNaN(parsed.getTime()))
             lastmod = parsed.toISOString().split('T')[0]
         }
+
         return {
           loc: `/products/${encodeURIComponent(r.slug)}`,
           changefreq: 'weekly' as const,
@@ -224,6 +236,7 @@ async function staticEntries(): Promise<SitemapEntry[]> {
     for (const file of await walkViews(root)) {
       if (isWithheld(file))
         continue
+
       const urlPath = fileToUrl(root, file)
       if (!urlPath)
         continue
@@ -235,6 +248,7 @@ async function staticEntries(): Promise<SitemapEntry[]> {
         continue
       if (seen.has(urlPath))
         continue
+
       seen.add(urlPath)
 
       // Home gets top priority + daily; everything else is ~0.6 weekly.
@@ -249,6 +263,7 @@ async function staticEntries(): Promise<SitemapEntry[]> {
       })
     }
   }
+
   staticEntriesCache = { key: cacheKey, expiresAt: Date.now() + STATIC_ENTRIES_CACHE_TTL_MS, entries }
   return entries
 }

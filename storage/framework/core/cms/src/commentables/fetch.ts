@@ -91,6 +91,7 @@ export async function fetchCommentsByCommentables(
  */
 export async function fetchCommentCountByPeriod(days: number): Promise<number> {
   const db = await getDb()
+
   try {
     const result = await db
       .selectFrom(cmsTableRef('commentables'))
@@ -110,6 +111,7 @@ export async function fetchCommentCountByPeriod(days: number): Promise<number> {
 
 export async function fetchCommentsByStatus(status: CommentStatus, options: { limit?: number, offset?: number } = {}): Promise<Commentable[]> {
   const db = await getDb()
+
   try {
     let query = db
       .selectFrom(cmsTableRef('commentables'))
@@ -134,6 +136,7 @@ export async function fetchCommentsByStatus(status: CommentStatus, options: { li
 
 export async function calculateApprovalRate(): Promise<{ approved: number, total: number, rate: number }> {
   const db = await getDb()
+
   try {
     const [approvedCount, totalCount] = await Promise.all([
       db
@@ -177,6 +180,7 @@ export interface DateRange {
 
 export async function fetchPostsWithMostComments(dateRange: DateRange, options: { limit?: number } = {}): Promise<PostWithCommentCount[]> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     const postsTable = cmsTable('posts')
     const commentablesTable = cmsTable('commentables')
@@ -246,6 +250,7 @@ export interface DonutGraphData {
 
 export async function fetchStatusDistributionDonut(dateRange: DateRange): Promise<DonutGraphData> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     // Each status's count has to be selected: without it every value was 0.
     const results = await db
@@ -286,6 +291,7 @@ export interface LineGraphData {
 
 export async function fetchMonthlyCommentCounts(dateRange: DateRange): Promise<LineGraphData> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     // Each timestamp's count has to be selected: without it every month was 0.
     const results = await db
@@ -305,6 +311,7 @@ export async function fetchMonthlyCommentCounts(dateRange: DateRange): Promise<L
     ;(results as Record<string, unknown>[]).forEach((row: Record<string, unknown>) => {
       if (!row.created_at)
         return
+
       const date = new Date(row.created_at as string)
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
       monthlyCounts.set(key, (monthlyCounts.get(key) || 0) + Number(row.count || 0))

@@ -31,6 +31,7 @@ export default new Action({
     const resolved = await resolveWritableModel('user')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     const id = parseRowId(request.getParam('id'))
     const user = id === null ? null : await resolved.Model.find(id)
     if (!user)
@@ -38,6 +39,7 @@ export default new Action({
 
     const email = String(safeGet(user, 'email', '') ?? '')
     let sent: boolean
+
     try {
       sent = await passwordResets(email).sendEmail()
     }
@@ -48,6 +50,7 @@ export default new Action({
     // links are throttled per address (`config.auth.passwordReset.throttle`).
     if (!sent)
       return response.json({ message: `A link was sent to ${email} moments ago. Wait a little before sending another.` }, 429)
+
     return { message: `${email} was sent a link to choose a new password.` }
   },
 })

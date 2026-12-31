@@ -128,6 +128,7 @@ function applicationSeederFiles(directory: string): string[] {
         continue
 
       const file = `${current}/${entry.name}`
+
       if (entry.isDirectory()) {
         visit(file)
         continue
@@ -193,9 +194,11 @@ export async function runApplicationSeeders(config: ApplicationSeederConfig = {}
   }
 
   const loaded: LoadedSeeder[] = []
+
   for (const file of applicationSeederFiles(directory)) {
     const displayFile = relative(directory, file)
     const fallbackName = displayFile.replace(/\.(?:m?js|ts)$/, '')
+
     try {
       const module = await import(pathToFileURL(file).href)
       const SeederClass = module.default
@@ -534,12 +537,14 @@ async function loadModelsFromDir(modelsDir: string, recursive: boolean = false, 
       if (!useSeeder && !includeNonSeeding) {
         continue
       }
+
       const seedable = Boolean(useSeeder)
 
       // Get seed count + optional fixture rows (merged over factories)
       let count = 10 // default
       let fixtures: Array<Record<string, unknown>> = []
       let after: string[] = []
+
       if (typeof useSeeder === 'object' && useSeeder !== null) {
         const opts = useSeeder as Partial<SeedOptions>
         if (typeof opts.count === 'number')
@@ -612,6 +617,7 @@ async function loadAllModels(userModelsDir: string, verbose: boolean = false, in
   for (const model of defaultModels) {
     if (disabledTables.has(model.table.toLowerCase()))
       continue
+
     modelMap.set(model.name, model)
   }
 
@@ -622,6 +628,7 @@ async function loadAllModels(userModelsDir: string, verbose: boolean = false, in
         ? `  User model "${model.name}" overrides default`
         : `  User model "${model.name}" overrides default and opts out of the model pass`)
     }
+
     modelMap.set(model.name, model)
   }
 
@@ -701,16 +708,19 @@ function factoryContext(model: SeederModel): FactoryContext {
 
       const table = parentTable(parent)
       let rows = rowsByTable.get(table)
+
       if (!rows) {
         rows = await existingRows(table)
         rowsByTable.set(table, rows)
       }
+
       if (rows.length === 0)
         throw new SeedReferenceError(`${model.name} picks from ${parent}, but ${table} has no rows. Seed ${parent} first, or list it in ${model.name}'s useSeeder.after.`)
 
       const row = faker.helpers.arrayElement(rows)
       if (!(column in row))
         throw new SeedReferenceError(`${model.name} picks ${parent}.${column}, but ${table} has no column "${column}".`)
+
       return row[column]
     },
   }
@@ -721,6 +731,7 @@ function columnIsNotNull(attr: Attribute): boolean {
   const nullable = (attr as { nullable?: boolean }).nullable
   if (nullable !== undefined)
     return !nullable
+
   const validatorRequired = Boolean((attr.validation?.rule as { isRequired?: boolean } | undefined)?.isRequired)
   return attr.required ?? validatorRequired
 }
@@ -765,7 +776,9 @@ async function generateRecord(
         // `pick()` exists to prevent (stacksjs/stacks#2951).
         if (err instanceof SeedReferenceError)
           throw err
+
         const errorMsg = err instanceof Error ? err.message : String(err)
+
         if (report) {
           log.warn(`  Factory failed for ${modelName}.${fieldName}: ${errorMsg} - seeding the default instead.`)
         }
@@ -932,6 +945,7 @@ async function relationPools(model: SeederModel, options: SeederConfig = {}): Pr
     return []
 
   const pools: RelationPool[] = []
+
   for (const relation of parents) {
     const parent = relation.model
     const column = relation.column
@@ -1135,6 +1149,7 @@ function withSuffix(value: string, suffix: number): string {
   const email = /^([^@\s]+)@([^@\s]+\.[^@\s]+)$/.exec(value)
   if (email)
     return `${email[1]}-${suffix}@${email[2]}`
+
   return /\s/.test(value) ? `${value} ${suffix}` : `${value}-${suffix}`
 }
 
@@ -1198,12 +1213,14 @@ export function uniqueColumnSets(model: Pick<SeederModel, 'model' | 'attributes'
   const sets: string[][] = []
 
   const indexes = (model.model as { indexes?: { columns?: string[], unique?: boolean }[] }).indexes ?? []
+
   for (const index of indexes) {
     if (index?.unique === true && Array.isArray(index.columns) && index.columns.length > 0)
       sets.push(index.columns.map(column => snakeCase(column)))
   }
 
   const relationColumns = new Set(parentRelations(model as SeederModel).map(relation => relation.column))
+
   for (const column of uniqueColumns(model.attributes)) {
     if (relationColumns.has(column))
       sets.push([column])
@@ -1258,6 +1275,7 @@ export async function generateRecords(model: SeederModel, options: SeederConfig 
     // replaced with a default, and a column that comes out null across the
     // whole table is otherwise indistinguishable from one nobody declared.
     let record = await generateRecord(model.attributes, model.name, i === 0, context)
+
     if (unique.length > 0) {
       // Three retries, then disambiguate. A factory drawing from a small pool
       // would otherwise spin forever on the last few rows.
@@ -1265,6 +1283,7 @@ export async function generateRecords(model: SeederModel, options: SeederConfig 
       // found its own value already taken and suffixed every unique column of
       // every row.
       let distinct = claimUniqueValues(record, unique, used, 0)
+
       for (let attempt = 0; attempt < 3 && !distinct; attempt++) {
         record = await generateRecord(model.attributes, model.name, false, context)
         distinct = claimUniqueValues(record, unique, used, 0)
@@ -1276,19 +1295,23 @@ export async function generateRecords(model: SeederModel, options: SeederConfig 
         exhausted++
         continue
       }
+
       if (!distinct)
         claimUniqueValues(record, unique, used, i + 1)
     }
+
     const fixture = model.fixtures[i]
 
     // Relations fill only what the record left empty, so an explicit factory
     // on a declared key keeps its value.
     const attach = (relation: Record<string, unknown>): Record<string, unknown> => {
       const withRelations = { ...record }
+
       for (const [column, value] of Object.entries(relation)) {
         if (withRelations[column] == null)
           withRelations[column] = value
       }
+
       return fixture ? { ...withRelations, ...fixtureToColumns(fixture) } : withRelations
     }
 
@@ -1322,6 +1345,7 @@ export async function generateRecords(model: SeederModel, options: SeederConfig 
       if (key !== null)
         claimed[s]!.add(key)
     })
+
     records.push(row)
   }
 
@@ -1349,6 +1373,7 @@ async function seedModel(model: SeederModel, options: SeederConfig): Promise<See
     // optional tables don't trigger noisy bun-query-builder error stack traces.
     try {
       const exists = await tableExists(model.table)
+
       if (!exists) {
         if (options.verbose)
           log.info(`  Skipping ${model.name}: table "${model.table}" does not exist`)
@@ -1384,10 +1409,12 @@ async function seedModel(model: SeederModel, options: SeederConfig): Promise<See
         .selectAll()
         .limit(1)
         .executeTakeFirst()
+
       if (existing) {
         if (options.verbose) {
           log.info(`  ${model.name}: table already has rows - skipping (--append to add more, --fresh to replace)`)
         }
+
         return {
           model: model.name,
           table: model.table,
@@ -1650,8 +1677,10 @@ export async function seed(config: SeederConfig = {}): Promise<SeedSummary> {
         skipped.push(m)
         return false
       }
+
       return true
     })
+
     if (skipped.length > 0) {
       log.info(
         `Skipped ${skipped.length} protected auth model(s) to avoid invalidating live sessions: ${skipped.map(m => m.name).join(', ')}`,
@@ -1688,9 +1717,11 @@ export async function seed(config: SeederConfig = {}): Promise<SeedSummary> {
     catch (err) {
       // Catch any uncaught errors to ensure we continue to next model
       const errorMessage = err instanceof Error ? err.message : String(err)
+
       if (verbose) {
         log.error(`  Unexpected error seeding ${model.name}: ${errorMessage}`)
       }
+
       results.push({
         model: model.name,
         table: model.table,
@@ -1704,6 +1735,7 @@ export async function seed(config: SeederConfig = {}): Promise<SeedSummary> {
       pendingModels.delete(model.name)
     }
   }
+
   pendingModels.clear()
 
   // Calculate summary
@@ -1713,6 +1745,7 @@ export async function seed(config: SeederConfig = {}): Promise<SeedSummary> {
 
   if (verbose) {
     log.info('')
+
     if (failed === 0) {
       log.success(`Database seeded successfully!`)
       log.info(`  Total records: ${totalRecords}`)

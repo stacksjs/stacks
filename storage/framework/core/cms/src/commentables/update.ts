@@ -25,6 +25,7 @@ interface CommentUpdate {
  */
 export async function update(id: number, data: CommentUpdate): Promise<CommentablesTable | undefined> {
   const db = await getDb()
+
   try {
     if (data.title !== undefined && data.title.trim() === '') {
       throw new Error('Comment title cannot be empty')

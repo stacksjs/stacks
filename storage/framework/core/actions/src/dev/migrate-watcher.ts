@@ -32,12 +32,14 @@ export function stopModelMigrationWatcher(): void {
     clearTimeout(debounce)
     debounce = undefined
   }
+
   for (const watcher of activeWatchers.splice(0)) {
     try {
       watcher.close()
     }
     catch {}
   }
+
   queued = false
 }
 
@@ -62,6 +64,7 @@ export function startModelMigrationWatcher(): () => void {
   const schedule = (filename: string | null): void => {
     if (filename && !filename.endsWith('.ts'))
       return
+
     if (debounce)
       clearTimeout(debounce)
     debounce = setTimeout(() => void reconcile(), 400)
@@ -69,6 +72,7 @@ export function startModelMigrationWatcher(): () => void {
   }
 
   let watching = 0
+
   for (const dir of dirs) {
     try {
       const watcher = watch(dir, { recursive: true }, (_event, filename) => schedule(filename))
@@ -79,6 +83,7 @@ export function startModelMigrationWatcher(): () => void {
       log.debug(`[dev] model watch failed for ${dir}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
+
   if (watching > 0)
     log.debug('[dev] auto-migrate watcher active - model edits will sync the database')
   return stopModelMigrationWatcher
@@ -90,7 +95,9 @@ async function reconcile(): Promise<void> {
     queued = true
     return
   }
+
   running = true
+
   try {
     const { previewPendingMigrations, generateMigrations, runDatabaseMigration } = await import('@stacksjs/database')
 
@@ -99,6 +106,7 @@ async function reconcile(): Promise<void> {
       return
 
     const destructive = ops.filter(o => o.destructive)
+
     if (destructive.length > 0) {
       log.warn(`[dev] ${destructive.length} destructive schema change${destructive.length === 1 ? '' : 's'} detected - not auto-applied. Run \`buddy migrate\` to review and apply.`)
       return
@@ -106,15 +114,19 @@ async function reconcile(): Promise<void> {
 
     log.info(`[dev] Syncing database to models (${ops.length} change${ops.length === 1 ? '' : 's'})...`)
     const gen = await generateMigrations()
+
     if (gen.isErr) {
       log.error('[dev] auto-migrate: generation failed', gen.error)
       return
     }
+
     const run = await runDatabaseMigration()
+
     if (run.isErr) {
       log.error('[dev] auto-migrate: apply failed', run.error)
       return
     }
+
     log.success('[dev] Database is in sync with your models.')
   }
   catch (err) {
@@ -122,6 +134,7 @@ async function reconcile(): Promise<void> {
   }
   finally {
     running = false
+
     if (queued) {
       queued = false
       if (debounce)

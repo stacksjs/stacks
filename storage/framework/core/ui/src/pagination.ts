@@ -59,8 +59,10 @@ export function buildPageSequence(
   window: number = 2,
 ): PageSequenceItem[] {
   if (!Number.isFinite(last)) return []
+
   const totalPages = Math.floor(last)
   if (totalPages <= 1) return []
+
   const safeWindow = Number.isFinite(window) ? Math.max(0, Math.floor(window)) : 2
   const safeCurrent = Number.isFinite(current)
     ? Math.min(totalPages, Math.max(1, Math.floor(current)))
@@ -98,6 +100,7 @@ export function buildPageSequence(
  */
 export function urlForPage(view: PaginatorView, page: number): string {
   const template = view.next_page_url || view.prev_page_url || view.first_page_url || view.last_page_url
+
   if (template) {
     const hashIndex = template.indexOf('#')
     const base = hashIndex === -1 ? template : template.slice(0, hashIndex)
@@ -108,6 +111,7 @@ export function urlForPage(view: PaginatorView, page: number): string {
     // Keep other parameters byte-for-byte, including nested URLs and repeated filters.
     const params: string[] = []
     let replaced = false
+
     for (const field of base.slice(queryIndex + 1).split('&')) {
       if (field === 'page' || field.startsWith('page=')) {
         if (!replaced) params.push(`page=${page}`)
@@ -115,9 +119,11 @@ export function urlForPage(view: PaginatorView, page: number): string {
       }
       else if (field) params.push(field)
     }
+
     if (!replaced) params.push(`page=${page}`)
     return `${base.slice(0, queryIndex)}?${params.join('&')}${hash}`
   }
+
   return `?page=${page}`
 }
 
@@ -130,9 +136,11 @@ export function urlForPage(view: PaginatorView, page: number): string {
  */
 export function paginatorVariant(p: unknown): PaginatorVariant {
   if (p === null || typeof p !== 'object' || Array.isArray(p)) return 'unknown'
+
   const v = p as Record<string, unknown>
   if ('next_cursor' in v) return 'cursor'
   if ('total' in v && 'last_page' in v) return 'full'
   if ('current_page' in v && 'per_page' in v) return 'simple'
+
   return 'unknown'
 }

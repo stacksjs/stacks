@@ -72,51 +72,65 @@ function readRelatedChanges(raw: unknown): PanelChanges[] | string {
     return '`related` must be a list of panels.'
   if (raw.length > MAX_RELATED_PANELS)
     return `At most ${MAX_RELATED_PANELS} related panels can be saved at once.`
+
   const panels: PanelChanges[] = []
   let totalChanges = 0
+
   for (const entry of raw) {
     if (!isRecord(entry) || typeof entry.slug !== 'string' || !isValidModelSlug(entry.slug))
       return 'Each related panel needs the related model\'s slug.'
     if (panels.some(panel => panel.slug === entry.slug))
       return `The ${entry.slug} panel was sent twice.`
+
     for (const operation of ['create', 'update', 'destroy']) {
       if (entry[operation] !== undefined && !Array.isArray(entry[operation]))
         return `${entry.slug} ${operation} changes must be a list.`
     }
+
     const create: PanelChanges['create'] = []
+
     for (const row of Array.isArray(entry.create) ? entry.create : []) {
       if (!isRecord(row) || typeof row.key !== 'string' || row.key === '' || !isRecord(row.fields))
         return `Each new ${entry.slug} row needs a key and its fields.`
       if (create.some(other => other.key === row.key))
         return `Two new ${entry.slug} rows were sent as ${row.key}.`
+
       create.push({ key: row.key, fields: row.fields })
     }
     // Checked for shape here; read against the related model's own key once
     // its panel is planned (stacksjs/stacks#3350).
     const update: PanelChanges['update'] = []
+
     for (const row of Array.isArray(entry.update) ? entry.update : []) {
       const id = isRecord(row) ? rowKeyShape(row.id) : null
       if (id === null || !isRecord(row.fields))
         return `Each edited ${entry.slug} row needs its id and its fields.`
       if (update.some(other => String(other.id) === String(id)))
         return `${entry.slug} ${id} was edited twice.`
+
       update.push({ id, fields: row.fields })
     }
+
     const destroy: RowKey[] = []
+
     for (const raw of Array.isArray(entry.destroy) ? entry.destroy : []) {
       const id = rowKeyShape(raw)
       if (id === null)
         return `Each deleted ${entry.slug} row needs its id.`
       if (update.some(row => String(row.id) === String(id)))
         return `${entry.slug} ${id} cannot be both edited and deleted.`
+
       if (!destroy.some(other => String(other) === String(id)))
         destroy.push(id)
     }
+
     totalChanges += create.length + update.length + destroy.length
     if (totalChanges > MAX_RELATED_CHANGES)
       return `At most ${MAX_RELATED_CHANGES} related row changes can be saved in a single request.`
+
     panels.push({ slug: entry.slug, create, update, destroy })
   }
+
   return panels
 }
 
@@ -131,10 +145,12 @@ function snakeCaseField(name: string): string {
 
 function panelFields(panel: RelatedPanelMeta, fields: Record<string, unknown>): Record<string, unknown> {
   const allowed = new Set<string>()
+
   for (const field of panel.fields) {
     allowed.add(field.name)
     allowed.add(snakeCaseField(field.name))
   }
+
   return Object.fromEntries(Object.entries(fields).filter(([name]) => allowed.has(name)))
 }
 
@@ -152,6 +168,7 @@ function stoppedResponse(stopped: SaveStopped): Response {
   // A failure of the server is logged as one. Either way nothing was kept.
   if (refused.where)
     return dashboardOperationalError(refused.cause, `${refused.message} Nothing was saved.`, `ModelSaveAction (${refused.where})`, refused.status)
+
   return response.json({ message: refused.message, ...(refused.errors ? { errors: refused.errors } : {}), at }, refused.status)
 }
 
@@ -185,10 +202,12 @@ export default new Action({
     const input = request.all()
     if (input.fields !== undefined && !isRecord(input.fields))
       return response.json({ message: 'Record fields must be an object.' }, 422)
+
     const fields = formFields(input.fields)
     const related = readRelatedChanges(input.related)
     if (typeof related === 'string')
       return response.json({ message: related }, 422)
+
     const editsRecord = Object.keys(fields).length > 0
     if (!editsRecord && related.every(panel => panel.create.length + panel.update.length + panel.destroy.length === 0))
       return response.json({ message: 'Nothing to save.' }, 422)
@@ -198,6 +217,7 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'), editsRecord ? 'update' : undefined)
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     if (editsRecord) {
       const denied = await requirePrivilegedModelWriteAccess(resolved, request)
       if (denied)
@@ -214,6 +234,7 @@ export default new Action({
 
       // Each panel is planned before anything is written.
       const plans: PanelPlan[] = []
+
       for (const changes of related) {
         const relation = hasRelations(resolved.Model).find(candidate => candidate.slug === changes.slug)
         const panel = relation ? await relatedPanelMeta(resolved.modelName, relation) : null
@@ -225,9 +246,11 @@ export default new Action({
           return refusedBefore(405, `${panel.title} cannot be edited from here.`, { operation: 'update', panel: changes.slug })
         if (changes.destroy.length > 0 && !panel.canDestroy)
           return refusedBefore(405, `${panel.title} cannot be deleted from here.`, { operation: 'destroy', panel: changes.slug })
+
         const target = await resolveWritableModel(changes.slug)
         if ('error' in target)
           return response.json({ message: target.error, at: { operation: 'update', panel: changes.slug } }, target.status)
+
         if (changes.create.length > 0 || changes.update.length > 0 || changes.destroy.length > 0) {
           const targetDenied = await requirePrivilegedModelWriteAccess(target, request)
           if (targetDenied)
@@ -235,19 +258,25 @@ export default new Action({
         }
         // Each row's key read the way its own model is keyed.
         const update: PanelChanges['update'] = []
+
         for (const row of changes.update) {
           const key = parseRowKey(target.Model, row.id)
           if (key === null)
             return refusedBefore(422, `${panel.label} ${row.id} is not a ${panel.label.toLowerCase()} key.`, { operation: 'update', panel: changes.slug, row: String(row.id) })
+
           update.push({ id: key, fields: row.fields })
         }
+
         const destroy: RowKey[] = []
+
         for (const raw of changes.destroy) {
           const key = parseRowKey(target.Model, raw)
           if (key === null)
             return refusedBefore(422, `${panel.label} ${raw} is not a ${panel.label.toLowerCase()} key.`, { operation: 'destroy', panel: changes.slug, row: String(raw) })
+
           destroy.push(key)
         }
+
         plans.push({ changes: { ...changes, update, destroy }, panel, target })
       }
 
@@ -260,14 +289,17 @@ export default new Action({
 
       return await transaction(async () => {
         let changed: string[] = []
+
         if (editsRecord) {
           const saved = await updateModelRow(resolved, id, fields)
           if (!saved.ok)
             throw new SaveStopped(saved, { operation: 'update' })
+
           changed = saved.changed
         }
 
         const panels: SavedPanel[] = []
+
         for (const plan of plans) {
           const at = (operation: SaveLocation['operation'], row: string): SaveLocation => ({ operation, panel: plan.changes.slug, row })
           const saved: SavedPanel = { slug: plan.changes.slug, created: [], updated: [], destroyed: [], anonymized: [] }
@@ -277,17 +309,21 @@ export default new Action({
             const done = await destroyModelRow(plan.target, rowId, viewer)
             if (!done.ok)
               throw new SaveStopped(done, at('destroy', String(rowId)))
+
             saved.destroyed.push(rowId)
             if (done.anonymized)
               saved.anonymized.push(rowId)
           }
+
           for (const row of plan.changes.update) {
             await own(plan, row.id, 'update')
             const done = await updateModelRow(plan.target, row.id, panelFields(plan.panel, row.fields))
             if (!done.ok)
               throw new SaveStopped(done, at('update', String(row.id)))
+
             saved.updated.push(row.id)
           }
+
           for (const row of plan.changes.create) {
             // The link to this record is the server's to set, and it is
             // validated with the row: a model that declares it required (a
@@ -297,16 +333,20 @@ export default new Action({
             const done = await storeModelRow(plan.target, fields, { [plan.panel.foreignKey]: id })
             if (!done.ok)
               throw new SaveStopped(done, at('create', row.key))
+
             saved.created.push({ key: row.key, id: done.id })
           }
+
           panels.push(saved)
         }
+
         return { ok: true, id, changed, related: panels }
       })
     }
     catch (error) {
       if (error instanceof SaveStopped)
         return stoppedResponse(error)
+
       return dashboardOperationalError(error, 'The record and its rows could not be saved. Nothing was saved.', 'ModelSaveAction', 500)
     }
   },

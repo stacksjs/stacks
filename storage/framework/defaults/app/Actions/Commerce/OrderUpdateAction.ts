@@ -15,6 +15,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Order')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
@@ -22,6 +23,7 @@ export default new Action({
     const validationError = commerceOrderError(request, false)
     if (validationError)
       return validationError
+
     const data = toSnakeCaseKeys(request.only([
       'customer_id',
       'customerId',
@@ -59,14 +61,17 @@ export default new Action({
       return fieldError
 
     let model: unknown
+
     try {
       model = await orders.update(id, data)
     }
     catch (error) {
       if (error instanceof InvalidOrderTransitionError || error instanceof orders.OrderStockUnavailableError)
         return response.json({ message: error.message, errors: { status: [error.message] } }, 422)
+
       throw error
     }
+
     if (!model)
       return commerceNotFound('Order', id)
 

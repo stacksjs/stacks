@@ -8,6 +8,7 @@ export function readsEnvironment(contents: string, path: string): boolean {
   let found = false
   const property = (node: Node | undefined) => {
     if (!node || (!isMemberExpression(node) && !isOptionalMemberExpression(node))) return
+
     const name = !node.computed && isIdentifier(node.property) ? node.property.name
       : isStringLiteral(node.property) ? node.property.value
         : isTemplateLiteral(node.property) && !node.property.expressions.length ? node.property.quasis[0]?.value.cooked : undefined
@@ -16,6 +17,7 @@ export function readsEnvironment(contents: string, path: string): boolean {
   traverse(source, (node, ancestors) => {
     const access = property(node)
     if (access?.name !== 'env') return
+
     const target = access.target
     const outer = property(target)
     const global = isIdentifier(target) && ['process', 'Bun'].includes(target.name)

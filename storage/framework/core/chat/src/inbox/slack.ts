@@ -111,9 +111,11 @@ function shortcodeFor(reaction: string): string {
   const known = Object.entries(EMOJI).find(([, emoji]) => emoji === reaction)
   if (known)
     return known[0]
+
   const code = reaction.match(/^:([\w+-]+):$/)
   if (code)
     return code[1]!
+
   throw new Error(`Slack has no name for the reaction ${reaction}.`)
 }
 
@@ -141,11 +143,14 @@ class BoundedMap<K, V> extends Map<K, V> {
   override set(key: K, value: V): this {
     this.delete(key)
     super.set(key, value)
+
     while (this.size > this.maxSize) {
       const oldest = this.keys().next().value
       if (oldest === undefined) break
+
       this.delete(oldest)
     }
+
     return this
   }
 }
@@ -187,23 +192,30 @@ export class SlackInboxDriver implements InboxDriver {
     const files = message.files ?? []
     if (!text && files.length === 0)
       throw new Error('Nothing to send.')
+
     const threadTs = message.replyToId ? await this.threadOf(conversationId, message.replyToId) : null
+
     if (files.length === 0) {
       const sent = await this.api<{ ts: string }>('chat.postMessage', { channel: conversationId, text, ...(threadTs ? { thread_ts: threadTs } : {}) }, true)
       return { id: sent.ts, sentAt: tsToMs(sent.ts) }
     }
+
     const uploaded: Array<{ id: string, title: string }> = []
+
     for (const file of files) {
       const bytes = await Bun.file(file.path).arrayBuffer()
       const name = file.name ?? file.path.split('/').pop() ?? 'file'
       const target = await this.api<{ upload_url: string, file_id: string }>('files.getUploadURLExternal', { filename: name, length: bytes.byteLength }, true)
       if (!onHost(target.upload_url, ['files.slack.com', 'slack.com']))
         throw new Error(`Refusing Slack file upload to untrusted host: ${target.upload_url}`)
+
       const put = await this.fetch(target.upload_url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: new Blob([bytes], { type: file.mimeType ?? 'application/octet-stream' }) })
       if (!put.ok)
         throw new Error(`Slack did not take the upload of ${name}: ${put.status}`)
+
       uploaded.push({ id: target.file_id, title: name })
     }
+
     await this.api('files.completeUploadExternal', {
       files: JSON.stringify(uploaded),
       channel_id: conversationId,
@@ -254,6 +266,7 @@ export class SlackInboxDriver implements InboxDriver {
     const scheduleReconnect = () => {
       if (stopped)
         return
+
       if (reconnectTimer)
         clearTimeout(reconnectTimer)
       reconnectTimer = setTimeout(() => {
@@ -264,25 +277,32 @@ export class SlackInboxDriver implements InboxDriver {
     const connect = async (): Promise<void> => {
       if (stopped)
         return
+
       try {
         const response = await this.fetch(`${this.apiBase}/apps.connections.open`, { method: 'POST', headers: { authorization: `Bearer ${this.appToken}` }, signal: AbortSignal.timeout(15_000) })
+
         if (stopped) {
           await response.body?.cancel().catch(() => {})
           return
         }
+
         const opened = await response.json() as { ok?: boolean, url?: string, error?: string }
         if (stopped)
           return
         if (!opened.ok || !opened.url)
           throw new SlackApiError('apps.connections.open', opened.error ?? `http_${response.status}`)
+
         let socketUrl: URL
+
         try {
           socketUrl = new URL(opened.url)
         }
         catch {
           throw new Error('Slack Socket Mode returned an invalid URL')
         }
+
         const host = socketUrl.hostname.toLowerCase()
+
         if (
           socketUrl.protocol !== 'wss:'
           || socketUrl.username
@@ -292,6 +312,7 @@ export class SlackInboxDriver implements InboxDriver {
         ) {
           throw new Error(`Refusing Slack Socket Mode connection to untrusted host: ${socketUrl.hostname}`)
         }
+
         const current = new Socket(opened.url)
         socket = current
         current.onerror = () => {}
@@ -301,6 +322,7 @@ export class SlackInboxDriver implements InboxDriver {
         current.onmessage = (raw) => {
           failures = 0
           let envelope: SocketEnvelope
+
           try {
             envelope = JSON.parse(String(raw.data))
           }
@@ -311,10 +333,12 @@ export class SlackInboxDriver implements InboxDriver {
           // not acknowledged within three seconds.
           if (envelope.envelope_id)
             current.send(JSON.stringify({ envelope_id: envelope.envelope_id }))
+
           if (envelope.type === 'disconnect') {
             current.close()
             return
           }
+
           queue = queue.then(() => this.onEnvelope(envelope, onEvent)).catch(() => {})
         }
         current.onclose = () => {
@@ -330,10 +354,12 @@ export class SlackInboxDriver implements InboxDriver {
     void connect()
     return () => {
       stopped = true
+
       if (reconnectTimer) {
         clearTimeout(reconnectTimer)
         reconnectTimer = null
       }
+
       socket?.close()
       socket = null
     }
@@ -363,9 +389,11 @@ export class SlackInboxDriver implements InboxDriver {
         await Bun.sleep(Math.min(30, Number(response.headers.get('retry-after')) || 1) * 1000)
         continue
       }
+
       const data = await response.json() as T & { ok?: boolean, error?: string }
       if (!data.ok)
         throw new SlackApiError(method, data.error ?? `http_${response.status}`)
+
       return data
     }
   }
@@ -381,6 +409,7 @@ export class SlackInboxDriver implements InboxDriver {
   private async userName(id: string | undefined): Promise<string | null> {
     if (!id)
       return null
+
     if (!this.users.has(id)) {
       try {
         const { user } = await this.api<{ user: { real_name?: string, name?: string, profile?: { display_name?: string, real_name?: string, image_72?: string, is_custom_image?: boolean } } }>('users.info', { user: id })
@@ -391,12 +420,14 @@ export class SlackInboxDriver implements InboxDriver {
         this.users.set(id, null)
       }
     }
+
     return this.users.get(id) ?? null
   }
 
   private async person(id: string | undefined): Promise<InboxPerson | null> {
     if (!id)
       return null
+
     const name = await this.userName(id)
     return { id, name, avatar: this.avatars.get(id) ?? null }
   }
@@ -405,36 +436,48 @@ export class SlackInboxDriver implements InboxDriver {
   async avatar(ref: string): Promise<Response> {
     if (!onHost(ref, ['slack-edge.com', 'gravatar.com']))
       return new Response('Not found', { status: 404 })
+
     const upstream = await this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+
     if (!upstream.ok) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Not found', { status: upstream.status })
     }
+
     const rawType = (upstream.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+
     if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(rawType)) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Unsupported media type', { status: 415 })
     }
+
     const maxAvatarBytes = 5 * 1024 * 1024
     const contentLength = Number(upstream.headers.get('content-length') ?? 0)
+
     if (Number.isFinite(contentLength) && contentLength > maxAvatarBytes) {
       await upstream.body?.cancel().catch(() => {})
       return new Response('Avatar too large', { status: 413 })
     }
+
     const chunks: Uint8Array[] = []
     let total = 0
+
     if (upstream.body) {
       const reader = upstream.body.getReader()
+
       try {
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
           if (!value) continue
+
           total += value.byteLength
+
           if (total > maxAvatarBytes) {
             await reader.cancel().catch(() => {})
             return new Response('Avatar too large', { status: 413 })
           }
+
           chunks.push(value)
         }
       }
@@ -442,12 +485,15 @@ export class SlackInboxDriver implements InboxDriver {
         reader.releaseLock()
       }
     }
+
     const body = new Uint8Array(total)
     let offset = 0
+
     for (const chunk of chunks) {
       body.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     return new Response(body, {
       status: 200,
       headers: {
@@ -462,6 +508,7 @@ export class SlackInboxDriver implements InboxDriver {
   async status(): Promise<InboxStatus> {
     if (!this.token)
       return { connected: false, detail: 'Add a Slack user token.', needs: 'token' }
+
     try {
       const me = await this.whoami()
       return { connected: true, detail: `Signed in to ${me.team}.` }
@@ -476,12 +523,14 @@ export class SlackInboxDriver implements InboxDriver {
       return { mode: 'native', detail: 'Closes the conversation in Slack. Slack reopens it when someone writes.' }
     if (!channel.is_private)
       return { mode: 'native', detail: 'Leaves the channel in Slack, and rejoins it if you unarchive.' }
+
     return { mode: 'unsupported', detail: 'Leaving a private channel would need someone to invite you back, so it stays in Slack.' }
   }
 
   private async list(): Promise<SlackChannel[]> {
     const all: SlackChannel[] = []
     let cursor = ''
+
     do {
       const page = await this.api<{ channels: SlackChannel[], response_metadata?: { next_cursor?: string } }>('users.conversations', { types: CHANNEL_TYPES, exclude_archived: true, limit: 200, ...(cursor ? { cursor } : {}) })
       all.push(...page.channels)
@@ -499,6 +548,7 @@ export class SlackInboxDriver implements InboxDriver {
       const batch = channels.slice(i, i + this.concurrency)
       out.push(...await Promise.all(batch.map(channel => this.describe(channel, me))))
     }
+
     return out.sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0))
   }
 
@@ -543,6 +593,7 @@ export class SlackInboxDriver implements InboxDriver {
     const collected: SlackMessage[] = []
     let cursor = ''
     const limit = query.limit ?? 1000
+
     do {
       const page = await this.api<{ messages: SlackMessage[], has_more?: boolean, response_metadata?: { next_cursor?: string } }>('conversations.history', {
         channel: conversationId,
@@ -557,6 +608,7 @@ export class SlackInboxDriver implements InboxDriver {
     // Slack answers newest first.
     collected.sort((a, b) => Number(a.ts) - Number(b.ts))
     const out: InboxMessage[] = []
+
     for (const message of collected.slice(-limit)) {
       out.push(await this.toMessage(conversationId, message))
       // Slack keeps reactions on the message; give each its own entry.
@@ -582,6 +634,7 @@ export class SlackInboxDriver implements InboxDriver {
         }
       }
     }
+
     return out
   }
 
@@ -619,6 +672,7 @@ export class SlackInboxDriver implements InboxDriver {
     const known = this.channels.get(id)
     if (known)
       return known
+
     const { channel } = await this.api<{ channel: SlackChannel }>('conversations.info', { channel: id })
     this.channels.set(id, channel)
     return channel
@@ -629,6 +683,7 @@ export class SlackInboxDriver implements InboxDriver {
     const support = this.archiveSupport(channel)
     if (support.mode !== 'native')
       return { mode: support.mode, removed: false, detail: support.detail }
+
     if (channel.is_im || channel.is_mpim)
       await this.api('conversations.close', { channel: conversationId }, true)
     else
@@ -650,6 +705,7 @@ export class SlackInboxDriver implements InboxDriver {
   async attachment(attachment: InboxAttachment): Promise<Response> {
     if (!attachment.url || !onHost(attachment.url, ['files.slack.com', 'files-origin.slack.com']))
       return new Response('Not found', { status: 404 })
+
     const upstream = await this.fetch(attachment.url, {
       headers: { authorization: `Bearer ${this.token}` },
       redirect: 'error',
@@ -657,6 +713,7 @@ export class SlackInboxDriver implements InboxDriver {
     })
     if (!upstream.ok)
       return new Response('Not found', { status: upstream.status })
+
     const headers = new Headers()
     headers.set('content-type', upstream.headers.get('content-type') ?? attachment.mimeType ?? 'application/octet-stream')
     headers.set('content-disposition', 'attachment')

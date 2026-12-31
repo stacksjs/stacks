@@ -28,6 +28,7 @@ export type { InferValidationRules, RequestLike, ValidateOptions, ValidationRule
 // `globSync` wraps anyway; using it here makes validation truly leaf-node.
 function globSync(patterns: string[], options: { absolute?: boolean } = {}): string[] {
   const results: string[] = []
+
   for (const pattern of patterns) {
     const isAbs = pattern.startsWith('/')
     const slash = isAbs ? pattern.lastIndexOf('/') : -1
@@ -43,11 +44,14 @@ function globSync(patterns: string[], options: { absolute?: boolean } = {}): str
     // validate against a default model at all.
     if (!existsSync(cwd))
       continue
+
     const glob = new Bun.Glob(rel)
+
     for (const match of glob.scanSync({ cwd, onlyFiles: true })) {
       results.push(options.absolute ? `${cwd}/${match}` : match)
     }
   }
+
   return results
 }
 
@@ -96,16 +100,20 @@ export async function validateField(modelFile: string, params: RequestData): Pro
   beginValidation()
   const name = modelFile.replace(/\\/g, '/').replace(/\.ts$/, '')
   if (!name || name.startsWith('/') || name.split('/').some(segment => !segment || segment === '.' || segment === '..')) throw new HttpError(404, 'Model not found')
+
   const files = new Map<string, string>()
+
   for (const root of [path.userModelsPath(), path.defaultsPath('app/Models')]) {
     for (const file of globSync([`${root}/**/*.ts`], { absolute: true })) {
       const key = relative(root, file).replace(/\\/g, '/')
       if (!files.has(key)) files.set(key, file)
     }
   }
+
   const exact = files.get(`${name}.ts`)
   const matches = exact ? [exact] : name.includes('/') ? [] : [...files.values()].filter(file => basename(file) === `${name}.ts`)
   if (matches.length > 1) throw new HttpError(500, `Model ${name} is ambiguous; use its qualified path`)
+
   const modelPath = matches[0]
   if (!modelPath) throw new HttpError(404, `Model ${name} not found`)
 
@@ -241,6 +249,7 @@ export async function validateFieldAsync(
     await Promise.all(
       Object.entries(asyncRules).map(async ([field, validator]) => {
         const result = await validator(params[field], params)
+
         if (result !== true) {
           asyncErrors[field] = typeof result === 'string' ? result : `${field} validation failed`
         }
@@ -301,6 +310,7 @@ function applyMessages(
 ): void {
   if (result.valid || !result.errors || Array.isArray(result.errors))
     return
+
   applyFieldMessages(result.errors as Record<string, { message: string }[]>, rules, messages, params)
 }
 

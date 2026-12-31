@@ -54,10 +54,12 @@ async function revokeOAuthClientToken(request: OAuthRevocationRequest): Promise<
   const order: Array<'access_token' | 'refresh_token'> = request.tokenTypeHint === 'refresh_token'
     ? ['refresh_token', 'access_token']
     : ['access_token', 'refresh_token']
+
   for (const kind of order) {
     const id = await delegatedAccessTokenId(request, kind)
     if (id == null)
       continue
+
     await revokeTokenPair({ id })
     return
   }
@@ -83,11 +85,13 @@ export async function handleOAuthRevocationRequest(input: OAuthRevocationEndpoin
     )
     if (!authenticated)
       return oauthTokenErrorResponse('invalid_client', responseOptions)
+
     return new Response(null, { status: 200, headers: REVOCATION_HEADERS })
   }
   catch (error) {
     if (error instanceof OAuthTokenRequestError)
       return oauthTokenErrorResponse(error.error, responseOptions)
+
     throw error
   }
 }

@@ -46,6 +46,7 @@ export default new Job({
     const store = payload?.store ?? Workflow.getDefaultStore()
     // Asked first, because the store creates its tables when they are missing.
     const { executionsTable, stepsTable } = store as Partial<DatabaseWorkflowStore>
+
     if (executionsTable && stepsTable && !await jobTablesExist(executionsTable, stepsTable)) {
       log.debug('[workflows] ResumeSleepingWorkflowsJob skipped: workflow tables not migrated yet')
       return { resumed: 0, executions: [], skipped: true }

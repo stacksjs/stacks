@@ -39,6 +39,7 @@ function slugToRedirectPath(slug: string, prefix: string): string {
   const trimmed = slug.trim()
   if (trimmed.startsWith('/'))
     return normalizePath(trimmed)
+
   const cleanPrefix = prefix ? normalizePath(prefix) : ''
   return normalizePath(`${cleanPrefix}/${trimmed}`)
 }
@@ -59,6 +60,7 @@ export async function update(
   options: PostUpdateOptions = {},
 ): Promise<PostJsonResponse> {
   const db = await getDb()
+
   try {
     if (data.title !== undefined && typeof data.title === 'string' && data.title.trim() === '') {
       throw new Error('Post title cannot be empty')
@@ -97,6 +99,7 @@ export async function update(
     }
 
     const updatePayload: Record<string, unknown> = { ...data }
+
     if (data.status === 'published' && updatePayload.published_at === undefined && !existing.published_at) {
       updatePayload.published_at = formatDate(new Date())
     }
@@ -111,12 +114,14 @@ export async function update(
     // Record a slug-change redirect when the slug genuinely changed.
     const oldSlug = typeof existing.slug === 'string' ? existing.slug.trim() : ''
     const newSlug = typeof data.slug === 'string' ? data.slug.trim() : ''
+
     if (options.recordRedirect !== false && oldSlug && newSlug && oldSlug !== newSlug) {
       const siteId = options.siteId
         ?? (existing.site_id != null ? Number(existing.site_id) : null)
         ?? ((data as Record<string, unknown>).site_id != null ? Number((data as Record<string, unknown>).site_id) : null)
         ?? 1
       const prefix = options.slugPrefix ?? '/posts'
+
       try {
         await recordSlugChangeRedirects(siteId, [{
           fromPath: slugToRedirectPath(oldSlug, prefix),

@@ -47,13 +47,16 @@ function resolveFilePath(options?: QueueRestartOptions): string {
 function parseTimestamp(raw: unknown): number | null {
   if (typeof raw === 'number')
     return Number.isFinite(raw) && raw > 0 ? raw : null
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed)
       return null
+
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null
   }
+
   return null
 }
 
@@ -93,9 +96,11 @@ export async function getQueueRestartTimestamp(options: QueueRestartOptions = {}
   }
 
   const filePath = resolveFilePath(options)
+
   try {
     if (!existsSync(filePath))
       return null
+
     const raw = readFileSync(filePath, 'utf8')
     return parseTimestamp(raw)
   }
@@ -114,6 +119,7 @@ export async function clearQueueRestartSignal(options: QueueRestartOptions = {})
   }
 
   const filePath = resolveFilePath(options)
+
   try {
     if (existsSync(filePath))
       unlinkSync(filePath)
@@ -135,6 +141,7 @@ export async function shouldWorkerRestart(
 ): Promise<boolean> {
   if (!Number.isFinite(workerStartedAtMs))
     return false
+
   const signalTs = await getQueueRestartTimestamp(options)
   return signalTs !== null && signalTs > workerStartedAtMs
 }

@@ -18,9 +18,11 @@ export interface TrialUpdateOptions {
 
 function parseTrialTimestamp(raw: Date | string | number | null | undefined): Date | null {
   if (raw === null || raw === undefined) return null
+
   if (raw instanceof Date) {
     return Number.isNaN(raw.getTime()) ? null : raw
   }
+
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) return null
     // Treat values below 1e11 as Unix seconds, larger as milliseconds
@@ -28,6 +30,7 @@ function parseTrialTimestamp(raw: Date | string | number | null | undefined): Da
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d
   }
+
   const d = parseSqlTimestamp(raw)
   return Number.isNaN(d.getTime()) ? null : d
 }
@@ -37,6 +40,7 @@ function parseTrialTimestamp(raw: Date | string | number | null | undefined): Da
  */
 export function trialEndsAt(user: TrialableUser | null | undefined): Date | null {
   if (!user) return null
+
   const raw = user.trial_ends_at !== undefined ? user.trial_ends_at : user.trialEndsAt
   return parseTrialTimestamp(raw)
 }
@@ -48,6 +52,7 @@ export function trialEndsAt(user: TrialableUser | null | undefined): Date | null
 export function onGenericTrial(user: TrialableUser | null | undefined, now: Date = new Date()): boolean {
   const ends = trialEndsAt(user)
   if (!ends) return false
+
   return ends.getTime() > now.getTime()
 }
 
@@ -57,6 +62,7 @@ export function onGenericTrial(user: TrialableUser | null | undefined, now: Date
 export function hasExpiredGenericTrial(user: TrialableUser | null | undefined, now: Date = new Date()): boolean {
   const ends = trialEndsAt(user)
   if (!ends) return false
+
   return ends.getTime() <= now.getTime()
 }
 
@@ -73,6 +79,7 @@ export async function extendTrial(
   if (!targetDate) {
     throw new TypeError('[payments] extendTrial requires a valid Date or timestamp')
   }
+
   const trialEndSeconds = Math.floor(targetDate.getTime() / 1000)
   const nowSeconds = Math.floor(Date.now() / 1000)
   if (trialEndSeconds <= nowSeconds) {

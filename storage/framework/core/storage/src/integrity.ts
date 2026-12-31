@@ -9,9 +9,11 @@ export function assertPrivateDisk(disk?: string): string {
   const name = disk || Storage.getDefaultDisk()
   if (name === 'public')
     throw new Error(`Storage disk "${name}" is public and cannot store private files.`)
+
   const cfg = Storage.getDiskConfig(name)
   if (cfg?.visibility === 'public')
     throw new Error(`Storage disk "${name}" has visibility "public" and cannot store private files.`)
+
   return name
 }
 
@@ -41,6 +43,7 @@ export async function writeWithIntegrity(
   if (source instanceof Uint8Array) {
     if (source.byteLength > options.maxBytes)
       throw new Error(`Payload exceeds maximum size of ${options.maxBytes} bytes.`)
+
     hash.update(source)
     total = source.byteLength
     payload = source
@@ -48,16 +51,20 @@ export async function writeWithIntegrity(
   else {
     const chunks: Uint8Array[] = []
     const reader = source.getReader()
+
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         if (!value || value.byteLength === 0) continue
+
         total += value.byteLength
+
         if (total > options.maxBytes) {
           await reader.cancel().catch(() => {})
           throw new Error(`Payload exceeds maximum size of ${options.maxBytes} bytes.`)
         }
+
         hash.update(value)
         chunks.push(value)
       }
@@ -65,8 +72,10 @@ export async function writeWithIntegrity(
     finally {
       reader.releaseLock()
     }
+
     payload = new Uint8Array(total)
     let offset = 0
+
     for (const chunk of chunks) {
       payload.set(chunk, offset)
       offset += chunk.byteLength

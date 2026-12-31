@@ -74,6 +74,7 @@ export function verifyMailgunSignature(input: MailgunSignatureInput): SignatureV
   const tolerance = input.toleranceSeconds ?? 300
   const ts = Number(input.timestamp)
   if (!Number.isFinite(ts)) return { ok: false, reason: 'bad-signature' }
+
   const now = Math.floor(Date.now() / 1000)
   if (Math.abs(now - ts) > tolerance) return { ok: false, reason: 'expired' }
 
@@ -90,6 +91,7 @@ export function verifyMailgunSignature(input: MailgunSignatureInput): SignatureV
   const expectedBuf = Buffer.from(expected, 'hex')
   if (provided.length !== expectedBuf.length) return { ok: false, reason: 'bad-signature' }
   if (!timingSafeEqual(provided, expectedBuf)) return { ok: false, reason: 'bad-signature' }
+
   return { ok: true }
 }
 
@@ -128,6 +130,7 @@ export function verifyPostmarkAuth(input: PostmarkAuthInput): SignatureVerificat
     return { ok: false, reason: 'missing-signature' }
 
   let decoded: string
+
   try {
     decoded = Buffer.from(input.authorizationHeader.slice(6), 'base64').toString('utf8')
   }
@@ -135,6 +138,7 @@ export function verifyPostmarkAuth(input: PostmarkAuthInput): SignatureVerificat
 
   const colonIndex = decoded.indexOf(':')
   if (colonIndex <= 0) return { ok: false, reason: 'bad-signature' }
+
   const user = decoded.slice(0, colonIndex)
   const pass = decoded.slice(colonIndex + 1)
 
@@ -156,6 +160,7 @@ export function verifyPostmarkAuth(input: PostmarkAuthInput): SignatureVerificat
 
 function normalizeIpForAllowlist(ip: string | undefined): string {
   if (!ip) return ''
+
   let clean = ip.trim().toLowerCase()
   // Strip brackets around IPv6 literals if present
   if (clean.startsWith('[') && clean.endsWith(']')) {
@@ -168,12 +173,14 @@ function normalizeIpForAllowlist(ip: string | undefined): string {
       return v4
     }
   }
+
   return clean
 }
 
 function safeStringEquals(a: string, b: string): boolean {
   const aBuf = Buffer.from(a, 'utf8')
   const bBuf = Buffer.from(b, 'utf8')
+
   if (aBuf.length !== bBuf.length) {
     // Still consume time proportional to the longer buffer so the
     // length check doesn't leak.
@@ -181,6 +188,7 @@ function safeStringEquals(a: string, b: string): boolean {
     timingSafeEqual(dummy, dummy)
     return false
   }
+
   return timingSafeEqual(aBuf, bBuf)
 }
 
@@ -251,6 +259,7 @@ export function isTrustedSnsUrl(rawUrl: string, allowlist: RegExp = DEFAULT_SNS_
   if (parsed.port && parsed.port !== '443') return false
   if (!allowlist.test(parsed.hostname)) return false
   if (requirePemPath && !parsed.pathname.endsWith('.pem')) return false
+
   return true
 }
 
@@ -267,65 +276,82 @@ async function readStreamBounded(body: ReadableStream<Uint8Array>, maxBytes: num
   const reader = body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value || value.byteLength === 0) continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         void reader.cancel().catch(() => {})
         throw new Error('SNS cert exceeds maximum size')
       }
+
       chunks.push(new Uint8Array(value))
     }
   }
   finally {
     reader.releaseLock()
   }
+
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return merged
 }
 
 async function defaultCertFetcher(url: string): Promise<string> {
   const now = Date.now()
   const cached = snsCertCache.get(url)
+
   if (cached && cached.expiresAt > now) {
     // Refresh LRU order
     snsCertCache.delete(url)
     snsCertCache.set(url, cached)
     return cached.pem
   }
+
   if (cached) snsCertCache.delete(url)
 
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
+
   if (!res.ok) {
     await res.body?.cancel().catch(() => {})
     throw new Error(`SNS cert fetch returned ${res.status}`)
   }
+
   const declared = Number(res.headers.get('content-length'))
+
   if (Number.isFinite(declared) && declared > MAX_CERT_BYTES) {
     await res.body?.cancel().catch(() => {})
     throw new Error('SNS cert exceeds maximum size')
   }
+
   const bytes = res.body
     ? await readStreamBounded(res.body, MAX_CERT_BYTES)
     : new Uint8Array(await res.arrayBuffer())
   if (bytes.byteLength > MAX_CERT_BYTES)
     throw new Error('SNS cert exceeds maximum size')
+
   const pem = new TextDecoder().decode(bytes)
 
   snsCertCache.set(url, { pem, expiresAt: now + SNS_CERT_CACHE_TTL_MS })
+
   while (snsCertCache.size > SNS_CERT_CACHE_MAX) {
     const oldest = snsCertCache.keys().next().value
     if (oldest === undefined) break
+
     snsCertCache.delete(oldest)
   }
+
   return pem
 }
 
@@ -336,6 +362,7 @@ function warnSha1Topic(topicArn: string): void {
   const topic = String(topicArn)
   if (warnedSha1Topics.has(topic) || warnedSha1Topics.size >= 100)
     return
+
   warnedSha1Topics.add(topic)
   log.warn(
     `[email/webhooks] refused an SES event: SNS topic ${topic} signs with SHA-1 (SignatureVersion 1), which every topic does until it is told otherwise. `
@@ -372,6 +399,7 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
   }
 
   const tolerance = input.toleranceSeconds ?? 3600
+
   if (Number.isFinite(tolerance)) {
     const tsMs = Date.parse(msg.Timestamp)
     if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > tolerance * 1000)
@@ -403,12 +431,14 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
 
   if (msg.SignatureVersion !== '1' && msg.SignatureVersion !== '2')
     return { ok: false, reason: 'bad-signature' }
+
   if (msg.SignatureVersion === '1' && (input.allowSha1 ?? config.email?.webhooks?.ses?.allowSha1) !== true) {
     warnSha1Topic(msg.TopicArn)
     return { ok: false, reason: 'sha1-signature' }
   }
 
   const algo = msg.SignatureVersion === '2' ? 'SHA256' : 'SHA1'
+
   try {
     const verifier = createVerify(`RSA-${algo}`)
     verifier.update(canonical, 'utf8')
@@ -425,14 +455,19 @@ function canonicalSnsString(msg: SesSnsSignatureInput['message']): string | null
   // Sorted key order with newline separators, key + \n + value + \n.
   if (typeof msg.Message !== 'string' || typeof msg.MessageId !== 'string' || typeof msg.Timestamp !== 'string' || typeof msg.TopicArn !== 'string')
     return null
+
   const fields: string[] = []
+
   if (msg.Type === 'Notification') {
     fields.push('Message', msg.Message)
     fields.push('MessageId', msg.MessageId)
+
     if (msg.Subject !== undefined) {
       if (typeof msg.Subject !== 'string') return null
+
       fields.push('Subject', msg.Subject)
     }
+
     fields.push('Timestamp', msg.Timestamp)
     fields.push('TopicArn', msg.TopicArn)
     fields.push('Type', msg.Type)
@@ -441,6 +476,7 @@ function canonicalSnsString(msg: SesSnsSignatureInput['message']): string | null
     fields.push('Message', msg.Message)
     fields.push('MessageId', msg.MessageId)
     if (typeof msg.SubscribeURL !== 'string' || !msg.SubscribeURL || typeof msg.Token !== 'string' || !msg.Token) return null
+
     fields.push('SubscribeURL', msg.SubscribeURL)
     fields.push('Timestamp', msg.Timestamp)
     fields.push('Token', msg.Token)
@@ -450,6 +486,7 @@ function canonicalSnsString(msg: SesSnsSignatureInput['message']): string | null
   else {
     return null
   }
+
   let out = ''
   for (const f of fields) out += `${f}\n`
   return out
@@ -548,6 +585,7 @@ export function verifyPostShibaSignature(input: HmacTimestampSignatureInput): Si
   if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
     return { ok: false, reason: 'bad-signature' }
   }
+
   return { ok: true }
 }
 
@@ -577,25 +615,30 @@ export function createCachedSnsCertFetcher(options: CachedSnsCertFetcherOptions)
   return async (url: string): Promise<string> => {
     const now = Date.now()
     const hit = cache.get(url)
+
     if (hit && hit.expiresAt > now) {
       cache.delete(url)
       cache.set(url, hit)
       return hit.pem
     }
+
     cache.delete(url)
 
     let pending = inflight.get(url)
+
     if (!pending) {
       pending = options.fetchCert(url).then((pem) => {
         if (cache.size >= maxEntries) {
           const oldest = cache.keys().next().value
           if (oldest !== undefined) cache.delete(oldest)
         }
+
         cache.set(url, { pem, expiresAt: Date.now() + ttlMs })
         return pem
       }).finally(() => {
         inflight.delete(url)
       })
+
       inflight.set(url, pending)
     }
     return await pending

@@ -33,11 +33,13 @@ export function isEligibleForPurge(subject: RetentionSubject, now: Date = new Da
     return false
   if (!subject.retentionExpiresAt)
     return false
+
   const expiry = subject.retentionExpiresAt instanceof Date
     ? subject.retentionExpiresAt
     : new Date(subject.retentionExpiresAt)
   if (Number.isNaN(expiry.getTime()))
     return false
+
   return expiry.getTime() <= now.getTime()
 }
 

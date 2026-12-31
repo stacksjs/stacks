@@ -314,6 +314,7 @@ function isRow(value: unknown): value is Row {
 function text(value: unknown): string | null {
   if (value instanceof Date)
     return value.toISOString()
+
   return value === null || value === undefined ? null : String(value)
 }
 
@@ -325,12 +326,14 @@ function toUsageReport(value: unknown): UsageReport | null {
     return null
   if (typeof value.state !== 'string' || !STATES.has(value.state) || !isAnyPeriod(value.period) || typeof value.upgradeUrl !== 'string')
     return null
+
   return { meter: value.meter, used: value.used, limit: value.limit, period: value.period, state: value.state as UsageState, upgradeUrl: value.upgradeUrl }
 }
 
 function toLogEntry(value: unknown): LogEntry | null {
   if (!isRow(value) || value.id == null || value.message == null)
     return null
+
   return {
     id: String(value.id),
     level: text(value.level) ?? 'info',
@@ -350,6 +353,7 @@ function toLogEntry(value: unknown): LogEntry | null {
 function toIssue(value: unknown): Issue | null {
   if (!isRow(value) || value.id == null)
     return null
+
   return {
     id: String(value.id),
     title: text(value.title) ?? '',
@@ -370,6 +374,7 @@ function toSupportConversation(value: unknown): SupportConversationSummary | nul
     || !Number.isFinite(Date.parse(value.updated_at)) || !(value.customer_id === null || typeof value.customer_id === 'string')
     || !Number.isSafeInteger(value.unread_count) || (value.unread_count as number) < 0)
     return null
+
   return {
     id: value.id,
     subject: value.subject,
@@ -387,6 +392,7 @@ function nonNegativeNumber(value: unknown): number | null {
 function toTopPage(value: unknown): { path: string, pageviews: number } | null {
   if (!isRow(value) || typeof value.path !== 'string')
     return null
+
   const pageviews = nonNegativeNumber(value.pageviews)
   return pageviews === null ? null : { path: value.path, pageviews }
 }
@@ -394,25 +400,30 @@ function toTopPage(value: unknown): { path: string, pageviews: number } | null {
 function toAnalyticsSummary(value: unknown): AnalyticsSummary | null {
   if (!isRow(value))
     return null
+
   const pageviews = nonNegativeNumber(value.pageviews)
   const visitors = nonNegativeNumber(value.visitors)
   const topPages = all(value.topPages ?? [], toTopPage)
   if (pageviews === null || visitors === null || topPages === null)
     return null
+
   return { pageviews, visitors, topPages }
 }
 
 function toUptimeMonitor(value: unknown): UptimeMonitor | null {
   if (!isRow(value) || value.id == null || typeof value.name !== 'string')
     return null
+
   const status = typeof value.status === 'string' && MONITOR_STATUSES.has(value.status)
     ? value.status as UptimeMonitor['status']
     : null
   if (!status)
     return null
+
   const rawPercent = value.uptimePercent ?? value.uptime_percent
   if (!(rawPercent === null || rawPercent === undefined || (typeof rawPercent === 'number' && Number.isFinite(rawPercent))))
     return null
+
   return {
     id: String(value.id),
     name: value.name,
@@ -427,18 +438,21 @@ function toUptimeMonitor(value: unknown): UptimeMonitor | null {
 function toCommsSummary(value: unknown): CommsSummary | null {
   if (!isRow(value))
     return null
+
   const sent = nonNegativeNumber(value.sent)
   const delivered = nonNegativeNumber(value.delivered)
   const bounced = nonNegativeNumber(value.bounced)
   const contacts = nonNegativeNumber(value.contacts)
   if (sent === null || delivered === null || bounced === null || contacts === null)
     return null
+
   return { sent, delivered, bounced, contacts }
 }
 
 function toMapsSummary(value: unknown): MapsSummary | null {
   if (!isRow(value))
     return null
+
   const hasAnyMetric = value.geocodes !== undefined
     || value.geocode_requests !== undefined
     || value.reverseGeocodes !== undefined
@@ -452,18 +466,21 @@ function toMapsSummary(value: unknown): MapsSummary | null {
     || value.total_requests !== undefined
   if (!hasAnyMetric)
     return null
+
   const geocodes = nonNegativeNumber(value.geocodes ?? value.geocode_requests ?? 0)
   const reverseGeocodes = nonNegativeNumber(value.reverseGeocodes ?? value.reverse_geocodes ?? value.reverse_requests ?? 0)
   const suggestions = nonNegativeNumber(value.suggestions ?? value.suggest_requests ?? 0)
   const tiles = nonNegativeNumber(value.tiles ?? value.tile_requests ?? 0)
   if (geocodes === null || reverseGeocodes === null || suggestions === null || tiles === null)
     return null
+
   const rawRequests = value.requests ?? value.total_requests
   const requests = rawRequests === undefined
     ? geocodes + reverseGeocodes + suggestions + tiles
     : nonNegativeNumber(rawRequests)
   if (requests === null)
     return null
+
   return { geocodes, reverseGeocodes, suggestions, tiles, requests }
 }
 
@@ -471,13 +488,17 @@ function toMapsSummary(value: unknown): MapsSummary | null {
 function all<T>(values: unknown, convert: (value: unknown) => T | null): T[] | null {
   if (!Array.isArray(values))
     return null
+
   const out: T[] = []
+
   for (const value of values) {
     const converted = convert(value)
     if (converted === null)
       return null
+
     out.push(converted)
   }
+
   return out
 }
 
@@ -485,15 +506,20 @@ function parseHqIpv4(host: string): [number, number, number, number] | null {
   const parts = host.split('.')
   if (parts.length !== 4)
     return null
+
   const out: number[] = []
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const n = Number(part)
     if (n < 0 || n > 255)
       return null
+
     out.push(n)
   }
+
   return out as [number, number, number, number]
 }
 
@@ -517,37 +543,46 @@ function parseHqIpv6Groups(address: string): number[] | null {
   if (zone !== -1)
     text = text.slice(0, zone)
   const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+
   if (dotted) {
     const v4 = parseHqIpv4(dotted[2]!)
     if (!v4)
       return null
+
     text = `${dotted[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
   }
+
   const halves = text.split('::')
   if (halves.length > 2)
     return null
+
   const head = halves[0] ? halves[0].split(':') : []
   const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
   const missing = 8 - head.length - tail.length
   if ((halves.length === 1 && missing !== 0) || missing < 0)
     return null
+
   const groups = [...head, ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => '0'), ...tail]
   if (groups.length !== 8 || groups.some(g => !/^[0-9a-f]{1,4}$/.test(g)))
     return null
+
   return groups.map(g => Number.parseInt(g, 16))
 }
 
 function isBlockedHqIp(ip: string): boolean {
   const unwrapped = ip.trim().replace(/^\[|\]$/g, '')
   const family = isIP(unwrapped.split('%')[0]!)
+
   if (family === 4) {
     const v4 = parseHqIpv4(unwrapped)
     return v4 ? isBlockedHqIpv4(v4) : true
   }
+
   if (family === 6) {
     const g = parseHqIpv6Groups(unwrapped)
     if (!g)
       return true
+
     const embedded: [number, number, number, number] = [(g[6]! >> 8) & 0xFF, g[6]! & 0xFF, (g[7]! >> 8) & 0xFF, g[7]! & 0xFF]
     if (g.slice(0, 6).every(n => n === 0))
       return true
@@ -561,6 +596,7 @@ function isBlockedHqIp(ip: string): boolean {
       return isBlockedHqIpv4(embedded)
     if (g[0] === 0x2002)
       return isBlockedHqIpv4([(g[1]! >> 8) & 0xFF, g[1]! & 0xFF, (g[2]! >> 8) & 0xFF, g[2]! & 0xFF])
+
     return (g[0]! & 0xFE00) === 0xFC00
       || (g[0]! & 0xFFC0) === 0xFE80
       || (g[0]! & 0xFFC0) === 0xFEC0
@@ -569,25 +605,30 @@ function isBlockedHqIp(ip: string): boolean {
       || (g[0] === 0x2001 && g[1]! < 0x0200)
       || g[0] === 0x0100
   }
+
   return true
 }
 
 function validateHqBaseUrl(rawUrl: string, allowPrivateHosts: boolean): URL | null {
   let parsed: URL
+
   try {
     parsed = new URL(rawUrl)
   }
   catch {
     return null
   }
+
   if (parsed.username || parsed.password || parsed.search || parsed.hash)
     return null
+
   const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
   const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1'
   if (parsed.protocol !== 'https:' && !(allowPrivateHosts && isLoopback && parsed.protocol === 'http:'))
     return null
   if (allowPrivateHosts)
     return parsed
+
   if (
     !host
     || isLoopback
@@ -601,10 +642,12 @@ function validateHqBaseUrl(rawUrl: string, allowPrivateHosts: boolean): URL | nu
   ) {
     return null
   }
+
   if (isIP(host.split('%')[0]!))
     return isBlockedHqIp(host) ? null : parsed
   if (!host.includes('.'))
     return null
+
   return parsed
 }
 
@@ -616,6 +659,7 @@ async function resolveHqSystemDns(hostname: string): Promise<string[]> {
 function pinHqRequest(parsed: URL, address: string | undefined, init: RequestInit): [string, RequestInit] {
   if (!address)
     return [parsed.href, init]
+
   const pinned = new URL(parsed.href)
   pinned.hostname = isIP(address) === 6 ? `[${address}]` : address
   const headers = new Headers(init.headers)
@@ -628,16 +672,19 @@ function pinHqRequest(parsed: URL, address: string | undefined, init: RequestIni
 
 async function readBoundedHqJson(response: Response, maxBytes: number): Promise<{ ok: true, value: unknown } | { ok: false, tooLarge: boolean }> {
   const declared = Number(response.headers?.get('content-length') ?? Number.NaN)
+
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => {})
     return { ok: false, tooLarge: true }
   }
 
   let text: string
+
   if (response.body && typeof response.body.getReader === 'function') {
     const reader = response.body.getReader()
     const chunks: Uint8Array[] = []
     let total = 0
+
     try {
       while (true) {
         const { done, value } = await reader.read()
@@ -645,23 +692,29 @@ async function readBoundedHqJson(response: Response, maxBytes: number): Promise<
           break
         if (!value || value.byteLength === 0)
           continue
+
         total += value.byteLength
+
         if (total > maxBytes) {
           await reader.cancel().catch(() => {})
           return { ok: false, tooLarge: true }
         }
+
         chunks.push(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     const merged = new Uint8Array(total)
     let offset = 0
+
     for (const chunk of chunks) {
       merged.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     text = textDecoder.decode(merged)
   }
   else if (typeof response.text === 'function') {
@@ -671,6 +724,7 @@ async function readBoundedHqJson(response: Response, maxBytes: number): Promise<
   }
   else {
     const parsed = await response.json()
+
     try {
       const encoded = textEncoder.encode(JSON.stringify(parsed))
       if (encoded.byteLength > maxBytes)
@@ -713,9 +767,11 @@ export function createHqClient(options: HqClientOptions): HqClient {
       const baseUrl = (config?.url?.trim() || envUrl).replace(/\/+$/, '')
       if (!baseUrl || !config?.readKey)
         return unavailable(service, 'not_configured', `${service} has no url or read key configured`)
+
       const validatedBase = validateHqBaseUrl(baseUrl, allowPrivateHosts)
       if (!validatedBase)
         return unavailable(service, 'not_configured', `${service} url must be a safe public https:// origin`)
+
       const target = path(config)
       if (target === null)
         return unavailable(service, 'not_configured', `${service} has no project configured`)
@@ -723,26 +779,33 @@ export function createHqClient(options: HqClientOptions): HqClient {
       const fullUrl = `${baseUrl}${target}`
       const parsedTarget = new URL(fullUrl)
       let pinnedAddress: string | undefined
+
       if (!allowPrivateHosts && (options.resolve || usingNativeFetch)) {
         const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
+
         if (!isIP(host.split('%')[0]!)) {
           let addresses: readonly string[]
+
           try {
             addresses = await (options.resolve ?? resolveHqSystemDns)(host)
           }
           catch {
             return unavailable(service, 'network', `${service} host could not be resolved`)
           }
+
           if (!addresses.length || addresses.some(isBlockedHqIp))
             return unavailable(service, 'not_configured', `${service} resolved to a private or non-public address`)
+
           pinnedAddress = addresses[0]
         }
       }
 
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
+
       try {
         let response: Response
+
         try {
           const init: RequestInit = {
             method: 'GET',
@@ -767,17 +830,21 @@ export function createHqClient(options: HqClientOptions): HqClient {
           await response.body?.cancel().catch(() => {})
           return unavailable(service, 'unauthorized', `${service} refused the read key`, response.status)
         }
+
         if (!response.ok) {
           await response.body?.cancel().catch(() => {})
           return unavailable(service, 'http', `${service} answered ${response.status}`, response.status)
         }
 
         let body: unknown
+
         try {
           const readResult = await readBoundedHqJson(response, maxResponseBytes)
+
           if (!readResult.ok) {
             if (readResult.tooLarge)
               return unavailable(service, 'bad_response', `${service} response exceeded ${maxResponseBytes} byte limit`, response.status)
+
             body = undefined
           }
           else {
@@ -787,6 +854,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
         catch {
           if (controller.signal.aborted)
             return unavailable(service, 'timeout', `${service} did not answer within ${timeoutMs}ms`)
+
           body = undefined
         }
 
@@ -807,6 +875,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
   const project = (config: HqServiceConfig, rest: string, query?: URLSearchParams): string | null => {
     if (!config.project)
       return null
+
     const search = query?.toString()
     return `/api/projects/${encodeURIComponent(config.project)}${rest}${search ? `?${search}` : ''}`
   }
@@ -828,10 +897,12 @@ export function createHqClient(options: HqClientOptions): HqClient {
           ['before', query.before],
           ['limit', query.limit],
         ]
+
         for (const [name, value] of fields) {
           if (value !== undefined && value !== '')
             params.set(name, String(value))
         }
+
         return read('loghq', config => project(config, '/logs', params), (body) => {
           const logs = isRow(body) ? all(body.logs, toLogEntry) : null
           return logs === null ? null : { logs, nextCursor: text((body as Row).nextCursor) }
@@ -854,6 +925,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
           : null, (body) => {
           if (!isRow(body) || !(body.nextCursor === null || typeof body.nextCursor === 'string'))
             return null
+
           const conversations = all(body.conversations, toSupportConversation)
           return conversations === null ? null : { conversations, nextCursor: body.nextCursor as string | null }
         })
@@ -866,8 +938,10 @@ export function createHqClient(options: HqClientOptions): HqClient {
         if (query.status)
           params.set('status', query.status)
         let hasTag = false
+
         if (typeof query.tag === 'string') {
           const trimmed = query.tag.trim()
+
           if (trimmed) {
             params.set('tag', trimmed)
             hasTag = true
@@ -875,6 +949,7 @@ export function createHqClient(options: HqClientOptions): HqClient {
         }
         else if (query.tag && 'key' in query.tag) {
           const key = query.tag.key.trim()
+
           if (key) {
             params.set('tag', `${key}:${query.tag.value}`)
             hasTag = true
@@ -883,12 +958,14 @@ export function createHqClient(options: HqClientOptions): HqClient {
         else if (Array.isArray(query.tag)) {
           for (const entry of query.tag) {
             const trimmed = entry.trim()
+
             if (trimmed) {
               params.append('tag', trimmed)
               hasTag = true
             }
           }
         }
+
         if (query.since)
           params.set('since', query.since)
         else if (hasTag && query.sinceDays !== undefined)

@@ -94,6 +94,7 @@ function scanChunks(bytes: Uint8Array, patterns: readonly RegExp[]): boolean {
     const text = Buffer.from(bytes).toString('latin1')
     return patterns.some(re => re.test(text))
   }
+
   for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE - CHUNK_OVERLAP) {
     const end = Math.min(bytes.length, offset + CHUNK_SIZE)
     const text = Buffer.from(bytes.subarray(offset, end)).toString('latin1')
@@ -102,6 +103,7 @@ function scanChunks(bytes: Uint8Array, patterns: readonly RegExp[]): boolean {
     if (end >= bytes.length)
       break
   }
+
   return false
 }
 
@@ -119,6 +121,7 @@ function findJpegEoiEnd(bytes: Uint8Array, startOffset: number): number {
       return i + 2
     }
   }
+
   return bytes.length
 }
 
@@ -146,6 +149,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
     let markerPos = offset + 1
     while (markerPos < bytes.length && bytes[markerPos] === 0xFF)
       markerPos += 1
+
     if (markerPos >= bytes.length) {
       out.push(bytes.subarray(offset))
       break
@@ -175,6 +179,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
 
     const segLength = view.getUint16(markerPos + 1)
     const nextOffset = markerPos + 1 + segLength
+
     if (segLength < 2 || nextOffset > bytes.length) {
       out.push(bytes.subarray(offset))
       break
@@ -187,6 +192,7 @@ export function stripJpegExifMetadata(bytes: Uint8Array): { bytes: Uint8Array, s
     else {
       out.push(bytes.subarray(offset, nextOffset))
     }
+
     offset = nextOffset
   }
 
@@ -220,6 +226,7 @@ export function inspectUploadedBinary(
   const polyglotScriptDetected = detectedType === 'pdf'
     ? containsPdfActiveContent(bytes) || containsPolyglotScript(bytes)
     : containsPolyglotScript(bytes)
+
   if (polyglotScriptDetected) {
     return {
       detectedType,

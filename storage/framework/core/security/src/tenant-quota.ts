@@ -39,10 +39,12 @@ export function createTenantQuotaGuard(
     if (!Number.isFinite(policy.windowSeconds) || policy.windowSeconds <= 0) {
       throw new RangeError(`Quota policy "${dim}" requires a positive finite windowSeconds`)
     }
+
     if (!Number.isFinite(policy.limit) || policy.limit < 0) {
       throw new RangeError(`Quota policy "${dim}" requires a non-negative finite limit`)
     }
   }
+
   const maxBuckets = Math.max(100, Math.floor(options.maxBuckets ?? 20_000))
   const buckets = new Map<string, QuotaWindowState & { windowSeconds: number }>()
   let throttledTotal = 0
@@ -57,9 +59,11 @@ export function createTenantQuotaGuard(
         buckets.delete(k)
       }
     }
+
     while (buckets.size >= maxBuckets) {
       const oldest = buckets.keys().next().value
       if (oldest === undefined) break
+
       buckets.delete(oldest)
     }
   }
@@ -69,9 +73,11 @@ export function createTenantQuotaGuard(
     if (!policy) {
       throw new Error(`Unknown quota dimension: ${dimension}`)
     }
+
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
       throw new RangeError(`Invalid quota amount: ${String(amount)}`)
     }
+
     const safeNowMs = Number.isFinite(nowMs) ? nowMs : Date.now()
     const nowSec = Math.floor(safeNowMs / 1000)
     const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
@@ -143,6 +149,7 @@ export function createTenantQuotaGuard(
   function snapshot(tenantId: string, nowMs = Date.now()): Record<string, { used: number, limit: number, remaining: number, utilizationPct: number }> {
     const nowSec = Math.floor(nowMs / 1000)
     const out: Record<string, { used: number, limit: number, remaining: number, utilizationPct: number }> = {}
+
     for (const [dimension, policy] of Object.entries(policies)) {
       const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
       const state = buckets.get(bucketKey(tenantId, dimension))
@@ -156,6 +163,7 @@ export function createTenantQuotaGuard(
         utilizationPct: effectiveLimit > 0 ? Math.round((used / effectiveLimit) * 1000) / 10 : 0,
       }
     }
+
     return out
   }
 

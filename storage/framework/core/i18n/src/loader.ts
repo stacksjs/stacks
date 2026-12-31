@@ -171,21 +171,26 @@ function* translationFiles(
 ): Generator<TranslationFile> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
+
     if (entry.isDirectory() && !parentLocale) {
       if (isLocaleCode(entry.name))
         yield* translationFiles(path, extensions, recursive, separator, namespace, entry.name)
       else if (recursive)
         yield* translationFiles(path, extensions, recursive, separator, [...namespace, ...entry.name.split(separator)])
     }
+
     if (!entry.isFile()) continue
+
     const ext = extname(entry.name)
     if (!extensions.includes(ext)) continue
+
     const name = basename(entry.name, ext)
     if (!name || FORBIDDEN_NESTED_KEYS.has(name)) continue
 
     // admin/en.json and admin/en/en.json both contribute to en.admin.
     const parts = parentLocale && name !== parentLocale ? [...namespace, name] : namespace
     if (parts.some(part => !part || FORBIDDEN_NESTED_KEYS.has(part))) continue
+
     yield { path, locale: parentLocale ?? name, namespace: parts }
   }
 }
@@ -209,6 +214,7 @@ export function loadFileSync(filePath: string, options: LoadFileOptions = {}): T
     : filePath
 
   const ext = extname(resolvedPath).toLowerCase()
+
   switch (ext) {
     case '.json': {
       const content = readFileSync(resolvedPath, 'utf8')
@@ -280,14 +286,17 @@ export async function loadLocale(
 
 function parseJson(content: string, path: string): TranslationMessages {
   let parsed: unknown
+
   try {
     parsed = JSON.parse(content)
   }
   catch {
     throw new Error(`Invalid JSON in translation file: ${path}`)
   }
+
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     throw new Error(`Expected a JSON object in translation file: ${path}`)
+
   return parsed as TranslationMessages
 }
 
@@ -329,8 +338,10 @@ function deepMerge(target: TranslationMessages, source: TranslationMessages): Tr
   for (const key of Object.keys(source)) {
     if (FORBIDDEN_NESTED_KEYS.has(key))
       continue
+
     const sourceValue = source[key]
     if (sourceValue === undefined) continue
+
     const targetValue = Object.hasOwn(result, key) ? result[key] : undefined
 
     if (
@@ -371,6 +382,7 @@ export function createLoader(directory: string, options: Partial<Omit<LoaderOpti
       const ext = extname(fullPath).toLowerCase()
       if (allowedExtensions && !allowedExtensions.includes(ext))
         throw new Error(`[i18n] Disallowed translation file extension "${ext}" for "${filename}"`)
+
       const fileOptions = { rootDir: root, allowCodeExecution }
       return options.register === false
         ? loadFile(fullPath, fileOptions)

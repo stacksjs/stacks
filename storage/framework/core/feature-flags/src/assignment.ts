@@ -58,6 +58,7 @@ function isRecord(value: unknown): value is Record<string, FeatureValue> {
 /** True when `value` has the stored shape of a decision rather than a plain value. */
 export function isAssignmentEnvelope(value: unknown): value is FeatureAssignmentEnvelope {
   if (!isRecord(value)) return false
+
   const keys = Object.keys(value)
   return keys.length === 1 && keys[0] === ASSIGNMENT_KEY && isRecord(value[ASSIGNMENT_KEY]) && 'value' in (value[ASSIGNMENT_KEY] as object)
 }
@@ -69,6 +70,7 @@ export function isAssignmentEnvelope(value: unknown): value is FeatureAssignment
 export function assertPlainFeatureValue(name: string, value: FeatureValue): FeatureValue {
   if (isAssignmentEnvelope(value))
     throw new InvalidFeatureValueError(`Feature '${name}' cannot take an object whose only key is '${ASSIGNMENT_KEY}': that shape marks a stored decision.`)
+
   return value
 }
 
@@ -79,13 +81,16 @@ export function expiryTime(raw: null | undefined, now: number): null
 export function expiryTime(raw: Date | string | number, now: number): number
 // eslint-disable-next-line pickier/no-unused-vars
 export function expiryTime(raw: Date | string | number | null | undefined, now: number): number | null
+
 export function expiryTime(raw: Date | string | number | null | undefined, now: number): number | null {
   if (raw === null || raw === undefined) return null
+
   const time = raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(raw)
   if (!Number.isFinite(time))
     throw new RangeError(`expiresAt must be a valid date. Received ${String(raw)}.`)
   if (time <= now)
     throw new RangeError('expiresAt must be in the future.')
+
   return time
 }
 
@@ -111,6 +116,7 @@ export function decodeStored(raw: FeatureValue): StoredFeature {
       record.percentage = Math.min(Math.max(inner.percentage, 0), 100)
     return record
   }
+
   return { value: normalizeFeatureValue(raw), assigned: false, expiresAt: null }
 }
 

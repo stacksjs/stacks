@@ -56,9 +56,11 @@ export function configure(config: AnthropicDriverConfig): void {
 
 function getConfig(config?: Partial<AnthropicDriverConfig>): AnthropicDriverConfig {
   const merged = { ...globalConfig, ...config }
+
   if (!merged.apiKey) {
     merged.apiKey = process.env.ANTHROPIC_API_KEY || ''
   }
+
   return merged as AnthropicDriverConfig
 }
 
@@ -105,6 +107,7 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
       const text = anthropicText(data.content)
       if (!text)
         throw new Error(`Claude API returned no text${data.stop_reason ? ` (stop reason: ${data.stop_reason})` : ''}`)
+
       return text
     },
 
@@ -145,6 +148,7 @@ export function createAnthropicDriver(config: AnthropicDriverConfig): AIDriver {
           const msg = event.error?.message ?? JSON.stringify(event.error ?? event)
           throw new Error(`[anthropic/stream] mid-stream error: ${msg}`)
         }
+
         if (event.type === 'content_block_delta' && event.delta?.text)
           yield event.delta.text
       }
@@ -297,6 +301,7 @@ function mapAnthropicToolChoice(choice: NonNullable<ChatCompletionOptions['toolC
   if (choice === 'required') return { type: 'any' }
   // `none` forbids a call. This mapped to `auto`, which still allowed one.
   if (choice === 'none') return { type: 'none' }
+
   return { type: 'tool', name: choice.name }
 }
 
@@ -329,9 +334,11 @@ function closeSchema(node: unknown): unknown {
 
   const source = node as Record<string, unknown>
   const out: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(source)) {
     if (UNSUPPORTED_SCHEMA_KEYWORDS.has(key))
       continue
+
     if (key === 'minItems') {
       if (value === 0 || value === 1) out.minItems = value
       else if (typeof value === 'number' && Number.isSafeInteger(value) && value > 1) out.minItems = 1
@@ -348,6 +355,7 @@ function closeSchema(node: unknown): unknown {
   const min = typeof minItems === 'number' && Number.isSafeInteger(minItems) && minItems > 1 ? minItems : undefined
   const max = typeof maxItems === 'number' && Number.isSafeInteger(maxItems) && maxItems >= 0 ? maxItems : undefined
   const bounds: string[] = []
+
   if (max !== undefined && minItems === max) {
     bounds.push(`Return exactly ${max} items.`)
   }
@@ -355,6 +363,7 @@ function closeSchema(node: unknown): unknown {
     if (min !== undefined) bounds.push(`Return at least ${min} items.`)
     if (max !== undefined) bounds.push(`Return at most ${max} items.`)
   }
+
   if (bounds.length) {
     if (typeof source.description === 'string' && source.description.trim()) bounds.unshift(source.description.trim())
     out.description = bounds.join(' ')
@@ -399,6 +408,7 @@ export async function* streamChatEvents(
     const error = await response.text()
     throw Object.assign(new Error(`Claude API error: ${error}`), { status: response.status })
   }
+
   if (!response.body) throw new Error('No response body')
 
   const toolBlocks = new Map<number, { id: string, name: string, json: string }>()
@@ -432,6 +442,7 @@ export async function* streamChatEvents(
           const block = toolBlocks.get(event.index)
           if (!block)
             break
+
           block.json += delta.partial_json
         }
         break

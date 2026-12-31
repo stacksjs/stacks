@@ -70,11 +70,14 @@ export { isMissingTableError }
 export async function refundLedgerSupport(): Promise<LedgerSupport> {
   if (!await hasTable('refunds'))
     return 'none'
+
   if (!present.has('refunds.restocked_items')) {
     if (!await tableHasColumn('refunds', 'restocked_items') || !await tableHasColumn('refunds', 'order_status_before'))
       return 'basic'
+
     present.add('refunds.restocked_items')
   }
+
   return 'full'
 }
 
@@ -143,6 +146,7 @@ export async function carryOutPlannedRestock(trx: CommerceDb, refundId: number, 
   const { moved, planned } = parseRestocked(row ?? {})
   if (planned.length === 0)
     return moved
+
   const restocked = await restock(trx, planned, now)
   await trx.updateTable('refunds').set({ restocked_items: JSON.stringify(planned) }).where('id', '=', refundId).execute()
   return restocked
@@ -157,6 +161,7 @@ export function stockKey(item: Pick<RestockedItem, 'productId' | 'variantId'>): 
 async function lineVariants(trx: CommerceDb, orderId: number): Promise<Map<number, number>> {
   if (!await hasTable('post_purchase_offer_responses'))
     return new Map()
+
   const rows = await trx.selectFrom('post_purchase_offer_responses').where('order_id', '=', orderId).where('status', '=', 'accepted').select(['order_item_id', 'variant_id']).execute() as Array<{ order_item_id?: number | null, variant_id?: number | null }>
   return new Map(rows.filter(row => row.order_item_id != null && row.variant_id != null).map(row => [Number(row.order_item_id), Number(row.variant_id)]))
 }
@@ -166,40 +171,48 @@ export async function unitsLeftToRestock(trx: CommerceDb, orderId: number, suppo
   const left = new Map<string, RestockedItem>()
   if (!await hasTable('order_items'))
     return left
+
   const items = await trx.selectFrom('order_items').where('order_id', '=', orderId).select(['id', 'product_id', 'quantity']).execute() as Array<{ id: number, product_id?: number | null, quantity?: number | null }>
   const variants = await lineVariants(trx, orderId)
+
   for (const item of items) {
     const productId = Number(item.product_id)
     const variantId = variants.get(Number(item.id))
     const quantity = Number(item.quantity)
+
     if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(quantity) && quantity > 0) {
       const line: RestockedItem = variantId === undefined ? { productId, quantity } : { productId, variantId, quantity }
       line.quantity += left.get(stockKey(line))?.quantity ?? 0
       left.set(stockKey(line), line)
     }
   }
+
   if (support !== 'full')
     return left
   // Units that moved count even when the refund failed: the goods came back
   // whether or not the money went out. A plan counts while its refund is alive.
   for (const row of await refundRows(trx, 'order_id', orderId)) {
     const { moved, planned } = parseRestocked(row)
+
     for (const item of row.status === 'pending' ? [...moved, ...planned] : moved) {
       const line = left.get(stockKey(item))
       if (line)
         line.quantity = Math.max(0, line.quantity - item.quantity)
     }
   }
+
   return left
 }
 
 /** Put units back into stock, answering the ones a product was there to take. */
 export async function restock(trx: CommerceDb, items: readonly RestockedItem[], now: string): Promise<RestockedItem[]> {
   const restocked: RestockedItem[] = []
+
   for (const item of items) {
     if (item.quantity > 0 && await tracksStock(stockTable(item)) && await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId) > 0)
       restocked.push(item)
   }
+
   return restocked
 }
 
@@ -215,21 +228,26 @@ export async function restoreOrderInventory(trx: CommerceDb, orderId: number, no
  */
 export async function retakeOrderInventory(trx: CommerceDb, orderId: number, now: string, support: LedgerSupport): Promise<{ ok: true } | { ok: false, productId: number }> {
   const taken: RestockedItem[] = []
+
   for (const line of (await unitsLeftToRestock(trx, orderId, support)).values()) {
     const { productId, variantId, quantity } = line
     if (quantity <= 0 || !await tracksStock(stockTable(line)))
       continue
+
     if (await adjustInventoryOnConnection(trx, productId, -quantity, now, variantId) > 0) {
       taken.push(line)
       continue
     }
+
     const product = await trx.selectFrom(variantId === undefined ? 'products' : 'product_variants').where('id', '=', variantId ?? productId).select(['inventory_count']).executeTakeFirst() as { inventory_count?: number | null } | undefined
     if (product?.inventory_count == null)
       continue
+
     for (const item of taken)
       await adjustInventoryOnConnection(trx, item.productId, item.quantity, now, item.variantId)
     return { ok: false, productId }
   }
+
   return { ok: true }
 }
 
@@ -317,6 +335,7 @@ export async function recordMadeRefund(trx: CommerceDb, payment: PaymentRow, ref
       updated_at: now,
     }).execute()
   }
+
   return { becameRefunded: settled.becameRefunded }
 }
 
@@ -360,6 +379,7 @@ export async function settleOrderRefunds(trx: CommerceDb, orderId: number, now: 
   }
 
   const order = await trx.selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst()
+
   if (payments.length === 0) {
     const refunded = rows.filter(row => row.status === 'succeeded').reduce((sum, row) => sum + Number(row.amount), 0)
     anyRefunded = refunded > 0
@@ -368,6 +388,7 @@ export async function settleOrderRefunds(trx: CommerceDb, orderId: number, now: 
 
   const current = String(order?.status ?? 'PENDING') as OrderStatus
   let next = current
+
   if (fullyRefunded && canTransition(current, 'REFUNDED')) {
     next = 'REFUNDED'
   }

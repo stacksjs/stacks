@@ -49,11 +49,13 @@ function chunks<T>(values: T[], size = ID_CHUNK): T[][] {
 
 function uniqueIds(values: unknown[]): number[] {
   const ids = new Set<number>()
+
   for (const value of values) {
     const id = Number(value)
     if (Number.isSafeInteger(id) && id > 0)
       ids.add(id)
   }
+
   return [...ids]
 }
 
@@ -83,6 +85,7 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
   const customerIds = uniqueIds(orders.map(order => order.customer_id))
 
   const customers = new Map<number, Record<string, unknown>>()
+
   for (const ids of chunks(customerIds)) {
     const rows = await db
       .selectFrom('customers')
@@ -94,6 +97,7 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
   }
 
   const items: Record<string, unknown>[] = []
+
   for (const ids of chunks(orderIds)) {
     const rows = await db
       .selectFrom('order_items')
@@ -105,6 +109,7 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
   }
 
   const products = new Map<number, Record<string, unknown>>()
+
   for (const ids of chunks(uniqueIds(items.map(item => item.product_id)))) {
     const rows = await db
       .selectFrom('products')
@@ -116,6 +121,7 @@ export async function fetchOrdersForExport(): Promise<OrderWithTotals[]> {
   }
 
   const itemsByOrder = new Map<number, Record<string, unknown>[]>()
+
   for (const item of items) {
     const orderId = Number(item.order_id)
     const line = { ...item, product: products.get(Number(item.product_id)) }

@@ -33,11 +33,13 @@ export function shouldSecureCookie(
   app: { url?: unknown, env?: unknown } = config.app ?? {},
 ): boolean {
   const rawUrl = String(app?.url ?? process.env.APP_URL ?? '').trim()
+
   if (rawUrl) {
     try {
       const url = new URL(rawUrl.includes('://') ? rawUrl : `http://${rawUrl}`)
       if (url.protocol === 'https:')
         return true
+
       return !isLoopbackHost(url.hostname)
     }
     catch {

@@ -28,6 +28,7 @@ export function relativeRange(values: readonly number[]): number {
   const center = median(values)
   if (!(center > 0))
     return Number.POSITIVE_INFINITY
+
   return (Math.max(...values) - Math.min(...values)) / center
 }
 

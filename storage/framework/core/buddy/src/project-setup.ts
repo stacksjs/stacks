@@ -90,6 +90,7 @@ const APP_KEY_OPTIONAL_COMMANDS = [
 
 export function isSdkOnlySupportInstall(args: readonly string[]): boolean {
   if (args[0] !== 'support:install') return false
+
   const separator = args.indexOf('--')
   const flags = separator === -1 ? args : args.slice(0, separator)
   return flags.includes('--sdk-only') && !flags.includes('--no-sdk-only') && !flags.includes('--sdk-only=false')

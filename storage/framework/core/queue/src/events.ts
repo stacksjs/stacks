@@ -142,6 +142,7 @@ export class QueueEvents {
 
     const weakHandler: QueueEventHandler = (payload) => {
       const target = ref.deref()
+
       if (target === undefined) {
         // The listener is gone, so this subscription can never do anything again.
         removeFromHandlers()
@@ -165,6 +166,7 @@ export class QueueEvents {
         return
 
       subscriptions.delete(unsubscribe)
+
       if (subscriptions.size === 0) {
         this.listenerSubscriptions.delete(target)
         this.reclaim.unregister(target)
@@ -263,6 +265,7 @@ export class QueueEvents {
 
     // Call specific handlers
     const handlers = this.handlers.get(event)
+
     if (handlers) {
       for (const handler of handlers) {
         try {
@@ -344,6 +347,7 @@ export function getQueueEvents(): QueueEvents {
   if (!globalEvents) {
     globalEvents = new QueueEvents()
   }
+
   return globalEvents
 }
 
@@ -646,6 +650,7 @@ export class QueueMetrics {
       events.on('job:failed', (payload) => {
         this.jobCounts.failed++
         this.jobCounts.processing = Math.max(0, this.jobCounts.processing - 1)
+
         if (payload.error) {
           this.errors.push({ error: payload.error, timestamp: Date.now() })
           // Keep only last 100 errors
@@ -673,6 +678,7 @@ export class QueueMetrics {
     const oneMinuteAgo = Date.now() - 60000
     const recent = this.completions.filter(c => c.timestamp >= oneMinuteAgo)
     if (recent.length === 0) return 0
+
     return recent.reduce((sum, c) => sum + c.duration, 0) / recent.length
   }
 
@@ -721,6 +727,7 @@ export function getGlobalMetrics(): QueueMetrics {
   if (!globalMetrics) {
     globalMetrics = new QueueMetrics()
   }
+
   return globalMetrics
 }
 
@@ -765,6 +772,7 @@ export class WorkerTracker {
 
   markActive(id: string): void {
     const w = this.workers.get(id)
+
     if (w) {
       w.status = 'active'
       w.lastActivityAt = new Date().toISOString()
@@ -773,6 +781,7 @@ export class WorkerTracker {
 
   markIdle(id: string): void {
     const w = this.workers.get(id)
+
     if (w) {
       w.status = 'idle'
       w.lastActivityAt = new Date().toISOString()
@@ -781,6 +790,7 @@ export class WorkerTracker {
 
   recordCompletion(id: string): void {
     const w = this.workers.get(id)
+
     if (w) {
       w.processedCount++
       w.lastActivityAt = new Date().toISOString()
@@ -789,6 +799,7 @@ export class WorkerTracker {
 
   recordFailure(id: string): void {
     const w = this.workers.get(id)
+
     if (w) {
       w.failedCount++
       w.lastActivityAt = new Date().toISOString()
@@ -798,15 +809,19 @@ export class WorkerTracker {
   unregister(id: string): void {
     const w = this.workers.get(id)
     if (!w) return
+
     this.workers.delete(id)
     w.status = 'stopped'
     w.lastActivityAt = new Date().toISOString()
+
     if (this.maxStoppedWorkers > 0) {
       this.stoppedWorkers.delete(id)
       this.stoppedWorkers.set(id, w)
+
       while (this.stoppedWorkers.size > this.maxStoppedWorkers) {
         const oldest = this.stoppedWorkers.keys().next().value
         if (oldest === undefined) break
+
         this.stoppedWorkers.delete(oldest)
       }
     }

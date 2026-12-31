@@ -14,27 +14,33 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
  */
 export function resolveSafeStaticFile(distRoot: string, rawPathname: string): string | null {
   let decoded: string
+
   try {
     decoded = decodeURIComponent(rawPathname)
   }
   catch {
     return null
   }
+
   if (decoded.includes('\0'))
     return null
+
   const rel = (decoded === '/' ? 'index.html' : decoded).replace(/^\/+/, '')
   const canonicalRoot = existsSync(distRoot) ? realpathSync(distRoot) : resolve(distRoot)
   const candidate = resolve(canonicalRoot, rel)
   const diff = relative(canonicalRoot, candidate)
   if (diff.startsWith('..') || isAbsolute(diff))
     return null
+
   if (existsSync(candidate)) {
     const realCandidate = realpathSync(candidate)
     const realDiff = relative(canonicalRoot, realCandidate)
     if (realDiff.startsWith('..') || isAbsolute(realDiff))
       return null
+
     return realCandidate
   }
+
   return candidate
 }
 

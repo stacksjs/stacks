@@ -132,6 +132,7 @@ export function registerSecurityEventRecorder(): void {
   const host = globalThis as unknown as Record<symbol, boolean | undefined>
   if (host[RECORDER_SLOT])
     return
+
   host[RECORDER_SLOT] = true
   for (const event of SECURITY_EVENTS)
     listen(event, ((payload: unknown) => recordSecurityEvent(event, payload)) as never)
@@ -195,6 +196,7 @@ async function persist(event: SecurityEventName, payload: unknown, captured: Cap
         warnedMissing = true
         log.warn(`[auth] ${TABLE} is missing - run \`buddy migrate\`. Security events are not recorded until it exists.`)
       }
+
       return
     }
 
@@ -225,6 +227,7 @@ function subjectOf(event: SecurityEventName, payload: unknown): string | null {
     return String(fields.owner?.type ?? '').toLowerCase() === 'user' && fields.owner?.id != null ? String(fields.owner.id).slice(0, 64) : null
   if (fields.id === null || fields.id === undefined)
     return null
+
   return String(fields.id).slice(0, 64)
 }
 

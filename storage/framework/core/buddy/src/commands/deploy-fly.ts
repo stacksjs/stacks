@@ -30,6 +30,7 @@ function resolveFlyDockerfile(projectRoot: string, exists: (path: string) => boo
     if (exists(`${projectRoot}/${candidate}`))
       return candidate
   }
+
   return null
 }
 
@@ -71,6 +72,7 @@ export class FlyDeployError extends Error {
 export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): Promise<FlyDeployResult> {
   if (!input.token)
     throw new FlyDeployError('Fly.io needs an API token to deploy.', 'Set FLY_API_TOKEN (`fly tokens create deploy` makes one scoped to the app; an org token lets the first deploy create it).')
+
   const dockerfile = resolveFlyDockerfile(input.projectRoot, deps.exists)
   if (!dockerfile)
     throw new FlyDeployError(`No ${FLY_DOCKERFILE} to build the Fly image from.`, 'Regenerate it with `pantry container:generate`, or restore it from the framework.')
@@ -86,6 +88,7 @@ export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): 
   const options = { ...planned, image }
 
   const client = new deps.api.FlyClient({ token: input.token })
+
   if (!(await client.getApp(options.app))) {
     deps.log(`Creating Fly app ${options.app} in ${options.org}`)
     await client.createApp(options.app, options.org)
@@ -108,13 +111,16 @@ export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): 
  */
 export function splitFlyEnv(values: Record<string, string>, environment: string): { secrets: Record<string, string>, env: Record<string, string> } {
   const secrets: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(values)) {
     // PORT is the Machine's own (`fly.internalPort`); a file value would point
     // the app at a port nothing routes to.
     if (key === 'PORT')
       continue
+
     secrets[key] = value
   }
+
   return {
     secrets,
     env: { APP_ENV: environment, NODE_ENV: environment === 'production' ? 'production' : 'development' },
@@ -124,6 +130,7 @@ export function splitFlyEnv(values: Record<string, string>, environment: string)
 function must(result: FlyCommandResult, step: string): void {
   if (result.exitCode === 0)
     return
+
   const reason = result.exitCode !== null ? `exit ${result.exitCode}` : result.signalCode !== undefined ? `signal ${result.signalCode}` : 'no exit code'
   throw new FlyDeployError(`${step} failed (${reason}).`, result.output.trim().split('\n').slice(-5).join('\n') || undefined)
 }

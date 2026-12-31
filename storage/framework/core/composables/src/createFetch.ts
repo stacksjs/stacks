@@ -30,9 +30,11 @@ export function createFetch(config: CreateFetchOptions = {}): <T = unknown>(url:
           ...requestOptions,
           headers: (() => {
             const h = new Headers(options?.headers)
+
             if (requestOptions?.headers) {
               new Headers(requestOptions.headers).forEach((value, key) => h.set(key, value))
             }
+
             return h
           })(),
         }

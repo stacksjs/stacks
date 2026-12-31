@@ -21,6 +21,7 @@ export default new Action({
       return denied
 
     const filePath = join(process.cwd(), 'cloud', 'deploy-script.ts')
+
     try {
       const content = await readFile(filePath, 'utf8')
       return {

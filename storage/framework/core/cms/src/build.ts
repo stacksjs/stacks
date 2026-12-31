@@ -45,6 +45,7 @@ function getSlug(post: PostRow): string {
     if (SAFE_BLOG_SLUG.test(trimmed))
       return trimmed
   }
+
   return `post-${post.id}`
 }
 
@@ -77,9 +78,11 @@ function renderMarkdownish(text: string): string {
   function flushParagraph() {
     if (paragraphBuffer.length > 0) {
       const text = paragraphBuffer.join(' ')
+
       if (text.trim()) {
         result.push(`<p>${inlineFormat(text.trim())}</p>`)
       }
+
       paragraphBuffer = []
     }
   }
@@ -138,6 +141,7 @@ function renderMarkdownish(text: string): string {
   if (inCodeBlock && codeBuffer.length) {
     result.push(`<pre><code>${escapeHtml(codeBuffer.join('\n'))}</code></pre>`)
   }
+
   flushParagraph()
 
   // Merge consecutive <ul> elements
@@ -221,6 +225,7 @@ async function queryLocalSqlite<T>(sql: string): Promise<T[] | null> {
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timeout: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([
       promise,
@@ -236,10 +241,13 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 function isAlreadyPublished(publishedAt: string | null | undefined, nowMs: number): boolean {
   if (!publishedAt) return true
+
   const trimmed = String(publishedAt).trim()
   if (!trimmed) return true
+
   const parsed = Date.parse(trimmed.includes('T') ? trimmed : `${trimmed.replace(' ', 'T')}Z`)
   if (Number.isNaN(parsed)) return true
+
   return parsed <= nowMs
 }
 
@@ -248,6 +256,7 @@ function isSafeImageUrl(raw: string): boolean {
   if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return false
   if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\'))
     return true
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:'
@@ -910,6 +919,7 @@ function generateIndexPage(posts: PostRow[], config: BlogConfig, authors: Map<nu
   }).join('\n')
 
   let pagination = ''
+
   if (totalPages > 1) {
     const prev = page > 1 ? `<a href="${page === 2 ? '/' : `/page/${page - 1}/`}">&larr; Newer</a>` : ''
     const next = page < totalPages ? `<a href="/page/${page + 1}/">Older &rarr;</a>` : ''
@@ -1010,6 +1020,7 @@ function siteOrigin(config: BlogConfig): string {
   const raw = String(config.url || process.env.APP_URL || '').trim().replace(/\/+$/, '')
   if (!raw)
     return ''
+
   return /^https?:\/\//.test(raw) ? raw : `https://${raw}`
 }
 
@@ -1027,6 +1038,7 @@ export async function buildBlogSite(options: BuildBlogOptions): Promise<void> {
   // builds an empty blog: this used to fall back to built-in posts announcing
   // Stacks, and published them on whatever app deployed without posts yet.
   let posts: PostRow[] = []
+
   try {
     const dbPosts = await fetchPublishedPosts()
     // Seeded faker rows have no slug and a sentence for a title. A table
@@ -1040,8 +1052,10 @@ export async function buildBlogSite(options: BuildBlogOptions): Promise<void> {
 
   // Fetch authors
   const authors = new Map<number, AuthorRow>()
+
   try {
     const authorRows = await fetchAuthors()
+
     for (const author of authorRows) {
       authors.set(author.id, author)
     }
@@ -1072,15 +1086,18 @@ export async function buildBlogSite(options: BuildBlogOptions): Promise<void> {
   // Generate individual post pages
   const postsRoot = resolve(outDir, 'posts')
   const generatedSlugs = new Set<string>()
+
   for (const post of posts) {
     const slug = getSlug(post)
 
     // Skip duplicate slugs
     if (generatedSlugs.has(slug)) continue
+
     generatedSlugs.add(slug)
 
     const postDir = resolve(postsRoot, slug)
     if (!postDir.startsWith(`${postsRoot}${sep}`)) continue
+
     ensureDir(postDir)
 
     const author = post.author_id ? authors.get(post.author_id) : undefined

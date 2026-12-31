@@ -51,6 +51,7 @@ export const useSettingsWindow = defineStore('dashboard-settings-window', () => 
   function listen(): () => void {
     if (cleanupListeners)
       return cleanupListeners
+
     syncHistory()
     const onNavigate = (event: Event) => {
       const href = (event as CustomEvent<{ url?: string }>).detail?.url ?? location.href

@@ -23,10 +23,12 @@ export type StripChannelPrefix<T extends string> =
 
 export function stripPrefix<T extends string>(name: T): StripChannelPrefix<T>
 export function stripPrefix(name: string): string
+
 export function stripPrefix(name: string): string {
   for (const p of KNOWN_CHANNEL_PREFIXES) {
     if (name.startsWith(p)) return name.slice(p.length)
   }
+
   return name
 }
 

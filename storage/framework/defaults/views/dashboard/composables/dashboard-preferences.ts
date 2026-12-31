@@ -69,12 +69,14 @@ export class InvalidDashboardPreference extends TypeError {
 function object(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new InvalidDashboardPreference(field, 'Enter a preferences object.')
+
   return value as Record<string, unknown>
 }
 
 function choice<const T extends string>(value: unknown, choices: readonly T[], field: string): T {
   if (!choices.includes(value as T))
     throw new InvalidDashboardPreference(field, `Choose ${choices.join(', ')}.`)
+
   return value as T
 }
 
@@ -86,6 +88,7 @@ function parseAppearance(value: unknown): AppearancePreferences {
     throw new InvalidDashboardPreference('appearance.themeSidebarOverride', 'Choose true or false.')
   if (openAtLogin !== undefined && typeof openAtLogin !== 'boolean')
     throw new InvalidDashboardPreference('appearance.openAtLogin', 'Choose true or false.')
+
   return {
     sidebarStyle: choice(sidebarStyle, ['macos', 'arc'], 'appearance.sidebarStyle'),
     ...(themeSidebarOverride === true ? { themeSidebarOverride } : {}),
@@ -102,20 +105,26 @@ function parseThemes(value: unknown): DashboardThemePreferences {
   const { active, installed, light, dark, tint } = object(value, 'themes')
   if (!Array.isArray(installed) || installed.length > MAX_INSTALLED_THEMES)
     throw new InvalidDashboardPreference('themes.installed', `Save up to ${MAX_INSTALLED_THEMES} custom themes.`)
+
   const themes = installed.map((theme, index) => {
     try { return parseInstalledDashboardTheme(theme) }
     catch (error) { throw new InvalidDashboardPreference(`themes.installed.${index}`, (error as Error).message) }
   })
   if (new Set(themes.map(theme => theme.id)).size !== themes.length)
     throw new InvalidDashboardPreference('themes.installed', 'Use a different ID for each custom theme.')
+
   function selection(value: unknown, field: string): string {
     if (value === ORIGINAL_DASHBOARD_THEME) return value
+
     const theme = resolveDashboardTheme(value, themes)
     if (!theme) throw new InvalidDashboardPreference(field, 'Choose a bundled or installed theme.')
+
     return theme.id
   }
+
   if (tint !== undefined && typeof tint !== 'boolean')
     throw new InvalidDashboardPreference('themes.tint', 'Enter true or false.')
+
   return {
     installed: themes,
     light: selection(light === undefined ? active ?? DEFAULT_DASHBOARD_THEMES.light : light, 'themes.light'),
@@ -128,21 +137,26 @@ function parseOnboarding(value: unknown): OnboardingPreferences {
   const { version, completedAt, skippedAt } = object(value, 'onboarding')
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)
     throw new InvalidDashboardPreference('onboarding.version', 'Enter a positive whole number.')
+
   function timestamp(value: unknown, field: string): string | null {
     if (value === null) return null
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value)))
       throw new InvalidDashboardPreference(field, 'Enter an ISO 8601 timestamp or null.')
+
     return new Date(value).toISOString()
   }
+
   return { version, completedAt: timestamp(completedAt, 'onboarding.completedAt'), skippedAt: timestamp(skippedAt, 'onboarding.skippedAt') }
 }
 
 export function parseDashboardPreferences(value: unknown): DashboardPreferences {
   const input = object(value, 'preferences')
+
   for (const key of Object.keys(input)) {
     if (!PREFERENCE_GROUPS.includes(key as PreferenceGroup))
       throw new InvalidDashboardPreference(`preferences.${key}`, 'Unknown preference group.')
   }
+
   return {
     ...(Object.hasOwn(input, 'appearance') ? { appearance: parseAppearance(input.appearance) } : {}),
     ...(Object.hasOwn(input, 'themes') ? { themes: parseThemes(input.themes) } : {}),

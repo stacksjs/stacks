@@ -114,11 +114,13 @@ export function couponFilter(query: Pick<CouponListQuery, 'search' | 'status' | 
     clauses.push(isTrue('is_active', dialect))
   if (query.enabled === 'disabled')
     clauses.push(`NOT (${isTrue('is_active', dialect)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = ['code', `COALESCE(description, '')`, `COALESCE(free_product_id, '')`]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -140,6 +142,7 @@ function orderBy(query: Pick<CouponListQuery, 'sort' | 'direction'>, dialect: Qu
 async function recordsFor(coupons: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<CouponRecord[]> {
   if (coupons.length === 0)
     return []
+
   const productIds = referencedIds(coupons, 'product_id')
   const products = productIds.length > 0
     ? await run.unsafe(`SELECT id FROM products WHERE id IN (${idPlaceholders(productIds, dialect)})`, productIds).execute()
@@ -211,6 +214,7 @@ export async function readCouponsForExport(
 ): Promise<CouponRecord[]> {
   const { where, values } = couponFilter(query, dialect)
   const records: CouponRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -221,6 +225,7 @@ export async function readCouponsForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }
 

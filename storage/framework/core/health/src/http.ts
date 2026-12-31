@@ -41,6 +41,7 @@ function redactCheckResult(check: HealthCheckResult): HealthCheckResult {
 
 function redactHealthReport(report: HealthReport): HealthReport {
   const checks = report.checks.map(redactCheckResult)
+
   if (report.status === 'failed') {
     return {
       ok: false,
@@ -50,6 +51,7 @@ function redactHealthReport(report: HealthReport): HealthReport {
       checks,
     }
   }
+
   return {
     ok: true,
     status: report.status,
@@ -76,6 +78,7 @@ function escapeHtml(input: string): string {
 function badgeColor(status: HealthStatus): { bg: string, fg: string } {
   if (status === 'ok') return { bg: '#dcfce7', fg: '#166534' }
   if (status === 'warning') return { bg: '#fef9c3', fg: '#854d0e' }
+
   return { bg: '#fee2e2', fg: '#991b1b' }
 }
 
@@ -125,6 +128,7 @@ function renderHealthHtml(report: HealthReport): string {
 
 function prefersHtml(request?: Request): boolean {
   if (!request) return false
+
   const accept = (request.headers.get('accept') || '').toLowerCase()
   return accept.includes('text/html') && !accept.includes('application/json')
 }

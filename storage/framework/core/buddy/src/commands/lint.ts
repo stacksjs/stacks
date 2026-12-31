@@ -18,6 +18,7 @@ async function runStyleAction(
 ): Promise<void> {
   const actions = await import('@stacksjs/actions')
   const { ok } = await actions[entry](options as never)
+
   if (!ok) {
     await log.error(`${label} reported failure`)
     process.exit(ExitCode.FatalError)
@@ -43,6 +44,7 @@ async function runStxChecks(startTime: number): Promise<void> {
   // One buffer, one write: `log.*` is async and `console.log` is not, so
   // interleaving them detaches every heading from the list it introduces.
   const out: string[] = ['']
+
   for (const r of report.results) {
     if (r.status === 'fail') {
       out.push(`  FAIL  ${r.label}`)
@@ -91,6 +93,7 @@ async function runStxChecks(startTime: number): Promise<void> {
 function scopedOutro(label: string, paths: readonly string[] | undefined): string {
   if (!paths?.length)
     return `${label} your project`
+
   return `${label} ${paths.length === 1 ? paths[0] : `${paths.length} paths`}`
 }
 

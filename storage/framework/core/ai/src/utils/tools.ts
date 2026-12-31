@@ -17,6 +17,7 @@ import { normalizeMessagesForProvider } from './vision'
 export function assistantTurn(result: Pick<AIResult, 'content' | 'toolCalls'>): AIMessage {
   if (!result.toolCalls?.length)
     return { role: 'assistant', content: result.content }
+
   const content: AIMessageContent[] = result.content ? [{ type: 'text', text: result.content }] : []
   for (const call of result.toolCalls)
     content.push({ type: 'tool_call', toolCall: call })
@@ -38,11 +39,14 @@ export function toolResultsTurn(results: AIToolResult[]): AIMessage {
 export function parseToolArguments(raw: unknown, tool: string): Record<string, unknown> {
   if (raw === undefined || raw === null || raw === '')
     return {}
+
   if (typeof raw !== 'string') {
     if (typeof raw === 'object' && !Array.isArray(raw))
       return raw as Record<string, unknown>
+
     throw new Error(`The model called "${tool}" with arguments that are not a JSON object: ${String(raw).slice(0, 200)}`)
   }
+
   try {
     const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -51,6 +55,7 @@ export function parseToolArguments(raw: unknown, tool: string): Record<string, u
   catch {
     // fall through to the error below
   }
+
   throw new Error(`The model called "${tool}" with arguments that are not a JSON object: ${raw.slice(0, 200)}`)
 }
 
@@ -137,6 +142,7 @@ export function toOllamaMessages(messages: AIMessage[]): Array<Record<string, un
     }
 
     const out: Record<string, unknown> = { role: message.role }
+
     if (Array.isArray(message.content)) {
       const parts = message.content as Array<{ type: string, text?: string, image_url?: { url: string } }>
       out.content = parts.filter(part => part.type === 'text').map(part => part.text ?? '').join('')
@@ -144,6 +150,7 @@ export function toOllamaMessages(messages: AIMessage[]): Array<Record<string, un
         const inline = /^data:[^;]+;base64,(.*)$/.exec(part.image_url?.url ?? '')
         if (!inline)
           throw new Error('Ollama takes image bytes, not a URL: pass the image as a data: URL or a base64 `image` block')
+
         return inline[1]!
       })
       if (images.length > 0)
@@ -156,6 +163,7 @@ export function toOllamaMessages(messages: AIMessage[]): Array<Record<string, un
     if (message.tool_calls) {
       out.tool_calls = (message.tool_calls as Array<{ function: unknown }>).map(call => ({ function: call.function }))
     }
+
     return out
   })
 }

@@ -28,6 +28,7 @@ export function validateBatchIds(
 
   for (const raw of rawIds) {
     const n = Number(raw)
+
     if (Number.isSafeInteger(n) && n > 0) {
       if (!seen.has(n)) {
         seen.add(n)

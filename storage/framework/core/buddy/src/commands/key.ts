@@ -52,6 +52,7 @@ export function key(buddy: CLI): void {
       const file = resolveEnvFile(options.file, options.env ?? process.env.APP_ENV) || '.env'
       const target = realpathSync(resolve(file))
       const lock = await acquireMigrationLock('sqlite', null, { sqliteLockPath: `${target}.app-key.lock` })
+
       try {
         const { config, overridesReady } = await import('@stacksjs/config')
         await overridesReady.catch(() => {})
@@ -71,11 +72,14 @@ export function key(buddy: CLI): void {
       const active = process.env.APP_ENV ?? process.env.NODE_ENV
       if (options.env && options.env !== active)
         throw new Error('Start Buddy with the desired app environment and database configured before re-encrypting.')
+
       const { reencryptAppData } = await import('../reencrypt-app-data')
       const result = await reencryptAppData(options.dryRun === true)
+
       for (const { target, rewritten, remaining } of result) {
         console.log(`${target}: ${rewritten} ${options.dryRun ? 'would be rewritten' : 'rewritten'}, ${remaining} remaining.`)
       }
+
       const remaining = result.reduce((sum, entry) => sum + entry.remaining, 0)
       console.log(`${remaining} value(s) remain. Keep previous keys until re-encryption and verification are complete.`)
       if (remaining > 0 && !options.dryRun)

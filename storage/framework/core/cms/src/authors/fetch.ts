@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type AuthorJsonResponse = RowOf<'authors'>
 import { getDb } from '../database'
 import { cmsTableRef } from '../tables'

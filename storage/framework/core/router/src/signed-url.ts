@@ -40,6 +40,7 @@ function getSigningSecret(): string {
       + 'Run `./buddy key:generate` or set the env var.',
     )
   }
+
   return secret
 }
 
@@ -48,6 +49,7 @@ function getVerificationSecrets(): string[] {
   const rawPrev = process.env.APP_PREVIOUS_KEYS
   if (!rawPrev)
     return [primary]
+
   const prev = rawPrev
     .split(',')
     .map(k => k.trim())
@@ -65,12 +67,15 @@ function isInternalProxyHost(hostname: string): boolean {
     return true
   if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h))
     return true
+
   const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h)
+
   if (m172) {
     const oct = Number(m172[1])
     if (oct >= 16 && oct <= 31)
       return true
   }
+
   return false
 }
 
@@ -117,9 +122,11 @@ function safeEqualHex(a: string, b: string): boolean {
     return false
   if (!/^[0-9a-f]+$/i.test(a) || !/^[0-9a-f]+$/i.test(b))
     return false
+
   const ba = Buffer.from(a.toLowerCase(), 'hex')
   const bb = Buffer.from(b.toLowerCase(), 'hex')
   if (ba.length !== bb.length) return false
+
   return timingSafeEqual(ba, bb)
 }
 
@@ -131,6 +138,7 @@ function buildCanonicalRelativePayload(input: URL): string {
   })
   if (entries.length === 0)
     return input.pathname
+
   const params = new URLSearchParams(entries)
   params.sort()
   const qs = params.toString()
@@ -141,6 +149,7 @@ function buildSignaturePayload(input: URL, absolute = true): string {
   const relativePayload = buildCanonicalRelativePayload(input)
   if (!absolute)
     return relativePayload
+
   return `${input.origin}${relativePayload}${input.hash}`
 }
 
@@ -180,6 +189,7 @@ export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   const secret = getSigningSecret()
   if (/^\/[/\\]/.test(input))
     throw new Error('[router] signUrl: protocol-relative URLs are not allowed.')
+
   const url = /^https?:\/\//i.test(input)
     ? new URL(input)
     : new URL(input.startsWith('/') ? input : `/${input}`, configuredAppOrigin() ?? 'https://localhost')
@@ -193,11 +203,13 @@ export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   if (options.ttl !== undefined) {
     if (!Number.isFinite(options.ttl))
       throw new Error('[router] signUrl: `ttl` must be a finite number.')
+
     url.searchParams.set(EXPIRES_PARAM, String(Math.floor(Date.now() / 1000) + Math.floor(options.ttl)))
   }
   else if (options.expiresAt !== undefined) {
     if (!Number.isFinite(options.expiresAt))
       throw new Error('[router] signUrl: `expiresAt` must be a finite number.')
+
     url.searchParams.set(EXPIRES_PARAM, String(Math.floor(options.expiresAt)))
   }
 
@@ -209,8 +221,10 @@ export function signUrl(input: string, options: SignedUrlOptions = {}): string {
 
 /** One-time warning gate. Keyed so future warnings here can share it. */
 let _warnedKeys: Set<string> | undefined
+
 function warnOnce(key: string, message: string): void {
   if (_warnedKeys?.has(key)) return
+
   const warnedKeys = _warnedKeys ??= new Set()
   warnedKeys.add(key)
   console.warn(message)
@@ -266,12 +280,15 @@ function configuredAppOrigin(): string | null {
   const appUrl = process.env.APP_URL
   if (cachedAppOriginInit && appUrl === cachedAppOriginInput)
     return cachedAppOriginValue
+
   cachedAppOriginInput = appUrl
   cachedAppOriginInit = true
+
   if (!appUrl) {
     cachedAppOriginValue = null
     return null
   }
+
   try {
     cachedAppOriginValue = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).origin
     return cachedAppOriginValue
@@ -299,26 +316,32 @@ export type SignedUrlVerifyResult =
 export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOptions = {}): SignedUrlVerifyResult {
   if (typeof input === 'string' && /^\/[/\\]/.test(input))
     return { valid: false, reason: 'invalid-signature' }
+
   const isRelativeInput = typeof input === 'string' && !/^https?:\/\//i.test(input)
   let url: URL
+
   try {
     url = typeof input === 'string' ? new URL(input, configuredAppOrigin() ?? 'https://localhost') : input
   }
   catch {
     return { valid: false, reason: 'invalid-signature' }
   }
+
   const signatures = url.searchParams.getAll(SIGNATURE_PARAM)
   if (signatures.length === 0 || !signatures[0]) return { valid: false, reason: 'missing-signature' }
   if (signatures.length > 1) return { valid: false, reason: 'invalid-signature' }
+
   const presented = signatures[0]
 
   const expiresValues = url.searchParams.getAll(EXPIRES_PARAM)
   if (expiresValues.length > 1) return { valid: false, reason: 'invalid-signature' }
+
   const expiresRaw = expiresValues[0] ?? null
 
   // Verify HMAC BEFORE checking expiry so attackers cannot probe expiry state
   // on forged URLs without holding a valid signature.
   let signatureValid = false
+
   try {
     const secrets = getVerificationSecrets()
     const relativePayload = buildCanonicalRelativePayload(url)
@@ -343,10 +366,12 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
           signatureValid = true
           break
         }
+
         if (canUseAppOriginProxyFallback && safeEqualHex(presented, hmacHex(`${appOrigin}${relativePayload}${hash}`, secret))) {
           signatureValid = true
           break
         }
+
         if (options.absolute === undefined && isRelativeInput && safeEqualHex(presented, hmacHex(relativePayload, secret))) {
           signatureValid = true
           break
@@ -366,6 +391,7 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
     if (!/^\d+$/.test(expiresRaw)) {
       return { valid: false, reason: 'expired' }
     }
+
     const expires = Number.parseInt(expiresRaw, 10)
     if (!Number.isFinite(expires) || Date.now() / 1000 > expires) {
       return { valid: false, reason: 'expired' }

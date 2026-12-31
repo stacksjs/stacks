@@ -62,10 +62,12 @@ export class FailoverEmailDriver extends BaseEmailDriver {
     for (const driver of this.drivers) {
       try {
         const result = await driver.send(message, options as EmailTemplateOptions | undefined)
+
         if (result.success) {
           this.lastErrors = attemptErrors
           return result
         }
+
         const errMsg = result.message || 'Driver returned unsuccessful result'
         attemptErrors.push({ driver: driver.name, message: errMsg })
         // A backup would receive the original envelope, including opted-out addresses.
@@ -73,6 +75,7 @@ export class FailoverEmailDriver extends BaseEmailDriver {
           this.lastErrors = attemptErrors
           return result
         }
+
         log.warn(`[${this.name}] Driver '${driver.name}' failed; failing over to next driver`, {
           driver: driver.name,
           reason: errMsg,

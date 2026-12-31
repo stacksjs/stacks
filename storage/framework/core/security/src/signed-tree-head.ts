@@ -23,17 +23,21 @@ export function createSignedTreeHead(
   if (!logId) {
     throw new RangeError('SignedTreeHead logId must be a non-empty string')
   }
+
   if (!Number.isFinite(input.treeSize) || input.treeSize < 0) {
     throw new RangeError('SignedTreeHead treeSize must be a finite non-negative number')
   }
+
   const rootHashHex = typeof input.rootHashHex === 'string' ? input.rootHashHex.trim().toLowerCase() : ''
   if (!SHA256_HEX_RE.test(rootHashHex)) {
     throw new RangeError('SignedTreeHead rootHashHex must be a 64-character SHA-256 hex digest')
   }
+
   const nowMs = input.nowMs ?? Date.now()
   if (!Number.isFinite(nowMs)) {
     throw new RangeError('SignedTreeHead nowMs must be a finite epoch millisecond value')
   }
+
   const base: Omit<SignedTreeHead, 'signatureBase64'> = {
     logId,
     treeSize: Math.floor(input.treeSize),
@@ -60,10 +64,13 @@ export function verifySignedTreeHead(sth: SignedTreeHead, publicKeyPem: string):
   ) {
     return false
   }
+
   const { signatureBase64, ...base } = sth
+
   try {
     const sigBuf = Buffer.from(signatureBase64, 'base64')
     if (sigBuf.length !== 64 || sigBuf.toString('base64') !== signatureBase64) return false
+
     return verify(null, Buffer.from(sthSigningPayload(base), 'utf8'), publicKeyPem, sigBuf)
   }
   catch {

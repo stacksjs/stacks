@@ -81,6 +81,7 @@ export function modelDraftIsNew(key: string, panel?: ModelRelatedPanel, drafts?:
     if (panel.rows.some(row => String(row.id) === key) || (panel.values && Object.prototype.hasOwnProperty.call(panel.values, key)))
       return false
   }
+
   return key.startsWith(NEW_ROW)
 }
 
@@ -98,6 +99,7 @@ export function modelDraftValues(panel: ModelRelatedPanel, drafts: ModelDrafts, 
   const draft = panelDraft(drafts, panel.slug)
   if (modelDraftIsNew(key, panel, drafts))
     return { ...(draft.added.find(row => row.key === key)?.values ?? modelFormValues(panel.fields ?? [])) }
+
   return { ...(draft.edited[key] ?? modelDraftStored(panel, key)) }
 }
 
@@ -110,12 +112,14 @@ export function modelDraftStored(panel: ModelRelatedPanel, key: string): ModelFo
 /** Keep a row's form: a new row added, or a row's values changed, whether it was listed or added here. */
 export function modelDraftPut(drafts: ModelDrafts, panel: ModelRelatedPanel, key: string, values: ModelFormValues): ModelDrafts {
   const draft = panelDraft(drafts, panel.slug)
+
   if (modelDraftIsNew(key, panel, drafts)) {
     const added = draft.added.some(row => row.key === key)
       ? draft.added.map(row => row.key === key ? { key, values } : row)
       : [...draft.added, { key, values }]
     return withPanel(drafts, panel.slug, { ...draft, added })
   }
+
   return withPanel(drafts, panel.slug, { ...draft, edited: { ...draft.edited, [key]: values } })
 }
 
@@ -124,6 +128,7 @@ export function modelDraftRemove(drafts: ModelDrafts, panel: ModelRelatedPanel, 
   const draft = panelDraft(drafts, panel.slug)
   if (modelDraftIsNew(key, panel, drafts))
     return withPanel(drafts, panel.slug, { ...draft, added: draft.added.filter(row => row.key !== key) })
+
   const edited = { ...draft.edited }
   delete edited[key]
   return withPanel(drafts, panel.slug, { ...draft, edited, removed: draft.removed.includes(key) ? draft.removed : [...draft.removed, key] })
@@ -147,10 +152,12 @@ function editedFields(panel: ModelRelatedPanel, key: string, values: ModelFormVa
  */
 export function modelRelatedSaveChanges(panels: ModelRelatedPanel[], drafts: ModelDrafts): ModelRelatedChanges[] {
   const changes: ModelRelatedChanges[] = []
+
   for (const panel of panels) {
     const draft = drafts[panel.slug]
     if (!draft)
       continue
+
     const create = draft.added.map(row => ({ key: row.key, fields: modelFormPayload(panel.fields ?? [], row.values) }))
     const update = Object.entries(draft.edited)
       .filter(([key]) => !draft.removed.includes(key))
@@ -160,6 +167,7 @@ export function modelRelatedSaveChanges(panels: ModelRelatedPanel[], drafts: Mod
     if (create.length + update.length + destroy.length > 0)
       changes.push({ slug: panel.slug, create, update, destroy })
   }
+
   return changes
 }
 
@@ -171,6 +179,7 @@ export function modelDraftChangeCount(panels: ModelRelatedPanel[], drafts: Model
 function rowId(key: string): number | string {
   if (!/^[1-9]\d*$/.test(key))
     return key
+
   const id = Number(key)
   return Number.isSafeInteger(id) && id > 0 ? id : key
 }
@@ -192,9 +201,11 @@ export function modelDraftListRows(panel: ModelRelatedPanel, drafts: ModelDrafts
     const key = String(row.id)
     if (draft.removed.includes(key))
       return { key, state: 'removed', values: row }
+
     const edited = draft.edited[key]
     if (edited && Object.keys(editedFields(panel, key, edited)).length > 0)
       return { key, state: 'edited', values: shown(edited, row) }
+
     return { key, state: 'kept', values: row }
   })
   const added = draft.added.map((row): ModelDraftListRow => ({ key: row.key, state: 'added', values: shown(row.values, {}) }))
@@ -210,6 +221,7 @@ export function modelDraftRowLabel(panel: ModelRelatedPanel, row: ModelDraftList
     .map(String)
   if (words.length > 0)
     return words.join(' · ')
+
   return modelDraftIsNew(row.key) ? `New ${panel.label.toLowerCase()}` : `${panel.label} #${row.key}`
 }
 
@@ -230,6 +242,7 @@ export async function saveModelRecordWithRelated(
     )
     if (result?.ok !== true)
       return { ok: false, error: result?.error || result?.message || 'The save was not confirmed.', errors: result?.errors ?? {}, ...(result?.at && { at: result.at }) }
+
     return { ok: true }
   }
   catch (reason) {

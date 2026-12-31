@@ -45,8 +45,10 @@ function compileFormat(formatStr: string): { regex: RegExp, fields: string[] } {
   let regexStr = ''
   let cursor = 0
   TOKEN_OR_LITERAL_RE.lastIndex = 0
+
   for (const match of formatStr.matchAll(TOKEN_OR_LITERAL_RE)) {
     regexStr += escapeRegexLiteral(formatStr.slice(cursor, match.index))
+
     if (match[1] !== undefined) {
       // Bracket-escaped literal segment `[...]`
       regexStr += escapeRegexLiteral(match[1])
@@ -57,8 +59,10 @@ function compileFormat(formatStr: string): { regex: RegExp, fields: string[] } {
       fields.push(def.field)
       regexStr += def.regex
     }
+
     cursor = match.index + match[0].length
   }
+
   regexStr += escapeRegexLiteral(formatStr.slice(cursor))
 
   const compiled = { regex: new RegExp(`^${regexStr}$`), fields }
@@ -95,10 +99,13 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
       if (y === undefined || m === undefined || d === undefined) {
         throw new Error(`Unable to parse date: ${dateStr}`)
       }
+
       validateCalendar(y, m - 1, d)
       return dateFromParts(y, m - 1, d)
     }
+
     const isoDatePrefix = /^(\d{4})-(\d{2})-(\d{2})[T ]/.exec(dateStr)
+
     if (isoDatePrefix) {
       validateCalendar(
         Number(isoDatePrefix[1]),
@@ -106,8 +113,10 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
         Number(isoDatePrefix[3]),
       )
     }
+
     const d = new Date(dateStr)
     if (Number.isNaN(d.getTime())) throw new Error(`Unable to parse date: ${dateStr}`)
+
     return d
   }
 
@@ -119,6 +128,7 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
   }
 
   const parts: Record<string, string> = {}
+
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i]
     const value = result[i + 1]
@@ -127,6 +137,7 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
 
   // Resolve month from name if needed
   let month = 0
+
   if (parts.month) {
     month = Number.parseInt(parts.month, 10) - 1
   }
@@ -140,10 +151,12 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
       return normalize(long.format(date)) === name || normalize(short.format(date)) === name
     })
     if (idx === undefined) throw new Error(`Unknown month: ${parts.monthName || parts.monthNameShort}`)
+
     month = idx
   }
 
   let year = parts.year ? Number.parseInt(parts.year, 10) : new Date().getFullYear()
+
   if (parts.shortYear) {
     const shortYear = Number.parseInt(parts.shortYear, 10)
     year = shortYear >= 70 ? 1900 + shortYear : 2000 + shortYear
@@ -152,6 +165,7 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
   let hours = Number.parseInt(parts.hours || parts.hours12 || '0', 10)
   if (hours < (parts.hours12 ? 1 : 0) || hours > (parts.hours12 ? 12 : 23))
     throw new RangeError('Invalid clock hour')
+
   if (parts.ampm) {
     const isPM = parts.ampm.toLowerCase() === 'pm'
     if (isPM && hours < 12) hours += 12
@@ -171,6 +185,7 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
     const tzHours = Number.parseInt(parts.tz.slice(1, 3), 10)
     const tzMinutes = Number.parseInt(parts.tz.slice(3, 5), 10)
     if (tzHours > 23 || tzMinutes > 59) throw new RangeError('Invalid timezone offset')
+
     const offsetMs = sign * (tzHours * 60 + tzMinutes) * 60000
 
     // Build UTC time, then subtract the offset to get the actual instant

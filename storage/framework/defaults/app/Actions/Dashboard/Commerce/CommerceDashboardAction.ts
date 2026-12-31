@@ -20,11 +20,14 @@ async function whereInChunked<T>(
 ): Promise<T[]> {
   if (!ids.length)
     return []
+
   const results: T[] = []
+
   for (let i = 0; i < ids.length; i += WHERE_IN_CHUNK_SIZE) {
     const chunk = await fetchChunk(ids.slice(i, i + WHERE_IN_CHUNK_SIZE))
     results.push(...chunk)
   }
+
   return results
 }
 

@@ -35,6 +35,7 @@ export async function openSealed(stored: string, key?: string): Promise<string> 
   if (stored.startsWith(SEALED_CONTEXT_PREFIX)) {
     throw new Error('Context-sealed v2 ciphertext must be decrypted with openSealedWithContext()')
   }
+
   return stored.startsWith(SEALED_PREFIX) ? await decrypt(stored.slice(SEALED_PREFIX.length), key) : stored
 }
 
@@ -42,11 +43,13 @@ function resolveSealedKeyMaterial(key?: string): Buffer {
   const raw = key || process.env.APP_KEY || config.app.key
   if (!raw)
     throw new Error('APP_KEY is not defined')
+
   if (raw.startsWith('base64:')) {
     const decoded = Buffer.from(raw.slice('base64:'.length), 'base64')
     if (decoded.length >= 32)
       return decoded
   }
+
   return createHash('sha256').update(raw, 'utf8').digest()
 }
 
@@ -62,10 +65,12 @@ function deriveContextKey(master: Buffer, salt: Buffer): Buffer {
 export function sealWithContext(plaintext: string, context: string, key?: string): string {
   if (!context)
     throw new Error('sealWithContext() requires a non-empty context binding')
+
   const master = resolveSealedKeyMaterial(key)
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const derived = deriveContextKey(master, salt)
+
   try {
     const cipher = createCipheriv('aes-256-gcm', derived, iv, { authTagLength: 16 })
     cipher.setAAD(Buffer.from(context, 'utf8'))
@@ -86,6 +91,7 @@ function openContextWithKey(payload: Buffer, context: string, key: string): stri
   const ciphertext = payload.subarray(44)
   const master = resolveSealedKeyMaterial(key)
   const derived = deriveContextKey(master, salt)
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', derived, iv, { authTagLength: 16 })
     decipher.setAAD(Buffer.from(context, 'utf8'))
@@ -112,6 +118,7 @@ export function openSealedWithContext(
     throw new Error('Expected a context-sealed v2 ciphertext')
   if (!context)
     throw new Error('openSealedWithContext() requires a non-empty context binding')
+
   const payload = Buffer.from(stored.slice(SEALED_CONTEXT_PREFIX.length), 'base64')
   if (payload.length < 16 + 12 + 16)
     throw new Error('Invalid or truncated context-sealed ciphertext')
@@ -127,6 +134,7 @@ export function openSealedWithContext(
     : (options?.previousKeys !== undefined ? getPreviousAppKeys(options.previousKeys) : (options?.key ? [] : getPreviousAppKeys()))
 
   let primaryError: unknown
+
   try {
     return openContextWithKey(payload, context, primaryKey)
   }
@@ -136,6 +144,7 @@ export function openSealedWithContext(
 
   for (const prev of previousKeys) {
     if (prev === primaryKey) continue
+
     try {
       return openContextWithKey(payload, context, prev)
     }
@@ -143,5 +152,6 @@ export function openSealedWithContext(
       // Try remaining previous keys.
     }
   }
+
   throw primaryError
 }

@@ -164,6 +164,7 @@ function toDefinition(option: LibraryPackageOptions, fallback: { license?: strin
       throw new LibraryConfigError(`Package "${name}" has an asset at "${dest}", which the build itself writes.`)
     if (!source || typeof source !== 'string')
       throw new LibraryConfigError(`Package "${name}" has an asset "${dest}" with no source path.`)
+
     return { dest: clean, source }
   })
 
@@ -319,6 +320,7 @@ export async function matchSources(sourceDir: string, include: string[], exclude
         const canonical = realpathSync(file)
         if (!canonical.startsWith(`${realpathSync(sourceDir)}${sep}`))
           throw new LibraryConfigError(`Library source glob "${pattern}" reaches outside its source directory through a symbolic link.`)
+
         files.add(resolve(file))
       }
     }

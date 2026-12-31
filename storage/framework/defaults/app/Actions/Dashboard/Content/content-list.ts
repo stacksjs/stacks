@@ -23,6 +23,7 @@ export function queryText(read: QueryReader, key: string): string {
   const value = read(key)
   if (Array.isArray(value))
     return value.length > 0 ? String(value[0]).trim() : ''
+
   return value === undefined || value === null ? '' : String(value).trim()
 }
 

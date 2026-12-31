@@ -20,24 +20,29 @@ export function parsePsProcessTreeRss(contents: string, rootPid: number): number
   })
   const byParent = new Map<number, number[]>()
   const rssByPid = new Map<number, number>()
+
   for (const row of rows) {
     rssByPid.set(row.pid, row.rssKiB)
     const children = byParent.get(row.parentPid) ?? []
     children.push(row.pid)
     byParent.set(row.parentPid, children)
   }
+
   if (!rssByPid.has(rootPid)) return null
 
   let totalKiB = 0
   const pending = [rootPid]
   const seen = new Set<number>()
+
   while (pending.length > 0) {
     const pid = pending.pop()!
     if (seen.has(pid)) continue
+
     seen.add(pid)
     totalKiB += rssByPid.get(pid) ?? 0
     pending.push(...(byParent.get(pid) ?? []))
   }
+
   return totalKiB * 1024
 }
 
@@ -71,24 +76,30 @@ export async function residentProcTreeBytes(rootPid: number, procRoot = '/proc')
   let total = 0
   const pending = [rootPid]
   const seen = new Set<number>()
+
   while (pending.length > 0) {
     const pid = pending.pop()!
     if (seen.has(pid)) continue
+
     seen.add(pid)
     let rss: number | null = null
+
     try {
       rss = parseProcStatusRss(await readFile(`${procRoot}/${pid}/status`, 'utf8'))
     }
     catch {
       if (pid === rootPid) return null
     }
+
     if (rss == null) {
       if (pid === rootPid) return null
       continue
     }
+
     total += rss
     pending.push(...await procChildren(pid, procRoot))
   }
+
   return total
 }
 
@@ -107,6 +118,7 @@ export async function residentBytes(pid: number): Promise<number | null> {
   })
   const stdout = await new Response(proc.stdout).text()
   if (await proc.exited !== 0) return null
+
   return parsePsRss(stdout)
 }
 
@@ -123,5 +135,6 @@ export async function residentTreeBytes(pid: number): Promise<number | null> {
   })
   const stdout = await new Response(proc.stdout).text()
   if (await proc.exited !== 0) return null
+
   return parsePsProcessTreeRss(stdout, pid)
 }

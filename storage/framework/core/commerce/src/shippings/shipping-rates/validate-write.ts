@@ -47,6 +47,7 @@ export async function validateShippingRateWrite(
     throw new ShippingRateInputError(`Shipping method ${methodId} was not found.`)
   if (!zone)
     throw new ShippingRateInputError(`Shipping zone ${zoneId} was not found.`)
+
   if (Number(zone.shipping_method_id) !== methodId) {
     throw new ShippingRateInputError(
       `Shipping zone ${zoneId} is not assigned to shipping method ${methodId}.`,

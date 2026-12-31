@@ -55,6 +55,7 @@ export function goToProject(url: string): void {
   const parsed = new URL('/', url)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error('Project dashboard URL must use http or https.')
+
   window.location.assign(parsed.href)
 }
 
@@ -84,6 +85,7 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
   const ping = async (): Promise<void> => {
     if (stopped || (typeof document !== 'undefined' && document.hidden))
       return
+
     active?.abort()
     const controller = new AbortController()
     active = controller
@@ -91,6 +93,7 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
     const timeout = setTimeout(() => controller.abort(), everyMs * 0.8)
     controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
     let ok = false
+
     try {
       const response = await fetch('/__buddy/alive', { credentials: 'same-origin', signal: controller.signal })
       ok = response.ok
@@ -101,9 +104,12 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
     finally {
       clearTimeout(timeout)
     }
+
     if (stopped || active !== controller)
       return
+
     active = undefined
+
     if (ok) {
       const wasOffline = offline
       consecutiveFailures = 0
@@ -112,7 +118,9 @@ export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}
         options.onOnline?.()
       return
     }
+
     consecutiveFailures++
+
     if (!offline && consecutiveFailures >= threshold) {
       offline = true
       options.onOffline?.(consecutiveFailures)
@@ -146,6 +154,7 @@ export function projectLocation(path: string): string {
   const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
   if (cut === 0 || (cut === 2 && /^[A-Za-z]:/.test(trimmed)))
     return trimmed.slice(0, cut + 1)
+
   return cut > 0 ? trimmed.slice(0, cut) : path
 }
 

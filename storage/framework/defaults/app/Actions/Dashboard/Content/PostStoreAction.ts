@@ -63,6 +63,7 @@ export default new Action({
         const created = await findPost(id, trx)
         if (!created)
           throw new Error('Created post could not be read back.')
+
         return { kind: 'created', post: created } as const
       })
 

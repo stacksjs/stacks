@@ -58,6 +58,7 @@ export function useInfiniteScroll(
 
       if (shouldLoad) {
         isLoading.value = true
+
         try {
           await onLoadMore()
         }

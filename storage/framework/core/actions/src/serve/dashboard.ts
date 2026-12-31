@@ -320,6 +320,7 @@ const server = await serve({
 
       if (decision.reason === 'forbidden') {
         const accept = req.headers.get('accept') || ''
+
         if (accept.includes('text/html')) {
           const next = encodeURIComponent(url.pathname + url.search)
           return new Response(
@@ -334,6 +335,7 @@ const server = await serve({
             },
           )
         }
+
         return new Response('Forbidden', {
           status: 403,
           headers: { 'cache-control': 'no-store, private' },

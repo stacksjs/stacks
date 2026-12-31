@@ -32,6 +32,7 @@ async function runBuddy(args: string[], timeoutMs = 30_000): Promise<BuddyResult
   const result = await runBoundedBuddy(args, { timeoutMs })
   if (result.timedOut)
     throw new SchedulerOperationError(`buddy ${args[0]} timed out.`)
+
   return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }
 }
 
@@ -42,6 +43,7 @@ export function parseSchedulerRegistry(output: string): SchedulerTask[] {
     throw new SchedulerOperationError('The scheduler registry did not return machine-readable output.')
 
   let payload: SchedulerRegistryPayload
+
   try {
     payload = JSON.parse(line.slice(marker.length)) as SchedulerRegistryPayload
   }
@@ -55,11 +57,13 @@ export function parseSchedulerRegistry(output: string): SchedulerTask[] {
   return payload.jobs.map((value) => {
     if (!value || typeof value !== 'object')
       throw new SchedulerOperationError('The scheduler registry returned an invalid task.')
+
     const job = value as Record<string, unknown>
     if (typeof job.name !== 'string' || !job.name.trim())
       throw new SchedulerOperationError('A scheduled task is missing its name.')
     if (typeof job.enabled !== 'boolean')
       throw new SchedulerOperationError('A scheduled task has an invalid enabled state.')
+
     return {
       name: job.name,
       pattern: typeof job.pattern === 'string' ? job.pattern : '',
@@ -72,10 +76,12 @@ export function parseSchedulerRegistry(output: string): SchedulerTask[] {
 
 export async function listSchedulerTasks(): Promise<SchedulerTask[]> {
   const result = await runBuddy(['schedule:list', '--json'])
+
   if (result.exitCode !== 0) {
     log.error('[dashboard/scheduler] schedule:list failed', { exitCode: result.exitCode, stderr: result.stderr.trim().slice(0, 4000) })
     throw new SchedulerOperationError('The scheduler registry could not be loaded.')
   }
+
   return parseSchedulerRegistry(result.stdout)
 }
 
@@ -84,6 +90,7 @@ async function requireSchedulerTask(name: string): Promise<SchedulerTask> {
   const task = (await listSchedulerTasks()).find(entry => entry.name === normalized)
   if (!task)
     throw new SchedulerOperationError(`Scheduled task "${normalized}" was not found.`)
+
   return task
 }
 
@@ -95,12 +102,15 @@ export async function runScheduledTask(name: string): Promise<{ message: string,
     throw new SchedulerOperationError(`Scheduled task "${task.name}" is already running.`)
 
   runningScheduledTasks.add(task.name)
+
   try {
     const result = await runBuddy(['schedule:run-one', task.name], 5 * 60_000)
+
     if (result.exitCode !== 0) {
       log.error('[dashboard/scheduler] schedule:run-one failed', { task: task.name, exitCode: result.exitCode, stderr: result.stderr.trim().slice(0, 4000) })
       throw new SchedulerOperationError(`Scheduled task "${task.name}" failed with exit code ${result.exitCode}. Check the server logs for details.`)
     }
+
     return { message: `Scheduled task ${task.name} completed.`, task: task.name }
   }
   finally {
@@ -119,10 +129,12 @@ export async function setScheduledTaskEnabled(name: string, enabled: boolean): P
   }
 
   const result = await runBuddy([enabled ? 'schedule:enable' : 'schedule:disable', task.name])
+
   if (result.exitCode !== 0) {
     log.error('[dashboard/scheduler] schedule toggle failed', { task: task.name, enabled, exitCode: result.exitCode, stderr: result.stderr.trim().slice(0, 4000) })
     throw new SchedulerOperationError(`Scheduled task "${task.name}" could not be updated. Check the server logs for details.`)
   }
+
   return {
     enabled,
     message: `Scheduled task ${task.name} ${enabled ? 'resumed' : 'paused'}.`,

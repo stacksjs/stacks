@@ -13,11 +13,13 @@ export default new Action({
       await overridesReady
       const models = []
       const sources = dashboardModelSources()
+
       for (const source of sources) {
         const module = await import(source.file)
         const Model = await resolveDashboardModel(source.name, module.default ?? module, sources)
         const trait = Model?.traits?.useSearch
         if (!trait) continue
+
         const settings = settingsFromSearchTrait(typeof trait === 'object' ? trait : {})
         models.push({
           name: source.name,
@@ -28,20 +30,24 @@ export default new Action({
           displayed: settings.displayedAttributes ?? ['*'],
         })
       }
+
       let connected = false
       let unavailable: string | null = null
       let indexes: Array<{ name: string, documents: number | null }> = []
       let timeout: ReturnType<typeof setTimeout> | undefined
+
       try {
         const result = await Promise.race([
           Promise.resolve(useSearchEngine().listAllIndexes()),
           new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('Search engine inspection timed out.')), 8000) }),
         ])
         if (!Array.isArray(result?.results)) throw new TypeError('Search index response must contain results.')
+
         indexes = result.results.map(index => {
           const value = index as unknown as Record<string, unknown>
           return { name: String(value.uid), documents: typeof value.num_documents === 'number' ? value.num_documents : null }
         })
+
         connected = true
       }
       catch (error) {

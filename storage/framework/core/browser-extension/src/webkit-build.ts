@@ -56,15 +56,18 @@ export function webkitSlug(name: string): string {
 async function rulesetRules(rule: RuleResource, config: ExtensionConfig, cwd: string): Promise<DnrRule[]> {
   if (rule.source)
     return asArray<DnrRule>(await loadModuleValue(cwd, rule.source), rule.id)
+
   const file = resolve(cwd, config.public ?? 'public', rule.path ?? `rules/${rule.id}.json`)
   if (!existsSync(file))
     throw new Error(`[browser-extension] ruleset "${rule.id}" has no source module and no file at ${file}`)
+
   return asArray<DnrRule>(await Bun.file(file).json(), rule.id)
 }
 
 function asArray<T>(value: unknown, id: string): T[] {
   if (!Array.isArray(value))
     throw new Error(`[browser-extension] "${id}" did not produce an array of rules`)
+
   return value as T[]
 }
 
@@ -89,15 +92,18 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
 
   const excluded = new Set(webkit.excludeScripts ?? [])
   const planned = new Map<string, { cs: ContentScript, id: string, file: string }>()
+
   for (const cs of config.content ?? []) {
     const id = contentScriptOut(cs.entry, cs.out).replace(/\.js$/, '')
     if (excluded.has(id))
       continue
+
     const file = `scripts/${id}.js`
     const destination = join(outdir, file)
     const other = planned.get(destination)
     if (other)
       throw new Error(`[browser-extension] ${cs.entry} and ${other.cs.entry} both write ${file}. Choose distinct output filenames.`)
+
     planned.set(destination, { cs, id, file })
   }
 
@@ -116,6 +122,7 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
 
   const { lists, report } = buildWebKitLists(groups, { maxRulesPerList, selectorsPerRule: webkit.selectorsPerRule })
   const manifestLists: WebKitManifestList[] = []
+
   for (const list of lists) {
     const file = `lists/${list.id}.json`
     // Compact: the app reads it as the string compileContentRuleList takes.
@@ -125,6 +132,7 @@ export async function buildWebKit(config: ExtensionConfig, options: { outdir: st
 
   // 2. Content scripts as WKUserScript sources.
   const scripts: WebKitManifestScript[] = []
+
   for (const { cs, id, file } of planned.values()) {
     const world = cs.world === 'MAIN' ? 'page' : 'isolated'
     const wrapped = wrapForWebKit(await bundleScript(cs.entry, cwd, options.minify ?? true), { handler: messageHandler, world })
@@ -169,6 +177,7 @@ function logWebKitReport(manifest: WebKitManifest): void {
     console.warn(`[browser-extension] webkit: ${issue.count} rule(s) left out - ${issue.reason} (e.g. ${issue.examples.slice(0, 3).join(', ')})`)
   for (const issue of manifest.report.approximated)
     console.warn(`[browser-extension] webkit: ${issue.count} rule(s) approximated - ${issue.reason}`)
+
   for (const script of manifest.scripts) {
     if (script.world === 'isolated' && script.unsupportedApis.length)
       console.warn(`[browser-extension] webkit: script ${script.id} calls ${script.unsupportedApis.join(', ')}, which the WebKit bridge does not provide`)

@@ -12,6 +12,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product variant')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const model = await products.variants.fetchById(id)

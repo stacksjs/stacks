@@ -12,6 +12,7 @@ export function computeWeakEtag(payload: string | Uint8Array): string {
 export function matchesIfNoneMatch(ifNoneMatchHeader: string | null | undefined, etag: string): boolean {
   if (!ifNoneMatchHeader)
     return false
+
   const target = etag.replace(/^W\//, '').trim()
   return ifNoneMatchHeader
     .split(',')

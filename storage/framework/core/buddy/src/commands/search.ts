@@ -106,12 +106,15 @@ export function search(buddy: CLI): void {
     .action(async (model: string | undefined, options: SearchCommandOptions & { swap?: boolean, keepPrevious?: boolean, replaceCollection?: boolean }) => {
       const opts = { ...options, model: model ?? '' }
       log.debug('Running `search:reindex` ...', opts)
+
       if (!options.swap && (options.keepPrevious || options.replaceCollection)) {
         await log.error('--keep-previous and --replace-collection only apply with --swap')
         process.exit(ExitCode.InvalidArgument)
       }
+
       const perf = await intro(`search:reindex${model ? ` ${model}` : ''}${options.swap ? ' --swap' : ''}`)
       const result = await runAction(options.swap ? Action.SearchEngineReindexSwap : Action.SearchEngineImport, opts)
+
       if (resultFailed(result)) {
         await outro(
           'While running the search:reindex command, there was an issue',
@@ -120,6 +123,7 @@ export function search(buddy: CLI): void {
         )
         process.exit(ExitCode.FatalError)
       }
+
       await outro(model ? `Reindexed ${model}.` : 'Reindexed all searchable models.', {
         startTime: perf,
         useSeconds: true,
@@ -136,6 +140,7 @@ export function search(buddy: CLI): void {
       log.debug('Running `search:flush` ...', opts)
       const perf = await intro(`search:flush${model ? ` ${model}` : ''}`)
       const result = await runAction(Action.SearchEngineFlush, opts)
+
       if (resultFailed(result)) {
         await outro(
           'While running the search:flush command, there was an issue',
@@ -144,6 +149,7 @@ export function search(buddy: CLI): void {
         )
         process.exit(ExitCode.FatalError)
       }
+
       await outro(model ? `Flushed ${model} from search.` : 'Flushed all model indices.', {
         startTime: perf,
         useSeconds: true,
@@ -162,12 +168,15 @@ export function search(buddy: CLI): void {
     .action(async (index: string, file: string, options: { batchSize?: number | string, concurrency?: number | string, action?: string, failures?: string }) => {
       const { importJsonlFile, searchEngineReady } = await import('@stacksjs/search-engine')
       const action = String(options.action ?? 'upsert')
+
       if (!['create', 'upsert', 'update', 'emplace'].includes(action)) {
         await log.error(`--action must be create, upsert, update or emplace, not ${action}`)
         process.exit(ExitCode.InvalidArgument)
       }
+
       const perf = await intro(`search:import ${index} ${file}`)
       let lastReport = 0
+
       try {
         const result = await importJsonlFile(await searchEngineReady(), index, file, {
           action: action as 'create' | 'upsert' | 'update' | 'emplace',
@@ -200,10 +209,12 @@ export function search(buddy: CLI): void {
     .action(async (alias: string | undefined, index: string | undefined, options: { delete?: boolean }) => {
       const { manageSearchAlias } = await import('@stacksjs/search-engine')
       const result = await manageSearchAlias(alias, index, { delete: options.delete })
+
       if (result.isErr) {
         await log.error(result.error)
         process.exit(ExitCode.FatalError)
       }
+
       if (options.delete)
         console.log(`Deleted alias "${alias}"`)
       else if (result.value.length === 0)

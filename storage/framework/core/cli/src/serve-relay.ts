@@ -41,20 +41,24 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
       current.connect(client, ++sequence)
       return
     }
+
     if (waiting.size >= MAX_WAITING_SOCKETS) {
       client.destroy()
       return
     }
+
     const forget = () => {
       const entry = waiting.get(client)
       if (entry)
         clearTimeout(entry.timer)
       waiting.delete(client)
     }
+
     const timer = setTimeout(() => {
       forget()
       client.destroy()
     }, WAITING_SOCKET_TIMEOUT_MS)
+
     timer.unref?.()
     waiting.set(client, { timer, forget })
     client.once('close', forget).once('error', forget)
@@ -80,16 +84,19 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     return {
       connect(client: Socket, id: number): void {
         const { remoteAddress: address, remotePort: portOfPeer } = client
+
         if (!address || !portOfPeer) {
           client.destroy()
           return
         }
+
         const upstream = createConnection({ host: '127.0.0.1', port, allowHalfOpen: false })
         upstream.pause()
         let source: number | undefined
         const close = () => {
           if (!connections.delete(id))
             return
+
           clearTimeout(timeout)
           if (source)
             send({ type: 'stacks:serve-peer-close', id, source })
@@ -105,6 +112,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
           accept() {
             if (accepted || !connections.has(id))
               return
+
             accepted = true
             clearTimeout(timeout)
             // These pipes preserve the original HTTP bytes and upgrades, with
@@ -135,9 +143,11 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
       async drain(timeoutMs: number): Promise<void> {
         if (!connections.size)
           return
+
         const { promise, resolve } = Promise.withResolvers<void>()
         drained = resolve
         const timer = setTimeout(resolve, timeoutMs)
+
         try {
           await promise
         }
@@ -154,6 +164,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     createTarget,
     promote(target: ServeRelayTarget): void {
       current = target
+
       for (const [client, entry] of waiting) {
         clearTimeout(entry.timer)
         client.off('close', entry.forget).off('error', entry.forget)
@@ -164,11 +175,13 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     },
     stop(): void {
       current = undefined
+
       for (const [client, entry] of waiting) {
         clearTimeout(entry.timer)
         client.off('close', entry.forget).off('error', entry.forget)
         client.destroy()
       }
+
       waiting.clear()
       server.close()
     },
@@ -191,6 +204,7 @@ export async function retireRelayWorker(
   await target.drain(grace)
   child.send({ type: 'stacks:serve-drain' })
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     await Promise.race([
       child.exited,

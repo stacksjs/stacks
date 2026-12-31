@@ -30,6 +30,7 @@ export function splitEvenly(totalCents: number, ways: number): number[] {
  */
 export function allocateByWeight(totalCents: number, weights: readonly number[]): number[] | null {
   const weightTotal = weights.reduce((sum, weight) => sum + weight, 0)
+
   if (
     !Number.isSafeInteger(weightTotal)
     || weightTotal <= 0
@@ -74,6 +75,7 @@ export function allocateSequentialShares<T extends { cents: number }>(
   ) {
     return null
   }
+
   const balanceTotal = remaining.reduce((sum, amount) => sum + amount, 0)
   const shareTotal = shareAmounts.reduce((sum, amount) => sum + amount, 0)
   if (!Number.isSafeInteger(balanceTotal) || !Number.isSafeInteger(shareTotal) || shareTotal !== balanceTotal)
@@ -83,11 +85,13 @@ export function allocateSequentialShares<T extends { cents: number }>(
     const part = amount === 0 ? remaining.map(() => 0) : allocateByWeight(amount, remaining)
     if (!part || part.some((cents, position) => cents > remaining[position]!))
       return null
+
     if (index === targetIndex) {
       return balances
         .map((row, position) => ({ ...row, cents: part[position]! }))
         .filter(row => row.cents > 0)
     }
+
     part.forEach((cents, position) => {
       remaining[position] = remaining[position]! - cents
     })

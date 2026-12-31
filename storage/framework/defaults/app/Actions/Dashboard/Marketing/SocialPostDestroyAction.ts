@@ -17,6 +17,7 @@ export default new Action({
       const post = await SocialPost.find(id)
       if (!post)
         return response.json({ message: 'Social post not found.' }, 404)
+
       await post.delete()
       return response.noContent()
     }

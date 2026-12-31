@@ -144,6 +144,7 @@ export const blocks: readonly Block[] = [
 
 function current(block: Block): string | null {
   let contents: string
+
   try {
     contents = readFileSync(page, 'utf8')
   }
@@ -168,6 +169,7 @@ function write(): boolean {
     const end = contents.indexOf(block.end)
     if (start === -1 || end === -1)
       throw new Error(`[docs:capabilities] ${page} is missing the ${block.begin} / ${block.end} markers`)
+
     contents = contents.slice(0, start) + block.render() + contents.slice(end + block.end.length)
   }
 
@@ -191,6 +193,7 @@ export async function run(): Promise<void> {
   }
 
   const stale = blocks.filter(block => current(block) !== block.render())
+
   if (stale.length === 0) {
     console.log(`✓ the capability matrix is current (${capabilityRegistry.length} drivers, ${loadProbeRecords().length} desktop probe records)`)
     return
@@ -202,6 +205,7 @@ export async function run(): Promise<void> {
       ? `✗ docs/features/capabilities.md is missing its ${block.begin} section`
       : `✗ docs/features/capabilities.md no longer matches ${source}`)
   }
+
   console.error('\nRun `buddy docs:capabilities` to rewrite it from its sources.')
 
   if (process.argv.includes('--check'))

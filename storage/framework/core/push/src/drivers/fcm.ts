@@ -54,6 +54,7 @@ let config: FCMConfig = {}
 export function fcmData(data: Readonly<Record<string, unknown>> | undefined): Record<string, string> | undefined {
   if (!data)
     return undefined
+
   const entries = Object.entries(data).filter(([, value]) => value !== undefined)
   return Object.fromEntries(entries.map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]))
 }
@@ -102,6 +103,7 @@ export async function resolveConfig(): Promise<FCMConfig> {
     return config
 
   let services: Awaited<ReturnType<typeof appServices>> = {}
+
   try {
     services = await appServices()
   }
@@ -219,10 +221,12 @@ function tokenCacheKey(clientEmail: string, privateKey: string): string {
 function evictAccessToken(credentials: FCMConfig, failedToken?: string): void {
   if (!credentials.serviceAccount)
     return
+
   const cacheKey = tokenCacheKey(credentials.serviceAccount.clientEmail, credentials.serviceAccount.privateKey)
   const existing = accessTokens.get(cacheKey)
   if (!existing)
     return
+
   if (failedToken === undefined || existing.token === failedToken)
     accessTokens.delete(cacheKey)
 }
@@ -230,16 +234,20 @@ function evictAccessToken(credentials: FCMConfig, failedToken?: string): void {
 function storeAccessToken(cacheKey: string, token: string, expiresAt: number): void {
   accessTokens.delete(cacheKey)
   accessTokens.set(cacheKey, { token, expiresAt })
+
   if (accessTokens.size > MAX_ACCESS_TOKENS) {
     const now = Date.now()
+
     for (const [k, v] of accessTokens.entries()) {
       if (v.expiresAt - TOKEN_EXPIRY_MARGIN_MS <= now)
         accessTokens.delete(k)
     }
+
     while (accessTokens.size > MAX_ACCESS_TOKENS) {
       const oldest = accessTokens.keys().next().value
       if (oldest === undefined)
         break
+
       accessTokens.delete(oldest)
     }
   }
@@ -257,6 +265,7 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
   const cacheKey = tokenCacheKey(clientEmail, privateKey)
 
   const cached = accessTokens.get(cacheKey)
+
   if (cached && cached.expiresAt - TOKEN_EXPIRY_MARGIN_MS > Date.now()) {
     accessTokens.delete(cacheKey)
     accessTokens.set(cacheKey, cached)
@@ -299,6 +308,7 @@ async function getAccessToken(credentials: FCMConfig): Promise<string> {
   })()
 
   inFlightTokens.set(cacheKey, exchange)
+
   try {
     return await exchange
   }
@@ -321,6 +331,7 @@ async function credentialsFor(override?: FCMConfig): Promise<FCMConfig> {
   const privateKey = present(override?.serviceAccount?.privateKey)
   if (projectId && clientEmail && privateKey)
     return { projectId, serviceAccount: { clientEmail, privateKey: normalizePrivateKey(privateKey) } }
+
   return resolveConfig()
 }
 
@@ -515,6 +526,7 @@ export async function sendMulticast(
       const index = cursor++
       if (index >= tokens.length)
         break
+
       results[index] = await send({ ...message, to: tokens[index]! }, credentials)
     }
   })
@@ -587,6 +599,7 @@ async function mapTopicSubscriptions(credentials: FCMConfig, tokens: readonly st
       const index = cursor++
       if (index >= tokens.length)
         break
+
       results[index] = await setTopicSubscription(credentials, tokens[index]!, topic, subscribe)
     }
   })
@@ -603,6 +616,7 @@ async function requireServiceAccount(operation: string): Promise<FCMConfig> {
   if (!credentials.serviceAccount || !credentials.projectId) {
     throw new Error(`FCM service account and projectId required for ${operation}`)
   }
+
   return credentials
 }
 

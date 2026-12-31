@@ -67,6 +67,7 @@ export function routingPublicationIssues(profile: RoutingPublicationProfile): st
   if (selectedTargetIds.size !== profile.targetIds.length)
     issues.push('target set contains duplicate targets')
   const expectedScenarioIds = SCENARIOS.map(scenario => scenario.id)
+
   if (profile.scenarioIds.length !== expectedScenarioIds.length
     || new Set(profile.scenarioIds).size !== expectedScenarioIds.length
     || expectedScenarioIds.some(id => !profile.scenarioIds.includes(id)))
@@ -75,6 +76,7 @@ export function routingPublicationIssues(profile: RoutingPublicationProfile): st
     .filter(packageName => !profile.peerVersions[packageName] || profile.peerVersions[packageName] === 'unavailable')
   if (unidentifiedPeers.length > 0)
     issues.push(`peer framework version is unavailable for ${unidentifiedPeers.join(', ')}`)
+
   if (profile.targetIds.some(id => id.startsWith('stacks'))) {
     const unavailableDependencies = STACKS_RUNTIME_PACKAGES.filter((packageName) => {
       const dependency = profile.stacksRuntimeDependencies[packageName]
@@ -83,6 +85,7 @@ export function routingPublicationIssues(profile: RoutingPublicationProfile): st
     if (unavailableDependencies.length > 0)
       issues.push(`Stacks runtime dependency is unavailable for ${unavailableDependencies.join(', ')}`)
   }
+
   if (profile.warmupSeconds < 5)
     issues.push(`warm-up is ${profile.warmupSeconds}s; at least 5s is required`)
   if (profile.durationSeconds < 30)
@@ -92,6 +95,7 @@ export function routingPublicationIssues(profile: RoutingPublicationProfile): st
   if (profile.busyHostProcesses.length > 0)
     issues.push('competing host processes were observed')
   const clockTicksPerSecond = profile.clockTicksPerSecond
+
   if (profile.platform === 'linux'
     && (clockTicksPerSecond == null || !Number.isSafeInteger(clockTicksPerSecond) || clockTicksPerSecond <= 0))
     issues.push('Linux clock tick rate is unavailable, so proc CPU timing cannot be audited')
@@ -115,6 +119,7 @@ export function routingMeasurementPublicationIssues(
   expectsWarmup = false,
 ): string[] {
   const issues: string[] = []
+
   for (const target of targets) {
     if (target.skipped) {
       issues.push(`${target.id} was skipped`)
@@ -124,12 +129,14 @@ export function routingMeasurementPublicationIssues(
     for (const scenario of scenarios) {
       const rows = measurements.filter(row => row.targetId === target.id && row.scenarioId === scenario.id)
       const key = `${target.id}:${scenario.id}`
+
       if (rows.length !== 1 || rows[0]?.runs !== expectedRuns) {
         issues.push(`${key} did not complete ${expectedRuns} required run(s)`)
         continue
       }
 
       const row = rows[0]
+
       if (!Number.isFinite(row.rpsMean) || row.rpsMean <= 0
         || (row.rpsP50 != null && (!Number.isFinite(row.rpsP50) || row.rpsP50 < 0))
         || !Number.isFinite(row.spread.min) || row.spread.min <= 0
@@ -179,12 +186,14 @@ export function routingMeasurementPublicationIssues(
        * found on disk (stacksjs/stacks#2470).
        */
       const runs = repeats.filter(r => r.targetId === target.id && r.scenarioId === scenario.id)
+
       if (repeats.length > 0) {
         // Same completeness predicate the parity checks below already use:
         // the right count, no duplicates, and every ordinal in range.
         const completeRepeats = runs.length === expectedRuns
           && new Set(runs.map(r => r.run)).size === expectedRuns
           && runs.every(r => Number.isSafeInteger(r.run) && r.run >= 1 && r.run <= expectedRuns)
+
         if (!completeRepeats) {
           issues.push(`${key} did not retain ${expectedRuns} identified repeat(s)`)
         }
@@ -225,6 +234,7 @@ export function routingMeasurementPublicationIssues(
       const completeRuns = checks.length === expectedRuns
         && new Set(checks.map(check => check.run)).size === expectedRuns
         && checks.every(check => Number.isSafeInteger(check.run) && check.run >= 1 && check.run <= expectedRuns)
+
       if (!completeRuns) {
         issues.push(`${key} did not retain ${expectedRuns} required parity check(s)`)
         continue
@@ -239,5 +249,6 @@ export function routingMeasurementPublicationIssues(
         issues.push(`${key} changed parity evidence under load`)
     }
   }
+
   return issues
 }

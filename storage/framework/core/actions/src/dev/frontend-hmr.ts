@@ -52,7 +52,9 @@ export function frontendHmrResponse(request: Request, response: Response, worker
       closeEvents = () => {
         if (closed)
           return
+
         closed = true
+
         try {
           controller.terminate()
         }
@@ -61,10 +63,13 @@ export function frontendHmrResponse(request: Request, response: Response, worker
     },
     transform(chunk, controller) {
       pending += chunk
+
       if (pending.length > MAX_PENDING_BYTES) {
         pending = pending.slice(-MAX_PENDING_BYTES)
       }
+
       let match: RegExpExecArray | null
+
       while ((match = /\r?\n\r?\n/.exec(pending)) !== null) {
         const boundary = match.index
         const sepLen = match[0].length
@@ -81,6 +86,7 @@ export function frontendHmrResponse(request: Request, response: Response, worker
     },
   })
   const headers = new Headers(response.headers)
+
   if (retirement) {
     // Reconnect through the public listener once the replacement is ready.
     // The old worker's ordinary requests have their own drain deadline.
@@ -94,6 +100,7 @@ export function frontendHmrResponse(request: Request, response: Response, worker
   else {
     decoded.pipeThrough(events)
   }
+
   headers.delete('content-length')
   return new Response(events.readable.pipeThrough(new TextEncoderStream()), { headers, status: response.status, statusText: response.statusText })
 }
@@ -101,6 +108,7 @@ export function frontendHmrResponse(request: Request, response: Response, worker
 function refreshEvent(frame: string, handoff: boolean): string {
   if (!frame.startsWith('data:'))
     return frame
+
   try {
     const event = JSON.parse(frame.slice('data:'.length))
     // STX can see a code edit in the views tree before Buddy finishes the
@@ -117,6 +125,7 @@ function refreshEvent(frame: string, handoff: boolean): string {
 export function frontendBuildId(entry: string, session: string, overrides?: { serve?: string, stx?: string }): string {
   let from = dirname(entry)
   const runtime: string[] = []
+
   for (const [name, override] of [
     ['bun-plugin-stx/serve', overrides?.serve],
     ['@stacksjs/stx', overrides?.stx],
@@ -130,5 +139,6 @@ export function frontendBuildId(entry: string, session: string, overrides?: { se
     }
     catch { /* Custom frontend entries may use another runtime. */ }
   }
+
   return `${session}-${Bun.hash(runtime.join('\n')).toString(36)}`
 }

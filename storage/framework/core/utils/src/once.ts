@@ -43,6 +43,7 @@ class OnceManager {
 
   private getTargetCache(target: object): TargetCache {
     let entry = this.objectCache.get(target)
+
     if (!entry) {
       entry = {
         byKey: new Map(),
@@ -51,6 +52,7 @@ class OnceManager {
       }
       this.objectCache.set(target, entry)
     }
+
     return entry
   }
 
@@ -68,6 +70,7 @@ class OnceManager {
       if (key !== undefined) {
         if (this.globalKeyCache.has(key))
           return this.globalKeyCache.get(key) as T
+
         const result = callback()
         this.globalKeyCache.set(key, result)
         return result
@@ -75,6 +78,7 @@ class OnceManager {
 
       if (this.globalFnCache.has(callback))
         return this.globalFnCache.get(callback) as T
+
       const result = callback()
       this.globalFnCache.set(callback, result)
       return result
@@ -86,6 +90,7 @@ class OnceManager {
     if (key !== undefined) {
       if (cache.byKey.has(key))
         return cache.byKey.get(key) as T
+
       const result = callback()
       cache.byKey.set(key, result)
       return result

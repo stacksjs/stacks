@@ -55,11 +55,13 @@ export function dns(buddy: CLI): void {
   // The domain that was named, or the app's own.
   const bareDomain = async (input?: string): Promise<string> => {
     let raw = input || ''
+
     if (!raw) {
       const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady.catch(() => {})
       raw = config.app.url || ''
     }
+
     return bareDnsName(raw)
   }
 
@@ -83,6 +85,7 @@ export function dns(buddy: CLI): void {
       log.debug('Running `buddy dns [domain]` ...', options)
 
       const targetDomain = await bareDomain(domain)
+
       if (!targetDomain) {
         await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
         await log.flush()
@@ -91,6 +94,7 @@ export function dns(buddy: CLI): void {
 
       let DnsClient: typeof import('@stacksjs/dnsx').DnsClient
       let formatOutput: typeof import('@stacksjs/dnsx').formatOutput
+
       try {
         const dnsx = await import('@stacksjs/dnsx') as typeof import('@stacksjs/dnsx')
         DnsClient = dnsx.DnsClient
@@ -148,15 +152,18 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { verbose?: boolean }) => {
       const target = await bareDomain(domain)
+
       if (!target) {
         await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
         await log.flush()
         process.exit(ExitCode.InvalidArgument)
       }
+
       log.debug(`Running \`buddy dns:pull ${target}\` ...`, options)
 
       const { renderDnsConfig, resolveLiveRecords } = await import('@stacksjs/dns')
       const records = await resolveLiveRecords(target)
+
       if (!records.length) {
         await log.error(`No DNS records resolved for ${target}.`)
         process.exit(ExitCode.FatalError)
@@ -171,11 +178,13 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { verbose?: boolean }) => {
       const target = await bareDomain(domain)
+
       if (!target) {
         await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
         await log.flush()
         process.exit(ExitCode.InvalidArgument)
       }
+
       log.debug(`Running \`buddy dns:diff ${target}\` ...`, options)
 
       const [{ config, overridesReady }, { syncDnsConfig }] = await Promise.all([
@@ -185,6 +194,7 @@ export function dns(buddy: CLI): void {
       await overridesReady.catch(() => {})
       const dnsConfig = await loadProjectDnsConfig(config.dns)
       const { plan, provider } = await syncDnsConfig(target, dnsConfig, { dryRun: true })
+
       for (const item of plan.items) {
         const detail = item.record.type === 'TXT' || item.record.type === 'MX' ? ` ${item.record.content}` : ` → ${item.record.content}`
         const label = item.action === 'create' ? '+ create' : item.action === 'skip' ? '- skip  ' : '  keep  '
@@ -193,6 +203,7 @@ export function dns(buddy: CLI): void {
         const why = item.action === 'skip' ? `  (${item.reason})` : ''
         console.log(`  ${label} ${item.record.type.padEnd(5)} ${item.record.name}${detail}${why}`)
       }
+
       const skipped = plan.skip.length ? `, ${plan.skip.length} unpublishable` : ''
       console.log(`\n${plan.create.length} to create, ${plan.keep.length} already present${skipped} (${provider ? `registrar: ${provider}` : 'public DNS'})`)
       process.exit(ExitCode.Success)
@@ -204,11 +215,13 @@ export function dns(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (domain: string | undefined, options: { dryRun?: boolean, verbose?: boolean }) => {
       const target = await bareDomain(domain)
+
       if (!target) {
         await log.error('No domain specified. Pass a domain or set APP_URL in .env.')
         await log.flush()
         process.exit(ExitCode.InvalidArgument)
       }
+
       log.debug(`Running \`buddy dns:sync ${target}\` ...`, options)
 
       const [{ config, overridesReady }, { syncDnsConfig }] = await Promise.all([
@@ -229,10 +242,12 @@ export function dns(buddy: CLI): void {
       // for every record it attempted, including the ones the registrar refused
       // on the very same run.
       const failedNames = new Set(result.failures.map(failure => `${failure.record.type} ${failure.record.name}`))
+
       for (const record of result.plan.create) {
         const verb = !result.applied ? 'would create' : failedNames.has(`${record.type} ${record.name}`) ? 'FAILED ' : 'created'
         console.log(`  ${verb} ${record.type.padEnd(5)} ${record.name} → ${record.content}`)
       }
+
       for (const failure of result.failures)
         console.log(`    ${failure.record.type} ${failure.record.name}: ${failure.reason}`)
       for (const skipped of result.skipped)

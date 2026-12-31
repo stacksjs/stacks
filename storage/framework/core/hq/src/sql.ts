@@ -11,6 +11,7 @@ export class HqSchemaError extends Error {
 export function tableName(table: string): string {
   if (!/^[A-Z_]\w*$/i.test(table))
     throw new HqSchemaError(`Invalid table name '${table}'.`)
+
   return table
 }
 
@@ -33,6 +34,7 @@ export async function runSql(client: SqlClient, sql: string, params: unknown[] =
     : await statement
   if (Array.isArray(result))
     return result as Record<string, unknown>[]
+
   const rows = (result as { rows?: unknown } | null | undefined)?.rows
   return Array.isArray(rows) ? rows as Record<string, unknown>[] : []
 }
@@ -40,6 +42,7 @@ export async function runSql(client: SqlClient, sql: string, params: unknown[] =
 function normalizeDialectName(value: unknown): SqlDialect | null {
   if (typeof value !== 'string')
     return null
+
   const lower = value.trim().toLowerCase()
   if (lower === 'sqlite' || lower === 'sqlite3' || lower === 'better-sqlite3')
     return 'sqlite'
@@ -47,6 +50,7 @@ function normalizeDialectName(value: unknown): SqlDialect | null {
     return 'postgres'
   if (lower === 'mysql' || lower === 'mysql2' || lower === 'mariadb')
     return 'mysql'
+
   return null
 }
 
@@ -65,10 +69,12 @@ function dialectFromClientMetadata(client: SqlClient): SqlDialect | null {
 function firstStringValue(row: Record<string, unknown> | undefined): string | null {
   if (!row)
     return null
+
   for (const value of Object.values(row)) {
     if (typeof value === 'string' && value.length > 0)
       return value
   }
+
   return null
 }
 
@@ -95,6 +101,7 @@ export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
   try {
     const rows = await runSql(client, 'SELECT version() AS version')
     const version = firstStringValue(rows[0])
+
     if (version !== null) {
       if (/postgres|cockroach/i.test(version))
         return 'postgres'
@@ -108,6 +115,7 @@ export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
           return 'mysql'
       }
       catch {}
+
       try {
         const pgRows = await runSql(client, 'SELECT current_setting(\'server_version\') AS version')
         if (firstStringValue(pgRows[0]) !== null)
@@ -127,6 +135,7 @@ export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
     const rows = await runSql(client, 'SELECT sqlite_version() AS version')
     if (firstStringValue(rows[0]) !== null)
       return 'sqlite'
+
     gotEmptyRow = true
   }
   catch (error) {
@@ -137,6 +146,7 @@ export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
     const rows = await runSql(client, 'SELECT @@version AS version')
     if (firstStringValue(rows[0]) !== null)
       return 'mysql'
+
     gotEmptyRow = true
   }
   catch (error) {
@@ -147,6 +157,7 @@ export async function detectSqlDialect(client: SqlClient): Promise<SqlDialect> {
     const rows = await runSql(client, 'SELECT current_setting(\'server_version\') AS version')
     if (firstStringValue(rows[0]) !== null)
       return 'postgres'
+
     gotEmptyRow = true
   }
   catch (error) {
@@ -169,6 +180,7 @@ export function dialectOf(client: SqlClient, option: SqlDialectOption | undefine
     const fixed = Promise.resolve(option ?? 'sqlite')
     return () => fixed
   }
+
   let detected: Promise<SqlDialect> | undefined
   return () => (detected ??= detectSqlDialect(client).catch((error) => {
     detected = undefined

@@ -45,14 +45,17 @@ const encoder = new TextEncoder()
 async function writeChunk(target: MCPStdioOutput, text: string): Promise<void> {
   if ('getWriter' in target && typeof target.getWriter === 'function') {
     const writer = target.getWriter()
+
     try {
       await writer.write(encoder.encode(text))
     }
     finally {
       writer.releaseLock()
     }
+
     return
   }
+
   await (target as MCPStdioWriter).write(text)
 }
 
@@ -61,14 +64,17 @@ async function* iterateInput(input: MCPStdioInput, signal?: AbortSignal): AsyncG
 
   if ('getReader' in input && typeof (input as ReadableStream<Uint8Array>).getReader === 'function' && !(Symbol.asyncIterator in input)) {
     const reader = (input as ReadableStream<Uint8Array>).getReader()
+
     try {
       while (!signal?.aborted) {
         const { value, done } = await reader.read()
         if (done)
           break
+
         if (value)
           yield decoder.decode(value, { stream: true })
       }
+
       const tail = decoder.decode()
       if (tail)
         yield tail
@@ -76,17 +82,20 @@ async function* iterateInput(input: MCPStdioInput, signal?: AbortSignal): AsyncG
     finally {
       reader.releaseLock()
     }
+
     return
   }
 
   for await (const chunk of input as AsyncIterable<string | Uint8Array>) {
     if (signal?.aborted)
       break
+
     if (typeof chunk === 'string')
       yield chunk
     else
       yield decoder.decode(chunk, { stream: true })
   }
+
   const tail = decoder.decode()
   if (tail)
     yield tail
@@ -122,6 +131,7 @@ export async function serveMCPStdio(
 
     // Validate JSON syntax upfront so malformed lines return standard -32700 Parse error.
     let parsed: unknown
+
     try {
       parsed = JSON.parse(line)
     }
@@ -159,17 +169,20 @@ export async function serveMCPStdio(
 
       // Guarantee single-line JSON-RPC output per MCP stdio framing spec.
       let serialized = text
+
       try {
         serialized = JSON.stringify(JSON.parse(text))
       }
       catch {
         serialized = text.replace(/[\r\n]+/g, ' ')
       }
+
       await writeChunk(output, `${serialized}\n`)
       responsesSent++
     }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+
       try {
         await writeChunk(errOutput, `[mcp-stdio] ${message}\n`)
       }
@@ -178,6 +191,7 @@ export async function serveMCPStdio(
       const id = parsed && typeof parsed === 'object' && 'id' in parsed
         ? (parsed as { id?: string | number | null }).id ?? null
         : null
+
       if (id !== null || (parsed && typeof parsed === 'object' && !('method' in parsed && String((parsed as { method?: unknown }).method).startsWith('notifications/')))) {
         const errorPayload = JSON.stringify({
           jsonrpc: '2.0',
@@ -191,20 +205,26 @@ export async function serveMCPStdio(
   }
 
   const MAX_STDIO_BUFFER_BYTES = 16 * 1024 * 1024
+
   for await (const text of iterateInput(input, signal)) {
     if (signal?.aborted)
       break
+
     buffer += text
+
     if (Buffer.byteLength(buffer, 'utf8') > MAX_STDIO_BUFFER_BYTES) {
       throw new Error(`MCP stdio line buffer exceeded ${MAX_STDIO_BUFFER_BYTES} bytes`)
     }
+
     let newlineIndex = buffer.indexOf('\n')
+
     while (newlineIndex !== -1) {
       const line = buffer.slice(0, newlineIndex)
       buffer = buffer.slice(newlineIndex + 1)
       await processLine(line)
       if (signal?.aborted)
         break
+
       newlineIndex = buffer.indexOf('\n')
     }
   }

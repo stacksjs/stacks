@@ -82,16 +82,19 @@ function runsOnBox(site: unknown): site is ReleaseWriteSite {
 export function applyReleaseWriteCheck<T extends Record<string, unknown>>(sites: T): T {
   const step = releaseWritesCommand()
   const out: Record<string, unknown> = {}
+
   for (const [name, site] of Object.entries(sites)) {
     if (!runsOnBox(site)) {
       out[name] = site
       continue
     }
+
     const preStart: unknown[] = Array.isArray(site.preStart) ? [...site.preStart] : []
     if (!preStart.includes(step))
       preStart.push(step)
     out[name] = { ...site, preStart }
   }
+
   return out as T
 }
 
@@ -102,6 +105,7 @@ function keeps(site: ReleaseWriteSite, dir: string): boolean {
     const path = typeof entry === 'string' ? entry : (entry as { path?: unknown } | null)?.path
     if (typeof path !== 'string')
       return false
+
     const clean = path.replace(/^\.\//, '').replace(/\/+$/, '')
     return dir === clean || dir.startsWith(`${clean}/`)
   })
@@ -118,13 +122,16 @@ function keeps(site: ReleaseWriteSite, dir: string): boolean {
  */
 export function releaseTreeStorageWarnings(sites: Record<string, unknown>): string[] {
   const warnings: string[] = []
+
   for (const [name, site] of Object.entries(sites)) {
     if (!runsOnBox(site))
       continue
+
     const env: Record<string, unknown> = site.env ?? {}
     const root = typeof env.STORAGE_ROOT === 'string' ? env.STORAGE_ROOT.trim() : ''
     if (root && isAbsolute(root))
       continue
+
     const driver = String(env.STORAGE_DRIVER || 'local')
 
     if (driver === 'local' && !keeps(site, 'storage/app')) {
@@ -136,5 +143,6 @@ export function releaseTreeStorageWarnings(sites: Record<string, unknown>): stri
       warnings.push(`Site "${name}": the public storage disk writes to public/ inside each release, and the next deploy drops what was written there. Sharing public/ would also pin the previous build's assets, so set STORAGE_ROOT to a directory outside the release, or use a remote disk.`)
     }
   }
+
   return warnings
 }

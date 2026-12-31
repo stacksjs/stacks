@@ -46,20 +46,24 @@ export function inspectStandaloneWebComponentPackage(files: ReadonlyMap<string, 
 
   const packageExports = manifest.exports as Record<string, string | Record<string, string>>
   assert.ok(packageExports && typeof packageExports === 'object' && !Array.isArray(packageExports), 'Component exports are required')
+
   for (const [key, entry] of Object.entries(packageExports)) {
     assert.ok(!key.includes('*'), 'Component exports must name actual emitted files')
     const targets = typeof entry === 'string' ? [entry] : Object.values(entry)
     assert.ok(targets.length, `Export ${key} has no target`)
+
     for (const target of targets) {
       assert.ok(typeof target === 'string' && target.startsWith('./dist/') && !target.includes('*')
         && safeArchivePath(target.slice(2)), `Unsafe or invented export target: ${key}`)
       assert.ok(files.has(target.slice(2)), `Export ${key} points at missing ${target}`)
     }
   }
+
   function entry(key: string) {
     const value = packageExports[key]
     return typeof value === 'object' ? value : undefined
   }
+
   assert.equal(entry('.')?.types, './dist/index.d.ts')
   assert.equal(entry('.')?.import, './dist/bundle.js')
   assert.equal(packageExports['./custom-elements.json'], './dist/custom-elements.json')
@@ -73,9 +77,11 @@ export function inspectStandaloneWebComponentPackage(files: ReadonlyMap<string, 
   assert.ok(Array.isArray(catalog.modules), 'Custom elements catalog requires modules')
   const classes: StandaloneWebComponentReport['classes'] = []
   const tags = new Set<string>()
+
   for (const module of catalog.modules) {
     for (const component of module.declarations ?? []) {
       if (!component.customElement) continue
+
       const { name, tagName: tag } = component
       assert.ok(typeof name === 'string' && name && typeof tag === 'string' && componentTag.test(tag), 'Invalid custom element declaration')
       assert.ok(!tags.has(tag), `Duplicate custom element tag: ${tag}`)
@@ -90,6 +96,7 @@ export function inspectStandaloneWebComponentPackage(files: ReadonlyMap<string, 
       assert.ok(text(`dist/${tag}.d.ts`).includes('extends HTMLElement'))
     }
   }
+
   assert.ok(tags.size, 'No custom elements were emitted')
   if (options.tags) assert.deepEqual([...tags].sort(), [...options.tags].sort())
 
@@ -97,19 +104,23 @@ export function inspectStandaloneWebComponentPackage(files: ReadonlyMap<string, 
   // Clone a stateful caller expression so audit results cannot depend on prior files.
   const extra = options.blockedMarkers
   const blocked = extra && new RegExp(extra.source, extra.flags.replace(/[gy]/g, ''))
+
   for (const [path, bytes] of files) {
     assert.ok(safeArchivePath(path)
       && (packageFiles.has(path) || /^dist\/[a-zA-Z0-9._/-]+\.(?:js|css|json|d\.ts)$/.test(path)), `Unexpected published source or private file: ${path}`)
     const contents = new TextDecoder().decode(bytes)
     assert.ok(!/BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY/.test(contents) && !blocked?.test(contents), `Server/private marker in ${path}`)
     if (!path.endsWith('.js')) continue
+
     assert.ok(!readsEnvironment(contents, path), `Environment access in ${path}`)
+
     for (const dependency of transpiler.scanImports(contents)) {
       assert.ok(dependency.path.startsWith('./') || dependency.path.startsWith('../'), `Nonstandalone dependency ${dependency.path} in ${path}`)
       const target = posix.join(posix.dirname(path), dependency.path)
       assert.ok(safeArchivePath(target) && files.has(target), `Missing dependency ${dependency.path} in ${path}`)
     }
   }
+
   text('README.md')
   return { version: manifest.version, classes }
 }

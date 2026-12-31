@@ -11,6 +11,7 @@ export default new Action({
     const range = waitlistReportRange(request)
     if (range instanceof Response)
       return range
+
     const { startDate, endDate } = range
 
     const quantityDistribution = await waitlists.products.fetchCountByAllQuantities(startDate, endDate)

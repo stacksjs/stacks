@@ -108,6 +108,7 @@ export function stacks(buddy: CLI): void {
       else {
         log.info(`Found ${entries.length} stack(s):`)
         log.info('')
+
         for (const entry of entries) {
           const status = entry.installed ? '[installed]' : '[available]'
           const desc = entry.description ? ` - ${entry.description}` : ''

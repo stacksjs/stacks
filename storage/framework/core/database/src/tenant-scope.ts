@@ -9,13 +9,16 @@
 export function normalizeTenantIds(ids: readonly unknown[]): number[] {
   const out: number[] = []
   const seen = new Set<number>()
+
   for (const raw of ids) {
     const n = Number(raw)
+
     if (Number.isSafeInteger(n) && n > 0 && !seen.has(n)) {
       seen.add(n)
       out.push(n)
     }
   }
+
   return out
 }
 
@@ -52,5 +55,6 @@ export function assertTenantAccess(ownedTenantIds: readonly unknown[], targetTen
   const target = Number(targetTenantId)
   if (!Number.isSafeInteger(target) || target <= 0 || !owned.includes(target))
     throw new Error('Requested tenant is outside the authenticated user scope.')
+
   return target
 }

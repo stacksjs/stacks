@@ -27,10 +27,13 @@ export function trimInput<T>(value: T, except: ReadonlySet<string> = new Set(DEF
     const prototype = Object.getPrototypeOf(value)
     if (prototype !== Object.prototype && prototype !== null)
       return value
+
     const out: Record<string, unknown> = Object.create(prototype)
+
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       out[key] = except.has(key) ? entry : trimInput(entry, except)
     }
+
     return out as T
   }
 

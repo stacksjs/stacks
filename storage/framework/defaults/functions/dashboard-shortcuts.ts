@@ -35,6 +35,7 @@ export const DASHBOARD_ONBOARDING_SHORTCUTS = Object.values(DASHBOARD_BINDINGS).
 export function matchesDashboardShortcut(event: KeyboardEvent, name: DashboardBinding): boolean {
   const { key, modifiers } = DASHBOARD_BINDINGS[name]
   const primary = modifiers.includes('Cmd/Ctrl')
+
   if ((event.metaKey || event.ctrlKey) !== primary
     || event.altKey !== modifiers.includes('Alt') || event.shiftKey !== modifiers.includes('Shift'))
     return false
@@ -68,6 +69,7 @@ export const DASHBOARD_SHORTCUT_GROUPS: DashboardShortcutGroup[] = [
 export function filterDashboardShortcutGroups(availablePaths?: readonly string[]): DashboardShortcutGroup[] {
   if (!availablePaths)
     return DASHBOARD_SHORTCUT_GROUPS
+
   const allowed = new Set(availablePaths)
   return DASHBOARD_SHORTCUT_GROUPS
     .map(group => ({
@@ -109,6 +111,7 @@ const GO_TARGETS: Record<string, string> = {
 export function isShortcutEditableTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object')
     return false
+
   const el = target as {
     tagName?: string
     isContentEditable?: boolean
@@ -119,16 +122,19 @@ export function isShortcutEditableTarget(target: EventTarget | null): boolean {
     return true
   if (el.isContentEditable)
     return true
+
   if (typeof el.closest === 'function') {
     if (el.closest('input, textarea, select, [contenteditable="true"], .cm-editor, [data-code-editor], dialog[open], [data-dashboard-overlay], .dashboard-mobile-sidebar-open'))
       return true
   }
+
   return false
 }
 
 function hasBlockingDashboardOverlay(): boolean {
   if (typeof document === 'undefined' || typeof document.querySelector !== 'function')
     return false
+
   return Boolean(document.querySelector('dialog[open], .dashboard-mobile-sidebar-open'))
 }
 
@@ -151,33 +157,40 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
         if (!actions.openSettings())
           actions.navigate(actions.settingsHref ?? '/settings')
       }
+
       reset()
       return
     }
 
     if (event.key === 'Escape') {
       reset()
+
       if (actions.isHelpOpen()) {
         event.preventDefault()
         actions.closeHelp()
         return
       }
+
       if (actions.isReordering()) {
         event.preventDefault()
         actions.exitReorderMode()
       }
+
       return
     }
 
     const alternateAction = matchesDashboardShortcut(event, 'theme')
       ? actions.toggleColorMode
       : matchesDashboardShortcut(event, 'sidebar') ? actions.toggleSidebar : undefined
+
     if (alternateAction) {
       reset()
+
       if (!event.repeat && !isShortcutEditableTarget(event.target) && !hasBlockingDashboardOverlay()) {
         event.preventDefault()
         alternateAction()
       }
+
       return
     }
 
@@ -194,13 +207,16 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
     const key = typeof event.key === 'string' ? event.key : ''
     if (!key)
       return
+
     const lower = key.toLowerCase()
 
     if (pendingChord && pendingChord.key === 'g' && now() - pendingChord.at <= CHORD_WINDOW_MS) {
       reset()
       const href = GO_TARGETS[lower]
+
       if (href && (!allowedPaths || href === '/' || allowedPaths.has(href))) {
         event.preventDefault()
+
         if (href === '/settings') {
           if (!actions.openSettings())
             actions.navigate(href)
@@ -208,6 +224,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
         else {
           actions.navigate(href)
         }
+
         return
       }
     }

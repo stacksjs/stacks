@@ -170,6 +170,7 @@ export function renderFontFaceCss(fonts: readonly FontEntry[] = []): string {
  */
 export function renderFontHead(fonts: readonly FontEntry[] = []): string {
   if (fonts.length === 0) return ''
+
   const preloads = renderFontPreloads(fonts)
   const faces = renderFontFaceCss(fonts)
   const styleBlock = `<style>\n${faces}\n</style>`

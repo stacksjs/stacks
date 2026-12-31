@@ -17,6 +17,7 @@ const options = parseOptions()
 // Helper to normalize domain (strip protocol and trailing slash)
 function normalizeDomain(url: string | undefined): string | undefined {
   if (!url) return undefined
+
   return url
     .replace(/^https?:\/\//, '') // Remove http:// or https://
     .replace(/\/$/, '') // Remove trailing slash
@@ -59,6 +60,7 @@ const registrar: string = String(whoisResult?.parsedData?.Registrar ?? 'domain r
 if (registrar.includes('Amazon') && nameserversSet) {
   if (options.deploy) {
     const deployed = await runCommand('buddy deploy')
+
     if (deployed.isErr) {
       await log.error(`The domain ${domain} is set up, but deploying it failed: ${deployed.error.message}`)
       process.exit(1)
@@ -71,6 +73,7 @@ if (registrar.includes('Amazon') && nameserversSet) {
     log.info(`  ➡️  ${italic('buddy deploy')}`)
     log.info('')
   }
+
   await log.flush()
   process.exit(0)
 }

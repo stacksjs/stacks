@@ -24,6 +24,7 @@ async function recordDeliveryFailure(input: DeliveryInput, message: string): Pro
 
 export async function deliverTeamInvitation(input: DeliveryInput): Promise<void> {
   const baseUrl = String(process.env.APP_URL || config.app.url || '').trim()
+
   if (!baseUrl) {
     await recordDeliveryFailure(input, 'APP_URL is not configured.')
     throw new Error('APP_URL must be configured before invitations can be delivered.')

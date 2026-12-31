@@ -7,6 +7,7 @@ function splitTiming(value: string, separator: string): string[] {
   const parts: string[] = []
   let start = 0
   let quoted = false
+
   for (let i = 0; i < value.length; i++) {
     if (quoted && value[i] === '\\')
       i++
@@ -17,6 +18,7 @@ function splitTiming(value: string, separator: string): string[] {
       start = i + 1
     }
   }
+
   parts.push(value.slice(start).trim())
   return parts
 }
@@ -25,7 +27,9 @@ function splitTiming(value: string, separator: string): string[] {
 export function parseServerTiming(header: string | null): Array<{ name: string, duration: number }> {
   if (!header)
     return []
+
   const entries: Array<{ name: string, duration: number }> = []
+
   for (const part of splitTiming(header, ',')) {
     const [name, ...params] = splitTiming(part, ';')
     const dur = params.find(param => /^dur\s*=/i.test(param))
@@ -34,6 +38,7 @@ export function parseServerTiming(header: string | null): Array<{ name: string, 
     if (name && Number.isFinite(duration))
       entries.push({ name, duration })
   }
+
   return entries
 }
 
@@ -50,12 +55,15 @@ export const timelineCollector: Collector = {
     const timings = parseServerTiming(response.headers.get('server-timing'))
     const total = timings.find(entry => entry.name === 'total')
     let cursor = total ? Math.max(0, duration - total.duration) : 0
+
     for (const entry of timings) {
       if (!entry.name.startsWith('mw_'))
         continue
+
       measures.push({ label: entry.name.slice(3), start: cursor, duration: entry.duration, group: 'middleware' })
       cursor += entry.duration
     }
+
     if (total && measures.length > 0)
       measures.push({ label: 'handler', start: cursor, duration: Math.max(0, duration - cursor), group: 'handler' })
 

@@ -53,9 +53,11 @@ export async function aggregateStats<TTable extends TableName, TKeys extends str
 
   const row = await selected.executeTakeFirst() as Record<string, unknown> | undefined
   const out = {} as Record<TKeys, number>
+
   for (const alias of Object.keys(descriptors) as TKeys[]) {
     const v = row?.[alias]
     out[alias] = typeof v === 'number' ? v : Number(v ?? 0) || 0
   }
+
   return out
 }

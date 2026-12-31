@@ -188,6 +188,7 @@ async function backupDir(out?: string): Promise<string> {
 function existingBackups(dir: string): string[] {
   if (!existsSync(dir))
     return []
+
   return readdirSync(dir).filter(isBackupFileName).sort()
 }
 
@@ -212,10 +213,12 @@ function sqliteFile(target: BackupTarget): string {
 /** Delete the oldest dumps, and their manifests, until only `retain` remain. */
 function prune(dir: string, retain: number): string[] {
   const removed = prunableBackups(existingBackups(dir), retain)
+
   for (const name of removed) {
     rmSync(join(dir, name), { force: true })
     rmSync(manifestPath(join(dir, name)), { force: true })
   }
+
   return removed
 }
 
@@ -249,10 +252,12 @@ export function db(buddy: CLI): void {
 
         if (target.engine === 'sqlite' && !sqliteDatabaseExists(target)) {
           const message = `No database at ${target.database} yet; nothing to back up.`
+
           if (options.beforeMigrations) {
             await outro(message, { startTime: perf, useSeconds: true })
             process.exit(ExitCode.Success)
           }
+
           log.warn(message)
           await outro('Nothing backed up.', { startTime: perf, useSeconds: true })
           process.exit(ExitCode.Success)
@@ -296,6 +301,7 @@ export function db(buddy: CLI): void {
           log.warn(`Not checking for server-only extensions: ${serverOnly.skipped}. A restore as the app's role may stop at one.`)
         const command = dumpCommand(target, { excludeExtensions: serverOnly.extensions })
         let tables: Record<string, number> | undefined
+
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))
@@ -308,6 +314,7 @@ export function db(buddy: CLI): void {
         // The manifest reads a server dump back to count its rows, so a dump
         // that does not decrypt or inflate fails here, not at the restore.
         let manifest: BackupManifest
+
         try {
           manifest = await buildBackupManifest({ dump: destination, target, createdAt, key, tables })
         }
@@ -391,26 +398,33 @@ export function db(buddy: CLI): void {
         try {
           const override = typeof options.destination === 'string' ? options.destination : undefined
           const dest = await backupDestination(override)
+
           if (!dest) {
             await log.error('No offsite backup destination configured. Pass --destination <uri> or set DB_BACKUP_DESTINATION.')
             process.exit(ExitCode.FatalError)
           }
+
           const remote = await listOffsiteBackups(dest)
           const label = `${dest.kind}://${dest.target}${dest.prefix ? `/${dest.prefix}` : ''}`
+
           if (options.json) {
             process.stdout.write(`${JSON.stringify({ destination: label, backups: remote }, null, 2)}\n`)
             process.exit(ExitCode.Success)
           }
+
           if (!remote.length) {
             log.info(`No dumps at ${label}.`)
             await log.flush()
             process.exit(ExitCode.Success)
           }
+
           log.info(`${remote.length} dump(s) at ${label}, oldest first:`)
+
           for (const entry of remote) {
             const sizeStr = entry.size !== undefined ? `  ${(entry.size / 1024).toFixed(1)} KB` : ''
             log.info(`  ${entry.name}${sizeStr}`)
           }
+
           await log.flush()
           process.exit(ExitCode.Success)
         }
@@ -440,6 +454,7 @@ export function db(buddy: CLI): void {
       }
 
       log.info(`${backups.length} dump(s) in ${dir}, oldest first:`)
+
       for (const name of backups) {
         const size = statSync(join(dir, name)).size
         log.info(`  ${name}  ${(size / 1024).toFixed(1)} KB`)
@@ -462,10 +477,12 @@ export function db(buddy: CLI): void {
       const perf = await intro('buddy db:restore')
 
       let stagedOffsite: Awaited<ReturnType<typeof downloadOffsiteBackup>> | null = null
+
       try {
         const { assertDestructiveCommandAllowed } = await import('@stacksjs/database/runtime')
         assertDestructiveCommandAllowed('db:restore')
         const target = await backupTarget()
+
         if (!target) {
           await log.error('No restorable database is configured.')
           process.exit(ExitCode.FatalError)
@@ -488,12 +505,15 @@ export function db(buddy: CLI): void {
           // No argument means the newest, which is what someone typing this in a
           // hurry almost always wants.
           const selected = file ?? backups[backups.length - 1]
+
           if (!selected) {
             await log.error(`No dumps found in ${dir}.`)
             process.exit(ExitCode.FatalError)
           }
+
           name = selected
           source = isAbsolute(name) ? name : join(dir, name)
+
           if (!existsSync(source)) {
             await log.error(`No such dump: ${source}`)
             process.exit(ExitCode.FatalError)
@@ -522,6 +542,7 @@ export function db(buddy: CLI): void {
         // The database is replaced, not added to: it usually has the schema
         // already (the live one, or a new host the deploy has migrated).
         const command = restoreCommand(target, { replace: true })
+
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))
@@ -577,6 +598,7 @@ export function db(buddy: CLI): void {
           process.stdout.write(`Receipt: ${written}${uploaded ? `, copied to ${uploaded}` : ''}\n`)
         }
       }
+
       try {
         target = await backupTarget()
         if (!target)
@@ -620,6 +642,7 @@ export function db(buddy: CLI): void {
       finally {
         stagedOffsite?.cleanup()
       }
+
       await log.flush()
       process.exit(passed ? ExitCode.Success : ExitCode.FatalError)
     })
@@ -779,6 +802,7 @@ export function db(buddy: CLI): void {
     .action(async (options: { databases?: string, max?: string, json?: boolean }) => {
       try {
         const max = Number.parseInt(String(options.max ?? '100'), 10)
+
         if (!Number.isFinite(max) || max < 0) {
           await log.error(`Invalid --max value "${options.max}": expected a non-negative integer.`)
           process.exit(ExitCode.InvalidArgument)
@@ -830,10 +854,12 @@ export function db(buddy: CLI): void {
             await log.error('Refusing to wipe database without --force in non-interactive mode.')
             process.exit(ExitCode.FatalError)
           }
+
           const confirmed = await confirmOrNull({
             message: 'Drop ALL tables from the active database? This cannot be undone.',
             initial: false,
           })
+
           if (confirmed !== true) {
             await log.info('Database wipe cancelled.')
             process.exit(ExitCode.Success)
@@ -876,6 +902,7 @@ export function db(buddy: CLI): void {
 
       try {
         let format: 'sql' | 'ts' = 'sql'
+
         if (options.ts) {
           format = 'ts'
         }
@@ -890,6 +917,7 @@ export function db(buddy: CLI): void {
         }
         else {
           const envFmt = process.env.DB_MIGRATIONS_FORMAT?.trim().toLowerCase()
+
           if (envFmt === 'ts' || envFmt === 'typescript' || envFmt === 'schema') {
             format = 'ts'
           }
@@ -949,6 +977,7 @@ export function db(buddy: CLI): void {
         const { verifyLatestSqliteBackup } = await import('@stacksjs/database')
         const dir = await backupDir(options.out ?? options.dir)
         const receipt = verifyLatestSqliteBackup(dir)
+
         if (options.json) {
           process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
         }
@@ -958,6 +987,7 @@ export function db(buddy: CLI): void {
         else {
           await log.error(`[db:verify-backup] Verification failed: ${receipt.error ?? receipt.sqliteIntegrity}`)
         }
+
         process.exit(receipt.ok ? ExitCode.Success : ExitCode.FatalError)
       }
       catch (error) {
@@ -980,6 +1010,7 @@ export function db(buddy: CLI): void {
           Boolean(options.revealSecrets),
           process.cwd(),
         )
+
         if (options.json) {
           process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`)
         }
@@ -994,6 +1025,7 @@ export function db(buddy: CLI): void {
             ]),
           )}\n`)
         }
+
         process.exit(ExitCode.Success)
       }
       catch (error) {
@@ -1009,10 +1041,12 @@ export function db(buddy: CLI): void {
     .example('buddy db:open orders')
     .action(async (table: string | undefined, options: { print?: boolean }) => {
       const uri = querybirdOpenUri(process.cwd(), table)
+
       if (options.print) {
         process.stdout.write(`${uri}\n`)
         process.exit(ExitCode.Success)
       }
+
       try {
         const opener = process.platform === 'darwin'
           ? ['open', uri]
@@ -1021,12 +1055,14 @@ export function db(buddy: CLI): void {
             : ['xdg-open', uri]
         const proc = Bun.spawn(opener, { stdout: 'ignore', stderr: 'ignore' })
         const code = await proc.exited
+
         if (code !== 0) {
           await log.info(`Could not open QueryBird automatically. Open this URI directly: ${uri}`)
         }
         else {
           await log.success(`Opening ${table ? `${table} ` : ''}in QueryBird...`)
         }
+
         process.exit(ExitCode.Success)
       }
       catch {
@@ -1063,6 +1099,7 @@ export function describeDatabaseConnections(
   for (const [name, entry] of Object.entries(rawConnections)) {
     if (!entry || typeof entry !== 'object')
       continue
+
     const driver = String(entry.driver ?? name)
     const rawDb = typeof entry.database === 'string' ? entry.database : (typeof entry.name === 'string' ? entry.name : '')
     const database = (driver === 'sqlite' && rawDb && rawDb !== ':memory:' && !isAbsolute(rawDb))

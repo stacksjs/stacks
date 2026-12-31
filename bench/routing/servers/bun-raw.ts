@@ -19,6 +19,7 @@ const JSON_HEADERS = { 'content-type': 'application/json' } as const
 const routes: Record<string, any> = {}
 
 let selectItem: import('bun:sqlite').Statement | undefined
+
 if (withDb && serves('db-roundtrip')) {
   const { Database } = await import('bun:sqlite')
   const db = new Database(process.env.BENCH_DB_FILE!, { readonly: true })
@@ -39,6 +40,7 @@ if (serves('post-validate')) {
       const body = await req.json() as { name?: unknown, count?: unknown } | unknown[] | null
       if (!body || Array.isArray(body) || typeof body.name !== 'string' || typeof body.count !== 'number')
         return new Response('{"errors":{}}', { status: 422, headers: JSON_HEADERS })
+
       return new Response(JSON.stringify({ name: body.name, count: body.count }), { headers: JSON_HEADERS })
     },
   }

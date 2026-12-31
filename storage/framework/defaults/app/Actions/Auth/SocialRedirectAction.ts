@@ -51,15 +51,19 @@ export default new Action({
     const handoffChallenge = safeHandoffChallenge(rawHandoffChallenge)
     if (rawHandoffChallenge !== undefined && rawHandoffChallenge !== null && rawHandoffChallenge !== '' && !handoffChallenge)
       return response.badRequest('Invalid handoff_challenge: expected 64 lowercase hex characters (SHA-256).')
+
     let linkUserId: number | undefined
+
     if (request.get('intent') === 'link') {
       // Started from this app's settings page, never from another site: a
       // cross-site page must not be able to start a connect for the visitor.
       if (request.headers.get('sec-fetch-site') === 'cross-site')
         return response.forbidden('Connect accounts from your account settings.')
+
       const user = await optionalRequestUser(request)
       if (!user?.id)
         return response.unauthorized('Sign in to connect an account.')
+
       linkUserId = Number(user.id)
     }
 

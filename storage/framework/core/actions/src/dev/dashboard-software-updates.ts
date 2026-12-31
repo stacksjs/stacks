@@ -35,6 +35,7 @@ interface UpdateRoutesOptions {
 function projectInstall(project: RegisteredProject, current: boolean): ProjectInstall {
   const root = project.path
   const result = { id: project.id, name: project.name, current, root }
+
   if (existsSync(join(root, 'storage/framework/core'))) {
     return { ...result, source: 'vendored', installed: readVersion(join(root, 'storage/framework/core/buddy/package.json')) }
   }
@@ -64,6 +65,7 @@ async function latestRelease(source: Source): Promise<string | null> {
 
   try {
     const response = await frameworkRegistryFetch()(`${NPM_REGISTRY}/stacks/latest`, { signal: AbortSignal.timeout(10_000) })
+
     if (response.ok) {
       const { version } = await response.json() as { version?: unknown }
       if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version))
@@ -77,6 +79,7 @@ async function latestRelease(source: Source): Promise<string | null> {
 function publicReport(report: SoftwareUpdateReport | null): SoftwareUpdateReport | null {
   if (!report)
     return null
+
   return {
     ...report,
     logFile: displayPath(report.logFile),
@@ -110,15 +113,18 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions): Das
     const cached = checkedBySource[source]
     if (cached && Date.now() - cached.at < 30_000 && cached.version)
       return Promise.resolve(cached.version)
+
     const existing = checkingBySource[source]
     if (existing)
       return existing
+
     const pending = resolveRelease(source).then((version) => {
       checkedBySource[source] = { at: Date.now(), version }
       return version
     }).finally(() => {
       delete checkingBySource[source]
     })
+
     checkingBySource[source] = pending
     return pending
   }
@@ -148,6 +154,7 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions): Das
     const target = project.source && latest[project.source]
     if (!target || !isVersion(project.installed))
       return null
+
     const order = Bun.semver.order(project.installed, target)
     const incomplete = previous?.projects.some(step =>
       step.id === project.id && step.version === target && (step.status === 'failed' || step.status === 'interrupted'),
@@ -192,12 +199,14 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions): Das
       return response({ error: 'Method not allowed.' }, 405)
     if (!trusted(request))
       return response({ error: 'Open the local Buddy dashboard to manage software updates.' }, 403)
+
     try {
       await options.validateWrite(request)
     }
     catch {
       return response({ error: 'This request did not come from the dashboard.', code: 'CSRF_MISMATCH' }, 403)
     }
+
     return null
   }
 
@@ -205,9 +214,11 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions): Das
     const refused = await guardWrite(request)
     if (refused)
       return refused
+
     const body = await request.json().catch(() => null) as { projects?: unknown } | null
     if (!Array.isArray(body?.projects) || !body.projects.length || !body.projects.every(id => typeof id === 'string'))
       return response({ error: 'Select at least one registered project.' }, 400)
+
     const selected = new Set(body.projects as string[])
     const projects = registeredInstalls(options.root)
     if (projects.filter(project => selected.has(project.id)).length !== selected.size)

@@ -147,6 +147,7 @@ export async function refreshDatabase(): Promise<void> {
   const driver = currentDriver()
   if (driver === 'sqlite')
     await truncateSqliteFast()
+
   if (driver === 'mysql' || driver === 'postgres') {
     if (driver === 'mysql')
       await truncateMysql()
@@ -215,6 +216,7 @@ export async function truncatePostgres(): Promise<void> {
   ).execute() as unknown as PostgresTable[]
   if (rows.length === 0)
     return
+
   const tables = rows.map(row => quotePostgresIdentifier(row.tablename)).join(', ')
   await db.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY`).execute()
 }
@@ -240,6 +242,7 @@ export async function truncateMysql(): Promise<void> {
   // rows. Disabling FK checks for the duration of the truncate is the
   // standard test-fixture pattern.
   await db.unsafe('SET FOREIGN_KEY_CHECKS = 0').execute()
+
   try {
     for (const table of tables) {
       await db.unsafe(`TRUNCATE TABLE ${quoteMysqlIdentifier(table)}`).execute()
@@ -264,11 +267,13 @@ export async function truncateMysql(): Promise<void> {
 export function assertSqliteTestDatabase(file: string, owned: string | undefined = process.env.STACKS_TEST_DATABASE_PATH): void {
   if (file === ':memory:' || (owned && resolvePath(file) === resolvePath(owned)))
     return
+
   const temporary = [tmpdir(), realTmpdir()].map(dir => resolvePath(dir) + sep)
   if (temporary.some(dir => resolvePath(file).startsWith(dir)))
     return
   if (TEST_DATABASE_NAME.test(basename(file).replace(/\.(sqlite3?|db)$/i, '')))
     return
+
   throw new Error(
     `[testing] Refusing to reset the SQLite database at ${file}: this test run did not create it, and its name does not say it is for tests. `
     + 'Boot the suite with bootTestEnvironment() for a throwaway database, or point DB_DATABASE_PATH at a file whose name contains "test".',
@@ -301,6 +306,7 @@ export async function truncateSqlite(): Promise<void> {
       const name = basename(file)
       if (seenModels.has(name))
         return false
+
       seenModels.add(name)
       return true
     })
@@ -337,6 +343,7 @@ export async function truncateSqliteFast(): Promise<void> {
 
   const snapshotIsStale = (() => {
     if (!fs.existsSync(snapPath)) return true
+
     const snapMtime = fs.statSync(snapPath).mtimeMs
     // Migrations are generated as `.sql`. Watching only `*.ts` meant a newly
     // generated migration never invalidated the snapshot, so its table was
@@ -354,18 +361,21 @@ export async function truncateSqliteFast(): Promise<void> {
         { absolute: true },
       ),
     ]
+
     for (const f of watched) {
       try {
         if (fs.statSync(f).mtimeMs > snapMtime) return true
       }
       catch { /* file vanished — ignore */ }
     }
+
     return false
   })()
 
   if (snapshotIsStale) {
     // Slow path — same as before, then capture.
     await truncateSqlite()
+
     try {
       // In WAL mode the freshly migrated schema may still live in the
       // `-wal` sidecar; `copyFileSync` only copies the main DB file, so
@@ -379,6 +389,7 @@ export async function truncateSqliteFast(): Promise<void> {
       // If we can't write the snapshot (permissions, full disk, etc.)
       // just continue — the slow path still produced a usable DB.
     }
+
     return
   }
 
@@ -434,6 +445,7 @@ export async function restoreSqliteSnapshot(snapshotPath: string): Promise<void>
   // attaching it would give it `-wal`/`-shm` sidecars of its own. It is only
   // ever read, so a rollback journal is right for it.
   const snapshotFile = new SqliteDatabase(snapshotPath)
+
   try {
     snapshotFile.run('PRAGMA journal_mode = DELETE')
   }
@@ -450,6 +462,7 @@ export async function restoreSqliteSnapshot(snapshotPath: string): Promise<void>
   // table, so a child can land before its parent.
   await sqliteRun('PRAGMA foreign_keys = OFF')
   await sqliteRun(`ATTACH DATABASE '${snapshotPath.replaceAll('\'', '\'\'')}' AS stacks_snapshot`)
+
   try {
     // Shadow tables belong to their virtual table: dropping or creating the
     // virtual table drops or creates them.
@@ -465,6 +478,7 @@ export async function restoreSqliteSnapshot(snapshotPath: string): Promise<void>
     )).length > 0
 
     await sqliteRun('BEGIN IMMEDIATE')
+
     try {
       for (const object of live.filter(o => o.type === 'view'))
         await sqliteRun(`DROP VIEW IF EXISTS main.${quoteSqliteIdentifier(object.name)}`)
@@ -474,18 +488,22 @@ export async function restoreSqliteSnapshot(snapshotPath: string): Promise<void>
       const tables = new Set(snapshot.filter(o => o.type === 'table' || o.type === 'virtual').map(o => o.name))
       for (const row of schema.filter(r => r.type === 'table' && tables.has(r.name)))
         await sqliteRun(row.sql!)
+
       for (const name of tables) {
         const table = quoteSqliteIdentifier(name)
         await sqliteRun(`INSERT INTO main.${table} SELECT * FROM stacks_snapshot.${table}`)
       }
+
       if (hasSequence) {
         await sqliteRun('DELETE FROM main.sqlite_sequence')
         await sqliteRun('INSERT INTO main.sqlite_sequence SELECT * FROM stacks_snapshot.sqlite_sequence')
       }
+
       for (const type of ['index', 'view', 'trigger']) {
         for (const row of schema.filter(r => r.type === type))
           await sqliteRun(row.sql!)
       }
+
       await sqliteRun('COMMIT')
     }
     catch (error) {
@@ -560,6 +578,7 @@ export function useTransactionalTests(): {
     },
     rollback: async () => {
       if (!active) return
+
       try {
         await active.rollback()
       }
@@ -823,6 +842,7 @@ const SAFE_SQL_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 function assertSafeIdentifier(name: string, kind: 'table' | 'column'): string {
   if (!SAFE_SQL_IDENT_RE.test(name))
     throw new TypeError(`[testing] Invalid SQL ${kind} identifier: "${name}"`)
+
   return name
 }
 
@@ -835,6 +855,7 @@ function normalizeSeedValue(value: unknown, driver: string): unknown {
     return value.toISOString()
   if (value !== null && typeof value === 'object' && !(value instanceof Uint8Array))
     return JSON.stringify(value)
+
   return value
 }
 
@@ -852,6 +873,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
 
   async function refresh(): Promise<void> {
     await refreshFn()
+
     if (includeAuth) {
       const authResult = await migrateAuthTables()
       if (!authResult.success)
@@ -862,6 +884,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
   async function truncate(tables?: readonly TableName[]): Promise<void> {
     const driver = currentDriver() || 'sqlite'
     let targetTables: string[]
+
     if (tables && tables.length > 0) {
       targetTables = tables.map(name => assertSafeIdentifier(name, 'table'))
     }
@@ -891,6 +914,7 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
 
     if (driver === 'mysql') {
       await db.unsafe('SET FOREIGN_KEY_CHECKS = 0').execute()
+
       try {
         for (const table of targetTables)
           await db.unsafe(`TRUNCATE TABLE ${quoteMysqlIdentifier(table)}`).execute()
@@ -898,15 +922,18 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
       finally {
         await db.unsafe('SET FOREIGN_KEY_CHECKS = 1').execute()
       }
+
       return
     }
 
     const [fkRow] = await sqliteRows<{ foreign_keys: number }>('PRAGMA foreign_keys')
     await sqliteRun('PRAGMA foreign_keys = OFF')
+
     try {
       const hasSeq = (await sqliteRows<{ name: string }>(
         `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'`,
       )).length > 0
+
       for (const table of targetTables) {
         await sqliteRun(`DELETE FROM ${quoteSqliteIdentifier(table)}`)
         if (hasSeq)
@@ -984,14 +1011,17 @@ export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): Ref
         const colInfo = await sqliteRows<{ name: string, pk: number }>(`PRAGMA table_info(${quoteSqliteIdentifier(safeTable)})`)
         const hasSingleIdPk = colInfo.some(col => col.name === 'id' && col.pk === 1)
           && colInfo.filter(col => col.pk > 0).length === 1
+
         if (hasSingleIdPk) {
           const [rowidRow] = await sqliteRows<{ id: number }>('SELECT last_insert_rowid() AS id')
+
           if (rowidRow && typeof rowidRow.id === 'number' && rowidRow.id > 0) {
             inserted.push({ ...row, id: rowidRow.id })
             continue
           }
         }
       }
+
       inserted.push({ ...row })
     }
 
@@ -1059,6 +1089,7 @@ let unregisterLazyBeforeQueryHook: (() => void) | null = null
 function attachLazyBeforeQueryHook(): void {
   if (unregisterLazyBeforeQueryHook)
     return
+
   unregisterLazyBeforeQueryHook = registerBeforeQueryHook(async () => {
     await ensureLazyDatabaseRefreshed()
   })
@@ -1078,6 +1109,7 @@ function detachLazyBeforeQueryHook(): void {
 export async function ensureLazyDatabaseRefreshed(): Promise<void> {
   if (!activeLazyController)
     return
+
   await activeLazyController.ensureRefreshed()
 }
 
@@ -1152,6 +1184,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
           txActive = false
         }
       }
+
       testRefreshed = false
       inFlight = null
     },
@@ -1164,6 +1197,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
 
       inFlight = (async () => {
         isRefreshing = true
+
         try {
           if (transactional) {
             if (!suiteRefreshed) {
@@ -1171,6 +1205,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
               suiteRefreshed = true
               totalRefreshes++
             }
+
             if (tx && !txActive) {
               await tx.begin()
               txActive = true
@@ -1180,6 +1215,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
             await refreshFn()
             totalRefreshes++
           }
+
           testRefreshed = true
         }
         finally {
@@ -1202,6 +1238,7 @@ export function lazilyRefreshDatabase(options: LazyRefreshDatabaseOptions = {}):
     async reset() {
       await controller.endTest()
       suiteRefreshed = false
+
       if (activeLazyController === controller) {
         activeLazyController = null
         detachLazyBeforeQueryHook()
@@ -1238,6 +1275,7 @@ export {
   FactoryBuilder,
   factory,
 } from './factory'
+
 export type {
   FactoryDefinitionFn,
   FactoryDefinitionOptions,

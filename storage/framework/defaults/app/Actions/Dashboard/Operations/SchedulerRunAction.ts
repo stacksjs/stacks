@@ -30,6 +30,7 @@ export default new Action({
     catch (error) {
       if (error instanceof SchedulerOperationError)
         return response.json({ message: error.message }, error.message.includes('not found') ? 404 : 409)
+
       return dashboardOperationalError(error, 'The scheduled task could not be run.', 'SchedulerRunAction', 500)
     }
   },

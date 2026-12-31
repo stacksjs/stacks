@@ -60,6 +60,7 @@ export function firstSmsWord(body: string): string {
     if (bare)
       return bare
   }
+
   return ''
 }
 
@@ -72,12 +73,14 @@ export function matchSmsKeyword(
   const word = firstSmsWord(body)
   if (!word)
     return { kind: 'message' }
+
   for (const kind of ['stop', 'start', 'help'] as const) {
     for (const locale of locales) {
       if (SMS_KEYWORDS[locale]?.[kind].includes(word))
         return { kind, locale, keyword: word }
     }
   }
+
   return { kind: 'message' }
 }
 
@@ -98,9 +101,11 @@ const REPLIES: Readonly<Record<string, Record<Exclude<InboundSmsKind, 'message'>
 export function inboundSmsReply(kind: 'message', options?: InboundSmsReplyOptions): undefined
 export function inboundSmsReply(kind: SmsKeywordAction, options?: InboundSmsReplyOptions): string
 export function inboundSmsReply(kind: InboundSmsKind, options?: InboundSmsReplyOptions): string | undefined
+
 export function inboundSmsReply(kind: InboundSmsKind, options: InboundSmsReplyOptions = {}): string | undefined {
   if (kind === 'message')
     return undefined
+
   const base = String(options.locale || '').toLowerCase().split(/[-_]/)[0] ?? ''
   const copy = REPLIES[base] ?? REPLIES.en!
   const name = options.appName ?? (base === 'de' ? 'diesem Dienst' : 'this service')

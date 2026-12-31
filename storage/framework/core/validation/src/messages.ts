@@ -49,6 +49,7 @@ export function messageKeys(rule: unknown): Set<string> {
   const validator = rule as RuleLike | null | undefined
   if (!validator || typeof validator.getRules !== 'function')
     return new Set()
+
   const names = new Set(validator.getRules().map((entry, index) => keyFor(validator, entry?.name, index)).filter((name): name is string => typeof name === 'string'))
   if (validator.isRequired)
     names.add('required')
@@ -101,13 +102,17 @@ const DEFAULT_RULE_MESSAGES: Readonly<Record<string, string>> = {
 function replaceMessageParams(template: string, params?: Record<string, unknown>): string {
   if (!params)
     return template
+
   return template.replace(/\{([^}]+)\}/g, (match, key: string) => {
     let cur: unknown = params
+
     for (const part of key.split('.')) {
       if (cur === null || cur === undefined || typeof cur !== 'object')
         return match
+
       cur = (cur as Record<string, unknown>)[part]
     }
+
     return cur !== undefined ? String(cur) : match
   })
 }
@@ -143,10 +148,12 @@ export function validationFailure(message: string, name: string): ReportedError 
 /** Identify failures from the provider's rendered messages, without invoking tests or mutating schemas. */
 function namesFromErrors(rule: RuleLike, value: unknown, errors: ReadonlyArray<ReportedError>): Array<string | undefined> {
   const provider = resolveMessageProvider()
+
   if (rule.isRequired && (value === undefined || value === null || value === '')) {
     const message = provider.getMessage('required', undefined, rule.fieldName)
     return errors.map(error => error.message === message ? 'required' : undefined)
   }
+
   const candidates = (rule.getRules?.() ?? []).map((entry, index) => ({
     key: keyFor(rule, entry.name, index),
     message: entry.name ? provider.getMessage(entry.name, entry.message, rule.fieldName, entry.params) : entry.message,
@@ -163,6 +170,7 @@ export function validateRule(rule: unknown, value: unknown): { valid: boolean, e
   const validator = rule as RuleLike & { validate: (value: unknown) => { valid: boolean, errors: import('@stacksjs/ts-validation').ValidationErrors } }
   const result = validator.validate(value)
   if (result.valid) return result
+
   const errors = Array.isArray(result.errors) ? result.errors : Object.values(result.errors).flat()
   // Nested object walkers already attached each child's own metadata.
   if (Array.isArray(result.errors) || validator.isRequired && (value === undefined || value === null || value === '')) {
@@ -171,6 +179,7 @@ export function validateRule(rule: unknown, value: unknown): { valid: boolean, e
       if (!failureNames.has(error)) failureNames.set(error, names[index])
     })
   }
+
   return result
 }
 
@@ -179,18 +188,23 @@ function resolveInputValue(input: Record<string, unknown>, field: string): unkno
     return input[field]
   if (!field.includes('.'))
     return undefined
+
   let cur: unknown = input
+
   for (const part of field.split('.')) {
     if (cur === null || cur === undefined || typeof cur !== 'object' || !Object.hasOwn(cur, part))
       return undefined
+
     cur = (cur as Record<string, unknown>)[part]
   }
+
   return cur
 }
 
 // Reporting a malformed field must not turn a validation failure into a 500.
 export function reportedValue(input: Record<string, unknown>, field: string): string {
   const value = resolveInputValue(input, field)
+
   try {
     return String(value ?? '')
   }
@@ -212,6 +226,7 @@ export function applyFieldMessages(
       // A field-wide string applies to all descendants. Per-rule maps target
       // the field itself, not unrelated rules on its children.
       if (key !== field && typeof message !== 'string') continue
+
       errors[key] = fieldErrorMessages(rules[field], resolveInputValue(input, key), errors[key]!, message, field).map(text => ({ message: text }))
     }
   }
@@ -240,11 +255,13 @@ export function fieldErrorMessages(
   const fallback = errors.some(error => !failureNames.has(error)) ? namesFromErrors((rule ?? {}) as RuleLike, value, errors) : []
   const names = errors.map((error, index) => {
     if ('rule' in error && typeof error.rule === 'string') return error.rule
+
     return failureNames.has(error) ? failureNames.get(error) : fallback[index]
   })
   const custom = (key: string | undefined): string | undefined => {
     if (key === undefined || !Object.hasOwn(messages, key))
       return undefined
+
     const message = (messages as Record<string, unknown>)[key]
     return typeof message === 'string' && message !== '' ? message : undefined
   }

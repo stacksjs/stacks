@@ -385,6 +385,7 @@ export function minorUnitExponent(currency: CurrencyCode, driver: PaymentDriverN
   const code = currency.trim().toLowerCase()
   if (driver === 'stripe')
     return STRIPE_ZERO_DECIMAL.has(code) ? 0 : 2
+
   try {
     return new Intl.NumberFormat('en', { style: 'currency', currency: code.toUpperCase() }).resolvedOptions().maximumFractionDigits ?? 2
   }
@@ -453,6 +454,7 @@ export async function billingPortal(
   const customerId = typeof customer === 'string' ? customer : customer.stripe_id
   if (!customerId)
     throw new Error('billingPortal needs a Stripe customer: this user has no stripe_id yet.')
+
   return manageBillingPortal.createSession(customerId, options)
 }
 

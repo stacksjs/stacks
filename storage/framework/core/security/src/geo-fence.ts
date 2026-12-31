@@ -39,6 +39,7 @@ function orientation(p: LonLat, q: LonLat, r: LonLat): number {
   const val = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1])
   if (Math.abs(val) < 1e-12)
     return 0
+
   return val > 0 ? 1 : 2
 }
 
@@ -57,29 +58,35 @@ export function hasRingSelfIntersection(ring: readonly LonLat[]): boolean {
   const n = pts.length
   if (n < 4)
     return false
+
   for (let i = 0; i < n; i++) {
     const a1 = pts[i]!
     const a2 = pts[(i + 1) % n]!
+
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1)
         continue
+
       const b1 = pts[j]!
       const b2 = pts[(j + 1) % n]!
       if (segmentsIntersect(a1, a2, b1, b2))
         return true
     }
   }
+
   return false
 }
 
 export function computePolygonAreaHectares(ring: readonly LonLat[]): number {
   if (ring.length < 3)
     return 0
+
   const meanLatRad = (ring.reduce((acc, pt) => acc + pt[1], 0) / ring.length) * (Math.PI / 180)
   const mPerDegLat = 111_132.92 - 559.82 * Math.cos(2 * meanLatRad)
   const mPerDegLon = 111_412.84 * Math.cos(meanLatRad)
 
   let sum = 0
+
   for (let i = 0; i < ring.length; i++) {
     const cur = ring[i]!
     const next = ring[(i + 1) % ring.length]!
@@ -89,12 +96,14 @@ export function computePolygonAreaHectares(ring: readonly LonLat[]): number {
     const y2 = next[1] * mPerDegLat
     sum += x1 * y2 - x2 * y1
   }
+
   const sqMeters = Math.abs(sum) / 2
   return Math.round((sqMeters / 10_000) * 100) / 100
 }
 
 export function pointInPolygon(point: LonLat, ring: readonly LonLat[]): boolean {
   let inside = false
+
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const xi = ring[i]![0]
     const yi = ring[i]![1]
@@ -105,6 +114,7 @@ export function pointInPolygon(point: LonLat, ring: readonly LonLat[]): boolean 
     if (intersects)
       inside = !inside
   }
+
   return inside
 }
 

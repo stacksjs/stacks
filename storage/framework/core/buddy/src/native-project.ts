@@ -39,6 +39,7 @@ export function scaffoldNativeProject(root: string, options: { adopt?: boolean, 
     : { name: basename(root), version: '0.1.0', description: 'A Stacks native app' }
   if (pkg.stacks?.type && pkg.stacks.type !== 'native')
     throw new Error('This project already declares a different Stacks application type.')
+
   const name = basename(root).replace(/(^|[-_ ])\w/g, word => word.replace(/[-_ ]/g, ' ').toUpperCase())
   pkg.stacks = { ...pkg.stacks, type: 'native' }
   pkg.devDependencies = { '@stacksjs/buddy': `^${options.buddyVersion}`, ...pkg.devDependencies }
@@ -49,6 +50,7 @@ export function scaffoldNativeProject(root: string, options: { adopt?: boolean, 
   const writeMissing = (name: string, content: string) => {
     const file = join(root, name)
     if (existsSync(file)) return
+
     mkdirSync(resolve(file, '..'), { recursive: true })
     writeFileSync(file, content)
   }
@@ -66,17 +68,20 @@ export function scaffoldNativeProject(root: string, options: { adopt?: boolean, 
   writeMissing('.gitignore', 'node_modules/\ndist/\n.stx/\n.pantry/\n')
   const ignoreFile = join(root, '.gitignore')
   let ignore = readFileSync(ignoreFile, 'utf8')
+
   for (const pattern of ['.env.keys', '.env.local', '.env.*.local']) {
     if (!ignore.split('\n').includes(pattern)) ignore = `${ignore.trimEnd()}\n${pattern}\n`
   }
   // Protect the private half before generating any keys, including on failure.
   writeFileSync(ignoreFile, ignore)
+
   if (!existsSync(join(root, '.env.production'))) {
     for (const [key, value] of Object.entries({ APP_ENV: 'production', APP_KEY: generateAppKey() })) {
       const result = setEnv(key, value, { cwd: root, file: '.env.production' })
       if (!result.success) throw new Error(result.error || 'Could not create the native production environment')
     }
   }
+
   auditNativeEnvironment(root, 'production')
   if (!ignore.split('\n').includes('!.env.production')) writeFileSync(ignoreFile, `${ignore.trimEnd()}\n!.env.production\n`)
   writeFileSync(manifest, `${JSON.stringify(pkg, null, 2)}\n`)
@@ -91,9 +96,11 @@ export async function buildNativeProject(root: string, args: string[] = []): Pro
   // Buddy itself is running from a local framework checkout.
   const { buildNative } = await import(pathToFileURL(Bun.resolveSync('@stacksjs/stx/craft', root)).href)
   const prepared = await prepareNativeAppBuild(root, config)
+
   try {
     const output = resolve(root, prepared.overrides.output ?? config.output ?? 'dist')
     if (output === root || !output.startsWith(`${root}/`)) throw new Error('Native output must be a directory inside the app.')
+
     const buildNumber = process.env.PANTRY_BUILD_NUMBER || config.infoPlist?.CFBundleVersion || pkg.version
     const result = await buildNative({
       ...config,
@@ -110,6 +117,7 @@ export async function buildNativeProject(root: string, args: string[] = []): Pro
       verbose: args.includes('--verbose'),
     })
     if (!result.success || !result.outputPath) throw new Error(result.error ?? 'Native build produced no artifact.')
+
     if (readNativeAppConfig(root)) recordNativeArtifact(root, {
       path: result.outputPath,
       ...(result.target === 'macos' ? { appPath: join(output, `${config.name}.app`) } : {}),
@@ -162,6 +170,7 @@ export async function raiseExactFrameworkPins(
     const response = await read(`https://registry.npmjs.org/${name.replace('/', '%2f')}`, { headers: { accept: 'application/vnd.npm.install-v1+json' } })
     if (!response.ok)
       throw new Error(`Could not list the published releases of ${name}.`)
+
     const packument = await response.json() as { 'versions'?: Record<string, unknown>, 'dist-tags'?: Record<string, string> }
     const latest = packument['dist-tags']?.latest
     const newest = Object.keys(packument.versions ?? {})
@@ -175,6 +184,7 @@ export async function raiseExactFrameworkPins(
   for (const field of fields) {
     for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
       const to = targets.get(name)
+
       if (to && spec === pinned.get(name)) {
         manifest[field]![name] = to
         if (!changes.some(change => change.name === name))
@@ -193,48 +203,60 @@ export async function runNativeProjectCommand(root: string, args: string[]): Pro
   const [command = 'help', ...flags] = args
   if (!['build', 'build:desktop', 'build:native', 'package', 'dev', 'dev:desktop', 'dev:native', 'upgrade', 'update', 'release', 'desktop:apple'].includes(command))
     return false
+
   if (flags.includes('--site')) {
     const { runNativeSiteCommand } = await import('./native-site')
     await runNativeSiteCommand(root, command, flags)
     return true
   }
+
   if (flags.includes('--help') || flags.includes('-h')) {
     console.log(`buddy ${command} (native app)\n\nBuild: --dmg --verbose\nUpgrade: --dry-run\nRelease: --bump patch|minor|major --dry-run\nApple: buddy desktop:apple package|publish|submit --build-number N --validate-only --submit-for-review\n\nApplication: craft.config.ts. Runtime and publishing: pantry.json. Development runtime override: CRAFT_BIN.`)
     return true
   }
+
   if (command === 'desktop:apple') {
     const [appleAction, ...appleFlags] = flags
     if (!appleAction || !['package', 'publish', 'submit'].includes(appleAction))
       throw new Error('Standalone native apps support: buddy desktop:apple package|publish|submit')
+
     const options = parseNativeAppleFlags(appleFlags)
     const { publishNativeApple, submitNativeApple } = await import('ts-pantry/native')
+
     if (appleAction === 'submit') {
       if (!options.buildNumber) throw new Error('Submitting an uploaded build requires --build-number N')
       if (options.validateOnly || options.packageOnly) throw new Error('Submit does not support package-only or validation-only')
+
       const loaded = await import(pathToFileURL(join(root, 'craft.config.ts')).href)
       const config = loaded.default ?? loaded.config
       if (!config?.bundleId) throw new Error('craft.config.ts must declare bundleId')
+
       await submitNativeApple(root, { ...options, buildNumber: options.buildNumber, bundleId: config.bundleId })
     }
     else {
       await publishNativeApple(root, { ...options, ...(appleAction === 'package' ? { packageOnly: true } : {}) })
     }
+
     return true
   }
+
   if (command === 'release') {
     const index = flags.indexOf('--bump')
     const bump = index >= 0 ? flags[index + 1] : 'patch'
     if (!bump || !['patch', 'minor', 'major'].includes(bump) || flags.some((flag, position) => flag !== '--dry-run' && flag !== '--bump' && !(index >= 0 && position === index + 1)))
       throw new Error('Native releases support --bump patch|minor|major and --dry-run')
+
     const { releaseNativeApp } = await import('ts-pantry/native/release')
     await releaseNativeApp(root, { bump: bump as 'patch' | 'minor' | 'major', dryRun: flags.includes('--dry-run') })
     return true
   }
+
   if (command === 'upgrade' || command === 'update') {
     // Native apps have independently versioned stx/desktop dependencies. They
     // have no framework defaults, route generation, or migrations to sync.
     if (flags.some(flag => flag !== '--dry-run' && flag !== '--verbose'))
       throw new Error('Native upgrades support --dry-run and --verbose. Use bun add to select a specific package version.')
+
     const raised = await raiseExactFrameworkPins(root, { dryRun: flags.includes('--dry-run') })
     for (const pin of raised)
       console.log(`  ${pin.name}  ${pin.from}  →  ${pin.to}`)
@@ -243,19 +265,24 @@ export async function runNativeProjectCommand(root: string, args: string[]): Pro
       const proc = Bun.spawn(['bun', 'update'], { cwd: root, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
       if (await proc.exited !== 0) throw new Error('Native dependency upgrade failed.')
     }
+
     return true
   }
+
   const artifact = await buildNativeProject(root, command === 'package' ? [...flags, '--dmg'] : flags)
   console.log(`Built ${artifact}`)
+
   if (command.startsWith('dev')) {
     const config = (await import(pathToFileURL(join(root, 'craft.config.ts')).href)).default
     if (process.platform !== 'darwin') throw new Error('Native development launch currently requires macOS.')
+
     const executable = join(artifact, 'Contents', 'MacOS', config.name)
     const child = Bun.spawn([executable], { cwd: root, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
     let interrupted = false
     const stop = () => { interrupted = true; child.kill('SIGTERM') }
     process.once('SIGINT', stop)
     process.once('SIGTERM', stop)
+
     try {
       const code = await child.exited
       if (code !== 0 && !interrupted) throw new Error(`Native app exited with ${child.signalCode ?? `code ${code}`}.`)
@@ -265,17 +292,21 @@ export async function runNativeProjectCommand(root: string, args: string[]): Pro
       process.removeListener('SIGTERM', stop)
     }
   }
+
   return true
 }
 
 /** Reject misspelled release flags before building, signing or contacting Apple. */
 export function parseNativeAppleFlags(flags: string[]): { buildNumber?: string, packageOnly?: boolean, validateOnly?: boolean, submitForReview?: boolean } {
   const options: ReturnType<typeof parseNativeAppleFlags> = {}
+
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index]
+
     if (flag === '--build-number') {
       const value = flags[++index]
       if (!value || !/^[1-9]\d*$/.test(value)) throw new Error('--build-number requires a positive integer')
+
       options.buildNumber = value
     }
     else if (flag === '--package-only') options.packageOnly = true
@@ -283,7 +314,9 @@ export function parseNativeAppleFlags(flags: string[]): { buildNumber?: string, 
     else if (flag === '--submit-for-review') options.submitForReview = true
     else throw new Error(`Unsupported native Apple option: ${flag}`)
   }
+
   if (options.packageOnly && (options.validateOnly || options.submitForReview)) throw new Error('Package-only cannot validate or submit a release')
   if (options.validateOnly && options.submitForReview) throw new Error('Validation-only cannot submit a release')
+
   return options
 }

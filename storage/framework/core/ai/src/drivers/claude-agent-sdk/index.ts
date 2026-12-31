@@ -29,6 +29,7 @@ async function getSDK() {
       )
     }
   }
+
   return sdkModule
 }
 
@@ -112,6 +113,7 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
       }
 
       const combinedAppendPrompt = [appendSystemPrompt, systemPrompt].filter(Boolean).join('\n\n')
+
       if (combinedAppendPrompt) {
         options.appendSystemPrompt = combinedAppendPrompt
       }
@@ -151,6 +153,7 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
             'Claude Agent SDK requires ANTHROPIC_API_KEY environment variable or Claude Code authentication.',
           )
         }
+
         throw new Error(`Claude Agent SDK error: ${err.message}`)
       }
     },
@@ -199,6 +202,7 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
             const assistantMsg = message as {
               message?: { content?: Array<{ type: string, text?: string }> }
             }
+
             if (assistantMsg.message?.content) {
               for (const block of assistantMsg.message.content) {
                 if (block.type === 'text' && block.text) {
@@ -221,6 +225,7 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
             'Claude Agent SDK requires ANTHROPIC_API_KEY environment variable or Claude Code authentication.',
           )
         }
+
         throw new Error(`Claude Agent SDK error: ${err.message}`)
       }
     },
@@ -259,6 +264,7 @@ export async function processStreaming(
   if (customSystemPrompt) options.customSystemPrompt = customSystemPrompt
   if (appendSystemPrompt) options.appendSystemPrompt = appendSystemPrompt
   if (cwd) options.cwd = cwd
+
   if (resumeSessionId) {
     options.resume = resumeSessionId
   }
@@ -285,6 +291,7 @@ export async function processStreaming(
             const assistantMsg = message as {
               message?: { content?: Array<{ type: string, text?: string }> }
             }
+
             if (assistantMsg.message?.content) {
               for (const block of assistantMsg.message.content) {
                 if (block.type === 'text' && block.text) {
@@ -341,6 +348,7 @@ export async function resumeSession(
       ...(options.allowedTools ? { allowedTools: options.allowedTools } : {}),
     },
   })) {
+
     if ('result' in message && typeof message.result === 'string') {
       result = message.result
     }

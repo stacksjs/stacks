@@ -24,6 +24,7 @@ export function reviewScript(path: string, command: string[]): string {
 
 function reviewCommand(project: RegisteredProject): string[] {
   const shim = join(project.path, 'buddy')
+
   try {
     accessSync(shim, constants.X_OK)
     return [shim]
@@ -32,9 +33,11 @@ function reviewCommand(project: RegisteredProject): string[] {
     const entry = projectCliEntry(project.path)
     if (!entry)
       throw new Error('Install Stacks in this project before opening its review.')
+
     const bun = isCompiledBinary() ? Bun.which('bun') : process.execPath
     if (!bun)
       throw new Error('Install Bun before opening this project’s review.')
+
     return [bun, '--no-install', ...(entry.endsWith('.ts') ? ['--conditions=development'] : []), entry]
   }
 }
@@ -52,6 +55,7 @@ async function openReview(project: RegisteredProject): Promise<void> {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const path = join(directory, `Buddy Review ${randomUUID()}.command`)
   writeFileSync(path, script, { flag: 'wx', mode: 0o700 })
+
   try {
     await openMac('-a', 'Terminal', path)
   }
@@ -97,6 +101,7 @@ async function launchTray(craft: string): Promise<void> {
   process.once('SIGINT', quit)
   process.once('SIGTERM', quit)
   let directory: string | undefined
+
   try {
     directory = mkdtempSync(daemonDir('tray-window-'))
     const htmlFile = join(directory, 'index.html')
@@ -140,8 +145,10 @@ export async function runTray(): Promise<void> {
     .catch((error: Error) => {
       if (error.message.includes('another migration is in progress'))
         throw new Error('The Buddy menu-bar app is already running.')
+
       throw error
     })
+
   try {
     await launchTray(craft)
   }

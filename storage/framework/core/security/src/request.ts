@@ -72,6 +72,7 @@ function parseHost(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed)
     return null
+
   try {
     return new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).host.toLowerCase()
   }
@@ -100,6 +101,7 @@ export function allowedAppHosts(options: SameOriginOptions = {}): Set<string> {
   for (const raw of sources) {
     if (typeof raw !== 'string')
       continue
+
     const host = parseHost(raw)
     if (host)
       hosts.add(host)
@@ -127,6 +129,7 @@ export function sameOrigin(request: HeaderReadable | Headers, options: SameOrigi
     return options.allowMissingOrigin !== false
 
   let originHost: string
+
   try {
     originHost = new URL(origin).host.toLowerCase()
   }
@@ -162,9 +165,11 @@ export function sameOriginRequest(request: HeaderReadable | Headers, options: Sa
 
   const hosts = allowedAppHosts(options)
   const origin = readRequestHeader(request, 'origin')?.trim()
+
   if (origin) {
     if (origin === 'null')
       return false
+
     try {
       return hosts.has(new URL(origin).host.toLowerCase())
     }
@@ -174,6 +179,7 @@ export function sameOriginRequest(request: HeaderReadable | Headers, options: Sa
   }
 
   const referer = readRequestHeader(request, 'referer')?.trim()
+
   if (referer) {
     try {
       return hosts.has(new URL(referer).host.toLowerCase())
@@ -210,11 +216,13 @@ export function isSafeExternalUrl(raw: unknown, options: SafeExternalUrlOptions 
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(raw))
     return false
+
   const trimmed = raw.trim()
   if (!trimmed)
     return false
 
   let parsed: URL
+
   try {
     parsed = new URL(trimmed)
   }
@@ -259,6 +267,7 @@ export function clientIp(request: HeaderReadable, options: ClientIpOptions = {})
   }
 
   const xff = request.headers?.get?.('x-forwarded-for')
+
   if (xff) {
     const hops = String(xff)
       .split(',')

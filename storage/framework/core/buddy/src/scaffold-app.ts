@@ -262,11 +262,13 @@ export function installMinimalSchemaMigration(root: string): {
   const dbConfigPath = join(root, 'config', 'database.ts')
   if (existsSync(dbConfigPath)) {
     const raw = readFileSync(dbConfigPath, 'utf8')
+
     if (!/\bmigrationsFormat\s*:/.test(raw) && /default:\s*[^\n]+\n/.test(raw)) {
       const next = raw.replace(
         /(default:\s*[^\n]+\n)/,
         '$1  migrationsFormat: \'ts\',\n',
       )
+
       if (next !== raw) {
         writeFileSync(dbConfigPath, next, 'utf8')
         updatedDatabaseConfig = true
@@ -284,13 +286,16 @@ export function installMinimalSchemaMigration(root: string): {
 
 export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {
   const removed: string[] = []
+
   for (const path of files) {
     const full = join(root, path)
     if (!existsSync(full))
       continue
+
     rmSync(full, { recursive: true, force: true })
     removed.push(path)
   }
+
   return removed
 }
 
@@ -396,6 +401,7 @@ export function applyAppPackageTemplate(root: string, identity: AppIdentity): st
   // These check the framework repository's own generated files and lockfiles.
   const scripts = pkg.scripts as Record<string, string> | undefined
   const hooks = pkg['git-hooks'] as Record<string, unknown> | undefined
+
   for (const [group, name] of [[scripts, 'prepare'], [scripts, 'check:push'], [hooks, 'pre-push']] as const) {
     if (group && name in group) {
       delete group[name]
@@ -497,10 +503,12 @@ export function applyAppRegistryTemplate(root: string): string[] {
   const registry = `${PANTRY_NPM_REGISTRY}/`
 
   const bunfigFile = join(root, 'bunfig.toml')
+
   if (existsSync(bunfigFile)) {
     const raw = readFileSync(bunfigFile, 'utf8')
     let next = setTomlKey(raw, 'install', 'registry', `"${registry}"`)
     next = setTomlKey(next, 'install.scopes', `"${FRAMEWORK_SCOPE}"`, `"${registry}"`)
+
     if (next !== raw) {
       writeFileSync(bunfigFile, next)
       changed.push('bunfig.toml')
@@ -511,6 +519,7 @@ export function applyAppRegistryTemplate(root: string): string[] {
   const npmrc = existsSync(npmrcFile) ? readFileSync(npmrcFile, 'utf8') : ''
   let nextNpmrc = setNpmrcKey(npmrc, 'registry', registry)
   nextNpmrc = setNpmrcKey(nextNpmrc, `${FRAMEWORK_SCOPE}:registry`, registry)
+
   if (nextNpmrc !== npmrc) {
     writeFileSync(npmrcFile, nextNpmrc)
     changed.push('.npmrc')
@@ -527,8 +536,10 @@ export function applyAppGeneratedFilesTemplate(root: string): string[] {
   const changed: string[] = []
 
   const packageFile = join(root, 'package.json')
+
   if (existsSync(packageFile)) {
     const pkg = JSON.parse(readFileSync(packageFile, 'utf8')) as { scripts?: Record<string, string> }
+
     if (pkg.scripts?.postinstall !== POSTINSTALL_SCRIPT) {
       pkg.scripts = { ...pkg.scripts, postinstall: POSTINSTALL_SCRIPT }
       writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`)
@@ -545,6 +556,7 @@ export function applyAppGeneratedFilesTemplate(root: string): string[] {
     '/database/types.d.ts',
   ]
     .filter(entry => !gitignore.split('\n').some(line => line.trim() === entry))
+
   if (missing.length > 0) {
     appendFileSync(gitignoreFile, `${gitignore === '' || gitignore.endsWith('\n') ? '' : '\n'}\n# Rebuilt by \`${POSTINSTALL_SCRIPT}\` on every \`bun install\`.\n${missing.join('\n')}\n`)
     changed.push('.gitignore')
@@ -564,6 +576,7 @@ function setTomlKey(raw: string, table: string, key: string, value: string): str
   const section = raw.match(header)
   if (!section)
     return `${raw.endsWith('\n') || raw === '' ? raw : `${raw}\n`}\n[${table}]\n${line}\n`
+
   const existing = new RegExp(`^${escapeRegExp(key)}\\s*=.*$`, 'm')
   const body = existing.test(section[0])
     ? section[0].replace(existing, line)

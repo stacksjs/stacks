@@ -80,6 +80,7 @@ export function evaluateBatchEligibility(
     return { eligible: true, addedDetourMeters: 0 }
 
   const activePickup = activeStops.find(stop => stop.type === 'pickup')
+
   if (activePickup) {
     const pickupGap = distanceInMeters(activePickup.coordinates, candidate.pickup)
     if (pickupGap > maxPickupSeparation)
@@ -88,6 +89,7 @@ export function evaluateBatchEligibility(
 
   const dropoffs = activeStops.filter(stop => stop.type === 'dropoff')
   const anchorDropoff = dropoffs.at(-1)
+
   if (anchorDropoff) {
     const direct = distanceInMeters(candidate.pickup, anchorDropoff.coordinates)
     const chained = distanceInMeters(candidate.pickup, candidate.dropoff)
@@ -95,6 +97,7 @@ export function evaluateBatchEligibility(
     const detour = Math.max(0, Math.round(chained - direct))
     if (detour > maxDropoffDetour)
       return { eligible: false, reason: 'dropoff_detour_too_large', addedDetourMeters: detour }
+
     return { eligible: true, addedDetourMeters: detour }
   }
 
@@ -111,12 +114,14 @@ export function isEligibleForChaining(input: {
   maxDistanceMeters?: number
   maxEtaSeconds?: number
 }): boolean {
+
   const maxDist = input.maxDistanceMeters ?? 650
   const maxEta = input.maxEtaSeconds ?? 180
   if (input.remainingEtaSeconds !== null && input.remainingEtaSeconds <= maxEta)
     return true
   if (input.remainingMeters !== null && input.remainingMeters <= maxDist)
     return true
+
   return false
 }
 
@@ -182,6 +187,7 @@ export function calculatePeakIncentiveCents(input: {
   stepCents?: number
   maxCents?: number
 }): number {
+
   const waiting = Math.max(0, Math.trunc(input.waitingDeliveries))
   const available = Math.max(0, Math.trunc(input.availableCouriers))
   if (waiting === 0 || available >= waiting * 2)
@@ -195,6 +201,7 @@ export function calculatePeakIncentiveCents(input: {
   const pressure = waiting / available
   if (pressure < 1)
     return 0
+
   const tiers = Math.min(3, Math.floor(pressure))
   return Math.min(cap, tiers * step)
 }

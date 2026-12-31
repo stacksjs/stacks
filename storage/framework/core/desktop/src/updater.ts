@@ -79,16 +79,19 @@ export async function stageDesktopUpdate(
 ): Promise<StagedDesktopUpdate> {
   validateUpdateManifest(manifest)
   if (!trustedKeys) throw new Error('Desktop update staging requires trusted signing keys')
+
   verifyUpdateManifestSignature(manifest, trustedKeys)
   assertUpdateTarget(manifest, target)
   assertSecureUrl(manifest.url)
   if (options?.signal?.aborted)
     throw new Error('Desktop update download was cancelled')
+
   const response = await fetcher(manifest.url, options?.signal ? { signal: options.signal } : undefined)
   if (!response.ok)
     throw new Error(`Desktop update download failed with HTTP ${response.status}`)
 
   const contentLength = Number(response.headers?.get?.('content-length'))
+
   if (Number.isFinite(contentLength) && contentLength > manifest.size) {
     await response.body?.cancel?.().catch(() => {})
     throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${contentLength}`)
@@ -104,34 +107,43 @@ export async function stageDesktopUpdate(
   let handle: Awaited<ReturnType<typeof open>> | null = null
   const emitProgress = (): void => {
     if (!options?.onProgress) return
+
     const total = manifest.size
     const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 100
     options.onProgress({ received, total, percent })
   }
+
   try {
     handle = await open(temporaryPath, 'w', 0o700)
     emitProgress()
     const writeChunk = async (chunk: Uint8Array): Promise<void> => {
       if (options?.signal?.aborted)
         throw new Error('Desktop update download was cancelled')
+
       received += chunk.byteLength
+
       if (received > manifest.size) {
         throw new Error(`Desktop update size mismatch: expected ${manifest.size}, exceeded limit (${received}+ bytes)`)
       }
+
       hasher.update(chunk)
+
       for (let offset = 0; offset < chunk.byteLength;) {
         offset += (await handle!.write(chunk, offset)).bytesWritten
       }
+
       emitProgress()
     }
 
     const reader = response.body?.getReader?.()
+
     if (reader) {
       try {
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
           if (!value || value.byteLength === 0) continue
+
           await writeChunk(value)
         }
       }
@@ -147,6 +159,7 @@ export async function stageDesktopUpdate(
       const raw = new Uint8Array(await response.arrayBuffer())
       if (raw.byteLength > manifest.size)
         throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${raw.byteLength}`)
+
       await writeChunk(raw)
     }
 
@@ -201,23 +214,28 @@ export function compareVersions(left: string, right: string): number {
 
   // SemVer 2.0.0 §11.4: compare dot-separated pre-release identifiers left-to-right.
   const limit = Math.min(leftPre.length, rightPre.length)
+
   for (let index = 0; index < limit; index++) {
     const a = leftPre[index]!
     const b = rightPre[index]!
     if (a === b)
       continue
+
     const aNumeric = /^\d+$/.test(a)
     const bNumeric = /^\d+$/.test(b)
+
     if (aNumeric && bNumeric) {
       const leftNumber = BigInt(a)
       const rightNumber = BigInt(b)
       if (leftNumber === rightNumber)
         continue
+
       return leftNumber < rightNumber ? -1 : 1
     }
     // Numeric identifiers always have lower precedence than non-numeric identifiers.
     if (aNumeric !== bNumeric)
       return aNumeric ? -1 : 1
+
     return a < b ? -1 : 1
   }
 
@@ -228,6 +246,7 @@ export function compareVersions(left: string, right: string): number {
 export function validateUpdateManifest(input: unknown): DesktopUpdateManifest {
   if (!input || typeof input !== 'object')
     throw new Error('Desktop update manifest must be an object')
+
   const manifest = input as Partial<DesktopUpdateManifest>
   parseVersion(manifest.version || '')
   if (typeof manifest.url !== 'string')
@@ -246,6 +265,7 @@ export function validateUpdateManifest(input: unknown): DesktopUpdateManifest {
     throw new Error('Desktop update manifest requires a signing key ID')
   if (typeof manifest.signature !== 'string' || !/^[A-Za-z0-9_-]+$/.test(manifest.signature))
     throw new Error('Desktop update manifest requires an Ed25519 signature')
+
   return manifest as DesktopUpdateManifest
 }
 
@@ -267,8 +287,10 @@ export function updateManifestPayload(manifest: DesktopUpdateManifest): Buffer {
 export function verifyUpdateManifestSignature(manifest: DesktopUpdateManifest, trustedKeys: Record<string, string>): void {
   const encodedKey = Object.hasOwn(trustedKeys, manifest.signingKeyId) ? trustedKeys[manifest.signingKeyId] : undefined
   if (typeof encodedKey !== 'string' || !encodedKey) throw new Error(`Desktop update signing key is not trusted: ${manifest.signingKeyId}`)
+
   const prefix = 'ed25519-public:'
   if (!encodedKey.startsWith(prefix)) throw new Error('Desktop update signing key has an invalid encoding')
+
   try {
     const publicKey = createPublicKey({ key: Buffer.from(encodedKey.slice(prefix.length), 'base64url'), format: 'der', type: 'spki' })
     const signature = Buffer.from(manifest.signature, 'base64url')
@@ -295,6 +317,7 @@ function parseVersion(version: string): ParsedSemVer {
   const match = version.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/)
   if (!match)
     throw new Error(`Invalid semantic version: ${version}`)
+
   return {
     major: BigInt(match[1]!),
     minor: BigInt(match[2]!),

@@ -26,15 +26,18 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'DeliveryStop')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     let reason
+
     try {
       reason = parseTextInput(request.get('reason'), 'reason', true, 1000)
     }
     catch (error) {
       if (error instanceof InputValidationError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
 

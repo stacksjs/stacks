@@ -13,6 +13,7 @@ export default new Action({
       const denied = await requireDashboardFileDiskAccess(request, disk)
       if (denied)
         return denied
+
       const deleted = await deleteDashboardFile({
         disk,
         path: request.get('path'),

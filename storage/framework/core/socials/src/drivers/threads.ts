@@ -257,6 +257,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       )
       if (!validReference(container?.id))
         throw new ThreadsApiError('Threads did not return a media container id.', 400, JSON.stringify(container))
+
       return container.id
     }
 
@@ -270,6 +271,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
 
     // 1) Create the container: one per carousel item, then one that holds them.
     let creationId: string
+
     if (images.length > 1) {
       const children: string[] = []
       for (const image of images) children.push(await create({ ...imageFields(image), is_carousel_item: 'true' }))
@@ -328,6 +330,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
   protected async waitForContainer(containerId: string, accessToken: string): Promise<void> {
     let waited = 0
     let pause = 1000
+
     for (;;) {
       const container = await this.graph<{ status?: string, error_message?: string }>(
         `/${encodeURIComponent(containerId)}?fields=status,error_message`,
@@ -336,12 +339,15 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       )
       const code = container.status
       if (code === 'FINISHED') return
+
       if (code === 'PUBLISHED') {
         const message = 'Threads already published this container.'
         throw new ThreadsApiError(message, 409, JSON.stringify({ message }))
       }
+
       if (typeof code !== 'string' || !code.trim())
         throw new ThreadsApiError('Threads did not return the container status.', 502, JSON.stringify(container))
+
       if (code === 'ERROR' || code === 'EXPIRED') {
         throw new ThreadsApiError(
           `Threads could not prepare this post (${code}${container.error_message ? `: ${container.error_message}` : ''}).`,
@@ -349,6 +355,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
           JSON.stringify(container),
         )
       }
+
       if (waited >= this.containerTimeoutMs) {
         throw new ThreadsApiError(
           `Threads was still processing this post after ${Math.round(waited / 1000)} seconds, so it was not published.`,
@@ -356,6 +363,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
           JSON.stringify(container),
         )
       }
+
       const next = Math.min(pause, 60_000, Math.max(this.containerTimeoutMs - waited, 0))
       await this.sleep(next)
       waited += next
@@ -377,6 +385,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     if (!identity.accessToken) throw new Error('Threads access token is missing for this identity.')
     // The id becomes a path segment, so nothing but an id gets that far.
     if (!/^\w+$/.test(ref.uri)) throw new Error(`Threads post id "${ref.uri}" is not an id.`)
+
     await this.graph(`/${ref.uri}`, { method: 'DELETE' }, identity.accessToken)
   }
 
@@ -402,6 +411,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     })
     const text = await response.text()
     let json: { error?: unknown, access_token?: string, expires_in?: number } = {}
+
     try {
       const parsed: unknown = text ? JSON.parse(text) : {}
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -430,26 +440,33 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     if (!token) throw new Error('Threads access token is missing for this identity.')
 
     const metrics: PostMetrics[] = []
+
     for (const uri of uris) {
       const id = String(uri || '').trim()
       if (!id) continue
+
       let payload: { data?: Array<{ name?: string, values?: Array<{ value?: unknown }> }> }
+
       try {
         payload = await this.graph(`/${encodeURIComponent(id)}/insights?metric=${THREADS_METRICS.join(',')}`, { method: 'GET' }, token)
       }
       catch (error) {
         if (error instanceof ThreadsApiError && isMissingGraphObject(error)) continue
+
         throw error
       }
 
       const counts: PostMetrics = { uri }
+
       for (const entry of payload.data || []) {
         const field = THREADS_METRIC_FIELDS[String(entry.name)]
         const value = Number(entry.values?.[0]?.value)
         if (field && Number.isFinite(value)) counts[field] = value
       }
+
       metrics.push(counts)
     }
+
     return metrics
   }
 
@@ -476,6 +493,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
     })
     const text = await response.text()
     let json: Record<string, unknown> = {}
+
     try {
       const parsed: unknown = text ? JSON.parse(text) : {}
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))

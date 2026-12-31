@@ -53,6 +53,7 @@ const hmrRetirement = devRelayWorker && createWorkerHmrRetirement('stacks:dev-hm
 
 const hasProjectServe = await Bun.file(projectServe).exists()
 let projectServeLoaded = false
+
 if (hasProjectServe) {
   try {
     await import(projectServe)
@@ -65,6 +66,7 @@ if (hasProjectServe) {
       throw error
   }
 }
+
 if (!projectServeLoaded)
   await startDefaultServer()
 
@@ -134,6 +136,7 @@ async function startDefaultServer() {
   // policy the framework writes allows its script and its beacon on the paths
   // that get it. Mirrors `buddy serve`.
   const analyticsConfig = (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics
+
   if (embeddableRules.csp && analyticsConfig?.injectHead) {
     const { analyticsCspSources, injectsAnalyticsHead } = await import('@stacksjs/analytics')
     embeddableRules = allowCspSources(embeddableRules, analyticsCspSources(analyticsConfig), {
@@ -141,10 +144,12 @@ async function startDefaultServer() {
       what: 'the analytics tag injectHead adds',
     })
   }
+
   const monitoringConfig = (config as { monitoring?: import('@stacksjs/types').MonitoringConfig }).monitoring
   const browserBugHqMod = monitoringConfig?.browser?.bughq
     ? await import('@stacksjs/error-handling/browser-bughq')
     : null
+
   if (embeddableRules.csp && browserBugHqMod && monitoringConfig) {
     embeddableRules = allowCspSources(
       embeddableRules,
@@ -178,11 +183,14 @@ async function startDefaultServer() {
     // eslint-disable-next-line no-console
     console.log(`  Redirects: ${describeRedirectRules(redirectRules)}`)
   }
+
   const canonicalSummary = describeCanonicalUrlRules(canonicalRules)
+
   if (canonicalSummary) {
     // eslint-disable-next-line no-console
     console.log(`  Canonical URLs: ${canonicalSummary}`)
   }
+
   if (rewriteRules.size > 0) {
     // eslint-disable-next-line no-console
     console.log(`  Rewrites: ${describeRewriteRules(rewriteRules)}`)
@@ -311,6 +319,7 @@ async function startDefaultServer() {
       activeViewsServer ??= server as { stop?: () => unknown }
       hmrRetirement?.trackServer(server)
       const ready = devWorkerReadyResponse(req, readiness?.token)
+
       if (ready) {
         passwordProtection()?.trust(req)
         return ready
@@ -384,12 +393,14 @@ async function startDefaultServer() {
           catch (error) {
             if (req.signal.aborted)
               return new Response(null, { status: 499 })
+
             console.error(`[views] Upstream proxy failed (${base}):`, error)
             return proxyErrorResponse(req, 502, 'Upstream backend is unavailable.')
           }
         }
 
         const rewritten = resolveRewrite(url.pathname, rewriteRules)
+
         if (rewritten) {
           const target = new URL(`${rewritten}${url.search}`, url.origin)
           return safeProxy(new Request(target, req), apiBase)
@@ -442,6 +453,7 @@ async function startDefaultServer() {
         // without the API process running.
         if (i18nConfig && req.method === 'GET') {
           const localeSwitch = url.pathname.match(/^\/locale\/([a-z]{2}(?:-[a-z]{2})?)\/?$/i)
+
           if (localeSwitch) {
             const { createLocaleSwitchResponse } = cachedI18nMod ??= await import('@stacksjs/i18n')
             return createLocaleSwitchResponse(req, localeSwitch[1]!, i18nConfig)
@@ -590,6 +602,7 @@ async function resolveSiteI18n(site: { i18n: { locales: string[], defaultLocale?
   // `resolveI18n` is exported by @stacksjs/stx — resolve it as a normal dep.
   try {
     const { resolveI18n } = await import('@stacksjs/stx') as { resolveI18n?: (site: unknown, root: string) => unknown }
+
     if (typeof resolveI18n === 'function') {
       const i18n = resolveI18n(site, projectPath())
       if (i18n)

@@ -62,6 +62,7 @@ const cfn = new CloudFormationClient(region)
 
 // Check if stack exists and create/update accordingly
 let stackExists = false
+
 try {
   const result = await cfn.describeStacks({ stackName })
   stackExists = ((result as Record<string, unknown[]>).Stacks?.length ?? 0) > 0
@@ -72,6 +73,7 @@ catch {
 
 if (stackExists) {
   log.info('Stack exists, updating...')
+
   try {
     await cfn.updateStack({
       stackName,

@@ -22,14 +22,18 @@ let warnedEphemeralSecret = false
 function resolveConfirmSecret(explicit?: string): string {
   if (explicit && explicit.length > 0)
     return explicit
+
   const envSecret = process.env.HQ_CONNECT_SECRET?.trim() || process.env.APP_KEY?.trim()
   if (envSecret)
     return envSecret
+
   const appEnv = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
+
   if (!warnedEphemeralSecret && (appEnv === 'production' || appEnv === 'prod')) {
     warnedEphemeralSecret = true
     console.warn('[hq] Neither HQ_CONNECT_SECRET nor APP_KEY is set in production; confirmation codes use an ephemeral per-process secret and will not verify across workers.')
   }
+
   return PROCESS_FALLBACK_SECRET
 }
 
@@ -65,6 +69,7 @@ export async function confirmationMatches(connectCode: string, typed: unknown, s
   const given = normalized(typed)
   if (given.length !== expected.length)
     return false
+
   let diff = 0
   for (let i = 0; i < expected.length; i++)
     diff |= expected.charCodeAt(i) ^ given.charCodeAt(i)

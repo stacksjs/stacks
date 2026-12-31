@@ -9,6 +9,7 @@ export type { DeepLinksApi } from './types'
 export function normalizeDeepLinkURL(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() || null
   if (!value || typeof value !== 'object') return null
+
   const url = (value as { url?: unknown }).url
   return typeof url === 'string' && url.trim() ? url : null
 }
@@ -26,6 +27,7 @@ export function normalizeDeepLinkURL(value: unknown): string | null {
 export const deepLinks: DeepLinksApi = {
   async getInitialURL() {
     if (!await whenBridgeReady()) return null
+
     return normalizeDeepLinkURL(await craftDeepLinks.getInitialURL?.())
   },
   onLink(callback) {

@@ -46,6 +46,7 @@ function mapsEqual(a: Map<unknown, unknown>, b: Map<unknown, unknown>, seen: Act
   // Fast path: `b` has every key of `a` by identity, which is every Map keyed
   // by primitives. Only the values need comparing, and it stays linear.
   let sameKeys = true
+
   for (const key of a.keys()) {
     if (!b.has(key)) {
       sameKeys = false
@@ -102,6 +103,7 @@ function mapsEqual(a: Map<unknown, unknown>, b: Map<unknown, unknown>, seen: Act
 export function isDeepEqual(value1: unknown, value2: unknown, seen?: WeakMap<object, object>): boolean {
   // Keep the optional caller cache compatible; traversal state stays local to this comparison.
   if (seen && value1 && typeof value1 === 'object' && seen.get(value1) === value2) return true
+
   const equal = equalValues(value1, value2, new WeakMap())
   if (equal && value1 && typeof value1 === 'object' && value2 && typeof value2 === 'object') seen?.set(value1, value2)
   return equal
@@ -118,11 +120,13 @@ function equalValues(value1: unknown, value2: unknown, seen: ActivePairs): boole
   if (value1 && typeof value1 === 'object' && value2 && typeof value2 === 'object') {
     let pairs = seen.get(value1)
     if (pairs?.has(value2)) return true
+
     if (!pairs) seen.set(value1, pairs = new WeakSet())
     pairs.add(value2)
     try { return compareValues(value1, value2, type1, seen) }
     finally { pairs.delete(value2) }
   }
+
   return Object.is(value1, value2)
 }
 
@@ -184,6 +188,7 @@ function compareValues(value1: unknown, value2: unknown, type1: string, seen: Ac
     const bytes1 = new Uint8Array(value1.buffer, value1.byteOffset, value1.byteLength)
     const bytes2 = new Uint8Array(value2.buffer, value2.byteOffset, value2.byteLength)
     if (bytes1.length !== bytes2.length) return false
+
     return bytes1.every((byte, i) => byte === bytes2[i])
   }
 
@@ -191,6 +196,7 @@ function compareValues(value1: unknown, value2: unknown, type1: string, seen: Ac
     const bytes1 = new Uint8Array(value1 as ArrayBuffer)
     const bytes2 = new Uint8Array(value2 as ArrayBuffer)
     if (bytes1.length !== bytes2.length) return false
+
     return bytes1.every((byte, i) => byte === bytes2[i])
   }
 
@@ -200,11 +206,13 @@ function compareValues(value1: unknown, value2: unknown, type1: string, seen: Ac
   // types are already known to match by this point.
   if (Array.isArray(value1) && Array.isArray(value2)) {
     if (value1.length !== value2.length) return false
+
     for (let index = 0; index < value1.length; index++) {
       const own = Object.hasOwn(value1, index)
       if (own !== Object.hasOwn(value2, index)) return false
       if (own && !equalValues(value1[index], value2[index], seen)) return false
     }
+
     return true
   }
 
@@ -214,6 +222,7 @@ function compareValues(value1: unknown, value2: unknown, type1: string, seen: Ac
     const object2 = value2 as Record<string, unknown>
     const keyArr = Object.keys(object1)
     if (keyArr.length !== Object.keys(object2).length) return false
+
     return keyArr.every(key => Object.prototype.propertyIsEnumerable.call(object2, key) && equalValues(object1[key], object2[key], seen))
   }
 

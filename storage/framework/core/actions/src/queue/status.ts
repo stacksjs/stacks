@@ -45,6 +45,7 @@ try {
 
   // Group failed jobs by queue
   const failedStats = new Map<string, number>()
+
   for (const job of failedJobs) {
     const queue = job.queue || 'default'
     failedStats.set(queue, (failedStats.get(queue) || 0) + 1)
@@ -96,13 +97,16 @@ try {
   // the job's lease, so one older than the lease belongs to a worker that has
   // stopped, and the sweep will hand the job to another.
   const running = allJobs.filter(job => job.reserved_at)
+
   if (running.length > 0) {
     const seconds = (n: number): string => n >= 3600 ? `${Math.floor(n / 3600)}h${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}m` : n >= 60 ? `${Math.floor(n / 60)}m${String(n % 60).padStart(2, '0')}s` : `${n}s`
     console.log('\nRunning:')
+
     for (const job of running) {
       const lease = describeReservation(job)
       if (!lease)
         continue
+
       let name = '?'
       try { name = String(JSON.parse(String(job.payload)).jobName ?? '?') }
       catch {}
@@ -130,6 +134,7 @@ catch (error) {
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)
   }
+
   await log.error('Failed to get queue status', error)
   process.exit(1)
 }

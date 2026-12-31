@@ -120,12 +120,15 @@ function parseDateValue(value: Date | string | number | null | undefined): Date 
     return null
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   if (typeof value === 'number') {
     const ms = value > 0 && value < 10_000_000_000 ? value * 1000 : value
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d
   }
+
   const raw = String(value).trim()
+
   if (/^\d+$/.test(raw)) {
     const num = Number(raw)
     const ms = num > 0 && num < 10_000_000_000 ? num * 1000 : num
@@ -365,14 +368,17 @@ async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Recor
     `status = ${ph(1)}`,
     `(published_at IS NULL OR (CASE WHEN published_at LIKE '%T%' THEN published_at <= ${ph(2)} ELSE published_at <= ${ph(3)} END))`,
   ]
+
   if (siteId !== undefined) {
     params.push(siteId)
     clauses.push(`site_id = ${ph(params.length)}`)
   }
+
   params.push(safeLimit)
   const limitPh = ph(params.length)
 
   let rows: Record<string, unknown>[] = []
+
   try {
     const result = await db.unsafe(
       `SELECT * FROM ${postsTable} WHERE ${clauses.join(' AND ')} ORDER BY published_at DESC LIMIT ${limitPh}`,
@@ -390,6 +396,7 @@ async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Recor
     if (isMissingTableOrColumnError(err)) {
       return []
     }
+
     throw err
   }
 
@@ -476,12 +483,15 @@ export async function buildCmsSitemap(options: BuildCmsSitemapOptions): Promise<
         pageQuery = pageQuery.where('site_id', '=', options.siteId)
 
       const pageRows = await pageQuery.execute() as Array<{ path: string | null, updated_at: string | null, published_at: string | null }>
+
       for (const page of pageRows) {
         if (!page.path)
           continue
+
         const pub = parseDateValue(page.published_at)
         if (pub && pub.getTime() > nowMs)
           continue
+
         const normalized = normalizePath(page.path)
         entries.push({
           loc: joinUrl(options.baseUrl, normalized),
@@ -500,6 +510,7 @@ export async function buildCmsSitemap(options: BuildCmsSitemapOptions): Promise<
   if (options.includePosts !== false) {
     const prefix = options.postPathPrefix ?? '/posts'
     const postRows = await loadPublishedPostRows(options.siteId, 1000)
+
     for (const post of postRows) {
       const slug = typeof post.slug === 'string' && post.slug.trim() ? post.slug.trim() : String(post.id)
       const path = slug.startsWith('/') ? normalizePath(slug) : normalizePath(`${prefix}/${slug}`)

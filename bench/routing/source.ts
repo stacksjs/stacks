@@ -19,12 +19,14 @@ export async function readSourceState(cwd: string): Promise<SourceState> {
   const revision = await git(cwd, ['rev-parse', '--verify', 'HEAD'])
   if (!revision || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(revision))
     return { revision: null, dirty: null }
+
   const status = await git(cwd, ['status', '--porcelain', '--untracked-files=normal'])
   return { revision, dirty: status === null ? null : status.length > 0 }
 }
 
 export function formatSourceState(source?: SourceState): string {
   if (!source?.revision) return 'unavailable'
+
   const state = source.dirty === true ? 'modified working tree' : source.dirty === false ? 'clean working tree' : 'working tree state unavailable'
   return `\`${source.revision}\` (${state})`
 }

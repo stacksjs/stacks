@@ -60,12 +60,14 @@ export function createAdaptiveShedder(options?: AdaptiveShedderOptions): Adaptiv
       shedCount += 1
       return { admitted: false, snapshot: snapshot() }
     }
+
     inFlight += 1
     acceptedCount += 1
     let released = false
 
     const release = (latencyMs: number, failed?: boolean): void => {
       if (released) return
+
       released = true
       inFlight = Math.max(0, inFlight - 1)
       const invalidLatency = !Number.isFinite(latencyMs) || latencyMs < 0

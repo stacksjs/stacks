@@ -43,6 +43,7 @@ export function validateDatabaseRuntimeResult(result: DatabaseRuntimeResult): vo
     throw new Error('Database runtime diagnostic has invalid Bun provenance')
   if (!result.packages?.database?.name || !result.packages.database.version || !result.packages.database.manifest)
     throw new Error('Database runtime diagnostic has invalid package provenance')
+
   if (result.source?.changedDuringRun !== false
     || !result.source.before.revision
     || result.source.before.revision !== result.source.after.revision
@@ -53,6 +54,7 @@ export function validateDatabaseRuntimeResult(result: DatabaseRuntimeResult): vo
   validateBuiltGraph(result.staticGraph.runtime, 'Database runtime graph')
   const root = result.staticGraph.root
   const runtime = result.staticGraph.runtime
+
   if (result.staticGraph.fileCountDelta !== runtime.fileCount - root.fileCount
     || result.staticGraph.byteDelta !== runtime.totalBytes - root.totalBytes
     || result.staticGraph.bytePercentChange !== ((runtime.totalBytes / root.totalBytes) - 1) * 100)
@@ -132,9 +134,11 @@ if (import.meta.main) {
   const values = Object.fromEntries(process.argv.slice(2).map((argument) => {
     const match = argument.match(/^--(input|output)=(.+)$/)
     if (!match) throw new Error(`Unknown database report option: ${argument}`)
+
     return [match[1]!, match[2]!]
   }))
   if (!values.input || !values.output)
     throw new Error('Database report requires --input and --output')
+
   console.log(await writeDatabaseRuntimeReport(values.input, values.output))
 }

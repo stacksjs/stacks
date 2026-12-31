@@ -16,6 +16,7 @@ export interface FormatOptions {
 /** Whether the report has a finding at or above `threshold` (the exit code), or a broken exception file. */
 export function failsScan(report: ScanReport, threshold: Severity | 'none'): boolean {
   if (threshold === 'none') return false
+
   return report.findings.some(finding => atLeast(finding.severity, threshold)) || report.ignoreProblems.length > 0
 }
 
@@ -29,10 +30,13 @@ export function severityCounts(findings: readonly Finding[]): Record<Severity, n
 export function formatScan(report: ScanReport, options: FormatOptions = {}): string {
   const paint = (text: string, code: string) => options.color ? `${code}${text}${RESET}` : text
   const out: string[] = []
+
   for (const severity of SEVERITIES) {
     const group = report.findings.filter(finding => finding.severity === severity)
     if (!group.length) continue
+
     out.push('', paint(`${severity.toUpperCase()} (${group.length})`, COLOR[severity]))
+
     for (const finding of group) {
       const where = finding.file ? `${finding.file}${finding.line ? `:${finding.line}` : ''}` : finding.package ?? ''
       out.push(`  ${paint(finding.rule, BOLD)}  ${finding.title}`)
@@ -42,20 +46,24 @@ export function formatScan(report: ScanReport, options: FormatOptions = {}): str
       if (finding.fix) out.push(`    ${paint(`Fix: ${finding.fix}`, DIM)}`)
     }
   }
+
   if (options.showIgnored && report.ignored.length) {
     out.push('', paint(`SET ASIDE (${report.ignored.length})`, DIM))
     for (const finding of report.ignored) out.push(`  ${finding.rule}  ${finding.file ? `${finding.file}${finding.line ? `:${finding.line}` : ''}` : finding.package ?? ''}  ${paint(`(${finding.reason})`, DIM)}`)
   }
+
   for (const problem of report.ignoreProblems) out.push('', paint(`! ${problem}`, COLOR.high))
   for (const skip of report.skipped) out.push('', paint(`- ${skip.check} not checked: ${skip.reason}`, DIM))
   const counts = severityCounts(report.findings)
   const total = report.findings.length
   out.push('')
+
   if (!total && !report.ignoreProblems.length) {
     out.push(paint(`No security findings.`, GREEN) + paint(` ${report.checks.join(', ')}; ${report.filesScanned} files${report.ignored.length ? `; ${report.ignored.length} set aside with a reason` : ''}; ${(report.durationMs / 1000).toFixed(1)}s`, DIM))
   }
   else {
     out.push(`${total} finding${total === 1 ? '' : 's'}: ${SEVERITIES.map(severity => `${counts[severity]} ${severity}`).join(', ')}` + paint(`; ${report.filesScanned} files${report.ignored.length ? `; ${report.ignored.length} set aside` : ''}; ${(report.durationMs / 1000).toFixed(1)}s`, DIM))
   }
+
   return out.join('\n').replace(/^\n/, '')
 }

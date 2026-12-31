@@ -17,6 +17,7 @@ function openUrlInBrowser(url: string): boolean {
       ? 'cmd'
       : 'xdg-open'
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
+
   try {
     const res = spawnSync(opener, args, { stdio: 'ignore' })
     return res.status === 0
@@ -39,6 +40,7 @@ export function resolveDirectMailHost(env: NodeJS.ProcessEnv = process.env): str
     configured = env.MAIL_DOMAIN ? `mail.${env.MAIL_DOMAIN}` : undefined
   if (!configured || configured === '127.0.0.1' || configured === 'localhost')
     return undefined
+
   return configured.replace(/^https?:\/\//, '').split('/')[0]?.split(':')[0]
 }
 
@@ -54,10 +56,13 @@ function shellQuote(value: string): string {
 async function resolveOperationalMailHost(): Promise<string | undefined> {
   if (process.env.MAIL_SERVER_HOST)
     return resolveDirectMailHost()
+
   const token = process.env.HCLOUD_TOKEN || process.env.HETZNER_API_TOKEN
   if (!token)
     return undefined
+
   const appName = (process.env.APP_NAME || 'stacks').toLowerCase().replace(/[^a-z0-9-]/g, '-')
+
   try {
     const response = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(`${appName}-production-app`)}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -71,9 +76,11 @@ async function resolveOperationalMailHost(): Promise<string | undefined> {
   catch {
     // Fall back to the configured mail hostname below.
   }
+
   const configured = resolveDirectMailHost()
   if (configured)
     return configured
+
   const { email, overridesReady } = await import('@stacksjs/config')
   await overridesReady.catch(() => {})
   return (email)?.domain ? `mail.${(email).domain}` : undefined
@@ -154,21 +161,27 @@ function loadMailStorageAws(options: MailStorageOptions): { profile: string, reg
 
   const home = process.env.HOME || process.env.USERPROFILE || ''
   const credentialsPath = `${home}/.aws/credentials`
+
   if ((!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) && existsSync(credentialsPath)) {
     const values: Record<string, string> = {}
     let inProfile = false
+
     for (const line of readFileSync(credentialsPath, 'utf8').split('\n')) {
       const trimmed = line.trim()
+
       if (trimmed.startsWith('[')) {
         inProfile = trimmed === `[${profile}]`
         continue
       }
+
       if (!inProfile)
         continue
+
       const separator = trimmed.indexOf('=')
       if (separator > 0)
         values[trimmed.slice(0, separator).trim()] = trimmed.slice(separator + 1).trim()
     }
+
     if (values.aws_access_key_id && values.aws_secret_access_key) {
       process.env.AWS_ACCESS_KEY_ID = values.aws_access_key_id
       process.env.AWS_SECRET_ACCESS_KEY = values.aws_secret_access_key
@@ -178,6 +191,7 @@ function loadMailStorageAws(options: MailStorageOptions): { profile: string, reg
         delete process.env.AWS_SESSION_TOKEN
     }
   }
+
   return { profile, region }
 }
 
@@ -211,6 +225,7 @@ function mailStorageNames(options?: MailStorageOptions) {
 async function resolveMailDomain(): Promise<string> {
   if (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)
     return (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)!
+
   try {
     const { email, overridesReady } = await import('@stacksjs/config')
     await overridesReady.catch(() => {})
@@ -220,6 +235,7 @@ async function resolveMailDomain(): Promise<string> {
   catch {
     // Fall back to placeholder domain when config cannot be loaded.
   }
+
   return 'example.com'
 }
 
@@ -233,6 +249,7 @@ async function mailStorageHost(options: MailStorageOptions): Promise<string> {
     throw new Error('Could not resolve the mail host. Pass --host <hostname-or-ip>.')
   if (!/^[a-zA-Z0-9._:-]+$/.test(host))
     throw new Error(`Unsafe mail host: ${host}`)
+
   return host
 }
 
@@ -251,6 +268,7 @@ function runMailStorageSsh(host: string, command: string, input?: Buffer): Buffe
     const stderr = Buffer.from(result.stderr || []).toString('utf8').trim()
     throw new Error(stderr || `SSH command failed with status ${result.status}`)
   }
+
   return Buffer.from(result.stdout || [])
 }
 
@@ -267,6 +285,7 @@ function readMailRecoveryKey(): Buffer {
   })
   if (result.status !== 0)
     throw new Error('macOS Keychain recovery-key read failed')
+
   const raw = Buffer.from(result.stdout || [])
   const text = raw.toString('ascii').trim()
   const key = /^[0-9a-f]{128}$/i.test(text)
@@ -277,11 +296,13 @@ function readMailRecoveryKey(): Buffer {
   raw.fill(0)
   if (key.length !== 64)
     throw new Error('macOS Keychain returned an invalid recovery key')
+
   return key
 }
 
 async function waitForHetznerAction(token: string, actionId: number): Promise<void> {
   const deadline = Date.now() + 120_000
+
   while (Date.now() < deadline) {
     const response = await fetch(`https://api.hetzner.cloud/v1/actions/${actionId}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -294,8 +315,10 @@ async function waitForHetznerAction(token: string, actionId: number): Promise<vo
       return
     if (data.action?.status === 'error')
       throw new Error(data.action?.error?.message || `Hetzner action ${actionId} failed`)
+
     await new Promise(resolve => setTimeout(resolve, 1000))
   }
+
   throw new Error(`Hetzner action ${actionId} timed out`)
 }
 
@@ -353,6 +376,7 @@ async function ensureMailStorageVolume(
     const createData = await createResponse.json()
     if (!createResponse.ok)
       throw new Error(createData?.error?.message || 'Hetzner volume creation failed.')
+
     volume = createData.volume
     if (createData.action?.id)
       await waitForHetznerAction(token, createData.action.id)
@@ -367,6 +391,7 @@ async function ensureMailStorageVolume(
     const attachData = await attachResponse.json()
     if (!attachResponse.ok)
       throw new Error(attachData?.error?.message || 'Hetzner volume attach failed.')
+
     await waitForHetznerAction(token, attachData.action.id)
   }
   else if (volume.server !== server.id) {
@@ -388,6 +413,7 @@ function awsErrorCode(error: unknown): string | undefined {
     const code = (error as { code?: unknown }).code
     return typeof code === 'string' ? code : undefined
   }
+
   return undefined
 }
 
@@ -447,6 +473,7 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
   const alias = names.kmsAlias
   const aliases = await request<KmsListAliasesResponse>('ListAliases', { Limit: 100 })
   let keyId = aliases.Aliases?.find(item => item.AliasName === alias)?.TargetKeyId
+
   if (!keyId) {
     const created = await request<KmsKeyResponse>('CreateKey', {
       Description: `Customer-managed key for ${names.environment} mail secrets and backups`,
@@ -461,15 +488,18 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
     keyId = created.KeyMetadata?.KeyId
     if (!keyId)
       throw new Error('AWS KMS did not return a key ID.')
+
     await request('CreateAlias', { AliasName: alias, TargetKeyId: keyId })
     await request('EnableKeyRotation', { KeyId: keyId, RotationPeriodInDays: 90 })
   }
+
   const described = await request<KmsKeyResponse>('DescribeKey', { KeyId: keyId })
   const arn = described.KeyMetadata?.Arn
   if (!arn)
     throw new Error('AWS KMS did not return a key ARN.')
 
   const secrets = new SecretsManagerClient(region)
+
   for (const secretId of [names.storageSecretId, names.resticSecretId]) {
     try {
       await secrets.updateSecret({ SecretId: secretId, KmsKeyId: arn })
@@ -479,7 +509,9 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
         throw new Error(`Could not re-encrypt secret ${secretId}: ${getErrorMessage(error)}`)
     }
   }
+
   const s3 = new S3Client(region)
+
   for (const bucket of names.encryptedBuckets) {
     try {
       await s3.putBucketEncryption(bucket, 'aws:kms', arn)
@@ -488,6 +520,7 @@ async function ensureMailKmsKey(options: MailStorageOptions): Promise<{ alias: s
       throw new Error(`Could not apply KMS encryption to ${bucket}: ${getErrorMessage(error)}`)
     }
   }
+
   return { alias, arn }
 }
 
@@ -498,6 +531,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   const bucket = names.backupsBucket
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket))
     throw new Error(`Unsafe S3 bucket name: ${bucket}`)
+
   const kms = await ensureMailKmsKey(options)
   const { AWSClient } = await import('@stacksjs/cloud')
   const { SecretsManagerClient } = await import('@stacksjs/cloud')
@@ -515,12 +549,14 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     }).toString(),
   }) as Promise<T>
   const userName = names.backupIamUser
+
   try {
     await iamRequest('GetUser', { UserName: userName })
   }
   catch (error: unknown) {
     if (awsErrorCode(error) !== 'NoSuchEntity')
       throw error
+
     await iamRequest('CreateUser', {
       UserName: userName,
       'Tags.member.1.Key': 'Application',
@@ -531,6 +567,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
       'Tags.member.3.Value': 'mail-backup',
     })
   }
+
   await iamRequest('PutUserPolicy', {
     UserName: userName,
     PolicyName: 'mail-restic-backup',
@@ -568,14 +605,17 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   const oldKeys: IamAccessKeyMember[] = listedMembers ? (Array.isArray(listedMembers) ? listedMembers : [listedMembers]) : []
   if (oldKeys.length > 0 && !options.force)
     throw new Error(`IAM user ${userName} already has a key. Pass --force to rotate it.`)
+
   if (oldKeys.length >= 2) {
     for (const old of oldKeys)
       await iamRequest('DeleteAccessKey', { UserName: userName, AccessKeyId: old.AccessKeyId })
   }
+
   const createdKey = await iamRequest<IamCreateAccessKeyResponse>('CreateAccessKey', { UserName: userName })
   const access = createdKey.CreateAccessKeyResult?.AccessKey
   if (!access?.AccessKeyId || !access?.SecretAccessKey)
     throw new Error('AWS IAM did not return the Restic access key.')
+
   const password = randomBytes(48).toString('base64url')
   const repository = `s3:s3.amazonaws.com/${bucket}/restic-mail`
   const secretId = names.resticSecretId
@@ -589,6 +629,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     createdAt: new Date().toISOString(),
   })
   const secrets = new SecretsManagerClient(region)
+
   try {
     await secrets.createSecret({
       Name: secretId,
@@ -605,6 +646,7 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   catch (error: unknown) {
     if (awsErrorCode(error) !== 'ResourceExistsException')
       throw error
+
     await secrets.updateSecret({ SecretId: secretId, KmsKeyId: kms.arn, SecretString: secretPayload })
   }
 
@@ -640,24 +682,30 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
     if (old.AccessKeyId !== access.AccessKeyId)
       await iamRequest('DeleteAccessKey', { UserName: userName, AccessKeyId: old.AccessKeyId })
   }
+
   return { repository, secretId }
 }
 
 function decodeMailStorageSecret(secretString?: string): Buffer {
   if (!secretString)
     throw new Error('The mail storage secret has no SecretString value.')
+
   let parsed: MailStorageSecret
+
   try {
     parsed = JSON.parse(secretString) as MailStorageSecret
   }
   catch {
     throw new Error('The mail storage secret is not valid JSON.')
   }
+
   if (parsed.version !== 1 || parsed.encoding !== 'base64' || typeof parsed.key !== 'string')
     throw new Error('The mail storage secret uses an unsupported format.')
+
   const key = Buffer.from(parsed.key, 'base64')
   if (key.length < 32)
     throw new Error('The mail storage key is unexpectedly short.')
+
   return key
 }
 
@@ -700,6 +748,7 @@ async function escrowMailStorageKey(
 
   if (existing && (!timingSafeEqual(existing, key))) {
     existing.fill(0)
+
     if (!options.force) {
       key.fill(0)
       throw new Error(`Secret ${secretId} already contains a different key. Pass --force to replace it.`)
@@ -735,6 +784,7 @@ async function escrowMailStorageKey(
     catch (error: unknown) {
       if (awsErrorCode(error) !== 'ResourceExistsException')
         throw error
+
       await secrets.putSecretValue({ SecretId: secretId, SecretString: JSON.stringify(payload) })
     }
   }
@@ -795,6 +845,7 @@ export function resolveProvisionEnvironment(option?: string, appEnv?: string): s
 export async function loadProvisionEnvironment(environment: string, projectRoot?: string): Promise<EmailConfig | undefined> {
   process.env.APP_ENV = environment
   const root = projectRoot ?? (await import('@stacksjs/path')).path.projectPath()
+
   try {
     const { loadDeploymentEnvironment } = await import('../deploy-environment')
     await loadDeploymentEnvironment(environment, { projectRoot: root })
@@ -822,6 +873,7 @@ export function mailCommands(buddy: CLI): void {
       // exactly as `buddy deploy` does, so the two paths provision alike.
       const named = resolveProvisionEnvironment(options.env, process.env.APP_ENV)
       const environment = named && await (await import('../declared-environments')).deployedEnvironmentName(named)
+
       if (!environment) {
         await log.error(
           'mail:provision will not guess an environment. It provisions onto a shared mail server, '
@@ -830,12 +882,16 @@ export function mailCommands(buddy: CLI): void {
         )
         process.exit(ExitCode.InvalidArgument)
       }
+
       const emailConfig = await loadProvisionEnvironment(environment)
+
       if (!emailConfig) {
         await log.error('mail:provision needs config/email.ts, and it is missing or did not load for this environment.')
         process.exit(ExitCode.FatalError)
       }
+
       const domain: string | undefined = emailConfig.domain
+
       if (!domain) {
         await log.error('config/email.ts has no `domain` - set it (e.g. domain: \'example.com\') and add `mailboxes`.')
         process.exit(ExitCode.FatalError)
@@ -844,6 +900,7 @@ export function mailCommands(buddy: CLI): void {
       // The mailboxes live on the shared mail server, which is co-located with
       // the app on the same box — so the app domain's A record is the box IP.
       let ip = options.ip
+
       if (!ip) {
         try {
           const dns = await import('node:dns')
@@ -868,9 +925,11 @@ export function mailCommands(buddy: CLI): void {
           .flatMap((box) => {
             const name = typeof box === 'string' ? box : box.email ?? box.username
             if (!name) return []
+
             return [{ address: `${name.split('@')[0]}@${domain}`, requireChange: typeof box !== 'string' && box.passwordPolicy === 'initial-change' }]
           })
         log.info(`Dry run: nothing is written to ${ip}.`)
+
         if (!serverEnabled) {
           log.warn('config/email.ts sets server.enabled: false, so a real run would provision nothing.')
         }
@@ -882,6 +941,7 @@ export function mailCommands(buddy: CLI): void {
             log.info(`Would create or update mailbox ${address} (needs MAIL_PASSWORD_${address.split('@')[0]?.toUpperCase().replace(/[^A-Z0-9]/g, '_')})${requireChange ? ' with first-login password setup on creation' : ''}`)
           log.info(`Would reconcile ${domain}'s MX, SPF, DKIM and DMARC records.`)
         }
+
         await log.flush()
         process.exit(ExitCode.Success)
       }
@@ -897,13 +957,16 @@ export function mailCommands(buddy: CLI): void {
         await log.flush()
         process.exit(ExitCode.Success)
       }
+
       await reconcileMailDns(res, ip!, log)
+
       if (res.certificateFailed) {
         log.info(`Mail: asking for the mail.${res.domain} certificate after DNS reconciliation`)
         const retried = await provisionMailTenant(ip!, log)
         if (!retried || retried.certificateFailed)
           log.warn(`Mail: verify DNS propagation and retry the certificate for mail.${res.domain}`)
       }
+
       log.success(`Mail provisioned for ${domain}. Add MAIL_PASSWORD_<LOCALPART> env vars to pin mailbox passwords.`)
       await log.flush()
       process.exit(ExitCode.Success)
@@ -927,6 +990,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'status') {
         loadEnvFiles()
+
         try {
           const host = await mailStorageHost(options)
           const output = runMailStorageSsh(host, `${mailStorageRemote} status`).toString('utf8').trim()
@@ -955,6 +1019,7 @@ export function mailCommands(buddy: CLI): void {
       if (normalized === 'volume-migrate') {
         let key: Buffer | undefined
         let prepareAttempted = false
+
         try {
           const volume = await ensureMailStorageVolume(options)
           const secret = await getMailStorageSecret(options)
@@ -987,12 +1052,14 @@ export function mailCommands(buddy: CLI): void {
         catch (error) {
           if (prepareAttempted && key) {
             const host = await mailStorageHost(options)
+
             try {
               runMailStorageSsh(host, '/usr/local/sbin/mail-volume-migrate rollback')
             }
             catch (rollbackError) {
               console.error(`Dedicated-volume rollback step failed: ${getErrorMessage(rollbackError)}`)
             }
+
             try {
               runMailStorageSsh(host, `${mailStorageRemote} unlock`, key)
             }
@@ -1000,6 +1067,7 @@ export function mailCommands(buddy: CLI): void {
               console.error(`Mail storage re-unlock failed: ${getErrorMessage(unlockError)}`)
             }
           }
+
           console.error(`Failed to migrate mail storage volume: ${getErrorMessage(error)}`)
           process.exit(ExitCode.FatalError)
         }
@@ -1011,6 +1079,7 @@ export function mailCommands(buddy: CLI): void {
       if (normalized === 'recovery-add') {
         let currentKey: Buffer | undefined
         let recoveryKey: Buffer | undefined
+
         try {
           const host = await mailStorageHost(options)
           const secret = await getMailStorageSecret(options)
@@ -1105,6 +1174,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'recovery-verify') {
         let key: Buffer | undefined
+
         try {
           const host = await mailStorageHost(options)
           key = readMailRecoveryKey()
@@ -1127,10 +1197,12 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'slot-remove') {
         let key: Buffer | undefined
+
         try {
           const slot = Number.parseInt(options.slot || '', 10)
           if (!Number.isInteger(slot) || slot < 1 || slot > 31)
             throw new Error('Pass a non-primary keyslot from 1 through 31.')
+
           const host = await mailStorageHost(options)
           const secret = await getMailStorageSecret(options)
           key = secret.key
@@ -1204,6 +1276,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'key-verify') {
         let key: Buffer | undefined
+
         try {
           const host = await mailStorageHost(options)
           const secret = await getMailStorageSecret(options)
@@ -1227,6 +1300,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'unlock') {
         let key: Buffer | undefined
+
         try {
           const host = await mailStorageHost(options)
           const secret = await getMailStorageSecret(options)
@@ -1247,6 +1321,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'machine-bind') {
         let key: Buffer | undefined
+
         try {
           const host = await mailStorageHost(options)
           const secret = await getMailStorageSecret(options)
@@ -1270,6 +1345,7 @@ export function mailCommands(buddy: CLI): void {
 
       if (normalized === 'lock') {
         loadEnvFiles()
+
         try {
           const host = await mailStorageHost(options)
           const output = runMailStorageSsh(host, `${mailStorageRemote} lock`).toString('utf8').trim()
@@ -1313,6 +1389,7 @@ export function mailCommands(buddy: CLI): void {
             const object = await s3.headObject(bucket, objectKey)
             if (!object?.ContentLength || object.ContentLength < 1024 * 1024)
               throw new Error('The uploaded LUKS header size did not verify.')
+
             const rawS3 = new AWSClient()
             const head = await rawS3.request({
               service: 's3',
@@ -1324,6 +1401,7 @@ export function mailCommands(buddy: CLI): void {
             const encryption = head?.headers?.['x-amz-server-side-encryption']
             if (encryption !== 'aws:kms')
               throw new Error(`The LUKS header object reported unexpected encryption: ${encryption || 'none'}`)
+
             const keyId = head?.headers?.['x-amz-server-side-encryption-aws-kms-key-id']
             if (keyId !== kms.arn)
               throw new Error(`The LUKS header object used an unexpected KMS key: ${keyId || 'none'}`)
@@ -1340,6 +1418,7 @@ export function mailCommands(buddy: CLI): void {
         }
 
         loadEnvFiles()
+
         try {
           const host = await mailStorageHost(options)
           const output = runMailStorageSsh(
@@ -1367,6 +1446,7 @@ export function mailCommands(buddy: CLI): void {
       if (normalized === 'externalize') {
         let configured = false
         let key: Buffer | undefined
+
         try {
           const escrow = await escrowMailStorageKey(options)
           const secret = await getMailStorageSecret(options)
@@ -1392,6 +1472,7 @@ export function mailCommands(buddy: CLI): void {
               console.error(`Automatic rollback also failed: ${getErrorMessage(rollbackError)}`)
             }
           }
+
           console.error(`Failed to externalize mail storage: ${getErrorMessage(error)}`)
           process.exit(ExitCode.FatalError)
         }
@@ -1468,12 +1549,14 @@ export function mailCommands(buddy: CLI): void {
           await log.error('Usage: buddy mail:users add <email> --password-stdin')
           process.exit(ExitCode.InvalidArgument)
         }
+
         try {
           const settings = await mailboxUserSettings()
           // Refuse external backends before reading a secret or constructing AWS clients.
           resolveMailUserBackend(settings)
           if (options?.password !== undefined || !options?.passwordStdin || process.stdin.isTTY)
             throw new Error('Pipe a password from your secret manager using --password-stdin. Password arguments and generated credential output are no longer supported.')
+
           await addMailUser(email, await Bun.stdin.text(), settings)
           log.success(`User ${email} added successfully!`)
           await log.flush()
@@ -1489,6 +1572,7 @@ export function mailCommands(buddy: CLI): void {
           await log.error('Usage: buddy mail:users delete <email>')
           process.exit(ExitCode.InvalidArgument)
         }
+
         try {
           const { client, table } = await mailUserClient(await mailboxUserSettings())
           await client.deleteItem({
@@ -1708,11 +1792,13 @@ export function mailCommands(buddy: CLI): void {
       loadEnvFiles()
 
       const directHost = await resolveOperationalMailHost()
+
       if (directHost) {
         const lines = sanitizeLineCount(options.lines)
         const filter = options.filter ? options.filter.replace(/[^a-zA-Z0-9_.@\s-]/g, '') : ''
         const followFlag = options.follow ? ' -f' : ''
         const command = `journalctl -u mail --no-pager${followFlag} -n ${lines}${filter ? ` | grep --line-buffered -iE ${shellQuote(filter)}` : ''}`
+
         try {
           if (options.follow) {
             const proc = Bun.spawn(
@@ -1722,6 +1808,7 @@ export function mailCommands(buddy: CLI): void {
             const code = await proc.exited
             process.exit(code === 0 ? ExitCode.Success : ExitCode.FatalError)
           }
+
           const output = execFileSync(
             'ssh',
             ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', `root@${directHost}`, command],
@@ -1754,6 +1841,7 @@ export function mailCommands(buddy: CLI): void {
         })
 
         const instanceId = data.Reservations?.[0]?.Instances?.[0]?.InstanceId
+
         if (!instanceId) {
           await log.error('No running mail server found.')
           log.info(`Looked for instances tagged: ${appName}-mail-server`)
@@ -1786,6 +1874,7 @@ export function mailCommands(buddy: CLI): void {
           if (result.output) {
             // Clear and print
             const logLines = result.output.trim().split('\n')
+
             for (const line of logLines) {
               // Color code different log levels
               if (line.includes('error') || line.includes('Error') || line.includes('AUTH failed')) {
@@ -1812,6 +1901,7 @@ export function mailCommands(buddy: CLI): void {
         console.log('')
 
         const fetched = await fetchLogs()
+
         if (!fetched && !options.follow) {
           await log.flush()
           process.exit(ExitCode.FatalError)
@@ -1823,6 +1913,7 @@ export function mailCommands(buddy: CLI): void {
           let polling = false
           const poll = setInterval(() => {
             if (polling) return
+
             polling = true
             console.log('')
             fetchLogs()
@@ -1854,8 +1945,10 @@ export function mailCommands(buddy: CLI): void {
       loadEnvFiles()
 
       const directHost = await resolveOperationalMailHost()
+
       if (directHost) {
         const command = 'set -eu; systemctl is-active --quiet mail; systemctl is-enabled --quiet mail-health.timer; systemctl is-active --quiet mail-health.timer; test -x /usr/local/sbin/mail-protocol-health-check || { echo "Protocol monitoring is missing. Deploy the current mail release."; exit 1; }; systemctl start mail-health.service; systemctl show mail-health.service -p Result -p ExecMainStatus; cat /var/lib/mail-health/public/status.json'
+
         try {
           const output = execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', `root@${directHost}`, command], { encoding: 'utf8' })
           console.log(output)
@@ -1883,6 +1976,7 @@ export function mailCommands(buddy: CLI): void {
         })
 
         const instanceId = data.Reservations?.[0]?.Instances?.[0]?.InstanceId
+
         if (!instanceId) {
           await log.error('No running mail server found.')
           log.info(`Looked for instances tagged: ${appName}-mail-server`)
@@ -1913,6 +2007,7 @@ export function mailCommands(buddy: CLI): void {
           for (const line of result.output.trim().split('\n')) {
             console.log(`  ${line}`)
           }
+
           console.log('')
           await log.flush()
           process.exit(ExitCode.Success)
@@ -1961,6 +2056,7 @@ export function mailCommands(buddy: CLI): void {
           await log.error(`Unknown provider: ${provider}. Use 'aws' or 'hetzner'.`)
           process.exit(ExitCode.FatalError)
         }
+
         return
       }
 
@@ -1970,6 +2066,7 @@ export function mailCommands(buddy: CLI): void {
       if (provider === 'hetzner') {
         // For Hetzner, SSH directly
         const hetznerToken = process.env.HETZNER_API_TOKEN
+
         if (!hetznerToken) {
           await log.error('HETZNER_API_TOKEN not set')
           process.exit(ExitCode.FatalError)
@@ -1984,10 +2081,12 @@ export function mailCommands(buddy: CLI): void {
               headers: { Authorization: `Bearer ${hetznerToken}` },
               signal: AbortSignal.timeout(15_000),
             })
+
             if (!byIdRes.ok) {
               await log.error(`Hetzner API returned HTTP ${byIdRes.status} for server ${options.serverId}`)
               process.exit(ExitCode.FatalError)
             }
+
             const byIdData = await byIdRes.json() as { server?: { name?: string, public_net?: { ipv4?: { ip?: string } } } }
             targetIp = byIdData.server?.public_net?.ipv4?.ip
             targetName = byIdData.server?.name
@@ -1997,10 +2096,12 @@ export function mailCommands(buddy: CLI): void {
               headers: { Authorization: `Bearer ${hetznerToken}` },
               signal: AbortSignal.timeout(15_000),
             })
+
             if (!res.ok) {
               await log.error(`Hetzner API returned HTTP ${res.status}`)
               process.exit(ExitCode.FatalError)
             }
+
             const data = await res.json() as { servers?: Array<{ name?: string, public_net?: { ipv4?: { ip?: string } } }> }
             targetIp = data.servers?.[0]?.public_net?.ipv4?.ip
             targetName = data.servers?.[0]?.name
@@ -2010,10 +2111,12 @@ export function mailCommands(buddy: CLI): void {
                 headers: { Authorization: `Bearer ${hetznerToken}` },
                 signal: AbortSignal.timeout(15_000),
               })
+
               if (!allRes.ok) {
                 await log.error(`Hetzner API returned HTTP ${allRes.status}`)
                 process.exit(ExitCode.FatalError)
               }
+
               const allData = await allRes.json() as { servers?: Array<{ name?: string, public_net?: { ipv4?: { ip?: string } } }> }
               const mailServer = allData.servers?.find(s => s.name?.includes('mail'))
               targetIp = mailServer?.public_net?.ipv4?.ip
@@ -2061,6 +2164,7 @@ export function mailCommands(buddy: CLI): void {
 
         const instance = data.Reservations?.[0]?.Instances?.[0]
         const instanceId = instance?.InstanceId
+
         if (!instanceId) {
           await log.error('No running mail server found.')
           process.exit(ExitCode.FatalError)
@@ -2121,6 +2225,7 @@ export function mailCommands(buddy: CLI): void {
       if (generated.length > 0) {
         console.log('')
         log.warn('Generated missing passwords. Add these to .env.production:')
+
         for (const line of generated) {
           console.log(`  ${line}`)
         }
@@ -2136,9 +2241,11 @@ export function mailCommands(buddy: CLI): void {
       console.log(`  Domain:      ${domain}`)
       console.log('')
       console.log('  Mailboxes:')
+
       for (const [name, user] of Object.entries(users)) {
         console.log(`    ${name} (${user.email})`)
       }
+
       console.log('')
       console.log('  Relaying through AWS SES')
       console.log('==========================================================')
@@ -2253,6 +2360,7 @@ export function resolveMailBinary(root: string = process.cwd()): string | undefi
   }
 
   const home = process.env.HOME || homedir()
+
   for (const name of ['mail', 'mail-server']) {
     const globalBin = join(home, '.local', 'share', 'pantry', 'global', 'bin', name)
     if (existsSync(globalBin) && isMailServer(globalBin))
@@ -2430,6 +2538,7 @@ async function runLocalMailCatcher(options: { smtpPort: number, uiPort: number, 
  */
 function loadEnvFiles(): void {
   const envPath = '.env.production'
+
   if (existsSync(envPath)) {
     // Decrypt on the way in. This used to slice the file on `=` and assign the
     // raw right-hand side, which for an `encrypted:v2:...` value is the
@@ -2447,8 +2556,10 @@ function loadEnvFiles(): void {
       // stay ciphertext, which the caller reports rather than prints as a
       // usable secret.
       const content = readFileSync(envPath, 'utf-8')
+
       for (const line of content.split('\n')) {
         const eq = line.indexOf('=')
+
         if (eq > 0 && !line.startsWith('#')) {
           const key = line.slice(0, eq).trim()
           const value = line.slice(eq + 1).trim()
@@ -2464,17 +2575,21 @@ function loadEnvFiles(): void {
   if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
     const home = process.env.HOME || process.env.USERPROFILE || ''
     const awsCredsPath = `${home}/.aws/credentials`
+
     if (existsSync(awsCredsPath)) {
       const credsContent = readFileSync(awsCredsPath, 'utf-8')
       const profile = process.env.AWS_PROFILE || 'default'
       const lines = credsContent.split('\n')
       let inProfile = false
+
       for (const line of lines) {
         const trimmed = line.trim()
+
         if (trimmed.startsWith('[')) {
           inProfile = trimmed === `[${profile}]`
           continue
         }
+
         if (inProfile && trimmed.includes('=')) {
           const eq = trimmed.indexOf('=')
           const key = trimmed.slice(0, eq).trim()
@@ -2541,6 +2656,7 @@ async function requestAwsPort25(
       })
 
       const instance = data.Reservations?.[0]?.Instances?.[0]
+
       if (instance) {
         instanceId = instanceId || instance.InstanceId
         elasticIp = elasticIp || instance.PublicIpAddress
@@ -2611,6 +2727,7 @@ async function requestAwsPort25(
   // Also set up Reverse DNS via the EC2 API (this is separate and always available)
   if (elasticIp) {
     log.info('Setting up reverse DNS (rDNS) for Elastic IP...')
+
     try {
       // First, get the allocation ID for the Elastic IP
       const allocResult = execFileSync(
@@ -2664,6 +2781,7 @@ async function requestAwsPort25(
   console.log('')
 
   const formUrl = 'https://console.aws.amazon.com/support/contacts#/rdns-limits'
+
   if (openUrlInBrowser(formUrl)) {
     log.info(`Opened: ${formUrl}`)
   } else {
@@ -2690,6 +2808,7 @@ async function requestHetznerPort25(
   domain: string,
 ): Promise<void> {
   const hetznerToken = process.env.HETZNER_API_TOKEN
+
   if (!hetznerToken) {
     await log.error('HETZNER_API_TOKEN not set. Add it to .env or set it as an environment variable.')
     process.exit(ExitCode.FatalError)
@@ -2740,6 +2859,7 @@ async function requestHetznerPort25(
   // Step 1: Set reverse DNS on the server IP
   if (serverId && serverIp) {
     log.info('Setting reverse DNS...')
+
     try {
       const rdnsRes = await fetch(
         `https://api.hetzner.cloud/v1/servers/${serverId}/actions/change_dns_ptr`,
@@ -2790,6 +2910,7 @@ async function requestHetznerPort25(
 
   // Try to open the console
   const consoleUrl = 'https://console.hetzner.cloud'
+
   if (openUrlInBrowser(consoleUrl)) {
     log.info(`Opened: ${consoleUrl}`)
   } else {

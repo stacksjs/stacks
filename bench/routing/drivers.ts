@@ -71,6 +71,7 @@ export interface Driver {
 function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new Error(`oha output has invalid ${label}`)
+
   return value as Record<string, unknown>
 }
 
@@ -78,12 +79,14 @@ function finite(value: unknown, label: string, nullable = false): number | null 
   if (nullable && value == null) return null
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     throw new Error(`oha output has invalid ${label}`)
+
   return value
 }
 
 function count(value: unknown, label: string): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0)
     throw new Error(`oha output has invalid ${label}`)
+
   return value as number
 }
 
@@ -99,13 +102,16 @@ export function parseOhaOutput(raw: string): LoadResult {
 
   let ok = 0
   let bad = 0
+
   for (const [code, value] of Object.entries(codes)) {
     if (!/^\d{3}$/.test(code))
       throw new Error(`oha output has invalid HTTP status ${code}`)
+
     const requests = count(value, `HTTP ${code} count`)
     if (Number(code) === 200) ok += requests
     else bad += requests
   }
+
   const transportErrors = Object.entries(transport)
     .reduce((sum, [name, value]) => sum + count(value, `${name} error count`), 0)
 
@@ -158,6 +164,7 @@ async function capture(cmd: string[], env?: Record<string, string>): Promise<str
   ])
   if (code !== 0)
     throw new Error(`${cmd[0]} exited ${code}: ${err.trim() || out.trim()}`)
+
   return out
 }
 
@@ -172,10 +179,12 @@ async function commandVersion(command: string): Promise<string | null> {
 
 function methodArgs(req: LoadRequest, methodFlag: string, bodyFlag: string, headerFlag: string): string[] {
   const args: string[] = []
+
   if (req.method !== 'GET') {
     args.push(methodFlag, req.method)
     if (req.body != null) args.push(bodyFlag, req.body)
   }
+
   for (const [name, value] of Object.entries(req.headers))
     args.push(headerFlag, `${name}: ${value}`)
   return args
@@ -204,6 +213,7 @@ const oha: Driver = {
     if (req.warmupSeconds > 0) {
       await capture(ohaArgs(req, req.warmupSeconds))
     }
+
     const raw = await capture(ohaArgs(req, req.durationSeconds))
     return parseOhaOutput(raw)
   },
@@ -345,11 +355,14 @@ export async function pickDriver(preferred?: string): Promise<Driver> {
       throw new Error(`Unknown load driver '${preferred}'. Known: ${DRIVERS.map(d => d.name).join(', ')}`)
     if (!(await named.isAvailable()))
       throw new Error(`Load driver '${preferred}' is not installed`)
+
     return named
   }
+
   for (const driver of DRIVERS) {
     if (await driver.isAvailable())
       return driver
   }
+
   throw new Error('No load driver available')
 }

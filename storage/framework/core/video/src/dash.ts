@@ -169,6 +169,7 @@ export function createDashManifest(
       videoCodec: defaultVideoCodec,
       audioCodec: defaultAudioCodec,
     }))
+
     if (defaultAudioBitrate === undefined) {
       const maxAudio = Math.max(0, ...plan.renditions.map(r => r.audioBitrate))
       if (maxAudio > 0)
@@ -179,13 +180,16 @@ export function createDashManifest(
     variants = [...planOrVariants]
     if (!variants.length)
       throw new TypeError('DASH manifest requires at least one variant')
+
     defaultVideoCodec = defaultVideoCodec ?? variants[0]?.videoCodec ?? 'h264'
     defaultAudioCodec = defaultAudioCodec ?? variants.find(v => v.audioCodec)?.audioCodec
+
     if (defaultAudioBitrate === undefined) {
       const bitrates = variants.map(v => v.audioBitrate ?? 0).filter(b => b > 0)
       if (bitrates.length)
         defaultAudioBitrate = Math.max(...bitrates)
     }
+
     hasAudio = hasAudio ?? Boolean(defaultAudioCodec || (defaultAudioBitrate && defaultAudioBitrate > 0))
   }
 
@@ -258,6 +262,7 @@ export function createDashManifest(
       repAttrs.push(`frameRate="${Number(variant.frameRate.toFixed(3))}"`)
 
     const repUrl = variant.baseUrl ?? options.uri?.(variant, index)
+
     if (variant.initialization || variant.media) {
       const initAttr = variant.initialization ? ` initialization="${escapeXml(variant.initialization)}"` : ''
       const mediaAttr = variant.media ? ` media="${escapeXml(variant.media)}"` : ''
@@ -283,11 +288,13 @@ export function createDashManifest(
     const audioBw = Number.isFinite(rawAudioBw) && rawAudioBw > 0 ? rawAudioBw : 128_000
     const audioLang = options.audioLanguage ?? 'und'
     lines.push(`    <AdaptationSet id="1" contentType="audio" mimeType="${escapeXml(audioMimeType)}" lang="${escapeXml(audioLang)}" segmentAlignment="true" startWithSAP="1">`)
+
     if (useTemplates && !options.audioBaseUrl) {
       const initTpl = options.audioInitializationTemplate ?? 'audio/init.mp4'
       const mediaTpl = options.audioMediaTemplate ?? 'audio/seg-$Number$.m4s'
       lines.push(`      <SegmentTemplate timescale="${timescale}" duration="${scaledSegDur}" initialization="${escapeXml(initTpl)}" media="${escapeXml(mediaTpl)}" startNumber="1"/>`)
     }
+
     if (options.audioBaseUrl) {
       lines.push(`      <Representation id="audio" bandwidth="${Math.round(audioBw)}" codecs="${escapeXml(audioCodecStr)}">`)
       lines.push(`        <BaseURL>${escapeXml(options.audioBaseUrl)}</BaseURL>`)
@@ -296,6 +303,7 @@ export function createDashManifest(
     else {
       lines.push(`      <Representation id="audio" bandwidth="${Math.round(audioBw)}" codecs="${escapeXml(audioCodecStr)}"/>`)
     }
+
     lines.push('    </AdaptationSet>')
   }
 

@@ -31,15 +31,18 @@ export interface MarketingListSummary {
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const getter = 'get' in record && typeof (record as { get?: unknown }).get === 'function'
     ? (record as { get: (key: string) => unknown }).get.bind(record)
     : null
   const obj = record as Record<string, unknown>
+
   for (const key of keys) {
     const result = getter ? getter(key) : obj[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -65,15 +68,18 @@ function status(input: unknown): MarketingListStatus {
 
 function countsByList(rows: readonly unknown[]): Map<string, Record<string, number>> {
   const counts = new Map<string, Record<string, number>>()
+
   for (const row of rows) {
     const listId = text(value(row, 'email_list_id', 'emailListId'))
     const state = text(value(row, 'status')).toLowerCase()
     if (!listId || !state)
       continue
+
     const current = counts.get(listId) || {}
     current[state] = number(value(row, 'count'))
     counts.set(listId, current)
   }
+
   return counts
 }
 
@@ -173,5 +179,6 @@ export function validateMarketingListWriteData(data: ReturnType<typeof marketing
     return 'List slug must be between 1 and 120 characters.'
   if (data.description.length > 500)
     return 'List description must be 500 characters or fewer.'
+
   return ''
 }

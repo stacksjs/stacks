@@ -50,6 +50,7 @@ type _OwnerType = Expect<Equal<WebhookOwner['type'], WebhookOwnerType>>
 
 // Discriminated BroadcastNotificationResult
 declare const broadcastRes: BroadcastNotificationResult
+
 if (broadcastRes.delivered) {
   const _noReason: undefined = broadcastRes.reason
   void _noReason

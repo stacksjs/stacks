@@ -21,18 +21,21 @@ function value(record: unknown, key: string): unknown {
     return undefined
   if ('get' in record && typeof (record as { get?: unknown }).get === 'function')
     return (record as { get: (k: string) => unknown }).get(key)
+
   return (record as Record<string, unknown>)[key]
 }
 
 function text(input: unknown): string {
   if (input === null || input === undefined)
     return ''
+
   return String(input)
 }
 
 function count(input: unknown): number {
   if (typeof input !== 'number' && !(typeof input === 'string' && /^\d+$/.test(input.trim())))
     return 0
+
   const parsed = Number(input)
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0
 }

@@ -37,6 +37,7 @@ export function issueScopedToken(options: {
   expiresInDays?: number
   now?: Date
 }): IssuedScopedToken {
+
   const ns = (options.namespace || 'stx_live').replace(/[^a-z0-9_]/gi, '').slice(0, 16) || 'stx_live'
   const keyId = randomBytes(4).toString('hex')
   const secret = randomBytes(24).toString('base64url')
@@ -90,10 +91,12 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
 function digestMatches(aHex: string, bHex: string): boolean {
   if (!SHA256_HEX_RE.test(aHex) || !SHA256_HEX_RE.test(bHex))
     return false
+
   const bufA = Buffer.from(aHex, 'hex')
   const bufB = Buffer.from(bHex, 'hex')
   if (bufA.length !== 32 || bufB.length !== 32)
     return false
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -136,6 +139,7 @@ export function hasTokenScope(record: Pick<ScopedTokenRecord, 'scopes'>, require
     return true
   if (record.scopes.includes(requiredScope))
     return true
+
   const domain = requiredScope.split(':')[0]
   return Boolean(domain && record.scopes.includes(`${domain}:*`))
 }

@@ -11,9 +11,11 @@ function toTimestampMs(value: string | Date | null | undefined): number | null {
     return null
   if (value instanceof Date)
     return Number.isFinite(value.getTime()) ? value.getTime() : null
+
   const sqlParsed = parseSqlDateTime(value)
   if (sqlParsed && Number.isFinite(sqlParsed.getTime()))
     return sqlParsed.getTime()
+
   const parsed = new Date(value)
   return Number.isFinite(parsed.getTime()) ? parsed.getTime() : null
 }
@@ -21,6 +23,7 @@ function toTimestampMs(value: string | Date | null | undefined): number | null {
 function normalizeTagList(tags: readonly string[] | undefined): string[] {
   if (!Array.isArray(tags))
     return []
+
   return [...new Set(tags.map(tag => String(tag).trim().toLowerCase()).filter(Boolean))]
 }
 
@@ -33,11 +36,14 @@ function getNestedValue(attributes: Readonly<Record<string, unknown>> | undefine
     return undefined
 
   let cursor: unknown = attributes
+
   for (const part of field.split('.')) {
     if (!cursor || typeof cursor !== 'object' || !Object.hasOwn(cursor, part))
       return undefined
+
     cursor = (cursor as Record<string, unknown>)[part]
   }
+
   return cursor
 }
 
@@ -61,6 +67,7 @@ export function evaluateAttributePredicate(
     case 'contains':
       if (Array.isArray(actual))
         return actual.includes(expected)
+
       return typeof actual === 'string' && expected !== undefined && expected !== null && actual.toLowerCase().includes(String(expected).toLowerCase())
     case 'startsWith':
       return typeof actual === 'string' && expected !== undefined && expected !== null && actual.toLowerCase().startsWith(String(expected).toLowerCase())
@@ -124,6 +131,7 @@ function validPredicate(predicate: unknown): boolean {
     return false
 
   const scalar = (v: unknown) => typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v)
+
   switch (op) {
     case 'exists':
     case 'notExists':
@@ -152,6 +160,7 @@ function validPredicate(predicate: unknown): boolean {
 function validStoredSegment(segment: object): boolean {
   if (Object.getPrototypeOf(segment) !== Object.prototype && Object.getPrototypeOf(segment) !== null)
     return false
+
   return Object.entries(segment).every(([key, value]) => {
     switch (key) {
       case 'tags':
@@ -178,16 +187,20 @@ function validStoredSegment(segment: object): boolean {
 export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFilter {
   if (raw == null)
     return {}
+
   const invalid = (): SegmentFilter => {
     if (strict)
       throw new Error('[newsletter] Invalid stored campaign segment')
+
     return {}
   }
 
   let decoded = raw
+
   if (typeof raw === 'string') {
     if (!raw.trim())
       return {}
+
     try {
       decoded = JSON.parse(raw)
     }
@@ -195,8 +208,10 @@ export function parseSegmentDefinition(raw: unknown, strict = false): SegmentFil
       return invalid()
     }
   }
+
   if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded) || (strict && !validStoredSegment(decoded)))
     return invalid()
+
   return normalizeSegmentFilter({ segment: decoded as SegmentFilter })
 }
 
@@ -220,6 +235,7 @@ export function matchesSegment(
     return false
 
   const requiredTags = normalizeTagList(filter.tags)
+
   if (requiredTags.length > 0) {
     const mode = filter.tagsMatch ?? 'all'
     const matched = mode === 'any'
@@ -238,6 +254,7 @@ export function matchesSegment(
 
   const afterMs = toTimestampMs(filter.subscribedAfter)
   const beforeMs = toTimestampMs(filter.subscribedBefore)
+
   if (afterMs !== null || beforeMs !== null) {
     const joinedMs = toTimestampMs(recipient.subscribedAt)
     if (joinedMs === null)
@@ -288,6 +305,7 @@ export interface ResolveCampaignRecipientsOptions {
 function parseRowTags(value: unknown): string[] {
   if (Array.isArray(value))
     return value.map(String)
+
   if (typeof value === 'string' && value.trim()) {
     try {
       const parsed = JSON.parse(value)
@@ -298,12 +316,14 @@ function parseRowTags(value: unknown): string[] {
       return value.split(',').map(part => part.trim()).filter(Boolean)
     }
   }
+
   return []
 }
 
 function parseRowObject(value: unknown): Record<string, unknown> {
   if (value && typeof value === 'object' && !Array.isArray(value))
     return value as Record<string, unknown>
+
   if (typeof value === 'string' && value.trim()) {
     try {
       const parsed = JSON.parse(value)
@@ -314,6 +334,7 @@ function parseRowObject(value: unknown): Record<string, unknown> {
       return {}
     }
   }
+
   return {}
 }
 
@@ -332,11 +353,13 @@ function lookupExternalMetadata(
     return undefined
   if (isReadonlyMetadataMap(source))
     return source.get(subscriberId) ?? source.get(email) ?? source.get(String(subscriberId))
+
   const idKey = String(subscriberId)
   if (Object.hasOwn(source, email))
     return source[email]
   if (Object.hasOwn(source, idKey))
     return source[idKey]
+
   return undefined
 }
 
@@ -403,6 +426,7 @@ export async function resolveCampaignRecipients(
   const excludedSubscriberIds = new Set<number>()
   const excludeListIds = filter.excludeListIds ?? []
   const BATCH_SIZE = 500
+
   for (let i = 0; i < excludeListIds.length; i += BATCH_SIZE) {
     const batch = excludeListIds.slice(i, i + BATCH_SIZE)
     const excludedRows = await db
@@ -433,6 +457,7 @@ export async function resolveCampaignRecipients(
   )]
 
   const subscriberById = new Map<number, SubscriberLookupRow>()
+
   for (let i = 0; i < candidateSubscriberIds.length; i += BATCH_SIZE) {
     const batch = candidateSubscriberIds.slice(i, i + BATCH_SIZE)
     const subscriberRows = await db

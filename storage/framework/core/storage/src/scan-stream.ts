@@ -56,10 +56,12 @@ export function lockstepTee(source: ReadableStream<Uint8Array>): [ReadableStream
 
   async function chunk(branch: number): Promise<ReadResult> {
     const k = next[branch] ?? 0
+
     while (true) {
       if (cancelled[branch]) return { done: true, value: undefined }
       if (failure) throw failure
       if (current && current.n === k) return current.result
+
       if (!reading && k === lastRead + 1 && consumedBy(0, lastRead) && consumedBy(1, lastRead)) {
         reading = (async () => {
           try {
@@ -76,6 +78,7 @@ export function lockstepTee(source: ReadableStream<Uint8Array>): [ReadableStream
           }
         })()
       }
+
       await new Promise<void>(resolve => wake.push(resolve))
     }
   }
@@ -83,12 +86,14 @@ export function lockstepTee(source: ReadableStream<Uint8Array>): [ReadableStream
   const branch = (i: number): ReadableStream<Uint8Array> => new ReadableStream<Uint8Array>({
     async pull(controller) {
       const result = await chunk(i)
+
       if (result.done) {
         next[i] = (next[i] ?? 0) + 1
         notify()
         controller.close()
         return
       }
+
       next[i] = (next[i] ?? 0) + 1
       controller.enqueue(result.value)
       notify()
@@ -185,11 +190,13 @@ export async function scanningPutStream(
     await discard(adapter, staged)
     if (scanned.verdict === 'error' && aborter.signal.aborted && !putOptions.signal?.aborted)
       throw new MalwareScanError(scanned, { surface: 'storage' })
+
     throw written.reason
   }
 
   if (scanned.verdict === 'infected' || scanned.verdict === 'suspicious') {
     let quarantineId: string | undefined
+
     if (scanOptions.quarantine !== false && typeof adapter.getStream === 'function') {
       try {
         const record = await quarantine(await adapter.getStream(staged), scanned, {
@@ -204,6 +211,7 @@ export async function scanningPutStream(
         void Promise.resolve(log.error(`[storage] could not quarantine a detected upload: ${(error as Error).message}`)).catch(() => {})
       }
     }
+
     await discard(adapter, staged)
     void Promise.resolve(log.warn(`[malware] refused stream to ${path}: ${scanned.signature ?? scanned.verdict}${quarantineId ? ` (quarantine ${quarantineId})` : ''}`)).catch(() => {})
     throw new MalwareDetectedError(scanned, { surface: 'storage', quarantineId, intendedPath: `${context.disk ?? 'disk'}:${path}` })

@@ -39,11 +39,14 @@ export function modelFilterValue(value: unknown): ModelListFilterValue | null {
     return String(value) === '' ? null : String(value)
   if (!isRecord(value))
     return null
+
   const keys = Object.keys(value)
+
   if (keys.length === 1 && keys[0] === 'in') {
     const list = Array.isArray(value.in) ? value.in.filter(item => typeof item === 'string' || typeof item === 'number').map(String).filter(item => item !== '') : []
     return list.length > 0 ? { in: [...new Set(list)] } : null
   }
+
   if (keys.length > 0 && keys.every(key => key === 'from' || key === 'to')) {
     const range: { from?: string, to?: string } = {}
     if (typeof value.from === 'string' && value.from !== '')
@@ -52,16 +55,20 @@ export function modelFilterValue(value: unknown): ModelListFilterValue | null {
       range.to = value.to
     return range.from !== undefined || range.to !== undefined ? range : null
   }
+
   if (keys.length > 0 && keys.every(key => key === 'min' || key === 'max')) {
     const range: { min?: number, max?: number } = {}
+
     for (const edge of ['min', 'max'] as const) {
       const amount = value[edge]
       const number = typeof amount === 'number' ? amount : typeof amount === 'string' && amount.trim() !== '' ? Number(amount) : Number.NaN
       if (Number.isFinite(number))
         range[edge] = number
     }
+
     return range.min !== undefined || range.max !== undefined ? range : null
   }
+
   return null
 }
 
@@ -73,11 +80,13 @@ export function modelFilterIsSet(value: ModelListFilterValue | undefined | null)
 /** The filters that narrow something, as the list sends them and its address carries them. */
 export function modelFiltersSet(values: ModelListFilterValues): ModelListFilterValues {
   const out: ModelListFilterValues = {}
+
   for (const [column, value] of Object.entries(values)) {
     const read = modelFilterValue(value)
     if (read !== null)
       out[column] = read
   }
+
   return out
 }
 
@@ -85,6 +94,7 @@ export function modelFiltersSet(values: ModelListFilterValues): ModelListFilterV
 export function modelFilterChosen(value: ModelListFilterValue | undefined): string[] {
   if (typeof value === 'string')
     return value === '' ? [] : [value]
+
   return value && 'in' in value ? value.in : []
 }
 
@@ -109,6 +119,7 @@ function startOfDay(day: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
   if (!match)
     return null
+
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   return Number.isNaN(date.getTime()) || modelFilterDay(date) !== day ? null : date
 }
@@ -128,6 +139,7 @@ export function modelFilterRange(kind: 'date' | 'datetime', from: string, to: st
     return ''
   if (kind === 'date')
     return { ...(first ? { from } : {}), ...(last ? { to } : {}) }
+
   const range: { from?: string, to?: string } = {}
   if (first)
     range.from = first.toISOString()
@@ -140,9 +152,11 @@ export function modelFilterRange(kind: 'date' | 'datetime', from: string, to: st
 export function modelFilterDays(kind: 'date' | 'datetime', value: ModelListFilterValue | undefined): { from: string, to: string } {
   if (!value || typeof value === 'string' || !('from' in value || 'to' in value))
     return { from: '', to: '' }
+
   const range = value as { from?: string, to?: string }
   if (kind === 'date')
     return { from: range.from ?? '', to: range.to ?? '' }
+
   const from = range.from ? new Date(range.from) : null
   const to = range.to ? new Date(range.to) : null
   return {
@@ -168,6 +182,7 @@ export function modelFilterPresetDays(preset: ModelFilterPreset, now: Date = new
     return { from: today, to: today }
   if (preset === 'week')
     return { from: modelFilterDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to: today }
+
   return { from: modelFilterDay(new Date(now.getFullYear(), now.getMonth(), 1)), to: today }
 }
 
@@ -188,21 +203,26 @@ export function modelFilterSummary(filter: ModelListFilter | undefined, value: M
       return names[stored] ?? `#${stored}`
     if (filter?.kind === 'boolean')
       return ['true', '1', 'yes'].includes(stored.toLowerCase()) ? 'Yes' : 'No'
+
     return filter?.options?.find(option => option.value === stored)?.label ?? names[stored] ?? stored
   }
   if (typeof value === 'string')
     return worded(value)
   if ('in' in value)
     return value.in.map(worded).join(', ')
+
   if ('from' in value || 'to' in value) {
     const days = modelFilterDays(filter?.kind === 'date' ? 'date' : 'datetime', value)
     if (days.from && days.to)
       return days.from === days.to ? wordedDay(days.from) : `${wordedDay(days.from)} to ${wordedDay(days.to)}`
+
     return days.from ? `from ${wordedDay(days.from)}` : `until ${wordedDay(days.to)}`
   }
+
   const range = value as { min?: number, max?: number }
   if (range.min !== undefined && range.max !== undefined)
     return `${range.min.toLocaleString()} to ${range.max.toLocaleString()}`
+
   return range.min !== undefined ? `at least ${range.min.toLocaleString()}` : `at most ${(range.max ?? 0).toLocaleString()}`
 }
 
@@ -221,11 +241,13 @@ export function modelListAddress(
     params.set('filters', JSON.stringify(set))
   if (options?.page && options.page > 1)
     params.set('page', String(options.page))
+
   if (options?.sort) {
     params.set('sort', options.sort)
     if (options.dir === 'asc' || options.dir === 'desc')
       params.set('dir', options.dir)
   }
+
   const query = params.toString()
   return query ? `${path}?${query}` : path
 }

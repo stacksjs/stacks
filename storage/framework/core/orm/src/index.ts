@@ -212,6 +212,7 @@ import type { StacksFeature } from '@stacksjs/config'
 async function importDefault(modulePath: string): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     const mod = await import(modulePath) as { default?: unknown }
+
     try {
       return mod.default
     }
@@ -220,6 +221,7 @@ async function importDefault(modulePath: string): Promise<unknown> {
         await new Promise(resolve => setTimeout(resolve, 0))
         continue
       }
+
       throw err
     }
   }
@@ -256,6 +258,7 @@ async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): P
       announcedCompiledSkip = true
       console.debug('[orm] running from a compiled binary, so framework default models are not probed on disk; models this app uses are bundled.')
     }
+
     return null
   }
 
@@ -263,6 +266,7 @@ async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): P
   // 1) User override at app/Models/<Name>.ts (always wins, no subdir search
   //    on the user side — projects flatten their model directory).
   const userPath = path.userModelsPath(`${modelName}.ts`)
+
   try {
     if (await Bun.file(userPath).exists()) {
       return await importDefault(userPath)
@@ -282,6 +286,7 @@ async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): P
   for (const sub of subdirs) {
     const prefix = sub ? `${sub}/` : ''
     const defaultPath = path.frameworkPath(`defaults/app/Models/${prefix}${modelName}.ts`)
+
     try {
       if (await Bun.file(defaultPath).exists()) {
         return await importDefault(defaultPath)
@@ -293,6 +298,7 @@ async function loadUserlandModel(modelName: string, subdirs: string[] = ['']): P
       console.error(`[orm] Failed to import framework default model ${modelName} from ${defaultPath} - trying next subdir. Reason:`, err)
     }
   }
+
   return null
 }
 
@@ -426,12 +432,16 @@ function lazyModel<T>(name: string): T {
       // this Proxy as a Promise and infinite-loop on resolution.
       if (prop === 'then')
         return undefined
+
       const m = _loaded[name]
+
       if (m == null) {
         if (_modelsSettled && typeof prop === 'string' && QUERY_ENTRYPOINTS.has(prop))
           throw unavailableModel(name)
+
         return undefined
       }
+
       const value = (m as Record<PropertyKey, unknown>)[prop]
       // Bind methods to the underlying model so `this` is correct
       // when the Proxy is the receiver.
@@ -441,6 +451,7 @@ function lazyModel<T>(name: string): T {
       const m = _loaded[name]
       if (m == null)
         return false
+
       ;(m as Record<PropertyKey, unknown>)[prop] = value
       return true
     },
@@ -452,6 +463,7 @@ function lazyModel<T>(name: string): T {
       const m = _loaded[name]
       if (m == null || typeof m !== 'function')
         return undefined
+
       return Reflect.apply(m, thisArg, args)
     },
   }) as T
@@ -833,6 +845,7 @@ const _allExports: Record<string, unknown> = {
 const g = globalThis as Record<PropertyKey, unknown>
 const ormGlobalsSymbol = Symbol.for('stacks.ormModelGlobals')
 const ormAdded: Set<string> = g[ormGlobalsSymbol] instanceof Set ? (g[ormGlobalsSymbol] as Set<string>) : (g[ormGlobalsSymbol] = new Set<string>()) as Set<string>
+
 for (const [name, M] of Object.entries(_allExports)) {
   if (M && g[name] === undefined) {
     g[name] = M
@@ -860,11 +873,13 @@ export const modelGlobalNames: readonly string[] = Object.keys(_allExports)
 // only if absent so a userland module can override them.
 async function _safeAll(M: { all?: () => Promise<unknown>, get?: () => Promise<unknown> } | null | undefined): Promise<unknown[]> {
   if (!M) return []
+
   try {
     if (typeof M.all === 'function') {
       const rows = await M.all()
       return Array.isArray(rows) ? rows : []
     }
+
     if (typeof M.get === 'function') {
       const rows = await M.get()
       return Array.isArray(rows) ? rows : []
@@ -873,8 +888,10 @@ async function _safeAll(M: { all?: () => Promise<unknown>, get?: () => Promise<u
   catch { /* table missing or schema mismatch — render empty */ }
   return []
 }
+
 function _safeGet(row: { get?: (key: string) => unknown, [key: string]: unknown } | null | undefined, key: string, fallback: unknown = ''): unknown {
   if (!row) return fallback
+
   try {
     if (typeof row.get === 'function') {
       const v = row.get(key)

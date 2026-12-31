@@ -83,6 +83,7 @@ export function buildChunkedManifest(
 
 export function verifyChunkDigest(chunkData: Uint8Array | Buffer, expectedEntry: ChunkManifestEntry): boolean {
   if (chunkData.byteLength !== expectedEntry.byteLength) return false
+
   return sha256Hex(chunkData) === expectedEntry.sha256Hex
 }
 
@@ -115,6 +116,7 @@ export function verifyChunkedManifest(
   for (let i = 0; i < manifest.chunks.length; i++) {
     const expected = manifest.chunks[i]!
     const actual = chunks[i]!
+
     if (expected.index !== i || expected.byteOffset !== totalBytes) {
       return {
         valid: false,
@@ -122,7 +124,9 @@ export function verifyChunkedManifest(
         reason: `Non-contiguous chunk metadata at index ${i}`,
       }
     }
+
     totalBytes += actual.byteLength
+
     if (!verifyChunkDigest(actual, expected)) {
       failedChunkIndices.push(expected.index)
     }

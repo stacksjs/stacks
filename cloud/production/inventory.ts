@@ -14,10 +14,12 @@ export async function configureInventory(options: { apply?: boolean, retire?: st
     const databases = await discoverPostgresDatabases()
     const inventory = readJson<BackupInventory>(inventoryPath)
     retireMissingDatabase(inventory, options.retire, new Set(databases.map(row => row.name)))
+
     if (!options.apply) {
       console.log('Reviewed retirement only. Pass --apply to update selection. Backups remain intact.')
       return
     }
+
     const archive = join(deploymentsVolume, 'recovery/backup-inventories')
     await command(['mountpoint', '-q', deploymentsVolume])
     mkdirSync(archive, { recursive: true, mode: 0o700 })
@@ -36,15 +38,18 @@ export async function discoverBackupInventory(): Promise<BackupInventory> {
   const databases = await discoverPostgresDatabases()
   const projects = Object.assign(Object.create(null) as Record<string, BackupSelection>, discoverManagedProjects(webRoot))
   const select = (name: string) => projects[name] ??= { sqlite: [], postgres: [], files: [] }
+
   for (const row of databases) {
     if (!row.disposable)
       (select(row.name).postgres ??= []).push(row.name)
   }
+
   select('host-config').files = ['/etc/mail', '/etc/systemd/system', join(resticDirectory, 'app-backup-receipts')]
 
   // Back up the physical Vitess shard through its private socket.
   const binary = '/opt/pantry/pantry/mysql.com/v8.0.43/bin/mysqldump'
   const sockets = globSync('/var/lib/vitess/vt_*/mysql.sock').sort()
+
   if (sockets.length) {
     const predict = select('predicthq')
     predict.mysql = sockets.map(socket => ({ binary, socket, database: 'vt_predicthq', user: 'root' }))
@@ -63,6 +68,7 @@ export async function discoverBackupInventory(): Promise<BackupInventory> {
   const ghostEnv = join(webRoot, 'ghostanalytics-main/shared/.env')
   const ghost = existsSync(ghostEnv) ? envValues(ghostEnv) : {}
   const running = await command(['systemctl', 'list-units', '--type=service', '--state=running', '--no-legend', '--plain'])
+
   if (ghost.DB_CONNECTION === 'singlestore') {
     if (running.split('\n').some(line => line.trimStart().startsWith('ghostanalytics-'))
       && ghost.DB_DATABASE && ghost.DB_HOST && !ghost.DB_HOST.startsWith('encrypted:')) {
@@ -76,6 +82,7 @@ export async function discoverBackupInventory(): Promise<BackupInventory> {
       }]
     }
   }
+
   for (const [name, selection] of Object.entries(previous?.projects ?? {})) {
     const project = select(name)
     for (const key of ['sqlite', 'postgres', 'files'] as const)
@@ -85,10 +92,12 @@ export async function discoverBackupInventory(): Promise<BackupInventory> {
     if (name !== 'ghostanalytics' && name !== 'predicthq' && selection.mysql)
       project.mysql ??= selection.mysql
   }
+
   for (const [name, selection] of Object.entries(projects)) {
     if (!Object.values(selection).some(entries => entries.length))
       delete projects[name]
   }
+
   return inventory
 }
 

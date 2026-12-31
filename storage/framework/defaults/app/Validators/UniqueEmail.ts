@@ -3,15 +3,18 @@ import { defineValidator, Rule } from '@stacksjs/validation'
 async function resolveCurrentUserId(request: unknown): Promise<string | number | undefined> {
   if (!request || typeof request !== 'object')
     return undefined
+
   const rawUser = (request as { user?: unknown }).user
   const resolved = typeof rawUser === 'function'
     ? await (rawUser as () => unknown).call(request)
     : rawUser
+
   if (resolved && typeof resolved === 'object' && 'id' in resolved) {
     const id = (resolved as { id?: unknown }).id
     if (typeof id === 'string' || typeof id === 'number')
       return id
   }
+
   return undefined
 }
 

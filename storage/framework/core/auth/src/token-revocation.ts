@@ -8,6 +8,7 @@ interface RevokingToken extends TokenIdRow { revoked: boolean | number | string 
 
 async function auditRevokedToken(token: RevokingToken): Promise<void> {
   if (token.revoked === true || Number(token.revoked) === 1) return
+
   await recordModelAudit('PersonalAccessToken', token.id, { revoked: token.revoked }, { revoked: true })
 }
 
@@ -48,6 +49,7 @@ export async function revokeTokenPair(selector: { id: number } | { hash: string 
     `, [row.id, row.id]) as unknown as TokenIdRow[]
     if (remaining.length > 0)
       throw new HttpError(500, 'Failed to revoke the token pair.')
+
     if (audit) await auditRevokedToken(row)
   }, { retries: 2, sqlStates: ['40001', '40P01'] })
 }
@@ -60,10 +62,12 @@ export async function revokeTokenPairs(userId: number, ownerType: string, except
     const processed = new Set<string>()
     const bindings: unknown[] = [userId, ownerType]
     let where = `tokenable_id = ${sql.param(1)} AND tokenable_type = ${sql.param(2)}`
+
     if (exceptId !== undefined) {
       bindings.push(exceptId)
       where += ` AND id != ${sql.param(bindings.length)}`
     }
+
     for (;;) {
       // Lock the access rows that refreshToken() locks through its JOIN. Keep
       // already-revoked rows in this scan: a rotation may commit while we wait
@@ -102,6 +106,7 @@ export async function revokeTokenPairs(userId: number, ownerType: string, except
         `, [...ids, ...ids]) as unknown as TokenIdRow[]
         if (remaining.length > 0)
           throw new HttpError(500, 'Failed to revoke all selected token pairs.')
+
         for (const row of batch) {
           if (audit) await auditRevokedToken(row)
           processed.add(String(row.id))

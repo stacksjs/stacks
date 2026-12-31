@@ -74,6 +74,7 @@ export default new Action({
       .executeTakeFirst()
 
     let ownsOrder = false
+
     if (order) {
       const customer = order.customer_id
         ? await db
@@ -93,6 +94,7 @@ export default new Action({
       if (!ownsOrder && typeof request.user === 'function') {
         try {
           const authUser = await request.user()
+
           if (authUser && customer) {
             const matchesUserId = customer.user_id != null
               && authUser.id != null
@@ -112,6 +114,7 @@ export default new Action({
       // (c) Guest shopper still holding the signed cart cookie that created the order.
       if (!ownsOrder) {
         const cookieToken = readCartCookie(request, CART_COOKIE)
+
         if (cookieToken) {
           const cart = await db
             .selectFrom('carts')
@@ -126,6 +129,7 @@ export default new Action({
         }
       }
     }
+
     if (!order || !ownsOrder)
       return response.json({ success: false, message: 'We could not match you to that order.' }, { status: 403 })
 

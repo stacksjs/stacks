@@ -28,12 +28,14 @@ export default new Action({
       return response.json({ message: 'A valid delivery ID is required.' }, 400)
 
     let delivery: Awaited<ReturnType<typeof NotificationDelivery.find>>
+
     try {
       delivery = await NotificationDelivery.find(id)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Notification delivery could not be loaded.', 'NotificationDeliveryRetryAction.lookup')
     }
+
     if (!delivery)
       return response.json({ message: 'Notification delivery not found.' }, 404)
 
@@ -69,6 +71,7 @@ export async function retryDelivery(
     return response.json({ message: 'No message body was recorded for this delivery.' }, 422)
 
   let metadata: Record<string, unknown>
+
   try {
     metadata = parseDeliveryMetadata(
       delivery.get('metadata'),
@@ -80,6 +83,7 @@ export async function retryDelivery(
   }
 
   let results: Awaited<ReturnType<typeof notify>>
+
   try {
     const channels: NotificationChannel[] = [channel]
     results = await send(

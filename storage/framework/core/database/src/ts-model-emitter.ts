@@ -74,6 +74,7 @@ function tsColumnCall(col: ColumnPlan & { autoIncrement?: boolean }, dialect?: S
     expr += '.nullable()'
   if (col.isUnique && !col.isPrimaryKey)
     expr += '.unique()'
+
   if (col.hasDefault && col.defaultValue !== undefined) {
     const dv = col.defaultValue
     if (dv === 'UTC_TIMESTAMP' && (col.type === 'datetime' || col.type === 'timestamptz'))
@@ -103,6 +104,7 @@ export function emitTypeScriptCreateTableMigration(table: TablePlan & { composit
   for (const col of table.columns) {
     lines.push(`    ${tsColumnCall(col, dialect)}`)
     const ref = col.references
+
     if (ref) {
       let foreign = `table.foreign(${JSON.stringify(col.name)}).references(${JSON.stringify(ref.column)}).on(${JSON.stringify(ref.table)})`
       if (ref.onDelete)

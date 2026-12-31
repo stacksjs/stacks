@@ -56,6 +56,7 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
 
   // Restore from storage (guarded against blocked/private-mode storage)
   let stored: ColorMode = initialValue
+
   if (typeof localStorage !== 'undefined') {
     try {
       const val = localStorage.getItem(storageKey)
@@ -72,6 +73,7 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
 
   function applyMode(m: string): void {
     if (typeof document === 'undefined') return
+
     const el = selector ? document.querySelector(selector) : document.documentElement
     if (!el) return
 
@@ -80,11 +82,13 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
     if (attribute === 'class') {
       // Remove all known non-empty mode classes
       const allModes = ['dark', 'light', ...Object.keys(modes), ...Object.values(modes)]
+
       for (const cls of allModes) {
         const trimmed = cls?.trim()
         if (trimmed)
           el.classList.remove(trimmed)
       }
+
       const trimmedValue = value?.trim()
       if (trimmedValue)
         el.classList.add(trimmedValue)
@@ -104,6 +108,7 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
         // Storage unavailable or quota exceeded
       }
     }
+
     mode.value = val === 'auto' ? system.value : val
   }, { flush: 'sync' })
 

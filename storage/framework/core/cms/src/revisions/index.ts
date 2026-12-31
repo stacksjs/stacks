@@ -108,6 +108,7 @@ async function withEntityLock<T>(key: string, fn: () => Promise<T>): Promise<T> 
   const run = previous.then(fn, fn)
   const settled = run.then(() => undefined, () => undefined)
   entityQueues.set(key, settled)
+
   try {
     return await run
   }
@@ -132,19 +133,23 @@ function isRetryableRevisionConflict(err: unknown): boolean {
 async function runAtomicRevisionWrite<T>(lockKey: string, task: () => Promise<T>, maxAttempts = 4): Promise<T> {
   return withEntityLock(lockKey, async () => {
     let lastError: unknown
+
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         return await task()
       }
       catch (error) {
         lastError = error
+
         if (attempt < maxAttempts && isRetryableRevisionConflict(error)) {
           await Bun.sleep(10 * attempt)
           continue
         }
+
         throw error
       }
     }
+
     throw lastError
   })
 }
@@ -431,6 +436,7 @@ export async function storeEntityRevision(
 ): Promise<number> {
   if (entityType === 'post')
     return storePostRevision(entityId, snapshot as PostDocumentSnapshot, options)
+
   return storeRevision(entityId, snapshot as PageDocumentSnapshot, options)
 }
 
@@ -456,6 +462,7 @@ export async function listEntityRevisions(
 ): Promise<PageRevisionRow[] | PostRevisionRow[]> {
   if (entityType === 'post')
     return listPostRevisions(entityId, limit)
+
   return fetchRevisions(entityId, limit)
 }
 
@@ -466,12 +473,14 @@ export async function restoreEntityRevision(
 ): Promise<void> {
   if (entityType === 'post')
     return restorePostRevision(revisionId, options)
+
   return restoreRevision(revisionId, options)
 }
 
 function normalizeComparable(value: unknown): string | null {
   if (value === undefined || value === null)
     return null
+
   return String(value)
 }
 
@@ -481,6 +490,7 @@ function formatBodyForLineDiff(rev: Record<string, unknown>): string {
 
   if (rev.blocks !== undefined && rev.blocks !== null) {
     const raw = String(rev.blocks)
+
     try {
       return JSON.stringify(JSON.parse(raw), null, 2)
     }
@@ -508,6 +518,7 @@ function computeLineDiff(beforeText: string, afterText: string): LineDiffEntry[]
   }
 
   const dp: number[][] = Array.from({ length: m + 1 }, () => Array.from({ length: n + 1 }, () => 0))
+
   for (let i = m - 1; i >= 0; i--) {
     for (let j = n - 1; j >= 0; j--) {
       if (a[i] === b[j])
@@ -520,6 +531,7 @@ function computeLineDiff(beforeText: string, afterText: string): LineDiffEntry[]
   const entries: LineDiffEntry[] = []
   let i = 0
   let j = 0
+
   while (i < m && j < n) {
     if (a[i] === b[j]) {
       entries.push({ type: 'unchanged', line: a[i]! })
@@ -535,10 +547,12 @@ function computeLineDiff(beforeText: string, afterText: string): LineDiffEntry[]
       j++
     }
   }
+
   while (i < m) {
     entries.push({ type: 'removed', line: a[i]! })
     i++
   }
+
   while (j < n) {
     entries.push({ type: 'added', line: b[j]! })
     j++
@@ -565,6 +579,7 @@ export function diffRevisions(
   for (const field of candidateFields) {
     if (!(field in a) && !(field in b))
       continue
+
     const before = normalizeComparable(a[field])
     const after = normalizeComparable(b[field])
     const changed = before !== after

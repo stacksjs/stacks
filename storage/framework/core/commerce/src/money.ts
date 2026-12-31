@@ -80,6 +80,7 @@ export function decimalToMinor(value: string | number | null | undefined, expone
   const fraction = match[2] ?? ''
 
   let minor: bigint
+
   if (fraction.length <= exponent) {
     minor = BigInt(whole + fraction.padEnd(exponent, '0'))
   }
@@ -171,6 +172,7 @@ export function formatCurrency(
 ): string {
   const code = (currency || 'USD').toUpperCase()
   const major = minorToMajor(minor, code)
+
   try {
     return new Intl.NumberFormat(locale, { style: 'currency', currency: code }).format(major)
   }
@@ -186,9 +188,11 @@ export function formatCurrency(
 export function minorToInput(minor: number | string | null | undefined, currency: string | null | undefined): string {
   if (minor === null || minor === undefined || minor === '')
     return ''
+
   const value = Math.round(Number(minor))
   if (!Number.isFinite(value))
     return ''
+
   const decimal = minorToDecimal(Math.abs(value), currencyExponent(currency))
   return value < 0 ? `-${decimal}` : decimal
 }
@@ -230,10 +234,12 @@ export function moneyInputError(
   const match = /^(\d*)(?:\.(\d*))?$/.exec(raw)
   if (!match || !/\d/.test(raw))
     return exponent === 0
+
       ? 'Enter a whole number, for example 1999.'
       : `Enter a plain amount, for example ${minorToDecimal(1999, exponent)}.`
 
   const fraction = match[2] ?? ''
+
   if (fraction.length > exponent) {
     return exponent === 0
       ? `${code} amounts have no decimal places.`
@@ -241,6 +247,7 @@ export function moneyInputError(
   }
 
   let minor: number | null
+
   try {
     minor = decimalToMinor(raw, exponent)
   }
@@ -254,6 +261,7 @@ export function moneyInputError(
     return `Enter at least ${formatMinor(options.min, code)}.`
   if (options.max !== undefined && minor > options.max)
     return `Enter at most ${formatMinor(options.max, code)}.`
+
   return ''
 }
 

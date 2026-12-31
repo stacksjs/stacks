@@ -19,6 +19,7 @@ void _customMime
 
 // Discriminated union narrows `reason` to ImageVerifyFailureReason on failure
 const _res: VerifyImageTransformResult = verifyImageTransformDetailed('a.png', 100, 'sig', 'sec')
+
 if (!_res.valid) {
   type _NarrowReason = Expect<Equal<typeof _res.reason, ImageVerifyFailureReason>>
   const _check: _NarrowReason = true

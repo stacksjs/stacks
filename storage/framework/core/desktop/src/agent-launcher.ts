@@ -86,6 +86,7 @@ export function desktopAgentPaths(appName: string, home: string = homedir()): De
 /** Take the lock atomically with 0600 permissions, or return false when another live copy holds it. A lock left by a crash is reclaimed atomically. */
 export function acquireInstanceLock(lockFile: string, pid: number = process.pid): boolean {
   mkdirSync(dirname(lockFile), { recursive: true, mode: 0o700 })
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(lockFile, String(pid), { flag: 'wx', mode: 0o600 })
@@ -97,19 +98,24 @@ export function acquireInstanceLock(lockFile: string, pid: number = process.pid)
     }
 
     let holderRaw = ''
+
     try {
       holderRaw = readFileSync(lockFile, 'utf8').trim()
     }
     catch (error) {
       // Lock disappeared between EEXIST and read; retry atomic create
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+
       return false
     }
+
     const holder = Number(holderRaw)
+
     if (holder === pid) {
       try { chmodSync(lockFile, 0o600) } catch { /* ignore */ }
       return true
     }
+
     if (holder > 0) {
       try {
         process.kill(holder, 0)
@@ -123,6 +129,7 @@ export function acquireInstanceLock(lockFile: string, pid: number = process.pid)
     // Stale lock from a crashed process — remove and race atomically via `wx`
     try { rmSync(lockFile, { force: true }) } catch { return false }
   }
+
   return false
 }
 
@@ -159,10 +166,12 @@ export function redactSessionTokens(text: string): string {
  */
 export function logToFileWhenDetached(logFile: string, isTTY: boolean = Boolean(process.stdout.isTTY), options: { maxBytes?: number } = {}): boolean {
   if (isTTY) return false
+
   const maxBytes = options.maxBytes ?? DETACHED_LOG_MAX_BYTES
   mkdirSync(dirname(logFile), { recursive: true, mode: 0o700 })
 
   let size = 0
+
   try {
     size = statSync(logFile).size
     chmodSync(logFile, 0o600)
@@ -187,12 +196,14 @@ export function logToFileWhenDetached(logFile: string, isTTY: boolean = Boolean(
       catch {}
     }
   }
+
   return true
 }
 
 /** The manifest next to a bundled executable (`Contents/Resources`), or the one `STACKS_DESKTOP_AGENT_MANIFEST` names. */
 export function findAgentManifest(execPath: string = process.execPath, env: NodeJS.ProcessEnv = process.env): string | null {
   if (env[AGENT_MANIFEST_ENV]) return resolve(env[AGENT_MANIFEST_ENV]!)
+
   const bundled = join(dirname(execPath), '..', 'Resources', AGENT_MANIFEST)
   return existsSync(bundled) ? bundled : null
 }
@@ -275,6 +286,7 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
   catch (error) {
     console.warn(`[agent] config not loaded: ${error instanceof Error ? error.message : String(error)}`)
   }
+
   if (options.appRoutes) {
     try {
       const { injectGlobalAutoImports } = await import('@stacksjs/server')
@@ -305,6 +317,7 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
     const fromProject: AgentHandler = request => serverResponse(request)
     return fromProject
   }
+
   for (const file of options.routes ?? []) {
     if (file.prefix || file.middleware?.length)
       // Aliases app/Routes.ts declared, which typechecked against the app's middleware there.
@@ -312,6 +325,7 @@ export async function stacksAgentHandler(options: StacksAgentHandlerOptions): Pr
     else
       await file.load()
   }
+
   const bundled: AgentHandler = request => route.handleRequest(request)
   return bundled
 }
@@ -413,8 +427,10 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
       console.error(`[${manifest.appName}] the AppKit host is missing: ${manifest.host}`)
       return 1
     }
+
     return Bun.spawnSync([manifest.host, '--version'], { stdout: 'inherit', stderr: 'inherit' }).exitCode ?? 1
   }
+
   const paths = options.paths ?? desktopAgentPaths(manifest.appName)
   const tag = `[${manifest.appName}]`
   if (options.logWhenDetached !== false) logToFileWhenDetached(paths.logFile)
@@ -423,11 +439,13 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
     console.log(`${tag} already running`)
     return 0
   }
+
   if (!existsSync(manifest.host)) {
     console.error(`${tag} the AppKit host is missing: ${manifest.host}`)
     releaseInstanceLock(paths.lockFile)
     return 1
   }
+
   if (!existsSync(manifest.nativeBundle)) {
     console.error(`${tag} the native screens are missing: ${manifest.nativeBundle}`)
     releaseInstanceLock(paths.lockFile)
@@ -438,6 +456,7 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
   // The window's process starts while the app's routes load: AppKit's own
   // start-up needs none of them, and requests that arrive early wait for them.
   let handlerReady: Promise<AgentHandler> | undefined
+
   try {
     if (manifest.projectRoot && manifest.appRoutes) process.chdir(manifest.projectRoot)
     process.env[AGENT_DATA_DIR_ENV] = paths.dataDir
@@ -483,6 +502,7 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
     releaseInstanceLock(paths.lockFile)
     return 1
   }
+
   console.log(`${tag} ${manifest.version} serving on ${agent.url}`)
 
   const command = agentHostCommand(manifest, agent.url)
@@ -504,6 +524,7 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
   let stopped = false
   const stop = (): void => {
     if (stopped) return
+
     stopped = true
     host.kill()
     agent.stop()

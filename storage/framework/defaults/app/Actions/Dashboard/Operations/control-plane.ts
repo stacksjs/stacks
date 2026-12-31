@@ -153,9 +153,11 @@ export function recentOperatorOperations(prefix: string, limit = 20): Array<Cont
   const resolveActorName = (actorId?: string): string => {
     if (!actorId)
       return 'System'
+
     const cached = actorNames.get(actorId)
     if (cached !== undefined)
       return cached
+
     const name = controlPlane.store.getActor(actorId)?.displayName || 'Unknown operator'
     actorNames.set(actorId, name)
     return name

@@ -44,6 +44,7 @@ export default new Action({
     }
 
     collectingEvidence = true
+
     try {
       await overridesReady
       const configured = complianceProfile()

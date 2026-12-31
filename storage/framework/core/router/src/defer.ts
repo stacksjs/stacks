@@ -33,10 +33,12 @@ function getGlobalRegistry(): Record<symbol, unknown> {
 function getActiveDeferredPromises(): Set<Promise<void>> {
   const g = getGlobalRegistry()
   let set = g[DEFER_ACTIVE_PROMISES_KEY] as Set<Promise<void>> | undefined
+
   if (!set) {
     set = new Set<Promise<void>>()
     g[DEFER_ACTIVE_PROMISES_KEY] = set
   }
+
   return set
 }
 
@@ -77,10 +79,12 @@ export async function drainDeferredCallbacks(timeoutMs = 5000): Promise<boolean>
     while (active.size > 0) {
       await Promise.allSettled([...active])
     }
+
     return true
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     return await Promise.race([
       waitAll(),
@@ -98,20 +102,24 @@ export async function drainDeferredCallbacks(timeoutMs = 5000): Promise<boolean>
 export function getDeferStorage(): AsyncLocalStorage<DeferredScope> {
   const g = getGlobalRegistry()
   let storage = g[DEFER_STORAGE_KEY] as AsyncLocalStorage<DeferredScope> | undefined
+
   if (!storage) {
     storage = new AsyncLocalStorage<DeferredScope>()
     g[DEFER_STORAGE_KEY] = storage
   }
+
   return storage
 }
 
 function getFallbackScope(): DeferredScope {
   const g = getGlobalRegistry()
   let fallback = g[DEFER_FALLBACK_KEY] as DeferredScope | undefined
+
   if (!fallback) {
     fallback = { callbacks: [], inline: false, pendingInline: [] }
     g[DEFER_FALLBACK_KEY] = fallback
   }
+
   return fallback
 }
 
@@ -128,6 +136,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 function reportDeferredError(callback: DeferredCallback, error: unknown): void {
   const label = callback.getName() ? `deferred callback "${callback.getName()}"` : 'deferred callback'
   const reason = error instanceof Error ? error.stack || error.message : String(error)
+
   try {
     void log.error(`[defer] Error executing ${label}: ${reason}`)
   }
@@ -193,18 +202,22 @@ const MAX_FALLBACK_DEFERRED_CALLBACKS = 1_000
 
 function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback, isFallback = false): void {
   const name = entry.getName()
+
   if (name) {
     const existingIdx = scope.callbacks.findIndex(cb => cb !== entry && cb.getName() === name)
+
     if (existingIdx !== -1) {
       scope.callbacks.splice(existingIdx, 1)
     }
   }
+
   if (!scope.callbacks.includes(entry)) {
     // Bound the process-global fallback queue when `defer()` is invoked outside
     // an HTTP/ALS scope so forgotten callbacks cannot leak memory indefinitely.
     if (isFallback && scope.callbacks.length >= MAX_FALLBACK_DEFERRED_CALLBACKS) {
       scope.callbacks.splice(0, scope.callbacks.length - MAX_FALLBACK_DEFERRED_CALLBACKS + 1)
     }
+
     scope.callbacks.push(entry)
   }
 }
@@ -220,6 +233,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
   const scope = alsScope ?? getFallbackScope()
   const entry = new DeferredCallback(callback, name, always, (self, newName) => {
     const idx = scope.callbacks.findIndex(cb => cb !== self && cb.getName() === newName)
+
     if (idx !== -1) {
       scope.callbacks.splice(idx, 1)
     }
@@ -228,6 +242,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
   if (scope.inline) {
     try {
       const result = entry.invoke()
+
       if (isPromiseLike(result)) {
         const tracked = Promise.resolve(result).catch((err) => {
           reportDeferredError(entry, err)
@@ -238,6 +253,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
     catch (err) {
       reportDeferredError(entry, err)
     }
+
     return entry
   }
 
@@ -261,6 +277,7 @@ export async function runDeferredCallbacksFromScope(
     // Drain newly queued work after its siblings, under the same error policy.
     while (scope.callbacks.length > 0) {
       const batch = scope.callbacks.splice(0, scope.callbacks.length)
+
       for (const entry of batch) {
         if (hadError && !entry.shouldRunAlways())
           continue
@@ -319,9 +336,11 @@ export function withoutDefer<T>(fn: () => T): T {
       if (scope.pendingInline.length > 0) {
         await Promise.allSettled(scope.pendingInline)
       }
+
       return value
     }) as unknown as T
   }
+
   return result
 }
 

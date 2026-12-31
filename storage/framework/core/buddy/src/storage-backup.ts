@@ -112,6 +112,7 @@ export function isStorageBackupFileName(name: string): boolean {
 export function diskOfBackup(name: string): string | null {
   if (!isStorageBackupFileName(name))
     return null
+
   const parts = name.split('.')
   return parts.length >= 3 ? parts[parts.length - 2]! : null
 }
@@ -131,14 +132,17 @@ export function prunableStorageBackups(existing: string[], retain: number, disk?
     return []
 
   const byDisk = new Map<string, string[]>()
+
   for (const name of existing.filter(isStorageBackupFileName)) {
     const owner = diskOfBackup(name)!
     if (disk && owner !== disk)
       continue
+
     byDisk.set(owner, [...(byDisk.get(owner) ?? []), name])
   }
 
   const prunable: string[] = []
+
   for (const names of byDisk.values()) {
     const sorted = [...names].sort()
     const excess = sorted.length - retain

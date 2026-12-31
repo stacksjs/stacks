@@ -35,6 +35,7 @@ export function orderRecords(records: readonly InteractiveProbeRecord[]): Intera
   return [...records].sort((a, b) => {
     if (a.host.kind !== b.host.kind)
       return a.host.kind === 'craft' ? -1 : 1
+
     return `${a.host.name} ${a.os.platform} ${a.os.arch}`.localeCompare(`${b.host.name} ${b.os.platform} ${b.os.arch}`)
   })
 }
@@ -45,11 +46,14 @@ function number(value: unknown): number | null {
 
 function nested(data: Record<string, unknown> | undefined, ...path: string[]): unknown {
   let current: unknown = data
+
   for (const key of path) {
     if (typeof current !== 'object' || current === null)
       return undefined
+
     current = (current as Record<string, unknown>)[key]
   }
+
   return current
 }
 
@@ -91,6 +95,7 @@ export function headline(name: ProbeName, probe: ProbeResult): string | null {
 function cell(name: ProbeName, probe: ProbeResult | undefined): string {
   if (!probe)
     return 'not probed'
+
   const figure = headline(name, probe)
   return figure ? `**${probe.status}** - ${figure}` : `**${probe.status}**`
 }
@@ -146,11 +151,13 @@ export function renderInteractiveCapabilities(records: readonly InteractiveProbe
   for (const record of ordered) {
     const refresh = record.machine.display.refreshHz === null ? 'unknown refresh rate' : `${record.machine.display.refreshHz} Hz display`
     lines.push(`**${recordLabel(record)}** - ${environment(record)}, ${refresh}`, '')
+
     for (const [name, label] of PROBE_NAMES) {
       const probe = record.probes[name]
       if (probe)
         lines.push(`- **${label}** - ${probe.note}`)
     }
+
     lines.push('')
   }
 

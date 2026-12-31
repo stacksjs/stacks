@@ -17,6 +17,7 @@ function ref<T>(initial: T) {
     set value(newVal: T) {
       const oldVal = _value
       _value = newVal
+
       for (const sub of subscribers) {
         sub(newVal, oldVal)
       }
@@ -37,6 +38,7 @@ function watch(source: any, cb: (newVal: any, oldVal: any) => void) {
     })
     return unsub
   }
+
   return () => {}
 }
 

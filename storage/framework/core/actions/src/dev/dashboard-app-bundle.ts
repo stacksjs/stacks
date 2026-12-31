@@ -77,16 +77,19 @@ const PROGRAM_MAGIC = new Set(['cffaedfe', 'cafebabe'])
  */
 export function resolveCraftProgram(binary: string): string | undefined {
   let path = binary
+
   for (let hops = 0; hops < 4; hops++) {
     path = realpathSync(path)
     const head = Buffer.alloc(4)
     const file = openSync(path, 'r')
+
     try {
       readSync(file, head, 0, 4, 0)
     }
     finally {
       closeSync(file)
     }
+
     if (PROGRAM_MAGIC.has(head.toString('hex')))
       return path
     if (head.toString('latin1', 0, 2) !== '#!')
@@ -95,14 +98,17 @@ export function resolveCraftProgram(binary: string): string | undefined {
     const target = /^exec "\$d\/([^"$]+)" "\$@"$/m.exec(readFileSync(path, 'utf8'))?.[1]
     if (!target)
       return undefined
+
     path = resolve(dirname(path), target)
   }
+
   return undefined
 }
 
 const stamp = (path: string | undefined): string => {
   if (!path)
     return ''
+
   const { mtimeMs, size } = statSync(path)
   return `${path}:${mtimeMs}:${size}`
 }
@@ -125,6 +131,7 @@ export function prepareDashboardAppBundle(options: DashboardAppBundleOptions): s
   const contents = join(draft, 'Contents')
   const resources = join(contents, 'Resources')
   rmSync(draft, { recursive: true, force: true })
+
   try {
     mkdirSync(join(contents, 'MacOS'), { recursive: true })
     mkdirSync(resources, { recursive: true })
@@ -142,6 +149,7 @@ export function prepareDashboardAppBundle(options: DashboardAppBundleOptions): s
   finally {
     rmSync(draft, { recursive: true, force: true })
   }
+
   return executable
 }
 
@@ -151,10 +159,12 @@ function signLocally(app: string, program: string): void {
     const result = Bun.spawnSync(['codesign', ...args], { stdout: 'pipe', stderr: 'pipe' })
     if (result.exitCode !== 0)
       throw new Error(result.stderr.toString().trim() || 'codesign failed')
+
     return result.stdout.toString()
   }
 
   const entitlements = `${app}.entitlements`
+
   try {
     writeFileSync(entitlements, run(['-d', '--entitlements', '-', '--xml', program]))
     const allowed = statSync(entitlements).size > 0 ? ['--entitlements', entitlements] : []

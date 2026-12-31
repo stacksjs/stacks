@@ -30,17 +30,22 @@ export interface StxCopy {
 
 function packagesIn(modules: string): Array<{ name: string, dir: string }> {
   let entries: string[]
+
   try {
     entries = readdirSync(modules)
   }
   catch {
     return []
   }
+
   const found: Array<{ name: string, dir: string }> = []
+
   for (const entry of entries) {
     if (entry === '.bin' || entry === '.cache')
       continue
+
     const dir = join(modules, entry)
+
     if (entry.startsWith('@')) {
       for (const scoped of packagesIn(dir))
         found.push({ name: `${entry}/${scoped.name}`, dir: scoped.dir })
@@ -49,6 +54,7 @@ function packagesIn(modules: string): Array<{ name: string, dir: string }> {
       found.push({ name: entry, dir })
     }
   }
+
   return found
 }
 
@@ -63,14 +69,17 @@ export function findStxCopies(root: string): StxCopy[] {
   const visit = (modules: string): void => {
     for (const { name, dir } of packagesIn(modules)) {
       let real: string
+
       try {
         real = realpathSync(dir)
       }
       catch {
         continue
       }
+
       if (seen.has(real))
         continue
+
       seen.add(real)
 
       // Bun's isolated store: `.bun/<name>@<version>/node_modules/<name>`.

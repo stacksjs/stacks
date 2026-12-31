@@ -34,6 +34,7 @@ export async function store(data: NewShippingZone): Promise<ShippingZoneJsonResp
       .executeTakeFirst()
     if (!model)
       throw new Error('Failed to resolve created shipping zone')
+
     return asModelRow<ShippingZoneJsonResponse>(model)
   }
   catch (error) {

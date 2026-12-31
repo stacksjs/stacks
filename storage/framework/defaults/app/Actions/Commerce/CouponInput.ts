@@ -13,11 +13,13 @@ export function couponInputError(request: RequestInstance, data: Record<string, 
     return conflict
 
   const value = data.discount_value
+
   if (value !== undefined) {
     const amount = typeof value === 'string' && /^(?:\d+\.?\d*|\.\d+)$/.test(value.trim()) ? Number(value) : value
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0.01)
       return response.json({ message: 'Discount value must be a positive decimal number.' }, 422)
   }
+
   if (data.usage_limit != null && positiveIdOrNull(data.usage_limit) === null)
     return response.json({ message: 'Usage limit must be a positive whole number.' }, 422)
 

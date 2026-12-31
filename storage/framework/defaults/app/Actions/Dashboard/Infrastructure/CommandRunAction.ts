@@ -42,16 +42,19 @@ export default new Action({
       return response.json({ message: 'Arguments must be text.', errors: { arguments: 'Arguments must be text.' } }, 422)
 
     let args: string[]
+
     try {
       args = splitCommandArguments(typed)
     }
     catch (error) {
       if (error instanceof CommandArgumentsError)
         return response.json({ message: error.message, errors: { arguments: error.message } }, 422)
+
       throw error
     }
 
     const projectRoot = process.cwd()
+
     try {
       const { items } = await commandInventory(projectRoot)
       if (!items.some(item => item.name === name))

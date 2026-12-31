@@ -56,6 +56,7 @@ const _fmt: HttpErrorFormat = 'problem'
 
 // Discriminated PreparedExceptionReport
 declare const prepared: PreparedExceptionReport
+
 if (!prepared.shouldReport) {
   type _SkippedHalted = Expect<Equal<typeof prepared.halted, false>>
   const _neverHalted: false = prepared.halted
@@ -68,15 +69,18 @@ else {
 
 // Type-guard narrowing for constraint violations
 declare const unknownErr: unknown
+
 if (isUniqueViolation(unknownErr)) {
   const _dbErr: DatabaseConstraintError = unknownErr
   const _code: string | undefined = unknownErr.code
   void [_dbErr, _code]
 }
+
 if (isNotNullViolation(unknownErr)) {
   const _errno: number | string | undefined = unknownErr.errno
   void _errno
 }
+
 if (isForeignKeyViolation(unknownErr)) {
   const _msg: string | undefined = unknownErr.message
   void _msg

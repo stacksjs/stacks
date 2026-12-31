@@ -59,10 +59,12 @@ function safeRedirect(candidate: string | null | undefined): string {
       return null
     if (/[\x00-\x1F\x7F\\]/.test(value))
       return null
+
     try {
       const resolved = new URL(value, 'https://stacks.invalid')
       if (resolved.origin !== 'https://stacks.invalid')
         return null
+
       return `${resolved.pathname}${resolved.search}${resolved.hash}`
     }
     catch {
@@ -160,6 +162,7 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
   const userId = Number(user.id)
   if (!Number.isSafeInteger(userId) || userId <= 0)
     return
+
   const issued = await db.transaction(async () => {
     // Serialize even the first issue, when no token row exists to lock.
     // Recheck ownership before issuing against the earlier user lookup.
@@ -188,6 +191,7 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
       .select(['token', 'user_id']).execute()
     if (stored.length !== 1 || stored[0]?.token !== token || String(stored[0]?.user_id) !== String(userId))
       throw new Error('[auth] Magic-link credential could not be stored.')
+
     return { raw, ttl }
   // Reserve SQLite's writer before reading the claim. External delivery
   // remains outside the transaction and its retry boundary.
@@ -207,6 +211,7 @@ async function deliverMagicLink(normalized: string, raw: string, ttl: number, si
   const appName = config.app.name || 'Stacks'
   let html: string | undefined
   let text: string | undefined
+
   try {
     // `templateByName`, not `template`: this probes for a template the
     // application is not required to provide and falls back to the plain-text
@@ -285,9 +290,11 @@ export async function withMagicLink<T>(
     const owner = pending.user_id == null ? undefined : await ownerQuery.executeTakeFirst()
     const grant = await claimMagicLink(hashed)
     if (!grant.ok) return { result: grant }
+
     if (!owner || String(owner.id) !== String(grant.userId)
       || String(owner.email).trim().toLowerCase() !== grant.email.trim().toLowerCase())
       return { result: { ok: false as const, reason: 'no-user' as const } }
+
     try {
       const value = await db.transaction(() => complete(grant))
       return { result: { ok: true as const, value } }
@@ -330,6 +337,7 @@ async function claimMagicLink(hashed: string): Promise<ConsumeMagicLinkResult> {
     // The claim missed: someone got here first, or it expired unconsumed.
     if (!row.consumed_at && (parseSqlDateTime(row.expires_at)?.getTime() ?? 0) <= Date.now())
       return { ok: false, reason: 'expired' }
+
     return { ok: false, reason: 'used' }
   }
 

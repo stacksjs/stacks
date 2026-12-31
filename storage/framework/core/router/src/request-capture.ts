@@ -28,8 +28,10 @@ function captureSetting(): CaptureSettingValue {
         cachedConfigRuntime = null
       }
     }
+
     return cachedConfigRuntime?.config?.server?.captureRequests as CaptureSettingValue
   }
+
   return runtimeCaptureSetting
 }
 
@@ -40,10 +42,12 @@ let cachedMemoryMb = 0
 
 function sampledMemoryUsageMb(): number {
   const now = performance.now()
+
   if (lastMemorySampleAt === 0 || (now - lastMemorySampleAt) >= MEMORY_SAMPLE_INTERVAL_MS) {
     lastMemorySampleAt = now
     cachedMemoryMb = Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
   }
+
   return cachedMemoryMb
 }
 
@@ -61,13 +65,16 @@ export interface CapturedRequest {
 
 function extractFastPathname(url: string): string {
   const schemeIdx = url.indexOf('://')
+
   if (schemeIdx === -1) {
     const endIdx = url.search(/[?#]/)
     return endIdx === -1 ? url : url.slice(0, endIdx)
   }
+
   const slashIdx = url.indexOf('/', schemeIdx + 3)
   if (slashIdx === -1)
     return '/'
+
   const qIdx = url.indexOf('?', slashIdx)
   const hIdx = url.indexOf('#', slashIdx)
   let end = url.length
@@ -81,11 +88,14 @@ export function capturedRequestPath(url: string): string {
   let redact = false
   return extractFastPathname(url).split('/').map((part) => {
     if (redact || part.length > 64) return '[redacted]'
+
     let label = part
+
     if (part.includes('%')) {
       try { label = decodeURIComponent(part) }
       catch {}
     }
+
     if (/^(?:tokens?|reset|verify|verification|magic-link|password|invitations?)$/i.test(label)) redact = true
     return part
   }).join('/').slice(0, 255)
@@ -99,6 +109,7 @@ export function requestCaptureEnabled(): boolean {
 
 function capturePathAllowed(path: string): boolean {
   if (/^\/(?:api\/dashboard(?:\/|$)|_stx(?:\/|$)|__deps(?:\/|$)|__hmr(?:\/|$)|favicon\.)/.test(path)) return false
+
   const setting = captureSetting()
   const exclusions = typeof setting === 'object' && setting !== null ? setting.exclude ?? [] : []
   return !exclusions.some(pattern => pattern.endsWith('/*')
@@ -122,6 +133,7 @@ export function createRequestCapture(options: {
   maxPending?: number
   warn?: () => void
 }): RequestCapture {
+
   const starts = new WeakMap<Request, { time: number, path: string }>()
   const ignored = new WeakSet<Request>()
   let pending = 0
@@ -130,6 +142,7 @@ export function createRequestCapture(options: {
   let writing = Promise.resolve()
   const warn = () => {
     if (warned) return
+
     warned = true
     try { options.warn?.() }
     catch { /* diagnostics cannot replace a response */ }
@@ -137,10 +150,13 @@ export function createRequestCapture(options: {
 
   function begin(request: Request): boolean {
     if (!options.enabled() || starts.has(request) || ignored.has(request)) return false
+
     const rawPath = extractFastPathname(request.url)
     if (options.allowed && !options.allowed(rawPath)) return false
+
     const path = capturedRequestPath(request.url)
     if (options.allowed && path !== rawPath && !options.allowed(path)) return false
+
     starts.set(request, { time: performance.now(), path })
     return true
   }
@@ -148,6 +164,7 @@ export function createRequestCapture(options: {
   function finish(request: Request, response: Pick<Response, 'status'>): void {
     const start = starts.get(request)
     if (!start) return
+
     starts.delete(request)
     if (pending >= (options.maxPending ?? 100)) { dropped++; warn(); return }
     const row: CapturedRequest = {
@@ -177,6 +194,7 @@ export function createRequestCapture(options: {
             return response
           }, (error) => { finish(request, { status: 500 }); throw error }) as T
         }
+
         if (result instanceof Response) finish(request, result)
         return result
       }

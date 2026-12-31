@@ -72,6 +72,7 @@ export interface DeployOnlyEnvPartition {
 function keyNames(value: unknown): string[] {
   if (!Array.isArray(value))
     return []
+
   return [...new Set(value.filter((key): key is string => typeof key === 'string').map(key => key.trim()).filter(Boolean))]
 }
 
@@ -87,6 +88,7 @@ export function deployOnlyEnvOptions(cloud: unknown): Required<DeployOnlyEnvOpti
     return { keys: keyNames(declared), keep: [] }
   if (!declared || typeof declared !== 'object')
     return { keys: [], keep: [] }
+
   const { keys, keep } = declared as { keys?: unknown, keep?: unknown }
   return { keys: keyNames(keys), keep: keyNames(keep) }
 }
@@ -104,12 +106,14 @@ export function partitionDeployOnlyEnv(values: Record<string, string>, options: 
   const held = deployOnlyEnvKeys(options)
   const runtime: Record<string, string> = {}
   const deployOnly: string[] = []
+
   for (const [key, value] of Object.entries(values)) {
     if (held.has(key))
       deployOnly.push(key)
     else
       runtime[key] = value
   }
+
   return { runtime, deployOnly }
 }
 

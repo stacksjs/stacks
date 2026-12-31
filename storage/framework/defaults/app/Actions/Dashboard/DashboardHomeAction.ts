@@ -54,6 +54,7 @@ export function orderActivityStatus(status: unknown): 'success' | 'warning' | 'i
   const normalized = String(status || '').toLowerCase()
   if (normalized.startsWith('cancel') || normalized === 'failed' || normalized === 'refunded')
     return 'warning'
+
   return ['delivered', 'completed', 'fulfilled', 'paid'].includes(normalized) ? 'success' : 'info'
 }
 
@@ -97,6 +98,7 @@ type Settled = PromiseSettledResult<unknown>
 export function formatHomeMoney(minorUnits: unknown, currency = 'USD'): string {
   const numeric = Number(minorUnits || 0)
   const code = String(currency || 'USD').trim().toUpperCase() || 'USD'
+
   try {
     return formatCurrency(Number.isFinite(numeric) ? numeric : 0, code, 'en-US')
   }
@@ -108,10 +110,12 @@ export function formatHomeMoney(minorUnits: unknown, currency = 'USD'): string {
 export function formatHomeRevenueSummary(totalsByCurrency: ReadonlyMap<string, number>): string {
   if (totalsByCurrency.size === 0)
     return formatHomeMoney(0, 'USD')
+
   if (totalsByCurrency.size === 1) {
     const [only] = totalsByCurrency.entries()
     return formatHomeMoney(only![1], only![0])
   }
+
   return [...totalsByCurrency.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([code, amount]) => formatHomeMoney(amount, code))
@@ -207,10 +211,12 @@ export default new Action({
               .unsafe(`SELECT currency, SUM(total_amount) AS total FROM orders WHERE LOWER(COALESCE(${statusText}, '')) NOT IN ('cancelled', 'canceled', 'refunded') GROUP BY currency`)
               .execute() as Array<{ currency?: unknown, total?: unknown }>
             const totals = new Map<string, number>()
+
             for (const row of Array.isArray(rows) ? rows : []) {
               const code = String(row?.currency || 'USD').trim().toUpperCase() || 'USD'
               totals.set(code, (totals.get(code) ?? 0) + Number(row?.total || 0))
             }
+
             return formatHomeRevenueSummary(totals)
           }
         : none,
@@ -244,6 +250,7 @@ export default new Action({
               `DashboardHomeAction.health.${name}`,
             )
           }
+
           return serializeHealthCheck(name, check)
         })
       : []
@@ -265,6 +272,7 @@ export default new Action({
     const issues = sources
       .map(([source, result]) => issue(source, result))
       .filter((entry): entry is { source: string, message: string } => entry !== null)
+
     if (health.status === 'rejected') {
       issues.push({
         source: 'System health',

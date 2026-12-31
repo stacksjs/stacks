@@ -154,6 +154,7 @@ export function configuredSocialProviders(): SocialProviderDescriptor[] {
  */
 export function socialProvider(name: SocialProviderName): ProviderInterface | null
 export function socialProvider(name: unknown): ProviderInterface | null
+
 export function socialProvider(name: unknown): ProviderInterface | null {
   if (!isSocialProviderConfigured(name))
     return null

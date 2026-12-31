@@ -216,6 +216,7 @@ export function discountClass(rule: Pick<DiscountRule, 'effect' | 'scope' | 'tar
     default:
       if (rule.scope)
         return rule.scope
+
       return hasTarget(rule.target) ? 'product' : 'order'
   }
 }
@@ -228,6 +229,7 @@ export function isDiscountAvailable(rule: DiscountRule, now: Date = new Date()):
 function availability(rule: DiscountRule, now: Date): 'ok' | 'inactive' | 'expired' | 'exhausted' {
   if (rule.isActive === false)
     return 'inactive'
+
   const starts = toTime(rule.startsAt)
   const ends = toTime(rule.endsAt)
   if (starts !== null && now.getTime() < starts)
@@ -236,6 +238,7 @@ function availability(rule: DiscountRule, now: Date): 'ok' | 'inactive' | 'expir
     return 'expired'
   if (rule.usageLimit != null && Number(rule.usageCount ?? 0) >= Number(rule.usageLimit))
     return 'exhausted'
+
   return 'ok'
 }
 
@@ -243,6 +246,7 @@ function availability(rule: DiscountRule, now: Date): 'ok' | 'inactive' | 'expir
 export function matchesTarget(line: Pick<DiscountLineInput, 'productId' | 'variantId' | 'categoryId'>, target?: DiscountTarget | null): boolean {
   if (!hasTarget(target))
     return true
+
   const t = target!
   if (t.variantIds?.length && line.variantId != null && t.variantIds.includes(line.variantId))
     return true
@@ -250,6 +254,7 @@ export function matchesTarget(line: Pick<DiscountLineInput, 'productId' | 'varia
     return true
   if (t.categoryIds?.length && line.categoryId != null && t.categoryIds.includes(line.categoryId))
     return true
+
   return false
 }
 
@@ -272,6 +277,7 @@ export function canCombine(a: DiscountRule, b: DiscountRule): boolean {
  */
 export function discountLabel(rule: Pick<DiscountRule, 'effect'>, formatAmount: (minor: number) => string = String): string {
   const e = rule.effect
+
   switch (e.type) {
     case 'percentage':
       return `${trimPercent(e.percent)}% OFF`
@@ -312,15 +318,19 @@ export function applyDiscounts(input: ApplyDiscountsInput): DiscountResult {
 
   for (const code of entered) {
     const rule = input.rules.find(r => r.code && normalizeCode(r.code) === normalizeCode(code))
+
     if (!rule) {
       rejectedCodes.push({ code, reason: 'not-found' })
       continue
     }
+
     const state = availability(rule, now)
+
     if (state !== 'ok') {
       rejectedCodes.push({ code, reason: state })
       continue
     }
+
     candidates.push(rule)
   }
 
@@ -340,6 +350,7 @@ export function applyDiscounts(input: ApplyDiscountsInput): DiscountResult {
     .sort((a, b) => b.value - a.value || Number(Boolean(a.rule.code)) - Number(Boolean(b.rule.code)))
 
   const chosen: DiscountRule[] = []
+
   for (const { rule } of ranked) {
     if (chosen.every(other => canCombine(rule, other)))
       chosen.push(rule)
@@ -362,9 +373,11 @@ export function applyDiscounts(input: ApplyDiscountsInput): DiscountResult {
   // threshold or a "buy" quantity can depend on which lines it keeps.
   const standaloneOf = new Map(standalone.map(c => [c.rule, c.evaluation]))
   const owner = new Map<number, DiscountRule>()
+
   for (const rule of chosen) {
     if (discountClass(rule) !== 'product')
       continue
+
     for (const [index, take] of standaloneOf.get(rule)?.perLine ?? []) {
       const current = owner.get(index)
       const currentTake = current ? standaloneOf.get(current)?.perLine.get(index) ?? 0 : 0
@@ -380,6 +393,7 @@ export function applyDiscounts(input: ApplyDiscountsInput): DiscountResult {
       : lines
     const evaluation = evaluate(rule, view, shipping, shippingDiscount)
     const amount = sumEvaluation(evaluation)
+
     if (amount === 0) {
       if (rule.code)
         rejectedCodes.push({ code: rule.code, reason: 'not-combinable' })
@@ -389,12 +403,14 @@ export function applyDiscounts(input: ApplyDiscountsInput): DiscountResult {
     for (const [index, take] of evaluation.perLine) {
       if (take <= 0)
         continue
+
       const line = lines[index]!
       line.remaining -= take
       line.allocations.push({ ruleId: rule.id, amount: take })
       if (cls === 'product')
         line.productDiscounted = true
     }
+
     shippingDiscount += evaluation.shipping
     if (cls === 'product')
       productDiscount += amount
@@ -452,10 +468,12 @@ function evaluate(rule: DiscountRule, lines: readonly LineState[], shipping: num
   if (cls === 'shipping') {
     if (!meetsMinimums(rule, lines.map((_, i) => i), lines))
       return { perLine, shipping: 0, shortfall: 'requirements-not-met' }
+
     const effect = rule.effect as Extract<DiscountEffect, { type: 'free_shipping' }>
     const left = shipping - shippingDiscounted
     if (left <= 0 || (effect.maxShipping != null && shipping > effect.maxShipping))
       return { perLine, shipping: 0, shortfall: 'no-eligible-items' }
+
     return { perLine, shipping: capTotal(left, rule.maxAmount) }
   }
 
@@ -463,9 +481,11 @@ function evaluate(rule: DiscountRule, lines: readonly LineState[], shipping: num
     const all = lines.map((_, i) => i)
     if (!meetsMinimums(rule, all, lines))
       return { perLine, shipping: 0, shortfall: 'requirements-not-met' }
+
     const base = lines.reduce((s, l) => s + l.remaining, 0)
     if (base <= 0)
       return { perLine, shipping: 0, shortfall: 'no-eligible-items' }
+
     const effect = rule.effect as Extract<DiscountEffect, { type: 'percentage' | 'fixed_amount' }>
     const total = capTotal(
       Math.min(base, effect.type === 'percentage' ? percentOf(base, effect.percent) : effect.amount),
@@ -502,6 +522,7 @@ function evaluate(rule: DiscountRule, lines: readonly LineState[], shipping: num
       .find(t => units >= t.minQuantity)
     if (!tier)
       return { perLine, shipping: 0, shortfall: 'requirements-not-met' }
+
     for (const { l, i } of targeted)
       perLine.set(i, Math.min(l.remaining, percentOf(l.remaining, tier.percent)))
   }
@@ -543,11 +564,13 @@ function buyXGetY(
 
   interface Bucket { line: number, price: number, remaining: number, buy: boolean, get: boolean }
   const buckets: Bucket[] = []
+
   for (const { l, i } of eligible) {
     const buy = matchesTarget(l.input, buyTarget)
     const get = matchesTarget(l.input, getTarget)
     if ((!buy && !get) || l.input.quantity <= 0)
       continue
+
     buckets.push({ line: i, price: l.input.unitPrice, remaining: l.input.quantity, buy, get })
   }
 
@@ -578,6 +601,7 @@ function buyXGetY(
     if (topBuy === bottomGet) {
       const bundle = effect.buyQuantity + effect.getQuantity
       const batch = Math.min(limit - applications, Math.floor(topBuy.remaining / bundle))
+
       if (batch >= 1) {
         topBuy.remaining -= batch * bundle
         const gotUnits = batch * effect.getQuantity
@@ -592,6 +616,7 @@ function buyXGetY(
         Math.floor(topBuy.remaining / effect.buyQuantity),
         Math.floor(bottomGet.remaining / effect.getQuantity),
       )
+
       if (batch >= 1) {
         topBuy.remaining -= batch * effect.buyQuantity
         bottomGet.remaining -= batch * effect.getQuantity
@@ -604,14 +629,17 @@ function buyXGetY(
 
     const consumedBuys: Array<{ bucket: Bucket, qty: number }> = []
     let needBuy = effect.buyQuantity
+
     for (let j = buyIdx; j < buyBuckets.length && needBuy > 0; j++) {
       const b = buyBuckets[j]!
       if (b.remaining <= 0) continue
+
       const take = Math.min(b.remaining, needBuy)
       b.remaining -= take
       consumedBuys.push({ bucket: b, qty: take })
       needBuy -= take
     }
+
     if (needBuy > 0) {
       for (const { bucket, qty } of consumedBuys) bucket.remaining += qty
       break
@@ -619,19 +647,23 @@ function buyXGetY(
 
     let needGet = effect.getQuantity
     let gotAny = false
+
     for (let j = getIdx; j < getBuckets.length && needGet > 0; j++) {
       const b = getBuckets[j]!
       if (b.remaining <= 0) continue
+
       const take = Math.min(b.remaining, needGet)
       b.remaining -= take
       perLine.set(b.line, (perLine.get(b.line) ?? 0) + take * percentOf(b.price, effect.getPercent))
       needGet -= take
       gotAny = true
     }
+
     if (!gotAny) {
       for (const { bucket, qty } of consumedBuys) bucket.remaining += qty
       break
     }
+
     applications++
   }
 
@@ -650,11 +682,13 @@ function meetsMinimums(rule: DiscountRule, indexes: readonly number[], lines: re
     if (subtotal < rule.minimumSubtotal)
       return false
   }
+
   if (rule.minimumQuantity != null && rule.minimumQuantity > 0) {
     const quantity = indexes.reduce((s, i) => s + lines[i]!.input.quantity, 0)
     if (quantity < rule.minimumQuantity)
       return false
   }
+
   return true
 }
 
@@ -662,6 +696,7 @@ function capEvaluation(evaluation: Evaluation, maxAmount: number | null | undefi
   const total = sumEvaluation(evaluation)
   if (maxAmount == null || total <= maxAmount)
     return evaluation
+
   const indexes = [...evaluation.perLine.keys()]
   const shares = allocate(maxAmount, indexes.map(i => evaluation.perLine.get(i)!))
   const perLine = new Map<number, number>()
@@ -689,6 +724,7 @@ export function allocate(total: number, weights: readonly number[]): number[] {
   const sum = weights.reduce((s, w) => s + Math.max(0, w), 0)
   if (total <= 0 || sum <= 0)
     return weights.map(() => 0)
+
   const amount = Math.min(total, sum)
   const raw = weights.map(w => (Math.max(0, w) * amount) / sum)
   const parts = raw.map(Math.floor)
@@ -696,14 +732,17 @@ export function allocate(total: number, weights: readonly number[]): number[] {
   const order = raw
     .map((r, i) => ({ i, frac: r - Math.floor(r) }))
     .sort((a, b) => b.frac - a.frac || a.i - b.i)
+
   for (const { i } of order) {
     if (left <= 0)
       break
+
     if (parts[i]! < Math.max(0, weights[i]!)) {
       parts[i]!++
       left--
     }
   }
+
   return parts
 }
 
@@ -719,6 +758,7 @@ function hasTarget(target?: DiscountTarget | null): boolean {
 function toTime(value: string | Date | null | undefined): number | null {
   if (value == null || value === '')
     return null
+
   const time = value instanceof Date ? value.getTime() : Date.parse(asUtc(String(value)))
   return Number.isFinite(time) ? time : null
 }
@@ -740,13 +780,16 @@ function normalizeCode(code: string): string {
 function dedupeCodes(codes: readonly string[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
+
   for (const code of codes) {
     const key = normalizeCode(String(code ?? ''))
+
     if (key && !seen.has(key)) {
       seen.add(key)
       out.push(String(code).trim())
     }
   }
+
   return out
 }
 
@@ -757,6 +800,7 @@ function trimPercent(percent: number): string {
 function assertMinor(value: number, name: string): number {
   if (!Number.isSafeInteger(value) || value < 0)
     throw new TypeError(`${name} must be a non-negative whole number of minor units, got ${value}.`)
+
   return value
 }
 
@@ -768,9 +812,11 @@ function assertPercent(value: number, name: string): void {
 function assertLine(line: DiscountLineInput, index: number): void {
   if (!Number.isSafeInteger(line.quantity) || line.quantity <= 0)
     throw new TypeError(`Line ${index} quantity must be a positive whole number, got ${line.quantity}.`)
+
   assertMinor(line.unitPrice, `Line ${index} unitPrice`)
   if (!Number.isSafeInteger(line.unitPrice * line.quantity))
     throw new RangeError(`Line ${index} subtotal overflows safe integer precision.`)
+
   if (line.compareAtPrice != null)
     assertMinor(line.compareAtPrice, `Line ${index} compareAtPrice`)
 }
@@ -779,6 +825,7 @@ function assertLine(line: DiscountLineInput, index: number): void {
 export function assertRule(rule: DiscountRule): void {
   const e = rule.effect
   const name = `Discount ${String(rule.id)}`
+
   switch (e.type) {
     case 'percentage':
       assertPercent(e.percent, `${name} percent`)
@@ -791,6 +838,7 @@ export function assertRule(rule: DiscountRule): void {
         throw new TypeError(`${name} buyQuantity must be a whole number of at least 1.`)
       if (!Number.isSafeInteger(e.getQuantity) || e.getQuantity < 1)
         throw new TypeError(`${name} getQuantity must be a whole number of at least 1.`)
+
       assertPercent(e.getPercent, `${name} getPercent`)
       if (e.maxApplications != null && (!Number.isSafeInteger(e.maxApplications) || e.maxApplications < 1))
         throw new TypeError(`${name} maxApplications must be a whole number of at least 1.`)
@@ -798,9 +846,11 @@ export function assertRule(rule: DiscountRule): void {
     case 'volume':
       if (!e.tiers.length)
         throw new TypeError(`${name} needs at least one tier.`)
+
       for (const tier of e.tiers) {
         if (!Number.isSafeInteger(tier.minQuantity) || tier.minQuantity < 1)
           throw new TypeError(`${name} tier minQuantity must be a whole number of at least 1.`)
+
         assertPercent(tier.percent, `${name} tier percent`)
       }
       break
@@ -811,6 +861,7 @@ export function assertRule(rule: DiscountRule): void {
     default:
       throw new TypeError(`${name} has an unknown effect type.`)
   }
+
   if (rule.maxAmount != null)
     assertMinor(rule.maxAmount, `${name} maxAmount`)
 }

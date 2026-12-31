@@ -33,6 +33,7 @@ export function isDeVatKey(value: unknown): value is DeVatKey {
 export function splitGross(grossCents: number, ratePercent: number): { net: number, vat: number } {
   if (!Number.isSafeInteger(grossCents)) throw new Error('A gross amount must be whole cents')
   if (!ratePercent) return { net: grossCents, vat: 0 }
+
   const exact = Math.abs(grossCents) * ratePercent / (100 + ratePercent)
   const vat = Math.sign(grossCents) * Math.round(exact)
   return { net: grossCents - vat, vat }
@@ -44,6 +45,7 @@ export function splitGross(grossCents: number, ratePercent: number): { net: numb
  */
 export function tseAmount(cents: number): string {
   if (!Number.isSafeInteger(cents)) throw new Error('An amount must be whole cents')
+
   const sign = cents < 0 ? '-' : ''
   const abs = Math.abs(cents)
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`
@@ -66,11 +68,15 @@ export type BonTyp = 'Beleg' | 'AVTransfer' | 'AVBestellung' | 'AVTraining' | 'A
  */
 export function processData(input: { bonTyp?: BonTyp, vat: readonly TseVatAmount[], payments: readonly TsePayment[] }): string {
   const buckets = [0, 0, 0, 0, 0]
+
   for (const amount of input.vat) {
     if (!isDeVatKey(amount.key)) throw new Error(`Unknown VAT key ${String(amount.key)}`)
+
     buckets[DE_VAT_KEYS[amount.key].bucket]! += amount.grossCents
   }
+
   const sums = new Map<string, { kind: TsePaymentKind, currency: string, cents: number }>()
+
   for (const payment of input.payments) {
     const currency = (payment.currency || 'EUR').toUpperCase()
     const key = `${payment.kind}:${currency}`
@@ -78,6 +84,7 @@ export function processData(input: { bonTyp?: BonTyp, vat: readonly TseVatAmount
     entry.cents += payment.cents
     sums.set(key, entry)
   }
+
   const order = (entry: { kind: TsePaymentKind, currency: string }) => `${entry.kind === 'Bar' ? 0 : 1}:${entry.currency === 'EUR' ? '' : entry.currency}`
   const payments = [...sums.values()]
     .filter(entry => entry.cents !== 0)
@@ -96,12 +103,16 @@ export interface FiskalyReceiptSchema {
 /** fiskaly's receipt schema (`schema.standard_v1.receipt`) for the same amounts. */
 export function fiskalyReceiptFor(input: { vat: readonly TseVatAmount[], payments: readonly TsePayment[], receiptType?: FiskalyReceiptSchema['receipt_type'] }): FiskalyReceiptSchema {
   const byRate = new Map<FiskalyReceiptSchema['amounts_per_vat_rate'][number]['vat_rate'], number>()
+
   for (const amount of input.vat) {
     if (!isDeVatKey(amount.key)) throw new Error(`Unknown VAT key ${String(amount.key)}`)
+
     const rate = DE_VAT_KEYS[amount.key].fiskaly
     byRate.set(rate, (byRate.get(rate) ?? 0) + amount.grossCents)
   }
+
   const byPayment = new Map<string, { payment_type: 'CASH' | 'NON_CASH', currency: string, cents: number }>()
+
   for (const payment of input.payments) {
     const type: 'CASH' | 'NON_CASH' = payment.kind === 'Bar' ? 'CASH' : 'NON_CASH'
     const currency = (payment.currency || 'EUR').toUpperCase()
@@ -109,6 +120,7 @@ export function fiskalyReceiptFor(input: { vat: readonly TseVatAmount[], payment
     entry.cents += payment.cents
     byPayment.set(`${type}:${currency}`, entry)
   }
+
   return {
     receipt_type: input.receiptType ?? 'RECEIPT',
     amounts_per_vat_rate: [...byRate.entries()].filter(([, cents]) => cents !== 0).map(([vat_rate, cents]) => ({ vat_rate, amount: tseAmount(cents) })),
@@ -124,6 +136,7 @@ export function fiskalyReceiptFor(input: { vat: readonly TseVatAmount[], payment
 export function tseTime(value: number | string | Date): string {
   const date = typeof value === 'number' ? new Date(value * 1000) : new Date(value)
   if (Number.isNaN(date.getTime())) throw new Error('Not a time')
+
   return date.toISOString()
 }
 
@@ -167,9 +180,11 @@ export function receiptQrCode(input: ReceiptQrInput): string {
 export function parseReceiptQrCode(value: string): ReceiptQrInput | null {
   const parts = value.split(';')
   if (parts.length !== 12 || parts[0] !== 'V0') return null
+
   const number = Number(parts[4])
   const counter = Number(parts[5])
   if (!Number.isSafeInteger(number) || !Number.isSafeInteger(counter)) return null
+
   return {
     clientSerialNumber: parts[1]!,
     processType: parts[2] as ReceiptQrInput['processType'],

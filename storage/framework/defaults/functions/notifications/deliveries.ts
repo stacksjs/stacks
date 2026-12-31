@@ -58,6 +58,7 @@ export async function fetchNotificationDeliveries(channel: DashboardDeliveryChan
     const deliveries = await dashboardApi<NotificationDelivery[]>(`/api/dashboard/notification-deliveries?channel=${channel}`)
     if (!Array.isArray(deliveries))
       throw new TypeError('Server returned a non-array response')
+
     return deliveries
   }
   catch (error) {

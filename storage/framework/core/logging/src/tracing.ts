@@ -109,10 +109,12 @@ const SPAN_STATUS_CODE: Record<SpanStatusCode, number> = {
 function getTraceContextStorage(): AsyncLocalStorage<TraceContext> {
   const g = globalThis as Record<symbol, unknown>
   let storage = g[TRACE_CONTEXT_STORAGE_KEY] as AsyncLocalStorage<TraceContext> | undefined
+
   if (!storage) {
     storage = new AsyncLocalStorage<TraceContext>()
     g[TRACE_CONTEXT_STORAGE_KEY] = storage
   }
+
   return storage
 }
 
@@ -123,6 +125,7 @@ export function generateTraceId(): string {
     if (hex !== ALL_ZERO_TRACE_ID)
       return hex
   }
+
   return '00000000000000000000000000000001'
 }
 
@@ -133,6 +136,7 @@ export function generateSpanId(): string {
     if (hex !== ALL_ZERO_SPAN_ID)
       return hex
   }
+
   return '0000000000000001'
 }
 
@@ -204,6 +208,7 @@ function normalizeTraceContext(input: TraceContext | Partial<TraceContext> | str
     const parsed = parseTraceparent(input)
     if (parsed)
       return parsed
+
     return {
       traceId: generateTraceId(),
       spanId: generateSpanId(),
@@ -220,12 +225,14 @@ function normalizeTraceContext(input: TraceContext | Partial<TraceContext> | str
     : generateSpanId()
 
   let traceFlags: string
+
   if (input.traceFlags && TRACE_FLAGS_RE.test(input.traceFlags)) {
     traceFlags = input.traceFlags
   }
   else {
     traceFlags = input.sampled === false ? '00' : '01'
   }
+
   const sampled = (Number.parseInt(traceFlags, 16) & 0x01) === 0x01
 
   return {
@@ -261,12 +268,15 @@ function parseOtlpHeaders(raw: string | undefined): Record<string, string> {
   const out: Record<string, string> = {}
   if (!raw)
     return out
+
   for (const part of raw.split(',')) {
     const eq = part.indexOf('=')
     if (eq <= 0)
       continue
+
     const key = part.slice(0, eq).trim()
     const val = part.slice(eq + 1).trim()
+
     if (key) {
       try {
         out[key] = decodeURIComponent(val)
@@ -276,6 +286,7 @@ function parseOtlpHeaders(raw: string | undefined): Record<string, string> {
       }
     }
   }
+
   return out
 }
 
@@ -332,6 +343,7 @@ function resolveExporterConfig(): {
 export function isTracingExporterEnabled(): boolean {
   if (programmaticConfig?.endpoint?.trim())
     return true
+
   return Boolean(
     process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim()
     || process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim(),
@@ -349,6 +361,7 @@ export function resetTracing(): void {
   programmaticConfig = null
   ;(globalThis as Record<symbol, unknown>)[TRACING_CONFIGURED_KEY] = false
   spanBuffer.length = 0
+
   if (flushTimer) {
     clearTimeout(flushTimer)
     flushTimer = null
@@ -372,11 +385,13 @@ function encodeOtlpAttributeValue(value: SpanAttributeValue): Record<string, unk
     return { stringValue: value }
   if (typeof value === 'boolean')
     return { boolValue: value }
+
   if (typeof value === 'number') {
     return Number.isInteger(value)
       ? { intValue: String(value) }
       : { doubleValue: value }
   }
+
   if (Array.isArray(value)) {
     return {
       arrayValue: {
@@ -384,16 +399,20 @@ function encodeOtlpAttributeValue(value: SpanAttributeValue): Record<string, unk
       },
     }
   }
+
   return { stringValue: String(value) }
 }
 
 function encodeOtlpAttributes(attrs: Record<string, SpanAttributeValue | undefined>): Array<{ key: string, value: Record<string, unknown> }> {
   const out: Array<{ key: string, value: Record<string, unknown> }> = []
+
   for (const [key, value] of Object.entries(attrs)) {
     if (value === undefined)
       continue
+
     out.push({ key, value: encodeOtlpAttributeValue(value) })
   }
+
   return out
 }
 
@@ -489,8 +508,10 @@ function sendBatch(batch: RecordedSpan[]): Promise<void> {
 function scheduleFlush(intervalMs: number): void {
   if (flushTimer !== null)
     return
+
   flushTimer = setTimeout(() => {
     flushTimer = null
+
     if (spanBuffer.length > 0) {
       const cfg = resolveExporterConfig()
       const maxBatch = cfg?.maxBatchSize ?? 64
@@ -500,6 +521,7 @@ function scheduleFlush(intervalMs: number): void {
         scheduleFlush(intervalMs)
     }
   }, intervalMs)
+
   if (typeof flushTimer === 'object' && flushTimer && 'unref' in flushTimer)
     (flushTimer as { unref: () => void }).unref()
 }
@@ -513,6 +535,7 @@ function enqueueSpan(span: RecordedSpan): void {
     // Drop oldest spans to bound memory usage.
     spanBuffer.splice(0, spanBuffer.length - cfg.maxQueueSize + 1)
   }
+
   spanBuffer.push(span)
 
   if (spanBuffer.length >= cfg.maxBatchSize) {
@@ -535,6 +558,7 @@ export async function flushTraces(): Promise<void> {
   }
 
   const cfg = resolveExporterConfig()
+
   if (cfg && spanBuffer.length > 0) {
     while (spanBuffer.length > 0) {
       const batch = spanBuffer.splice(0, cfg.maxBatchSize)
@@ -584,6 +608,7 @@ export function withSpan<T>(
   }
 
   const exportEnabled = isTracingExporterEnabled() && childCtx.sampled
+
   if (!exportEnabled) {
     const noopSpan: SpanHandle = {
       context: childCtx,
@@ -599,12 +624,14 @@ export function withSpan<T>(
   const startTimeUnixNano = nowUnixNano()
   const attributes: Record<string, SpanAttributeValue> = {}
   let kind: SpanKind = 'internal'
+
   if (rawAttrs) {
     for (const [key, value] of Object.entries(rawAttrs)) {
       if (key === 'kind' && (value === 'internal' || value === 'server' || value === 'client' || value === 'producer' || value === 'consumer')) {
         kind = value
         continue
       }
+
       if (value !== undefined)
         attributes[key] = value
     }
@@ -658,6 +685,7 @@ export function withSpan<T>(
     else if (status.code === 'unset') {
       status.code = 'ok'
     }
+
     enqueueSpan({
       traceId: childCtx.traceId,
       spanId: childCtx.spanId,
@@ -676,6 +704,7 @@ export function withSpan<T>(
   return getTraceContextStorage().run(childCtx, () => {
     try {
       const result = fn(spanHandle)
+
       if (result && typeof (result as unknown as { then?: unknown }).then === 'function') {
         return (result as unknown as Promise<unknown>).then(
           (val) => {
@@ -688,6 +717,7 @@ export function withSpan<T>(
           },
         ) as T
       }
+
       finalize()
       return result
     }

@@ -27,6 +27,7 @@ function validateRequirement(requirement: OAuthDelegatedAccessRequirement): void
     throw new TypeError('OAuth delegated access requires unique non-empty scope tokens.')
   if (!POLICY_TOKEN.test(requirement.resource))
     throw new TypeError('OAuth delegated access resource is invalid.')
+
   try {
     const audience = new URL(requirement.audience)
     if (audience.username || audience.password || audience.hash)
@@ -35,6 +36,7 @@ function validateRequirement(requirement: OAuthDelegatedAccessRequirement): void
   catch {
     throw new TypeError('OAuth delegated access audience must be an absolute URI without credentials or a fragment.')
   }
+
   if (requirement.workspaceId != null && (!requirement.workspaceId || requirement.workspaceId.length > 255))
     throw new TypeError('OAuth delegated access workspace identifier must be 1 to 255 characters.')
 }
@@ -49,6 +51,7 @@ export async function authorizeOAuthDelegatedToken(
   const subjectType = token?.subjectType
   const subjectId = token?.subjectId
   const grantId = token?.grantId
+
   if (!token || !subjectType || !Number.isSafeInteger(subjectId) || !grantId
     || !token.resources?.includes(requirement.resource)
     || !token.audiences?.includes(requirement.audience)
@@ -66,6 +69,7 @@ export async function authorizeOAuthDelegatedToken(
     return { ok: false, reason: 'invalid_token' }
   if (!requirement.scopes.every(scope => token.scopes.includes(scope)))
     return { ok: false, reason: 'insufficient_scope', requiredScopes: [...requirement.scopes] }
+
   return { ok: true, token }
 }
 

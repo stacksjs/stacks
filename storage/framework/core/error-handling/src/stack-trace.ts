@@ -21,6 +21,7 @@ export function isNativeFrame(file: string): boolean {
 export function isFrameworkFrame(file: string): boolean {
   if (!file) return false
   if (isNativeFrame(file)) return true
+
   return FRAMEWORK_FRAME_FRAGMENTS.some(f => file.includes(f))
 }
 
@@ -28,6 +29,7 @@ function stripBalancedWrapper(value: string): string {
   const trimmed = value.trim()
   if (trimmed.startsWith('(') && trimmed.endsWith(')'))
     return trimmed.slice(1, -1).trim()
+
   return trimmed
 }
 
@@ -40,6 +42,7 @@ export function sanitizeFrameLocation(raw: string): string {
   if (!trimmed) return ''
 
   const expected: string[] = []
+
   for (const ch of trimmed) {
     if (ch === '(') expected.push(')')
     else if (ch === '[') expected.push(']')
@@ -86,6 +89,7 @@ export function parseStackLine(rawLine: string): RawParsedStackLine | null {
 
   // 2. V8 / Bun with parenthesized native/non-line location: `at map (native)` or `at eval (<anonymous>)`
   const atParenPlain = line.match(/^at\s+(.+?)\s+\(([^()]+)\)$/)
+
   if (atParenPlain) {
     const location = atParenPlain[2]!.trim()
     const lineOnly = location.match(/^(.+):(\d+)$/)
@@ -97,6 +101,7 @@ export function parseStackLine(rawLine: string): RawParsedStackLine | null {
         column: 0,
       }
     }
+
     return {
       fn: atParenPlain[1]!.trim() || '<anonymous>',
       file: location,
@@ -180,6 +185,7 @@ export function parseStackTrace(
     const original = parsed.file
     const isFramework = isFrameworkFrame(original)
     let file = original
+
     if (basePaths) {
       for (const basePath of basePaths) {
         if (file.startsWith(basePath)) {
@@ -188,6 +194,7 @@ export function parseStackTrace(
         }
       }
     }
+
     if (!includeAll && isFramework) continue
 
     frames.push({

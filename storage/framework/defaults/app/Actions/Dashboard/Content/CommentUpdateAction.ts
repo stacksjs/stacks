@@ -64,6 +64,7 @@ export default new Action({
           const updated = await findRow('commentables', id, trx)
           if (!updated)
             throw new Error('Updated comment could not be loaded.')
+
           return updated as CommentableRow
         })
 
@@ -95,6 +96,7 @@ export default new Action({
         const updated = await findRow('comments', id, trx)
         if (!updated)
           throw new Error('Updated comment could not be loaded.')
+
         return updated
       })
 

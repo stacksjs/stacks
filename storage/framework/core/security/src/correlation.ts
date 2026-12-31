@@ -13,12 +13,14 @@ const SAFE_REQUEST_ID_RE = /^[a-zA-Z0-9._-]{8,64}$/
 
 export function resolveRequestId(headers?: Headers | Record<string, string | undefined> | null): string {
   let candidate = ''
+
   if (headers) {
     if (typeof (headers as Headers).get === 'function')
       candidate = (headers as Headers).get('x-request-id') ?? (headers as Headers).get('x-correlation-id') ?? ''
     else
       candidate = String((headers as Record<string, string | undefined>)['x-request-id'] ?? (headers as Record<string, string | undefined>)['x-correlation-id'] ?? '')
   }
+
   const clean = candidate.trim()
   return SAFE_REQUEST_ID_RE.test(clean) ? clean : randomUUID()
 }
@@ -45,6 +47,7 @@ export function createSecurityAuditEvent(input: {
   metadata?: Record<string, unknown>
   now?: Date
 }): SecurityAuditEvent {
+
   return {
     eventId: randomUUID(),
     requestId: SAFE_REQUEST_ID_RE.test(input.requestId) ? input.requestId : randomUUID(),

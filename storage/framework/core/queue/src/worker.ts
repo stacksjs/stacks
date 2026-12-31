@@ -63,6 +63,7 @@ let workerCrashHandlersInstalled = false
 function installWorkerCrashHandlers(): void {
   if (workerCrashHandlersInstalled)
     return
+
   workerCrashHandlersInstalled = true
 
   process.on('unhandledRejection', (reason, _promise) => {
@@ -123,8 +124,10 @@ function reachedWorkerLimit(): string | undefined {
     return `it uses ${processMemoryMb()} of ${maxMemoryMb} MB`
   if (maxTimeSeconds && Date.now() - workerStartedAtMs >= maxTimeSeconds * 1000)
     return `it has run for its ${maxTimeSeconds} second(s)`
+
   return undefined
 }
+
 let activeRestartOptions: QueueRestartOptions | undefined
 
 /**
@@ -135,6 +138,7 @@ let activeRestartOptions: QueueRestartOptions | undefined
 async function stopsNow(running: boolean, waiting: () => Promise<boolean> | boolean): Promise<boolean> {
   if (!workerRunning || !workerLimits.stopWhenEmpty || running || await waiting())
     return false
+
   workerRunning = false
   log.info('[queue] Stopping this worker because its queue is empty')
   return true
@@ -143,18 +147,22 @@ async function stopsNow(running: boolean, waiting: () => Promise<boolean> | bool
 async function checkRestartSignal(): Promise<boolean> {
   if (!workerRunning)
     return true
+
   if (workerStartedAtMs > 0 && await shouldWorkerRestart(workerStartedAtMs, activeRestartOptions)) {
     workerRestartDetected = true
     workerRunning = false
     log.info('[queue] Restart signal detected; stopping worker cleanly for reload')
     return true
   }
+
   const limit = reachedWorkerLimit()
+
   if (limit) {
     workerRunning = false
     log.info(`[queue] Stopping this worker because ${limit}`)
     return true
   }
+
   return false
 }
 
@@ -176,19 +184,24 @@ const reserveErrorLoggedAt = new Map<string, number>()
 
 function recordReserveErrorLogged(queueName: string, now: number): void {
   reserveErrorLoggedAt.delete(queueName)
+
   if (reserveErrorLoggedAt.size >= MAX_RESERVE_ERROR_ENTRIES) {
     // Prune stale entries (> 60s old) first, then evict oldest if still at capacity.
     for (const [k, ts] of reserveErrorLoggedAt) {
       if (now - ts > 60_000) reserveErrorLoggedAt.delete(k)
     }
+
     while (reserveErrorLoggedAt.size >= MAX_RESERVE_ERROR_ENTRIES) {
       const oldest = reserveErrorLoggedAt.keys().next().value
       if (oldest === undefined) break
+
       reserveErrorLoggedAt.delete(oldest)
     }
   }
+
   reserveErrorLoggedAt.set(queueName, now)
 }
+
 let reservationScanAfter = 0
 
 /**
@@ -202,13 +215,16 @@ let reservationScanAfter = 0
  */
 async function claimPayload(payload: string): Promise<string> {
   const owner = captureProcessLeaseOwner()
+
   try {
     const envelope = JSON.parse(payload)
     if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return payload
+
     const { jobDefaults, validLease } = await import('./job')
     const lease = validLease(envelope.options?.lease)
       ?? (typeof envelope.jobName === 'string' ? (await jobDefaults(envelope.jobName)).lease : undefined)
     if (!owner && !lease) return payload
+
     return JSON.stringify({
       ...envelope,
       ...(owner ? { _queueProcessOwner: owner } : {}),
@@ -283,6 +299,7 @@ async function sweepStaleReservations(): Promise<number> {
   const ttlSec = getReservationTtlSec()
   const now = Math.floor(Date.now() / 1000)
   const cutoff = now - ttlSec
+
   try {
     const { db } = await import('@stacksjs/database/runtime')
     /** Free one row, if it still is as it was read. Two sweeps never both free it. */
@@ -322,6 +339,7 @@ async function sweepStaleReservations(): Promise<number> {
       .whereNotNull('reserved_at').where('id', '>', reservationScanAfter)
       .orderBy('id', 'asc').limit(128).execute()
     reservationScanAfter = reserved.length === 128 ? Number(reserved.at(-1)!.id) : 0
+
     for (const row of reserved) {
       let envelope: { _queueProcessOwner?: unknown }
       try { envelope = JSON.parse(String(row.payload)) }
@@ -329,14 +347,17 @@ async function sweepStaleReservations(): Promise<number> {
       const leaseSec = readJobLeaseSec(envelope)
       const expired = Number(row.reserved_at) <= now - (leaseSec ?? ttlSec)
       if (!expired && processLeaseOwnerStatus(envelope._queueProcessOwner) !== 'dead') continue
+
       requeued += await release(row)
     }
+
     if (requeued > 0) {
       log.warn(
         `[queue] Requeued ${requeued} job(s) after their owner exited or they went a full lease without a heartbeat `
         + `(${ttlSec}s unless the job sets its own). Set STACKS_QUEUE_RESERVATION_TTL_SEC, or a job's \`lease\`, to tune.`,
       )
     }
+
     return requeued
   }
   catch (error) {
@@ -357,6 +378,7 @@ function isNonRetryableError(e: unknown): boolean {
   if (!e || typeof e !== 'object') return false
   if (e instanceof JobPermanentFailError || (e as { nonRetryable?: unknown }).nonRetryable === true)
     return true
+
   const status = (e as { status?: unknown; statusCode?: unknown }).status
     ?? (e as { statusCode?: unknown }).statusCode
   // 408 Request Timeout, 425 Too Early, and 429 Too Many Requests are transient
@@ -367,6 +389,7 @@ function isNonRetryableError(e: unknown): boolean {
   // where the error was wrapped or rethrown without preserving the prototype.
   const name = (e as { name?: unknown }).name
   if (typeof name === 'string' && (name === 'ValidationError' || name === 'ModelNotFoundError')) return true
+
   return false
 }
 
@@ -396,8 +419,10 @@ async function monitorWorker(id: string): Promise<() => Promise<void>> {
   let warned = false
   const persist = () => {
     if (writing) return writing
+
     const worker = getWorkerTracker().getAll().find(worker => worker.id === id)
     if (!worker) return Promise.resolve()
+
     const metrics = getGlobalMetrics().getMetrics()
     writing = persistWorkerSnapshot({ worker: { ...worker }, heartbeatAt: Date.now(), activeJobs: getActiveJobCount(),
       ...(process.env.STACKS_SUPERVISOR_WORKER_ID ? { supervisorWorkerId: process.env.STACKS_SUPERVISOR_WORKER_ID } : {}),
@@ -405,6 +430,7 @@ async function monitorWorker(id: string): Promise<() => Promise<void>> {
       metrics: { completed: worker.processedCount, failed: worker.failedCount, throughputPerMinute: metrics.throughputPerMinute, averageDuration: metrics.averageDuration } })
       .catch((error) => {
         if (warned) return
+
         warned = true
         log.warn(`Queue worker telemetry unavailable. Run migrations for QueueWorker: ${error instanceof Error ? error.message : String(error)}`)
       }).finally(() => { writing = undefined })
@@ -438,6 +464,7 @@ export async function startProcessor(
 ): Promise<Result<undefined, Error>> {
   let stopMonitor: (() => Promise<void>) | undefined
   let monitoredId: string | undefined
+
   try {
     log.info('Starting queue processor...')
 
@@ -461,6 +488,7 @@ export async function startProcessor(
     stopMonitor = await monitorWorker(monitoredId)
     announcedWorker = { workerId, queueName }
     await raiseQueueEvent('worker:started', announcedWorker)
+
     if (queueDriver === 'redis') {
       log.info('Using Redis queue driver (bun-queue)')
       const named = namedWorkerQueues(queueName)
@@ -488,11 +516,13 @@ export async function startProcessor(
     // Database driver (default)
     const named = namedWorkerQueues(queueName)
     let queues: string[]
+
     if (named.length > 0) {
       queues = named
     }
     else {
       queues = await getAllQueues()
+
       if (queues.length === 0) {
         queues = ['default']
       }
@@ -513,6 +543,7 @@ export async function startProcessor(
     await stopMonitor?.()
     await announceWorkerStopped()
     activeRestartOptions = undefined
+
     if (workerRestartDetected && options.exitOnRestart) {
       process.exit(0)
     }
@@ -554,6 +585,7 @@ async function getAllQueues(): Promise<string[]> {
 export function namedWorkerQueues(queueName?: string | boolean | null): string[] {
   if (typeof queueName !== 'string')
     return []
+
   return [...new Set(queueName.split(',').map(name => name.trim()).filter(Boolean))]
 }
 
@@ -582,15 +614,18 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
   while (workerRunning) {
     try {
       if (await checkRestartSignal()) break
+
       let processedJobs = false
       // Periodically refresh the list of queues to pick up new ones - only for
       // a worker that was not told which queues to take. A worker started with
       // `--queue=emails` used to adopt every queue in the table on its first
       // refresh, ten seconds in, and start running jobs meant for other workers.
       const now = Date.now()
+
       if (options.followNewQueues && now - lastQueueRefresh > queueRefreshInterval) {
         try {
           const refreshedQueues = await getAllQueues()
+
           if (refreshedQueues.length > 0) {
             queues = refreshedQueues
           }
@@ -598,6 +633,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         catch {
           // Ignore queue refresh errors
         }
+
         lastQueueRefresh = now
       }
 
@@ -621,7 +657,9 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         // The circuit-breaker read may have yielded to shutdown. Do not begin
         // a fresh claim after the drain has already inspected its pending work.
         if (!workerRunning) break
+
         const started = await trackInFlight(startDatabaseJobs(queueName, slots), inFlightDatabaseBatches)
+
         if (started) {
           processedJobs = true
           nextQueue = next
@@ -635,6 +673,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
         if (options.followNewQueues) queues = await getAllQueues()
         return databaseJobsLeft(queues)
       })) break
+
       if (workerRunning && !processedJobs) await slots.idle(pollIntervalMs)
     }
     catch {
@@ -650,6 +689,7 @@ async function processJobsFromDatabase(initialQueues: string[], concurrency: num
 async function databaseJobsLeft(queues: string[]): Promise<boolean> {
   const { db } = await import('@stacksjs/database/runtime')
   const now = Math.floor(Date.now() / 1000)
+
   for (const queueName of queues) {
     const waiting = () => db.selectFrom('jobs').where('queue', '=', queueName).whereNull('reserved_at')
     if (await waiting().where('available_at', '<=', now).select('id').limit(1).executeTakeFirst())
@@ -657,6 +697,7 @@ async function databaseJobsLeft(queues: string[]): Promise<boolean> {
     if (await waiting().where('attempts', '>', 0).select('id').limit(1).executeTakeFirst())
       return true
   }
+
   return false
 }
 
@@ -677,6 +718,7 @@ interface RawJobEnvelope extends Record<string, unknown> {
 /** Claim a job for every free slot and start it. Returns whether any was claimed. */
 async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<boolean> {
   let jobs: DatabaseJobRow[] = []
+
   try {
     jobs = await fetchPendingJobs(queueName, slots.free)
   }
@@ -693,10 +735,12 @@ async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<bo
     // same as no log.
     const now = Date.now()
     const last = reserveErrorLoggedAt.get(queueName) ?? 0
+
     if (now - last > 60_000) {
       recordReserveErrorLogged(queueName, now)
       log.error(`[queue] Could not reserve jobs on "${queueName}" - retrying each cycle:`, error)
     }
+
     await raiseQueueError(queueName, error)
     return false
   }
@@ -709,6 +753,7 @@ async function startDatabaseJobs(queueName: string, slots: JobSlots): Promise<bo
       await trackInFlight(processJob(job))
     })
   }
+
   return jobs.length > 0
 }
 
@@ -753,8 +798,10 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
   const runBeat = async (): Promise<void> => {
     if (lost || stopped)
       return
+
     const now = Math.floor(Date.now() / 1000)
     const previous = job.reserved_at
+
     try {
       // On MySQL, UPDATE ... SET reserved_at = previous returns affectedRows = 0 when
       // the value is unchanged within the same second. Verify ownership instead of
@@ -773,6 +820,7 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
             await renewUniqueLock(uniqueClaim)
           return
         }
+
         lost = true
         log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
         return
@@ -784,6 +832,7 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
           query = query.where('reserved_at', '=', previous)
         return updatedRowCount(await query.executeTakeFirst())
       })
+
       if (renewed > 0) {
         job.reserved_at = now
         if (uniqueClaim?.until === 'processed')
@@ -818,6 +867,7 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
   const beat = (): Promise<void> => {
     if (stopped || lost)
       return inFlight ?? Promise.resolve()
+
     const next = (inFlight ?? Promise.resolve()).then(runBeat)
     inFlight = next.finally(() => {
       if (inFlight === next) inFlight = null
@@ -858,6 +908,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
   let parsedEnvelopeObj: RawJobEnvelope | undefined
   let parsedJobName: string | undefined
   let uniqueClaim: UniqueLockClaim | undefined
+
   try {
     parsedEnvelopeObj = JSON.parse(job.payload || '{}') as RawJobEnvelope
     parsedJobName = parsedEnvelopeObj?.jobName
@@ -876,8 +927,10 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
   // Check if this job belongs to a cancelled batch
   try {
     const batchId = batchMembershipId(parsedEnvelopeObj?.payload)
+
     if (batchId) {
       const { isBatchCancelled } = await import('./batch')
+
       if (await isBatchCancelled(batchId)) {
         log.info(`[Queue] Skipping job ${jobId} - batch ${batchId} has been cancelled`)
         const deleted = await deleteJob(jobId, job.reserved_at)
@@ -917,6 +970,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
 
   const stampedLeaseSec = parsedEnvelopeObj ? readJobLeaseSec(parsedEnvelopeObj) : undefined
   const lease = startJobLease(job, uniqueClaim, stampedLeaseSec ?? declared.lease?.ttlSeconds ?? getReservationTtlSec())
+
   try {
     const payload = parsedEnvelopeObj ?? JSON.parse(job.payload || '{}')
     const timeoutSec = readJobTimeoutSec(payload) ?? declared.timeout
@@ -927,11 +981,13 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
     const priorAttempts = Number(job.attempts || 0) - releases
     if (priorAttempts >= Number(maxTries) + MAX_CRASH_RECOVERIES)
       throw new JobAttemptsExhaustedError(parsedJobName || `Job ${jobId}`, priorAttempts)
+
     const run = () => runningLease.run(lease, () => executeJobPayload(payload, {
       attempt: (job.attempts || 0) + 1,
       maxTries,
       queue: queueName,
     }))
+
     if (timeoutSec === undefined) {
       completedEnvelope = await run()
     }
@@ -962,6 +1018,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
   // Handle middleware-requested release (WithoutOverlapping / RateLimited / ThrottlesExceptions)
   if (jobError instanceof JobReleasedError) {
     log.info(`[Queue] Job ${jobId} released by middleware for ${jobError.delaySeconds}s`)
+
     try {
       await holdUniqueLock(uniqueClaim, jobError.delaySeconds)
       await releaseJob(jobId, jobError.delaySeconds, job.reserved_at, jobError.handlerRan || !parsedEnvelopeObj
@@ -971,6 +1028,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
     catch (error) {
       log.error(`[Queue] Failed to release job ${jobId}`, { reason: error instanceof Error ? error.message : String(error) })
     }
+
     await recordJobObservability({
       name: parsedJobName || `job:${jobId}`,
       queue: queueName,
@@ -991,6 +1049,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
     try {
       const durationMs = Date.now() - startTime
       const deleted = await deleteJob(jobId, job.reserved_at)
+
       if (deleted === 0) {
         log.warn(`[Queue] Job ${jobId} finished after losing its reservation; skipping lock release and batch completion accounting`)
       }
@@ -1021,6 +1080,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
         // Track batch completion if this job belongs to a batch
         try {
           const batchId = batchMembershipId(completedEnvelope?.payload ?? parsedEnvelopeObj?.payload)
+
           if (batchId) {
             const { recordBatchJobCompletion } = await import('./batch')
             await recordBatchJobCompletion(batchId)
@@ -1084,6 +1144,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
       const leaseOwned = !lease.isLost() && (
         job.reserved_at == null || await verifyJobOwnership(jobId, job.reserved_at)
       )
+
       if (!leaseOwned) {
         log.warn(`[Queue] Job ${jobId} failed after losing its reservation; skipping failed_jobs persistence, lock release, and batch/chain accounting`)
       }
@@ -1116,6 +1177,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
         // If the DLQ table isn't migrated, moveToDeadLetter returns false and we
         // fall back to failed_jobs (today's behavior).
         let persisted = false
+
         if (parsedPayload?._retriedFromFailed === true) {
           try {
             const { moveToDeadLetter } = await import('./dead-letter')
@@ -1131,8 +1193,10 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
             persisted = false
           }
         }
+
         if (!persisted) {
           log.info(`[Queue] Moving job ${jobId} to failed_jobs`)
+
           try {
             persisted = await moveToFailedJobs(job, jobError, {
               attempts: currentAttempts,
@@ -1144,7 +1208,9 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
             persisted = false
           }
         }
+
         let deleted = 0
+
         if (persisted) {
           try {
             deleted = await deleteJob(jobId, job.reserved_at)
@@ -1174,11 +1240,13 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
           catch {
             // Best-effort; failure-tracking is observability, not source-of-truth
           }
+
           await recordCircuitOutcome(queueName, false)
 
           // Track batch failure if this job belongs to a batch
           try {
             const batchId = batchMembershipId(parsedPayload.payload)
+
             if (batchId) {
               const { recordBatchJobFailure } = await import('./batch')
               await recordBatchJobFailure(batchId, String(jobId), jobError)
@@ -1191,6 +1259,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
           // Stop job chain and invoke catch handlers on permanent failure
           try {
             const parsed = parseEnvelope(parsedPayload)
+
             if (parsed.ok && parsed.envelope.chain) {
               await failJobChain(parsed.envelope.chain, jobError)
             }
@@ -1209,6 +1278,7 @@ async function processJob(job: DatabaseJobRow): Promise<void> {
       const retryDelay = retryDelaySeconds(backoffSettings(parsedPayload.options, declared), currentAttempts, jobError)
 
       log.info(`[Queue] Job ${jobId} will be retried in ${retryDelay}s (attempt ${currentAttempts}/${maxAttempts})`)
+
       try {
         await holdUniqueLock(uniqueClaim, retryDelay)
         const released = await releaseJob(jobId, retryDelay, job.reserved_at)
@@ -1248,6 +1318,7 @@ async function runQueueWrite<T>(fn: (runner: QueueWriteRunner) => Promise<T>): P
   const { db, getDatabaseDialect, sqliteWriteOptions } = await import('@stacksjs/database/runtime')
   if (getDatabaseDialect() === 'sqlite')
     return db.transaction(async tx => fn(tx as unknown as QueueWriteRunner), sqliteWriteOptions())
+
   return fn(db)
 }
 
@@ -1420,6 +1491,7 @@ async function recordExhaustedJob(
   let retried = false
   try { retried = JSON.parse(job.payload)?._retriedFromFailed === true }
   catch { /* recorded as it is */ }
+
   if (retried) {
     try {
       const { moveToDeadLetter } = await import('./dead-letter')
@@ -1430,6 +1502,7 @@ async function recordExhaustedJob(
       log.warn('[queue] Could not write to dead_letter_jobs, using failed_jobs:', cause)
     }
   }
+
   return moveToFailedJobs(job, error, metrics)
 }
 
@@ -1445,9 +1518,11 @@ async function recordExhaustedJob(
  */
 function readJobTimeoutSec(payload: unknown): number | undefined {
   if (!payload || typeof payload !== 'object') return undefined
+
   const opts = (payload as { options?: { timeout?: unknown } }).options
   const t = opts?.timeout
   if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) return undefined
+
   return t
 }
 
@@ -1467,6 +1542,7 @@ async function raceWithTimeout<T>(task: Promise<T>, timeoutMs: number, message: 
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(message)), timeoutMs)
   })
+
   try {
     return await Promise.race([task, timeout])
   }
@@ -1524,6 +1600,7 @@ function runWithEnvelopeTrace<T>(
   if (parent) {
     return runWithTraceContext(parent, () => withSpan(`queue.job ${envelope.jobName}`, attrs, () => fn()))
   }
+
   return withSpan(`queue.job ${envelope.jobName}`, attrs, () => fn())
 }
 
@@ -1633,6 +1710,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       ).catch(() => false)
       if (recorded)
         return true
+
       log.error(`[Queue] Redis job ${bunJob.id} is out of tries but could NOT be persisted to failed_jobs - putting it back on the queue to avoid data loss. Check that the failed_jobs table exists and is writable.`)
       // This try is not counted, so the next one is the last again. If Redis
       // refuses the job too, the original error leaves it in bun-queue's own
@@ -1654,6 +1732,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
     // hit the parser's v0-implicit fallback rather than silently
     // dropping the job because of a shape mismatch.
     const parsed = parseEnvelope(bunJob.data)
+
     if (!parsed.ok) {
       activeJobCount--
       tracker.markIdle(workerId)
@@ -1665,6 +1744,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       const retryable = parsed.reason === 'unknown-version'
       if (retryable && attemptsMade + 1 < maxAttempts)
         throw unreadable
+
       const recorded = await recordExhausted(unreadable, Date.now() - startTime)
       if (recorded && uniqueClaim)
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim.key}: ${String(error)}`))
@@ -1672,8 +1752,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         await recordFailure()
       if (retryable && recorded)
         throw unreadable
+
       return
     }
+
     const data = parsed.envelope
 
     // The unique lock, released as on the database driver (stacksjs/stacks#3571):
@@ -1703,8 +1785,10 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       const decrypted = await decryptEnvelopePayload(data)
       // Batch membership travels inside the payload, including on encrypted jobs.
       batchId = batchMembershipId(decrypted.payload)
+
       if (batchId) {
         const { isBatchCancelled } = await import('./batch')
+
         if (await isBatchCancelled(batchId)) {
           log.info(`[Queue] Skipping Redis job ${bunJob.id} - batch ${batchId} has been cancelled`)
           if (heldLock)
@@ -1777,6 +1861,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       // attempt, and the throttle holds the next one back if it is still open.
       if (e instanceof JobReleasedError) {
         log.info(`[Queue] Redis job ${bunJob.id} released by middleware for ${e.delaySeconds}s`)
+
         try {
           // Held back before its handler ran, it has used none of its tries.
           await requeue(e.delaySeconds, attemptsMade + (e.handlerRan ? 1 : 0))
@@ -1785,6 +1870,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
           log.warn(`[Queue] Failed to re-delay released Redis job ${bunJob.id}:`, releaseErr)
           throw e
         }
+
         await recordJobObservability({
           name: data.jobName,
           queue: queueName,
@@ -1823,6 +1909,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
       log.error(`[Queue] Redis job ${bunJob.id} failed: ${e}`)
       const finalAttempt = isNonRetryableError(e) || attemptsMade + 1 >= maxAttempts
+
       if (finalAttempt) {
         reportFailedJob(errObj, {
           job: data.jobName,
@@ -1837,22 +1924,27 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         // its batch and chain wait for the outcome that is recorded.
         if (!await recordExhausted(errObj, failureDurationMs))
           return
+
         await recordFailure()
         if (batchId)
           await recordBatchOutcome(batchId, String(bunJob.id), errObj)
       }
+
       if (heldLock && finalAttempt)
         await releaseLock()
+
       if (finalAttempt && data.chain) {
         try {
           await failJobChain(data.chain, errObj)
         }
         catch { /* best-effort */ }
       }
+
       if (isNonRetryableError(e)) {
         log.info(`[Queue] Redis job ${bunJob.id} hit a non-retryable error - skipping retry`)
         return // resolve without throw → bun-queue skips remaining retries
       }
+
       if (!finalAttempt) {
         const delay = backoffDelayMs(bunJob.opts?.backoff, Number(bunJob.attemptsMade ?? 0) + 1) / 1000
         await holdUniqueLock(uniqueClaim, delay)
@@ -1865,6 +1957,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
           delay,
         })
       }
+
       throw e // Let bun-queue handle retries
     }
     finally {
@@ -1902,6 +1995,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   const followPause = async (): Promise<void> => {
     const paused = await isPaused(queueName)
     if (!workerRunning) return
+
     if (paused) {
       queue.holdWorker()
     }
@@ -1938,9 +2032,11 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
   // Keep the worker alive
   while (workerRunning) {
     if (await checkRestartSignal()) break
+
     void checkConnection()
     await followPause()
     if (await stopsNow(activeJobCount > 0, () => redisJobsLeft(queue))) break
+
     await sleep(pollIntervalMs)
   }
 
@@ -1981,8 +2077,10 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
     const timeout = new Promise<'timeout'>((resolve) => {
       graceTimer = setTimeout(() => resolve('timeout'), graceMs)
     })
+
     try {
       const outcome = await Promise.race([drain.then(() => 'drained' as const), timeout])
+
       if (outcome === 'timeout' && (inFlightJobs.size > 0 || inFlightDatabaseBatches.size > 0)) {
         log.warn(
           `[queue] Drain timed out with reservations or jobs still active. `
@@ -2011,6 +2109,7 @@ export async function stopProcessor(options: { graceMs?: number } = {}): Promise
     const { closeSharedRedisQueues } = await import('./drivers/redis')
     await closeSharedRedisQueues()
   }
+
   log.info('Queue processor stopped')
 }
 
@@ -2029,6 +2128,7 @@ export async function executeFailedJobs(queue?: string): Promise<number> {
   for (const failedJob of failedJobs as Array<Record<string, unknown>>) {
     await retryFailedJob(Number(failedJob.id))
   }
+
   return failedJobs.length
 }
 
@@ -2104,10 +2204,12 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
 
   let parsedEnvelope: JobEnvelope | undefined
   let uniqueClaim: UniqueLockClaim | undefined
+
   try {
     const rawObj = typeof item.payload === 'string' ? JSON.parse(item.payload) : item.payload
     uniqueClaim = claimFromEnvelope(rawObj)
     const parsed = parseEnvelope(rawObj)
+
     if (parsed.ok) {
       parsedEnvelope = parsed.envelope
       uniqueClaim ??= claimFromEnvelope(parsed.envelope)
@@ -2123,13 +2225,16 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
   }
 
   let batchId: string | undefined
+
   try {
     // Membership is part of the payload, including for encrypted jobs.
     if (parsedEnvelope?.encrypted)
       parsedEnvelope = await decryptEnvelopePayload(parsedEnvelope)
     batchId = batchMembershipId(parsedEnvelope?.payload)
+
     if (batchId) {
       const { isBatchCancelled } = await import('./batch')
+
       if (await isBatchCancelled(batchId)) {
         mem.ack(item.id)
         await releaseProcessedLock()
@@ -2191,6 +2296,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
     if (throttled)
       log.warn(`[queue/memory] Job ${item.id} threw and was released by its middleware:`, e.cause)
     const usedTries = item.attempts - item.releases
+
     if (e instanceof JobReleasedError && !(throttled && usedTries >= maxTries)) {
       await holdUniqueLock(uniqueClaim, e.delaySeconds)
       mem.release(item.id, e.delaySeconds, Date.now(), { heldBack: !e.handlerRan })
@@ -2243,6 +2349,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
           await recordCircuitOutcome(queueName, false)
         if (batchId && failed)
           await recordBatchOutcome(batchId, item.id, errObj)
+
         if (parsedEnvelope?.chain) {
           await failJobChain(parsedEnvelope.chain, errObj)
         }
@@ -2251,6 +2358,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         const { backoff, backoffConfig } = backoffSettings(item, parsedEnvelope?.options)
         // By the tries it used: a claim that only held the job back moves no schedule on.
         let retryDelay = 0
+
         if (backoffConfig) {
           retryDelay = backoffConfigDelayMs(backoffConfig, usedTries) / 1000
         }
@@ -2260,7 +2368,9 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
         else if (typeof backoff === 'number' && backoff >= 0) {
           retryDelay = backoff
         }
+
         await holdUniqueLock(uniqueClaim, retryDelay)
+
         if (mem.release(item.id, retryDelay)) {
           await raiseQueueEvent('job:retrying', {
             jobId: item.id,
@@ -2287,11 +2397,14 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
  */
 export async function drainMemoryQueue(queueName = 'default', maxJobs = 1000): Promise<number> {
   let processed = 0
+
   while (processed < maxJobs) {
     const didOne = await processNextMemoryJob(queueName)
     if (!didOne) break
+
     processed++
   }
+
   return processed
 }
 
@@ -2308,6 +2421,7 @@ export async function redisJobsLeft(queue: { getJobCounts: () => Promise<Record<
   const counts = await queue.getJobCounts()
   if ((counts.waiting ?? 0) + (counts.active ?? 0) > 0)
     return true
+
   return (counts.delayed ?? 0) > 0 && (await queue.getJobs('delayed')).some(job =>
     Number(job.attemptsMade ?? 0) > 0 || readRawEnvelope(job.data)?._queueAttemptsMade !== undefined)
 }
@@ -2319,17 +2433,22 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
   const isPaused = createPauseCheck()
   const slots = new JobSlots(concurrency, error => log.error('[queue/memory] Unexpected error processing a job:', error), remainingWorkerJobs)
   let nextQueue = 0
+
   while (workerRunning) {
     if (await checkRestartSignal()) break
+
     let anyProcessed = false
+
     for (const { queue: q, next } of rotate(queues, nextQueue)) {
       if (!workerRunning || slots.free === 0) break
       // Asked only when there is a job to take: this loop turns too often to ask each time.
       if (mem.readySize(q) === 0 || await isPaused(q)) continue
       if (!workerRunning) break
+
       const ready = Math.min(slots.free, mem.readySize(q))
       for (let i = 0; i < ready; i++)
         slots.start(() => trackInFlight(processNextMemoryJob(q)))
+
       if (ready > 0) {
         anyProcessed = true
         nextQueue = next
@@ -2338,9 +2457,11 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
     // Every job of the store is this process' own, so one waiting for its next try is still to come.
     const left = () => queues.some(q => mem.readySize(q) > 0 || mem.all(q).some(job => job.reservedAt === null && job.attempts > 0))
     if (!anyProcessed && await stopsNow(slots.busy, left)) break
+
     if (workerRunning && !anyProcessed)
       await slots.idle(pollIntervalMs)
   }
+
   await slots.drain()
 }
 
@@ -2353,10 +2474,12 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
   const sqsClients = new Map<string, Awaited<ReturnType<typeof getConfiguredSqsQueue>>>()
   const getSqsClient = async (q: string) => {
     let client = sqsClients.get(q)
+
     if (!client) {
       client = await getConfiguredSqsQueue(q)
       sqsClients.set(q, client)
     }
+
     return client
   }
 
@@ -2367,11 +2490,14 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
 
   while (workerRunning) {
     if (await checkRestartSignal()) break
+
     let anyProcessed = false
+
     for (const { queue: q, next } of rotate(queues, nextQueue)) {
       if (!workerRunning || slots.free === 0) break
       if (await isPaused(q)) continue
       if (!workerRunning) break
+
       try {
         const sqs = await getSqsClient(q)
         const receiveVisibilitySec = Math.min(43_200, Math.max(30, Math.floor(getReservationTtlSec())))
@@ -2390,6 +2516,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           }))
           continue
         }
+
         anyProcessed = true
         nextQueue = next
 
@@ -2398,10 +2525,12 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           const startTime = Date.now()
           let parsedEnvelope: JobEnvelope | undefined
           let uniqueClaim: UniqueLockClaim | undefined
+
           try {
             const rawObj = JSON.parse(msg.body)
             uniqueClaim = claimFromEnvelope(rawObj)
             const parsed = parseEnvelope(rawObj)
+
             if (parsed.ok) {
               parsedEnvelope = parsed.envelope
               uniqueClaim ??= claimFromEnvelope(parsed.envelope)
@@ -2455,12 +2584,15 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           const holds = received > 1 ? await messageHolds(msg.messageId) : 0
           const attempts = Math.max(1, received - (holds ?? 0))
           const maxTries = Number(parsedEnvelope?.options?.tries ?? declared.tries ?? 1)
+
           try {
             if (parsedEnvelope?.encrypted)
               parsedEnvelope = await decryptEnvelopePayload(parsedEnvelope)
             batchId = batchMembershipId(parsedEnvelope?.payload)
+
             if (batchId) {
               const { isBatchCancelled } = await import('./batch')
+
               if (await isBatchCancelled(batchId)) {
                 await acknowledge()
                 return
@@ -2481,6 +2613,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             // that a rate limit held back.
             if (holds !== undefined && attempts - 1 >= maxTries + MAX_CRASH_RECOVERIES)
               throw new JobAttemptsExhaustedError(parsedEnvelope?.jobName || `SQS message ${msg.messageId}`, attempts - 1)
+
             const timeoutSec = readJobTimeoutSec(parsedEnvelope) ?? declared.timeout
             const runSqsJob = () => runningLease.run({ heartbeat: extendVisibility }, () => executeJobPayload(parsedEnvelope ?? msg.body, {
               attempt: attempts,
@@ -2509,6 +2642,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
               payload: completed.payload,
               startedAt: startTime,
             })
+
             if (completed.chain) {
               await advanceJobChain(completed)
             }
@@ -2521,7 +2655,9 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             // A failed delete can be redelivered. Never turn it (or a failure
             // after acknowledgment) into a second terminal outcome.
             if (acknowledging) throw e
+
             const durationMs = Date.now() - startTime
+
             if (e instanceof JobReleasedError) {
               if (!e.handlerRan)
                 await recordMessageHold(msg.messageId).catch(error => log.warn(`[queue/sqs] Could not record that message ${msg.messageId} was held back, so this counts as one of its tries:`, error))
@@ -2553,6 +2689,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 error: errObj,
                 startedAt: startTime,
               })
+
               if (isNonRetryableError(errObj) || attempts >= maxTries) {
                 reportFailedJob(errObj, {
                   job: parsedEnvelope?.jobName,
@@ -2568,11 +2705,13 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   errObj,
                   { attempts, maxAttempts: maxTries, durationMs },
                 ).catch(() => false)
+
                 if (persisted) {
                   await acknowledge()
                   await recordCircuitOutcome(q, false)
                   if (batchId)
                     await recordBatchOutcome(batchId, msg.messageId, errObj)
+
                   if (parsedEnvelope?.chain) {
                     await failJobChain(parsedEnvelope.chain, errObj)
                   }
@@ -2616,6 +2755,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           if (Number(ApproximateNumberOfMessages) !== 0)
             return true
         }
+
         return false
       }
       catch (err) {
@@ -2623,10 +2763,13 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
         return true
       }
     }
+
     if (!anyProcessed && await stopsNow(slots.busy, left)) break
+
     if (workerRunning && !anyProcessed)
       await slots.idle(pollIntervalMs)
   }
+
   await slots.drain()
 }
 
@@ -2636,6 +2779,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
  */
 export async function forgetFailedJob(id: number | string): Promise<boolean> {
   const driver = getQueueDriver()
+
   if (driver === 'memory') {
     const { getMemoryQueue } = await import('./drivers/memory')
     return getMemoryQueue().forgetFailed(String(id))
@@ -2657,6 +2801,7 @@ export async function forgetFailedJob(id: number | string): Promise<boolean> {
  */
 export async function pruneFailedJobs(hours = 24): Promise<number> {
   const driver = getQueueDriver()
+
   if (driver === 'memory') {
     const { getMemoryQueue } = await import('./drivers/memory')
     return getMemoryQueue().pruneFailed(hours)
@@ -2667,6 +2812,7 @@ export async function pruneFailedJobs(hours = 24): Promise<number> {
       const result = await runner.deleteFrom('failed_jobs').executeTakeFirst()
       return updatedRowCount(result)
     }
+
     const cutoff = new Date(Date.now() - hours * 3600 * 1000)
       .toISOString()
       .slice(0, 19)

@@ -34,6 +34,7 @@ export function normalizeDigitalDeliveryRecord(record: unknown): DigitalDelivery
   })
   if (!Number.isSafeInteger(id))
     throw new TypeError('DigitalDelivery.id must be a safe positive integer.')
+
   const source = `DigitalDelivery ${id}`
 
   return {

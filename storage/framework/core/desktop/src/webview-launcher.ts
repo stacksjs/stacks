@@ -93,6 +93,7 @@ export interface WebviewAgentModule<T = unknown> {
 export function agentModuleOf(loaded: unknown): WebviewAgentModule {
   const value = loaded && typeof loaded === 'object' && 'default' in loaded ? (loaded as { default: unknown }).default : loaded
   if (typeof value === 'function') return { fetch: value as WebviewHandler }
+
   return value && typeof value === 'object' ? value as WebviewAgentModule : {}
 }
 
@@ -145,17 +146,20 @@ export function acquireWebviewInstance(lockFile: string, pid: number = process.p
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = openSync(lockFile, 'wx', 0o600)
+
       try {
         writeSync(fd, JSON.stringify(record))
       }
       finally {
         closeSync(fd)
       }
+
       return { acquired: true, record }
     }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
         throw error
+
       const holder = readInstance(lockFile)
       if (holder && holder.pid !== pid && isAlive(holder.pid))
         return { acquired: false, holder }
@@ -167,6 +171,7 @@ export function acquireWebviewInstance(lockFile: string, pid: number = process.p
   const holder = readInstance(lockFile)
   if (holder && holder.pid !== pid && isAlive(holder.pid))
     return { acquired: false, holder }
+
   writeInstance(lockFile, record)
   return { acquired: true, record }
 }
@@ -190,6 +195,7 @@ export function parseLaunchArguments(argv: readonly string[], urlSchemes: readon
   const args: string[] = []
   let url: string | undefined
   let waitPid: number | undefined
+
   for (const arg of argv) {
     if (arg.startsWith(WAIT_PID_FLAG)) {
       const pid = Number(arg.slice(WAIT_PID_FLAG.length))
@@ -198,12 +204,15 @@ export function parseLaunchArguments(argv: readonly string[], urlSchemes: readon
     }
     // macOS passes a process serial number to an app opened from Finder.
     if (arg.startsWith('-psn_')) continue
+
     if (!url && urlSchemes.some(scheme => arg.toLowerCase().startsWith(`${scheme.toLowerCase()}:`))) {
       url = arg
       continue
     }
+
     args.push(arg)
   }
+
   return { args, ...(url ? { url } : {}), ...(waitPid ? { waitPid } : {}) }
 }
 
@@ -214,9 +223,11 @@ export function parseLaunchArguments(argv: readonly string[], urlSchemes: readon
  */
 export async function forwardToInstance(lockFile: string, launch: SecondInstanceLaunch, options: { fetcher?: typeof fetch, attempts?: number, delayMs?: number } = {}): Promise<boolean> {
   const fetcher = options.fetcher ?? fetch
+
   for (let attempt = 0; attempt < (options.attempts ?? 40); attempt++) {
     const holder = readInstance(lockFile)
     if (!holder || !isAlive(holder.pid)) return false
+
     if (holder.port) {
       try {
         const response = await fetcher(`http://127.0.0.1:${holder.port}${INSTANCE_PATH}`, {
@@ -228,8 +239,10 @@ export async function forwardToInstance(lockFile: string, launch: SecondInstance
       }
       catch {}
     }
+
     await Bun.sleep(options.delayMs ?? 125)
   }
+
   return false
 }
 
@@ -272,22 +285,27 @@ export function craftWindowCommand(manifest: Pick<WebviewAppManifest, 'appName' 
 export function resolveWebviewRuntime(manifest: Pick<WebviewAppManifest, 'runtime'>, options: { execPath?: string, embedded?: string, dataDir: string, platform?: string }): string {
   const platform = options.platform ?? process.platform
   const name = platform === 'win32' ? `${WEBVIEW_RUNTIME_NAME}.exe` : WEBVIEW_RUNTIME_NAME
+
   if (manifest.runtime === 'beside') {
     const baseExec = options.execPath ?? process.env.STACKS_DESKTOP_EXECUTABLE ?? process.execPath
     return join(dirname(baseExec), name)
   }
+
   if (manifest.runtime !== 'embedded') return manifest.runtime
   if (!options.embedded) throw new Error('This app was built with an embedded Craft runtime, but none was compiled in.')
+
   const bytes = readFileSync(options.embedded)
   const digest = createHash('sha256').update(bytes).digest('hex')
   const target = join(options.dataDir, 'runtime', digest.slice(0, 16), name)
   const current = existsSync(target) ? createHash('sha256').update(readFileSync(target)).digest('hex') : ''
+
   if (current !== digest) {
     mkdirSync(dirname(target), { recursive: true })
     const temporary = `${target}.${process.pid}`
     writeFileSync(temporary, bytes, { mode: 0o755 })
     renameSync(temporary, target)
   }
+
   if (platform !== 'win32') chmodSync(target, 0o755)
   return target
 }
@@ -398,6 +416,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
   if (launch.waitPid) await waitForExit(launch.waitPid)
 
   let runtime: string
+
   try {
     runtime = resolveWebviewRuntime(manifest, { embedded: options.embeddedRuntime, dataDir: paths.dataDir })
     if (!existsSync(runtime)) throw new Error(`the Craft runtime is missing: ${runtime}`)
@@ -408,6 +427,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
   }
 
   const lock = acquireWebviewInstance(paths.lockFile)
+
   if (!lock.acquired) {
     const reached = await forwardToInstance(paths.lockFile, incoming)
     // On Windows and Linux a second Craft with the same id forwards to the running window, brings it
@@ -430,10 +450,12 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
   let updater: DesktopUpdater | undefined
   let answerUpdate: ReturnType<typeof updateRequestHandler> | undefined
   let answerApp: ReturnType<typeof appRouteHandler> | undefined
+
   try {
     const filename = options.database?.filename ?? 'database.sqlite'
     if (!validWebviewDatabaseFilename(filename))
       throw new Error('The desktop database must use a filename within the app data directory.')
+
     const databasePath = options.database ? join(paths.dataDir, filename) : undefined
 
     const initialize = async (context?: WebviewAgentContext): Promise<void> => {
@@ -448,12 +470,15 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       }
       // After the database: config reads DB_DATABASE_PATH as it loads.
       if (options.config) await loadBundledConfig(options.config)
+
       if (databasePath && options.database?.migrateAuth) {
         const result = await options.database.migrateAuth(databasePath)
         if (!result.success)
           throw new Error(result.error ?? 'Failed to initialize the managed auth schema.')
       }
+
       module = options.module ? agentModuleOf(await options.module()) : {}
+
       if (manifest.updates) {
         updater = createDesktopUpdater({
           appName: manifest.appName,
@@ -466,6 +491,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
           beforeInstall: module.beforeInstall,
         })
       }
+
       answerUpdate = updater ? updateRequestHandler(updater) : undefined
       answerApp = options.app
         ? appRouteHandler(await stacksAgentHandler({ appRoutes: false, ...options.app }), (await import('@stacksjs/router')).isUnmatchedRouteResponse)
@@ -473,6 +499,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       // Whatever config the app ended up loading, say which: a compiled app
       // without its config used to run on the framework defaults in silence.
       const { describeConfigSource, settledConfigSource } = await import('@stacksjs/config/sources')
+
       if (typeof settledConfigSource === 'function' && typeof describeConfigSource === 'function') {
         const source = await settledConfigSource()
         const desc = source ? describeConfigSource(source) : undefined
@@ -525,6 +552,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
     releaseWebviewInstance(paths.lockFile)
     return 1
   }
+
   options.onAgent?.(agent)
   console.log(`${tag} ${manifest.version} serving on ${agent.origin}`)
 
@@ -536,6 +564,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
 
   const hours = manifest.updates?.checkEveryHours ?? 24
   let timer: ReturnType<typeof setInterval> | undefined
+
   if (updater && hours > 0) {
     const check = (): void => { void updater!.check().catch(() => {}) }
     void agent.windowReady.then(check)
@@ -546,6 +575,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
   let stopped = false
   const stop = async (): Promise<void> => {
     if (stopped) return
+
     stopped = true
     if (timer) clearInterval(timer)
     window.kill()
@@ -612,6 +642,7 @@ export async function showFailureWindow(options: {
   spawn: (command: string[], env: Record<string, string>) => SpawnedWindow
   launch?: { args?: string[], url?: string }
 }): Promise<void> {
+
   const page = renderFailurePage({ appName: options.manifest.appName, reason: options.reason, ...(options.logFile ? { logFile: options.logFile } : {}) })
   const server = Bun.serve({
     hostname: '127.0.0.1',
@@ -624,6 +655,7 @@ export async function showFailureWindow(options: {
       },
     }),
   })
+
   try {
     const { window } = options.manifest
     const manifest = {
@@ -667,6 +699,7 @@ export function appRouteHandler(
   return async (request) => {
     const response = await handler(request)
     if (!response) return undefined
+
     return await unmatched(response, request) ? undefined : response
   }
 }
@@ -792,8 +825,10 @@ export function webviewAgentEntry(root: string, entry?: string): string | undefi
   if (entry) {
     const file = isAbsolute(entry) ? entry : resolve(root, entry)
     if (!existsSync(file)) throw new Error(`desktop.webview.agent.entry does not exist: ${file}`)
+
     return file
   }
+
   const conventional = join(root, 'app/Desktop/Agent.ts')
   return existsSync(conventional) ? conventional : undefined
 }
@@ -803,6 +838,7 @@ export function webviewAgentProcesses(root: string, processes: Record<string, st
   return Object.fromEntries(Object.entries(processes).map(([name, entry]) => {
     const file = resolve(root, entry)
     if (!existsSync(file)) throw new Error(`desktop.webview.agent.processes.${name} does not exist: ${file}`)
+
     return [name, file]
   }))
 }

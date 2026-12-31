@@ -7,6 +7,7 @@ function unref<T>(val: MaybeRef<T>): T {
   if (val && typeof val === 'object' && 'value' in val && 'subscribe' in val) {
     return (val as Ref<T>).value
   }
+
   return val as T
 }
 

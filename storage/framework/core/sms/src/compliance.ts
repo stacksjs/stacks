@@ -28,12 +28,14 @@ export function classifySmsIntent(
 ): SmsIntentClassification {
   const keyword = firstSmsWord(body).toUpperCase()
   if (!keyword) return { intent: 'message' }
+
   const includes = (values: readonly string[] | undefined, defaults: readonly string[]): boolean =>
     (values ?? defaults).some(value => value.trim().toUpperCase() === keyword)
 
   if (includes(options.optOut, DEFAULT_OPT_OUT)) return { intent: 'opt-out', keyword }
   if (includes(options.optIn, DEFAULT_OPT_IN)) return { intent: 'opt-in', keyword }
   if (includes(options.help, DEFAULT_HELP)) return { intent: 'help', keyword }
+
   return { intent: 'message' }
 }
 
@@ -48,6 +50,7 @@ export function smsComplianceReply(
   if (intent === 'opt-out') return `${name}: you are unsubscribed. No more messages will be sent. Reply START to resubscribe.`
   if (intent === 'opt-in') return `${name}: you are resubscribed. Reply STOP to unsubscribe.`
   if (intent === 'help') return `${name}: reply STOP to unsubscribe or START to resubscribe.${options.helpContact ? ` Contact ${options.helpContact}.` : ''}`
+
   return null
 }
 
@@ -72,22 +75,26 @@ export function verifyTwilioWebhook(
   authToken: string,
 ): boolean {
   if (!url || !signature || !authToken) return false
+
   const payload = Object.keys(fields)
     .sort()
     .reduce((value, key) => `${value}${key}${fields[key] ?? ''}`, url)
   const expected = createHmac('sha1', authToken).update(payload).digest('base64')
   const expectedBuffer = Buffer.from(expected)
   const actualBuffer = Buffer.from(signature)
+
   if (expectedBuffer.length !== actualBuffer.length) {
     timingSafeEqual(expectedBuffer, expectedBuffer)
     return false
   }
+
   return timingSafeEqual(expectedBuffer, actualBuffer)
 }
 
 export function estimateSmsSegments(body: string): SmsSegmentEstimate {
   let septets = 0
   let gsm7 = true
+
   for (const character of body) {
     if (GSM_7_BASIC.has(character)) septets += 1
     else if (GSM_7_EXTENDED.has(character)) septets += 2
@@ -120,5 +127,6 @@ export function isWithinSmsQuietHours(
   const start = Math.min(23, Math.max(0, Math.floor(options.startHour)))
   const end = Math.min(23, Math.max(0, Math.floor(options.endHour)))
   if (start === end) return true
+
   return start < end ? hour >= start && hour < end : hour >= start || hour < end
 }

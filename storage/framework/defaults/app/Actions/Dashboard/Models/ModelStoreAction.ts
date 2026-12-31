@@ -17,6 +17,7 @@ export default new Action({
     const resolved = await resolveWritableModel(request.getParam('slug'), 'store')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     const denied = await requirePrivilegedModelWriteAccess(resolved, request)
     if (denied)
       return denied

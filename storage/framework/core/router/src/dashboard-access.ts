@@ -155,6 +155,7 @@ function isDeployedEnvironment(options?: DashboardGroupMiddlewareOptions): boole
     return true
 
   const url = (options?.url !== undefined ? options.url : process.env.APP_URL ?? '').trim()
+
   if (url) {
     try {
       return !isLoopbackHost(new URL(url.includes('://') ? url : `https://${url}`).hostname)
@@ -190,9 +191,11 @@ export function dashboardGroupMiddleware(
   options?: DashboardGroupMiddlewareOptions,
 ): MiddlewareReference[] {
   const names = access.roles.get(prefix)
+
   if (names) {
     if (names.includes('*'))
       return [...base]
+
     return [...base, `role:${names.join(',')}`]
   }
 

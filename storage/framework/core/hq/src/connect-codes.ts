@@ -89,12 +89,14 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       if (!record)
         return null
+
       const nowMs = opts?.now ?? Date.now()
       const staleBefore = opts?.staleBefore ?? (nowMs - DEFAULT_CLAIM_TIMEOUT_MS)
       const currentClaim = claims.get(codeHash)
       const canReclaimStale = record.status === 'approving' && (!currentClaim || currentClaim.claimedAt <= staleBefore)
       if (record.status !== 'pending' && !canReclaimStale)
         return null
+
       const token = makeClaimToken(nowMs)
       records.set(codeHash, { ...record, status: 'approving' })
       claims.set(codeHash, { token, claimedAt: nowMs })
@@ -104,6 +106,7 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       if (!record || record.status !== 'approving' || claims.get(codeHash)?.token !== claimToken)
         return false
+
       claims.delete(codeHash)
       failedAttempts.delete(codeHash)
       records.set(codeHash, { ...record, status: 'approved', sealedGrant })
@@ -113,6 +116,7 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       if (!record || record.status !== 'approving' || claims.get(codeHash)?.token !== claimToken)
         return
+
       claims.delete(codeHash)
       records.set(codeHash, { ...record, status: 'pending' })
     },
@@ -124,18 +128,22 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
         return maxAttempts
       if (record.status !== 'pending')
         return maxAttempts
+
       const next = (failedAttempts.get(codeHash) ?? 0) + 1
       failedAttempts.set(codeHash, next)
+
       if (next >= maxAttempts) {
         records.set(codeHash, { ...record, status: 'locked' })
         claims.delete(codeHash)
       }
+
       return next
     },
     async approve(codeHash, sealedGrant) {
       const record = records.get(codeHash)
       if (!record || record.status !== 'pending')
         return false
+
       claims.delete(codeHash)
       failedAttempts.delete(codeHash)
       records.set(codeHash, { ...record, status: 'approved', sealedGrant })
@@ -145,6 +153,7 @@ export function createMemoryConnectCodeStore(): ConnectCodeStore & { records: ()
       const record = records.get(codeHash)
       if (!record || record.status !== 'approved')
         return null
+
       claims.delete(codeHash)
       failedAttempts.delete(codeHash)
       records.delete(codeHash)
@@ -242,12 +251,14 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
   async function transition(codeHash: string, from: string, to: string, sealedGrant?: string): Promise<Record<string, unknown> | null> {
     const claim = crypto.randomUUID()
     const p = await placeholders()
+
     if (sealedGrant === undefined) {
       await runSql(client, `UPDATE ${table} SET status = ${p(1)}, claim = ${p(2)} WHERE code_hash = ${p(3)} AND status = ${p(4)}`, [to, claim, codeHash, from])
     }
     else {
       await runSql(client, `UPDATE ${table} SET status = ${p(1)}, claim = ${p(2)}, sealed_grant = ${p(3)} WHERE code_hash = ${p(4)} AND status = ${p(5)}`, [to, claim, sealedGrant, codeHash, from])
     }
+
     const after = await row(codeHash)
     return after && after.status === to && after.claim === claim ? after : null
   }
@@ -299,6 +310,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const verified = await row(codeHash)
       if (!verified || verified.status !== 'approving' || verified.claim !== claimToken || verified.sealed_grant !== sealedGrant)
         return false
+
       await runSql(
         client,
         `UPDATE ${table} SET status = ${p(1)} WHERE code_hash = ${p(2)} AND status = ${p(3)} AND claim = ${p(4)}`,
@@ -317,6 +329,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
     async recordFailedAttempt(codeHash, maxAttempts) {
       const p = await placeholders()
       let count: number
+
       try {
         await runSql(
           client,
@@ -336,14 +349,17 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
           warnedMissingFailedAttempts = true
           console.warn(`[hq] "${table}" is missing the failed_attempts column; falling back to in-memory lockout tracking until migrated.`)
         }
+
         if (fallbackAttempts.size >= MAX_FALLBACK_ATTEMPTS && !fallbackAttempts.has(codeHash)) {
           const oldest = fallbackAttempts.keys().next().value
           if (oldest !== undefined)
             fallbackAttempts.delete(oldest)
         }
+
         count = (fallbackAttempts.get(codeHash) ?? 0) + 1
         fallbackAttempts.set(codeHash, count)
       }
+
       if (count >= maxAttempts) {
         fallbackAttempts.delete(codeHash)
         await runSql(
@@ -352,6 +368,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
           ['locked', codeHash, 'pending'],
         )
       }
+
       return count
     },
     async approve(codeHash, sealedGrant) {
@@ -360,6 +377,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const claimed = await transition(codeHash, 'pending', 'approving', sealedGrant)
       if (!claimed)
         return false
+
       const p = await placeholders()
       await runSql(
         client,
@@ -372,6 +390,7 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       const taken = await transition(codeHash, 'approved', 'consumed')
       if (!taken)
         return null
+
       const p = await placeholders()
       await runSql(client, `DELETE FROM ${table} WHERE code_hash = ${p(1)}`, [codeHash])
       return toRecord(taken)

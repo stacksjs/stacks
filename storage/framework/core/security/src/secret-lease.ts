@@ -33,9 +33,11 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
       if (lease.revoked || nowMs >= lease.expiresAtMs)
         leases.delete(id)
     }
+
     while (leases.size >= maxLeases) {
       const oldest = leases.keys().next().value
       if (oldest === undefined) break
+
       leases.delete(oldest)
     }
   }
@@ -47,6 +49,7 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
     ttlMs?: number
     nowMs?: number
   }): SecretLease {
+
     const now = typeof input.nowMs === 'number' && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
     const rawTtl = typeof input.ttlMs === 'number' && Number.isFinite(input.ttlMs) ? input.ttlMs : defaultTtlMs
     const ttl = Math.max(1000, Math.min(maxTtlMs, rawTtl))
@@ -70,10 +73,12 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
     const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now()
     const lease = leases.get(leaseId)
     if (!lease) return false
+
     if (lease.revoked || safeNow >= lease.expiresAtMs) {
       leases.delete(leaseId)
       return false
     }
+
     return true
   }
 
@@ -82,6 +87,7 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
     const safeExtend = Number.isFinite(extendMs) ? extendMs : defaultTtlMs
     const lease = leases.get(leaseId)
     if (!lease || lease.revoked || safeNow >= lease.expiresAtMs) return null
+
     lease.expiresAtMs = Math.min(lease.maxExpiresAtMs, safeNow + Math.max(1000, safeExtend))
     return { ...lease }
   }
@@ -89,6 +95,7 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
   function revokeLease(leaseId: string): boolean {
     const lease = leases.get(leaseId)
     if (!lease) return false
+
     lease.revoked = true
     leases.delete(leaseId)
     return true
@@ -99,7 +106,9 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
     if (clean.length < 2) {
       throw new RangeError('revokeByPrefix requires a prefix of at least 2 characters')
     }
+
     let count = 0
+
     for (const [id, lease] of leases.entries()) {
       if (!lease.revoked && lease.prefix.startsWith(clean)) {
         lease.revoked = true
@@ -107,6 +116,7 @@ export function createSecretLeaseManager(options: { defaultTtlMs?: number, maxTt
         count += 1
       }
     }
+
     return count
   }
 

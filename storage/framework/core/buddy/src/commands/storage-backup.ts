@@ -37,6 +37,7 @@ function backupDir(out?: string): string {
 function existingBackups(dir: string): string[] {
   if (!existsSync(dir))
     return []
+
   return readdirSync(dir).filter(isStorageBackupFileName)
 }
 
@@ -52,13 +53,16 @@ function prune(dir: string, retain: number, disk: string): string[] {
 function humanSize(bytes: number): string {
   if (bytes < 1024)
     return `${bytes} B`
+
   const units = ['KB', 'MB', 'GB', 'TB']
   let value = bytes / 1024
   let unit = 0
+
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024
     unit++
   }
+
   return `${value.toFixed(1)} ${units[unit]}`
 }
 
@@ -92,6 +96,7 @@ export function storageBackup(buddy: CLI): void {
       try {
         await overridesReady.catch(() => {})
         const resolution = resolveStorageTarget(config.filesystems as Parameters<typeof resolveStorageTarget>[0], diskName, process.cwd())
+
         if (!resolution.ok) {
           await log.error(resolution.refusal.reason)
           process.exit(ExitCode.InvalidArgument)
@@ -123,6 +128,7 @@ export function storageBackup(buddy: CLI): void {
         // `srv/app/storage/app/uploads/a.png`: an archive carrying one
         // machine's directory layout cannot be restored onto another.
         const entries = readdirSync(root)
+
         if (entries.length === 0) {
           await outro(`Nothing to archive: ${root} is empty`, { startTime: perf, useSeconds: true })
           return
@@ -191,6 +197,7 @@ export function storageBackup(buddy: CLI): void {
         await overridesReady.catch(() => {})
         const diskName = disk?.trim() || 'local'
         const resolution = resolveStorageTarget(config.filesystems as Parameters<typeof resolveStorageTarget>[0], diskName, process.cwd())
+
         if (!resolution.ok) {
           await log.error(resolution.refusal.reason)
           process.exit(ExitCode.InvalidArgument)
@@ -321,16 +328,19 @@ export function createStorageLink(options: StorageLinkOptions = {}): StorageLink
 
   if (pathExistsOrIsSymlink(linkPath)) {
     const st = lstatSync(linkPath)
+
     if (st.isSymbolicLink() && !options.force) {
       const currentRaw = readlinkSync(linkPath)
       const currentResolved = resolve(dirname(linkPath), currentRaw)
       let currentCanonical = currentResolved
+
       try {
         currentCanonical = realpathSync(currentResolved)
       }
       catch {
         // Dangling symlink; falls through to mismatch check
       }
+
       if (currentCanonical === canonicalTarget) {
         return {
           status: 'already-linked',

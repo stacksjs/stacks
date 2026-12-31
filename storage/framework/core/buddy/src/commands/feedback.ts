@@ -65,6 +65,7 @@ async function loadFeedbackToken(): Promise<{
   for (const candidate of candidates) {
     if (!existsSync(candidate))
       continue
+
     const loaded = await import(candidate)
     if (typeof loaded?.mintFeedbackToken === 'function')
       return loaded
@@ -100,6 +101,7 @@ async function database(): Promise<typeof import('@stacksjs/database/runtime').d
  */
 async function reportDatabaseError(err: unknown): Promise<never> {
   const message = err instanceof Error ? err.message : String(err)
+
   if (/feedback_tokens/.test(message) && /no such table|does not exist|doesn't exist/i.test(message)) {
     await log.error('There is no `feedback_tokens` table yet.')
     log.info('Run `buddy migrate` (the table ships with the dashboard feature).')
@@ -107,6 +109,7 @@ async function reportDatabaseError(err: unknown): Promise<never> {
   else {
     await log.error(message)
   }
+
   await log.flush()
   process.exit(ExitCode.FatalError)
 }
@@ -146,6 +149,7 @@ async function resolveBoard(db: Awaited<ReturnType<typeof database>>, ref: RowRe
 
   const created = await db.selectFrom('boards').select(['id']).where('name', '=', ref.name).orderBy('id', 'desc').executeTakeFirst()
   const boardId = Number(created?.id)
+
   if (!Number.isInteger(boardId) || boardId <= 0) {
     await log.error(`Created the \`${ref.name}\` board but could not read its id back.`)
     await log.flush()
@@ -173,6 +177,7 @@ export function feedback(buddy: CLI): void {
     .example('buddy feedback:invite "Design review" --board 3')
     .action(async (label: string, options: { board?: string, expires?: string, createBoard?: boolean }) => {
       const name = String(label || '').trim()
+
       if (!name || name.length > 120) {
         await log.error('A label of 1 to 120 characters is required. It is who the link is for, and it is how you revoke the right one.')
         await log.flush()
@@ -180,6 +185,7 @@ export function feedback(buddy: CLI): void {
       }
 
       const expiry = parseExpiryDays(options.expires, new Date())
+
       if (!expiry.ok) {
         await log.error(expiry.message)
         await log.flush()
@@ -187,6 +193,7 @@ export function feedback(buddy: CLI): void {
       }
 
       const url = await appUrl()
+
       if (!url?.trim()) {
         await log.error('No app URL configured, so there is no link to hand out. Set APP_URL or config.app.url.')
         await log.flush()
@@ -241,6 +248,7 @@ export function feedback(buddy: CLI): void {
 
         if (options.board) {
           const ref = parseRowRef(options.board)
+
           if (!ref) {
             await log.error(`\`${options.board}\` is not a board id or name.`)
             await log.flush()
@@ -256,11 +264,13 @@ export function feedback(buddy: CLI): void {
           if (ref.kind === 'name') {
             // Names are not unique, so every board of that name counts.
             const boards = await db.selectFrom('boards').select(['id']).where('name', '=', ref.name).execute() as Array<{ id: number }>
+
             if (boards.length === 0) {
               await log.error(`There is no board called \`${ref.name}\`.`)
               await log.flush()
               process.exit(ExitCode.FatalError)
             }
+
             ids = boards.map(board => Number(board.id))
           }
 
@@ -297,6 +307,7 @@ export function feedback(buddy: CLI): void {
     .example('buddy feedback:revoke Pawel')
     .action(async (link: string) => {
       const ref = parseRowRef(link)
+
       if (!ref) {
         await log.error('Name the link to revoke, by id or by label. `buddy feedback:tokens` lists them.')
         await log.flush()

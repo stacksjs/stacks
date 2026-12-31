@@ -9,6 +9,7 @@ import { affectedRows } from '../results'
  */
 export async function destroy(id: number): Promise<boolean> {
   const db = await getDb()
+
   try {
     const result = await db
       .deleteFrom('categorizables')

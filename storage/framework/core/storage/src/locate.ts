@@ -28,6 +28,7 @@ export function localDiskRoot(name?: string): string | null {
   const config = Storage.getDiskConfig(name) as { driver?: string, root?: string } | undefined
   if (!config?.root)
     return null
+
   return config.driver === 'local' || config.driver === 'bun' ? config.root : null
 }
 
@@ -39,9 +40,11 @@ export function localDiskRoot(name?: string): string | null {
  */
 export async function locateFile(path: string, options: LocateOptions = {}): Promise<LocatedFile | null> {
   const disks = options.disks?.length ? options.disks : [Storage.getDefaultDisk()]
+
   for (const disk of disks) {
     try {
       const root = localDiskRoot(disk)
+
       if (root) {
         // The adapters refuse `..`; this reads the disk directly, so it must too.
         // A path that resolves outside the root is not on this disk.
@@ -50,11 +53,13 @@ export async function locateFile(path: string, options: LocateOptions = {}): Pro
         const inside = relative(base, local)
         if (!inside || inside === '..' || inside.startsWith('../') || inside.startsWith('..\\') || isAbsolute(inside))
           continue
+
         const file = Bun.file(local)
         if (await file.exists())
           return { kind: 'file', disk, file, path: local }
         continue
       }
+
       const adapter = Storage.disk(disk as Parameters<typeof Storage.disk>[0])
       if (await adapter.fileExists(path))
         return { kind: 'url', disk, url: await adapter.temporaryUrl(path, { expiresIn: options.expiresIn ?? 300 }) }
@@ -63,5 +68,6 @@ export async function locateFile(path: string, options: LocateOptions = {}): Pro
       // The next disk: one unreachable store should cost this file, not every file.
     }
   }
+
   return null
 }

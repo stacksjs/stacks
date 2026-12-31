@@ -116,6 +116,7 @@ export function discountState(row: Pick<DiscountRow, 'is_active' | 'starts_at' |
     return 'expired'
   if (row.usage_limit != null && Number(row.usage_count ?? 0) >= Number(row.usage_limit))
     return 'exhausted'
+
   return 'active'
 }
 
@@ -127,6 +128,7 @@ export function discountState(row: Pick<DiscountRow, 'is_active' | 'starts_at' |
 export function normalizeDiscountRecord(row: Record<string, unknown>, now: string, currency = 'USD', productNames: ReadonlyMap<number, string> = new Map()): DiscountRecord {
   const id = commerceIdentifier(commerceValue(row, 'id'), 'Discount')
   let rule
+
   try {
     rule = ruleFromDiscount(row as unknown as DiscountRow)
     applyDiscounts({ lines: [], rules: [rule] })
@@ -134,6 +136,7 @@ export function normalizeDiscountRecord(row: Record<string, unknown>, now: strin
   catch (error) {
     throw new TypeError(`Discount ${id} cannot be priced: ${error instanceof Error ? error.message : String(error)}`)
   }
+
   const effect = rule.effect
   const appliesTo = effect.type === 'free_shipping'
     ? 'shipping'
@@ -222,10 +225,12 @@ export type DiscountWriteResult =
 function targetJson(value: unknown, field: string, errors: Record<string, string>): string | null {
   if (value == null)
     return null
+
   if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['productIds', 'variantIds', 'categoryIds'].includes(key))) {
     errors[field] = 'choose valid products, variants or categories'
     return null
   }
+
   const target = value as Record<string, unknown>
   const out = {
     productIds: promotionIds(target.productIds, field, errors),
@@ -264,6 +269,7 @@ export function discountWriteData(payload: DiscountWritePayload): DiscountWriteR
     errors.type = `must be one of ${DISCOUNT_TYPES.join(', ')}`
 
   let value = 0
+
   if (type === 'percentage' || type === 'fixed_amount') {
     const given = optionalWhole(payload.value, 'value', errors, 1, type === 'percentage' ? 100 : Number.MAX_SAFE_INTEGER)
     if (given === null && !errors.value)
@@ -279,6 +285,7 @@ export function discountWriteData(payload: DiscountWritePayload): DiscountWriteR
     errors.target = 'choose the products it applies to'
 
   let tiers: string | null = null
+
   if (type === 'volume') {
     const list = Array.isArray(payload.tiers) ? payload.tiers : []
     const parsed = list.map(t => ({ minQuantity: promotionInteger(t?.minQuantity), percent: promotionInteger(t?.percent) }))
@@ -295,6 +302,7 @@ export function discountWriteData(payload: DiscountWritePayload): DiscountWriteR
   const buyQuantity = type === 'buy_x_get_y' ? optionalWhole(payload.buyQuantity, 'buyQuantity', errors, 1) : null
   const getQuantity = type === 'buy_x_get_y' ? optionalWhole(payload.getQuantity, 'getQuantity', errors, 1) : null
   const getPercent = type === 'buy_x_get_y' ? optionalWhole(payload.getPercent, 'getPercent', errors, 1, 100) : null
+
   if (type === 'buy_x_get_y') {
     if (buyQuantity === null && !errors.buyQuantity)
       errors.buyQuantity = 'is required'
@@ -354,10 +362,12 @@ export function discountWriteData(payload: DiscountWritePayload): DiscountWriteR
 /** Every product id a `discounts` row's targets name, for looking their names up. */
 export function discountProductIds(row: Record<string, unknown>): number[] {
   const ids: number[] = []
+
   for (const column of ['target', 'buy_target', 'get_target']) {
     const raw = row[column]
     if (typeof raw !== 'string' || !raw)
       continue
+
     try {
       const parsed = JSON.parse(raw) as { productIds?: unknown }
       if (Array.isArray(parsed.productIds))
@@ -367,5 +377,6 @@ export function discountProductIds(row: Record<string, unknown>): number[] {
       // An unreadable target is the normalizer's to report.
     }
   }
+
   return [...new Set(ids)]
 }

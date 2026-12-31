@@ -82,6 +82,7 @@ export function createConsentLedger(initialRecords: ConsentRecord[] = []): Conse
         return r
       }
     }
+
     return null
   }
 
@@ -89,17 +90,22 @@ export function createConsentLedger(initialRecords: ConsentRecord[] = []): Conse
     const latest = latestConsent(subjectId, purpose)
     if (!latest || !latest.granted) return false
     if (requiredPolicyVersion && latest.policyVersion !== requiredPolicyVersion) return false
+
     return true
   }
 
   function verifyChain(): boolean {
     let expectedPrev = 'GENESIS'
+
     for (const r of records) {
       if (r.previousHash !== expectedPrev) return false
+
       const { entryHash, ...base } = r
       if (hashConsentEntry(base) !== entryHash) return false
+
       expectedPrev = entryHash
     }
+
     return true
   }
 

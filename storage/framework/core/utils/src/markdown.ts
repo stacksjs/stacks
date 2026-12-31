@@ -84,6 +84,7 @@ export function markdownTable(table: Table, options: MarkdownTableOptions = {}):
   const normalized = table.map(row =>
     row.map(cell => {
       if (cell === null || cell === undefined) return ''
+
       const text = String(cell)
       return escapeCells ? text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, '<br>') : text
     }),
@@ -96,6 +97,7 @@ export function markdownTable(table: Table, options: MarkdownTableOptions = {}):
   for (const row of normalized) {
     for (let i = 0; i < row.length; i++) {
       const cellLength = row[i]?.length ?? 0
+
       if (cellLength > (columnWidths[i] ?? 0)) {
         columnWidths[i] = cellLength
       }

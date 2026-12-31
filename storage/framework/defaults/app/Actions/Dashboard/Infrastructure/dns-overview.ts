@@ -54,6 +54,7 @@ function recordValue(type: DnsRecordType, item: DataRecord): string {
     return text(item.mailServer) ?? text(item.server) ?? text(item.value) ?? ''
   if (type === 'A' || type === 'AAAA')
     return text(item.address) ?? text(item.value) ?? ''
+
   return text(item.content) ?? text(item.value) ?? ''
 }
 

@@ -32,6 +32,7 @@ function sync(): void {
   const target = shownTarget()
   const want = Boolean(target)
   if (want === enabled) return
+
   enabled = want
   if (want) void refresh.enable(target?.tintColor ? { tintColor: target.tintColor } : {})
   else void refresh.disable()
@@ -39,10 +40,12 @@ function sync(): void {
 
 function onPull(): void {
   const target = shownTarget()
+
   if (!target) {
     void refresh.end()
     return
   }
+
   void Promise.resolve()
     .then(() => target.run())
     .catch(() => {})
@@ -65,6 +68,7 @@ export function observeNativeRefresh(element: HTMLElement, options: NativeRefres
   const target: Target = { element, tintColor: options.tintColor, run: options.onRefresh }
   targets.add(target)
   const view = element.ownerDocument?.defaultView
+
   if (!stopListening) {
     const stopPull = refresh.onRefresh(onPull)
     // A navigation shows another screen, which may or may not want the
@@ -77,15 +81,18 @@ export function observeNativeRefresh(element: HTMLElement, options: NativeRefres
       view?.removeEventListener('stx:load', resync)
     }
   }
+
   sync()
   // A screen mounting is not laid out yet; ask again once it has been.
   view?.requestAnimationFrame?.(() => sync())
   return () => {
     targets.delete(target)
+
     if (targets.size === 0) {
       stopListening?.()
       stopListening = null
     }
+
     sync()
   }
 }

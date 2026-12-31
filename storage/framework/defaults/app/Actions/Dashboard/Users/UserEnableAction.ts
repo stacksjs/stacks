@@ -27,6 +27,7 @@ export default new Action({
     const resolved = await resolveWritableModel('user')
     if ('error' in resolved)
       return response.json({ message: resolved.error }, resolved.status)
+
     const id = parseRowId(request.getParam('id'))
     const user = id === null ? null : await resolved.Model.find(id)
     if (!user || id === null)
@@ -34,18 +35,22 @@ export default new Action({
 
     const email = String(safeGet(user, 'email', '') ?? '')
     let result: Awaited<ReturnType<typeof enableUser>>
+
     try {
       result = await enableUser(id)
     }
     catch (error) {
       if (error instanceof DisabledAtMissingError)
         return response.json({ message: error.message }, 409)
+
       return dashboardOperationalError(error, 'The account could not be enabled. Nothing was changed; try again.', 'UserEnableAction.enable')
     }
+
     if (!result)
       return response.json({ message: 'This user was not found.' }, 404)
     if (!result.changed)
       return { message: `${email} is not disabled.` }
+
     return { message: `${email} can sign in again.` }
   },
 })

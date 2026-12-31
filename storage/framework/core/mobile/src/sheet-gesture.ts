@@ -55,6 +55,7 @@ export function settleSheet(state: { y: number, velocity: number, stops: SheetSt
     const below = stops.filter(stop => stop.y > y + 1)
     return (below[0] ?? dismiss ?? detents[detents.length - 1]!).name
   }
+
   if (velocity < -SHEET_FLICK_VELOCITY) {
     const above = detents.filter(stop => stop.y < y - 1)
     return (above[above.length - 1] ?? detents[0]!).name
@@ -62,12 +63,14 @@ export function settleSheet(state: { y: number, velocity: number, stops: SheetSt
 
   const lowest = detents[detents.length - 1]!
   if (dismiss && y > lowest.y + (dismiss.y - lowest.y) * 0.5) return 'dismiss'
+
   return detents.reduce((best, stop) => (Math.abs(stop.y - y) < Math.abs(best.y - y) ? stop : best)).name
 }
 
 /** iOS's resistance past the top: the further it is pulled, the less it gives. */
 export function rubberBand(overshoot: number, dimension = 400): number {
   if (!Number.isFinite(overshoot) || overshoot <= 0 || !Number.isFinite(dimension) || dimension <= 0) return 0
+
   return (overshoot * dimension * 0.55) / (dimension + overshoot * 0.55)
 }
 
@@ -105,11 +108,13 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
     if (pointer.button !== undefined && pointer.button !== 0) return
     // The header's own buttons (Done) stay buttons.
     if ((pointer.target as Element | null)?.closest?.('button, a, input, select, textarea, [role=button]')) return
+
     const resting = stops().find(stop => stop.name === options.detent())?.y ?? 0
     start = { y: pointer.clientY, base: resting, pointerId: pointer.pointerId }
     offset = resting
     samples = [{ y: resting, t: pointer.timeStamp }]
     panel.classList.add('is-dragging')
+
     try {
       (event.currentTarget as Element | null)?.setPointerCapture?.(pointer.pointerId)
     }
@@ -118,8 +123,10 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
 
   const onMove = (event: Event): void => {
     if (!start) return
+
     const pointer = event as unknown as PointerLike
     if (pointer.pointerId !== start.pointerId) return
+
     const raw = start.base + pointer.clientY - start.y
     offset = raw < 0 ? -rubberBand(-raw) : raw
     samples.push({ y: offset, t: pointer.timeStamp })
@@ -132,8 +139,10 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
 
   const onEnd = (event: Event): void => {
     if (!start) return
+
     const pointer = event as unknown as PointerLike
     if (pointer.pointerId !== start.pointerId) return
+
     start = null
     const first = samples[0]!
     const elapsed = Math.max(1, pointer.timeStamp - first.t)
@@ -150,6 +159,7 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
     handle.addEventListener('pointerup', onEnd)
     handle.addEventListener('pointercancel', onEnd)
   }
+
   return () => {
     if (start) {
       start = null
@@ -157,6 +167,7 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
       panel.style.transform = ''
       panel.parentElement?.style.removeProperty('--native-sheet-presence')
     }
+
     for (const handle of options.handles) {
       handle.removeEventListener('pointerdown', onDown)
       handle.removeEventListener('pointermove', onMove)
@@ -174,6 +185,7 @@ export function observeSheetDrag(options: SheetDragOptions): () => void {
 export function liftToBody(element: HTMLElement): () => void {
   const doc = element.ownerDocument
   if (element.parentElement === doc.body) return () => {}
+
   const placeholder = doc.createComment('native-sheet')
   element.parentNode?.insertBefore(placeholder, element)
   doc.body.appendChild(element)
@@ -198,14 +210,17 @@ const cardHolds = new WeakMap<Document, number>()
 export function presentPageAsCard(doc: Document, on: boolean): void {
   const root = doc.documentElement
   const held = cardHolds.get(doc) ?? 0
+
   if (!on) {
     const left = Math.max(0, held - 1)
     cardHolds.set(doc, left)
     if (left === 0) root.removeAttribute('data-native-sheet-card')
     return
   }
+
   cardHolds.set(doc, held + 1)
   if (held > 0) return
+
   const view = doc.defaultView
   const centre = (view?.scrollY ?? 0) + (view?.innerHeight ?? 800) / 2
   root.style.setProperty('--native-sheet-card-origin', `${Math.round(centre)}px`)

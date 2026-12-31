@@ -76,6 +76,7 @@ export function useOptimistic<T, TAction = Partial<T>>(
     watch(source, (next) => {
       if (writingSource)
         return
+
       externalUpdateVersion += 1
       internalBase.value = next as T
     })
@@ -86,13 +87,16 @@ export function useOptimistic<T, TAction = Partial<T>>(
       return source.value
     if (sourceIsGetter)
       return (source as () => T)()
+
     return internalBase.value
   }
 
   function writeBase(next: T): void {
     internalBase.value = next
+
     if (sourceIsRef) {
       writingSource = true
+
       try {
         source.value = next
       }
@@ -106,6 +110,7 @@ export function useOptimistic<T, TAction = Partial<T>>(
     const idx = pending.value.findIndex(item => item.id === id)
     if (idx === -1)
       return false
+
     pending.value = [...pending.value.slice(0, idx), ...pending.value.slice(idx + 1)]
     return true
   }
@@ -129,9 +134,11 @@ export function useOptimistic<T, TAction = Partial<T>>(
     return {
       commit(nextAuthoritative?: T): void {
         if (settled) return
+
         settled = true
         if (!removePending(id))
           return
+
         if (nextAuthoritative !== undefined)
           writeBase(nextAuthoritative)
         else
@@ -139,6 +146,7 @@ export function useOptimistic<T, TAction = Partial<T>>(
       },
       rollback(): void {
         if (settled) return
+
         settled = true
         removePending(id)
       },
@@ -158,6 +166,7 @@ export function useOptimistic<T, TAction = Partial<T>>(
 
     try {
       const result = await mutationFn()
+
       if (!removePending(id)) {
         // Already rolled back (e.g. via `rollbackAll()`); do not write base state or fire `onSuccess`.
         return result

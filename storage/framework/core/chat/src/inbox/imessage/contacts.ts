@@ -37,11 +37,14 @@ export function contactImage(store: string, data: Uint8Array | null): Uint8Array
     return null
   if (data[0] === 1)
     return data.subarray(1)
+
   if (data[0] === 2) {
     const uuid = new TextDecoder().decode(data.subarray(1)).replace(/\0+$/, '').trim()
     if (!/^[\w-]+$/.test(uuid))
       return null
+
     const file = join(dirname(store), '.AddressBook-v22_SUPPORT', '_EXTERNAL_DATA', uuid)
+
     try {
       return new Uint8Array(readFileSync(file))
     }
@@ -49,6 +52,7 @@ export function contactImage(store: string, data: Uint8Array | null): Uint8Array
       return null
     }
   }
+
   return null
 }
 
@@ -58,6 +62,7 @@ function addressBookFiles(root: string): string[] {
   if (existsSync(top))
     files.push(top)
   const sources = join(root, 'Sources')
+
   try {
     for (const entry of readdirSync(sources)) {
       const file = join(sources, entry, 'AddressBook-v22.abcddb')
@@ -73,6 +78,7 @@ export function initialsOf(name: string): string {
   const words = name.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean)
   if (words.length === 0)
     return '?'
+
   const first = words[0]![0]!
   const last = words.length > 1 ? words[words.length - 1]![0]! : ''
   return (first + last).toUpperCase()
@@ -84,6 +90,7 @@ export class Contacts {
   /** Loads every readable address book; never throws. */
   static load(root: string = DEFAULT_ADDRESS_BOOK_DIR): Contacts {
     const contacts = new Contacts()
+
     for (const file of addressBookFiles(root)) {
       try {
         contacts.read(file)
@@ -92,6 +99,7 @@ export class Contacts {
         // Unreadable (no access, or a store mid-migration): skip it.
       }
     }
+
     return contacts
   }
 
@@ -101,6 +109,7 @@ export class Contacts {
 
   private read(file: string): void {
     const db = new Database(file, { readonly: true })
+
     try {
       // Older and hand-made stores have no photo columns; read them when present.
       const columns = new Set((db.query('PRAGMA table_info(ZABCDRECORD)').all() as Array<{ name: string }>).map(c => c.name))
@@ -112,6 +121,7 @@ export class Contacts {
       `).all() as Array<{ id: number, first: string | null, last: string | null, nick: string | null, org: string | null, hasPhoto: number }>
       const names = new Map<number, string>()
       const photos = new Set<number>()
+
       for (const person of people) {
         const full = [person.first, person.last].filter(Boolean).join(' ').trim()
         const name = full || person.nick?.trim() || person.org?.trim()
@@ -123,10 +133,12 @@ export class Contacts {
 
       const phones = db.query('SELECT ZOWNER AS owner, ZFULLNUMBER AS value FROM ZABCDPHONENUMBER').all() as Array<{ owner: number, value: string | null }>
       const emails = db.query('SELECT ZOWNER AS owner, ZADDRESS AS value FROM ZABCDEMAILADDRESS').all() as Array<{ owner: number, value: string | null }>
+
       for (const row of [...phones, ...emails]) {
         const name = names.get(row.owner)
         if (!name || !row.value)
           continue
+
         const handle = normalizeHandle(row.value)
         const photo = photos.has(row.owner) ? { file, record: row.owner } : null
         const known = this.byHandle.get(handle)
@@ -164,8 +176,10 @@ export class Contacts {
     const ref = this.lookup(handle)?.photo
     if (!ref)
       return null
+
     try {
       const db = new Database(ref.file, { readonly: true })
+
       try {
         const row = db.query('SELECT ZTHUMBNAILIMAGEDATA AS thumb, ZIMAGEDATA AS full FROM ZABCDRECORD WHERE Z_PK = ?').get(ref.record) as { thumb: Uint8Array | null, full: Uint8Array | null } | null
         return contactImage(ref.file, row?.thumb ?? null) ?? contactImage(ref.file, row?.full ?? null)

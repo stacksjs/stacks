@@ -29,12 +29,14 @@ export const GENESIS_CHAIN_HASH: string = '0'.repeat(64)
 function sortKeysDeep(value: unknown): unknown {
   if (Array.isArray(value))
     return value.map(sortKeysDeep)
+
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(value as Record<string, unknown>).sort())
       out[key] = sortKeysDeep((value as Record<string, unknown>)[key])
     return out
   }
+
   return value
 }
 
@@ -81,6 +83,7 @@ export function verifyChainedRecords<T>(
       : records[i - 1]!.hash
     if (entry.prevHash !== expectedPrev)
       return { valid: false, brokenAtIndex: i }
+
     const expectedHash = computeChainHash(entry.prevHash, entry.payload, entry.createdAt)
     if (entry.hash !== expectedHash)
       return { valid: false, brokenAtIndex: i }
@@ -146,11 +149,13 @@ export function verifyEvidenceManifest<T>(
   if (signingSecret !== undefined) {
     if (!manifest.signatureHmacSha256)
       return false
+
     const expectedSig = createHmac('sha256', signingSecret).update(manifest.manifestSha256, 'utf8').digest('hex')
     const a = Buffer.from(manifest.signatureHmacSha256, 'utf8')
     const b = Buffer.from(expectedSig, 'utf8')
     if (a.length !== b.length || !timingSafeEqual(a, b))
       return false
   }
+
   return true
 }

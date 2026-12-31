@@ -213,6 +213,7 @@ export function escapeHtml(input: string): string {
 function replaceVariables(html: string, variables: TemplateVariables): string {
   return html.replace(/\{\{\s*([^{}\s]+)\s*\}\}/g, (match, key: string) => {
     if (!Object.prototype.hasOwnProperty.call(variables, key)) return match
+
     return renderTemplateValue(variables[key])
   })
 }
@@ -229,6 +230,7 @@ function renderTemplateValue(value: TemplateVariableValue): string {
   if (value === null || value === undefined) return ''
   if (value instanceof SafeHtml) return value.value
   if (typeof value === 'object') return ''
+
   return escapeHtml(String(value))
 }
 
@@ -246,6 +248,7 @@ function stxProps(value: TemplateVariableValue): unknown {
   if (Array.isArray(value)) return value.map(stxProps)
   if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, stxProps(entry)]))
+
   return value
 }
 
@@ -265,11 +268,13 @@ const templateRoots: Array<() => string> = [
 function resolveWithinRoot(baseDir: string, relativePath: string): string | null {
   if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || relativePath.startsWith('/'))
     return null
+
   const rootDir = resolve(baseDir)
   const fullPath = resolve(rootDir, relativePath)
   const rel = relative(rootDir, fullPath)
   if (!rel || rel.startsWith('..') || isAbsolute(rel))
     return null
+
   return fullPath
 }
 
@@ -322,6 +327,7 @@ function loadTemplateRegistry(): Record<string, { path: string, type: 'stx' | 'h
 
   const dir = storagePath('framework/auto-imports')
   const registryPath = `${dir}/emails.ts`
+
   if (!fs.existsSync(registryPath)) {
     templateRegistryLoaded = true
     return null
@@ -354,9 +360,11 @@ function resolveTemplatePath(templateName: string): { path: string, type: 'stx' 
   // The registry first: exact, already ordered userland-over-defaults, and the
   // same list the compiler checked the name against.
   const registry = loadTemplateRegistry()
+
   if (registry) {
     const bare = templateName.replace(/\.(?:stx|html)$/, '')
     const hit = registry[bare]
+
     if (hit) {
       // An explicit extension still means that extension, not the preferred one.
       if (templateName.endsWith('.stx') && hit.type !== 'stx') { /* fall through to probing */ }
@@ -467,6 +475,7 @@ export function htmlToText(html: string): string {
         return label
       if (!label || label === url)
         return url
+
       return `${label} (${url})`
     })
     // Replace <br> and block elements with newlines
@@ -706,6 +715,7 @@ export function listTemplates(): string[] {
       }
       else if (entry.isFile() && (entry.name.endsWith('.html') || entry.name.endsWith('.stx'))) {
         const name = entry.name.replace(/\.(html|stx)$/, '')
+
         if (!templates.includes(`${prefix}${name}`)) {
           templates.push(`${prefix}${name}`)
         }

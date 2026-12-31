@@ -56,6 +56,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
             : `${failures.length} of ${results.length} recipients failed (first: ${failures[0]!.error ?? 'unknown error'})`,
         }
       }
+
       return results[0] ?? {
         success: false,
         to: recipients[0] ?? '',
@@ -73,6 +74,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         provider: 'vonage',
       }
     }
+
     const from = message.from || this.config.from
 
     if (!from) {
@@ -101,6 +103,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       if (this.useMessagesApi) {
         return await this.sendWithMessagesApi(to, from, message)
       }
+
       return await this.sendWithSmsApi(to, from, message)
     }
     catch (error) {
@@ -147,6 +150,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
 
     // A multipart SMS can have one response per segment.
     const msg = data.messages?.find(segment => segment.status !== '0') ?? data.messages?.[0]
+
     if (msg) {
 
       if (msg.status !== '0') {
@@ -222,6 +226,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
 
     const text = await response.text()
     let data: VonageMessagesResponse = {} as VonageMessagesResponse
+
     if (text) {
       try {
         data = JSON.parse(text) as VonageMessagesResponse
@@ -235,6 +240,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
             provider: 'vonage',
           }
         }
+
         return {
           success: false,
           to,
@@ -280,6 +286,7 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         const index = cursor++
         if (index >= messages.length)
           break
+
         results[index] = await this.send(messages[index]!)
       }
     })
@@ -598,12 +605,14 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
     const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url')
     const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url')
     const signingInput = `${encodedHeader}.${encodedPayload}`
+
     if (!this.cachedPrivateKey || this.cachedPrivateKey.raw !== this.config.privateKey) {
       this.cachedPrivateKey = {
         raw: this.config.privateKey,
         key: createPrivateKey(this.config.privateKey.replace(/\\n/g, '\n')),
       }
     }
+
     const signature = createSign('RSA-SHA256').update(signingInput).end().sign(this.cachedPrivateKey.key).toString('base64url')
     const token = `${signingInput}.${signature}`
     this.cachedJwt = {

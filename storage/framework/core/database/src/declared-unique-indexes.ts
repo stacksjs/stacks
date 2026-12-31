@@ -72,6 +72,7 @@ export function canonicalIndexName(name: string, table: string): string {
   const doubled = `${table.toLowerCase()}_${table.toLowerCase()}_`
   if (name.toLowerCase().startsWith(doubled) && name.length > table.length + 1)
     return name.slice(table.length + 1)
+
   return name
 }
 
@@ -84,8 +85,10 @@ function columnTerms(statement: string, start: number): string[] {
   const terms: string[] = []
   let depth = 0
   let current = ''
+
   for (let i = start; i < statement.length; i++) {
     const char = statement[i]!
+
     if (char === '(') {
       depth++
       if (depth === 1)
@@ -93,6 +96,7 @@ function columnTerms(statement: string, start: number): string[] {
     }
     else if (char === ')') {
       depth--
+
       if (depth === 0) {
         terms.push(current.trim())
         return terms
@@ -103,8 +107,10 @@ function columnTerms(statement: string, start: number): string[] {
       current = ''
       continue
     }
+
     current += char
   }
+
   return terms
 }
 
@@ -159,12 +165,14 @@ export function corpusUniqueIndexes(corpus: Array<{ file: string, content: strin
 
     for (const statement of sqlStatementsOf(content)) {
       const createdMatch = CREATE_UNIQUE_INDEX.exec(statement)
+
       if (createdMatch?.[1] && createdMatch[2]) {
         const canonical = canonicalIndexName(createdMatch[1], createdMatch[2]).toLowerCase()
         lastEvent.set(canonical, 'create')
         lastEvent.set(createdMatch[1].toLowerCase(), 'create')
         continue
       }
+
       const dropped = DROP_INDEX.exec(statement)?.[1]
       if (dropped)
         lastEvent.set(dropped.toLowerCase(), 'drop')
@@ -185,12 +193,14 @@ export function corpusUniqueIndexes(corpus: Array<{ file: string, content: strin
 /** Read the corpus directory. A missing directory is an empty corpus. */
 export function readCorpus(migrationsDir: string): Array<{ file: string, content: string }> {
   let files: string[]
+
   try {
     files = readdirSync(migrationsDir).filter(file => file.endsWith('.sql'))
   }
   catch {
     return []
   }
+
   return files.map(file => ({ file, content: readFileSync(join(migrationsDir, file), 'utf8') }))
 }
 
@@ -232,15 +242,18 @@ export function uniqueIndexIsRestorable(db: Database, index: DeclaredUniqueIndex
 export function restorableMissingUniqueIndexes(db: Database, migrationsDir: string): DeclaredUniqueIndex[] {
   const missing: DeclaredUniqueIndex[] = []
   const seen = new Set<string>()
+
   for (const indexes of corpusUniqueIndexes(readCorpus(migrationsDir)).values()) {
     for (const index of indexes) {
       const key = index.name.toLowerCase()
       if (seen.has(key) || hasIndex(db, index.name) || !uniqueIndexIsRestorable(db, index))
         continue
+
       seen.add(key)
       missing.push(index)
     }
   }
+
   return missing
 }
 
@@ -264,10 +277,12 @@ export function doublePrefixedIndexRenames(db: Database): DoublePrefixedIndexRen
 
   const renames: DoublePrefixedIndexRename[] = []
   const scheduledCreates = new Set<string>()
+
   for (const row of rows) {
     const newName = canonicalIndexName(row.name, row.tbl_name)
     if (newName === row.name)
       continue
+
     const canonicalKey = newName.toLowerCase()
     const needsCreate = !hasIndex(db, newName) && !scheduledCreates.has(canonicalKey)
     if (needsCreate)
@@ -280,6 +295,7 @@ export function doublePrefixedIndexRenames(db: Database): DoublePrefixedIndexRen
       createSql: needsCreate ? rewriteIndexName(row.sql, newName) : null,
     })
   }
+
   return renames
 }
 
@@ -289,11 +305,13 @@ export function doublePrefixedIndexRenames(db: Database): DoublePrefixedIndexRen
  */
 export function normalizeDoublePrefixedIndexes(db: Database): DoublePrefixedIndexRename[] {
   const renames = doublePrefixedIndexRenames(db)
+
   for (const rename of renames) {
     db.exec(rename.dropSql)
     if (rename.createSql)
       db.exec(rename.createSql)
   }
+
   return renames
 }
 
@@ -313,6 +331,7 @@ export function restoreDroppedUniqueIndexes(db: Database, migrationsDir: string)
         const detail = error instanceof Error ? error.message : String(error)
         throw new Error(`Could not restore unique index "${index.name}" on "${index.table}" (declared in ${index.file}), which a later table rebuild dropped: ${detail}`)
       }
+
       restored.push(index)
     }
   }

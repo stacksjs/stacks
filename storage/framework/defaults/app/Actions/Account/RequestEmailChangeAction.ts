@@ -19,9 +19,11 @@ export default new Action({
     const user = await accountHolder(request, 'change the email address')
     if (user instanceof Response)
       return user
+
     const confirmed = await Auth.withVerifiedCredentials({ email: user.email, password: request.get<string | undefined>('password') }, async verified => String(verified.id) === String(user.id))
     if (!confirmed)
       return response.json({ message: 'Your password is not right.', errors: { password: ['Your password is not right.'] } }, { status: 422 })
+
     try {
       const sent = await requestEmailChange(user.id, request.get('email'))
       await logActivity({ type: 'account.email_change_requested', description: 'Asked to change their email address', subject: { type: 'User', id: user.id } })
@@ -30,6 +32,7 @@ export default new Action({
     catch (error) {
       if (error instanceof EmailChangeError)
         return response.json({ message: error.message, errors: { email: [error.message] } }, { status: 422 })
+
       throw error
     }
   },

@@ -111,6 +111,7 @@ export function checkCoverage(
 
   for (const origin of origins.slice(1)) {
     const distance = distanceInMeters(destination, origin)
+
     if (distance < shortest) {
       shortest = distance
       nearest = origin

@@ -29,12 +29,14 @@ export function probeRecordFileName(record: Pick<InteractiveProbeRecord, 'host' 
 /** Every record in `dir`, validated, in file-name order. Throws naming the bad file. */
 export function loadProbeRecords(dir: string = PROBE_RESULTS_DIR): InteractiveProbeRecord[] {
   let files: string[]
+
   try {
     files = readdirSync(dir).filter(file => file.endsWith('.json')).sort()
   }
   catch {
     return []
   }
+
   return files.map((file) => {
     const path = join(dir, file)
     return assertProbeRecord(JSON.parse(readFileSync(path, 'utf8')), path)

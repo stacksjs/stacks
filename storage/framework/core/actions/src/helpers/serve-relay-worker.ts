@@ -10,6 +10,7 @@ export interface ServeRelayWorker {
 export function serveRelayPort(worker: 'serve' | 'dashboard' = 'serve'): number | undefined {
   const port = Number(process.env.STACKS_SERVE_RELAY_PORT)
   const key = worker === 'dashboard' ? 'STACKS_DASHBOARD_WORKER' : 'STACKS_SERVE_WORKER'
+
   if (process.env[key] === '1' && typeof process.send === 'function'
     && Number.isInteger(port) && port > 0 && port <= 65535)
     return port
@@ -21,14 +22,18 @@ export function installServeRelayWorker(drain: () => void): ServeRelayWorker {
   process.on('message', (message) => {
     if (!message || typeof message !== 'object' || !('type' in message))
       return
+
     if (message.type === 'stacks:serve-drain') {
       drain()
       return
     }
+
     if (!('source' in message) || typeof message.source !== 'number' || !('id' in message) || typeof message.id !== 'number')
       return
+
     if (message.type === 'stacks:serve-peer-close' && peers.get(message.source)?.id === message.id)
       peers.delete(message.source)
+
     if (message.type === 'stacks:serve-peer' && 'address' in message && typeof message.address === 'string'
       && isIP(message.address) && 'port' in message && typeof message.port === 'number') {
       peers.set(message.source, { id: message.id, address: message.address, port: message.port })

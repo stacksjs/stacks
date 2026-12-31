@@ -47,6 +47,7 @@ export async function makeResource(options: MakeResourceOptions): Promise<boolea
     await writeScaffold(filePath, content, { force: options.force })
     if (isDryRunActive())
       return true
+
     log.success(`Created resource: ${filePath}`)
     return true
   }

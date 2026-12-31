@@ -111,7 +111,9 @@ export function databaseVersion(databasePath: string): number {
   const header = headerUserVersion(databasePath)
   if (header !== undefined)
     return header
+
   const database = new Database(databasePath, { readonly: true })
+
   try {
     return Number((database.query('PRAGMA user_version').get() as { user_version: number }).user_version)
   }
@@ -129,8 +131,10 @@ function headerUserVersion(databasePath: string): number | undefined {
   const wal = `${databasePath}-wal`
   if (existsSync(wal) && statSync(wal).size > 0)
     return undefined
+
   const header = Buffer.alloc(100)
   const fd = openSync(databasePath, 'r')
+
   try {
     if (readSync(fd, header, 0, 100, 0) < 100)
       return 0
@@ -138,8 +142,10 @@ function headerUserVersion(databasePath: string): number | undefined {
   finally {
     closeSync(fd)
   }
+
   if (header.toString('latin1', 0, 16) !== 'SQLite format 3\u0000')
     return undefined
+
   return header.readInt32BE(60)
 }
 
@@ -148,6 +154,7 @@ export function schemaDumpMigrations(schema: string): string[] {
   const fromSql = [...schema.matchAll(/^INSERT OR IGNORE INTO migrations \(migration(?:, batch)?\) VALUES \('((?:[^']|'')*)'/gm)].map(match => match[1]!.replace(/''/g, '\''))
   if (fromSql.length > 0)
     return fromSql
+
   return [...schema.matchAll(/\{\s*migration:\s*'((?:[^'\\]|\\.)*)'/g)].map(match => match[1]!.replace(/\\'/g, '\'').replace(/\\\\/g, '\\'))
 }
 
@@ -155,7 +162,9 @@ export function schemaDumpMigrations(schema: string): string[] {
 function recordedMigrations(databasePath: string): Set<string> {
   if (!existsSync(databasePath))
     return new Set()
+
   const database = new Database(databasePath, { readonly: true })
+
   try {
     return new Set((database.query('SELECT migration FROM migrations').all() as Array<{ migration: string }>).map(row => row.migration))
   }
@@ -179,12 +188,14 @@ export function backupDatabase(databasePath: string, destination: string): void 
   mkdirSync(dirname(destination), { recursive: true })
   rmSync(destination, { force: true })
   const database = new Database(databasePath)
+
   try {
     database.exec(`VACUUM INTO '${destination.replace(/'/g, '\'\'')}'`)
   }
   finally {
     database.close()
   }
+
   chmodSync(destination, 0o600)
 }
 
@@ -219,6 +230,7 @@ function pruneBackups(databasePath: string, backupDir: string, keep: number): vo
 function applyMigrations(databasePath: string, migrations: Record<string, string>, pending: string[], schema?: string): string[] {
   const database = new Database(databasePath)
   const applied: string[] = []
+
   try {
     database.exec('PRAGMA journal_mode = WAL')
     // Before the ledger below: the dump creates its own, with the columns its rows fill.
@@ -230,15 +242,18 @@ function applyMigrations(databasePath: string, migrations: Record<string, string
         throw Object.assign(error instanceof Error ? error : new Error(String(error)), { migration: SCHEMA_DUMP })
       }
     }
+
     database.exec(`CREATE TABLE IF NOT EXISTS migrations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       migration VARCHAR(255) NOT NULL UNIQUE,
       executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`)
+
     const record = database.query('INSERT INTO migrations (migration) VALUES (?)')
 
     for (const name of pending) {
       const sql = migrations[name]!
+
       try {
         if (managesOwnTransaction(sql)) {
           database.exec(sql)
@@ -260,18 +275,21 @@ function applyMigrations(databasePath: string, migrations: Record<string, string
         // A rebuild turns foreign keys off for itself; the next file runs with them on.
         database.exec('PRAGMA foreign_keys = ON')
       }
+
       applied.push(name)
     }
   }
   finally {
     database.close()
   }
+
   return applied
 }
 
 /** Raise the recorded schema version to `version`. Never lowers it. */
 function stampVersion(databasePath: string, version: number): number {
   const database = new Database(databasePath)
+
   try {
     const current = Number((database.query('PRAGMA user_version').get() as { user_version: number }).user_version)
     if (version > current)
@@ -325,6 +343,7 @@ export function migrateCompiledDatabase(options: CompiledMigrationOptions): Comp
   backupDatabase(databasePath, backup)
 
   let applied: string[]
+
   try {
     applied = applyMigrations(databasePath, migrations, pending, schema)
   }

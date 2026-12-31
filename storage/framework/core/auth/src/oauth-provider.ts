@@ -76,6 +76,7 @@ function canonicalIssuer(value: string | undefined): URL {
     throw new Error('OAuth provider is enabled but `auth.oauthProvider.issuer` is not configured.')
 
   let issuer: URL
+
   try {
     issuer = new URL(value)
   }
@@ -104,6 +105,7 @@ function endpoint(issuer: URL, configured: string | undefined, fallback: string)
     throw new Error('OAuth provider endpoints must share the configured issuer origin.')
   if (resolved.username || resolved.password || resolved.search || resolved.hash)
     throw new Error('OAuth provider endpoints must not contain credentials, a query, or a fragment.')
+
   return resolved.toString().replace(/\/$/, '')
 }
 
@@ -126,6 +128,7 @@ function positiveLifetime(name: string, value: number): number {
     throw new Error(`auth.oauthProvider.lifetimes.${name} must be a positive safe integer of milliseconds.`)
   if (!Number.isFinite(new Date(Date.now() + value).getTime()))
     throw new Error(`auth.oauthProvider.lifetimes.${name} is outside the supported date range.`)
+
   return value
 }
 
@@ -136,27 +139,32 @@ function resolvedResources(
 ): Record<string, OAuthProviderResourceConfig> {
   const resources: Record<string, OAuthProviderResourceConfig> = {}
   const audiences = new Set<string>()
+
   for (const [key, resource] of Object.entries(configured ?? {})) {
     if (!POLICY_TOKEN.test(key))
       throw new Error(`auth.oauthProvider resource key is not a valid policy token: ${key}`)
 
     let audience: URL
+
     try {
       audience = new URL(resource.audience)
     }
     catch {
       throw new Error(`auth.oauthProvider resource audience must be an absolute URI: ${key}`)
     }
+
     if (audience.username || audience.password || audience.hash)
       throw new Error(`auth.oauthProvider resource audience must not contain credentials or a fragment: ${key}`)
     if (audiences.has(resource.audience))
       throw new Error(`auth.oauthProvider resources must each have a unique audience: ${resource.audience}`)
+
     audiences.add(resource.audience)
     resources[key] = {
       audience: resource.audience,
       ...(resource.description === undefined ? {} : { description: resource.description }),
     }
   }
+
   return resources
 }
 
@@ -165,6 +173,7 @@ function resolvedScopes(
   resources: Record<string, OAuthProviderResourceConfig>,
 ): Record<string, OAuthProviderScopeConfig> {
   const scopes: Record<string, OAuthProviderScopeConfig> = {}
+
   for (const [key, scope] of Object.entries(configured ?? {})) {
     if (!POLICY_TOKEN.test(key))
       throw new Error(`auth.oauthProvider scope is not a valid OAuth scope token: ${key}`)
@@ -174,15 +183,18 @@ function resolvedScopes(
     const scopeResources = [...(scope.resources ?? [])]
     if (new Set(scopeResources).size !== scopeResources.length)
       throw new Error(`auth.oauthProvider scope contains a duplicate resource: ${key}`)
+
     for (const resource of scopeResources) {
       if (!resources[resource])
         throw new Error(`auth.oauthProvider scope references an unknown resource: ${key} -> ${resource}`)
     }
+
     scopes[key] = {
       description: scope.description,
       ...(scope.resources === undefined ? {} : { resources: scopeResources }),
     }
   }
+
   return scopes
 }
 
@@ -190,9 +202,11 @@ function resolvedClientTypes(
   configured: readonly ('confidential' | 'public')[] | undefined,
 ): readonly ('confidential' | 'public')[] {
   const clientTypes = [...(configured ?? ['confidential', 'public'] as const)]
+
   if (!clientTypes.length || new Set(clientTypes).size !== clientTypes.length
     || clientTypes.some(type => type !== 'confidential' && type !== 'public'))
     throw new Error('auth.oauthProvider.clientTypes must contain unique supported client types.')
+
   return clientTypes
 }
 
@@ -200,12 +214,15 @@ function resolvedConsent(options: OAuthProviderConfig['consent']): ResolvedOAuth
   const rememberFor = options?.rememberFor ?? 0
   if (!Number.isSafeInteger(rememberFor) || rememberFor < 0)
     throw new Error('auth.oauthProvider.consent.rememberFor must be a non-negative safe integer of milliseconds.')
+
   const view = options?.view ?? 'auth/oauth/consent'
   if (!view || view.length > 255 || view.startsWith('/') || view.includes('..') || /[\u0000-\u001F\u007F]/.test(view))
     throw new Error('auth.oauthProvider.consent.view must be a safe relative view name.')
+
   const resolveWorkspace = options?.resolveWorkspace
   if (resolveWorkspace !== undefined && typeof resolveWorkspace !== 'function')
     throw new Error('auth.oauthProvider.consent.resolveWorkspace must be a function.')
+
   return { rememberFor, view, ...(resolveWorkspace ? { resolveWorkspace } : {}) }
 }
 
@@ -217,12 +234,15 @@ export async function resolveOAuthConsentWorkspace(
   const resolved = await provider.consent.resolveWorkspace?.(context) ?? null
   if (resolved === null)
     return null
+
   if (typeof resolved.id !== 'string' || !resolved.id || resolved.id.length > 255
     || /[\u0000-\u001F\u007F]/.test(resolved.id))
     throw new Error('OAuth consent workspace id must contain 1 to 255 characters without controls.')
+
   if (typeof resolved.label !== 'string' || !resolved.label.trim() || resolved.label.length > 255
     || /[\u0000-\u001F\u007F]/.test(resolved.label))
     throw new Error('OAuth consent workspace label must contain 1 to 255 characters without controls.')
+
   return { id: resolved.id, label: resolved.label.trim() }
 }
 
@@ -245,6 +265,7 @@ export function resolveOAuthProviderConfig(
   const subjectEligibility = options.subjectEligibility
   if (subjectEligibility !== undefined && typeof subjectEligibility !== 'function')
     throw new Error('auth.oauthProvider.subjectEligibility must be a function.')
+
   const resources = resolvedResources(options.resources)
   const scopes = resolvedScopes(options.scopes, resources)
   const lifetimes = {
@@ -273,6 +294,7 @@ export function resolveOAuthProviderConfig(
   }
   if (new Set(Object.values(endpoints)).size !== Object.keys(endpoints).length)
     throw new Error('auth.oauthProvider endpoints must each use a unique URL.')
+
   assertEndpointRouteAvailable('authorization', endpoints.authorization, ['GET', 'POST'])
   assertEndpointRouteAvailable('token', endpoints.token, ['POST'])
   assertEndpointRouteAvailable('revocation', endpoints.revocation, ['POST'])
@@ -281,16 +303,20 @@ export function resolveOAuthProviderConfig(
     throw new Error('auth.oauthProvider authorization endpoint must not shadow the metadata route.')
 
   let dynamicRegistration: ResolvedOAuthProviderConfig['dynamicRegistration']
+
   if (options.dynamicRegistration) {
     const origins = [...options.dynamicRegistration.allowedRedirectOrigins]
     if (!origins.length || origins.some(origin => new URL(origin).origin !== origin || !origin.startsWith('https://')))
       throw new Error('OAuth dynamic registration requires exact HTTPS redirect origins.')
+
     const registration = endpoint(issuer, options.dynamicRegistration.endpoint, 'oauth/register')
     if (Object.values(endpoints).includes(registration) || new URL(registration).pathname === oauthAuthorizationServerMetadataPath(issuer.toString()))
       throw new Error('OAuth registration endpoint must use a unique URL.')
+
     assertEndpointRouteAvailable('registration', registration, ['POST'])
     if (!resolvedClientTypes(options.clientTypes).includes('public'))
       throw new Error('OAuth dynamic registration requires public clients.')
+
     dynamicRegistration = { endpoint: registration, allowedRedirectOrigins: origins }
   }
 

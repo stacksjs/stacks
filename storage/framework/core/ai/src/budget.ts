@@ -60,6 +60,7 @@ const customPricing = new Map<string, ModelPricingRate>()
 export function registerModelPricing(model: AIModelName, rates: ModelPricingRate): void {
   if (!model || !model.trim())
     throw new Error('Model name is required to register pricing')
+
   if (
     !rates
     || typeof rates.inputPerMillion !== 'number'
@@ -71,9 +72,11 @@ export function registerModelPricing(model: AIModelName, rates: ModelPricingRate
   ) {
     throw new RangeError('Model pricing rates must be finite non-negative numbers')
   }
+
   const long = rates.longPrompt
   if (long && ![long.overTokens, long.inputPerMillion, long.outputPerMillion].every(value => Number.isFinite(value) && value >= 0))
     throw new RangeError('Long-prompt pricing must be finite non-negative numbers')
+
   customPricing.set(model.trim().toLowerCase(), {
     inputPerMillion: rates.inputPerMillion,
     outputPerMillion: rates.outputPerMillion,
@@ -323,6 +326,7 @@ export class BudgetGuard {
     this.resolveTenant = options.resolveTenant ?? ((record: UsageRecord) => {
       const meta = record.metadata
       if (!meta) return undefined
+
       const raw = meta.tenantId ?? meta.tenant ?? meta.userId ?? meta.user
       return raw !== undefined && raw !== null ? String(raw) : undefined
     })
@@ -336,38 +340,46 @@ export class BudgetGuard {
       const evictOverflow = (): void => {
         if (map.size <= maxTenants)
           return
+
         if (this.windowMs !== undefined) {
           const ts = this.now()
+
           for (const [key, snap] of map.entries()) {
             if (ts - snap.windowStartedAt >= this.windowMs)
               map.delete(key)
           }
         }
+
         while (map.size > maxTenants) {
           // Prefer evicting zero-spend / idle tenants first so active tenants cannot
           // have their accumulated spend reset by a flood of distinct tenant IDs.
           let victim: string | undefined
+
           for (const [k, snap] of map.entries()) {
             if (snap.costUsd === 0 && snap.totalTokens === 0) {
               victim = k
               break
             }
           }
+
           if (victim === undefined)
             victim = map.keys().next().value
           if (victim === undefined)
             break
+
           map.delete(victim)
         }
       }
       this.store = {
         get: (key) => {
           const val = map.get(key)
+
           if (val !== undefined) {
             // Refresh LRU recency
             map.delete(key)
             map.set(key, val)
           }
+
           return val
         },
         set: (key, val) => {
@@ -402,10 +414,12 @@ export class BudgetGuard {
       return undefined
     if (this.unpricedModels === 'error')
       return model
+
     if (!this.warnedModels.has(model)) {
       this.warnedModels.add(model)
       process.emitWarning(`"${model}" has no known price, so the AI cost budget does not count it. Call registerModelPricing() to include it.`)
     }
+
     return undefined
   }
 
@@ -421,6 +435,7 @@ export class BudgetGuard {
     const priced = entries.filter(([model]) => getModelPricing(model))
     if (priced.length === 0)
       return snapshot
+
     const { unpriced: _settled, ...rest } = snapshot
     const waiting = entries.filter(([model]) => !getModelPricing(model))
     const settled: BudgetUsageSnapshot = {
@@ -453,11 +468,13 @@ export class BudgetGuard {
     const existing = this.store.get(tenantId)
     if (!existing)
       return this.freshSnapshot(tenantId)
+
     if (this.windowMs !== undefined && this.now() - existing.windowStartedAt >= this.windowMs) {
       const fresh = this.freshSnapshot(tenantId)
       this.store.set(tenantId, fresh)
       return fresh
     }
+
     return this.settleUnpriced(existing)
   }
 
@@ -482,6 +499,7 @@ export class BudgetGuard {
     const baseRequests = nonNegativeFinite(current.requests)
 
     const unpriced = { ...current.unpriced }
+
     if (entry.unpricedModel) {
       const before = unpriced[entry.unpricedModel]
       unpriced[entry.unpricedModel] = {
@@ -507,6 +525,7 @@ export class BudgetGuard {
 
   private pruneExpiredReservations(): void {
     const cutoff = this.now() - 5 * 60_000
+
     for (const [id, res] of this.reservations.entries()) {
       if (res.createdAt !== undefined && res.createdAt < cutoff) {
         this.release(id)
@@ -585,9 +604,11 @@ export class BudgetGuard {
     const existing = this.reservations.get(id)
     if (!existing)
       return false
+
     this.reservations.delete(id)
 
     const prev = this.reservedByTenant.get(existing.tenantId)
+
     if (prev) {
       const nextCost = Math.max(0, Math.round((prev.costUsd - existing.costUsd) * 1e10) / 1e10)
       const nextTokens = Math.max(0, prev.tokens - existing.tokens)
@@ -596,6 +617,7 @@ export class BudgetGuard {
       else
         this.reservedByTenant.set(existing.tenantId, { costUsd: nextCost, tokens: nextTokens })
     }
+
     return true
   }
 
@@ -632,6 +654,7 @@ export class BudgetGuard {
         limit: this.maxCostUsd,
       })
     }
+
     if (this.maxTokens !== undefined && updated.totalTokens > this.maxTokens) {
       throw new AIBudgetExceededError({
         tenantId,
@@ -664,6 +687,7 @@ export class BudgetGuard {
     if (tenantId !== undefined) {
       this.store.delete(tenantId)
       this.reservedByTenant.delete(tenantId)
+
       for (const [id, res] of this.reservations.entries()) {
         if (res.tenantId === tenantId)
           this.reservations.delete(id)

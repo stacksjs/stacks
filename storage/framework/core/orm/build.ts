@@ -99,6 +99,7 @@ const glob = new Bun.Glob('**/*.ts')
 
 for await (const entry of glob.scan(MODELS_DIST)) {
   const source = await readFile(`${MODELS_DIST}/${entry}`, 'utf8')
+
   for (const match of source.matchAll(/from '(\.\.\/[^']*)'/g)) {
     const target = `${match[1]!.replace(/^\.\.\//, '')}.ts`
     if (!MODEL_SIBLINGS.includes(target))

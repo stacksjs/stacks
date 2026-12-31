@@ -48,6 +48,7 @@ function say(message: string): void {
 function errorText(error: unknown): string {
   if (error instanceof Error)
     return `${error.name}: ${error.message}`
+
   return String(error)
 }
 
@@ -67,6 +68,7 @@ function timerResolution(): number {
   let smallest = Number.POSITIVE_INFINITY
   let last = performance.now()
   const deadline = last + 50
+
   while (last < deadline) {
     const now = performance.now()
     const step = now - last
@@ -74,6 +76,7 @@ function timerResolution(): number {
       smallest = step
     last = now
   }
+
   return Math.round(smallest * 1000) / 1000
 }
 
@@ -91,6 +94,7 @@ function probeWebgl2(): ProbePagePayload['webgl2'] {
     const gl = document.createElement('canvas').getContext('webgl2')
     if (!gl)
       return { ok: false, error: 'getContext("webgl2") returned null' }
+
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
     return {
       ok: true,
@@ -116,13 +120,16 @@ async function probeWebgpu(): Promise<ProbePagePayload['webgpu']> {
   const gpu = (navigator as unknown as { gpu?: GpuLike }).gpu
   if (!gpu)
     return { present: false, adapter: false, device: false }
+
   try {
     const adapter = await withTimeout(gpu.requestAdapter(), 5000, null)
     if (!adapter)
       return { present: true, adapter: false, device: false, error: 'requestAdapter() resolved null or timed out' }
+
     const info = adapter.info ?? {}
     let device = false
     let error: string | undefined
+
     try {
       const created = await withTimeout(adapter.requestDevice(), 5000, null)
       device = created !== null
@@ -133,6 +140,7 @@ async function probeWebgpu(): Promise<ProbePagePayload['webgpu']> {
     catch (deviceError) {
       error = errorText(deviceError)
     }
+
     return {
       present: true,
       adapter: true,
@@ -188,12 +196,14 @@ function cubeGeometry(): Float32Array {
     [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
   ]
   const out: number[] = []
+
   for (const [n, u, v] of faces) {
     const corner = (su: number, sv: number) => [0, 1, 2].map(i => n[i]! + su * u[i]! + sv * v[i]!)
     const quad = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, -1), corner(1, 1), corner(-1, 1)]
     for (const p of quad)
       out.push(...p, ...n)
   }
+
   return new Float32Array(out)
 }
 
@@ -210,8 +220,10 @@ function webglScene(instances: number): Scene | null {
     gl.compileShader(shader)
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
       throw new Error(gl.getShaderInfoLog(shader) || 'shader compile failed')
+
     return shader
   }
+
   const program = gl.createProgram()!
   gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX))
   gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT))
@@ -231,12 +243,14 @@ function webglScene(instances: number): Scene | null {
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12)
 
   const offsets = new Float32Array(instances * 4)
+
   for (let i = 0; i < instances; i++) {
     offsets[i * 4] = Math.random() * 2 - 1
     offsets[i * 4 + 1] = Math.random() * 2 - 1
     offsets[i * 4 + 2] = Math.random() * 2 - 1
     offsets[i * 4 + 3] = Math.random() * Math.PI * 2
   }
+
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, offsets, gl.STATIC_DRAW)
   gl.enableVertexAttribArray(2)
@@ -254,10 +268,12 @@ function webglScene(instances: number): Scene | null {
     draw(time: number) {
       const width = Math.floor(canvas.clientWidth * devicePixelRatio)
       const height = Math.floor(canvas.clientHeight * devicePixelRatio)
+
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width
         canvas.height = height
       }
+
       gl.viewport(0, 0, width, height)
       gl.clearColor(0.04, 0.05, 0.08, 1)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -286,6 +302,7 @@ function canvas2dScene(): Scene {
 
 function busyWait(ms: number): void {
   const until = performance.now() + ms
+
   while (performance.now() < until) {
     // Standing in for game logic: the frame has this much less time to present.
   }
@@ -333,6 +350,7 @@ async function probeAudio(): Promise<ProbePagePayload['audio']> {
   const Constructor = (window as unknown as { AudioContext?: new (options?: { latencyHint?: string }) => AudioContextLike }).AudioContext
   if (!Constructor)
     return { present: false }
+
   try {
     audioContext = new Constructor({ latencyHint: 'interactive' })
     const initial = snapshot(audioContext)
@@ -359,6 +377,7 @@ function requestFullscreen(target: HTMLElement): Promise<RequestOutcome> {
     const finish = (outcome: RequestOutcome) => {
       if (settled)
         return
+
       settled = true
       resolve(outcome)
     }
@@ -368,6 +387,7 @@ function requestFullscreen(target: HTMLElement): Promise<RequestOutcome> {
     document.addEventListener('webkitfullscreenchange', entered, { once: true })
     document.addEventListener('fullscreenerror', failed, { once: true })
     document.addEventListener('webkitfullscreenerror', failed, { once: true })
+
     try {
       if (standard) {
         standard.call(target).then(
@@ -382,6 +402,7 @@ function requestFullscreen(target: HTMLElement): Promise<RequestOutcome> {
     catch (error) {
       finish({ outcome: 'rejected', detail: errorText(error) })
     }
+
     setTimeout(() => finish({ outcome: 'timeout' }), 3000)
   })
 }
@@ -401,6 +422,7 @@ function requestPointerLock(target: HTMLElement): Promise<RequestOutcome> {
     const finish = (outcome: RequestOutcome) => {
       if (settled)
         return
+
       settled = true
       document.removeEventListener('pointerlockchange', changed)
       document.removeEventListener('pointerlockerror', failed)
@@ -413,6 +435,7 @@ function requestPointerLock(target: HTMLElement): Promise<RequestOutcome> {
     const failed = () => finish({ outcome: 'rejected', detail: 'pointerlockerror' })
     document.addEventListener('pointerlockchange', changed)
     document.addEventListener('pointerlockerror', failed)
+
     try {
       // Chromium returns a promise; WebKit returns undefined and reports
       // through the events above.
@@ -422,6 +445,7 @@ function requestPointerLock(target: HTMLElement): Promise<RequestOutcome> {
     catch (error) {
       finish({ outcome: 'rejected', detail: errorText(error) })
     }
+
     setTimeout(() => finish({ outcome: 'timeout' }), 3000)
   })
 }
@@ -434,6 +458,7 @@ async function nativeFullscreen(): Promise<ProbePagePayload['fullscreen']['nativ
 
   const size = () => `${innerWidth}x${innerHeight}`
   const sizeBefore = size()
+
   try {
     await withTimeout(Promise.resolve(set.call(bridge!.window, true)), 3000, undefined)
     // The macOS fullscreen transition animates; give it time to land.
@@ -466,6 +491,7 @@ let movePending = false
 function timeEvent(event: Event, into: InputSample[]): void {
   if (!event.isTrusted)
     return
+
   sawRealInput = true
   const stamp = event.timeStamp
   requestAnimationFrame(() => {
@@ -486,6 +512,7 @@ function listenForInput(): () => void {
     // One move in flight at a time, so a fast drag is not one sample per pixel.
     if (movePending || !event.isTrusted)
       return
+
     movePending = true
     timeEvent(event, samples.pointermove)
   }
@@ -494,6 +521,7 @@ function listenForInput(): () => void {
   addEventListener('pointermove', onMove, true)
 
   let observer: PerformanceObserver | null = null
+
   if (samples.eventTimingSupported) {
     observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries())
@@ -541,6 +569,7 @@ async function interactivePhase(payload: ProbePagePayload): Promise<void> {
   fullscreenButton.addEventListener('click', async (event) => {
     if (!event.isTrusted || fullscreenDone)
       return
+
     fullscreenDone = true
     fullscreenButton.setAttribute('disabled', '')
     // Both requests ride the same user activation.
@@ -558,6 +587,7 @@ async function interactivePhase(payload: ProbePagePayload): Promise<void> {
   lockButton.addEventListener('click', async (event) => {
     if (!event.isTrusted || lockDone)
       return
+
     lockDone = true
     lockButton.setAttribute('disabled', '')
     payload.pointerLock.gestured = await requestPointerLock(canvas)
@@ -637,6 +667,7 @@ async function run(): Promise<void> {
   const idle = await sampleFrames(config.idleMs)
 
   let scene: Scene
+
   try {
     scene = webglScene(config.instances) ?? canvas2dScene()
   }

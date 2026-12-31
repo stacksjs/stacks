@@ -58,6 +58,7 @@ export function createTwoFactorMethods() {
       }
 
       const valid = await verifyTwoFactorCode(code, modelTwoFactorSecret)
+
       if (!valid) {
         await RateLimiter.recordFailedAttempt(rlKey)
         return false
@@ -72,6 +73,7 @@ export function createTwoFactorMethods() {
         const claimed = typeof cacheWithAdd.add === 'function'
           ? await cacheWithAdd.add(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)
           : (!(await cache.has(replayKey)) && (await cache.set(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS), true))
+
         if (!claimed) {
           await RateLimiter.recordFailedAttempt(rlKey)
           return false

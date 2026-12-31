@@ -90,6 +90,7 @@ export function emptyLogPayload(reason: string, query?: DashboardLogQuery): Dash
 function isLogPayload(payload: unknown): boolean {
   if (!payload || typeof payload !== 'object')
     return false
+
   const candidate = payload as Partial<DashboardLogPayload>
   return Array.isArray(candidate.logs)
     && Boolean(candidate.summary)
@@ -119,6 +120,7 @@ export const localLogsProvider: DashboardLogsProvider = {
         filtered = filtered.where('source', '=', query.source as 'file' | 'cli' | 'system')
       if (query.project)
         filtered = filtered.where('project', '=', query.project)
+
       if (searchPattern) {
         filtered = filtered.whereGroup(group => group
           .whereRaw(raw`LOWER(message) LIKE ${searchPattern} ESCAPE '!'`)
@@ -126,6 +128,7 @@ export const localLogsProvider: DashboardLogsProvider = {
           .orWhereRaw(raw`LOWER(file) LIKE ${searchPattern} ESCAPE '!'`)
           .orWhereRaw(raw`LOWER(stacktrace) LIKE ${searchPattern} ESCAPE '!'`))
       }
+
       return filtered
     }
 
@@ -211,6 +214,7 @@ export function hqLogsProvider(client: Pick<HqClient, 'logs'>, now: () => number
   return {
     async logs(query: DashboardLogQuery): Promise<DashboardLogPayload> {
       const levels = query.type ? HQ_LEVELS_BY_TYPE[query.type] ?? [query.type] : undefined
+
       if (levels && !levels.length) {
         const empty = emptyLogPayload('', query)
         return { ...empty, pagination: { ...empty.pagination, kind: 'cursor' }, unavailable: undefined }
@@ -231,9 +235,11 @@ export function hqLogsProvider(client: Pick<HqClient, 'logs'>, now: () => number
         })
         if (!result.ok)
           return emptyLogPayload(hqUnavailableReason(result), query)
+
         entries = result
         if (!result.data.nextCursor || page === Math.min(query.page, HQ_MAX_PAGE_WALK))
           break
+
         cursor = result.data.nextCursor
       }
 

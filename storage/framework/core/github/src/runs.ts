@@ -42,6 +42,7 @@ async function fillLatestCommit(
       commit: { message: string, author: { name: string, date: string } | null }
       author: { login: string } | null
     }>
+
     const [c] = commits
     if (!c)
       return
@@ -126,6 +127,7 @@ export async function fetchRepoStatus(
     }
 
     const [run] = data.workflow_runs ?? []
+
     if (!run) {
       await fillLatestCommit(base, owner, name, defaultBranch, options)
       return base

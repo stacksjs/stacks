@@ -228,6 +228,7 @@ async function resolveRestockPlan(
     return [...left.values()].filter(line => line.quantity > 0).map(line => ({ ...line }))
 
   const plan: RefundRestockItem[] = []
+
   for (const item of restockItems as ReadonlyArray<RefundRestockItem>) {
     if (!Number.isSafeInteger(item.productId) || item.productId <= 0)
       throw new RangeError(`Invalid restock productId: ${String(item.productId)}`)
@@ -237,6 +238,7 @@ async function resolveRestockPlan(
     const lines = [...left.values()].filter(line => line.productId === item.productId && (item.variantId === undefined || line.variantId === item.variantId))
     if (lines.length > 1)
       throw new RangeError(`Say which variant of product ${item.productId} to restock: the order holds ${lines.length}`)
+
     const line = lines[0]
     const quantity = line ? Math.min(item.quantity, line.quantity) : item.quantity
     const variantId = line ? line.variantId : item.variantId
@@ -245,6 +247,7 @@ async function resolveRestockPlan(
     if (quantity > 0)
       plan.push({ productId: item.productId, ...(variantId === undefined ? {} : { variantId }), quantity })
   }
+
   return plan
 }
 
@@ -290,12 +293,14 @@ async function findRefundsByIdempotencyKey(conn: CommerceDb, idempotencyKey: str
   // days; without one, the request that made it may still be talking to the
   // gateway, or it ended without an answer and has to be repeated.
   const now = Date.now()
+
   for (const row of live.filter(isUnconfirmed)) {
     if (msSince(row.updated_at ?? row.created_at, now) < GATEWAY_LEASE_MS)
       throw new Error(`Refund with idempotency key "${idempotencyKey}" is currently in progress; retry shortly`)
     if (msSince(row.created_at, now) >= REPEATABLE_MS)
       throw new Error(`Refund with idempotency key "${idempotencyKey}" was never confirmed and is too old to repeat safely; look it up at the payment provider and record the outcome with resolveRefund(${row.id}, ...)`)
   }
+
   return live
 }
 
@@ -397,6 +402,7 @@ function gatewayStatus(status: string | undefined): 'pending' | 'succeeded' {
   const word = (status ?? 'succeeded').toLowerCase()
   if (['failed', 'canceled', 'cancelled', 'rejected'].includes(word))
     throw new RefundNotMadeError(`The payment provider did not make the refund: it came back as ${word}`)
+
   return ['pending', 'processing', 'received', 'requires_action', 'pending_approval'].includes(word) ? 'pending' : 'succeeded'
 }
 
@@ -433,6 +439,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
   // `pending` refund row per payment inside one transaction BEFORE calling the
   // gateway.
   let reservation: Reservation
+
   try {
     reservation = await db.transaction(async (trx): Promise<Reservation> => {
       await lockRow(trx, 'orders', { id: input.orderId })
@@ -461,14 +468,17 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
         : Math.max(0, orderTotalCents - alreadyRefundedCents)
 
       let previous: RefundRow[] = []
+
       if (support !== 'none') {
         previous = await findRefundsByIdempotencyKey(trx, idempotencyKey, allPayments)
         if (previous.some(row => Number(row.order_id) !== input.orderId))
           throw new Error(`Idempotency key "${idempotencyKey}" belongs to a refund of another order`)
       }
+
       const madeCents = previous.reduce((sum, row) => sum + Number(row.amount), 0)
       const unanswered = previous.filter(isUnconfirmed)
       const repeated = unanswered.map(row => repeatedPart(row, allPayments))
+
       if (previous.length > 0) {
         // The key was used and nothing of it is outstanding: a plain replay.
         // Only a refund over several payments can have stopped partway.
@@ -477,7 +487,9 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
           : 0
         if (outstanding <= 0 && repeated.length === 0)
           throw new IdempotentRefundHit(await buildIdempotentRefundResult(trx, previous))
+
         await takeLease(trx, unanswered)
+
         if (outstanding <= 0) {
           return {
             order,
@@ -515,18 +527,21 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
 
       const shares: Array<{ payment: PaymentRow | undefined, amountCents: number }> = []
       let toPlace = refundAmountCents
+
       for (const payment of payments) {
         const amountCents = Math.min(toPlace, remainingOn(payment))
         if (amountCents > 0)
           shares.push({ payment, amountCents })
         toPlace -= amountCents
       }
+
       if (allPayments.length === 0)
         shares.push({ payment: undefined, amountCents: refundAmountCents })
 
       const parts: ReservedPart[] = [...repeated]
       let cashLeft = allocation.cash
       let refundedSoFar = alreadyRefundedCents
+
       for (const { payment, amountCents } of shares) {
         const cash = Math.min(cashLeft, amountCents)
         cashLeft -= cash
@@ -557,6 +572,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
           providerRefundId: null,
           status: 'succeeded',
         }
+
         if (support !== 'none') {
           part.recordId = await insertRefundRow(trx, {
             order_id: input.orderId,
@@ -576,6 +592,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
             updated_at: now,
           }, input.orderId)
         }
+
         parts.push(part)
       }
 
@@ -591,6 +608,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
       if (existing.length > 0 && !existing.some(isUnconfirmed))
         return await buildIdempotentRefundResult(db, existing)
     }
+
     throw err
   }
 
@@ -606,6 +624,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
   let failure: { error: unknown } | null = null
   let unanswered: { error: unknown, key: string } | null = null
   let done = reservation.parts
+
   if (input.refundPayment) {
     for (const [index, part] of reservation.parts.entries()) {
       try {
@@ -623,6 +642,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
           paymentProvider: textOrNull(part.payment?.payment_provider),
           repeated: part.repeated === true,
         })
+
         if (answer) {
           part.status = gatewayStatus(answer.status)
           part.providerRefundId = answer.refundId ?? null
@@ -638,9 +658,11 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
           done = reservation.parts.slice(0, index + 1)
           break
         }
+
         await releaseReservedParts(reservation.parts.slice(index))
         if (index === 0)
           throw error
+
         failure = { error }
         done = reservation.parts.slice(0, index)
         break
@@ -664,14 +686,18 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
     await lockRow(trx, 'orders', { id: input.orderId })
 
     const turnedDown = new Set<ReservedPart>()
+
     for (const part of done) {
       if (part.recordId == null)
         continue
+
       const row = await trx.selectFrom('refunds').where('id', '=', part.recordId).select(['status']).executeTakeFirst() as { status?: string } | undefined
+
       if (row?.status === 'failed') {
         turnedDown.add(part)
         continue
       }
+
       if (row?.status === 'succeeded')
         part.status = 'succeeded'
       await trx.updateTable('refunds').set({ status: part.status, updated_at: now }).where('id', '=', part.recordId).execute()
@@ -688,11 +714,13 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
     // The plan is on the first row, and is carried out once however many times
     // the refund is repeated. A table without the column can only do it now.
     let restocked: RefundRestockItem[] = []
+
     if (turnedDown.size < done.length) {
       restocked = support === 'full' && done[0]?.recordId != null
         ? await carryOutPlannedRestock(trx, done[0].recordId, now)
         : await restock(trx, reservation.restockPlan, now)
     }
+
     const updatedOrder = await trx.selectFrom('orders').where('id', '=', input.orderId).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
     const first = done.find(part => !turnedDown.has(part))?.payment
     const payment = first
@@ -706,6 +734,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
     throw new Error(`The payment provider turned down the refund of order ${input.orderId}`)
 
   const confirmedCents = made.filter(part => part.status === 'succeeded').reduce((sum, part) => sum + part.amountCents, 0)
+
   if (confirmedCents > 0) {
     if (settledNow.orderStatus === 'REFUNDED')
       await emitOrderRefunded(settledNow.updatedOrder, confirmedCents)
@@ -748,6 +777,7 @@ async function carryOut(input: Pick<RefundOrderInput, 'orderId' | 'reason' | 're
     throw new RefundUnconfirmedError(input.orderId, unanswered.key, result, unanswered.error)
   if (failure)
     throw new RefundIncompleteError(result, failure.error)
+
   return result
 }
 
@@ -767,6 +797,7 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
   const support = await refundLedgerSupport()
   if (support === 'none')
     return outcome
+
   const now = (options.now ?? new Date()).getTime()
   const staleMs = Math.max(GATEWAY_LEASE_MS, (options.olderThanMinutes ?? 10) * 60_000)
   const candidates = (await db.selectFrom('refunds').where('status', '=', 'pending').orderBy('id', 'asc').selectAll().execute() as unknown as TimedRefundRow[]).filter(isUnconfirmed)
@@ -780,6 +811,7 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
       // Without a key there is nothing to tell the gateway it is the same one.
       if (!row.idempotency_key || msSince(row.created_at, now) >= REPEATABLE_MS)
         return 'too-old'
+
       await takeLease(trx, [row])
       const order = await trx.selectFrom('orders').where('id', '=', Number(orderId)).selectAll().executeTakeFirst() as Record<string, unknown>
       const payments = await chargedPayments(trx, Number(orderId))
@@ -795,10 +827,12 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
 
     if (claimed === null)
       continue
+
     if (claimed === 'too-old') {
       outcome.tooOld.push(Number(id))
       continue
     }
+
     try {
       await carryOut({ orderId: Number(orderId), reason: (claimed.row as { reason?: string | null }).reason ?? undefined, refundPayment: options.refundPayment }, claimed.reservation, claimed.row.idempotency_key!, support)
       outcome.settled.push(Number(id))
@@ -813,6 +847,7 @@ export async function retryUnconfirmedRefunds(options: { refundPayment: NonNulla
         throw error
     }
   }
+
   return outcome
 }
 
@@ -825,10 +860,12 @@ export async function resolveRefund(refundRecordId: number, outcome: 'succeeded'
   const support = await refundLedgerSupport()
   if (support === 'none')
     return false
+
   const settled = await db.transaction(async (trx) => {
     const found = await trx.selectFrom('refunds').where('id', '=', refundRecordId).selectAll().executeTakeFirst() as RefundRow | undefined
     if (!found)
       return null
+
     const orderId = Number(found.order_id)
     await lockRow(trx, 'orders', { id: orderId })
     const now = formatDate(new Date())
@@ -840,17 +877,20 @@ export async function resolveRefund(refundRecordId: number, outcome: 'succeeded'
       .executeTakeFirst()
     if (mutationCount(moved) === 0)
       return null
+
     if (outcome === 'failed') {
       if (found.payment_id != null)
         await releaseReservedAmount(trx, Number(found.payment_id), Number(found.amount), now)
       return { order: null, amount: 0, full: false }
     }
+
     if (support === 'full')
       await carryOutPlannedRestock(trx, refundRecordId, now)
     const { orderStatus } = await settleOrderRefunds(trx, orderId, now, { support, markPartial: true })
     const order = await trx.selectFrom('orders').where('id', '=', orderId).selectAll().executeTakeFirst() as Record<string, unknown>
     return { order, amount: Number(found.amount), full: orderStatus === 'REFUNDED' }
   }, sqliteWriteOptions())
+
   if (settled?.order)
     await (settled.full ? emitOrderRefunded(settled.order, settled.amount) : emitOrderPartiallyRefunded(settled.order, settled.amount))
   return settled !== null
@@ -871,8 +911,10 @@ async function releaseReservedAmount(trx: CommerceDb, paymentId: number, amountC
 async function releaseReservedParts(parts: readonly ReservedPart[]): Promise<void> {
   if (parts.length === 0)
     return
+
   await db.transaction(async (trx) => {
     const now = formatDate(new Date())
+
     for (const part of parts) {
       if (part.recordId != null) {
         // A webhook may have failed the row and released its amount already.
@@ -885,6 +927,7 @@ async function releaseReservedParts(parts: readonly ReservedPart[]): Promise<voi
         if (mutationCount(moved) === 0)
           continue
       }
+
       if (part.payment)
         await releaseReservedAmount(trx, Number(part.payment.id), part.amountCents, now)
     }

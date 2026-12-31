@@ -25,6 +25,7 @@ export const ROUTE53_MAX_CHANGE_BATCH = 1000
  */
 export function normalizeDomain(url: string | undefined): string | undefined {
   if (!url) return undefined
+
   return url
     .trim()
     .replace(/^https?:\/\//i, '') // Remove http:// or https://
@@ -92,17 +93,21 @@ export async function deleteRecordsForZone(
     })
     if (!Array.isArray(page?.ResourceRecordSets))
       return err(new Error(`Incomplete Route53 listing for ${normalizedDomain}`))
+
     allRecordSets.push(...page.ResourceRecordSets)
     if (typeof page.IsTruncated !== 'boolean')
       return err(new Error(`Missing or invalid Route53 pagination status for ${normalizedDomain}`))
+
     if (!page.IsTruncated) {
       if (page.NextRecordName !== undefined || page.NextRecordType !== undefined || page.NextRecordIdentifier !== undefined)
         return err(new Error(`Unexpected Route53 cursor on the final page for ${normalizedDomain}`))
       break
     }
+
     const cursor = JSON.stringify([page.NextRecordName, page.NextRecordType, page.NextRecordIdentifier])
     if (!page.NextRecordName || !page.NextRecordType || cursors.has(cursor))
       return err(new Error(`Incomplete Route53 pagination for ${normalizedDomain}`))
+
     cursors.add(cursor)
     startRecordName = page.NextRecordName
     startRecordType = page.NextRecordType
@@ -118,8 +123,10 @@ export async function deleteRecordsForZone(
 
   if (changes.length > 0) {
     const failures: string[] = []
+
     for (let i = 0; i < changes.length; i += ROUTE53_MAX_CHANGE_BATCH) {
       const batch = changes.slice(i, i + ROUTE53_MAX_CHANGE_BATCH)
+
       try {
         await route53.changeResourceRecordSets({
           HostedZoneId: hostedZone.Id,
@@ -128,6 +135,7 @@ export async function deleteRecordsForZone(
       }
       catch {
         log.warn(`Batch delete failed (${batch.length} records), falling back to individual deletion`)
+
         for (const change of batch) {
           try {
             await route53.changeResourceRecordSets({
@@ -142,6 +150,7 @@ export async function deleteRecordsForZone(
         }
       }
     }
+
     if (failures.length > 0) {
       return err(handleError(`Failed to delete ${failures.length} DNS record(s):\n${failures.join('\n')}`))
     }
@@ -229,6 +238,7 @@ function sanitizeNameserver(ns: string): string {
   if (!/^[a-zA-Z0-9.-]+$/.test(cleaned)) {
     throw new Error(`Invalid nameserver value: ${ns}`)
   }
+
   return cleaned
 }
 

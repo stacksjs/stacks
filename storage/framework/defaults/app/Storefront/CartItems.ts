@@ -12,6 +12,7 @@ export async function refreshCartTotals(tx: DatabaseExecutor, cartId: number): P
   const items = await tx.selectFrom('cart_items').where('cart_id', '=', cartId).select(['quantity', 'unit_price']).execute()
   let totalItems = 0
   let subtotal = 0
+
   for (const item of items) {
     totalItems += Number(item.quantity)
     subtotal += Number(item.quantity) * Number(item.unit_price)

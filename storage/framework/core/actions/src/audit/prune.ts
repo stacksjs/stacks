@@ -11,10 +11,12 @@ import { resolveAuditRetentionDays } from '@stacksjs/logging/retention'
 const args = process.argv.slice(2)
 const flag = args.findIndex(arg => arg === '--days' || arg.startsWith('--days='))
 const raw = flag === -1 ? undefined : args[flag]!.includes('=') ? args[flag]!.slice('--days='.length) : args[flag + 1]
+
 if (raw !== undefined && !/^\d+$/.test(raw.trim())) {
   await log.error(`--days takes a whole number of days, or 0 to keep every row; got ${raw}.`)
   process.exit(1)
 }
+
 await overridesReady.catch(() => {})
 const days = raw !== undefined
   ? Number(raw.trim())

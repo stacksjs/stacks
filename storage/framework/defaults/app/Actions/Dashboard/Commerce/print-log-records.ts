@@ -54,6 +54,7 @@ export function normalizePrintLogRecord(
   )
   if (printDeviceId && !printDeviceIds.has(printDeviceId))
     throw new TypeError(`${source}.print_device_id references missing PrintDevice ${printDeviceId}.`)
+
   return {
     id,
     printer: commerceOptionalString(commerceValue(record, 'printer'), source, 'printer'),

@@ -15,6 +15,7 @@ export function createCustomerTyping(send: SendPresence): CustomerTypingControll
   async function publish(conversation: string, state: 'composing' | 'away') {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 3500)
+
     try {
       if (!tabId) tabId = crypto.randomUUID()
       await send('/conversations/' + encodeURIComponent(conversation) + '/presence', {
@@ -47,6 +48,7 @@ export function createCustomerTyping(send: SendPresence): CustomerTypingControll
 
   function listen() {
     if (typeof document === 'undefined' || typeof window === 'undefined') return stop
+
     const visibility = useEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stop() }, { target: document })
     const pagehide = useEventListener('pagehide', stop)
     return () => {

@@ -21,15 +21,18 @@ export class ResticArchive {
 
   constructor(config: string, readonly provider: string, requireS3Credentials = false, private readonly policy: { lock: string, timeoutMs: number } = { lock: '5m', timeoutMs: 6 * 3_600_000 }) {
     const env = { ...process.env }
+
     for (const key of Object.keys(env)) {
       if (key.startsWith('RESTIC_') || key.startsWith('AWS_'))
         delete env[key]
     }
+
     const credentials = envValues(config)
     if (!credentials.RESTIC_REPOSITORY || (!credentials.RESTIC_PASSWORD_FILE && !credentials.RESTIC_PASSWORD))
       throw new Error(`Incomplete Restic repository configuration for ${provider}`)
     if (requireS3Credentials && (!credentials.RESTIC_PASSWORD_FILE || !credentials.AWS_ACCESS_KEY_ID || !credentials.AWS_SECRET_ACCESS_KEY))
       throw new Error(`Missing explicit S3 credentials or Restic password file for ${provider}`)
+
     this.repository = credentials.RESTIC_REPOSITORY
     this.env = { ...env, RESTIC_CACHE_DIR: `${dirname(config)}/cache-${provider}`, ...credentials }
     // The Hetzner endpoint can cancel full pack reads on HTTP/2 even after
@@ -103,6 +106,7 @@ export class ResticArchive {
   async restoreVerifiedFile(snapshot: string, path: string, destination: string): Promise<void> {
     if (!isAbsolute(path))
       throw new Error('The Restic file path must be absolute')
+
     const archivePath = normalize(path)
     const include = archivePath.replace(/[\\*?()[\]{}]/g, '\\$&')
     // Restic's file restore fetches the needed packs in parallel and verifies
@@ -113,6 +117,7 @@ export class ResticArchive {
       const restored = join(scratch, archivePath)
       if (!lstatSync(restored, { throwIfNoEntry: false })?.isFile() || !realpathSync(restored).startsWith(realpathSync(scratch) + sep))
         throw new Error('Restic did not restore the requested file')
+
       renameSync(restored, destination)
     })
   }

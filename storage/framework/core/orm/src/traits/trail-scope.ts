@@ -23,6 +23,7 @@ export function runStaticTrailWrite<T>(modelName: string, fn: () => T): T {
   const current = staticWrites.getStore()
   if (current?.has(modelName))
     return fn()
+
   return staticWrites.run(new Set([...(current ?? []), modelName]), fn)
 }
 
@@ -54,12 +55,14 @@ export interface TrailHooks {
 export function originalAttributes(model: unknown): Record<string, unknown> | null {
   if (!model || typeof model !== 'object')
     return null
+
   const record = model as TrailModel
   const current = record._attributes ?? record.attributes
   if (!current || typeof current !== 'object')
     return null
   if (typeof record.getOriginal !== 'function')
     return { ...current }
+
   const original: Record<string, unknown> = {}
   for (const key of Object.keys(current))
     original[key] = record.getOriginal(key)

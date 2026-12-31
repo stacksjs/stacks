@@ -110,6 +110,7 @@ export function sanitizePresignedDir(dir: string | undefined): string {
     throw new PathSanitizeError(`dir contains control character`, 'control-char')
 
   const segments = trimmed.split('/')
+
   for (const segment of segments) {
     if (segment === '' || segment === '.' || segment === '..')
       throw new PathSanitizeError(`dir contains traversal or empty segment: '${dir}'`, 'traversal')
@@ -158,6 +159,7 @@ export function sanitizePresignedFilename(filename: string): string {
   // pure alphanumerics. Filenames without a dot are allowed (they get
   // an extension appended by the adapter from the contentType).
   const dotIdx = filename.lastIndexOf('.')
+
   if (dotIdx > 0 && dotIdx < filename.length - 1) {
     const ext = filename.slice(dotIdx + 1).toLowerCase()
     if (!ALLOWED_EXTENSION.test(ext))
@@ -207,9 +209,11 @@ export function parseDiskPath(input: string): ParsedDiskPath {
   if (typeof input !== 'string' || input.length === 0) {
     throw new PathSanitizeError('disk-path reference is empty', 'empty')
   }
+
   if (input.includes('\0')) {
     throw new PathSanitizeError('disk-path reference contains a null byte', 'null-byte')
   }
+
   const colonIdx = input.indexOf(':')
   if (colonIdx <= 0 || colonIdx === input.length - 1) {
     throw new PathSanitizeError(
@@ -217,6 +221,7 @@ export function parseDiskPath(input: string): ParsedDiskPath {
       'invalid-char',
     )
   }
+
   const disk = input.slice(0, colonIdx)
   const path = input.slice(colonIdx + 1)
 
@@ -230,15 +235,18 @@ export function parseDiskPath(input: string): ParsedDiskPath {
   if (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path)) {
     throw new PathSanitizeError(`disk-path '${path}' is absolute`, 'absolute-path')
   }
+
   if (path.includes('\0')) {
     throw new PathSanitizeError('disk-path contains a null byte', 'null-byte')
   }
+
   for (let i = 0; i < path.length; i++) {
     const code = path.charCodeAt(i)
     if (code < 0x20 || code === 0x7F) {
       throw new PathSanitizeError(`disk-path contains a control character at index ${i}`, 'control-char')
     }
   }
+
   const segments = path.split(/[/\\]/)
   if (segments.some(seg => seg === '..')) {
     throw new PathSanitizeError(`disk-path '${path}' contains a '..' segment`, 'traversal')

@@ -70,7 +70,9 @@ export function finalPathFor(stagedPath: string): string {
   const prefix = stagingPrefix()
   if (!stagedPath.startsWith(prefix))
     throw new Error(`[storage] '${stagedPath}' is not a staged upload (expected it under '${prefix}')`)
+
   const rest = stagedPath.slice(prefix.length)
+
   if (
     !rest
     || rest.includes('\0')
@@ -81,6 +83,7 @@ export function finalPathFor(stagedPath: string): string {
   ) {
     throw new Error(`[storage] '${stagedPath}' is not a staged upload`)
   }
+
   return rest
 }
 
@@ -102,11 +105,14 @@ function scanningPathFor(stagedPath: string): string {
 export async function stagedPresignedUploadUrl(adapter: StorageAdapter, options: PresignedUploadUrlOptions & { scan?: StorageScanOption }): Promise<StagedUploadUrl> {
   if (typeof adapter.presignedUploadUrl !== 'function')
     throw new Error('[storage] this disk does not support presignedUploadUrl - only S3-style adapters do')
+
   const { scan: scanOption, ...rest } = options
+
   if (!shouldScan(scanOption)) {
     const direct = await adapter.presignedUploadUrl(rest)
     return { ...direct, finalPath: direct.path, pending: false }
   }
+
   const prefix = stagingPrefix().replace(/\/$/, '')
   const staged = await adapter.presignedUploadUrl({ ...rest, dir: rest.dir ? `${prefix}/${rest.dir}` : prefix })
   return { ...staged, finalPath: finalPathFor(staged.path), pending: true }
@@ -115,14 +121,18 @@ export async function stagedPresignedUploadUrl(adapter: StorageAdapter, options:
 export async function stagedPresignedUploadPolicy(adapter: StorageAdapter, options: PresignedUploadPolicyOptions & { scan?: StorageScanOption }): Promise<StagedUploadPolicy> {
   if (typeof adapter.presignedUploadPolicy !== 'function')
     throw new Error('[storage] this disk does not support presignedUploadPolicy - S3-only')
+
   const { scan: scanOption, ...rest } = options
   const original = typeof rest.key === 'string' ? rest.key : rest.key.startsWith
+
   if (!shouldScan(scanOption)) {
     const direct = await adapter.presignedUploadPolicy(rest)
     return { ...direct, finalKey: original, pending: false }
   }
+
   if (original.includes('\0') || original.includes('\\') || original.split(/[/\\]/).some(seg => seg === '.' || seg === '..'))
     throw new Error('[storage] presigned policy keys must not contain `..` or backslashes')
+
   const prefix = stagingPrefix()
   const clean = original.replace(/^\/+/, '')
   const firstSegment = clean.split('/')[0] ?? ''
@@ -130,6 +140,7 @@ export async function stagedPresignedUploadPolicy(adapter: StorageAdapter, optio
     throw new Error(`[storage] presigned policy keys must not target reserved staging directories (${SCANNING_DIR}/ or ${REJECTED_DIR}/)`)
   if (typeof rest.key !== 'string' && clean === '')
     throw new Error('[storage] staged presigned upload policies with startsWith require a non-empty sub-prefix so internal .scanning/.rejected directories are not writable')
+
   const key = typeof rest.key === 'string' ? `${prefix}${clean}` : { startsWith: `${prefix}${clean}` }
   const policy = await adapter.presignedUploadPolicy({ ...rest, key })
   return { ...policy, finalKey: clean, pending: true }
@@ -148,6 +159,7 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
       ? { status, path: finalPath, url: await adapter.publicUrl(finalPath) }
       : { status }
   }
+
   if (typeof adapter.getStream !== 'function')
     throw new Error('[storage] confirmUpload needs a disk that supports getStream')
 
@@ -160,6 +172,7 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
   await adapter.moveFile(stagedPath, lockedPath)
 
   let result: MalwareScanResult
+
   try {
     result = await scan(await adapter.getStream(lockedPath))
   }
@@ -170,6 +183,7 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
 
   if (result.verdict === 'infected' || result.verdict === 'suspicious') {
     let quarantineId: string | undefined
+
     try {
       const record = await quarantine(await adapter.getStream(lockedPath), result, {
         surface: 'storage',
@@ -181,6 +195,7 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
     catch (error) {
       void Promise.resolve(log.error(`[storage] could not quarantine staged upload ${stagedPath}: ${(error as Error).message}`)).catch(() => {})
     }
+
     await adapter.write(rejectionMarker(stagedPath), JSON.stringify({
       rejectedAt: new Date().toISOString(),
       verdict: result.verdict,
@@ -206,7 +221,9 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
 export async function stagedUploadStatus(adapter: StorageAdapter, stagedPath: string): Promise<UploadStatus> {
   const finalPath = finalPathFor(stagedPath)
   if (await adapter.fileExists(rejectionMarker(stagedPath))) return 'rejected'
+
   const scanDir = `${scanningDirFor(stagedPath)}/`
+
   try {
     for await (const entry of adapter.list(scanDir, { deep: false })) {
       if (entry.type === 'file') return 'pending'
@@ -215,8 +232,10 @@ export async function stagedUploadStatus(adapter: StorageAdapter, stagedPath: st
   catch {
     // Fall through if directory listing is unavailable on a custom adapter
   }
+
   if (await adapter.fileExists(stagedPath)) return 'pending'
   if (await adapter.fileExists(finalPath)) return 'clean'
+
   return 'missing'
 }
 
@@ -225,9 +244,12 @@ export async function pruneStagedUploads(adapter: StorageAdapter, olderThanMs: n
   const cutoff = Date.now() - olderThanMs
   const prefix = stagingPrefix()
   let removed = 0
+
   for await (const entry of adapter.list(prefix, { deep: true })) {
     if (entry.type !== 'file') continue
+
     const path = entry.path.startsWith(prefix) ? entry.path : `${prefix}${entry.path}`
+
     try {
       if ((await adapter.lastModified(path)) < cutoff) {
         await adapter.deleteFile(path)
@@ -236,5 +258,6 @@ export async function pruneStagedUploads(adapter: StorageAdapter, olderThanMs: n
     }
     catch {}
   }
+
   return removed
 }

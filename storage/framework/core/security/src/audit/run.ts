@@ -31,21 +31,26 @@ async function trackedFiles(cwd: string): Promise<string[] | null> {
 async function eachFile(cwd: string, files: readonly string[], visit: (path: string, text: string) => void, limit = 48): Promise<number> {
   let read = 0
   let next = 0
+
   async function worker(): Promise<void> {
     while (next < files.length) {
       const path = files[next++]!
       if (!isScannable(path)) continue
+
       try {
         const file = Bun.file(join(cwd, path))
         if (file.size > MAX_FILE_BYTES || file.size === 0) continue
+
         const text = await file.text()
         if (text.slice(0, 4096).includes('\0')) continue
+
         read++
         visit(path, text)
       }
       catch {}
     }
   }
+
   await Promise.all(Array.from({ length: Math.min(limit, Math.max(files.length, 1)) }, worker))
   return read
 }
@@ -80,12 +85,16 @@ export async function runSecurityScan(options: ScanOptions = {}): Promise<ScanRe
 
   const settle = (finding: Finding, lines?: readonly string[]) => {
     const inline = lines && finding.line ? inlineIgnore(lines, finding.line - 1) : null
+
     if (inline && (!inline.rule || inline.rule === finding.rule || (inline.rule.endsWith('/*') && finding.rule.startsWith(inline.rule.slice(0, -1))))) {
       if (inline.reason.length >= 8) return void ignored.push({ ...finding, reason: inline.reason })
+
       ignoreProblems.push(`${finding.file}:${finding.line} has a security-ignore comment without a reason, so ${finding.rule} still counts`)
     }
+
     const entry = matchingIgnore(finding, entries)
     if (entry) return void ignored.push({ ...finding, reason: entry.reason })
+
     found.push(finding)
   }
 
@@ -112,6 +121,7 @@ export async function runSecurityScan(options: ScanOptions = {}): Promise<ScanRe
     jobs.push((async () => {
       const tracked = await trackedFiles(cwd)
       if (!tracked) return void skipped.push({ check: 'hygiene', reason: 'not a git checkout' })
+
       const gitignore = await readFile(join(cwd, '.gitignore'), 'utf8').catch(() => null)
       const envs: Record<string, string> = {}
       await Promise.all(tracked.filter(path => /(^|\/)\.env(\.[\w.-]+)?$/.test(path)).map(async (path) => {

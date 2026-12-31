@@ -53,6 +53,7 @@ function summarizeBatchRecord(record: {
   created_at: string
   finished_at: string | null
 }): QueueBatchSummary {
+
   const totalJobs = Number(record.total_jobs) || 0
   const pendingJobs = Number(record.pending_jobs) || 0
   const failedJobs = Number(record.failed_jobs) || 0
@@ -96,6 +97,7 @@ export async function runQueueBatches(options: {
   const CONCURRENCY = 8
   for (let i = 0; i < batches.length; i += CONCURRENCY) {
     const records = await Promise.all(batches.slice(i, i + CONCURRENCY).map(batch => batch.fresh()))
+
     for (const record of records) {
       if (record)
         summaries.push(summarizeBatchRecord(record))
@@ -194,6 +196,7 @@ export function queue(buddy: CLI): void {
       let shuttingDown = false
       const onSignal = (signal: NodeJS.Signals) => {
         if (shuttingDown) return
+
         shuttingDown = true
         log.info(`[queue] Received ${signal}; waiting for the worker to drain…`)
         setTimeout(() => {
@@ -426,10 +429,12 @@ export function queue(buddy: CLI): void {
         log.debug('Running `buddy queue:dlq --retry` ...', options)
         const perf = await intro('buddy queue:dlq --retry')
         const result = await runAction(Action.QueueDlqRetry, options)
+
         if (resultFailed(result)) {
           await outro('While running queue:dlq --retry there was an issue', { startTime: perf, useSeconds: true }, result.error)
           process.exit(ExitCode.FatalError)
         }
+
         await outro('Re-enqueued dead-letter job', { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -438,10 +443,12 @@ export function queue(buddy: CLI): void {
         log.debug('Running `buddy queue:dlq --purge` ...', options)
         const perf = await intro('buddy queue:dlq --purge')
         const result = await runAction(Action.QueueDlqPurge, options)
+
         if (resultFailed(result)) {
           await outro('While running queue:dlq --purge there was an issue', { startTime: perf, useSeconds: true }, result.error)
           process.exit(ExitCode.FatalError)
         }
+
         await outro('Purged dead-letter rows', { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -449,10 +456,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:dlq` ...', options)
       const perf = await intro('buddy queue:dlq')
       const result = await runAction(Action.QueueDlq, options)
+
       if (resultFailed(result)) {
         await outro('While running queue:dlq there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Listed dead-letter jobs', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -465,10 +474,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:quarantine` ...', options)
       const perf = await intro('buddy queue:quarantine')
       const result = await runAction(Action.QueueQuarantine, options)
+
       if (resultFailed(result)) {
         await outro('While running queue:quarantine there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('queue:quarantine done', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -481,10 +492,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:unquarantine` ...', options)
       const perf = await intro('buddy queue:unquarantine')
       const result = await runAction(Action.QueueUnquarantine, options)
+
       if (resultFailed(result)) {
         await outro('While running queue:unquarantine there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Unquarantined', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -497,10 +510,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:unlock` ...', options)
       const perf = await intro('buddy queue:unlock')
       const result = await runAction(Action.QueueUnlock, { ...options, name: job, ...(key === undefined ? {} : { key }) })
+
       if (resultFailed(result)) {
         await outro('While running queue:unlock there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Unlocked', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -514,10 +529,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:pause` ...', options)
       const perf = await intro('buddy queue:pause')
       const result = await runAction(Action.QueuePause, options)
+
       if (resultFailed(result)) {
         await outro('While running queue:pause there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Paused queue', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -530,10 +547,12 @@ export function queue(buddy: CLI): void {
       log.debug('Running `buddy queue:resume` ...', options)
       const perf = await intro('buddy queue:resume')
       const result = await runAction(Action.QueueResume, options)
+
       if (resultFailed(result)) {
         await outro('While running queue:resume there was an issue', { startTime: perf, useSeconds: true }, result.error)
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Resumed queue', { startTime: perf, useSeconds: true })
       process.exit(ExitCode.Success)
     })
@@ -678,6 +697,7 @@ export function queue(buddy: CLI): void {
           await log.error('Queue tables are not set up yet. Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.')
           process.exit(ExitCode.FatalError)
         }
+
         await log.error('Failed to forget failed job:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -695,6 +715,7 @@ export function queue(buddy: CLI): void {
 
       try {
         const hours = Number(options.hours ?? 24)
+
         if (!Number.isFinite(hours) || hours < 0) {
           await log.error(`Invalid --hours value "${options.hours}": expected a non-negative number.`)
           process.exit(ExitCode.InvalidArgument)
@@ -712,6 +733,7 @@ export function queue(buddy: CLI): void {
           writeMissingQueueTableHint()
           process.exit(ExitCode.Success)
         }
+
         await log.error('Failed to prune failed jobs:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -758,6 +780,7 @@ export function queue(buddy: CLI): void {
 
       try {
         const hours = Number(options.hours ?? 24)
+
         if (!Number.isFinite(hours) || hours < 0) {
           await log.error(`Invalid --hours value "${options.hours}": expected a non-negative number.`)
           process.exit(ExitCode.InvalidArgument)
@@ -783,8 +806,10 @@ export function queue(buddy: CLI): void {
           else {
             writeMissingQueueTableHint()
           }
+
           process.exit(ExitCode.Success)
         }
+
         await log.error('Failed to prune job batches:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -803,6 +828,7 @@ export function queue(buddy: CLI): void {
 
       try {
         const parsedLimit = options.limit !== undefined ? Number(options.limit) : undefined
+
         if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit < 1)) {
           await log.error(`Invalid --limit value "${options.limit}": expected a positive integer.`)
           process.exit(ExitCode.InvalidArgument)
@@ -825,6 +851,7 @@ export function queue(buddy: CLI): void {
           const colorStatus = (status: string): string => {
             if (status === 'completed') return green(status)
             if (status === 'failed' || status === 'cancelled') return red(status)
+
             return yellow(status)
           }
           const rows = batches.map(b => [
@@ -851,8 +878,10 @@ export function queue(buddy: CLI): void {
           else {
             writeMissingQueueTableHint()
           }
+
           process.exit(ExitCode.Success)
         }
+
         await log.error('Failed to list job batches:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -876,6 +905,7 @@ export function queue(buddy: CLI): void {
           else {
             await log.error(`No job batch found with ID "${id}".`)
           }
+
           process.exit(ExitCode.FatalError)
         }
 
@@ -900,8 +930,10 @@ export function queue(buddy: CLI): void {
           else {
             await log.error('Queue tables are not set up yet. Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.')
           }
+
           process.exit(ExitCode.FatalError)
         }
+
         await log.error(`Failed to cancel job batch "${id}":`, error)
         process.exit(ExitCode.FatalError)
       }

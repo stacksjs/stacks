@@ -48,6 +48,7 @@ export function validateWorkflowTokenExpiry(expiresOn: string, now: Date = new D
     throw new Error('Specify the token expiry date as YYYY-MM-DD')
   if (expiresOn <= now.toISOString().slice(0, 10))
     throw new Error('The GitHub token expiry date must be in the future')
+
   return date
 }
 

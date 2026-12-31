@@ -47,25 +47,31 @@ export function evaluateQuorumVotes(votes: readonly QuorumVote[], policy: Quorum
 
   for (const vote of votes) {
     const voterId = typeof vote.voterId === 'string' ? vote.voterId.trim() : ''
+
     if (!voterId) {
       staleVotesIgnored += 1
       continue
     }
+
     if (vote.weight !== undefined && (!Number.isFinite(vote.weight) || vote.weight < 0)) {
       staleVotesIgnored += 1
       continue
     }
+
     if (vote.timestampMs !== undefined) {
       if (!Number.isFinite(vote.timestampMs) || nowMs - vote.timestampMs > maxAge || vote.timestampMs - nowMs > MAX_FUTURE_SKEW_MS) {
         staleVotesIgnored += 1
         continue
       }
     }
+
     const existing = latestByVoter.get(voterId)
+
     if (existing && existing.timestampMs !== undefined && vote.timestampMs !== undefined && vote.timestampMs < existing.timestampMs) {
       staleVotesIgnored += 1
       continue
     }
+
     latestByVoter.set(voterId, vote)
   }
 
@@ -73,8 +79,10 @@ export function evaluateQuorumVotes(votes: readonly QuorumVote[], policy: Quorum
   let rejectWeight = 0
   let approveVoters = 0
   let rejectVoters = 0
+
   for (const v of latestByVoter.values()) {
     const w = v.weight ?? 1
+
     if (v.decision === 'approve') {
       approveWeight += w
       approveVoters += 1
@@ -92,8 +100,10 @@ export function evaluateQuorumVotes(votes: readonly QuorumVote[], policy: Quorum
   if (rejectReached) {
     return { reached: true, outcome: 'rejected', approveWeight, rejectWeight, validVoterCount, staleVotesIgnored }
   }
+
   if (approveReached) {
     return { reached: true, outcome: 'approved', approveWeight, rejectWeight, validVoterCount, staleVotesIgnored }
   }
+
   return { reached: false, outcome: 'pending', approveWeight, rejectWeight, validVoterCount, staleVotesIgnored }
 }

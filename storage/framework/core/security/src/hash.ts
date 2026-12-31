@@ -89,9 +89,11 @@ export function detectAlgorithm(hash: string): HashAlgorithm | 'unknown' {
   if (hash.startsWith('$argon2id$')) {
     return 'argon2id'
   }
+
   if (hash.startsWith('$argon2i$')) {
     return 'argon2i'
   }
+
   if (hash.startsWith('$argon2d$')) {
     return 'argon2d'
   }
@@ -110,6 +112,7 @@ export function info(hash: string): HashInfo {
   if (algorithm === 'bcrypt') {
     // Bcrypt format: $2a$XX$... where XX is the cost
     const match = hash.match(/^\$2[aby]\$(\d{2})\$/)
+
     if (match && match[1] !== undefined) {
       options.rounds = Number.parseInt(match[1], 10)
     }
@@ -146,6 +149,7 @@ export function needsRehash(hash: string, options?: HashMakeOptions): boolean {
   // Normalize algorithm names for comparison
   const normalizeAlgorithm = (alg: string): string => {
     if (alg === 'argon2') return 'argon2id'
+
     return alg
   }
 
@@ -258,6 +262,7 @@ export async function check(value: string, hash: string): Promise<boolean> {
   if (!value || !hash) {
     return false
   }
+
   const byteLen = Buffer.byteLength(value, 'utf8')
   if (byteLen > MAX_PASSWORD_BYTES)
     return false
@@ -334,11 +339,13 @@ export function timingSafeEqualString(a: string, b: string): boolean {
   // keep the work-shape constant.
   const ab = Buffer.from(a)
   const bb = Buffer.from(b)
+
   if (ab.length !== bb.length) {
     // Compare against itself to keep timing constant, then return false.
     timingSafeEqual(ab, ab)
     return false
   }
+
   return timingSafeEqual(ab, bb)
 }
 

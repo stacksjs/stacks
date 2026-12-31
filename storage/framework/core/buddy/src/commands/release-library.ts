@@ -3,15 +3,19 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 interface LibraryPhaseOptions { directory?: string, dryRun?: boolean, output?: string, tag?: string, runId?: string, historical?: boolean }
+
 async function output(values: Record<string, string | boolean>): Promise<void> {
   console.log(JSON.stringify(values))
+
   if (process.env.GITHUB_OUTPUT) {
     for (const [key, value] of Object.entries(values)) {
       if (!/^[a-z_]+$/.test(key) || /[\r\n]/.test(String(value))) throw new Error('Invalid workflow output')
+
       await appendFile(process.env.GITHUB_OUTPUT, `${key}=${value}\n`)
     }
   }
 }
+
 async function save(path: string | undefined, value: unknown): Promise<void> {
   if (!path) { console.log(JSON.stringify(value, null, 2)); return }
   await mkdir(dirname(resolve(path)), { recursive: true })

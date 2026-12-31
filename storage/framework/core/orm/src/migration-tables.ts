@@ -110,8 +110,10 @@ function migrationStatements(sql: string): { statements: Array<{ sql: string, ke
   let createPrefix = 0
   let start = true
   let quote: string | undefined
+
   for (let i = 0; i < sql.length; i++) {
     const char = sql[i]!
+
     if (quote) {
       if (char === quote) {
         if (sql[i + 1] === quote) i++
@@ -119,16 +121,20 @@ function migrationStatements(sql: string): { statements: Array<{ sql: string, ke
       }
       continue
     }
+
     if (char === '-' && sql[i + 1] === '-') {
       while (i < sql.length && sql[i] !== '\n' && sql[i] !== '\r') i++
       continue
     }
+
     if (char === '/' && sql[i + 1] === '*') {
       const end = sql.indexOf('*/', i + 2)
       if (end === -1) return { statements: [{ sql }] }
+
       i = end + 1
       continue
     }
+
     if (char === ';') {
       if (!start) statements.push({ sql: sql.slice(from, i), keyword: firstKeyword })
       from = i + 1
@@ -137,31 +143,40 @@ function migrationStatements(sql: string): { statements: Array<{ sql: string, ke
       firstKeyword = undefined
       continue
     }
+
     if (start) {
       if (/\s/.test(char)) continue
+
       const keyword = /^[a-z_][a-z0-9_$\u0080-\uFFFF]*/i.exec(sql.slice(i))?.[0]
       firstKeyword = keyword?.toUpperCase()
       createPrefix = keyword?.toUpperCase() === 'CREATE' ? 1 : 0
       start = false
       if (keyword) { i += keyword.length - 1; continue }
     }
+
     if (createPrefix) {
       if (/\s/.test(char)) continue
+
       const keyword = /^[a-z_][a-z0-9_$\u0080-\uFFFF]*/i.exec(sql.slice(i))?.[0].toUpperCase()
       // A real trigger body stays atomic. Quoted text mentioning CREATE
       // TRIGGER is data; TEMP and comments between its keywords are valid.
       if (keyword === 'TRIGGER') return { statements: [{ sql, keyword: 'CREATE' }], trigger: true }
+
       if (createPrefix === 1 && (keyword === 'TEMP' || keyword === 'TEMPORARY')) {
         createPrefix = 2
         i += keyword.length - 1
         continue
       }
+
       createPrefix = 0
     }
+
     if (char === "'" || char === '"' || char === '`') quote = char
     else if (char === '[') quote = ']'
   }
+
   if (quote) return { statements: [{ sql }] }
+
   if (!start) statements.push({ sql: sql.slice(from), keyword: firstKeyword })
   return { statements }
 }
@@ -173,18 +188,22 @@ function migrationStatements(sql: string): { statements: Array<{ sql: string, ke
  */
 function applyMigration(db: Database, sql: string): { ok: boolean, error?: string } {
   const { statements, trigger } = migrationStatements(sql)
+
   if (trigger) {
     try { db.exec(sql); return { ok: true } }
     catch (err) {
       return { ok: false, error: (err as Error).message }
     }
   }
+
   let appliedSchema = 0
   let missingTable: string | undefined
   let failure: string | undefined
+
   for (const statement of statements) {
     const data = /^(DELETE|INSERT|UPDATE|REPLACE)$/.test(statement.keyword ?? '')
     const schema = /^(CREATE|ALTER|DROP)$/.test(statement.keyword ?? '')
+
     try {
       db.exec(statement.sql)
       if (schema) appliedSchema++
@@ -195,12 +214,15 @@ function applyMigration(db: Database, sql: string): { ok: boolean, error?: strin
       // Model-only tables may be absent here. Other data errors still signal a
       // broken migration or scratch database and must remain visible.
       if (schemaDiagnostic && data && /^no such table:/i.test(message)) continue
+
       if (schemaDiagnostic && statement.keyword === 'ALTER' && /^duplicate column name:/i.test(message)) appliedSchema++
       else if (schemaDiagnostic && schema && /^no such table:/i.test(message)) missingTable ??= message
       else failure ??= message
     }
   }
+
   if (failure) return { ok: false, error: failure }
+
   return missingTable && appliedSchema === 0 ? { ok: false, error: missingTable } : { ok: true }
 }
 
@@ -219,6 +241,7 @@ function inspectInMemoryTables(db: Database, dialect: MigrationDialect): Migrati
     .filter(name => !isInternalTable(name))
 
   const tables: MigrationTable[] = []
+
   for (const name of names) {
     // Identifier comes from sqlite_master, so it is a real table name; quoted
     // anyway because a migration is free to create `"order"`.
@@ -232,6 +255,7 @@ function inspectInMemoryTables(db: Database, dialect: MigrationDialect): Migrati
       continue
 
     const columns: Record<string, string> = {}
+
     for (const column of info) {
       const base = sqliteTypeToTs(column.type ?? '', dialect)
       /*
@@ -270,6 +294,7 @@ export function deriveMigrationTables(
     return { tables: [], errors }
 
   let files: string[] = []
+
   if (existsSync(migrationsDir)) {
     try {
       files = readdirSync(migrationsDir).filter(name => name.endsWith('.sql')).sort()
@@ -283,6 +308,7 @@ export function deriveMigrationTables(
 
   try {
     let dumped = new Set<string>()
+
     if (hasDump) {
       const sql = readFileSync(dump, 'utf-8')
       const result = applyMigration(db, sql)
@@ -296,6 +322,7 @@ export function deriveMigrationTables(
     for (const file of files.filter(name => !dumped.has(name))) {
       const full = `${migrationsDir}/${file}`
       let sql: string
+
       try {
         sql = readFileSync(full, 'utf-8')
       }
@@ -334,6 +361,7 @@ export async function deriveMigrationTablesAsync(
     return { tables: [], errors }
 
   let files: string[] = []
+
   if (existsSync(migrationsDir)) {
     try {
       files = readdirSync(migrationsDir)
@@ -354,6 +382,7 @@ export async function deriveMigrationTablesAsync(
 
   try {
     let dumped = new Set<string>()
+
     if (hasDump) {
       const sql = readFileSync(dump, 'utf-8')
       const result = applyMigration(db, sql)
@@ -366,6 +395,7 @@ export async function deriveMigrationTablesAsync(
     for (const file of files.filter(name => !dumped.has(name))) {
       const full = `${migrationsDir}/${file}`
       let sql: string
+
       try {
         if (isTypeScriptMigration(file)) {
           const statements = await compileTypeScriptMigrationSql(full, 'sqlite')

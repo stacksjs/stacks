@@ -135,6 +135,7 @@ function base64UrlDecode(value: string): Buffer {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) {
     throw new OidcTokenVerificationError('Invalid base64url segment in JWT.')
   }
+
   return Buffer.from(value, 'base64url')
 }
 
@@ -143,6 +144,7 @@ function base64UrlDecode(value: string): Buffer {
  */
 function computeJwkThumbprint(jwk: JsonWebKey): string {
   let canonical: string
+
   if (jwk.kty === 'RSA' && jwk.e && jwk.n) {
     canonical = JSON.stringify({ e: jwk.e, kty: 'RSA', n: jwk.n })
   }
@@ -152,6 +154,7 @@ function computeJwkThumbprint(jwk: JsonWebKey): string {
   else {
     throw new TypeError(`Unsupported JWK key type for OIDC thumbprint: ${String(jwk.kty)}`)
   }
+
   return createHash('sha256').update(canonical).digest('base64url')
 }
 
@@ -160,6 +163,7 @@ function extractPublicJwk(jwk: JsonWebKey, alg: OidcSigningAlgorithm, kid: strin
     if (!jwk.n || !jwk.e) {
       throw new TypeError('RSA JWK must contain public parameters n and e.')
     }
+
     return {
       kty: 'RSA',
       use: 'sig',
@@ -174,6 +178,7 @@ function extractPublicJwk(jwk: JsonWebKey, alg: OidcSigningAlgorithm, kid: strin
     if (!jwk.crv || !jwk.x || !jwk.y) {
       throw new TypeError('EC JWK must contain public parameters crv, x, and y.')
     }
+
     return {
       kty: 'EC',
       use: 'sig',
@@ -197,6 +202,7 @@ function webCryptoKeyAlgorithm(alg: OidcSigningAlgorithm): RsaHashedKeyGenParams
       hash: 'SHA-256',
     }
   }
+
   return {
     name: 'ECDSA',
     namedCurve: 'P-256',
@@ -210,6 +216,7 @@ function webCryptoImportAlgorithm(alg: OidcSigningAlgorithm): RsaHashedImportPar
       hash: 'SHA-256',
     }
   }
+
   return {
     name: 'ECDSA',
     namedCurve: 'P-256',
@@ -220,6 +227,7 @@ function webCryptoSignAlgorithm(alg: OidcSigningAlgorithm): AlgorithmIdentifier 
   if (alg === 'RS256') {
     return { name: 'RSASSA-PKCS1-v1_5' }
   }
+
   return { name: 'ECDSA', hash: 'SHA-256' }
 }
 
@@ -315,19 +323,23 @@ export async function getDefaultOidcSigningKey(
 
   const pending = (async () => {
     const envJwk = process.env.OIDC_SIGNING_PRIVATE_JWK
+
     if (envJwk) {
       const parsed = JSON.parse(envJwk) as JsonWebKey
       return await loadOidcSigningKeyFromJwk(parsed, { alg })
     }
+
     if (isProductionEnv()) {
       throw new Error('[auth/oidc] OIDC_SIGNING_PRIVATE_JWK must be configured in production; refusing to mint an ephemeral signing key.')
     }
+
     const generated = await generateOidcSigningKey(alg)
     ephemeralSigningKeys.add(generated)
     return generated
   })()
 
   defaultSigningKeyCache.set(alg, pending)
+
   try {
     return await pending
   }
@@ -335,6 +347,7 @@ export async function getDefaultOidcSigningKey(
     if (defaultSigningKeyCache.get(alg) === pending) {
       defaultSigningKeyCache.delete(alg)
     }
+
     throw err
   }
 }
@@ -466,6 +479,7 @@ function isSigningKey(entry: OidcSigningKey | OidcPublicJwk): entry is OidcSigni
 
 async function loadConfiguredDefaultKeysForVerification(): Promise<OidcSigningKey[]> {
   const keys: OidcSigningKey[] = []
+
   for (const promise of defaultSigningKeyCache.values()) {
     try {
       keys.push(await promise)
@@ -474,6 +488,7 @@ async function loadConfiguredDefaultKeysForVerification(): Promise<OidcSigningKe
       // Ignore failed key loads during lookup
     }
   }
+
   if (keys.length === 0 && process.env.OIDC_SIGNING_PRIVATE_JWK) {
     try {
       const parsed = JSON.parse(process.env.OIDC_SIGNING_PRIVATE_JWK) as JsonWebKey & { kid?: string }
@@ -486,6 +501,7 @@ async function loadConfiguredDefaultKeysForVerification(): Promise<OidcSigningKe
       // Fall through so caller receives a clean OidcTokenVerificationError
     }
   }
+
   return keys
 }
 
@@ -535,6 +551,7 @@ export async function verifyIdToken(
 
   let header: IdTokenHeader
   let payload: IdTokenPayload
+
   try {
     const rawHeader: unknown = JSON.parse(base64UrlDecode(encodedHeader).toString('utf8'))
     const rawPayload: unknown = JSON.parse(base64UrlDecode(encodedPayload).toString('utf8'))
@@ -542,11 +559,13 @@ export async function verifyIdToken(
       || !rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
       throw new OidcTokenVerificationError('JWT header and payload must be JSON objects.')
     }
+
     header = rawHeader as IdTokenHeader
     payload = rawPayload as IdTokenPayload
   }
   catch (err) {
     if (err instanceof OidcTokenVerificationError) throw err
+
     throw new OidcTokenVerificationError('Failed to decode JWT header or payload.')
   }
 
@@ -571,9 +590,11 @@ export async function verifyIdToken(
 
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000)
   const tolerance = options.clockToleranceSeconds ?? 0
+
   if (!Number.isFinite(now)) {
     throw new RangeError('nowSeconds must be a finite number.')
   }
+
   if (!Number.isFinite(tolerance) || tolerance < 0) {
     throw new RangeError('clockToleranceSeconds must be a non-negative finite number.')
   }

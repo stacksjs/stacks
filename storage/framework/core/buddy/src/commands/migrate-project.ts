@@ -38,12 +38,14 @@ export function migrateProject(buddy: CLI): void {
     .option('--verbose', 'Print the per-entry table after the summary', { default: false })
     .action(async (target: string | undefined, options: MigrateProjectOptions) => {
       const from = (options.from ?? 'laravel') as SourceFramework
+
       if (!(from in DRIVERS)) {
         await log.error(`Unknown source framework: '${from}'. Supported: ${Object.keys(DRIVERS).join(', ')}.`)
         process.exit(ExitCode.FatalError)
       }
 
       const sourcePath = options.source ? resolve(process.cwd(), String(options.source)) : process.cwd()
+
       if (!existsSync(sourcePath)) {
         await log.error(`Source project not found: ${sourcePath}`)
         process.exit(ExitCode.FatalError)

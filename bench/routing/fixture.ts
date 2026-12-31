@@ -23,6 +23,7 @@ export function createFixture(file: string): void {
   mkdirSync(dirname(file), { recursive: true })
 
   const db = new Database(file, { create: true })
+
   try {
     db.exec('PRAGMA journal_mode = WAL')
     db.exec('DROP TABLE IF EXISTS bench_items')
@@ -76,6 +77,7 @@ export function createFixture(file: string): void {
 /** Reset accumulated diagnostics outside the timed workload, keeping seed rows. */
 export function resetFixtureLogs(file: string): void {
   const db = new Database(file)
+
   try {
     db.exec('DELETE FROM query_logs')
     db.exec("DELETE FROM sqlite_sequence WHERE name = 'query_logs'")
@@ -89,14 +91,17 @@ export function resetFixtureLogs(file: string): void {
 /** Wait for the parity probe's asynchronous log write, outside measurement. */
 export async function assertFixtureQueryLogged(file: string, timeoutMs = 2000): Promise<void> {
   const db = new Database(file, { readonly: true })
+
   try {
     const logged = db.query(`SELECT id FROM query_logs
       WHERE ltrim(query) LIKE 'SELECT %' AND query LIKE '%bench!_items%' ESCAPE '!'
         AND status IN ('completed', 'slow') AND error IS NULL LIMIT 1`)
     const deadline = performance.now() + timeoutMs
+
     while (!logged.get()) {
       if (performance.now() >= deadline)
         throw new Error(`Stacks benchmark SELECT was not persisted in query_logs within ${timeoutMs}ms. Check query logging configuration and the fixture.`)
+
       await Bun.sleep(10)
     }
   }
@@ -109,17 +114,21 @@ export async function assertFixtureQueryLogged(file: string, timeoutMs = 2000): 
 export async function assertFixtureQueryCount(file: string, expected: number, timeoutMs = 2000): Promise<number> {
   if (!Number.isSafeInteger(expected) || expected < 0)
     throw new Error('Expected query count must be a non-negative safe integer')
+
   const db = new Database(file, { readonly: true })
+
   try {
     const logged = db.query<{ count: number }, []>(`SELECT COUNT(*) AS count FROM query_logs
       WHERE ltrim(query) LIKE 'SELECT %' AND query LIKE '%bench!_items%' ESCAPE '!'
         AND status IN ('completed', 'slow') AND error IS NULL`)
     const deadline = performance.now() + timeoutMs
+
     while (true) {
       const count = logged.get()!.count
       if (count === expected) return count
       if (count > expected || performance.now() >= deadline)
         throw new Error(`Stacks benchmark query logging mismatch: expected ${expected}, found ${count}. Every loaded SELECT must persist exactly once.`)
+
       await Bun.sleep(10)
     }
   }

@@ -560,6 +560,7 @@ export async function bundleForHomeApp(
             if (args.importer.includes('@stacksjs/storage') || args.importer.includes('@stacksjs\\storage')) {
               return { path: args.path, namespace: 'home-app-pruned' }
             }
+
             return undefined
           })
         }
@@ -596,15 +597,18 @@ export async function bundleForHomeApp(
 export function patchPeSubsystemGui(bytes: Buffer): boolean {
   if (bytes.length < 0x40 || bytes[0] !== 0x4D || bytes[1] !== 0x5A)
     return false
+
   const peOff = bytes.readUInt32LE(0x3C)
   if (peOff + 24 + 70 > bytes.length)
     return false
   if (bytes[peOff] !== 0x50 || bytes[peOff + 1] !== 0x45 || bytes[peOff + 2] !== 0 || bytes[peOff + 3] !== 0)
     return false
+
   const optOff = peOff + 24
   const magic = bytes.readUInt16LE(optOff)
   if (magic !== 0x10B && magic !== 0x20B)
     return false
+
   bytes.writeUInt16LE(2, optOff + 68)
   bytes.writeUInt32LE(0, optOff + 64)
   return true
@@ -630,6 +634,7 @@ export function homeAppTarget(platform: string = process.platform, arch: string 
   const target = `${platform === 'win32' ? 'windows' : platform}-${arch}`
   if (!(target in HOME_APP_ASSETS))
     throw new Error(`Home has no published runtime for ${target}. Use the Bun runtime there: DESKTOP_RUNTIME=bun.`)
+
   return target as HomeAppTarget
 }
 

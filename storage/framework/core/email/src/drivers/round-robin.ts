@@ -73,6 +73,7 @@ export class RoundRobinEmailDriver extends BaseEmailDriver {
     const attemptErrors: RoundRobinAttemptError[] = []
 
     const count = this.drivers.length
+
     if (count === 0) {
       this.lastErrors = attemptErrors
       return {
@@ -87,12 +88,15 @@ export class RoundRobinEmailDriver extends BaseEmailDriver {
 
     for (let offset = 0; offset < count; offset++) {
       const driver = this.drivers[(startIndex + offset) % count]!
+
       try {
         const result = await driver.send(message, options as EmailTemplateOptions | undefined)
+
         if (result.success) {
           this.lastErrors = attemptErrors
           return result
         }
+
         const errMsg = result.message || 'Driver returned unsuccessful result'
         attemptErrors.push({ driver: driver.name, message: errMsg })
         // A backup would receive the original envelope, including opted-out addresses.
@@ -100,6 +104,7 @@ export class RoundRobinEmailDriver extends BaseEmailDriver {
           this.lastErrors = attemptErrors
           return result
         }
+
         log.warn(`[${this.name}] Driver '${driver.name}' failed; rotating to next driver`, {
           driver: driver.name,
           reason: errMsg,

@@ -32,12 +32,14 @@ function getSharedHttpInterceptor(): SharedHttpInterceptor | undefined {
   const candidate = (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL] as SharedHttpInterceptor | undefined
   if (candidate && typeof candidate.isActive === 'function' && candidate.isActive())
     return candidate
+
   return undefined
 }
 
 function joinBaseUrl(baseUrl: string | undefined, url: string): string {
   if (!baseUrl || /^[a-z][a-z\d+\-.]*:\/\//i.test(url))
     return url
+
   const trimmedBase = baseUrl.replace(/\/+$/, '')
   const trimmedPath = url.replace(/^\/+/, '')
   return trimmedPath ? `${trimmedBase}/${trimmedPath}` : trimmedBase
@@ -257,6 +259,7 @@ class Fetcher {
 
   private addQueryParams(url: string): string {
     if (!this.queryParams) return url
+
     return withQuery(url, this.queryParams)
   }
 
@@ -306,12 +309,15 @@ class Fetcher {
   private parseRetryAfterMs(header: string | null): number | null {
     if (!header)
       return null
+
     const trimmed = header.trim()
     if (/^\d+$/.test(trimmed))
       return Math.min(Number(trimmed) * 1000, 60_000)
+
     const parsedDate = Date.parse(trimmed)
     if (Number.isFinite(parsedDate))
       return Math.max(0, Math.min(parsedDate - Date.now(), 60_000))
+
     return null
   }
 
@@ -328,6 +334,7 @@ class Fetcher {
       await hook(prepared)
 
     const interceptor = getSharedHttpInterceptor()
+
     if (interceptor) {
       const intercepted = await interceptor.handle(prepared, rawBody)
       if (intercepted)
@@ -350,6 +357,7 @@ class Fetcher {
       headers,
       body: formattedBody,
     }
+
     for (const mw of this.requestMiddleware) {
       const nextCtx = await mw(ctx)
       if (nextCtx) ctx = nextCtx
@@ -384,6 +392,7 @@ class Fetcher {
         target.hash = ''
         const responseUrlStr = res.url || prepared.url
         let respondedHref = target.href
+
         try {
           const respondedAt = new URL(responseUrlStr)
           respondedAt.hash = ''
@@ -392,11 +401,14 @@ class Fetcher {
         catch {
           respondedHref = ''
         }
+
         if (res.status === 401 && respondedHref === target.href) {
           const challenge = res.headers.get('www-authenticate')
+
           if (challenge) {
             const { digestAuthorization } = await import('./digest')
             const authorization = await digestAuthorization(challenge, this.digestAuth!, ctx.method, target.href, bytes ?? new Uint8Array())
+
             if (authorization) {
               await res.body?.cancel()
               const authenticated = new Headers(prepared.headers)
@@ -405,17 +417,21 @@ class Fetcher {
             }
           }
         }
+
         return res
       }
 
       let lastRes: Response | undefined
       let lastErr: unknown
+
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         lastErr = undefined
+
         try {
           lastRes = await sendWithDigest()
           if (attempt >= maxAttempts || (lastRes.status < 500 && lastRes.status !== 429))
             break
+
           await lastRes.body?.cancel()
           await sleepBeforeRetry(lastRes)
         }
@@ -423,17 +439,22 @@ class Fetcher {
           lastErr = err
           if (attempt >= maxAttempts || (err instanceof Error && err.name === 'StrayRequestException'))
             throw err
+
           await sleepBeforeRetry()
         }
       }
+
       if (lastErr !== undefined) throw lastErr
+
       response = lastRes!
     }
     else {
       let lastRes: Response | undefined
       let lastErr: unknown
+
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         lastErr = undefined
+
         try {
           const attemptReq = attempt === 1
             ? prepared
@@ -442,6 +463,7 @@ class Fetcher {
           lastRes = await this.dispatchRequest(attemptReq, ctx.body)
           if (attempt >= maxAttempts || (lastRes.status < 500 && lastRes.status !== 429))
             break
+
           await lastRes.body?.cancel()
           await sleepBeforeRetry(lastRes)
         }
@@ -449,10 +471,13 @@ class Fetcher {
           lastErr = err
           if (attempt >= maxAttempts || (err instanceof Error && err.name === 'StrayRequestException'))
             throw err
+
           await sleepBeforeRetry()
         }
       }
+
       if (lastErr !== undefined) throw lastErr
+
       response = lastRes!
     }
 
@@ -465,6 +490,7 @@ class Fetcher {
     const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
     const json = contentType === 'application/json' || contentType.endsWith('+json')
     let parsed: unknown = text
+
     if (text === '') {
       parsed = null
     }
@@ -477,6 +503,7 @@ class Fetcher {
         parsed = text
       }
     }
+
     const data = parsed as T
 
     return new FetcherResponseImpl(

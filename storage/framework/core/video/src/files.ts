@@ -22,14 +22,17 @@ export function parseByteRange(header: string | null | undefined, size: number):
     return null
   if (!Number.isSafeInteger(size) || size <= 0)
     return 'unsatisfiable'
+
   if (!match[1]) {
     // bytes=-500: the last 500 bytes.
     const length = Math.min(Number(match[2]), size)
     return length > 0 ? { start: size - length, end: size - 1 } : 'unsatisfiable'
   }
+
   const start = Number(match[1])
   if (start >= size)
     return 'unsatisfiable'
+
   const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1
   return end >= start ? { start, end } : 'unsatisfiable'
 }
@@ -70,6 +73,7 @@ export function videoFileResponse(file: Blob, name: string, options: VideoFileRe
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
   if (!range)
     return new Response(file, { status: 200, headers: { ...videoAssetHeaders(name, size, options.etag, options.protectedMedia, options.cacheControl), 'Content-Type': type } })
+
   const length = range.end - range.start + 1
   return new Response(file.slice(range.start, range.end + 1), {
     status: 206,

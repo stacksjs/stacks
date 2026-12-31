@@ -21,6 +21,7 @@ export default new Action({
     if (!name) {
       return response.json({ error: '`name` route param is required.' }, 400)
     }
+
     const guardName = String(request.get('guard', 'web')).trim()
     if (!guardName || guardName.length > 60) {
       return response.json({ error: 'Invalid guard name.' }, 400)
@@ -31,6 +32,7 @@ export default new Action({
       if (!role) {
         return response.json({ error: 'Role not found.' }, 404)
       }
+
       const permissions = (await getRolePermissions(role.id)).filter(permission => permission.guard_name === guardName)
       return {
         role: { id: role.id, name: role.name, guardName: role.guard_name },

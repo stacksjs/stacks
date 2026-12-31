@@ -22,15 +22,19 @@ function sanitizeFieldValue(raw: string): string {
 
 export function buildSecurityTxt(config: SecurityTxtConfig): string {
   const lines: string[] = []
+
   for (const contact of config.contacts) {
     lines.push(`Contact: ${sanitizeFieldValue(contact)}`)
   }
+
   lines.push(`Expires: ${sanitizeFieldValue(config.expiresIso)}`)
   if (config.encryption) lines.push(`Encryption: ${sanitizeFieldValue(config.encryption)}`)
   if (config.acknowledgments) lines.push(`Acknowledgments: ${sanitizeFieldValue(config.acknowledgments)}`)
+
   if (config.preferredLanguages && config.preferredLanguages.length > 0) {
     lines.push(`Preferred-Languages: ${config.preferredLanguages.map(l => sanitizeFieldValue(l)).join(', ')}`)
   }
+
   if (config.canonical) lines.push(`Canonical: ${sanitizeFieldValue(config.canonical)}`)
   if (config.policy) lines.push(`Policy: ${sanitizeFieldValue(config.policy)}`)
   if (config.hiring) lines.push(`Hiring: ${sanitizeFieldValue(config.hiring)}`)
@@ -49,10 +53,12 @@ export function validateSecurityTxt(content: string, nowMs: number = Date.now())
 
   for (const line of lines) {
     const idx = line.indexOf(':')
+
     if (idx <= 0) {
       errors.push(`Malformed RFC 9116 line: ${line}`)
       continue
     }
+
     const field = line.slice(0, idx).trim().toLowerCase()
     const value = line.slice(idx + 1).trim()
     if (field === 'contact') contacts.push(value)
@@ -79,16 +85,19 @@ export function validateSecurityTxt(content: string, nowMs: number = Date.now())
   }
 
   let daysUntilExpiry: number | null = null
+
   if (!expiresRaw) {
     errors.push('Missing mandatory RFC 9116 Expires field.')
   }
   else {
     const expMs = Date.parse(expiresRaw)
+
     if (!Number.isFinite(expMs)) {
       errors.push(`Invalid Expires ISO-8601 timestamp: ${expiresRaw}`)
     }
     else {
       daysUntilExpiry = Number(((expMs - nowMs) / 86_400_000).toFixed(1))
+
       if (daysUntilExpiry <= 0) {
         errors.push(`security.txt is expired (${expiresRaw}).`)
       }

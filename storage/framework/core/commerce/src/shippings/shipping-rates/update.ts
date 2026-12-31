@@ -4,6 +4,7 @@ import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { shippingRateWriteData } from '../write-data'
 import { ShippingRateInputError, validateShippingRateWrite } from './validate-write'
+
 type ShippingRateJsonResponse = ModelRow<typeof ShippingRate>
 type ShippingRateUpdate = UpdateModelData<typeof ShippingRate>
 
@@ -48,6 +49,7 @@ export async function update(id: number, data: ShippingRateUpdate): Promise<Ship
   catch (error) {
     if (error instanceof ShippingRateInputError)
       throw error
+
     if (error instanceof Error) {
       throw new TypeError(`Failed to update shipping rate: ${error.message}`)
     }

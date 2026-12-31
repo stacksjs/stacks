@@ -16,6 +16,7 @@ function nonNegativeError(request: RequestInstance, fields: string[], integer: b
     const value = request.get(field)
     if (value === undefined)
       continue
+
     try {
       if (parseNumberInput(value, field, 0, Infinity, integer) === null)
         return response.json({ message: `${field} must be a number.` }, 422)
@@ -23,6 +24,7 @@ function nonNegativeError(request: RequestInstance, fields: string[], integer: b
     catch (error) {
       if (error instanceof InputValidationError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
   }
@@ -31,15 +33,18 @@ function nonNegativeError(request: RequestInstance, fields: string[], integer: b
 // Shipping also accepts historical shippingmethod_id and shippingzone_id columns.
 function relationError(request: RequestInstance, fields: string[], nullable = false): Response | undefined {
   let seen: number | null | undefined
+
   for (const field of fields) {
     const value = request.get(field)
     if (value === undefined)
       continue
+
     const id = positiveIdOrNull(value)
     if (id === null && !(nullable && value === null))
       return response.json({ message: `${field} must be a positive integer.` }, 422)
     if (seen !== undefined && seen !== id)
       return response.json({ message: `Conflicting values provided for ${fields[0]}.` }, 422)
+
     seen = id
   }
 }

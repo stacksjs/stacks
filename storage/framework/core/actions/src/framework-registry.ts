@@ -22,6 +22,7 @@ export function frameworkRegistry(env: Record<string, string | undefined> = proc
   const configured = env.STACKS_FRAMEWORK_REGISTRY?.trim()
   if (!configured) return PANTRY_NPM_REGISTRY
   if (configured === 'npm' || configured.replace(/\/$/, '') === NPM_REGISTRY) return null
+
   return configured.replace(/\/$/, '')
 }
 

@@ -39,12 +39,14 @@ interface SocialErrorPayload {
 /** The short sentence a network gives as its reason, when it gives one. */
 export function networkReason(body: unknown): string {
   let raw: unknown
+
   try {
     raw = typeof body === 'string' ? JSON.parse(body) : body
   }
   catch {
     return ''
   }
+
   if (!raw || typeof raw !== 'object') return ''
 
   const parsed = raw as SocialErrorPayload
@@ -62,11 +64,13 @@ export function networkReason(body: unknown): string {
     first?.message,
     typeof parsed.error === 'string' ? parsed.error : undefined,
   ]
+
   for (const candidate of candidates) {
     const text = typeof candidate === 'string' ? candidate.replace(/\s+/g, ' ').trim() : ''
     // A sentence, not a code or a dump: short, with a space, no braces.
     if (text && text.length <= 200 && text.includes(' ') && !/[{}<>]/.test(text)) return text.replace(/[.!]+$/, '')
   }
+
   return ''
 }
 
@@ -83,6 +87,7 @@ function kindOf(status: number, text: string): SocialErrorKind {
   if (has(/permission|scope|not (?:allowed|authorized|permitted)|forbidden|ACCESS_DENIED|insufficient/i)) return 'permission'
   if (status === 400 || status === 404 || status === 409 || status === 422) return 'content'
   if (has(/fetch failed|network|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|timed? ?out|socket|aborted/i)) return 'temporary'
+
   return 'unknown'
 }
 

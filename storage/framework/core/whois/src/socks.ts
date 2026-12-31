@@ -60,34 +60,44 @@ export function encodeIPv6(rawAddress: string): Buffer {
   const parseGroups = (part: string): number[] => {
     if (!part)
       return []
+
     const tokens = part.split(':')
     const groups: number[] = []
+
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i]!
+
       if (i === tokens.length - 1 && token.includes('.')) {
         const octets = token.split('.')
         if (octets.length !== 4)
           throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+
         const nums = octets.map((o) => {
           if (!/^\d{1,3}$/.test(o))
             throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+
           const n = Number(o)
           if (n < 0 || n > 255)
             throw new Error(`Invalid embedded IPv4 in IPv6 address: ${rawAddress}`)
+
           return n
         })
+
         groups.push((nums[0]! << 8) | nums[1]!, (nums[2]! << 8) | nums[3]!)
       }
       else {
         if (!/^[0-9a-fA-F]{1,4}$/.test(token))
           throw new Error(`Invalid IPv6 group "${token}" in address: ${rawAddress}`)
+
         groups.push(Number.parseInt(token, 16))
       }
     }
+
     return groups
   }
 
   let groups: number[]
+
   if (doubleColonParts.length === 1) {
     groups = parseGroups(doubleColonParts[0]!)
     if (groups.length !== 8)
@@ -99,6 +109,7 @@ export function encodeIPv6(rawAddress: string): Buffer {
     const missing = 8 - (left.length + right.length)
     if (missing < 1)
       throw new Error(`Invalid IPv6 address (too many groups): ${rawAddress}`)
+
     groups = [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
   }
 
@@ -160,6 +171,7 @@ export class SocksClient {
     const fail = (err: Error): void => {
       if (settled)
         return
+
       settled = true
       cleanupListeners()
       const reader = pendingRead
@@ -173,19 +185,23 @@ export class SocksClient {
     const succeed = (): void => {
       if (settled)
         return
+
       settled = true
       cleanupListeners()
+
       if (buffered.length > 0) {
         const trailing = buffered
         buffered = Buffer.alloc(0)
         socket.unshift(trailing)
       }
+
       callback(null, { socket })
     }
 
     const flushPendingRead = (): void => {
       if (!pendingRead)
         return
+
       if (buffered.length >= pendingRead.minBytes) {
         const { minBytes, resolve } = pendingRead
         pendingRead = null
@@ -198,11 +214,13 @@ export class SocksClient {
     const readExact = (byteCount: number): Promise<Buffer> => {
       if (settled)
         return Promise.reject(new Error('SOCKS connection already closed'))
+
       if (buffered.length >= byteCount) {
         const slice = buffered.subarray(0, byteCount)
         buffered = buffered.subarray(byteCount)
         return Promise.resolve(slice)
       }
+
       return new Promise<Buffer>((resolve, reject) => {
         pendingRead = { minBytes: byteCount, resolve, reject }
       })
@@ -211,10 +229,12 @@ export class SocksClient {
     const MAX_HANDSHAKE_BYTES = 16 * 1024
     const onData = (chunk: Buffer | string): void => {
       const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+
       if (buffered.length + buf.length > MAX_HANDSHAKE_BYTES) {
         fail(new Error(`SOCKS proxy handshake exceeded maximum buffer (${MAX_HANDSHAKE_BYTES} bytes)`))
         return
       }
+
       buffered = buffered.length === 0 ? Buffer.from(buf) : Buffer.concat([buffered, buf])
       flushPendingRead()
     }
@@ -358,6 +378,7 @@ export class SocksClient {
       const hostBuf = Buffer.from(destination.host, 'utf8')
       if (hostBuf.length > 255)
         throw new Error('SOCKS5 destination hostname exceeds 255 bytes')
+
       addressBuffer = Buffer.concat([Buffer.from([hostBuf.length]), hostBuf])
     }
 

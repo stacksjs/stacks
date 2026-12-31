@@ -72,6 +72,7 @@ const MEMORY_STORE_KEY = Symbol.for('stacks.queue.memoryStore')
 
 function getGlobalStore(): MemoryStoreState {
   const g = globalThis as unknown as Record<symbol, MemoryStoreState | undefined>
+
   if (!g[MEMORY_STORE_KEY]) {
     g[MEMORY_STORE_KEY] = {
       items: new Map(),
@@ -80,6 +81,7 @@ function getGlobalStore(): MemoryStoreState {
       nextFailedId: 1,
     }
   }
+
   return g[MEMORY_STORE_KEY]!
 }
 
@@ -103,6 +105,7 @@ export class MemoryQueue {
    */
   push(payload: unknown, options: MemoryPushOptions = {}): MemoryQueueItem {
     const queue = options.queue || this.defaultQueue
+
     if (this.store.items.size >= this.maxSize) {
       throw new Error(`[queue/memory] Queue capacity exceeded (maxSize=${this.maxSize})`)
     }
@@ -173,6 +176,7 @@ export class MemoryQueue {
       if (item.queue !== target) continue
       if (item.reservedAt !== null) continue
       if (item.availableAt > now) continue
+
       if (item.availableAt < candidateAvailable) {
         candidateAvailable = item.availableAt
         candidate = item
@@ -187,6 +191,7 @@ export class MemoryQueue {
   ack(id: string): boolean {
     const item = this.store.items.get(String(id))
     if (!item) return false
+
     disposeHandler(item)
     return this.store.items.delete(String(id))
   }
@@ -229,9 +234,11 @@ export class MemoryQueue {
     }
 
     this.store.failed.push(failedRecord)
+
     if (this.store.failed.length > this.maxFailed) {
       this.store.failed.splice(0, this.store.failed.length - this.maxFailed).forEach(disposeHandler)
     }
+
     return { ...failedRecord }
   }
 
@@ -262,9 +269,11 @@ export class MemoryQueue {
   retryAll(): number {
     const all = [...this.store.failed]
     let count = 0
+
     for (const failed of all) {
       if (this.retry(failed.id)) count++
     }
+
     return count
   }
 
@@ -275,6 +284,7 @@ export class MemoryQueue {
     if (queue) {
       return this.store.failed.filter(f => f.queue === queue).map(f => ({ ...f }))
     }
+
     return this.store.failed.map(f => ({ ...f }))
   }
 
@@ -286,6 +296,7 @@ export class MemoryQueue {
       entry => entry.id === String(failedId) || entry.uuid === String(failedId),
     )
     if (idx === -1) return false
+
     this.store.failed.splice(idx, 1).forEach(disposeHandler)
     return true
   }
@@ -305,6 +316,7 @@ export class MemoryQueue {
     const before = this.store.failed.length
     this.store.failed = this.store.failed.filter((entry) => {
       if (!matches(entry)) return true
+
       disposeHandler(entry)
       return false
     })
@@ -318,9 +330,11 @@ export class MemoryQueue {
   size(queue?: string): number {
     const target = queue || this.defaultQueue
     let count = 0
+
     for (const item of this.store.items.values()) {
       if (item.queue === target) count++
     }
+
     return count
   }
 
@@ -343,10 +357,12 @@ export class MemoryQueue {
   reservedSize(queue?: string): number {
     const target = queue || this.defaultQueue
     let count = 0
+
     for (const item of this.store.items.values()) {
       if (item.queue === target && item.reservedAt !== null)
         count++
     }
+
     return count
   }
 
@@ -355,9 +371,11 @@ export class MemoryQueue {
    */
   queues(): string[] {
     const names = new Set<string>()
+
     for (const item of this.store.items.values()) {
       names.add(item.queue)
     }
+
     return [...names]
   }
 
@@ -367,10 +385,12 @@ export class MemoryQueue {
   all(queue?: string): MemoryQueueItem[] {
     const target = queue || this.defaultQueue
     const result: MemoryQueueItem[] = []
+
     for (const item of this.store.items.values()) {
       if (item.queue === target)
         result.push({ ...item })
     }
+
     return result
   }
 
@@ -381,6 +401,7 @@ export class MemoryQueue {
     for (const [id, item] of this.store.items) {
       if (!queue || item.queue === queue) this.ack(id)
     }
+
     if (includeFailed) this.removeFailed(entry => !queue || entry.queue === queue)
   }
 }

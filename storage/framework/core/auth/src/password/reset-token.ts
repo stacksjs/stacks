@@ -45,6 +45,7 @@ export async function issuePasswordResetToken(
   return db.transaction(async (tx) => {
     const user = await lockRow(tx, 'users', { id: Number(observed.id) })
     if (!user || normalizeAuthEmail(String(user.email)) !== email || (options.eligible && options.eligible(user) !== true)) return { issued: false as const }
+
     const now = Date.now()
     const pending = await pendingPasswordResetCredentials(email)
     const createdAt = pending.reduce((latest, credential) => Math.max(latest, parseSqlDateTime(credential.created_at)?.getTime() ?? Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY)
@@ -58,6 +59,7 @@ export async function issuePasswordResetToken(
     await deletePasswordResetCredentials(email)
     const saved = await db.insertInto('password_resets').values({ email, token: passwordResetTokenDigest(token), created_at: sqlDateTime(new Date(now)), expires_at: options.expiresAt ? sqlDateTime(options.expiresAt) : null }).execute()
     if (mutationCount(saved) !== 1) throw new Error('Password reset token could not be issued')
+
     return { issued: true as const, token, userId: Number(observed.id), email }
   })
 }
@@ -89,11 +91,14 @@ export async function consumePasswordResetToken<T>(
     // Match credential issuance/change lock order: stable owner first, token second.
     const user = await lockRow(tx, 'users', { id: Number(owner.id) })
     if (!user || normalizeAuthEmail(String(user.email)) !== normalizeAuthEmail(email)) return { consumed: false as const }
+
     const reset = await lockRow(tx, 'password_resets', { email })
     if (!reset || reset.token !== digest) return { consumed: false as const }
+
     const deadline = reset.expires_at == null
       ? (parseSqlDateTime(reset.created_at)?.getTime() ?? 0) + ttlMs
       : parseSqlDateTime(reset.expires_at)?.getTime() ?? 0
+
     if (!(deadline > Date.now())) {
       await db.deleteFrom('password_resets').where('email', '=', email).where('token', '=', digest).execute()
       return { consumed: false as const }
@@ -103,6 +108,7 @@ export async function consumePasswordResetToken<T>(
     // one too if either the account mutation or that sweep fails.
     const deleted = await db.deleteFrom('password_resets').where('email', '=', email).where('token', '=', digest).execute()
     if (mutationCount(deleted) !== 1) throw new Error('Password reset token could not be consumed')
+
     const value = await apply({ userId: Number(owner.id), email, hasExplicitExpiry: reset.expires_at != null })
     return { consumed: true as const, value }
   })

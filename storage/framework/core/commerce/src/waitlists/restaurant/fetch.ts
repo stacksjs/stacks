@@ -4,6 +4,7 @@ import { asModelRow, asModelRows } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { utcDayKey, utcHourOf } from '../time-buckets'
 import { pageOfRows } from '../../utils/page'
+
 type WaitlistRestaurantJsonResponse = ModelRow<typeof WaitlistRestaurant>
 
 /**
@@ -544,6 +545,7 @@ export async function fetchTimeSeriesStats(): Promise<Record<string, {
         no_show: 0,
       }
     }
+
     acc[date].total++
     const status = curr.status
     if (status === 'waiting' || status === 'seated' || status === 'cancelled' || status === 'no_show')

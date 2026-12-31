@@ -14,6 +14,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Product')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
@@ -21,6 +22,7 @@ export default new Action({
       ?? productInputError(request)
     if (error)
       return error
+
     const data = toSnakeCaseKeys(request.only([
       'category_id',
       'categoryId',

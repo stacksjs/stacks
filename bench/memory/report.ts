@@ -91,15 +91,19 @@ export function renderMemoryReport(input: MemoryReportInput): string {
     lines.push('> **Direction-only.** Publish only dedicated Linux x64 runs driven by `oha`.')
     lines.push('')
   }
+
   if (meta.publicationIssues?.length) {
     lines.push(`> **Publication blockers.** ${meta.publicationIssues.join('; ')}.`)
     lines.push('')
   }
+
   const runtimeWarning = runtimeMismatchWarning(meta.runtimeRequirement, meta.machine.bun)
+
   if (runtimeWarning) {
     lines.push(`> ${runtimeWarning}`)
     lines.push('')
   }
+
   if (meta.busyHostProcesses?.length) {
     lines.push(`> **Busy-host override.** ${meta.busyHostProcesses.map(formatBusyProcess).join(', ')}. This run is direction-only and must not be published.`)
     lines.push('')
@@ -110,16 +114,19 @@ export function renderMemoryReport(input: MemoryReportInput): string {
   lines.push(`| Started | ${meta.startedAt} |`)
   lines.push(`| Source at start | ${formatSourceState(meta.source)} |`)
   lines.push(`| Source at end | ${formatSourceState(meta.sourceAtEnd)} |`)
+
   if (meta.stacksSourceModules) {
     const modules = Object.entries(meta.stacksSourceModules).map(([specifier, path]) => `\`${specifier}\`: \`${path}\``).join('<br>')
     lines.push(`| Stacks source modules | ${modules} |`)
   }
+
   if (meta.stacksRuntimeDependencies) {
     const dependencies = Object.entries(meta.stacksRuntimeDependencies)
       .map(([specifier, dependency]) => `\`${specifier}\`: ${dependency.version} at \`${dependency.path}\``)
       .join('<br>')
     lines.push(`| Stacks runtime dependencies | ${dependencies} |`)
   }
+
   lines.push(`| Runtime | Bun ${meta.machine.bun} |`)
   if (meta.runtimeRequirement)
     lines.push(`| Project Bun requirement | ${formatRuntimeRequirement(meta.runtimeRequirement)} |`)
@@ -130,16 +137,19 @@ export function renderMemoryReport(input: MemoryReportInput): string {
   lines.push(`| Load generator | \`${meta.driver}\`${meta.publishable ? '' : ' (direction-only)'} |`)
   lines.push(`| Load generator version | ${meta.driverVersion ?? 'unavailable'} |`)
   lines.push('| Load topology | same host as target server |')
+
   if (meta.peerVersions && Object.keys(meta.peerVersions).length > 0) {
     const versions = Object.entries(meta.peerVersions).map(([name, version]) => `\`${name}\`: ${version}`).join('<br>')
     lines.push(`| Peer framework versions | ${versions} |`)
   }
+
   lines.push(`| CPU | ${meta.machine.cpu} (${meta.machine.cores} cores) |`)
   lines.push(`| Architecture | ${meta.machine.arch} |`)
   lines.push(`| OS | ${meta.machine.platform} ${meta.machine.release} |`)
   lines.push('')
 
   const skipped = targets.filter(target => target.skipped)
+
   if (skipped.length > 0) {
     lines.push('Skipped: ' + skipped.map(target => `**${target.label}** (${target.skipped})`).join(', ') + '.')
     lines.push('')
@@ -147,9 +157,11 @@ export function renderMemoryReport(input: MemoryReportInput): string {
 
   lines.push('| Target | Fixed req/s | Delivered req/s | Rate attained | Settled idle RSS MiB | Run spread MiB | Peak load RSS MiB | Errors |')
   lines.push('|---|---:|---:|---:|---:|---:|---:|---:|')
+
   for (const target of targets) {
     const rows = measurements.filter(row => row.targetId === target.id)
     if (rows.length === 0) continue
+
     const settled = rows.map(row => row.settledRssBytes)
     const delivered = median(rows.map(row => row.rpsMean))
     const attained = rateAttainmentPercent(delivered, target.requestRate)
@@ -166,6 +178,7 @@ export function renderMemoryReport(input: MemoryReportInput): string {
       '',
     ].join(' | ').trim())
   }
+
   lines.push('')
   lines.push('Lower settled idle RSS is better. Raw time-series samples and load-generator output are in `raw/`.')
   lines.push('')

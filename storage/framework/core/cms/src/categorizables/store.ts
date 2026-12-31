@@ -22,6 +22,7 @@ interface CategorizableModelData {
  */
 export async function store(data: CategoryData): Promise<CategorizableTable> {
   const db = await getDb()
+
   try {
     if (!data.name || data.name.trim() === '') {
       throw new Error('Category name is required')
@@ -72,6 +73,7 @@ export async function store(data: CategoryData): Promise<CategorizableTable> {
  */
 export async function storeCategorizableModel(data: CategorizableModelData): Promise<CategorizableModelsTable> {
   const db = await getDb()
+
   try {
     const modelData = {
       category_id: data.category_id,
@@ -107,6 +109,7 @@ export async function storeCategorizableModel(data: CategorizableModelData): Pro
  */
 export async function bulkStore(data: CategoryData[]): Promise<CategorizableTable[]> {
   const db = await getDb()
+
   try {
     const { slugCandidates } = await import('@stacksjs/orm')
     // Start a transaction to ensure all inserts succeed or fail together

@@ -202,8 +202,10 @@ function readSiteModePayload(mode: SiteMode): Promise<MaintenancePayload | null>
     // The directory is stat'ed on every read, inside the cache's lifetime too:
     // `buddy down` has to reach the very next request, not one half a second on.
     const dirMtimeNs = useCache ? readMtimeNs(dirname(filePath)) : -1n
+
     if (useCache) {
       const cached = siteModeCache.get(filePath)
+
       if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS && cached.dirMtimeNs === dirMtimeNs) {
         if (!cached.exists)
           return null
@@ -396,13 +398,16 @@ export function bypassCookieName(mode: SiteMode = 'maintenance'): string {
 function constantTimeEqual(a: string, b: string): boolean {
   if (!a || !b)
     return false
+
   const bufA = Buffer.from(a, 'utf8')
   const bufB = Buffer.from(b, 'utf8')
   const cryptoMod = process.getBuiltinModule('node:crypto') as typeof import('node:crypto')
+
   if (bufA.length !== bufB.length) {
     cryptoMod.timingSafeEqual(bufB, bufB)
     return false
   }
+
   return cryptoMod.timingSafeEqual(bufA, bufB)
 }
 
@@ -410,6 +415,7 @@ export function hasValidBypassCookie(cookies: Record<string, string>, secret: st
   const bypassCookie = cookies[bypassCookieName(mode)]
   if (!bypassCookie || !secret)
     return false
+
   return constantTimeEqual(bypassCookie, secret)
 }
 
@@ -420,6 +426,7 @@ export function hasValidBypassCookie(cookies: Record<string, string>, secret: st
 export function isSecretPath(path: string, secret: string): boolean {
   if (!secret || !path.startsWith('/'))
     return false
+
   const rest = path.slice(1)
   const slash = rest.indexOf('/')
   const firstSegment = slash === -1 ? rest : rest.slice(0, slash)
@@ -544,21 +551,26 @@ function maintenanceResponseFormat(req?: Request): 'html' | 'json' | 'problem' {
   let bestJsonQ = -1
   let bestProblemQ = -1
   let bestHtmlQ = -1
+
   if (accept) {
     for (const part of accept.split(',')) {
       const [rawType = '', ...params] = part.trim().split(';')
       const type = rawType.trim()
       if (!type)
         continue
+
       let q = 1
+
       for (const param of params) {
         const trimmed = param.trim()
+
         if (trimmed.startsWith('q=')) {
           const parsed = Number(trimmed.slice(2).trim())
           q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
           break
         }
       }
+
       if (type === 'application/problem+json') {
         if (q > bestProblemQ)
           bestProblemQ = q
@@ -624,14 +636,17 @@ export function siteModeResponse(payload: MaintenancePayload, req?: Request): Re
 
   if (format === 'json' || format === 'problem') {
     const status = payload.status && payload.status >= 400 ? payload.status : 503
+
     if (format === 'problem') {
       let instance: string | undefined
+
       try {
         instance = req ? new URL(req.url).pathname : undefined
       }
       catch {
         instance = undefined
       }
+
       return new Response(JSON.stringify({
         type: `https://stacksjs.com/docs/errors/${status}`,
         title: 'Service Unavailable',
@@ -821,15 +836,19 @@ function isConfiguredAllowed(path: string): boolean {
 function hasPathTraversal(path: string): boolean {
   if (path.includes('\0') || path.includes('\\'))
     return true
+
   let decoded = path
+
   try {
     decoded = decodeURIComponent(path)
   }
   catch {
     return true
   }
+
   if (decoded.includes('\0') || decoded.includes('\\'))
     return true
+
   const segments = decoded.split('/')
   return segments.some(seg => seg === '..')
 }
@@ -865,16 +884,19 @@ function parseCookieHeader(header: string | null): Record<string, string> {
   const out: Record<string, string> = {}
   if (!header)
     return out
+
   for (const part of header.split(';')) {
     const trimmed = part.trim()
     const eq = trimmed.indexOf('=')
     if (eq === -1)
       continue
+
     const k = trimmed.slice(0, eq).trim()
     const v = trimmed.slice(eq + 1).trim()
     if (k)
       out[k] = v
   }
+
   return out
 }
 

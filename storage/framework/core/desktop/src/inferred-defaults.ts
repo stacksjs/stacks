@@ -80,6 +80,7 @@ export function deriveDisplayName(rawName: string | undefined): string | undefin
   const cleaned = (rawName ?? '').trim().replace(/^@[^/]+\//, '')
   if (!cleaned) return undefined
   if (/[A-Z]/.test(cleaned) && !/[-_]/.test(cleaned)) return cleaned
+
   return cleaned.replace(/[-_]+/g, ' ').replace(/(^|\s)\w/g, char => char.toUpperCase())
 }
 
@@ -87,9 +88,11 @@ export function deriveDisplayName(rawName: string | undefined): string | undefin
 export function normalizeDesktopUrl(rawUrl: string | undefined): string | undefined {
   const trimmed = rawUrl?.trim()
   if (!trimmed) return undefined
+
   try {
     const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined
+
     return parsed.toString().replace(/\/+$/, '')
   }
   catch {
@@ -109,6 +112,7 @@ export function deriveReverseDnsId(
 ): string | undefined {
   const cleanSuffix = (suffix || 'app').toLowerCase().replace(/[^a-z0-9-]+/g, '') || 'app'
   const normalized = normalizeDesktopUrl(url)
+
   if (normalized) {
     try {
       const host = new URL(normalized).hostname.toLowerCase().replace(/^www\./, '')
@@ -116,8 +120,10 @@ export function deriveReverseDnsId(
         || host.endsWith('.localhost')
         || host.endsWith('.local')
         || /^\d+(?:\.\d+){3}$/.test(host)
+
       if (!isLocal && host.includes('.')) {
         const reversed = host.split('.').filter(Boolean).reverse()
+
         if (reversed.length >= 2) {
           const safe = reversed.map(part => part.replace(/[^a-z0-9-]/g, '')).filter(Boolean)
           if (safe.length >= 2) return `${safe.join('.')}.${cleanSuffix}`
@@ -126,8 +132,10 @@ export function deriveReverseDnsId(
     }
     catch {}
   }
+
   const cleanSlug = (slug ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   if (!cleanSlug) return undefined
+
   return cleanSuffix === 'app' ? `com.stacks.${cleanSlug}` : `com.stacks.${cleanSlug}.${cleanSuffix}`
 }
 
@@ -135,6 +143,7 @@ export function deriveReverseDnsId(
 export function deriveUrlScheme(nameOrSlug: string | undefined): string | undefined {
   const compact = (nameOrSlug ?? '').trim().replace(/^@[^/]+\//, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   if (!compact || !/^[a-z]/.test(compact)) return undefined
+
   return compact
 }
 
@@ -144,11 +153,13 @@ export function probeConventionalIcon(root: string, candidates: readonly string[
     const abs = join(root, rel)
     if (existsSync(abs) && statSync(abs).isFile()) return rel
   }
+
   return undefined
 }
 
 function listStxScreenNames(dir: string): string[] {
   if (!existsSync(dir)) return []
+
   try {
     return readdirSync(dir)
       .filter(entry => entry.endsWith('.stx') && statSync(join(dir, entry)).isFile())
@@ -169,9 +180,11 @@ export function probeDesktopScreensDir(root: string): string {
   const fallbackDir = 'resources/native'
   const desktopScreens = listStxScreenNames(join(root, desktopDir))
   if (desktopScreens.length > 0) return desktopDir
+
   const fallbackScreens = listStxScreenNames(join(root, fallbackDir))
   if (fallbackScreens.length > 0) return fallbackDir
   if (existsSync(join(root, desktopDir))) return desktopDir
+
   return fallbackDir
 }
 
@@ -189,6 +202,7 @@ export function probeConventionalAgentEntry(
     const abs = join(root, rel)
     if (existsSync(abs) && statSync(abs).isFile()) return rel
   }
+
   return undefined
 }
 
@@ -219,6 +233,7 @@ export function inferDesktopProjectDefaults(
 ): InferredDesktopProjectDefaults {
   let pkg: { name?: string, version?: string, description?: string, homepage?: string } = {}
   const pkgPath = join(root, 'package.json')
+
   if (existsSync(pkgPath)) {
     try {
       pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as typeof pkg
@@ -267,6 +282,7 @@ export function mergeSharedMacosDesktopConfig(
   context?: DesktopResolveContext,
 ): MacosDesktopConfig {
   if (!context?.shared && !context?.inferred) return macos
+
   const shared = context.shared
   const inferred = context.inferred
   const appName = macos.appName ?? shared?.appName ?? inferred?.appName
@@ -313,6 +329,7 @@ export function mergeSharedWebviewDesktopConfig(
   context?: DesktopResolveContext,
 ): WebviewDesktopConfig {
   if (!context?.shared && !context?.inferred) return webview
+
   const shared = context.shared
   const inferred = context.inferred
   const appName = webview.appName ?? shared?.appName ?? inferred?.appName

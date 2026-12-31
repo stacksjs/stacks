@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, WaitlistProduct } from '@stacksjs/orm'
+
 type WaitlistProductJsonResponse = ModelRow<typeof WaitlistProduct>
 type NewWaitlistProduct = WaitlistProductWriteData<NewModelData<typeof WaitlistProduct>>
 import { randomUUIDv7 } from 'bun'

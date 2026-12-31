@@ -27,6 +27,7 @@ const STANDARD_LABELS: Record<Standard, string> = { soc2: 'SOC 2', hipaa: 'HIPAA
  */
 async function resolveProfiles(option: string | undefined): Promise<{ profile: Standard, configured: Standard | false }> {
   const requested = option === undefined ? undefined : String(option).toLowerCase()
+
   if (requested !== undefined && requested !== 'soc2' && requested !== 'hipaa' && requested !== 'gdpr') {
     await log.error(`--profile must be soc2, hipaa or gdpr, got "${option}".`)
     process.exit(ExitCode.InvalidArgument)
@@ -35,6 +36,7 @@ async function resolveProfiles(option: string | undefined): Promise<{ profile: S
   const { complianceProfile, overridesReady } = await import('@stacksjs/config')
   await overridesReady.catch(() => {})
   let configured: Standard | false
+
   try {
     configured = complianceProfile()
   }
@@ -99,6 +101,7 @@ export function compliance(buddy: CLI): void {
       const now = new Date()
       const bundle = await collectEvidence(root, { profile, configured, url: options.url ? String(options.url) : undefined, now })
       const directory = options.out ? resolve(process.cwd(), String(options.out)) : defaultEvidenceDirectory(root, now)
+
       try {
         await writeEvidenceBundle(directory, bundle)
       }
@@ -134,6 +137,7 @@ export function compliance(buddy: CLI): void {
         // eslint-disable-next-line no-console
         console.log(lines.join('\n'))
       }
+
       process.exit(missing.length ? ExitCode.FatalError : ExitCode.Success)
     })
 

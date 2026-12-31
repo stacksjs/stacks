@@ -36,6 +36,7 @@ const cachedLoadedValidators = new Map<string, StacksValidator<unknown, boolean>
 export function registerValidator(name: string, validator: StacksValidator<unknown, boolean>): void {
   if (!isCustomValidator(validator))
     throw new TypeError(`[validation] registerValidator('${name}') requires a validator created with defineValidator().`)
+
   registeredValidators.set(name, validator)
   cachedLoadedValidators.delete(name)
 }
@@ -66,6 +67,7 @@ export function provideValidators(loaders: Record<string, () => Promise<{ defaul
     const normalized = name.replace(/\\/g, '/').replace(/\.ts$/, '')
     providedValidatorLoaders.set(normalized, load)
   }
+
   cachedLoadedValidators.clear()
 }
 
@@ -101,9 +103,11 @@ function normalizeValidatorPath(name: string): string | null {
   const normalized = name.replace(/\\/g, '/').replace(/\.ts$/, '').trim()
   if (!normalized || normalized.startsWith('/') || normalized.includes('\0'))
     return null
+
   const segments = normalized.split('/')
   if (segments.some(seg => !seg || seg === '.' || seg === '..'))
     return null
+
   return normalized
 }
 
@@ -146,9 +150,11 @@ function resolveDirs(options?: ValidatorResolveOptions): {
 function extractAliasRecord(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
     return null
+
   const record = raw as Record<string, unknown>
   if ('default' in record && record.default && typeof record.default === 'object' && !Array.isArray(record.default))
     return record.default as Record<string, unknown>
+
   return record
 }
 
@@ -156,6 +162,7 @@ function mergeAliasRecord(merged: Record<string, string>, raw: unknown): void {
   const map = extractAliasRecord(raw)
   if (!map)
     return
+
   for (const [alias, target] of Object.entries(map)) {
     if (typeof target === 'string' && target.trim())
       merged[alias] = target.trim()
@@ -164,9 +171,11 @@ function mergeAliasRecord(merged: Record<string, string>, raw: unknown): void {
 
 async function loadResolvedAliases(defaultAliasFile: string, userAliasFile: string): Promise<Record<string, string>> {
   const merged: Record<string, string> = Object.create(null)
+
   for (const filePath of [defaultAliasFile, userAliasFile]) {
     if (!existsSync(filePath))
       continue
+
     try {
       const mod = await import(filePath) as { default?: Record<string, unknown> }
       mergeAliasRecord(merged, mod.default)
@@ -175,6 +184,7 @@ async function loadResolvedAliases(defaultAliasFile: string, userAliasFile: stri
       throw new Error(`[validation] Failed to load validator alias registry at ${filePath}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
   }
+
   for (const source of providedAliasSources) {
     try {
       const loaded = typeof source === 'function' ? await source() : source
@@ -184,6 +194,7 @@ async function loadResolvedAliases(defaultAliasFile: string, userAliasFile: stri
       throw new Error(`[validation] Failed to load provided validator alias registry: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
   }
+
   return merged
 }
 
@@ -201,15 +212,19 @@ async function loadGeneratedRegistry(autoImportsDir: string): Promise<Record<str
   const registryPath = join(autoImportsDir, 'validators.ts')
   if (!existsSync(registryPath))
     return null
+
   try {
     const mod = await import(registryPath) as { validators?: Record<string, string> }
     if (!mod.validators || typeof mod.validators !== 'object')
       return null
+
     const resolved: Record<string, string> = Object.create(null)
+
     for (const [key, rel] of Object.entries(mod.validators)) {
       if (typeof rel === 'string')
         resolved[key] = resolveModulePath(rel, autoImportsDir)
     }
+
     return resolved
   }
   catch {
@@ -231,14 +246,18 @@ function scanValidatorFiles(dir: string): Map<string, string> {
   const files = new Map<string, string>()
   if (!existsSync(dir))
     return files
+
   const glob = new Bun.Glob('**/*.ts')
+
   for (const match of glob.scanSync({ cwd: dir, onlyFiles: true })) {
     const name = basename(match)
     if (name.endsWith('.d.ts') || name.endsWith('.test.ts') || name.endsWith('.spec.ts') || name === 'index.ts')
       continue
+
     const normalized = match.replace(/\\/g, '/').replace(/\.ts$/, '')
     files.set(normalized, join(dir, match))
   }
+
   return files
 }
 
@@ -248,6 +267,7 @@ async function loadValidatorFromFile(filePath: string, reference: string): Promi
   if (!isCustomValidator(exported)) {
     throw new Error(`[validation] Validator '${reference}' at ${filePath} must default-export a defineValidator() definition.`)
   }
+
   return exported
 }
 
@@ -278,24 +298,30 @@ export async function lookupCustomValidator(
 
   // 2. Build-provided loaders (standalone compiled binaries)
   let provided = providedValidatorLoaders.get(targetName) ?? providedValidatorLoaders.get(rawName)
+
   if (!provided && !targetName.includes('/')) {
     const suffix = `/${targetName}`
     const matches: Array<[string, () => Promise<{ default?: unknown }>]> = []
+
     for (const [key, loader] of providedValidatorLoaders) {
       if (key === targetName || key.endsWith(suffix))
         matches.push([key, loader])
     }
+
     if (matches.length > 1) {
       const display = matches.map(([key]) => `${key}.ts`).join(', ')
       throw new Error(`[validation] Validator '${rawName}' is ambiguous (${display}); use its qualified path.`)
     }
+
     if (matches.length === 1)
       provided = matches[0]![1]
   }
+
   if (provided) {
     const mod = await provided()
     if (!isCustomValidator(mod.default))
       throw new Error(`[validation] Provided validator '${rawName}' must default-export a defineValidator() definition.`)
+
     if (dirs.useGlobalCache)
       cachedLoadedValidators.set(targetName, mod.default)
     return mod.default
@@ -303,6 +329,7 @@ export async function lookupCustomValidator(
 
   // 3. Direct app/Validators/ override (always takes precedence over defaults & stale registry)
   const directUserPath = join(dirs.userValidatorsDir, `${targetName}.ts`)
+
   if (isContainedInDir(directUserPath, dirs.userValidatorsDir) && existsSync(directUserPath)) {
     const loaded = await loadValidatorFromFile(directUserPath, rawName)
     if (dirs.useGlobalCache)
@@ -313,6 +340,7 @@ export async function lookupCustomValidator(
   // 4. Generated auto-imports/validators.ts registry
   const registry = await getGeneratedRegistry(options)
   const registeredPath = registry?.[targetName]
+
   if (registeredPath && existsSync(registeredPath)) {
     const loaded = await loadValidatorFromFile(registeredPath, rawName)
     if (dirs.useGlobalCache)
@@ -322,6 +350,7 @@ export async function lookupCustomValidator(
 
   // 5. Direct framework defaults fallback (storage/framework/defaults/app/Validators/)
   const directDefaultPath = join(dirs.defaultValidatorsDir, `${targetName}.ts`)
+
   if (isContainedInDir(directDefaultPath, dirs.defaultValidatorsDir) && existsSync(directDefaultPath)) {
     const loaded = await loadValidatorFromFile(directDefaultPath, rawName)
     if (dirs.useGlobalCache)
@@ -334,20 +363,25 @@ export async function lookupCustomValidator(
     const mergedFiles = new Map<string, string>()
     for (const [key, full] of scanValidatorFiles(dirs.userValidatorsDir))
       mergedFiles.set(key, full)
+
     for (const [key, full] of scanValidatorFiles(dirs.defaultValidatorsDir)) {
       if (!mergedFiles.has(key))
         mergedFiles.set(key, full)
     }
+
     const suffix = `/${targetName}`
     const matches: string[] = []
+
     for (const [key, full] of mergedFiles) {
       if (key === targetName || key.endsWith(suffix))
         matches.push(full)
     }
+
     if (matches.length > 1) {
       const display = matches.map(m => relative(dirs.userValidatorsDir, m)).join(', ')
       throw new Error(`[validation] Validator '${rawName}' is ambiguous (${display}); use its qualified path.`)
     }
+
     if (matches.length === 1) {
       const loaded = await loadValidatorFromFile(matches[0]!, rawName)
       if (dirs.useGlobalCache)
@@ -380,6 +414,7 @@ export async function resolveValidatorRef(
     if (!validator) {
       throw new Error(`[validation] Unknown custom validator '${ref}'. Define it under app/Validators/ or register an alias in app/Validators.ts.`)
     }
+
     return [{ reference: ref, validator, args: parsed.args }]
   }
 
@@ -418,19 +453,23 @@ export async function resolveValidatorRef(
       const calls: ResolvedCustomValidatorCall[] = [
         { reference: strItems[0]!, validator: firstValidator, args: firstParsed.args },
       ]
+
       for (let i = 1; i < strItems.length; i++) {
         const sub = await resolveValidatorRef(strItems[i]!, options)
         calls.push(...sub)
       }
+
       return calls
     }
 
     // Mixed array containing nested tuples or inline CustomValidator objects
     const calls: ResolvedCustomValidatorCall[] = []
+
     for (const item of items) {
       const sub = await resolveValidatorRef(item as ActionValidatorRef, options)
       calls.push(...sub)
     }
+
     return calls
   }
 
@@ -445,12 +484,14 @@ function isCustomValidatorRefValue(value: unknown): boolean {
 export function hasCustomValidatorEntry(entry: ActionValidationField): boolean {
   if (isCustomValidatorRefValue(entry))
     return true
+
   if (entry && typeof entry === 'object') {
     const obj = entry as ActionValidationRuleObject
     return isCustomValidatorRefValue(obj.rule)
       || obj.validator !== undefined
       || (Array.isArray(obj.validators) && obj.validators.length > 0)
   }
+
   return false
 }
 
@@ -469,17 +510,21 @@ export async function resolveFieldCustomValidators(
   if (entry && typeof entry === 'object') {
     const obj = entry as ActionValidationRuleObject
     const calls: ResolvedCustomValidatorCall[] = []
+
     if (isCustomValidatorRefValue(obj.rule)) {
       calls.push(...await resolveValidatorRef(obj.rule as ActionValidatorRef, options))
     }
+
     if (obj.validator !== undefined) {
       calls.push(...await resolveValidatorRef(obj.validator, options))
     }
+
     if (Array.isArray(obj.validators)) {
       for (const item of obj.validators) {
         calls.push(...await resolveValidatorRef(item, options))
       }
     }
+
     return calls
   }
 

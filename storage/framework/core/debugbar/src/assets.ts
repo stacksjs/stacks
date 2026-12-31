@@ -20,6 +20,7 @@ let knownVersion = '0'
 async function load(): Promise<ClientBundle> {
   const built = join(import.meta.dir, 'client', 'debugbar.js')
   let body: string
+
   if (existsSync(built)) {
     body = await Bun.file(built).text()
   }
@@ -33,8 +34,10 @@ async function load(): Promise<ClientBundle> {
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('The debugbar client could not be bundled.')
+
     body = await output.text()
   }
+
   knownVersion = Bun.hash(body).toString(36).slice(0, 10)
   return { body, version: knownVersion }
 }

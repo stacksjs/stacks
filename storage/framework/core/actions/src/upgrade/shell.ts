@@ -38,6 +38,7 @@ export function updateZshrcPlugins(data: string): { updated: string, changed: bo
 
 async function runUpgradeShell(): Promise<void> {
   const options = parseOptions()
+
   if (options.dryRun) {
     print(upgradeToolPreview(Action.UpgradeShell))
     process.exit(ExitCode.Success)

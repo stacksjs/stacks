@@ -46,8 +46,10 @@ export function resolveAppOwnedResetPaths(viewsDir: string): Set<string> {
   const owned = new Set<string>()
   if (!viewsDir)
     return owned
+
   if (existsSync(join(viewsDir, 'reset-password.stx')) || existsSync(join(viewsDir, 'reset-password', 'index.stx')))
     owned.add('/reset-password')
+
   if (
     existsSync(join(viewsDir, 'password', 'reset.stx'))
     || existsSync(join(viewsDir, 'password', 'reset', 'index.stx'))
@@ -55,6 +57,7 @@ export function resolveAppOwnedResetPaths(viewsDir: string): Set<string> {
   ) {
     owned.add('/password/reset')
   }
+
   return owned
 }
 
@@ -74,6 +77,7 @@ const PATH_TOKEN_RE = /^\/password\/reset\/([^/]+)$/
 function normalizePathname(pathname: string): string {
   if (!pathname || pathname === '/')
     return '/'
+
   return pathname.replace(/\/+$/, '') || '/'
 }
 
@@ -105,12 +109,14 @@ export function parsePasswordResetPage(
   let localePrefix = ''
 
   const localeMatch = LOCALE_PREFIX_RE.exec(normalized)
+
   if (localeMatch && localeMatch[1] && localeMatch[2]) {
     localePrefix = `/${localeMatch[1].toLowerCase()}`
     normalized = normalizePathname(localeMatch[2])
   }
 
   let token = ''
+
   if (normalized === '/reset-password' || normalized === '/password/reset') {
     token = String(searchParams.get('token') ?? '').trim()
   }
@@ -118,6 +124,7 @@ export function parsePasswordResetPage(
     const tokenMatch = PATH_TOKEN_RE.exec(normalized)
     if (!tokenMatch || !tokenMatch[1])
       return null
+
     token = safeDecodeSegment(tokenMatch[1]).trim() || String(searchParams.get('token') ?? '').trim()
   }
 
@@ -190,6 +197,7 @@ export async function passwordResetPageGate(
 
   try {
     let valid = false
+
     if (options.verifyToken) {
       valid = await options.verifyToken({ token: match.token, email: match.email })
     }

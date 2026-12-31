@@ -161,6 +161,7 @@ export function memoryWebhookStore(): WebhookStore {
     async endpointsOf(owner) { return [...endpoints.values()].filter(e => e.ownerType === owner.type && e.ownerId === String(owner.id)).map(e => ({ ...e })) },
     async deleteEndpoint(id) {
       endpoints.delete(id)
+
       for (const [deliveryId, delivery] of deliveries) {
         if (delivery.endpointId === id)
           deliveries.delete(deliveryId)
@@ -170,6 +171,7 @@ export function memoryWebhookStore(): WebhookStore {
     async claimDelivery(delivery) {
       if (deliveries.has(delivery.id))
         return false
+
       deliveries.set(delivery.id, { ...delivery })
       return true
     },
@@ -179,12 +181,14 @@ export function memoryWebhookStore(): WebhookStore {
       const found = deliveries.get(id)
       if (!found)
         return false
+
       const isPending = found.status === 'pending'
       const isStaleDelivering = found.status === 'delivering'
         && options?.staleBeforeMs !== undefined
         && found.scheduledAt < options.staleBeforeMs
       if (!isPending && !isStaleDelivering)
         return false
+
       deliveries.set(id, {
         ...found,
         status: 'delivering',
@@ -204,6 +208,7 @@ export function memoryWebhookStore(): WebhookStore {
         return null
       if (found.status !== 'active')
         return { failureCount: found.failureCount, disabled: false, disabledReason: null }
+
       const failureCount = found.failureCount + 1
       const shouldDisable = failureCount >= disableAfterFailures
       const disabledReason = shouldDisable ? `Disabled after ${failureCount} failed deliveries in a row.` : null
@@ -220,14 +225,17 @@ export function memoryWebhookStore(): WebhookStore {
     },
     async pruneDeliveries(before) {
       let removed = 0
+
       for (const [id, delivery] of deliveries) {
         const isCompletedExpired = delivery.completedAt !== null && delivery.completedAt < before
         const isAbandonedDelivering = delivery.completedAt === null && delivery.status === 'delivering' && delivery.scheduledAt < before
+
         if (isCompletedExpired || isAbandonedDelivering) {
           deliveries.delete(id)
           removed++
         }
       }
+
       return removed
     },
   }
@@ -293,6 +301,7 @@ export function databaseWebhookStore(): WebhookStore {
     const prepared = await migrateWebhookTables()
     if (!prepared.success)
       throw new Error(prepared.error || 'Failed to prepare the webhook tables')
+
     return {
       db: runtime.db,
       mutationCount: runtime.mutationCount,
@@ -303,10 +312,12 @@ export function databaseWebhookStore(): WebhookStore {
     ready = undefined
     throw error
   })
+
   const database = async (): Promise<RuntimeDatabase> => (await databaseCtx()).db
 
   const toEndpointRow = async (patch: Partial<WebhookEndpoint>): Promise<Record<string, unknown>> => {
     const row: Record<string, unknown> = {}
+
     for (const [key, value] of Object.entries(patch) as Array<[keyof WebhookEndpoint, unknown]>) {
       if (key === 'events')
         row[endpointColumns[key]] = JSON.stringify(value)
@@ -315,6 +326,7 @@ export function databaseWebhookStore(): WebhookStore {
       else
         row[endpointColumns[key]] = value
     }
+
     return row
   }
   const fromEndpointRow = async (row: Record<string, unknown>): Promise<WebhookEndpoint> => ({
@@ -376,6 +388,7 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async claimDelivery(delivery) {
       const db = await database()
+
       try {
         await db.insertInto(DELIVERIES).values(toDeliveryRow(delivery)).execute()
         return true
@@ -386,6 +399,7 @@ export function databaseWebhookStore(): WebhookStore {
         const held = await (db.primary ?? db).selectFrom(DELIVERIES).where('id', '=', delivery.id).select('id').executeTakeFirst()
         if (held)
           return false
+
         throw error
       }
     },
@@ -407,6 +421,7 @@ export function databaseWebhookStore(): WebhookStore {
         .executeTakeFirst()
       if (mutationCount(pendingResult) > 0)
         return true
+
       if (options?.staleBeforeMs !== undefined) {
         const staleResult = await db
           .updateTable(DELIVERIES)
@@ -417,6 +432,7 @@ export function databaseWebhookStore(): WebhookStore {
           .executeTakeFirst()
         return mutationCount(staleResult) > 0
       }
+
       return false
     },
     async deleteDelivery(id) {
@@ -441,6 +457,7 @@ export function databaseWebhookStore(): WebhookStore {
       const row = await (db.primary ?? db).selectFrom(ENDPOINTS).where('id', '=', id).select(['failure_count', 'status']).executeTakeFirst()
       if (!row)
         return null
+
       const failureCount = Number((row as Record<string, unknown>).failure_count ?? 0)
       if (mutationCount(incResult) === 0 || (row as Record<string, unknown>).status !== 'active')
         return { failureCount, disabled: false, disabledReason: null }
@@ -586,6 +603,7 @@ function undeclared(names: readonly string[]): string[] {
   const catalogue = current().events
   if (Object.keys(catalogue).length === 0)
     return []
+
   return names.filter(name => name !== '*' && name !== WEBHOOK_TEST_EVENT && !Object.hasOwn(catalogue, name))
 }
 
@@ -593,15 +611,18 @@ function validateEvents(events: readonly string[]): string[] {
   const list = [...new Set(events)]
   if (list.length === 0 || list.some(event => typeof event !== 'string' || !/^(?:\*|[\w.-]{1,128})$/.test(event)))
     throw new WebhookError('An endpoint subscribes to one or more event names (letters, digits, `.`, `_`, `-`), or `*`.', 'invalid')
+
   const unknown = undeclared(list)
   if (unknown.length > 0)
     throw new WebhookError(`${unknown.map(name => `"${name}"`).join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in notification.webhooks.events. Declare ${unknown.length === 1 ? 'it' : 'them'} there, or subscribe to one of: ${Object.keys(current().events).join(', ')}.`, 'invalid')
+
   return list
 }
 
 function validateDispatchEvent(event: string): void {
   if (event === '*')
     throw new WebhookError('Dispatch one event by name; `*` is only for subscribing.', 'invalid')
+
   validateEvents([event])
 }
 
@@ -613,6 +634,7 @@ async function publicUrl(url: string, outbound: OutboundUrlOptions): Promise<str
   catch (error) {
     if (error instanceof OutboundUrlError)
       throw new WebhookError(`That URL cannot receive webhooks: ${error.message.replace(/\.$/, '')}.`, 'invalid')
+
     throw error
   }
 }
@@ -649,6 +671,7 @@ async function endpointOrThrow(id: string): Promise<WebhookEndpoint> {
   const endpoint = await current().store.getEndpoint(id)
   if (!endpoint)
     throw new WebhookError(`No webhook endpoint "${id}".`, 'not-found')
+
   return endpoint
 }
 
@@ -666,10 +689,12 @@ export async function rotateWebhookSecret(endpointId: string, options: { overlap
   const endpoint = await endpointOrThrow(endpointId)
   const secret = generateWebhookSecret()
   const currentTime = now()
+
   if (overlapSeconds === 0) {
     await store.updateEndpoint(endpointId, { secret, previousSecret: null, previousSecretExpiresAt: null })
     return { secret, previousSecretExpiresAt: currentTime }
   }
+
   const previousSecretExpiresAt = currentTime + overlapSeconds * 1000
   await store.updateEndpoint(endpointId, { secret, previousSecret: endpoint.secret, previousSecretExpiresAt })
   return { secret, previousSecretExpiresAt }
@@ -740,6 +765,7 @@ function subscribed(endpoint: WebhookEndpoint, event: string): boolean {
 
 async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number): Promise<WebhookDelivery>
 async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number, claimId: string): Promise<WebhookDelivery | null>
+
 async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDelivery, 'event' | 'messageId' | 'payload' | 'payloadHash'>, attempt: number, delaySeconds: number, claimId?: string): Promise<WebhookDelivery | null> {
   const { store, enqueue, now } = current()
   const at = now()
@@ -759,6 +785,7 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
     completedAt: null,
     createdAt: at,
   }
+
   if (claimId) {
     if (!await store.claimDelivery(delivery))
       return null
@@ -766,6 +793,7 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
   else {
     await store.insertDelivery(delivery)
   }
+
   try {
     await enqueue(delivery.id, delaySeconds)
   }
@@ -774,6 +802,7 @@ async function queueAttempt(endpoint: WebhookEndpoint, base: Pick<WebhookDeliver
     await store.deleteDelivery?.(delivery.id).catch(() => {})
     throw error
   }
+
   return delivery
 }
 
@@ -815,6 +844,7 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
     ? `msg_${createHash('sha256').update(idempotencyScope).digest('hex').slice(0, 32)}`
     : `msg_${randomUUID().replace(/-/g, '')}`
   let endpoints = (await store.endpointsOf(owner)).filter(endpoint => options.endpointId ? endpoint.id === options.endpointId && endpoint.status === 'active' : subscribed(endpoint, event))
+
   if (options.idempotencyKey) {
     if (store.messageQueuedAt) {
       // Seen before. An endpoint that has its delivery refuses a second one
@@ -827,12 +857,14 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
       return []
     }
   }
+
   if (endpoints.length === 0)
     return []
 
   const body = envelope(event, messageId, payload, now())
   if (Buffer.byteLength(body) > maxPayloadBytes)
     throw new WebhookError(`The ${event} payload is ${Buffer.byteLength(body)} bytes, over the ${maxPayloadBytes} byte limit. Send a reference the receiver can fetch instead.`, 'too-large')
+
   const base = { event, messageId, payload: body, payloadHash: createHash('sha256').update(body).digest('hex') }
   // Claimed per endpoint under a fixed id, so a dispatch racing this one with
   // the same key queues nothing twice.
@@ -840,10 +872,12 @@ export async function dispatchWebhook(owner: WebhookOwner, event: string, payloa
     ? queueAttempt(endpoint, base, 1, 0, claimIdFor(messageId, endpoint.id))
     : queueAttempt(endpoint, base, 1, 0)))
   const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+
   if (failures.length > 0) {
     const [cause] = failures
     throw new Error(`${failures.length} of ${endpoints.length} ${event} webhook deliveries could not be queued: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
   }
+
   return results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : [])
 }
 
@@ -853,6 +887,7 @@ export async function sendTestWebhook(endpointId: string): Promise<WebhookDelive
   const [delivery] = await dispatchWebhook({ type: endpoint.ownerType, id: endpoint.ownerId }, WEBHOOK_TEST_EVENT, { message: 'This is a test event.' }, { endpointId })
   if (!delivery)
     throw new WebhookError(`Webhook endpoint "${endpointId}" is disabled; enable it before sending a test event.`, 'invalid')
+
   return delivery
 }
 
@@ -861,6 +896,7 @@ export async function redeliverWebhook(deliveryId: string): Promise<WebhookDeliv
   const past = await current().store.getDelivery(deliveryId)
   if (!past)
     throw new WebhookError(`No webhook delivery "${deliveryId}".`, 'not-found')
+
   const endpoint = await endpointOrThrow(past.endpointId)
   return await queueAttempt(endpoint, past, 1, 0)
 }
@@ -888,6 +924,7 @@ async function resolveWithAbort<T>(pending: () => Promise<T>, signal: AbortSigna
   const work = Promise.resolve().then(pending)
   // Attach rejection handler so a late DNS failure after abort/timeout never causes an unhandledRejection
   work.catch(() => {})
+
   try {
     return await Promise.race([work, aborted])
   }
@@ -931,6 +968,7 @@ async function postPublicWebhook(
   }
 
   const pinnedAddress = resolvedAddresses[0]
+
   if (pinnedAddress) {
     const pinned = new URL(parsed.href)
     pinned.hostname = isIP(pinnedAddress) === 6 ? `[${pinnedAddress}]` : pinnedAddress
@@ -943,10 +981,12 @@ async function postPublicWebhook(
   }
 
   const response = await fetch(targetUrl, requestInit)
+
   if (REDIRECT_STATUSES.has(response.status) && response.headers.get('location')) {
     await response.body?.cancel().catch(() => {})
     throw new OutboundUrlError('The URL redirected more than 0 times', 'redirects')
   }
+
   return response
 }
 
@@ -958,6 +998,7 @@ async function postPublicWebhook(
 async function excerpt(response: Response, maxBytes: number): Promise<string> {
   if (!response.body)
     return ''
+
   if (maxBytes <= 0) {
     await response.body.cancel().catch(() => {})
     return ''
@@ -967,6 +1008,7 @@ async function excerpt(response: Response, maxBytes: number): Promise<string> {
   const chunks: Uint8Array[] = []
   let kept = 0
   let truncated = false
+
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -974,16 +1016,20 @@ async function excerpt(response: Response, maxBytes: number): Promise<string> {
         break
       if (!value || value.byteLength === 0)
         continue
+
       const remaining = maxBytes - kept
+
       if (value.byteLength > remaining) {
         if (remaining > 0) {
           chunks.push(value.subarray(0, remaining))
           kept += remaining
         }
+
         truncated = true
         await reader.cancel().catch(() => {})
         break
       }
+
       chunks.push(value)
       kept += value.byteLength
     }
@@ -1002,10 +1048,12 @@ async function excerpt(response: Response, maxBytes: number): Promise<string> {
 
   const combined = new Uint8Array(kept)
   let offset = 0
+
   for (const chunk of chunks) {
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   const text = new TextDecoder().decode(combined)
   return truncated ? `${text}…` : text
 }
@@ -1023,9 +1071,11 @@ async function queueNextAttempt(endpoint: WebhookEndpoint, delivery: WebhookDeli
   const retryInSeconds = Math.max(0, Math.round(backoff(delivery.attempt)))
   if (await queueAttempt(endpoint, delivery, attempt, retryInSeconds, id))
     return { id, retryInSeconds }
+
   const waiting = await store.getDelivery(id)
   if (waiting?.status !== 'pending')
     return null
+
   const remaining = Math.max(0, Math.ceil((waiting.scheduledAt - now()) / 1000))
   await enqueue(id, remaining)
   return { id, retryInSeconds: remaining }
@@ -1045,21 +1095,26 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   const delivery = await store.getDelivery(deliveryId)
   if (!delivery)
     return { outcome: 'skipped', reason: 'The delivery no longer exists.' }
+
   const claimNow = now()
   const staleLeaseMs = Math.max(timeoutMs * 3, 60_000)
   const staleBeforeMs = claimNow - staleLeaseMs
   const isStaleDelivering = delivery.status === 'delivering' && delivery.scheduledAt < staleBeforeMs
+
   if (delivery.status === 'failed' && delivery.attempt < maxAttempts) {
     const target = await store.getEndpoint(delivery.endpointId)
     const queued = target?.status === 'active' ? await queueNextAttempt(target, delivery) : null
     if (queued)
       return { outcome: 'retrying', statusCode: delivery.statusCode, retryInSeconds: queued.retryInSeconds, nextDeliveryId: queued.id }
   }
+
   if (delivery.status !== 'pending' && !isStaleDelivering)
     return { outcome: 'skipped', reason: `The attempt already ${delivery.status}.` }
   if (store.claimPendingDelivery && !await store.claimPendingDelivery(delivery.id, { nowMs: claimNow, staleBeforeMs }))
     return { outcome: 'skipped', reason: 'The attempt is already being delivered.' }
+
   const endpoint = await store.getEndpoint(delivery.endpointId)
+
   if (!endpoint || endpoint.status !== 'active') {
     await store.updateDelivery(delivery.id, { status: 'failed', responseExcerpt: endpoint ? 'Endpoint disabled.' : 'Endpoint deleted.', completedAt: now() })
     return { outcome: 'skipped', reason: endpoint ? 'The endpoint is disabled.' : 'The endpoint no longer exists.' }
@@ -1072,6 +1127,7 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   let statusCode: number | null = null
   let responseExcerpt: string
   let ok = false
+
   try {
     const response = await postPublicWebhook(endpoint.url, {
       method: 'POST',
@@ -1092,6 +1148,7 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   catch (error) {
     responseExcerpt = error instanceof Error ? error.message : String(error)
   }
+
   const finished = now()
   await store.updateDelivery(delivery.id, { status: ok ? 'succeeded' : 'failed', statusCode, durationMs: finished - started, responseExcerpt, completedAt: finished })
 
@@ -1102,28 +1159,33 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
     else if (endpoint.failureCount !== 0) {
       await store.updateEndpoint(endpoint.id, { failureCount: 0 })
     }
+
     return { outcome: 'succeeded', statusCode: statusCode! }
   }
 
   if (store.recordEndpointFailure) {
     const updated = await store.recordEndpointFailure(endpoint.id, disableAfterFailures, finished)
+
     if (updated?.disabled) {
       const disabledReason = updated.disabledReason ?? `Disabled after ${updated.failureCount} failed deliveries in a row.`
       await announceDisabled({ ...endpoint, failureCount: updated.failureCount, status: 'disabled', disabledAt: finished, disabledReason })
       return { outcome: 'failed', statusCode, endpointDisabled: true }
     }
+
     if (updated && updated.failureCount >= disableAfterFailures) {
       return { outcome: 'failed', statusCode, endpointDisabled: true }
     }
   }
   else {
     const failureCount = endpoint.failureCount + 1
+
     if (failureCount >= disableAfterFailures) {
       const disabledReason = `Disabled after ${failureCount} failed deliveries in a row.`
       await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason })
       await announceDisabled({ ...endpoint, failureCount, status: 'disabled', disabledAt: finished, disabledReason })
       return { outcome: 'failed', statusCode, endpointDisabled: true }
     }
+
     await store.updateEndpoint(endpoint.id, { failureCount })
   }
 
@@ -1133,6 +1195,7 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   const queued = await queueNextAttempt(endpoint, delivery)
   if (!queued)
     return { outcome: 'skipped', reason: 'The next attempt has already run.' }
+
   return { outcome: 'retrying', statusCode, retryInSeconds: queued.retryInSeconds, nextDeliveryId: queued.id }
 }
 
@@ -1160,6 +1223,7 @@ async function announceDisabled(endpoint: WebhookEndpoint): Promise<void> {
   const fromConfig = configured().onEndpointDisabled
   // The secrets never leave this module.
   const handed: WebhookEndpoint = { ...endpoint, secret: '', previousSecret: null }
+
   for (const handler of [...(fromConfig ? [fromConfig] : []), ...disabledHandlers]) {
     try {
       await handler(handed)
@@ -1193,5 +1257,6 @@ export async function pruneWebhookDeliveries(days?: number): Promise<number> {
     return 0
   if (!Number.isFinite(keep) || keep < 0)
     throw new WebhookError(`Webhook retention must be zero or more days; got ${keep}.`, 'invalid')
+
   return await store.pruneDeliveries(now() - keep * 86_400_000)
 }

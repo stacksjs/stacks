@@ -35,11 +35,13 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
   if (!Number.isFinite(nowMs) || nowMs <= 0) {
     failures.push('Validation reference clock nowMs must be a positive finite epoch millisecond value')
   }
+
   if (!Number.isFinite(minRemainingDays) || minRemainingDays < 0) {
     failures.push('minRemainingDays must be a finite non-negative number')
   }
 
   let leaf: X509Certificate
+
   try {
     leaf = new X509Certificate(options.leafCertPem)
   }
@@ -67,6 +69,7 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
     if (nowMs < fromMs) {
       failures.push(`Certificate is not yet valid (validFrom=${leaf.validFrom})`)
     }
+
     if (nowMs >= toMs) {
       failures.push(`Certificate has expired (validTo=${leaf.validTo})`)
     }
@@ -77,6 +80,7 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
 
   if (options.expectedHost) {
     const matched = leaf.checkHost(options.expectedHost)
+
     if (!matched) {
       failures.push(`Certificate SAN/CN does not match expected host "${options.expectedHost}"`)
     }
@@ -85,11 +89,14 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
   if (options.caCertPem) {
     try {
       const ca = new X509Certificate(options.caCertPem)
+
       if (!ca.ca) {
         failures.push('CA certificate does not assert BasicConstraints CA:TRUE')
       }
+
       const caFromMs = Date.parse(ca.validFrom)
       const caToMs = Date.parse(ca.validTo)
+
       if (!Number.isFinite(caFromMs) || !Number.isFinite(caToMs)) {
         failures.push('CA certificate has invalid validity dates')
       }
@@ -97,10 +104,12 @@ export function validateCertificateChain(options: CertChainValidationOptions): C
         if (nowMs < caFromMs) {
           failures.push(`CA certificate is not yet valid (validFrom=${ca.validFrom})`)
         }
+
         if (nowMs >= caToMs) {
           failures.push(`CA certificate has expired (validTo=${ca.validTo})`)
         }
       }
+
       if (!leaf.checkIssued(ca) || !leaf.verify(ca.publicKey)) {
         failures.push('Leaf certificate was not cryptographically issued by the provided CA certificate')
       }

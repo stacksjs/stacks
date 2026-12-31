@@ -111,15 +111,19 @@ const STRIPE_DECIMAL_SHIFT: Readonly<Record<string, number>> = { isk: 2, ugx: 2,
 export function toStripeAmount(money: Money): number {
   assertMoney(money)
   const shift = STRIPE_DECIMAL_SHIFT[money.currency.toLowerCase()] ?? 0
+
   if (shift >= 0) {
     const scaled = money.amount * 10 ** shift
     if (!Number.isSafeInteger(scaled))
       throw new RangeError(`Stripe amount overflows safe integer precision: ${money.amount} ${money.currency.toUpperCase()}`)
+
     return scaled
   }
+
   const divisor = 10 ** -shift
   if (money.amount % divisor !== 0)
     throw new TypeError(`Stripe charges whole ${money.currency.toUpperCase()} only, and ${money.amount} minor units is ${money.amount / divisor} ${money.currency.toUpperCase()}.`)
+
   return money.amount / divisor
 }
 
@@ -146,6 +150,7 @@ interface StripeWebhookObject {
 export function refundedThisTime(charge: { amount_refunded?: unknown }, previous?: { amount_refunded?: unknown } | null): number | undefined {
   if (typeof charge.amount_refunded !== 'number' || !Number.isFinite(charge.amount_refunded))
     return undefined
+
   const before = typeof previous?.amount_refunded === 'number' && Number.isFinite(previous.amount_refunded)
     ? previous.amount_refunded
     : 0
@@ -155,6 +160,7 @@ export function refundedThisTime(charge: { amount_refunded?: unknown }, previous
 function refundStatus(status: string | null): RefundStatus {
   if (status === 'succeeded' || status === 'failed' || status === 'canceled')
     return status
+
   return 'pending'
 }
 
@@ -163,6 +169,7 @@ const SUBSCRIPTION_STATUSES = new Set<string>(['active', 'trialing', 'past_due',
 function subscriptionStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
   if (status === 'incomplete_expired')
     return 'canceled'
+
   return SUBSCRIPTION_STATUSES.has(status) ? status as SubscriptionStatus : 'unknown'
 }
 
@@ -180,6 +187,7 @@ export function subscriptionPeriodEnd(subscription: Stripe.Subscription): number
   const fromItem = item?.current_period_end
   if (typeof fromItem === 'number')
     return fromItem
+
   const legacy = (subscription as unknown as { current_period_end?: unknown }).current_period_end
   return typeof legacy === 'number' ? legacy : undefined
 }
@@ -333,17 +341,21 @@ export class StripeDriver implements PaymentDriver {
       throw new TypeError('trialDays is a whole number of days, at least 1.')
     if (request.trialDays && request.mode !== 'subscription')
       throw new TypeError('trialDays applies to a subscription checkout.')
+
     const customer = await this.ops.customer(payer)
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = request.lines.map((line) => {
       if ('price' in line) {
         if (line.quantity !== undefined && (!Number.isSafeInteger(line.quantity) || line.quantity < 1))
           throw new TypeError(`Checkout line quantity must be a positive safe integer (>= 1), got ${String(line.quantity)}`)
+
         return line.quantity === undefined ? { price: line.price } : { price: line.price, quantity: line.quantity }
       }
+
       if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
         throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1), got ${String(line.quantity)}`)
       if (!request.currency)
         throw new TypeError('A checkout line priced with unitAmount needs the checkout\'s currency.')
+
       if (line.recurring) {
         if (request.mode !== 'subscription')
           throw new TypeError('Checkout line recurring pricing only applies to a subscription checkout.')
@@ -352,6 +364,7 @@ export class StripeDriver implements PaymentDriver {
         if (line.recurring.intervalCount !== undefined && (!Number.isSafeInteger(line.recurring.intervalCount) || line.recurring.intervalCount < 1))
           throw new TypeError(`Checkout line "${line.name}" recurring intervalCount must be a positive safe integer (>= 1), got ${String(line.recurring.intervalCount)}`)
       }
+
       return {
         quantity: line.quantity,
         price_data: {
@@ -374,14 +387,17 @@ export class StripeDriver implements PaymentDriver {
     })
 
     let shippingCountries: string[] | undefined
+
     if (request.shippingAddressCollection !== undefined) {
       const rawCountries = request.shippingAddressCollection.allowedCountries
       if (!Array.isArray(rawCountries) || rawCountries.length === 0)
         throw new TypeError('shippingAddressCollection.allowedCountries must be a non-empty list of ISO 3166-1 alpha-2 country codes.')
+
       shippingCountries = rawCountries.map((code) => {
         const normalized = String(code ?? '').trim().toUpperCase()
         if (!/^[A-Z]{2}$/.test(normalized))
           throw new TypeError(`shippingAddressCollection country code must be a 2-letter ISO code, got "${String(code)}"`)
+
         return normalized
       })
     }
@@ -391,6 +407,7 @@ export class StripeDriver implements PaymentDriver {
     // the reference and metadata are copied there too.
     if (request.owner && request.mode !== 'subscription')
       throw new TypeError('owner applies to a subscription checkout.')
+
     const carried = {
       ...request.metadata,
       ...(request.reference ? { reference: request.reference } : {}),
@@ -425,6 +442,7 @@ export class StripeDriver implements PaymentDriver {
 
     if (!session.url)
       throw new Error('Stripe returned a checkout session without a url.')
+
     return { id: session.id, url: session.url, expiresAt: session.expires_at ? new Date(session.expires_at * 1000) : null, raw: session }
   }
 
@@ -457,10 +475,12 @@ export class StripeDriver implements PaymentDriver {
   async createBillingPortalSession(payer: Payer, options: { returnUrl?: string, subscriptionIds?: readonly string[] } = {}): Promise<BillingPortalSession> {
     if (!this.ops.createBillingPortalSession)
       throw new PaymentUnsupportedError(this.name, 'billingPortal', 'no createBillingPortalSession operation was provided')
+
     const customer = await this.ops.customer(payer)
     const session = await this.ops.createBillingPortalSession(customer.id, options.returnUrl ? { returnUrl: options.returnUrl } : {})
     if (!session.url)
       throw new Error('Stripe returned a billing portal session without a url.')
+
     return {
       id: session.id ?? null,
       url: session.url,
@@ -473,6 +493,7 @@ export class StripeDriver implements PaymentDriver {
       throw new PaymentUnsupportedError(this.name, 'invoices', 'no listInvoices operation was provided')
     if (options.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1))
       throw new TypeError(`Invoice limit must be a positive safe integer (>= 1), got ${String(options.limit)}`)
+
     const customer = await this.ops.customer(payer)
     const invoices = await this.ops.listInvoices(customer.id, options)
     return invoices.map((invoice): DriverInvoice => {
@@ -496,26 +517,31 @@ export class StripeDriver implements PaymentDriver {
       throw new PaymentUnsupportedError(this.name, 'subscriptionQuantity', 'no updateSubscriptionQuantity operation was provided')
     if (!Number.isSafeInteger(quantity) || quantity < 1)
       throw new TypeError(`Subscription quantity must be a positive safe integer (>= 1), got ${String(quantity)}`)
+
     return summarizeSubscription(await this.ops.updateSubscriptionQuantity(subscriptionId, quantity, options))
   }
 
   async applyCoupon(subscriptionId: string, couponId: string, options: DriverCouponOptions = {}): Promise<SubscriptionSummary> {
     if (!this.ops.applyCoupon)
       throw new PaymentUnsupportedError(this.name, 'coupons', 'no applyCoupon operation was provided')
+
     const trimmed = couponId.trim()
     if (!trimmed)
       throw new TypeError('Coupon id must be a non-empty string.')
+
     return summarizeSubscription(await this.ops.applyCoupon(subscriptionId, trimmed, options))
   }
 
   async verifyWebhook(request: WebhookRequest): Promise<PaymentEvent[]> {
     if (!this.webhookSecret)
       throw new WebhookNotConfiguredError('stripe', 'Stripe webhooks cannot be verified without the signing secret: set STRIPE_WEBHOOK_SECRET or payment.stripe.webhookSecret.')
+
     const signature = headerOf(request.headers, 'stripe-signature')
     if (!signature)
       throw new WebhookSignatureError('stripe', 'there is no Stripe-Signature header')
 
     let event: Stripe.Event
+
     try {
       event = await this.ops.constructEvent(request.payload, signature, this.webhookSecret, this.webhookTolerance)
     }

@@ -27,6 +27,7 @@ export async function healthResponse(
   request?: Request,
 ): Promise<Response> {
   const hasExplicitComponents = Array.isArray((options as { components?: unknown[] }).components)
+
   if (!hasExplicitComponents && Health.list().length > 0) {
     const report = await Health.run()
     return createHealthResponse(report, { format: 'auto', request })

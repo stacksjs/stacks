@@ -55,6 +55,7 @@ export async function listDevMCPTools(server: MCPHandleable): Promise<ListedMCPT
 
     if (!payload.result?.nextCursor)
       break
+
     cursor = payload.result.nextCursor
   }
 
@@ -76,6 +77,7 @@ export function mcp(buddy: CLI): void {
 
         if (options.listTools) {
           const tools = await listDevMCPTools(server)
+
           if (options.json) {
             process.stdout.write(`${JSON.stringify(tools, null, 2)}\n`)
           }
@@ -89,6 +91,7 @@ export function mcp(buddy: CLI): void {
             process.stdout.write(`${bold('Stacks Dev MCP Tools')} ${dim(`(${tools.length} registered)`)}\n\n`)
             process.stdout.write(`${formatTable(['Tool', 'Title', 'Description'], rows, { border })}\n`)
           }
+
           process.exit(ExitCode.Success)
         }
 

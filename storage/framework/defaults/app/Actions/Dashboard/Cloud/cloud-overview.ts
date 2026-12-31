@@ -178,6 +178,7 @@ function environmentFromStack(stackName: string, slug: string, environments: str
 function detail(label: string, value: unknown): DashboardCloudResourceDetail | null {
   if (value === undefined || value === null || value === '')
     return null
+
   return { label, value: String(value) }
 }
 
@@ -191,12 +192,14 @@ const MAX_CLOUD_STATE_FILES = 200
 async function readStateFiles(stateDir: string): Promise<StateFile[]> {
   const directory = join(stateDir, 'state')
   let names: string[] = []
+
   try {
     names = (await readdir(directory)).filter(name => name.endsWith('.json')).sort()
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       return []
+
     throw new Error(`Could not read cloud state directory: ${error instanceof Error ? error.message : String(error)}`)
   }
 
@@ -206,6 +209,7 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
   }
 
   const results: StateFile[] = []
+
   for (const name of names) {
     const path = join(directory, name)
     // A state file that cannot be read stops the page with its name. Leaving
@@ -215,14 +219,17 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
     // or something too large to be one.
     try {
       const metadata = await lstat(path)
+
       if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size > MAX_CLOUD_STATE_BYTES) {
         console.warn(`[dashboard/cloud] Skipping cloud state file ${name}: symlink, invalid, or oversized (${metadata.size} bytes).`)
         continue
       }
+
       const contents = await readFile(path, 'utf8')
       const parsed = JSON.parse(contents)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         throw new TypeError('state root must be an object')
+
       results.push({
         path,
         modifiedAt: metadata.mtime.toISOString(),
@@ -233,6 +240,7 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
       throw new Error(`Could not read cloud state ${name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
   return results
 }
 
@@ -255,6 +263,7 @@ function operationFromState(value: CloudRecord): DashboardCloudOperation | null 
 function operationNeedsAttention(operation: DashboardCloudOperation | null): boolean {
   if (!operation)
     return false
+
   return !['complete', 'completed', 'succeeded', 'success'].includes(operation.status.toLowerCase())
 }
 
@@ -358,6 +367,7 @@ function configuredResources(config: CloudRecord, project: DashboardCloudProject
   }
 
   const dns = record(infrastructure.dns)
+
   if (Object.keys(dns).length) {
     resources.push({
       id: 'network:dns',
@@ -372,6 +382,7 @@ function configuredResources(config: CloudRecord, project: DashboardCloudProject
   }
 
   const loadBalancer = record(infrastructure.loadBalancer)
+
   if (boolean(loadBalancer.enabled)) {
     resources.push({
       id: 'network:load-balancer',
@@ -479,22 +490,26 @@ function serverlessOverview(config: CloudRecord): {
       ))
       links.push({ source: httpId, target: queueId, type: 'uses' })
     }
+
     if (app.assets) {
       const assetsId = add('assets', `${environmentName} assets`, 'assets', 'Static assets published with the application.', details(
         detail('Source', text(app.assets)),
       ))
       links.push({ source: httpId, target: assetsId, type: 'uses' })
     }
+
     if (Object.keys(record(app.database)).length) {
       const databaseId = add('database', `${environmentName} database`, 'database', 'Managed serverless application database.')
       links.push({ source: httpId, target: databaseId, type: 'uses' })
     }
+
     if (Object.keys(record(app.cache)).length) {
       const cacheId = add('cache', `${environmentName} cache`, 'cache', 'Configured application cache.', details(
         detail('Driver', text(record(app.cache).driver)),
       ))
       links.push({ source: httpId, target: cacheId, type: 'uses' })
     }
+
     if (boolean(record(app.firewall).enabled)) {
       const firewallId = add('firewall', `${environmentName} firewall`, 'firewall', 'Managed firewall for the HTTP endpoint.', details(
         detail('Rate limit', number(record(app.firewall).rateLimit)),
@@ -525,6 +540,7 @@ function eventsFromState(files: StateFile[], deployments: DashboardServerDeploym
     const operation = operationFromState(file.value)
     if (!operation || deployments.some(deployment => deployment.stackName === text(file.value.stackName)))
       continue
+
     events.push({
       id: `event:operation:${text(file.value.operationId)}`,
       service: text(file.value.serverName) ?? text(file.value.stackName) ?? 'Cloud operation',
@@ -554,12 +570,14 @@ export async function getDashboardCloudSnapshot(
   }
   const stateFiles = await readStateFiles(dependencies.stateDir ?? cloudStatePath())
   const operations = new Map<string, DashboardCloudOperation>()
+
   for (const file of stateFiles) {
     const operation = operationFromState(file.value)
     const stackName = text(file.value.stackName)
     if (operation && stackName)
       operations.set(stackName, operation)
   }
+
   const deployments = stateFiles
     .map(state => deploymentFromState(
       state,

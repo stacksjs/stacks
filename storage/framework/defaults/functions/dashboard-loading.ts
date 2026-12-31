@@ -50,6 +50,7 @@ export function skeletonRange(count: unknown, max: number = 24): number[] {
   const whole = Math.floor(Number(count))
   if (!Number.isFinite(whole) || whole <= 0)
     return []
+
   return Array.from({ length: Math.min(whole, max) }, (_, index) => index)
 }
 

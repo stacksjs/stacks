@@ -34,11 +34,13 @@ export default new Action({
     const user = await accountHolder(request, 'change the password')
     if (user instanceof Response)
       return user
+
     const password = request.get('password')
     if (typeof password !== 'string' || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH)
       return response.json({ message: PASSWORD_POLICY_MESSAGE, errors: { password: [PASSWORD_POLICY_MESSAGE] } }, { status: 422 })
     if (request.get('password_confirmation') !== password)
       return response.json({ message: 'The passwords do not match.', errors: { password_confirmation: ['The passwords do not match.'] } }, { status: 422 })
+
     const current = request.get('current_password')
     if (current === password)
       return response.json({ message: 'Choose a password different from your current one.', errors: { password: ['Choose a password different from your current one.'] } }, { status: 422 })
@@ -49,6 +51,7 @@ export default new Action({
       ...(keepTokenId !== undefined && { keepTokenId }),
       ...(credential.startsWith('bs1_') && { keepSessionId: credential }),
     })
+
     if (!result.success) {
       if (result.reason === 'invalid-current-password')
         return response.json({ message: 'Your current password is not right.', errors: { current_password: ['Your current password is not right.'] } }, { status: 422 })

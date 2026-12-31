@@ -30,12 +30,14 @@ function getToken(): string {
   const token = process.env.GITHUB_TOKEN
   if (!token)
     throw new Error('GITHUB_TOKEN environment variable is required')
+
   return token
 }
 
 function resolveToken(token?: string): string {
   if (token)
     return token
+
   return getToken()
 }
 
@@ -57,12 +59,15 @@ export function githubHeaders(token?: string, anonymous = false): Record<string,
 function parseRetryAfterMs(header: string | null): number | null {
   if (!header)
     return null
+
   const seconds = Number(header)
   if (Number.isFinite(seconds) && seconds >= 0)
     return seconds * 1000
+
   const dateMs = Date.parse(header)
   if (Number.isFinite(dateMs))
     return Math.max(0, dateMs - Date.now())
+
   return null
 }
 
@@ -78,6 +83,7 @@ function resolveTimeoutMs(timeoutMs?: number): number {
     return DEFAULT_TIMEOUT_MS
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
     throw new Error(`GitHub client timeoutMs must be a positive finite number, got: ${timeoutMs}`)
+
   return timeoutMs
 }
 
@@ -88,6 +94,7 @@ function buildRequestSignal(
   const timeoutSignal = AbortSignal.timeout(resolveTimeoutMs(explicitTimeoutMs))
   if (!callerSignal)
     return timeoutSignal
+
   return AbortSignal.any([callerSignal, timeoutSignal])
 }
 
@@ -96,8 +103,10 @@ async function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<
     await new Promise(resolve => setTimeout(resolve, ms))
     return
   }
+
   if (signal.aborted)
     throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+
   await new Promise<void>((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer)
@@ -119,15 +128,19 @@ function retryDelay(res: Response, attempt: number): number | null {
     || (res.status === 403 && (res.headers.get('x-ratelimit-remaining') === '0' || !!res.headers.get('retry-after')))
   if (!isRateLimit)
     return null
+
   const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'))
   if (retryAfterMs !== null)
     return retryAfterMs
+
   const resetHeader = res.headers.get('x-ratelimit-reset')
+
   if (resetHeader) {
     const resetSec = Number(resetHeader)
     if (Number.isFinite(resetSec))
       return Math.max(0, resetSec * 1000 - Date.now()) + 500
   }
+
   return 1000 * 2 ** attempt
 }
 
@@ -150,6 +163,7 @@ export async function githubRequest(
   const requestSignal = buildRequestSignal(callerSignal, options.timeoutMs)
 
   const mergedHeaders = new Headers(githubHeaders(options.token, options.anonymous))
+
   if (init.headers) {
     const extra = new Headers(init.headers)
     extra.forEach((value, key) => mergedHeaders.set(key, value))
@@ -163,9 +177,11 @@ export async function githubRequest(
   })
   if (response.ok || attempt >= 3 || options.retry === false)
     return response
+
   const waitMs = retryDelay(response, attempt)
   if (waitMs === null || waitMs > MAX_RETRY_DELAY_MS)
     return response
+
   await response.body?.cancel().catch(() => {})
   await sleepWithAbort(waitMs, callerSignal)
   return githubRequest(path, init, options, attempt + 1)
@@ -177,17 +193,21 @@ export async function githubJson<T>(
   options: GitHubClientOptions = {},
 ): Promise<T> {
   const response = await githubRequest(path, init, options)
+
   if (!response.ok) {
     const payload = await response.text()
     let message = payload
+
     try {
       message = (JSON.parse(payload) as { message?: string }).message || payload
     }
     catch {}
     throw new Error(`GitHub API ${response.status}: ${message || response.statusText}`)
   }
+
   if (response.status === 204)
     return undefined as T
+
   return await response.json() as T
 }
 
@@ -212,6 +232,7 @@ export async function ghFetch(url: string, attempt: number = 0, timeoutMs: numbe
   const waitMs = retryDelay(res, attempt)
   if (waitMs === null || waitMs > MAX_RETRY_DELAY_MS)
     return res
+
   await res.body?.cancel().catch(() => {})
   await new Promise(r => setTimeout(r, waitMs))
   return ghFetch(url, attempt + 1, resolvedTimeoutMs)
@@ -224,6 +245,7 @@ export async function ghFetch(url: string, attempt: number = 0, timeoutMs: numbe
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0)
     return []
+
   const concurrency = Number.isFinite(limit)
     ? Math.max(1, Math.floor(limit))
     : limit === Number.POSITIVE_INFINITY
@@ -231,14 +253,17 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (i
       : 1
   const results: R[] = Array.from({ length: items.length })
   let next = 0
+
   async function worker(): Promise<void> {
     while (true) {
       const i = next++
       if (i >= items.length)
         return
+
       results[i] = await fn(items[i]!)
     }
   }
+
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()))
   return results
 }

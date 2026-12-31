@@ -26,6 +26,7 @@ import process from 'node:process'
 const routerEntry = process.env.BENCH_ROUTER_ENTRY ?? 'runtime'
 if (routerEntry !== 'runtime' && routerEntry !== 'root')
   throw new Error(`Unknown benchmark router entry: ${routerEntry}`)
+
 const { createStacksRouter, disableViewRouting, response } = routerEntry === 'root'
   ? await import('@stacksjs/router')
   : await import('@stacksjs/router/runtime')
@@ -38,6 +39,7 @@ const benchmarkFlag = (name: string, fallback: boolean): boolean => {
   if (value == null) return fallback
   if (value === 'true') return true
   if (value === 'false') return false
+
   throw new Error(`${name} must be true or false, received ${value}`)
 }
 const withDb = process.env.BENCH_DB === '1'
@@ -45,10 +47,12 @@ const staticResponse = benchmarkFlag('BENCH_STATIC_RESPONSE', false)
 const sqliteProfile = process.env.BENCH_SQLITE_PROFILE ?? 'stock'
 if (sqliteProfile !== 'stock' && sqliteProfile !== 'wal-full')
   throw new Error(`Unknown benchmark SQLite profile: ${sqliteProfile}`)
+
 if (withDb && sqliteProfile === 'wal-full') {
   const { setConfig } = await import('@stacksjs/query-builder')
   setConfig({ sqlite: { pragmas: ['PRAGMA wal_autocheckpoint = 1000', 'PRAGMA synchronous = FULL'] } })
 }
+
 const scenario = process.env.BENCH_SCENARIO
 const serves = (id: string) => !scenario || scenario === id
 
@@ -113,12 +117,14 @@ if (withDb && serves('db-roundtrip')) {
   // package's boot, and so a machine with no fixture can still run scenarios
   // 1 to 3.
   const { db } = await import('@stacksjs/database/runtime') as any
+
   if (sqliteProfile === 'wal-full') {
     const checkpoint = await db.unsafe('PRAGMA wal_autocheckpoint').execute()
     const synchronous = await db.unsafe('PRAGMA synchronous').execute()
     if (checkpoint[0]?.wal_autocheckpoint !== 1000 || synchronous[0]?.synchronous !== 2)
       throw new Error('Tuned SQLite benchmark requires wal_autocheckpoint=1000 and synchronous=FULL')
   }
+
   const selectItem = db.selectFrom('bench_items').select(['id', 'name']).where('id', '=', 1).limit(1)
   router.get('/bench/db', () => {
     const row = selectItem.executeTakeFirstSync()

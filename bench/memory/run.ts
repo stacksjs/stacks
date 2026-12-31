@@ -58,12 +58,14 @@ function positiveNumber(flag: string, value: string): number {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed <= 0)
     throw new Error(`${flag} must be a positive number`)
+
   return parsed
 }
 
 function positiveInteger(flag: string, value: string): number {
   const parsed = positiveNumber(flag, value)
   if (!Number.isSafeInteger(parsed)) throw new Error(`${flag} must be a safe integer`)
+
   return parsed
 }
 
@@ -85,8 +87,10 @@ export function parseArgs(argv: string[]): Options {
     const next = () => {
       const value = argv[++index]
       if (value == null) throw new Error(`${flag} needs a value`)
+
       return value
     }
+
     switch (flag) {
       case '--targets': options.targets = next().split(','); break
       case '--scenario': options.scenario = next(); break
@@ -135,11 +139,13 @@ interface SelectedTarget extends MemoryProfileTarget {
 function resolveTargets(ids: string[], requestRate?: number): SelectedTarget[] {
   const unknown = ids.filter(id => !TARGETS.some(target => target.id === id))
   if (unknown.length > 0) throw new Error(`Unknown target(s): ${unknown.join(', ')}`)
+
   return ids.map((id) => {
     const target = TARGETS.find(candidate => candidate.id === id)!
     const profile = EQUAL_RATE_API_PROFILE.find(candidate => candidate.targetId === id)
     const rate = requestRate ?? profile?.requestRate
     if (rate == null) throw new Error(`Target '${id}' has no fixed request rate; pass --rate`)
+
     return { target, targetId: id, label: profile?.label ?? target.label, requestRate: rate }
   })
 }
@@ -147,6 +153,7 @@ function resolveTargets(ids: string[], requestRate?: number): SelectedTarget[] {
 function resolveScenario(id: string): Scenario {
   const scenario = SCENARIOS.find(candidate => candidate.id === id)
   if (!scenario) throw new Error(`Unknown scenario: ${id}`)
+
   return scenario
 }
 
@@ -179,8 +186,10 @@ async function sampleLoad(
     if (sample) samples.push(sample)
     await Bun.sleep(intervalMs)
   }
+
   await observed
   if (failure) throw failure
+
   return result!
 }
 
@@ -193,11 +202,13 @@ async function sampleIdle(
 ): Promise<number> {
   const idleStartedAt = performance.now()
   const deadline = idleStartedAt + idleSeconds * 1000
+
   while (performance.now() < deadline) {
     const sample = await takeSample(pid, 'idle', startedAt)
     if (sample) samples.push(sample)
     await Bun.sleep(Math.min(intervalMs, Math.max(0, deadline - performance.now())))
   }
+
   const finalSample = await takeSample(pid, 'idle', startedAt)
   if (finalSample) samples.push(finalSample)
   return idleStartedAt
@@ -384,23 +395,28 @@ async function main(): Promise<void> {
       const { target, requestRate } = selected
       if (unavailableTargets.has(target.id))
         continue
+
       await refreshHostLoad()
       console.error(`\n[memory] === ${selected.label} at ${requestRate.toLocaleString('en-US')} req/s`)
       console.error(`[memory] run ${run}: ${options.loadSeconds}s load, then ${options.idleSeconds}s idle`)
       const result = await measure(target, scenario, driver, options, requestRate)
       await refreshHostLoad()
+
       if ('skipped' in result) {
         if (availableTargets.has(target.id))
           throw new Error(`${target.id} became unavailable after earlier measurements: ${result.skipped}`)
+
         console.error(`[memory] skipped: ${result.skipped}`)
         unavailableTargets.add(target.id)
         targetRows.push({ id: target.id, label: selected.label, requestRate, skipped: result.skipped })
         continue
       }
+
       if (!availableTargets.has(target.id)) {
         availableTargets.add(target.id)
         targetRows.push({ id: target.id, label: selected.label, requestRate })
       }
+
       const rawOutputFile = `raw/${target.id}--run${run}.json`
       const raw: MemoryRawRun = {
         targetId: target.id,

@@ -36,12 +36,15 @@ export function describeRouteHandler(handler: unknown): string {
     return handler
   if (typeof handler === 'function')
     return handler.name ? `${handler.name}()` : 'Closure'
+
   if (handler && typeof handler === 'object') {
     const named = handler as { name?: unknown, constructor?: { name?: string } }
     if (typeof named.name === 'string' && named.name)
       return named.name
+
     return named.constructor?.name && named.constructor.name !== 'Object' ? named.constructor.name : 'Action'
   }
+
   return 'unknown'
 }
 

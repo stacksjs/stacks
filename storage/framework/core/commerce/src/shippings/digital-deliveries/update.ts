@@ -4,6 +4,7 @@ import { asModelRow } from '../../utils/model-row'
 // Import dependencies
 import { formatDate } from '@stacksjs/orm'
 import { digitalDeliveryWriteData } from '../write-data'
+
 type DigitalDeliveryJsonResponse = ModelRow<typeof DigitalDelivery>
 type DigitalDeliveryUpdate = UpdateModelData<typeof DigitalDelivery>
 

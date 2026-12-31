@@ -21,6 +21,7 @@ import { modelAuditsTableSql } from '../trait-tables'
 export async function createModelAuditsTable(): Promise<void> {
   const driver = resolvedDatabaseDriver()
   await db.unsafe(modelAuditsTableSql(sqlHelpers(driver))).execute()
+
   try {
     await db.unsafe(indexSqlForDialect('CREATE INDEX IF NOT EXISTS idx_model_audits_lookup ON model_audits (auditable_type, auditable_id, created_at)', driver)).execute()
   }

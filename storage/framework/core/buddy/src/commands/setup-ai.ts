@@ -115,6 +115,7 @@ function materializeFile(source: string, path: string, options: SetupAiOptions):
 function isFrameworkRepository(root: string): boolean {
   if (!looksLikeFrameworkRepo(root))
     return false
+
   try {
     return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name === 'stacks'
   }
@@ -190,6 +191,7 @@ function ignoredPath(line: string): string | null {
   const rule = line.trim()
   if (!rule || rule.startsWith('#'))
     return null
+
   return rule.replace(/^!/, '').replace(/^(?:\*\*\/|\/)/, '').replace(/\/\*{0,2}$/, '')
 }
 
@@ -219,6 +221,7 @@ export function ignoreGeneratedPath(gitignore: string, path: string): string | n
     return null
 
   const neighbour = named.findIndex(rule => rule !== null && GENERATED_AGENT_PATHS.has(rule))
+
   if (neighbour !== -1) {
     const anchored = lines[neighbour]!.trim().replace(/^!/, '').startsWith('/')
     lines.splice(neighbour, 0, `${anchored ? '/' : ''}${path}`)

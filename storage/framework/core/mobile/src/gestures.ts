@@ -20,6 +20,7 @@ export interface ScrollHost extends EventTarget {
 
 function scrollHost(): ScrollHost | undefined {
   if (typeof window === 'undefined') return undefined
+
   return window as unknown as ScrollHost
 }
 
@@ -31,6 +32,7 @@ export function pageScrollTop(host: ScrollHost | undefined = scrollHost()): numb
   if (!host) return 0
   if (typeof host.scrollY === 'number') return host.scrollY
   if (typeof host.scrollTop === 'number') return host.scrollTop
+
   return host.document?.scrollingElement?.scrollTop ?? 0
 }
 
@@ -40,17 +42,20 @@ export function pageScrollTop(host: ScrollHost | undefined = scrollHost()): numb
  */
 export function observePageScroll(callback: (offset: number) => void, host: ScrollHost | undefined = scrollHost()): () => void {
   if (!host || typeof host.addEventListener !== 'function') return () => {}
+
   let queued = false
   let stopped = false
   let pendingId: ReturnType<typeof setTimeout> | number | null = null
   const useRaf = typeof requestAnimationFrame === 'function'
   const listener = (): void => {
     if (queued || stopped) return
+
     queued = true
     const run = (): void => {
       pendingId = null
       queued = false
       if (stopped) return
+
       callback(pageScrollTop(host))
     }
     pendingId = useRaf ? requestAnimationFrame(run) : setTimeout(run, 16)
@@ -60,6 +65,7 @@ export function observePageScroll(callback: (offset: number) => void, host: Scro
   return () => {
     stopped = true
     queued = false
+
     if (pendingId !== null) {
       if (useRaf && typeof cancelAnimationFrame === 'function')
         cancelAnimationFrame(pendingId as number)
@@ -67,6 +73,7 @@ export function observePageScroll(callback: (offset: number) => void, host: Scro
         clearTimeout(pendingId as ReturnType<typeof setTimeout>)
       pendingId = null
     }
+
     host.removeEventListener('scroll', listener)
   }
 }
@@ -112,6 +119,7 @@ export function pullDistance(scrollTop: number, fingerTravel: number): number {
 export function observePullToRefresh(options: PullToRefreshOptions): () => void {
   const host = options.host ?? scrollHost()
   if (!host || typeof host.addEventListener !== 'function') return () => {}
+
   const threshold = options.threshold ?? 72
 
   let startY: number | null = null
@@ -128,16 +136,19 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
   const report = (distance: number): void => {
     queued = null
     if (stopped) return
+
     options.onPull?.(distance, armed, { bounce: Math.min(distance, Math.max(0, -pageScrollTop(host))) })
   }
   const reportNextFrame = (distance: number): void => {
     const scheduled = queued !== null
     queued = distance
     if (scheduled || stopped) return
+
     const run = (): void => {
       pendingId = null
       if (!stopped && queued !== null) report(queued)
     }
+
     pendingId = useRaf ? requestAnimationFrame(run) : setTimeout(run, 16)
   }
 
@@ -148,15 +159,19 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
 
   const onStart = (event: Event): void => {
     if (refreshing || pageScrollTop(host) > 0) return
+
     startY = touchY(event)
     armed = false
   }
 
   const onMove = (event: Event): void => {
     if (startY === null) return
+
     const y = touchY(event)
     if (y === null) return
+
     const distance = pullDistance(pageScrollTop(host), y - startY)
+
     if (!armed && distance >= threshold) {
       armed = true
       void Promise.resolve(haptics.impact('medium')).catch(() => {})
@@ -164,19 +179,24 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
     else if (armed && distance < threshold * 0.8) {
       armed = false
     }
+
     reportNextFrame(distance)
   }
 
   const onEnd = async (): Promise<void> => {
     if (startY === null) return
+
     startY = null
+
     if (!armed) {
       report(0)
       return
     }
+
     armed = false
     refreshing = true
     report(threshold)
+
     try {
       await options.onRefresh()
     }
@@ -192,6 +212,7 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
   // A cancelled touch (a system gesture took it) never refreshes.
   const onCancel = (): void => {
     if (startY === null) return
+
     startY = null
     armed = false
     report(0)
@@ -204,6 +225,7 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
   return () => {
     stopped = true
     queued = null
+
     if (pendingId !== null) {
       if (useRaf && typeof cancelAnimationFrame === 'function')
         cancelAnimationFrame(pendingId as number)
@@ -211,6 +233,7 @@ export function observePullToRefresh(options: PullToRefreshOptions): () => void 
         clearTimeout(pendingId as ReturnType<typeof setTimeout>)
       pendingId = null
     }
+
     host.removeEventListener('touchstart', onStart)
     host.removeEventListener('touchmove', onMove)
     host.removeEventListener('touchend', onEnd)
@@ -264,6 +287,7 @@ export function observeLargeTitle(element: HTMLElement, options: LargeTitleOptio
     const metrics = largeTitleMetrics(offset, height())
     const key = `${metrics.progress}|${metrics.stretch}`
     if (key === last) return
+
     last = key
     element.style.setProperty('--native-nav-progress', String(metrics.progress))
     element.style.setProperty('--native-nav-stretch', String(metrics.stretch))
@@ -278,6 +302,7 @@ export function observeLargeTitle(element: HTMLElement, options: LargeTitleOptio
  */
 export function resolveScrollHost(selector: string | null | undefined): ScrollHost | undefined {
   if (!selector || typeof window === 'undefined') return undefined
+
   try {
     const found = window.document?.querySelector(selector)
     return found ? found as unknown as ScrollHost : undefined

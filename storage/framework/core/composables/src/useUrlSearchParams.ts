@@ -38,16 +38,19 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
 
   function readParams(): Record<string, string> {
     const result = Object.create(null) as Record<string, string>
+
     if (initialValue) {
       for (const [key, value] of Object.entries(initialValue)) {
         if (!FORBIDDEN_PARAM_KEYS.has(key))
           result[key] = value
       }
     }
+
     if (!win)
       return result
 
     let search = ''
+
     if (mode === 'hash') {
       const hash = win.location.hash
       const idx = hash.indexOf('?')
@@ -73,6 +76,7 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
       return
 
     const searchParams = new URLSearchParams()
+
     for (const [key, value] of Object.entries(params.value)) {
       if (value !== undefined && value !== null && value !== '') {
         searchParams.set(key, value)
@@ -101,6 +105,7 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
   function set(key: string, value: string): void {
     if (FORBIDDEN_PARAM_KEYS.has(key))
       return
+
     const current = Object.assign(Object.create(null) as Record<string, string>, params.value)
     current[key] = value
     params.value = current
@@ -110,6 +115,7 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
   function del(key: string): void {
     if (FORBIDDEN_PARAM_KEYS.has(key))
       return
+
     const current = Object.assign(Object.create(null) as Record<string, string>, params.value)
     delete current[key]
     params.value = current
@@ -130,6 +136,7 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
 
     win.addEventListener('popstate', onPopState)
     win.addEventListener('hashchange', onHashChange)
+
     try {
       onUnmounted(() => {
         win.removeEventListener('popstate', onPopState)

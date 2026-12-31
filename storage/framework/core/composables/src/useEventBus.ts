@@ -37,6 +37,7 @@ const buses = new Map<string | symbol, Set<EventBusListener<never>>>()
  */
 export function useEventBus<T>(key: EventBusKey<T>): UseEventBusReturn<T>
 export function useEventBus<T = unknown>(key: string | symbol): UseEventBusReturn<T>
+
 export function useEventBus<T = unknown>(key: string | symbol | EventBusKey<T>): UseEventBusReturn<T> {
   const mapKey = key as string | symbol
   if (!buses.has(mapKey))
@@ -61,8 +62,10 @@ export function useEventBus<T = unknown>(key: string | symbol | EventBusKey<T>):
 
   function emit(event: T): void
   function emit(...args: EventBusEmitArgs<T>): void
+
   function emit(...args: unknown[]): void {
     const event = args[0] as never
+
     for (const listener of [...listeners]) {
       if (listeners.has(listener))
         listener(event)

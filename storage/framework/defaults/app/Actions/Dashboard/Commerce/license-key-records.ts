@@ -43,6 +43,7 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   const value = commerceNumber(input, source, field, { integer: true, min: 1 })
   if (!Number.isSafeInteger(value))
     throw new TypeError(`${source}.${field} must be a safe positive integer.`)
+
   return value
 }
 
@@ -126,10 +127,13 @@ export function indexLicenseKeyOptions(
   options: LicenseKeyRelatedSummary[],
 ): Map<number, LicenseKeyRelatedSummary> {
   const result = new Map<number, LicenseKeyRelatedSummary>()
+
   for (const option of options) {
     if (result.has(option.id))
       throw new TypeError(`Duplicate relationship option ${option.id}.`)
+
     result.set(option.id, option)
   }
+
   return result
 }

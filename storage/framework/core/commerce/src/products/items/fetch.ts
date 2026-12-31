@@ -1,4 +1,5 @@
 import type { ModelRow, Product } from '@stacksjs/orm'
+
 type ProductJsonResponse = ModelRow<typeof Product>
 import { db, sql } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../../utils/model-row'
@@ -278,6 +279,7 @@ export async function fetchTopProducts(limit: number = 5): Promise<TopProductRow
     if (error instanceof Error) {
       throw new TypeError(`Failed to fetch top products: ${error.message}`)
     }
+
     throw error
   }
 }

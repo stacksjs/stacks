@@ -18,6 +18,7 @@ export function normalizeHandle(raw: string): string {
   // A bare 10-digit number is North American; Messages stores it with +1.
   if (digits.length === 10)
     return `+1${digits}`
+
   return `+${digits}`
 }
 
@@ -35,5 +36,6 @@ export function formatHandle(handle: string): string {
   const nanp = handle.match(/^\+1(\d{3})(\d{3})(\d{4})$/)
   if (nanp)
     return `+1 (${nanp[1]}) ${nanp[2]}-${nanp[3]}`
+
   return handle
 }

@@ -54,6 +54,7 @@ export const SNIFF_BYTES = 12
 function startsWith(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
   if (bytes.length < offset + signature.length)
     return false
+
   return signature.every((byte, index) => bytes[offset + index] === byte)
 }
 
@@ -78,6 +79,7 @@ export function sniffImageType(bytes: Uint8Array): FeedbackAttachmentType | null
   // GIF87a and GIF89a share these four.
   if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38]))
     return 'image/gif'
+
   return null
 }
 

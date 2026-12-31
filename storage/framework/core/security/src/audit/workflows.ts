@@ -22,13 +22,17 @@ export function scanWorkflow(path: string, text: string): Finding[] {
   // Without a top-level `permissions:`, every job that has none gets the repository's default token scope.
   if (!lines.some(line => /^permissions\s*:/.test(line))) {
     const jobsAt = lines.findIndex(line => /^jobs\s*:/.test(line))
+
     if (jobsAt >= 0) {
       const unscoped: string[] = []
       let current: { name: string, scoped: boolean } | null = null
       const close = () => { if (current && !current.scoped) unscoped.push(current.name) }
+
       for (const line of lines.slice(jobsAt + 1)) {
         if (/^\S/.test(line) && line.trim() && !line.startsWith('#')) break
+
         const job = /^ {2}([\w-]+)\s*:/.exec(line)
+
         if (job) {
           close()
           current = { name: job[1]!, scoped: false }
@@ -37,6 +41,7 @@ export function scanWorkflow(path: string, text: string): Finding[] {
           current.scoped = true
         }
       }
+
       close()
       if (unscoped.length)
         findings.push({ rule: 'workflow/default-permissions', check: 'workflows', severity: 'low', title: `No \`permissions:\` for ${unscoped.length === 1 ? `job ${unscoped[0]}` : `${unscoped.length} jobs`}, so they get the repository's default token scope`, file: path, line: jobsAt + 1, detail: unscoped.join(', '), fix: 'Add `permissions: { contents: read }` at the top of the workflow and widen it per job.' })
@@ -44,13 +49,16 @@ export function scanWorkflow(path: string, text: string): Finding[] {
   }
 
   let runIndent = -1
+
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!
     if (!line.trim() || line.trimStart().startsWith('#')) continue
+
     const indent = indentOf(line)
     if (runIndent >= 0 && indent <= runIndent) runIndent = -1
 
     const runMatch = /^(\s*)(?:-\s+)?run\s*:\s*(.*)$/.exec(line)
+
     if (runMatch) {
       runIndent = (runMatch[1] ?? '').length + (line.includes('- run') ? 2 : 0)
       const inline = runMatch[2] ?? ''
@@ -58,6 +66,7 @@ export function scanWorkflow(path: string, text: string): Finding[] {
       if (/echo\s+["']?\$\{\{\s*secrets\.[^|>]*$/.test(inline)) add('workflow/secret-echo', 'high', 'A secret is echoed into the log', index, 'Never print secrets; pass them as environment variables to the command that needs them.')
       continue
     }
+
     if (runIndent >= 0 && indent > runIndent) {
       if (UNTRUSTED.test(line)) add('workflow/script-injection', 'high', 'Untrusted text is pasted into a shell command', index, 'Pass it as an environment variable (env: TITLE: ${{ … }}) and use "$TITLE" in the script.')
       if (/echo\s+["']?\$\{\{\s*secrets\.[^|>]*$/.test(line)) add('workflow/secret-echo', 'high', 'A secret is echoed into the log', index, 'Never print secrets; pass them as environment variables to the command that needs them.')
@@ -70,5 +79,6 @@ export function scanWorkflow(path: string, text: string): Finding[] {
     if (uses && !uses[1]!.startsWith('./') && /^(?:main|master|HEAD|latest)$/.test(uses[2]!))
       add('workflow/moving-action-ref', 'medium', `Action ${uses[1]} follows a branch, so its code can change under you`, index, 'Pin a release tag or a commit SHA.')
   }
+
   return findings
 }

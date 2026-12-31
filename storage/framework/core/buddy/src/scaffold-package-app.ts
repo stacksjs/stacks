@@ -80,13 +80,16 @@ export const FRAMEWORK_ONLY_PATHS = [
 /** Remove {@link FRAMEWORK_ONLY_PATHS}; returns the ones that were there. */
 export function pruneFrameworkOnlyFiles(root: string): string[] {
   const removed: string[] = []
+
   for (const path of [...FRAMEWORK_ONLY_PATHS, 'logsmith.config.ts']) {
     const full = join(root, path)
     if (!existsSync(full))
       continue
+
     rmSync(full, { recursive: true, force: true })
     removed.push(path)
   }
+
   return removed
 }
 
@@ -140,6 +143,7 @@ export function appPackageScripts(scripts: Record<string, string>): ScriptChange
     }
 
     const replacement = APP_SCRIPTS[name]
+
     if (replacement !== undefined && replacement !== command) {
       next[name] = replacement
       rewritten.push(name)
@@ -164,21 +168,26 @@ export function applyAppPackageScripts(root: string): ScriptChanges {
 
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as { scripts?: Record<string, string> }
   const changes = appPackageScripts(pkg.scripts ?? {})
+
   if (changes.removed.length > 0 || changes.rewritten.length > 0) {
     pkg.scripts = changes.scripts
     writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
   }
 
   const frameworkFile = join(root, 'storage/framework/package.json')
+
   if (existsSync(frameworkFile)) {
     const framework = JSON.parse(readFileSync(frameworkFile, 'utf8')) as { scripts?: Record<string, string> }
     let touched = false
+
     for (const [name, command] of Object.entries(framework.scripts ?? {})) {
       if (!/\.\/scripts\/publish|\.\/core\b/.test(command))
         continue
+
       delete framework.scripts![name]
       touched = true
     }
+
     if (touched)
       writeFileSync(frameworkFile, `${JSON.stringify(framework, null, 2)}\n`)
   }
@@ -208,12 +217,14 @@ export const STX_RUNTIME_PACKAGES: readonly string[] = ['@stacksjs/stx', '@stack
 export function appPackageOverrides(overrides: Record<string, unknown>): { overrides: Record<string, unknown>, removed: string[] } {
   const next: Record<string, unknown> = {}
   const removed: string[] = []
+
   for (const [name, rule] of Object.entries(overrides)) {
     if (STX_RUNTIME_PACKAGES.includes(name))
       removed.push(name)
     else
       next[name] = rule
   }
+
   return { overrides: next, removed }
 }
 
@@ -222,9 +233,11 @@ export function applyAppPackageOverrides(root: string): string[] {
   const file = join(root, 'package.json')
   if (!existsSync(file))
     return []
+
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as { overrides?: Record<string, unknown> }
   if (!pkg.overrides || typeof pkg.overrides !== 'object' || Array.isArray(pkg.overrides))
     return []
+
   const { overrides, removed } = appPackageOverrides(pkg.overrides)
   if (removed.length === 0)
     return []
@@ -253,12 +266,14 @@ export function stripFrameworkManifestCredits(root: string): string[] {
   const manifests: string[] = []
   const walk = (dir: string): void => {
     let entries
+
     try {
       entries = readdirSync(dir, { withFileTypes: true })
     }
     catch {
       return
     }
+
     for (const entry of entries) {
       const full = join(dir, entry.name)
       // The vendored framework packages are the framework's own, credits and
@@ -272,16 +287,19 @@ export function stripFrameworkManifestCredits(root: string): string[] {
   walk(framework)
 
   const touched: string[] = []
+
   for (const file of manifests) {
     const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     const present = FRAMEWORK_CREDIT_KEYS.filter(key => key in pkg)
     if (present.length === 0)
       continue
+
     for (const key of present)
       delete pkg[key]
     writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
     touched.push(relative(root, file))
   }
+
   return touched
 }
 
@@ -299,16 +317,20 @@ const CORE_CONTENT_PATHS: Array<{ file: string, from: string, to: string }> = [
 
 export function rewriteCoreContentPaths(root: string): string[] {
   const touched: string[] = []
+
   for (const { file, from, to } of CORE_CONTENT_PATHS) {
     const full = join(root, file)
     if (!existsSync(full))
       continue
+
     const raw = readFileSync(full, 'utf8')
     if (!raw.includes(from))
       continue
+
     writeFileSync(full, raw.replaceAll(from, to))
     touched.push(file)
   }
+
   return touched
 }
 
@@ -358,8 +380,10 @@ export function applyPackageAppTsconfig(root: string, options: { extendPackagedD
       /("extends"\s*:\s*")(?:\.\/)?storage\/framework\/tsconfig\.app\.json(")/,
       `$1${PACKAGED_FRAMEWORK_TSCONFIG}$2`,
     )
+
     if (updated !== raw) {
       writeFileSync(tsconfigPath, updated)
+
       for (const file of [
         'storage/framework/tsconfig.app.json',
         'storage/framework/tsconfig.base.json',
@@ -369,6 +393,7 @@ export function applyPackageAppTsconfig(root: string, options: { extendPackagedD
         if (existsSync(full))
           rmSync(full, { force: true })
       }
+
       migrateAppPathAliases(root)
       return true
     }
@@ -419,6 +444,7 @@ export function dropFrameworkWorkspace(root: string): boolean {
   writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
 
   const lockFile = join(root, 'bun.lock')
+
   if (existsSync(lockFile)) {
     const lock = readFileSync(lockFile, 'utf8')
     const pruned = lock
@@ -441,10 +467,12 @@ export function dropFrameworkWorkspace(root: string): boolean {
  */
 export function prunePackagedFrameworkFiles(root: string): string[] {
   const removed: string[] = []
+
   for (const rel of PACKAGED_FRAMEWORK_PATHS) {
     const full = join(root, rel)
     if (!existsSync(full))
       continue
+
     rmSync(full, { recursive: true, force: true })
     removed.push(rel)
   }
@@ -454,6 +482,7 @@ export function prunePackagedFrameworkFiles(root: string): string[] {
 
   const gitignorePath = join(root, '.gitignore')
   const raw = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : ''
+
   if (!raw.split('\n').some(line => line.trim() === SERVER_GITIGNORE_ENTRY)) {
     const block = `\n# Staged on demand from @stacksjs/defaults by \`buddy build:server\`.\n${SERVER_GITIGNORE_ENTRY}\n`
     appendFileSync(gitignorePath, `${raw.endsWith('\n') || raw === '' ? '' : '\n'}${block}`)
@@ -472,6 +501,7 @@ const SCANNED_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.stx'
 
 function projectSources(dir: string): string[] {
   let entries
+
   try {
     entries = readdirSync(dir, { withFileTypes: true })
   }
@@ -485,6 +515,7 @@ function projectSources(dir: string): string[] {
       // A nested clone has a .git directory; an agent worktree has a .git
       // file. Both own their imports independently of the parent application.
       return SKIPPED_DIRECTORIES.has(entry.name) || existsSync(join(full, '.git')) ? [] : projectSources(full)
+
     return entry.isFile() && SCANNED_EXTENSIONS.has(extname(entry.name)) ? [full] : []
   })
 }
@@ -504,6 +535,7 @@ const DEFAULTS_IMPORT = /(\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*impor
 export function defaultsSpecifier(rest: string, hasFile: (path: string) => boolean = () => false): string {
   if (!extname(rest) && hasFile(`${rest}.ts`))
     return `@stacksjs/defaults/${rest}.ts`
+
   return `@stacksjs/defaults/${rest}`
 }
 
@@ -568,16 +600,20 @@ const DEFAULTS_MODULE_PATHS: Array<{ file: string, from: string, to: string }> =
 
 export function rewriteDefaultsModulePaths(root: string): string[] {
   const touched: string[] = []
+
   for (const { file, from, to } of DEFAULTS_MODULE_PATHS) {
     const full = join(root, file)
     if (!existsSync(full))
       continue
+
     const raw = readFileSync(full, 'utf8')
     if (!raw.includes(from))
       continue
+
     writeFileSync(full, raw.replaceAll(from, to))
     touched.push(file)
   }
+
   return touched
 }
 
@@ -597,6 +633,7 @@ export function ignoreDefaults(root: string): boolean {
   const raw = existsSync(file) ? readFileSync(file, 'utf8') : ''
   if (ignoresDefaults(raw))
     return false
+
   appendFileSync(file, `${raw.endsWith('\n') || raw === '' ? '' : '\n'}${GITIGNORE_BLOCK}`)
   return true
 }
@@ -605,9 +642,11 @@ export function unignoreDefaults(root: string): boolean {
   const file = join(root, '.gitignore')
   if (!existsSync(file))
     return false
+
   const raw = readFileSync(file, 'utf8')
   if (!ignoresDefaults(raw))
     return false
+
   writeFileSync(file, raw.replace(GITIGNORE_BLOCK, '').split('\n').filter(line => line.trim() !== GITIGNORE_ENTRY).join('\n'))
   return true
 }
@@ -638,8 +677,10 @@ export function adoptPackagedDefaults(root: string): AdoptedDefaults {
 
   const tree = join(root, VENDORED_DEFAULTS)
   let removedTree = false
+
   try {
     const stat = lstatSync(tree)
+
     if (stat.isDirectory()) {
       rmSync(tree, { recursive: true, force: true })
       removedTree = true

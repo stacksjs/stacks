@@ -25,6 +25,7 @@ export async function safeWebhookDispatch(input: {
   now?: Date
   fetchImpl?: typeof fetch
 }): Promise<SafeWebhookDeliveryReceipt> {
+
   const timestamp = Math.floor((input.now ?? new Date()).getTime() / 1000)
   const body = canonicalSecurityJson(input.payload)
   const digest = createHmac('sha256', input.secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')

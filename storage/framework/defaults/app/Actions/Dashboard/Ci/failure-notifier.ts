@@ -39,6 +39,7 @@ async function loadPreviousStates(): Promise<Map<string, PreviousRunState>> {
   ).execute() as unknown as CiRunStateRow[]
 
   const map = new Map<string, PreviousRunState>()
+
   for (const r of rows ?? []) {
     map.set(r.repo_full_name, {
       repoFullName: r.repo_full_name,
@@ -47,6 +48,7 @@ async function loadPreviousStates(): Promise<Map<string, PreviousRunState>> {
       lastNotifiedAt: r.last_notified_at,
     })
   }
+
   return map
 }
 
@@ -57,7 +59,9 @@ async function loadPreviousStates(): Promise<Map<string, PreviousRunState>> {
  */
 async function upsertSnapshotStates(snapshot: DashboardData): Promise<void> {
   if (!snapshot.repos?.length) return
+
   const nowIso = new Date().toISOString()
+
   for (const r of snapshot.repos) {
     const runId = parseRunIdFromUrl(r.runUrl)
     // Two-step upsert, which avoids the dialect-specific ON CONFLICT
@@ -73,6 +77,7 @@ async function upsertSnapshotStates(snapshot: DashboardData): Promise<void> {
       `SELECT repo_full_name FROM ci_run_states WHERE repo_full_name = ${param(1)} LIMIT 1`,
       [r.fullName],
     ).execute() as Array<{ repo_full_name: string }>
+
     if (existing?.length) {
       await db.updateTable('ci_run_states').set({
         last_conclusion: r.conclusion ?? r.status,
@@ -96,7 +101,9 @@ async function upsertSnapshotStates(snapshot: DashboardData): Promise<void> {
 /** Bump `last_notified_at` for the repos we just fired on. */
 async function markNotified(transitions: FailedTransition[]): Promise<void> {
   if (!transitions.length) return
+
   const nowIso = new Date().toISOString()
+
   for (const t of transitions) {
     await db.updateTable('ci_run_states')
       .set({ last_notified_at: nowIso })
@@ -107,8 +114,10 @@ async function markNotified(transitions: FailedTransition[]): Promise<void> {
 
 function parseRunIdFromUrl(runUrl: string | null): number | null {
   if (!runUrl) return null
+
   const match = runUrl.match(/\/actions\/runs\/(\d+)/)
   if (!match) return null
+
   const id = Number(match[1])
   return Number.isFinite(id) ? id : null
 }
@@ -205,6 +214,7 @@ export async function runCiFailureNotifier(snapshot: DashboardData): Promise<voi
             console.warn('[ci-failure-notifier] chat broadcast failed:', err)
           }
         }
+
         if (recipientChannels.length > 0 && recipients.length > 0) {
           for (const r of recipients) {
             try {

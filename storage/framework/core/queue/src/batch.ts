@@ -297,6 +297,7 @@ export class PendingBatch {
 
     // Testing fake mode: record batch without touching DB/Redis
     const { isFaked, getFakeQueue } = await import('./testing')
+
     if (isFaked()) {
       getFakeQueue()?.recordBatch(
         this.jobs.map(entry => ({
@@ -359,6 +360,7 @@ export class PendingBatch {
     for (let i = 0; i < this.jobs.length; i++) {
       const entry = this.jobs[i]
       if (!entry) continue
+
       const { job, payload } = entry
       const jobPayload = batchMemberPayload(payload, batchId, i)
 
@@ -470,6 +472,7 @@ export class DispatchedBatch {
   async completedJobs(): Promise<number> {
     const record = await this.fresh()
     if (!record) return 0
+
     return record.total_jobs - record.pending_jobs
   }
 
@@ -479,6 +482,7 @@ export class DispatchedBatch {
   async progress(): Promise<number> {
     const record = await this.fresh()
     if (!record || record.total_jobs === 0) return 0
+
     const completed = record.total_jobs - record.pending_jobs
     return Math.round((completed / record.total_jobs) * 100)
   }
@@ -513,6 +517,7 @@ export class DispatchedBatch {
   async failedJobIds(): Promise<string[]> {
     const record = await this.fresh()
     if (!record) return []
+
     try {
       return JSON.parse(record.failed_job_ids || '[]')
     }
@@ -540,6 +545,7 @@ export class DispatchedBatch {
 
     // Run finally callbacks once, then clean up in-memory callbacks
     const callbacks = getBatchCallbacks(this.id)
+
     if (callbacks) {
       for (const cb of callbacks.finallyCallbacks) {
         try {
@@ -549,6 +555,7 @@ export class DispatchedBatch {
           log.error(`[Batch] Error in finally callback for batch ${this.id}:`, e)
         }
       }
+
       removeBatchCallbacks(this.id)
     }
 
@@ -578,9 +585,11 @@ export class DispatchedBatch {
 
     // Dispatch the new jobs
     const options = JSON.parse(record.options || '{}')
+
     for (let i = 0; i < batchableJobs.length; i++) {
       const entry = batchableJobs[i]
       if (!entry) continue
+
       const { job, payload } = entry
       const jobPayload = batchMemberPayload(payload, this.id, record.total_jobs + i)
 
@@ -639,6 +648,7 @@ export class Batch {
   static async find(id: string): Promise<DispatchedBatch | null> {
     const record = await getBatchRecord(id)
     if (!record) return null
+
     return new DispatchedBatch(id)
   }
 
@@ -706,6 +716,7 @@ async function getBatchStoreDriver(): Promise<string> {
   catch {
     // Config unavailable before bootstrap - fall back to queue driver.
   }
+
   return getQueueDriver()
 }
 
@@ -714,6 +725,7 @@ async function resolveBatchRedisKeys(): Promise<{ prefix: string, index: string 
     const { queue: queueConfig } = await import('@stacksjs/config')
     const rawPrefix = (queueConfig as { batching?: { prefix?: string } } | undefined)?.batching?.prefix
       ?? (queueConfig as { connections?: { redis?: { prefix?: string } } } | undefined)?.connections?.redis?.prefix
+
     if (typeof rawPrefix === 'string' && rawPrefix.trim()) {
       const normalized = rawPrefix.trim().endsWith(':') ? rawPrefix.trim() : `${rawPrefix.trim()}:`
       return { prefix: `${normalized}batch:`, index: `${normalized}batches` }
@@ -722,6 +734,7 @@ async function resolveBatchRedisKeys(): Promise<{ prefix: string, index: string 
   catch {
     // Fall back to default prefix.
   }
+
   return { prefix: REDIS_BATCH_PREFIX, index: REDIS_BATCH_INDEX }
 }
 
@@ -739,6 +752,7 @@ function forgetBatchOnRollback(batchId: string, store: BatchStore): void {
   // Runs after the callback above on a commit, and alone on a rollback.
   enqueueAfterTransaction(async () => {
     if (committed) return
+
     removeBatchCallbacks(batchId)
     if (store === 'redis')
       await deleteBatchFromRedis(batchId)
@@ -753,6 +767,7 @@ async function ifBatchTableExists<T>(run: () => Promise<T>, empty: T): Promise<T
   catch (error) {
     if (isMissingTableError(error))
       return empty
+
     throw error
   }
 }
@@ -772,7 +787,9 @@ async function ifBatchTableExists<T>(run: () => Promise<T>, empty: T): Promise<T
 async function locateBatch(id: string): Promise<BatchStore | null> {
   if (await getBatchStoreDriver() !== 'redis')
     return 'database'
+
   let unreachable: { error: unknown } | undefined
+
   try {
     const { prefix } = await resolveBatchRedisKeys()
     if (await withBatchRedis(client => client.hget(`${prefix}${id}`, 'id')))
@@ -781,10 +798,12 @@ async function locateBatch(id: string): Promise<BatchStore | null> {
   catch (error) {
     unreachable = { error }
   }
+
   if (await ifBatchTableExists(() => getBatchFromDatabase(id), null))
     return 'database'
   if (unreachable)
     throw unreachable.error
+
   return null
 }
 
@@ -793,6 +812,7 @@ async function storeBatchRecord(record: BatchRecord): Promise<BatchStore> {
     await storeBatchInDatabase(record)
     return 'database'
   }
+
   try {
     await storeBatchInRedis(record)
     return 'redis'
@@ -806,6 +826,7 @@ async function storeBatchRecord(record: BatchRecord): Promise<BatchStore> {
       log.error(`[Batch] The database could not stand in for Redis for batch ${record.id}:`, fallbackError)
       throw error
     }
+
     log.warn(`[Batch] Redis is unreachable, so batch ${record.id} is kept in the database: ${(error as Error)?.message}`)
     return 'database'
   }
@@ -814,12 +835,14 @@ async function storeBatchRecord(record: BatchRecord): Promise<BatchStore> {
 async function getBatchRecord(id: string): Promise<BatchRecord | null> {
   const store = await locateBatch(id)
   if (!store) return null
+
   return store === 'redis' ? getBatchFromRedis(id) : getBatchFromDatabase(id)
 }
 
 async function getAllBatchRecords(): Promise<BatchRecord[]> {
   if (await getBatchStoreDriver() !== 'redis')
     return getAllBatchesFromDatabase()
+
   const stored = await getAllBatchesFromRedis()
   const stoodIn = await ifBatchTableExists(getAllBatchesFromDatabase, [])
   const known = new Set(stored.map(record => record.id))
@@ -865,6 +888,7 @@ async function incrementBatchCounters(id: string, delta: number): Promise<boolea
   const store = await locateBatch(id)
   if (!store)
     return false
+
   if (store === 'redis') {
     const { prefix } = await resolveBatchRedisKeys()
     await withBatchRedis(async (client) => {
@@ -928,6 +952,7 @@ async function deleteBatchRecord(id: string): Promise<void> {
 async function pruneBatchRecords(olderThanHours: number): Promise<number> {
   if (await getBatchStoreDriver() !== 'redis')
     return pruneBatchesFromDatabase(olderThanHours)
+
   return await pruneBatchesFromRedis(olderThanHours)
     + await ifBatchTableExists(() => pruneBatchesFromDatabase(olderThanHours), 0)
 }
@@ -1133,6 +1158,7 @@ const batchRedisClients = new Map<string, Promise<RedisClient>>()
 async function getSharedBatchRedis(): Promise<{ url: string, client: RedisClient }> {
   const url = await batchRedisUrl()
   let pending = batchRedisClients.get(url)
+
   if (!pending) {
     pending = (async () => {
       const client = new RedisClient(url)
@@ -1142,14 +1168,17 @@ async function getSharedBatchRedis(): Promise<{ url: string, client: RedisClient
       batchRedisClients.delete(url)
       throw err
     })
+
     batchRedisClients.set(url, pending)
   }
+
   const client = await pending
   return { url, client }
 }
 
 function evictSharedBatchRedis(url: string, client?: RedisClient): void {
   batchRedisClients.delete(url)
+
   if (client) {
     try {
       client.close()
@@ -1187,6 +1216,7 @@ export function batchRecordToHash(record: BatchRecord): Record<string, string> {
 
 async function withBatchRedis<T>(fn: (client: RedisClient) => Promise<T>): Promise<T> {
   const { url, client } = await getSharedBatchRedis()
+
   try {
     return await fn(client)
   }
@@ -1305,6 +1335,7 @@ async function cancelBatchInRedis(id: string): Promise<boolean> {
     const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
     if (!claimed)
       return false
+
     await client.hset(key, {
       cancelled_at: now,
       finished_at: now,
@@ -1323,6 +1354,7 @@ async function pruneBatchesFromRedis(olderThanHours: number): Promise<number> {
         ? (batch.finished_at.endsWith('Z') ? batch.finished_at : `${batch.finished_at}Z`)
         : `${batch.finished_at.replace(' ', 'T')}Z`
       const finishedTime = new Date(iso).getTime()
+
       if (Number.isFinite(finishedTime) && finishedTime < cutoff) {
         await deleteBatchFromRedis(batch.id)
         pruned++
@@ -1344,10 +1376,12 @@ async function pruneBatchesFromRedis(olderThanHours: number): Promise<number> {
  */
 function parsePersistentHandler(raw: string | null | undefined): PersistentBatchHandler | null {
   if (!raw) return null
+
   try {
     const parsed = JSON.parse(raw)
     if (parsed && (parsed.kind === 'job' || parsed.kind === 'module'))
       return parsed as PersistentBatchHandler
+
     log.warn(`[Batch] handler JSON has unknown kind '${(parsed as { kind?: unknown })?.kind}' - skipping`)
     return null
   }
@@ -1378,6 +1412,7 @@ function resolveSafePersistentModule(specifier: string): string | null {
   // Refuse URL schemes (data:, file:, http:, node:, bun:) and parent traversal.
   if (/^[a-z][a-z0-9+.-]*:/i.test(specifier))
     return null
+
   const segments = specifier.split('/')
   if (segments.includes('..'))
     return null
@@ -1388,6 +1423,7 @@ function resolveSafePersistentModule(specifier: string): string | null {
     : resolve(root, specifier)
   if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
     return null
+
   return resolved
 }
 
@@ -1408,24 +1444,31 @@ async function firePersistentHandler(
     // kind === 'module' — import + invoke. The user's handler signature
     // is `(payload, batchId): unknown`. We swallow the return value.
     const moduleSpec = resolveSafePersistentModule(handler.module)
+
     if (!moduleSpec) {
       log.warn(`[Batch] refused unsafe persistent handler module specifier: ${handler.module}`)
       return
     }
+
     if (!handler.export || handler.export === '__proto__' || handler.export === 'constructor' || handler.export === 'prototype') {
       log.warn(`[Batch] refused unsafe persistent handler export name: ${handler.export}`)
       return
     }
+
     const mod = await import(moduleSpec).catch((err) => {
       log.warn(`[Batch] persistent handler module not found: ${handler.module} (${(err as Error).message})`)
       return null
     })
+
     if (!mod) return
+
     const fn = Object.hasOwn(mod, handler.export) ? (mod as Record<string, unknown>)[handler.export] : undefined
+
     if (typeof fn !== 'function') {
       log.warn(`[Batch] persistent handler export '${handler.export}' is not a function on ${handler.module}`)
       return
     }
+
     await (fn as (payload: unknown, batchId: string) => unknown)(handler.payload, batchId)
   }
   catch (err) {
@@ -1519,11 +1562,13 @@ export async function recordBatchJobCompletion(batchId: string): Promise<void> {
     // be empty here but the persistent handler columns still tell
     // us what to fire (stacksjs/stacks#1883).
     const freshRecord = await getBatchRecord(batchId)
+
     if (!freshRecord) {
       removeBatchCallbacks(batchId)
       log.info(`[Batch] Batch ${batchId} finished (record vanished)`)
       return
     }
+
     const opts = JSON.parse(freshRecord.options || '{}')
     const hasFailed = (freshRecord.failed_jobs || 0) > 0
     const succeeded = !hasFailed || opts.allowFailures
@@ -1565,6 +1610,7 @@ export async function recordBatchJobCompletion(batchId: string): Promise<void> {
       const catchHandler = parsePersistentHandler(freshRecord.catch_handler)
       if (catchHandler) await firePersistentHandler(catchHandler, batchId)
     }
+
     const finallyHandler = parsePersistentHandler(freshRecord.finally_handler)
     if (finallyHandler) await firePersistentHandler(finallyHandler, batchId)
 
@@ -1579,22 +1625,27 @@ export async function recordBatchJobCompletion(batchId: string): Promise<void> {
 export async function recordBatchJobFailure(batchId: string, jobId: string, error: Error): Promise<void> {
   const record = await getBatchRecord(batchId)
   if (!record) return
+
   const opts = JSON.parse(record.options || '{}')
   const dispatched = new DispatchedBatch(batchId)
   const callbacks = getBatchCallbacks(batchId)
 
   let completed = false
+
   if (await locateBatch(batchId) === 'redis') {
     completed = await decrementBatchInRedis(batchId, true, !!opts.allowFailures)
     const fresh = await getBatchRecord(batchId)
+
     if (fresh) {
       let failedIds: string[] = []
+
       try {
         failedIds = JSON.parse(fresh.failed_job_ids || '[]')
       }
       catch {
         failedIds = []
       }
+
       failedIds.push(jobId)
       await updateBatchInRedis(batchId, { failed_job_ids: JSON.stringify(failedIds) })
     }
@@ -1635,14 +1686,17 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
   // we accept the minor race rather than a schema change.
   try {
     const fresh = await getBatchRecord(batchId)
+
     if (fresh) {
       let failedIds: string[] = []
+
       try {
         failedIds = JSON.parse(fresh.failed_job_ids || '[]')
       }
       catch {
         failedIds = []
       }
+
       failedIds.push(jobId)
       await updateBatchRecord(batchId, { failed_job_ids: JSON.stringify(failedIds) })
     }
@@ -1717,6 +1771,7 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
         }
       }
     }
+
     for (const cb of callbacks.finallyCallbacks) {
       try {
         await cb(dispatched)
@@ -1725,10 +1780,12 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
         log.error(`[Batch] Error in finally callback for batch ${batchId}:`, e)
       }
     }
+
     removeBatchCallbacks(batchId)
   }
 
   const freshRecord = await getBatchRecord(batchId)
+
   if (freshRecord) {
     if (succeeded) {
       const thenHandler = parsePersistentHandler(freshRecord.then_handler)
@@ -1738,6 +1795,7 @@ export async function recordBatchJobFailure(batchId: string, jobId: string, erro
       const catchHandler = parsePersistentHandler(freshRecord.catch_handler)
       if (catchHandler) await firePersistentHandler(catchHandler, batchId)
     }
+
     const finallyHandler = parsePersistentHandler(freshRecord.finally_handler)
     if (finallyHandler) await firePersistentHandler(finallyHandler, batchId)
   }

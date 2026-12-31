@@ -13,6 +13,7 @@ function describe(value: unknown): string {
     return value
   if (value instanceof Error)
     return `${value.name}: ${value.message}`
+
   try {
     return JSON.stringify(redact(value)) ?? String(value)
   }
@@ -34,6 +35,7 @@ export function addMessage(message: unknown, label?: string, level: MessageLevel
   const collection = currentCollection()
   if (!collection)
     return
+
   collection.push<MessageEntry>('messages', {
     level,
     label,
@@ -66,11 +68,14 @@ export function startMeasure(name: string, label?: string): void {
   const collection = currentCollection()
   if (!collection)
     return
+
   let open = collection.get<OpenMeasures>('measures:open')
+
   if (!open) {
     open = new Map()
     collection.set('measures:open', open)
   }
+
   const stack = open.get(name) ?? []
   stack.push({ label: label ?? name, start: collection.elapsed() })
   open.set(name, stack)
@@ -83,6 +88,7 @@ export function stopMeasure(name: string): void {
   const started = stack?.pop()
   if (!collection || !open || !started)
     return
+
   if (!stack?.length)
     open.delete(name)
   collection.push<MeasureEntry>('measures', {
@@ -111,11 +117,13 @@ export function measure<T>(label: string, fn: () => T): T {
   const collection = currentCollection()
   if (!collection)
     return fn()
+
   const start = collection.elapsed()
   const finish = (): void => {
     collection.push<MeasureEntry>('measures', { label, start, duration: collection.elapsed() - start, group: 'measure' })
   }
   let result: T
+
   try {
     result = fn()
   }
@@ -123,8 +131,10 @@ export function measure<T>(label: string, fn: () => T): T {
     finish()
     throw thrown
   }
+
   if (result instanceof Promise)
     return result.finally(finish) as T
+
   finish()
   return result
 }

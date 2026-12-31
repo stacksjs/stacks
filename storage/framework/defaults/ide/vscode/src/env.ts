@@ -40,10 +40,12 @@ export function keysFileFor(host: EnvHost, envFile: string, root: string | undef
   for (const dir of [dirname(envFile), root]) {
     if (!dir)
       continue
+
     const source = host.read(join(dir, '.env.keys'))
     if (source !== undefined)
       return source
   }
+
   return undefined
 }
 
@@ -73,12 +75,15 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
   function projectRoot(): string | undefined {
     const active = api.window.activeTextEditor?.document.uri
     const fromActive = active ? rootFor(active) : undefined
+
     if (active && isEnvFile(active.fsPath) && (!fromActive || active.scheme !== 'file')) {
       void api.window.showErrorMessage('Stacks: open an env file inside a Stacks project to use this command.')
       return undefined
     }
+
     if (fromActive)
       return fromActive
+
     return (api.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath).find(folder => isProject(host, folder))
   }
 
@@ -114,7 +119,9 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
   function checkMissingKeys(document: vscode.TextDocument): void {
     if (document.uri.scheme !== 'file')
       return
+
     const path = document.uri.fsPath
+
     if (basename(path) === '.env.example') {
       const env = api.workspace.textDocuments.find(open => open.uri.scheme === 'file' && open.uri.fsPath === join(dirname(path), '.env'))
       if (env)
@@ -131,6 +138,7 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     const openExample = api.workspace.textDocuments.find(open =>
       open.uri.scheme === 'file' && !open.isClosed && open.uri.fsPath === examplePath)
     const example = openExample?.getText() ?? host.read(examplePath)
+
     if (example === undefined) {
       diagnostics.delete(document.uri)
       return
@@ -170,20 +178,24 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
 
   async function askKey(root: string, file: string, prompt: string): Promise<string | undefined> {
     const keys = Object.keys(parseKeys(host.read(join(root, file))))
+
     if (keys.length) {
       const picked = await api.window.showQuickPick(keys, { title: `${prompt} (${file})`, placeHolder: 'Key' })
       return picked
     }
+
     return (await api.window.showInputBox({ title: `${prompt} (${file})`, prompt: 'Key' }))?.trim() || undefined
   }
 
   function parseKeys(source: string | undefined): Record<string, true> {
     const keys: Record<string, true> = {}
+
     for (const line of (source ?? '').split(/\r?\n/)) {
       const entry = envEntryAt(line)
       if (entry && !entry.key.startsWith('DOTENV_PUBLIC_KEY'))
         keys[entry.key] = true
     }
+
     return keys
   }
 
@@ -191,13 +203,16 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     const root = projectRoot()
     if (!root)
       return
+
     const file = targetFile(root)
     const key = await askKey(root, file, 'Get an env value')
     if (!key)
       return
+
     const value = await buddy(root, ['env:get', key, '--file', file])
     if (value === undefined)
       return
+
     const choice = await api.window.showInformationMessage(`${key} is set in ${file}.`, 'Copy Value')
     if (choice === 'Copy Value')
       await api.env.clipboard.writeText(value.replace(/\r?\n$/, ''))
@@ -205,10 +220,12 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
 
   function canWrite(root: string, file: string): boolean {
     const path = join(root, file)
+
     if (api.workspace.textDocuments.some(doc => doc.uri.scheme === 'file' && doc.uri.fsPath === path && doc.isDirty)) {
       void api.window.showErrorMessage(`Stacks: Save ${file} before running this command.`)
       return false
     }
+
     return true
   }
 
@@ -216,13 +233,16 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     const root = projectRoot()
     if (!root)
       return
+
     const file = targetFile(root)
     const key = (await api.window.showInputBox({ title: `Set an env value (${file})`, prompt: 'Key', validateInput: value => /^[A-Z_a-z][\w.-]*$/.test(value.trim()) ? undefined : 'Letters, digits and underscores, not starting with a digit' }))?.trim()
     if (!key)
       return
+
     const value = await api.window.showInputBox({ title: `Set ${key} (${file})`, prompt: 'Value. It is encrypted when the file is.', password: true })
     if (value === undefined || !canWrite(root, file))
       return
+
     if (await buddy(root, ['env:set', key, '--stdin', '--file', file], `${value}\n`) !== undefined)
       void api.window.showInformationMessage(`Stacks: set ${key} in ${file}.`)
   }
@@ -231,12 +251,15 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     const root = projectRoot()
     if (!root)
       return
+
     const file = targetFile(root)
+
     if (warning) {
       const confirmed = await api.window.showWarningMessage(warning.replace('{file}', file), { modal: true }, 'Continue')
       if (confirmed !== 'Continue')
         return
     }
+
     if (canWrite(root, file) && await buddy(root, [command, '--file', file]) !== undefined)
       void api.window.showInformationMessage(`Stacks: ./buddy ${command} finished for ${file}.`)
   }

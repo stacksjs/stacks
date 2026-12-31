@@ -69,10 +69,12 @@ export function useRealtimeStats() {
     const version = ++latest
     isLoading.value = true
     error.value = null
+
     try {
       const data = await fetchRealtimeDashboard()
       if (version !== latest)
         return
+
       stats.value = {
         connectionsTriggered: data.overview.recordedEvents,
         connectionsChange: 0,

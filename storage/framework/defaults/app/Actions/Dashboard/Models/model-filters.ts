@@ -91,6 +91,7 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
   const filterFor = (column: string, named: boolean): ModelFilter | null => {
     if (!has(column))
       return null
+
     const relation = relations.find(candidate => candidate.column === column)
     const label = modelColumnLabel(Model, column, relation ? humanizeIdentifier(relation.model) : undefined)
     if (relation)
@@ -102,11 +103,14 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
     const attribute = attributes.get(column)
     if (!attribute)
       return null
+
     const kind = modelFieldType(attribute.name, attribute.definition)
+
     if (kind === 'enum') {
       const values: readonly unknown[] = attribute.definition?.validation?.rule?.allowedValues ?? []
       return { name: column, label, kind: 'choice', options: values.map(value => ({ value: String(value), label: modelValueLabel(Model, column, value) })) }
     }
+
     if (kind === 'boolean')
       return { name: column, label, kind: 'boolean' }
     if (kind === 'date' || kind === 'datetime')
@@ -129,13 +133,16 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
   }
 
   const declared = Model?.dashboard?.filters
+
   if (Array.isArray(declared)) {
     const filters: ModelFilter[] = []
+
     for (const name of declared) {
       if (typeof name !== 'string' || !name.trim()) {
         problems.push('an entry is not a field name')
         continue
       }
+
       const column = resolve(name)
       const filter = column ? filterFor(column, true) : null
       if (!column)
@@ -145,6 +152,7 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
       else if (!filters.some(existing => existing.name === filter.name))
         filters.push(filter)
     }
+
     return { filters, problems }
   }
 
@@ -156,16 +164,20 @@ export function modelFilters(Model: DashboardModelLike | null | undefined, allow
     if (filter && !filters.some(existing => existing.name === filter.name))
       filters.push(filter)
   }
+
   for (const name of searchFilterable(Model)) {
     const column = resolve(name)
     if (column)
       add(filterFor(column, true))
   }
+
   const derived = allowed.map(column => filterFor(column, false)).filter((filter): filter is ModelFilter => filter !== null)
+
   for (const kind of ['choice', 'boolean', 'relation', 'date', 'datetime'] as const) {
     for (const filter of derived.filter(candidate => candidate.kind === kind))
       add(filter)
   }
+
   return { filters, problems }
 }
 
@@ -182,9 +194,11 @@ export function modelSortableColumns(Model: DashboardModelLike | null | undefine
   return allowed.filter((column) => {
     if (relations.has(column))
       return false
+
     const attribute = attributes.get(column)
     if (!attribute)
       return true
+
     const kind = modelFieldType(attribute.name, attribute.definition)
     return kind !== 'json' && kind !== 'longtext' && kind !== 'markdown'
   })
@@ -230,15 +244,19 @@ export async function withStoredChoices(
   Model?: DashboardModelLike | null,
 ): Promise<ModelFilter[]> {
   const out: ModelFilter[] = []
+
   for (const filter of filters) {
     if (filter.kind !== 'text') {
       out.push(filter)
       continue
     }
+
     const key = `${table}.${filter.name}`
     let known = storedChoices.get(key)
+
     if (!known || now - known.at > CHOICES_TTL) {
       let values: string[] | null = null
+
       try {
         const found = (await read(table, filter.name, CHOICE_LIMIT + 1))
           .filter(value => value !== null && value !== undefined && String(value) !== '')
@@ -249,13 +267,16 @@ export async function withStoredChoices(
         // The field is still a filter; it is just asked for as text.
         values = null
       }
+
       known = { at: now, values }
       storedChoices.set(key, known)
     }
+
     out.push(known.values
       ? { ...filter, kind: 'choice', open: true, options: known.values.map(value => ({ value, label: modelValueLabel(Model, filter.name, value) })) }
       : filter)
   }
+
   return out
 }
 
@@ -271,6 +292,7 @@ export function parseFilters(raw: string | null): Record<string, ModelFilterValu
     throw new TypeError('Model filters must be 8 KB or smaller')
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(raw)
   }
@@ -286,61 +308,77 @@ export function parseFilters(raw: string | null): Record<string, ModelFilterValu
     throw new TypeError('Model filters may contain at most 50 columns')
 
   const out: Record<string, ModelFilterValue> = {}
+
   for (const [key, value] of entries) {
     if (!/^\w+$/.test(key))
       throw new TypeError(`Invalid model filter column "${key}"`)
     if (value === null || value === undefined || value === '')
       continue
+
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       out[key] = String(value)
       continue
     }
+
     if (!isPlainObject(value))
       throw new TypeError(`Model filter "${key}" must be a value, or an object saying how to compare`)
 
     const keys = Object.keys(value)
+
     if (keys.length === 1 && keys[0] === 'in') {
       const list = value.in
       if (!Array.isArray(list) || list.some(item => typeof item !== 'string' && typeof item !== 'number'))
         throw new TypeError(`Model filter "${key}" must list the values to match`)
       if (list.length > IN_LIMIT)
         throw new TypeError(`Model filter "${key}" may list at most ${IN_LIMIT} values`)
+
       const values = [...new Set(list.map(String).filter(item => item !== ''))]
       if (values.length > 0)
         out[key] = { in: values }
       continue
     }
+
     if (keys.length > 0 && keys.every(name => name === 'from' || name === 'to')) {
       const range: { from?: string, to?: string } = {}
+
       for (const edge of ['from', 'to'] as const) {
         const moment = value[edge]
         if (moment === undefined || moment === null || moment === '')
           continue
         if (typeof moment !== 'string' || moment.length > 40)
           throw new TypeError(`Model filter "${key}" ${edge} must be a date`)
+
         range[edge] = moment
       }
+
       if (range.from !== undefined || range.to !== undefined)
         out[key] = range
       continue
     }
+
     if (keys.length > 0 && keys.every(name => name === 'min' || name === 'max')) {
       const range: { min?: number, max?: number } = {}
+
       for (const edge of ['min', 'max'] as const) {
         const amount = value[edge]
         if (amount === undefined || amount === null || amount === '')
           continue
+
         const number = typeof amount === 'number' ? amount : typeof amount === 'string' && amount.trim() !== '' ? Number(amount) : Number.NaN
         if (!Number.isFinite(number))
           throw new TypeError(`Model filter "${key}" ${edge} must be a number`)
+
         range[edge] = number
       }
+
       if (range.min !== undefined || range.max !== undefined)
         out[key] = range
       continue
     }
+
     throw new TypeError(`Model filter "${key}" is not a comparison the list has: use a value, { in }, { from, to } or { min, max }`)
   }
+
   return out
 }
 
@@ -375,6 +413,7 @@ export function applyModelFilters<Query extends FilterQuery>(
         const yes = ['true', '1', 'yes'].includes(value.toLowerCase())
         if (!yes && !['false', '0', 'no'].includes(value.toLowerCase()))
           return { query, error: `${called} is yes or no.` }
+
         chain = chain.where(column, yes)
       }
       else if (filter?.kind === 'choice' && !filter.open && !filter.options!.some(option => option.value === value)) {
@@ -384,16 +423,19 @@ export function applyModelFilters<Query extends FilterQuery>(
         const numeric = Number(value.trim())
         if (!value.trim() || !Number.isFinite(numeric))
           return { query, error: `${called} must be a number.` }
+
         chain = chain.where(column, numeric)
       }
       else if (filter?.kind === 'date') {
         if (!isModelDate(value))
           return { query, error: `${called} must be a day, as 2026-01-31.` }
+
         chain = chain.where(column, value)
       }
       else if (filter?.kind === 'datetime') {
         if (!isModelDate(value, true))
           return { query, error: `${called} must be a date and time.` }
+
         chain = chain.where(column, sqlDateTime(new Date(value)))
       }
       else {
@@ -405,11 +447,13 @@ export function applyModelFilters<Query extends FilterQuery>(
     if ('in' in value) {
       if (filter!.kind !== 'choice' && filter!.kind !== 'relation' && filter!.kind !== 'text')
         return { query, error: `${called} cannot be matched against a list of values.` }
+
       if (filter!.kind === 'choice' && !filter!.open) {
         const unknown = value.in.find(item => !filter!.options!.some(option => option.value === item))
         if (unknown !== undefined)
           return { query, error: `${called} cannot be "${unknown}".` }
       }
+
       chain = chain.whereIn(column, value.in)
       continue
     }
@@ -417,14 +461,17 @@ export function applyModelFilters<Query extends FilterQuery>(
     if ('from' in value || 'to' in value) {
       if (filter!.kind !== 'date' && filter!.kind !== 'datetime')
         return { query, error: `${called} is not a date, so it has no range of days.` }
+
       for (const edge of ['from', 'to'] as const) {
         const given = value[edge]
         if (given === undefined)
           continue
+
         if (filter!.kind === 'date') {
           // A day, compared as the column stores days: both ends included.
           if (!isModelDate(given))
             return { query, error: `${called} ${edge} must be a day, as 2026-01-31.` }
+
           chain = chain.where(column, edge === 'from' ? '>=' : '<=', given)
         }
         else {
@@ -432,6 +479,7 @@ export function applyModelFilters<Query extends FilterQuery>(
           // the day after their last one does, so "to" is not included.
           if (!isModelDate(given, true))
             return { query, error: `${called} ${edge} must be a date and time.` }
+
           chain = chain.where(column, edge === 'from' ? '>=' : '<', sqlDateTime(new Date(given)))
         }
       }
@@ -440,6 +488,7 @@ export function applyModelFilters<Query extends FilterQuery>(
 
     if (filter!.kind !== 'number')
       return { query, error: `${called} is not a number, so it has no minimum or maximum.` }
+
     const range = value as { min?: number, max?: number }
     if (range.min !== undefined)
       chain = chain.where(column, '>=', range.min)

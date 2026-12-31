@@ -32,6 +32,7 @@ function checkedLocation(location: UpdateLocation): Required<UpdateLocation> {
   if (!(UPDATE_PLATFORMS as readonly string[]).includes(location.platform)) throw new Error(`Unknown desktop platform: ${location.platform}`)
   if (!/^[a-z0-9_]+$/.test(location.architecture)) throw new Error(`Unknown desktop architecture: ${location.architecture}`)
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(channel)) throw new Error(`Invalid release channel: ${channel}`)
+
   return { platform: location.platform, architecture: location.architecture, channel, prefix }
 }
 
@@ -46,6 +47,7 @@ export function updateArtifactKey(location: UpdateLocation, version: string, fil
   const at = checkedLocation(location)
   // Each starts with a letter, digit or underscore, so neither can be `.` or `..`: the key stays inside its version folder.
   if (!/^\w[\w.+-]*$/.test(version) || !/^\w[\w.+ -]*$/.test(fileName)) throw new Error(`Invalid artifact name: ${version}/${fileName}`)
+
   return `${at.prefix}/${at.channel}/${at.platform}-${at.architecture}/${version}/${fileName}`
 }
 
@@ -74,13 +76,16 @@ export function updateArtifactUrl(feedUrl: string, location: UpdateLocation, ver
  */
 export function artifactUrlProblem(url: string): string | null {
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
   catch {
     return `${url} is not a URL`
   }
+
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return `${url} is not an http(s) URL`
+
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   const local = host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.test') || host.endsWith('.local') || host === '::1' || host === '0.0.0.0' || /^127\./.test(host)
   return local ? `${url} is on this machine (${host}): no installed app could download it` : null
@@ -111,6 +116,7 @@ export async function storageUpdateStore(disk?: string): Promise<UpdateStore> {
     publicUrl: key => adapter.publicUrl(key),
     open: async (key) => {
       if (!(await adapter.fileExists(key))) return null
+
       const size = await adapter.fileSize(key)
       return {
         size,
@@ -118,6 +124,7 @@ export async function storageUpdateStore(disk?: string): Promise<UpdateStore> {
           // Only the bytes asked for, where the disk can seek.
           if (range && typeof adapter.getRange === 'function')
             return adapter.getRange(key, range.start, range.end)
+
           const whole = typeof adapter.getStream === 'function'
             ? await adapter.getStream(key)
             : new Blob([await adapter.readToUint8Array(key) as Uint8Array<ArrayBuffer>]).stream() as ReadableStream<Uint8Array>
@@ -140,14 +147,18 @@ export function sliceStream(source: ReadableStream<Uint8Array>, start: number, e
           controller.close()
           return
         }
+
         const { done, value } = await reader.read()
+
         if (done) {
           controller.close()
           return
         }
+
         const from = Math.max(start - offset, 0)
         const to = Math.min(end + 1 - offset, value.byteLength)
         offset += value.byteLength
+
         if (to > from) {
           controller.enqueue(value.subarray(from, to))
           return
@@ -185,6 +196,7 @@ export async function publishedArtifactUrl(options: UpdateLocation & { store: Up
   const key = updateArtifactKey(options, version, fileName)
   if (options.artifactBaseUrl) return `${options.artifactBaseUrl.replace(/\/+$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
   if (options.feedUrl) return updateArtifactUrl(options.feedUrl, options, version, fileName)
+
   return options.store.publicUrl(key)
 }
 
@@ -225,10 +237,12 @@ export async function publishPreparedDesktopUpdate(options: PublishPreparedDeskt
   const url = await publishedArtifactUrl(options, manifest.version, fileName)
   if (manifest.platform !== options.platform || manifest.architecture !== options.architecture || manifest.url !== url)
     throw new Error('The signed update does not match the publication destination.')
+
   const artifact = await readFile(options.artifact)
   const sha256 = createHash('sha256').update(artifact).digest('hex')
   if (artifact.length !== manifest.size || sha256 !== manifest.sha256.toLowerCase())
     throw new Error('The update artifact does not match its signed size and SHA-256.')
+
   await options.store.write(artifactKey, artifact)
   await options.store.write(manifestKey, `${JSON.stringify(manifest, null, 2)}\n`)
   return manifest
@@ -254,24 +268,31 @@ const nothingNewer = (): Response => new Response(null, { status: 204, headers: 
  */
 export async function serveUpdateFeed(options: UpdateLocation & { store: UpdateStore, currentVersion?: string | null }): Promise<Response> {
   let key: string
+
   try {
     key = updateManifestKey(options)
   }
   catch (error) {
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }), { status: 404, headers: feedHeaders })
   }
+
   const stored = await options.store.read(key)
+
   if (!stored) {
     if (options.currentVersion) return nothingNewer()
+
     return new Response(JSON.stringify({ error: 'No update has been published for this platform.' }), { status: 404, headers: feedHeaders })
   }
+
   let manifest: DesktopUpdateManifest
+
   try {
     manifest = validateUpdateManifest(JSON.parse(stored))
   }
   catch {
     return new Response(JSON.stringify({ error: 'The published update manifest is not valid.' }), { status: 500, headers: feedHeaders })
   }
+
   if (options.currentVersion) {
     try {
       if (compareVersions(manifest.version, options.currentVersion) <= 0) return nothingNewer()
@@ -280,6 +301,7 @@ export async function serveUpdateFeed(options: UpdateLocation & { store: UpdateS
       // A version the app made up is not a reason to withhold the manifest.
     }
   }
+
   return new Response(stored, { headers: feedHeaders })
 }
 
@@ -300,17 +322,22 @@ function refused(status: number, error: string, headers: Record<string, string> 
 /** One `bytes=` range of a file of `size` bytes: the offsets, `null` for "send it all", or `false` when it cannot be satisfied. */
 export function parseByteRange(header: string | null | undefined, size: number): { start: number, end: number } | null | false {
   if (!header) return null
+
   const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
   // Several ranges, or another unit: the whole file is a valid answer to both.
   if (!match || (!match[1] && !match[2])) return null
+
   if (!match[1]) {
     const last = Number(match[2])
     if (!last || !size) return false
+
     return { start: Math.max(size - last, 0), end: size - 1 }
   }
+
   const start = Number(match[1])
   const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1
   if (start >= size || start > end) return false
+
   return { start, end }
 }
 
@@ -339,19 +366,24 @@ export async function serveUpdateArtifact(options: ServeUpdateArtifactOptions): 
   const missing = (): Response => refused(404, 'No such release artifact.')
   const split = /^([a-z0-9]+)-([a-z0-9_]+)$/.exec(options.target)
   if (!split) return missing()
+
   let key: string
+
   try {
     key = updateArtifactKey({ platform: split[1]!, architecture: split[2]!, channel: options.channel, prefix: options.prefix }, options.version, options.file)
   }
   catch {
     return missing()
   }
+
   if (!options.store.open) return missing()
+
   const stored = await options.store.open(key)
   if (!stored) return missing()
 
   const range = parseByteRange(options.range, stored.size)
   if (range === false) return refused(416, 'The requested range is outside the file.', { 'content-range': `bytes */${stored.size}` })
+
   const length = range ? range.end - range.start + 1 : stored.size
   const ext = options.file.slice(options.file.lastIndexOf('.') + 1).toLowerCase()
   const headers: Record<string, string> = {
@@ -383,6 +415,7 @@ type UpdatesSections = { webview?: { updates?: UpdatesConfig }, macos?: { update
  */
 export function selectDesktopUpdates<T extends UpdatesConfig>(config: { webview?: { updates?: T }, macos?: { updates?: T } } | null | undefined, app?: DesktopUpdatesApp): T | undefined {
   if (app) return config?.[app]?.updates
+
   return config?.webview?.updates ?? config?.macos?.updates
 }
 
@@ -396,8 +429,10 @@ export function desktopUpdatesCollision(config: UpdatesSections): string | undef
   const webview = config.webview?.updates
   const macos = config.macos?.updates
   if (!webview || !macos) return undefined
+
   const folder = (updates: UpdatesConfig): string => (updates.prefix ?? DEFAULT_UPDATE_PREFIX).replace(/^\/+|\/+$/g, '')
   if ((webview.disk ?? '') !== (macos.disk ?? '') || folder(webview) !== folder(macos)) return undefined
+
   return `config/desktop.ts: webview.updates and macos.updates publish to the same folder (${folder(macos)}) on the same disk, where each app's release would replace the other's. Give one of them its own \`prefix\`.`
 }
 
@@ -422,6 +457,7 @@ export interface AnswerUpdateArtifactOptions extends Omit<ServeUpdateArtifactOpt
 export async function answerUpdateArtifact(options: AnswerUpdateArtifactOptions): Promise<Response> {
   const updates = options.updates ?? (options.store ? undefined : await projectUpdates(options.root, options.app))
   if (!updates && !options.store) return refused(404, 'This app publishes no desktop updates.')
+
   return serveUpdateArtifact({ ...options, store: options.store ?? await storageUpdateStore(updates?.disk), prefix: updates?.prefix })
 }
 
@@ -448,10 +484,12 @@ export interface AnswerUpdateFeedOptions {
  */
 export async function answerUpdateFeed(options: AnswerUpdateFeedOptions): Promise<Response> {
   let updates = options.updates
+
   if (!updates && !options.store) {
     updates = await projectUpdates(options.root, options.app)
     if (!updates) return new Response(JSON.stringify({ error: 'This app publishes no desktop updates.' }), { status: 404, headers: feedHeaders })
   }
+
   return serveUpdateFeed({
     store: options.store ?? await storageUpdateStore(updates?.disk),
     platform: options.platform,
@@ -497,6 +535,7 @@ export interface ReleaseRecord {
 export function releaseRecordKey(location: { channel?: string, prefix?: string }): string {
   const channel = location.channel || 'stable'
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(channel)) throw new Error(`Invalid release channel: ${channel}`)
+
   return `${(location.prefix ?? DEFAULT_UPDATE_PREFIX).replace(/^\/+|\/+$/g, '')}/${channel}/release.json`
 }
 
@@ -509,13 +548,16 @@ export function releaseRecordKey(location: { channel?: string, prefix?: string }
  */
 export function mergeReleaseRecord(stored: string | null | undefined, next: ReleaseRecord): ReleaseRecord {
   let previous: Partial<ReleaseRecord> | null = null
+
   try {
     previous = stored ? JSON.parse(stored) as Partial<ReleaseRecord> : null
   }
   catch {
     previous = null
   }
+
   if (!previous || previous.version !== next.version || previous.channel !== next.channel || !Array.isArray(previous.targets)) return next
+
   const published = new Set(next.targets.map(item => item.target))
   const kept = previous.targets.filter(item => typeof item?.target === 'string' && item.update && Array.isArray(item.downloads) && !published.has(item.target))
   return { ...next, targets: [...kept, ...next.targets].sort((a, b) => a.target.localeCompare(b.target)) }

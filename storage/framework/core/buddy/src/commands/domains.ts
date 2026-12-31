@@ -78,10 +78,12 @@ export function domains(buddy: CLI): void {
       // eslint-disable-next-line unused-imports/no-unused-vars
       const { yes, y, ...rest } = options as DomainsOptions & { y?: boolean }
       const forwarded: Record<string, unknown> = { ...rest }
+
       for (const key of ['privacy', 'autoRenew'] as const) {
         if (forwarded[key] === false)
           forwarded[key] = 'false'
       }
+
       const startTime = await intro('buddy domains:purchase')
       const { hasTTY, isCI } = await import('@stacksjs/env')
       const interactive = !isCI && hasTTY && Boolean(process.stdin.isTTY)
@@ -100,6 +102,7 @@ export function domains(buddy: CLI): void {
 
         const years = Number(options.years) || 1
         const confirmed = await prompts.confirm(`Register ${domain} for ${years} year${years === 1 ? '' : 's'}? Route 53 bills your AWS account and does not refund registrations.`)
+
         if (!confirmed) {
           await outro('Cancelled the domains:purchase command', { startTime, useSeconds: true, type: 'info' })
           process.exit(ExitCode.Success)

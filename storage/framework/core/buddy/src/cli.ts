@@ -49,6 +49,7 @@ async function runCli(): Promise<void> {
 
   // Standalone native apps do not boot web routes, env keys or a database.
   const { isNativeProject, runNativeProjectCommand } = await import('./native-project')
+
   if (isNativeProject(process.cwd())) {
     try {
       if (await runNativeProjectCommand(process.cwd(), args)) process.exit(0)
@@ -69,6 +70,7 @@ async function runCli(): Promise<void> {
   // barrel on every CLI startup.
   const MINIMUM_BUN_VERSION = '1.3.0'
   const currentBunVersion = typeof Bun !== 'undefined' ? Bun.version : process.versions.bun
+
   if (currentBunVersion && !isAtLeastSemver(currentBunVersion, MINIMUM_BUN_VERSION)) {
     console.error(`[buddy] Bun v${MINIMUM_BUN_VERSION} or later is required (current: v${currentBunVersion}). Run: bun upgrade`)
     process.exit(1)
@@ -122,6 +124,7 @@ async function runCli(): Promise<void> {
     // `process.stderr.write` flushes; `log.error` still provides the styled line.
     const reportFatal = (label: string, error: unknown): never => {
       log.debug(`Buddy ${label}`)
+
       try {
         process.stderr.write(`\n[buddy] ${label}: ${(error as { stack?: string } | null)?.stack ?? String(error)}\n`)
       }
@@ -162,6 +165,7 @@ async function runCli(): Promise<void> {
         const { ensureProjectIsInitialized } = await import('@stacksjs/utils')
 
         const isAppKeySet = await ensureProjectIsInitialized()
+
         if (!isAppKeySet) {
           const [{ runAction }, { Action }] = await Promise.all([
             import('@stacksjs/actions'),
@@ -205,6 +209,7 @@ async function runCli(): Promise<void> {
       p.projectPath('.buddy.config.ts'),
       p.projectPath('.buddy.config.js'),
     ]
+
     if (buddyConfigCandidates.some(candidate => existsSync(candidate))) {
       const { applyBuddyConfig } = await import('./config.ts')
       await applyBuddyConfig(buddy)
@@ -380,5 +385,6 @@ function isAtLeastSemver(current: string, minimum: string): boolean {
   if (!cur || !min) return true
   if (cur[0] !== min[0]) return cur[0] > min[0]
   if (cur[1] !== min[1]) return cur[1] > min[1]
+
   return cur[2] >= min[2]
 }

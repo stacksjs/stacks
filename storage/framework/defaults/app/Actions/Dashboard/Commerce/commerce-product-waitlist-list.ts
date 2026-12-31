@@ -83,6 +83,7 @@ export function productWaitlistFilter(query: Pick<ProductWaitlistListQuery, 'sea
   const clauses: string[] = []
   if (query.status)
     clauses.push(`${asText('w.status', dialect)} = ${bind(query.status)}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -95,6 +96,7 @@ export function productWaitlistFilter(query: Pick<ProductWaitlistListQuery, 'sea
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -104,6 +106,7 @@ function orderBy(query: Pick<ProductWaitlistListQuery, 'sort' | 'direction'>, di
   // repeat or skip an entry.
   if (query.sort === 'created' || query.sort === 'id')
     return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, w.id ${direction}`
+
   return ` ORDER BY ${sortExpression(query.sort, dialect)} ${direction}, w.created_at DESC, w.id DESC`
 }
 
@@ -111,6 +114,7 @@ function orderBy(query: Pick<ProductWaitlistListQuery, 'sort' | 'direction'>, di
 async function recordsFor(entries: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<ProductWaitlistRecord[]> {
   if (entries.length === 0)
     return []
+
   const productIds = referencedIds(entries, 'product_id')
   const customerIds = referencedIds(entries, 'customer_id')
   const [products, customers] = await Promise.all([

@@ -11,17 +11,22 @@ import type { HashAlgorithm } from '@stacksjs/types/hashing'
 export function isEmail(email: string): boolean {
   if (email.length === 0 || email.length > 254) return false
   if (/[\s\u0000-\u001F\u007F]/.test(email)) return false
+
   const at = email.indexOf('@')
   if (at <= 0 || at !== email.lastIndexOf('@')) return false
+
   const local = email.slice(0, at)
   const domain = email.slice(at + 1)
   if (!local || local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false
   if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return false
   if (!domain || domain.length > 253) return false
+
   const labels = domain.split('.')
   if (labels.length < 2) return false
+
   const labelPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/
   if (!labels.every(label => labelPattern.test(label))) return false
+
   const tld = labels[labels.length - 1]!
   return /^[A-Za-z]+$/.test(tld) || /^xn--[A-Za-z0-9-]{2,59}(?<!-)$/i.test(tld)
 }
@@ -190,14 +195,18 @@ export function isISBN(isbn: string): boolean {
   // ISBN-10
   if (cleaned.length === 10) {
     let sum = 0
+
     for (let i = 0; i < 9; i++) {
       const digit = parseInt(cleaned.charAt(i), 10)
       if (isNaN(digit)) return false
+
       sum += digit * (10 - i)
     }
+
     const checkChar = cleaned.charAt(9).toUpperCase()
     const checkDigit = checkChar === 'X' ? 10 : parseInt(checkChar, 10)
     if (isNaN(checkDigit) && checkChar !== 'X') return false
+
     sum += checkDigit
     return sum % 11 === 0
   }
@@ -205,13 +214,17 @@ export function isISBN(isbn: string): boolean {
   // ISBN-13
   if (cleaned.length === 13) {
     let sum = 0
+
     for (let i = 0; i < 12; i++) {
       const digit = parseInt(cleaned.charAt(i), 10)
       if (isNaN(digit)) return false
+
       sum += digit * (i % 2 === 0 ? 1 : 3)
     }
+
     const checkDigit = parseInt(cleaned.charAt(12), 10)
     if (isNaN(checkDigit)) return false
+
     return (10 - (sum % 10)) % 10 === checkDigit
   }
 
@@ -237,6 +250,7 @@ const SHARED_TEXT_ENCODER = new TextEncoder()
  */
 export function isIP(ip: string): boolean {
   if (IPV4_REGEX.test(ip)) return true
+
   return IPV6_REGEX.test(ip)
 }
 
@@ -252,6 +266,7 @@ export function isIPRange(ip: string): boolean {
   // Digits only: `parseInt` read the prefix of `24abc`, `24.5` and ` 8`, and
   // took `-0` for 0.
   if (!/^\d{1,3}$/.test(cidr)) return false
+
   const cidrNum = Number(cidr)
 
   if (!isIP(address)) return false
@@ -363,6 +378,7 @@ export function isAscii(ascii: string): boolean {
  */
 export function isBase32(base32: string): boolean {
   if (!base32 || base32.length % 8 !== 0) return false
+
   return /^(?:[A-Z2-7]{8})*(?:[A-Z2-7]{2}={6}|[A-Z2-7]{4}={4}|[A-Z2-7]{5}={3}|[A-Z2-7]{7}=|[A-Z2-7]{8})$/.test(base32.toUpperCase())
 }
 
@@ -429,6 +445,7 @@ export function isHash(hash: string, algorithm: HashAlgorithm): boolean {
 export function isHSL(hsl: string): boolean {
   const match = /^hsl\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)%\s*,\s*(\d+(?:\.\d+)?)%\s*\)$/i.exec(hsl)
   if (!match) return false
+
   const hue = Number(match[1])
   const saturation = Number(match[2])
   const lightness = Number(match[3])
@@ -454,6 +471,7 @@ export function isIBAN(iban: string): boolean {
 
   // Mod 97 check
   let remainder = digits.slice(0, 2)
+
   for (let i = 2; i < digits.length; i += 7) {
     remainder = (parseInt(remainder + digits.slice(i, i + 7), 10) % 97).toString()
   }
@@ -540,6 +558,7 @@ export function isISSN(issn: string): boolean {
   if (!/^\d{7}[\dX]$/.test(cleaned)) return false
 
   let sum = 0
+
   for (let i = 0; i < 7; i++) {
     sum += parseInt(cleaned.charAt(i), 10) * (8 - i)
   }
@@ -590,5 +609,6 @@ export function isLongitude(longitude: string): boolean {
 function daysInMonth(year: number, month: number): number {
   if (month === 2)
     return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+
   return [4, 6, 9, 11].includes(month) ? 30 : 31
 }

@@ -42,6 +42,7 @@ export function normalizeProductUnitRecord(
   const productName = productId ? products.get(productId) : undefined
   if (productId && !productName)
     throw new TypeError(`${source}.product_id references missing Product ${productId}.`)
+
   return {
     id,
     name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
@@ -65,6 +66,7 @@ export function normalizeProductUnitRecord(
 
 export function summarizeProductUnits(records: ProductUnitRecord[]): ProductUnitSummary {
   const defaultsByType = new Map<string, number>()
+
   for (const record of records) {
     if (record.isDefault && record.type)
       defaultsByType.set(record.type, (defaultsByType.get(record.type) ?? 0) + 1)

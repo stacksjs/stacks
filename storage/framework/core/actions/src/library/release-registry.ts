@@ -38,6 +38,7 @@ export interface LibraryReadbackOptions extends LibraryRegistryOptions {
   /** Defaults to true. Historical audits can report moved tags without requiring their old target. */
   requireCurrentTag?: boolean
 }
+
 function requireNpm(pkg: LibraryReleasePackage): void {
   if (pkg.registry !== 'npm') throw new Error('Exact retained archive readback for the Pantry registry is not supported by this adapter')
 }
@@ -49,23 +50,28 @@ async function publishedPackage(pkg: LibraryReleasePackage, options: LibraryRegi
   const endpoint = `${origin}/${encodeURIComponent(pkg.name)}`
   const raw = await reader.read(`${endpoint}/${encodeURIComponent(pkg.version)}`, { missing, processing: !missing, headers })
   if (!raw) return undefined
+
   const metadata = JSON.parse(new TextDecoder().decode(raw)) as { name?: string, version?: string, dist?: { integrity?: string, tarball?: string } }
   if (metadata.name !== pkg.name || metadata.version !== pkg.version || metadata.dist?.integrity !== pkg.archive.integrity || typeof metadata.dist.tarball !== 'string')
     throw new Error(`Published ${pkg.name}@${pkg.version} metadata identity differs from the retained candidate`)
+
   let tarball: URL
   try { tarball = new URL(metadata.dist.tarball) }
   catch { throw new Error('Published tarball URL is invalid') }
   if (tarball.origin !== origin || tarball.username || tarball.password || tarball.hash)
     throw new Error('Published tarball is outside its actual registry origin')
+
   const bytes = await reader.read(tarball.href, { maxBytes: options.maxArchiveBytes ?? 64 * 1024 * 1024, processing: !missing, headers })
   if (!bytes || bytes.length !== pkg.archive.bytes || librarySha256(bytes) !== pkg.archive.sha256 || libraryIntegrity(bytes) !== pkg.archive.integrity)
     throw new Error(`Published ${pkg.name}@${pkg.version} archive bytes differ from the retained candidate`)
+
   const tagsRaw = await reader.read(endpoint, { processing: !missing, headers })
   const packument = JSON.parse(new TextDecoder().decode(tagsRaw)) as { 'dist-tags'?: Record<string, string> }
   const tags = packument['dist-tags']
   if (!tags || typeof tags !== 'object' || Array.isArray(tags) || Object.values(tags).some(value => typeof value !== 'string'))
     throw new Error('Actual registry distribution tags are invalid')
   if (checkTag && tags[pkg.tag] !== pkg.version) throw new Error(`Actual registry tag ${pkg.tag} does not identify ${pkg.name}@${pkg.version}`)
+
   return { name: pkg.name, version: pkg.version, registry: pkg.registry, integrity: pkg.archive.integrity, archiveSha256: pkg.archive.sha256, registryOrigin: origin, tags }
 }
 
@@ -73,6 +79,7 @@ async function publishedPackage(pkg: LibraryReleasePackage, options: LibraryRegi
 export async function readbackLibraryRelease(directory: string, options: LibraryReadbackOptions = {}): Promise<LibraryRegistryReceipt> {
   const candidate = await inspectLibraryRelease(directory, options.source, options)
   if (options.verifierCommit !== undefined && !/^[a-f0-9]{40}$/.test(options.verifierCommit)) throw new Error('Expected full verifier commit SHA')
+
   libraryRegistryReadHeaders(options, candidate.packages.some(pkg => pkg.access === 'restricted'))
   const reader = createLibraryReleaseReader(options)
   const packages: LibraryRegistryPackageReceipt[] = []
@@ -113,17 +120,21 @@ export async function publishPreparedLibraryRelease(directory: string, options: 
   const reader = createLibraryReleaseReader(options)
   const original = JSON.stringify(candidate)
   const existingPackages: Array<LibraryRegistryPackageReceipt | undefined> = []
+
   if (!options.dryRun) {
     for (const pkg of candidate.packages) {
       const existing = await publishedPackage(pkg, options, reader, true, false)
       if (existing && existing.tags[pkg.tag] !== pkg.version) throw new Error(`Existing identical archive is missing requested tag ${pkg.tag}; refusing implicit tag mutation`)
+
       existingPackages.push(existing)
     }
   }
+
   const packages: LibraryRegistryReceipt['packages'] = []
   const execute = options.execute ?? (async (args, execution) => {
     const bun = Bun.which('bun')
     if (!bun) throw new Error('The native publisher process owner requires an installed Bun runtime')
+
     const proc = spawnOwnedProcess(args, { ownerRuntime: bun, cwd: execution.cwd, stdout: 'inherit', stderr: 'inherit', stopGraceMs: 0 })
     // The deadline forcibly stops the owned tree, even if a publisher handles
     // SIGTERM. exited settles only after the native owner disposes descendants.
@@ -131,16 +142,21 @@ export async function publishPreparedLibraryRelease(directory: string, options: 
     try { return (await proc.exited).code }
     finally { clearTimeout(timer); await proc.stop() }
   })
+
   for (let i = 0; i < candidate.packages.length; i++) {
     const pkg = candidate.packages[i]!
+
     if (options.dryRun) {
       // Dry-run delegates publisher validation but makes no registry reads/writes.
       const exit = await execute(commands[i]!, { cwd: resolve(options.cwd ?? process.cwd()), timeoutMs: options.requestTimeoutMs ?? 15_000 })
       if (exit !== 0) throw new Error(`Dry-run publishing ${pkg.name} failed with exit code ${exit}`)
+
       packages.push({ name: pkg.name, version: pkg.version, registry: pkg.registry, integrity: pkg.archive.integrity, archiveSha256: pkg.archive.sha256, registryOrigin: libraryRegistryOrigin(options.npmRegistry), tags: {}, status: 'dry-run' })
       continue
     }
+
     const existing = existingPackages[i]
+
     if (existing) {
       packages.push({ ...existing, status: 'existing-identical' })
       continue
@@ -148,15 +164,18 @@ export async function publishPreparedLibraryRelease(directory: string, options: 
     // Product checks or another process cannot replace retained bytes unnoticed.
     if (JSON.stringify(await inspectLibraryRelease(directory, options.source, options)) !== original) throw new Error('Retained candidate record changed during publication')
     if (reader.remaining() <= 0) throw new Error('Library publication deadline exceeded')
+
     const exit = await execute(commands[i]!, { cwd: resolve(options.cwd ?? process.cwd()), timeoutMs: Math.min(60_000, reader.remaining()) })
     // After an upload attempt, a 404 can mean the registry is still processing
     // the original archive, including when the publisher lost its response.
     const actual = await publishedPackage(pkg, options, reader, false, true).catch((error) => {
       if (exit === 0 || !(error instanceof LibraryReadFailure) || reader.remaining() > 0)
         throw error
+
       throw new Error(`Publisher for ${pkg.name} exited with code ${exit}. Registry readback timed out. Run buddy release:readback for the retained candidate before retrying.`, { cause: error })
     })
     packages.push({ ...actual!, status: 'published' })
   }
+
   return { schemaVersion: 1, source: candidate.source, verifiedAt: new Date().toISOString(), packages }
 }

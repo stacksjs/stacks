@@ -9,6 +9,7 @@ function supportedCurrencySet(): ReadonlySet<string> | null {
     return cachedCurrencies
 
   const supportedValuesOf = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf
+
   if (typeof supportedValuesOf === 'function') {
     try {
       cachedCurrencies = new Set(supportedValuesOf('currency').map(code => code.toUpperCase()))
@@ -43,12 +44,14 @@ export default defineValidator({
   validate(value, { field, args }) {
     const supported = supportedCurrencySet()
     const allowlist: string[] = []
+
     for (const rawArg of args) {
       const code = rawArg.trim().toUpperCase()
       if (!code)
         continue
       if (!ISO_4217_SHAPE.test(code) || (supported && !supported.has(code)))
         throw new Error(`[validation] CurrencyCode validator received invalid ISO 4217 code "${rawArg}".`)
+
       allowlist.push(code)
     }
 

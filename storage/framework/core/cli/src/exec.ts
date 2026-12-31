@@ -48,15 +48,18 @@ async function settleProcessTree(
       try { process.kill(-pid, signal) }
       catch { /* group may have already exited */ }
     }
+
     try { proc.kill(signal) }
     catch { /* child may have already exited */ }
   }
 
   signalTree('SIGTERM')
   const termDeadline = Date.now() + 250
+
   while (Date.now() < termDeadline) {
     if (proc.exitCode !== null && (!posixGroup || !isProcessGroupAlive(pid)))
       return
+
     await Promise.race([proc.exited, Bun.sleep(20)])
   }
 
@@ -67,6 +70,7 @@ async function settleProcessTree(
 
   if (posixGroup) {
     const killDeadline = Date.now() + 1500
+
     while (Date.now() < killDeadline && isProcessGroupAlive(pid)) {
       try { process.kill(-pid, 'SIGKILL') }
       catch { break }
@@ -105,6 +109,7 @@ export function parseCommandArgs(command: string): string[] | null {
       }
       else if (ch === '\\' && i + 1 < command.length) {
         const next = command[i + 1]!
+
         if (next === '"' || next === '\\' || next === '$' || next === '`') {
           current += next
           i++
@@ -164,6 +169,7 @@ function commandInput(options?: CliOptions): SpawnOptions.Writable {
   const input = options?.input
   if (input === undefined)
     return stdin === 'pipe' ? 'ignore' : 'inherit'
+
   return typeof input === 'string' ? Buffer.from(input) : input
 }
 
@@ -206,12 +212,15 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
       pendingSignal = signal
       return
     }
+
     if (proc.exitCode !== null || proc.signalCode)
       return
+
     if (ownProcessGroup && typeof proc.pid === 'number' && proc.pid > 0) {
       try { process.kill(-proc.pid, signal) }
       catch { /* The child group can exit between the check and signal delivery. */ }
     }
+
     try { proc.kill(signal) }
     catch { /* The child can exit between the check and signal delivery. */ }
   }

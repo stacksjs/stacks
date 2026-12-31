@@ -18,6 +18,7 @@ export interface ReferralSummary {
 
 export function normalizeReferralCode(value: unknown): string | null {
   if (typeof value !== 'string') return null
+
   const code = value.trim().toLowerCase()
   return /^[a-f0-9]{24}$/.test(code) ? code : null
 }
@@ -36,6 +37,7 @@ async function rows<T>(database: ReferralDatabase, sql: string, bindings: unknow
   if (Array.isArray(result)) return result as T[]
   if (result && typeof result === 'object' && 'rows' in result && Array.isArray(result.rows))
     return result.rows as T[]
+
   throw new Error('The referral query returned an unsupported result.')
 }
 
@@ -66,10 +68,13 @@ export async function createReferralCode(ownerId: number, database?: ReferralDat
   userId(ownerId)
   const db = await connection(database)
   const param = await placeholder()
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const existing = await rows<ReferralCode>(db, `SELECT code, user_id FROM referral_codes WHERE user_id = ${param(1)}`, [ownerId])
     if (existing[0]) return existing[0].code
+
     const code = randomBytes(12).toString('hex')
+
     try {
       await db.unsafe(`INSERT INTO referral_codes (user_id, code) VALUES (${param(1)}, ${param(2)})`, [ownerId, code]).execute()
       return code
@@ -78,6 +83,7 @@ export async function createReferralCode(ownerId: number, database?: ReferralDat
       if (!await duplicate(error)) throw error
     }
   }
+
   throw new Error('Could not allocate a referral code. Please retry.')
 }
 
@@ -90,10 +96,12 @@ export async function attributeReferral(newUserId: number, input: unknown, datab
   userId(newUserId)
   const code = normalizeReferralCode(input)
   if (!code) return false
+
   const db = await connection(database)
   const param = await placeholder()
   const owner = (await rows<ReferralCode>(db, `SELECT code, user_id FROM referral_codes WHERE code = ${param(1)}`, [code]))[0]
   if (!owner || Number(owner.user_id) === newUserId) return false
+
   try {
     await db.unsafe(
       `INSERT INTO referrals (referrer_id, referred_user_id, code, status) VALUES (${param(1)}, ${param(2)}, ${param(3)}, ${param(4)})`,
@@ -103,6 +111,7 @@ export async function attributeReferral(newUserId: number, input: unknown, datab
   }
   catch (error) {
     if (await duplicate(error)) return false
+
     throw error
   }
 }

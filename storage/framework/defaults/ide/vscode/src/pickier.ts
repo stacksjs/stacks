@@ -52,6 +52,7 @@ const LINE_COMMENT: Record<string, string> = { typescript: '//', javascript: '//
 export function chooseBun(setting: string, root: string, exists: (path: string) => boolean): string {
   if (setting.trim())
     return setting.trim()
+
   const pinned = join(root, 'pantry', '.bin', 'bun')
   return exists(pinned) ? pinned : 'bun'
 }
@@ -66,6 +67,7 @@ export function disableNextLineComment(lineText: string, ruleId: string, comment
   const indent = lineText.match(/^\s*/)?.[0] ?? ''
   if (comment === '<!--')
     return `${indent}<!-- pickier-disable-next-line ${ruleId} -->\n`
+
   return `${indent}${comment} pickier-disable-next-line ${ruleId}\n`
 }
 
@@ -74,6 +76,7 @@ export function isLintedFile(root: string, file: string): boolean {
   const rel = relative(root, file)
   if (!rel || rel.startsWith('..'))
     return false
+
   return isLintablePath(rel.split(sep).join('/'))
 }
 
@@ -107,6 +110,7 @@ export class PickierClient {
 
     child.onLine((line) => {
       let message: any
+
       try {
         message = JSON.parse(line)
       }
@@ -125,12 +129,14 @@ export class PickierClient {
           this.unavailableReason = message.error
           this.log(`pickier is not available in ${this.root}, so it is not linted: ${message.error}`)
         }
+
         for (const waiter of this.readyWaiters.splice(0))
           waiter(this.info)
         return
       }
 
       const resolve = this.pending.get(message.id)
+
       if (resolve) {
         this.pending.delete(message.id)
         resolve(message as PickierResponse)
@@ -140,6 +146,7 @@ export class PickierClient {
     child.onExit(() => {
       if (this.process !== child)
         return
+
       this.process = undefined
       for (const resolve of this.pending.values())
         resolve(undefined)
@@ -164,6 +171,7 @@ export class PickierClient {
       return Promise.resolve(this.info)
     if (this.status === 'unavailable')
       return Promise.resolve(undefined)
+
     return new Promise(resolve => this.readyWaiters.push(resolve))
   }
 
@@ -179,6 +187,7 @@ export class PickierClient {
       const finish = (value: PickierResponse | undefined) => {
         if (settled)
           return
+
         settled = true
         clearTimeout(timer)
         this.pending.delete(id)
@@ -195,10 +204,12 @@ export class PickierClient {
 
     if (!response)
       return undefined
+
     if (!response.ok) {
       this.log(`pickier could not ${op} ${file}: ${response.error}`)
       return undefined
     }
+
     return response.result
   }
 
@@ -230,14 +241,17 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
   function rootOf(document: vscode.TextDocument): string | undefined {
     if (document.uri.scheme !== 'file')
       return undefined
+
     const folder = api.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath
     if (!folder || !(host.exists(join(folder, 'buddy')) || host.exists(join(folder, 'config', 'app.ts'))))
       return undefined
+
     return isLintedFile(folder, document.uri.fsPath) ? folder : undefined
   }
 
   function client(root: string): PickierClient {
     let existing = clients.get(root)
+
     if (!existing) {
       existing = new PickierClient(
         root,
@@ -246,6 +260,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
       )
       clients.set(root, existing)
     }
+
     return existing
   }
 
@@ -253,6 +268,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
     const root = enabled() ? rootOf(document) : undefined
     if (!root)
       return undefined
+
     return client(root).request(op, document.uri.fsPath, document.getText())
   }
 
@@ -276,10 +292,12 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
     const result = await run(document, 'lint')
     if (document.isClosed || document.version !== version)
       return
+
     if (!result || result.op !== 'lint') {
       diagnostics.delete(document.uri)
       return
     }
+
     diagnostics.set(document.uri, result.issues.map(issue => toDiagnostic(document, issue)))
   }
 
@@ -303,6 +321,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
       return undefined
     if (!result || result.op === 'lint' || result.text === null || result.text === document.getText())
       return undefined
+
     return result.text
   }
 
@@ -310,6 +329,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
     const text = await fixedText(document)
     if (text === undefined)
       return undefined
+
     const edit = new api.WorkspaceEdit()
     edit.replace(document.uri, wholeDocument(document), text)
     return edit
@@ -325,6 +345,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
     for (const [key, existing] of clients) {
       if (root && key !== root)
         continue
+
       existing.dispose()
       clients.delete(key)
     }
@@ -349,11 +370,13 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
 
       if (only && (only.contains(fixAllKind) || fixAllKind.contains(only))) {
         const edit = await fixAllEdit(document)
+
         if (edit) {
           const action = new api.CodeAction('Fix all pickier problems', fixAllKind)
           action.edit = edit
           actions.push(action)
         }
+
         return actions
       }
 
@@ -368,6 +391,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
       const edit = await fixAllEdit(document)
       if (document.isClosed || document.version !== version)
         return actions
+
       if (edit) {
         const action = new api.CodeAction('Fix all pickier problems', api.CodeActionKind.QuickFix)
         action.edit = edit
@@ -376,11 +400,13 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
       }
 
       const comment = LINE_COMMENT[document.languageId]
+
       if (comment) {
         for (const diagnostic of ours) {
           const ruleId = String(diagnostic.code ?? '')
           if (!ruleId)
             continue
+
           const line = document.lineAt(diagnostic.range.start.line)
           const disable = new api.CodeAction(`Disable ${ruleId} for this line`, api.CodeActionKind.QuickFix)
           disable.edit = new api.WorkspaceEdit()
@@ -402,6 +428,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
         return []
       if (!result || result.op === 'lint' || result.text === null || result.text === document.getText())
         return []
+
       return [api.TextEdit.replace(wholeDocument(document), result.text)]
     },
   }
@@ -421,10 +448,12 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
           const document = api.window.activeTextEditor?.document
           if (!document)
             return
+
           const version = document.version
           const edit = await fixAllEdit(document)
           if (document.isClosed || document.version !== version)
             return
+
           if (edit)
             await api.workspace.applyEdit(edit)
           else
@@ -442,6 +471,7 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
             restart(folder)
             return
           }
+
           scheduleLint(document, 0)
         }),
         api.workspace.onDidCloseTextDocument((document) => {

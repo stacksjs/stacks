@@ -119,6 +119,7 @@ export function queryLogFilter(query: QueryListQuery, now: number, dialect = get
     clauses.push(`${queryTypeSql(dialect)} = ${bind(query.type)}`)
   if (query.connection)
     clauses.push(`${CONNECTION_NAME} = ${bind(query.connection)}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     clauses.push(`(LOWER(query) LIKE ${bind(pattern)} ESCAPE '!' OR LOWER(${CONNECTION_NAME}) LIKE ${bind(pattern)} ESCAPE '!')`)

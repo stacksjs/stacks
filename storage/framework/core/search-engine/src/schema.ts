@@ -48,17 +48,20 @@ export function validateSearchSchema(index: string, schema: SearchCollectionSche
     throw new SearchSchemaError(index, undefined, '`fields` must be a non-empty array')
 
   const seen = new Set<string>()
+
   for (const field of schema.fields) {
     const name = field?.name
     if (typeof name !== 'string' || name.trim() === '')
       throw new SearchSchemaError(index, undefined, `every field needs a name, got ${JSON.stringify(field)}`)
     if (seen.has(name))
       throw new SearchSchemaError(index, name, 'is declared more than once')
+
     seen.add(name)
     if (!SEARCH_FIELD_TYPES.includes(field.type))
       throw new SearchSchemaError(index, name, `unknown type ${JSON.stringify(field.type)}; expected one of ${SEARCH_FIELD_TYPES.join(', ')}`)
     if (name === 'id' && field.type !== 'string')
       throw new SearchSchemaError(index, name, 'the document id must be typed `string`')
+
     for (const flag of ['facet', 'index', 'sort', 'optional', 'infix', 'store'] as const) {
       if (field[flag] !== undefined && typeof field[flag] !== 'boolean')
         throw new SearchSchemaError(index, name, `\`${flag}\` must be a boolean`)
@@ -99,6 +102,7 @@ export function settingsFromSchema(schema: SearchCollectionSchema, geoAttribute?
 
   for (const field of schema.fields) {
     if (field.name === 'id') continue
+
     const geo = field.type.startsWith('geopoint')
     const name = geo && geoAttribute ? geoAttribute : field.name
     if (field.index !== false && (field.type === 'string' || field.type === 'string[]' || field.type === 'string*'))
@@ -109,6 +113,7 @@ export function settingsFromSchema(schema: SearchCollectionSchema, geoAttribute?
     if (field.locale) ignored.push(`${field.name}.locale`)
     if (field.store === false) ignored.push(`${field.name}.store`)
   }
+
   if (schema.defaultSortingField) ignored.push('defaultSortingField')
 
   const settings: Settings = {}

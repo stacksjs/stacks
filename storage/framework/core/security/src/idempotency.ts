@@ -48,6 +48,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
         if (v.expiresAtMs <= nowMs)
           this.records.delete(k)
       }
+
       this.lastSweepMs = nowMs
     }
     if (this.records.size >= this.maxEntries) {
@@ -75,9 +76,11 @@ export function extractIdempotencyKey(request: { headers?: Headers | null }): st
   const raw = request.headers?.get?.('idempotency-key') ?? request.headers?.get?.('x-idempotency-key')
   if (!raw)
     return null
+
   const clean = raw.trim()
   if (clean.length < 8 || clean.length > 128 || /[^a-zA-Z0-9._:-]/.test(clean))
     return null
+
   return clean
 }
 
@@ -92,10 +95,12 @@ const inFlightByStore = new WeakMap<IdempotencyStore, Map<string, InFlightReserv
 
 function getInFlightMap(store: IdempotencyStore): Map<string, InFlightReservation> {
   let map = inFlightByStore.get(store)
+
   if (!map) {
     map = new Map()
     inFlightByStore.set(store, map)
   }
+
   return map
 }
 
@@ -108,6 +113,7 @@ export async function withIdempotencyKey(options: {
   now?: Date
   execute: () => Promise<Response>
 }): Promise<Response> {
+
   if (!options.idempotencyKey)
     return await options.execute()
 
@@ -131,8 +137,10 @@ export async function withIdempotencyKey(options: {
         { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
       )
     }
+
     if (existing.inProgress || existing.status === 0)
       return inProgressResponse()
+
     return new Response(existing.body, {
       status: existing.status,
       headers: {
@@ -147,6 +155,7 @@ export async function withIdempotencyKey(options: {
   // worker needs to signal an in-progress request to the client.
   const inFlight = getInFlightMap(options.store)
   const pending = inFlight.get(compositeKey)
+
   if (pending) {
     if (pending.payloadHash !== payloadHash) {
       return Response.json(
@@ -154,6 +163,7 @@ export async function withIdempotencyKey(options: {
         { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
       )
     }
+
     const completed = await pending.promise
     return new Response(completed.body, {
       status: completed.status,
@@ -190,6 +200,7 @@ export async function withIdempotencyKey(options: {
         expiresAtMs: nowMs + Math.min(60_000, ttlMs),
         inProgress: true,
       }, nowMs)
+
       if (!claimedInStore) {
         const winner = await options.store.get(compositeKey, nowMs)
         const response = winner ? buildExistingResponse(winner) : inProgressResponse()
@@ -211,6 +222,7 @@ export async function withIdempotencyKey(options: {
         headers[key] = value
     })
     const cacheable = response.status >= 200 && response.status < 500 && !NON_CACHEABLE_STATUSES.has(response.status)
+
     if (cacheable) {
       await options.store.set({
         key: compositeKey,
@@ -224,6 +236,7 @@ export async function withIdempotencyKey(options: {
     else if (claimedInStore) {
       await options.store.delete?.(compositeKey)
     }
+
     resolveReservation({ status: response.status, headers, body, cacheable })
     return response
   }
@@ -234,6 +247,7 @@ export async function withIdempotencyKey(options: {
       }
       catch {}
     }
+
     rejectReservation(err)
     throw err
   }

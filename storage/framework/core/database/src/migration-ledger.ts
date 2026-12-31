@@ -229,6 +229,7 @@ export function stripForEffects(sql: string): string {
     const rest = sql.slice(i)
 
     const line = rest.match(/^--[^\n]*/)
+
     if (line) {
       out += blank(line[0])
       i += line[0].length
@@ -343,24 +344,28 @@ export function migrationRemovals(sql: string): MigrationEffect[] {
   const push = (effect: MigrationEffect): void => {
     const key = effectKey(effect)
     if (seen.has(key)) return
+
     seen.add(key)
     removals.push(effect)
   }
 
   for (const statement of statementsOf(sql)) {
     const index = DROP_INDEX_RE.exec(statement)
+
     if (index?.[1]) {
       push({ kind: 'index', name: index[1] })
       continue
     }
 
     const table = DROP_TABLE_RE.exec(statement)
+
     if (table?.[1]) {
       push({ kind: 'table', name: table[1] })
       continue
     }
 
     const enumType = DROP_TYPE_RE.exec(statement)
+
     if (enumType?.[1]) {
       push({ kind: 'enum', name: enumType[1] })
       continue
@@ -368,12 +373,15 @@ export function migrationRemovals(sql: string): MigrationEffect[] {
 
     const alter = ALTER_TABLE_RE.exec(statement)
     if (!alter?.[1]) continue
+
     const owner = alter[1]
+
     for (const clause of (alter[2] ?? '').split(',')) {
       // Constraints first, and the COLUMN keyword is optional in the pattern
       // below: `DROP CONSTRAINT x` otherwise matches it too, with the literal
       // word "CONSTRAINT" captured as the column name.
       const constraint = DROP_CONSTRAINT_RE.exec(clause)
+
       if (constraint?.[1]) {
         push({ kind: 'constraint', table: owner, name: constraint[1] })
         continue
@@ -411,6 +419,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
   // partial index's predicate can hold a literal, and blanking it would make
   // `WHERE status = 'a'` and `WHERE status = 'b'` the same index.
   const shapes = new Map<string, string>()
+
   for (const statement of rawStatementsOf(sql)) {
     const match = /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([\w$]+)/i.exec(statement)
     const key = match?.[1] ? comparableIndexKey(statement) : undefined
@@ -422,6 +431,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     // A data migration can create a guard table and drop it before finishing.
     // Only discard earlier effects so a later replacement remains verifiable.
     const dropped = DROP_TABLE_RE.exec(statement)?.[1]?.toLowerCase()
+
     if (dropped) {
       for (const [key, effect] of effects) {
         if (effectOwner(effect) === dropped)
@@ -431,6 +441,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     }
 
     const create = CREATE_TABLE_RE.exec(statement)
+
     if (create?.[1]) {
       push({ kind: 'table', name: create[1] })
       continue
@@ -439,6 +450,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     // SQLite rebuilds a table by creating `_qb_tmp_<name>` and renaming it into
     // place, so the rename is what actually leaves the final table behind.
     const rename = RENAME_TABLE_RE.exec(statement)
+
     if (rename?.[2]) {
       if (rename[1]) renamedAway.add(rename[1].toLowerCase())
       push({ kind: 'table', name: rename[2] })
@@ -446,6 +458,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     }
 
     const index = CREATE_INDEX_RE.exec(statement)
+
     if (index?.[1]) {
       // The owning table is captured so `effectPresent` can recognise the
       // legacy `<table>_<name>` spelling of the same index.
@@ -460,6 +473,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     }
 
     const enumType = CREATE_TYPE_ENUM_LEDGER_RE.exec(statement)
+
     if (enumType?.[1]) {
       push({ kind: 'enum', name: enumType[1] })
       continue
@@ -467,17 +481,20 @@ export function migrationEffects(sql: string): MigrationEffect[] {
 
     const alter = ALTER_TABLE_RE.exec(statement)
     if (!alter?.[1] || !alter[2]) continue
+
     const table = alter[1]
 
     // One ALTER may carry several comma-separated actions. Matching globally
     // over the remainder catches all of them; anchoring would find only the
     // first and quietly under-report what the file does.
     ADD_COLUMN_RE.lastIndex = 0
+
     for (const m of alter[2].matchAll(ADD_COLUMN_RE)) {
       if (m[1]) push({ kind: 'column', table, name: m[1] })
     }
 
     ADD_CONSTRAINT_RE.lastIndex = 0
+
     for (const m of alter[2].matchAll(ADD_CONSTRAINT_RE)) {
       if (m[1]) push({ kind: 'constraint', table, name: m[1] })
     }
@@ -486,6 +503,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
     // above by the explicit keyword; match it here, taking care not to re-read
     // CONSTRAINT / INDEX / KEY / PRIMARY / UNIQUE / FOREIGN as a column name.
     ADD_BARE_COLUMN_RE.lastIndex = 0
+
     for (const m of alter[2].matchAll(ADD_BARE_COLUMN_RE)) {
       if (m[1]) push({ kind: 'column', table, name: m[1] })
     }
@@ -518,6 +536,7 @@ function effectKey(effect: MigrationEffect): string {
 function removalKey(effect: MigrationEffect): string {
   if (effect.kind === 'column' || effect.kind === 'constraint')
     return effectKey(effect)
+
   return `${effect.kind}:${effect.name.toLowerCase()}`
 }
 
@@ -535,6 +554,7 @@ function removalKey(effect: MigrationEffect): string {
 export function verifiableEffects(effects: MigrationEffect[], dialect: LedgerDialect): MigrationEffect[] {
   if (dialect === 'postgres') return effects
   if (dialect === 'mysql') return effects.filter(e => e.kind !== 'enum')
+
   return effects.filter(e => e.kind !== 'constraint' && e.kind !== 'enum')
 }
 
@@ -589,6 +609,7 @@ async function defaultRunner(): Promise<SqlRunner> {
 async function appDatabaseReady(options: { run?: SqlRunner }): Promise<void> {
   if (options.run)
     return
+
   const { ensureDatabaseConfigLoaded } = await import('./utils')
   await ensureDatabaseConfigLoaded()
 }
@@ -596,11 +617,14 @@ async function appDatabaseReady(options: { run?: SqlRunner }): Promise<void> {
 function pick(row: unknown, ...keys: string[]): string {
   if (!row || typeof row !== 'object')
     return ''
+
   const record = row as Record<string, unknown>
+
   for (const key of keys) {
     const value = record[key] ?? record[key.toLowerCase()] ?? record[key.toUpperCase()]
     if (typeof value === 'string' && value.length > 0) return value
   }
+
   return ''
 }
 
@@ -614,6 +638,7 @@ export async function readLiveSchema(dialect: LedgerDialect, runner?: SqlRunner)
       const name = pick(row, 'name')
       if (name) schema.tables.add(name.toLowerCase())
     }
+
     for (const row of await run(`SELECT name, sql FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'`)) {
       const name = pick(row, 'name')
       if (name) schema.indexes.add(name.toLowerCase())
@@ -621,17 +646,22 @@ export async function readLiveSchema(dialect: LedgerDialect, runner?: SqlRunner)
       const key = comparableIndexKey(pick(row, 'sql'))
       if (key) schema.indexShapes.add(key)
     }
+
     for (const table of schema.tables) {
       // Identifier interpolation — bounded by the charset check, same guard the
       // unique-index audit uses for its own PRAGMA calls.
       if (!/^[a-z_]\w*$/i.test(table)) continue
+
       const cols = new Set<string>()
+
       for (const row of await run(`PRAGMA table_info("${table}")`)) {
         const name = pick(row, 'name')
         if (name) cols.add(name.toLowerCase())
       }
+
       schema.columns.set(table, cols)
     }
+
     return schema
   }
 
@@ -640,21 +670,26 @@ export async function readLiveSchema(dialect: LedgerDialect, runner?: SqlRunner)
       const name = pick(row, 'name', 'TABLE_NAME')
       if (name) schema.tables.add(name.toLowerCase())
     }
+
     for (const row of await run(`SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()`)) {
       const table = pick(row, 'TABLE_NAME').toLowerCase()
       const column = pick(row, 'COLUMN_NAME').toLowerCase()
       if (!table || !column) continue
+
       if (!schema.columns.has(table)) schema.columns.set(table, new Set())
       schema.columns.get(table)!.add(column)
     }
+
     for (const row of await run(`SELECT DISTINCT INDEX_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()`)) {
       const name = pick(row, 'name', 'INDEX_NAME')
       if (name) schema.indexes.add(name.toLowerCase())
     }
+
     for (const row of await run(`SELECT CONSTRAINT_NAME AS name FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()`)) {
       const name = pick(row, 'name', 'CONSTRAINT_NAME')
       if (name) schema.constraints.add(name.toLowerCase())
     }
+
     return schema
   }
 
@@ -662,33 +697,40 @@ export async function readLiveSchema(dialect: LedgerDialect, runner?: SqlRunner)
     const name = pick(row, 'name', 'tablename')
     if (name) schema.tables.add(name.toLowerCase())
   }
+
   for (const row of await run(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'`)) {
     const table = pick(row, 'table_name').toLowerCase()
     const column = pick(row, 'column_name').toLowerCase()
     if (!table || !column) continue
+
     if (!schema.columns.has(table)) schema.columns.set(table, new Set())
     schema.columns.get(table)!.add(column)
   }
+
   for (const row of await run(`SELECT indexname AS name, indexdef AS definition FROM pg_indexes WHERE schemaname = 'public'`)) {
     const name = pick(row, 'name', 'indexname')
     if (name) schema.indexes.add(name.toLowerCase())
     const key = comparableIndexKey(postgresIndexStatement(pick(row, 'definition', 'indexdef')))
     if (key) schema.indexShapes.add(key)
   }
+
   for (const row of await run(`SELECT c.conname AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public'`)) {
     const name = pick(row, 'name', 'conname')
     if (name) schema.constraints.add(name.toLowerCase())
   }
+
   for (const row of await run(`SELECT t.typname AS name FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typtype = 'e' AND n.nspname = 'public'`)) {
     const name = pick(row, 'name', 'typname')
     if (name) schema.enums.add(name.toLowerCase())
   }
+
   return schema
 }
 
 /** Whether a single effect can be found in the live schema. */
 export function effectPresent(effect: MigrationEffect, schema: LiveSchema): boolean {
   const name = effect.name.toLowerCase()
+
   switch (effect.kind) {
     case 'table':
       return schema.tables.has(name)
@@ -763,19 +805,23 @@ function renamedEffectPresent(
   let name = effect.name.toLowerCase()
   let table = (kind === 'table' ? name : effect.table)?.toLowerCase()
   if (!table) return false
+
   let renamed = false
 
   for (const group of renames) {
     for (const { from, to } of group.tables) {
       if (table !== from || schema.tables.has(from)) continue
+
       table = to
       if (kind === 'table') name = to
       if (kind === 'index') name = renameIdentifierPart(name, from, to)
       renamed = true
     }
+
     if (kind === 'column') {
       for (const { table: owner, from, to } of group.columns) {
         if (table !== owner || name !== from || schema.columns.get(owner)?.has(from)) continue
+
         name = to
         renamed = true
       }
@@ -800,24 +846,30 @@ export function classifyMigration(
   absent: MigrationEffect[],
 ): MigrationStatus {
   const verifiable = present.length + absent.length
+
   if (recorded) {
     if (verifiable === 0 || absent.length === 0) return 'applied'
+
     return 'reverted'
   }
+
   if (verifiable === 0) return 'unverifiable'
   if (absent.length === 0) return 'stranded'
   if (present.length === 0) return 'pending'
+
   return 'partial'
 }
 
 function migrationsDir(dir?: string): string {
   if (dir) return dir
+
   const driver = resolvedDatabaseDriver().toLowerCase()
   return resolveMigrationDirectory(driver === 'singlestore' ? 'singlestore' : driver)
 }
 
 function listMigrationFiles(dir: string): string[] {
   if (!existsSync(dir)) return []
+
   try {
     return readdirSync(dir).filter(f => isMigrationFile(f)).sort()
   }
@@ -839,6 +891,7 @@ export function siblingMigrationCorpora(dir: string): string[] {
   // anything else is the flat corpus, or a configured path standing alone.
   const flat = listMigrationFiles(parent).length > 0 ? parent : dir
   const corpora = [flat]
+
   try {
     for (const entry of readdirSync(flat, { withFileTypes: true })) {
       if (entry.isDirectory() && listMigrationFiles(join(flat, entry.name)).length > 0)
@@ -852,6 +905,7 @@ export function siblingMigrationCorpora(dir: string): string[] {
 /** Which of `rows` name a file that exists in a corpus beside `dir`. */
 function foreignLedgerRows(rows: string[], dir: string): LedgerForeignRow[] {
   if (rows.length === 0) return []
+
   const corpora = siblingMigrationCorpora(dir).map(corpus => ({ corpus, files: new Set(listMigrationFiles(corpus)) }))
   return rows.flatMap((row) => {
     const home = corpora.find(c => c.files.has(row))
@@ -865,6 +919,7 @@ function currentDialect(): LedgerDialect | 'other' {
   if (driver === 'vitess' || driver === 'singlestore') return 'mysql'
   // Turso / libSQL keeps its ledger in SQLite's shape.
   if (driver === 'turso' || driver === 'libsql') return 'sqlite'
+
   return 'other'
 }
 
@@ -901,6 +956,7 @@ export async function readLedger(runner?: SqlRunner): Promise<string[]> {
 export function planLedgerRemap(ledger: string[], diskFiles: string[]): LedgerRemapPlan {
   const onDisk = new Set(diskFiles)
   const byLogical = new Map<string, string[]>()
+
   for (const file of diskFiles) {
     const key = logicalName(file)
     if (!byLogical.has(key)) byLogical.set(key, [])
@@ -919,8 +975,10 @@ export function planLedgerRemap(ledger: string[], diskFiles: string[]): LedgerRe
 
   for (const row of ledger) {
     if (onDisk.has(row)) continue
+
     const sameLogical = byLogical.get(logicalName(row)) ?? []
     const candidates = sameLogical.filter(f => !claimed.has(f))
+
     if (candidates.length === 0) {
       /*
        * No FREE candidate is two different situations, and calling both
@@ -946,10 +1004,12 @@ export function planLedgerRemap(ledger: string[], diskFiles: string[]): LedgerRe
         dropped.push(row)
       continue
     }
+
     if (candidates.length > 1) {
       ambiguous.push(row)
       continue
     }
+
     const to = candidates[0]!
     if (!targets.has(to)) targets.set(to, [])
     targets.get(to)!.push(row)
@@ -1045,6 +1105,7 @@ export async function auditMigrationLedger(options: {
   for (let i = 0; i < enabled.length; i++) {
     const laterKeys = new Set<string>()
     const laterTables = new Set<string>()
+
     for (let j = i + 1; j < enabled.length; j++) {
       for (const removal of migrationRemovals(sources.get(enabled[j]!) ?? '')) {
         laterKeys.add(removalKey(removal))
@@ -1052,6 +1113,7 @@ export async function auditMigrationLedger(options: {
           laterTables.add(removal.name.toLowerCase())
       }
     }
+
     removedLater.set(enabled[i]!, laterKeys)
     tablesDroppedLater.set(enabled[i]!, laterTables)
   }
@@ -1131,14 +1193,17 @@ export async function auditMigrationLedger(options: {
  */
 export function historyRows(plan: LedgerRemapPlan, corpus: string[], ledger: Set<string>): string[] {
   const byLogical = new Map<string, string[]>()
+
   for (const file of corpus) {
     const key = logicalName(file)
     byLogical.set(key, [...(byLogical.get(key) ?? []), file])
   }
+
   const settled = (row: string): boolean => {
     const files = byLogical.get(logicalName(row)) ?? []
     return files.length > 0 && files.every(file => ledger.has(file))
   }
+
   return [...plan.dropped, ...plan.ambiguous.filter(settled)].sort()
 }
 
@@ -1272,6 +1337,7 @@ function statementShape(statement: string, indexTables: ReadonlyMap<string, stri
     return { modifies: [lower(m[2])], index: { name: lower(m[1]), table: lower(m[2]) } }
 
   m = DROP_INDEX.exec(statement)
+
   if (m) {
     const table = m[2] ? lower(m[2]) : indexTables.get(lower(m[1]))
     return table ? { modifies: [table] } : { modifies: [], unknown: true }
@@ -1323,6 +1389,7 @@ export interface CorpusGate {
 async function resolveGate(options: { gate?: CorpusGate, dir?: string }, dir: string): Promise<CorpusGate | undefined> {
   if (options.gate || options.dir)
     return options.gate
+
   try {
     const { featureGateForLedger } = await import('./migrations')
     return await featureGateForLedger(dir)
@@ -1378,10 +1445,12 @@ export function planRequeue(
   const lineageOf = new Map<string, Set<string>>()
   const lineage = (table: string): Set<string> => {
     let group = lineageOf.get(table)
+
     if (!group) {
       group = new Set([table])
       lineageOf.set(table, group)
     }
+
     return group
   }
   const link = (a: string, b: string): void => {
@@ -1394,6 +1463,7 @@ export function planRequeue(
   // what does each file touch?
   const shapes = ordered.map(({ file, sql, recorded }) => {
     const statements = requeueStatements(sql).map(statement => statementShape(statement, indexTables))
+
     for (const shape of statements) {
       if (shape.index)
         indexTables.set(shape.index.name, shape.index.table)
@@ -1401,6 +1471,7 @@ export function planRequeue(
         expected.add(shape.creates)
       if (shape.drops)
         expected.delete(shape.drops)
+
       if (shape.rename) {
         expected.delete(shape.rename.from)
         expected.add(shape.rename.to)
@@ -1433,13 +1504,16 @@ export function planRequeue(
   }))
 
   const why = new Map<string, string>()
+
   for (const [table, chain] of chains) {
     for (const shape of chain) {
       if (shape.unknown) {
         why.set(table, `${shape.file} contains a statement the planner cannot classify`)
         break
       }
+
       const elsewhere = [...shape.modifies].filter(t => !rebuildable.has(t) && !shape.scaffold.has(t))
+
       if (elsewhere.length > 0) {
         why.set(table, `${shape.file} also changes ${elsewhere.join(', ')}, which ${elsewhere.length === 1 ? 'is' : 'are'} not missing`)
         break
@@ -1450,12 +1524,16 @@ export function planRequeue(
   // A file shared between two missing tables can only be requeued if both
   // can, so one refusal can refuse the other. Repeat until nothing changes.
   let changed = true
+
   while (changed) {
     changed = false
+
     for (const [table, chain] of chains) {
       if (why.has(table))
         continue
+
       const blocker = chain.flatMap(shape => [...shape.modifies]).find(other => other !== table && missing.some(t => why.has(t) && lineage(t).has(other)))
+
       if (blocker) {
         why.set(table, `shares a migration with ${blocker}, which cannot be rebuilt`)
         changed = true
@@ -1464,9 +1542,11 @@ export function planRequeue(
   }
 
   const requeue = new Set<string>()
+
   for (const [table, chain] of chains) {
     if (why.has(table))
       continue
+
     for (const shape of chain) {
       if (shape.recorded)
         requeue.add(shape.file)
@@ -1632,11 +1712,14 @@ export async function reconcileMigrationLedger(options: {
       result.skipped.push({ file: row, reason: 'ledger row is not safe to write to the ledger' })
       continue
     }
+
     const survivor = byLogicalOnDisk(row, [...onDisk])
+
     if (!survivor || !recordedRows.has(survivor)) {
       result.skipped.push({ file: row, reason: survivor ? `would leave ${survivor} unrecorded` : 'no single file of this corpus carries its name' })
       continue
     }
+
     survivorOf.set(row, survivor)
     prunable.push(row)
   }
@@ -1648,11 +1731,13 @@ export async function reconcileMigrationLedger(options: {
       toRecord.push(entry.file)
       continue
     }
+
     if (entry.status === 'partial') {
       if (options.includePartial) {
         toRecord.push(entry.file)
         continue
       }
+
       result.skipped.push({
         file: entry.file,
         reason: written.has(entry.file)
@@ -1661,6 +1746,7 @@ export async function reconcileMigrationLedger(options: {
       })
       continue
     }
+
     if (entry.status === 'reverted')
       revertedEntries.push(entry)
   }
@@ -1699,6 +1785,7 @@ export async function reconcileMigrationLedger(options: {
       })
       continue
     }
+
     result.skipped.push({
       file: entry.file,
       reason: options.requeueReverted
@@ -1749,6 +1836,7 @@ export async function reconcileMigrationLedger(options: {
     // insert against the UNIQUE index would abort the rest of the run.
     const existing = await run(`SELECT migration FROM migrations WHERE migration = '${file}'`)
     if (existing.length > 0) continue
+
     await run(`INSERT INTO migrations (migration) VALUES ('${file}')`)
     result.recorded.push(file)
   }
@@ -1766,10 +1854,12 @@ export async function reconcileMigrationLedger(options: {
   for (const row of prunable) {
     const survivor = survivorOf.get(row)!
     const kept = await run(`SELECT migration FROM migrations WHERE migration = '${survivor}'`)
+
     if (kept.length === 0) {
       result.skipped.push({ file: row, reason: `would leave ${survivor} unrecorded` })
       continue
     }
+
     await run(`DELETE FROM migrations WHERE migration = '${row}'`)
     result.pruned.push(row)
   }

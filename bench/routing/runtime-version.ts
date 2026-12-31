@@ -10,6 +10,7 @@ export async function readRuntimeRequirement(repoRoot: string, version = Bun.ver
   const manifest = await Bun.file(join(repoRoot, 'package.json')).json()
   const range = manifest.engines?.bun
   if (typeof range !== 'string' || !range.trim()) return undefined
+
   return { range, matches: Bun.semver.satisfies(version, range) }
 }
 
@@ -20,5 +21,6 @@ export function formatRuntimeRequirement(requirement: RuntimeRequirement): strin
 
 export function runtimeMismatchWarning(requirement: RuntimeRequirement | undefined, version: string): string | undefined {
   if (!requirement || requirement.matches) return undefined
+
   return `Runtime mismatch: Bun ${version} does not satisfy package.json engines.bun (${requirement.range}). Use the configured runtime or identify this as a runtime comparison.`
 }

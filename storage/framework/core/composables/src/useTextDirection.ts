@@ -16,6 +16,7 @@ export function useTextDirection(
   const el = target ?? (typeof document !== 'undefined' ? document.documentElement : null)
 
   let initial: TextDirection = initialValue ?? 'ltr'
+
   if (el) {
     const dir = el.getAttribute('dir')
     if (dir === 'rtl' || dir === 'ltr' || dir === 'auto')

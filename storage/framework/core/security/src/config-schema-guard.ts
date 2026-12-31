@@ -41,6 +41,7 @@ export function verifyConfigSchema(
       violations.push({ key: rule.key, rule: 'required', message: `Required config "${rule.key}" is missing or empty` })
       continue
     }
+
     if (!value) continue
 
     if (rule.minLength !== undefined && value.length < rule.minLength) {
@@ -54,6 +55,7 @@ export function verifyConfigSchema(
     if (rule.requireHttps) {
       try {
         const parsed = new URL(value)
+
         if (parsed.protocol !== 'https:') {
           violations.push({ key: rule.key, rule: 'requireHttps', message: `Config "${rule.key}" must use https://` })
         }

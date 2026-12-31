@@ -71,6 +71,7 @@ export function lockHolderIsGone(body: Partial<LockFileBody>): boolean {
   // process is PID 1.
   if (holder === process.pid)
     return typeof processStartedAt === 'number' && processStartedAt !== PROCESS_STARTED_AT
+
   try {
     process.kill(holder, 0)
     return false
@@ -91,6 +92,7 @@ const KEY_PREFIX = 'stacks_scheduler'
 function safeLockAgeMs(body: LockFileBody): number {
   const delta = Date.now() - body.acquiredAt
   if (delta < 0) return 0
+
   return delta
 }
 
@@ -166,6 +168,7 @@ export async function acquireSchedulerLock(
       ? await adminDb.reserve()
       : adminDb
     let acquired = false
+
     try {
       acquired = await tryDbLock(taskName, dialect, session)
     }
@@ -173,13 +176,17 @@ export async function acquireSchedulerLock(
       await session.release?.()
       throw err
     }
+
     if (!acquired) {
       await session.release?.()
       return null
     }
+
     dbRelease = async () => {
       if (dbReleased) return
+
       dbReleased = true
+
       try {
         await releaseDbLock(taskName, dialect, session).catch(() => {
           // Advisory locks auto-release on disconnect; if release
@@ -212,13 +219,16 @@ export async function acquireSchedulerLock(
     // File exists. Check whether it's stale and reclaim atomically if so.
     let stale = false
     let staleToken: string | undefined
+
     try {
       const raw = readFileSync(lockFile, 'utf8')
       const body = JSON.parse(raw) as Partial<LockFileBody> | null
       if (!body || typeof body !== 'object' || typeof body.acquiredAt !== 'number' || !Number.isFinite(body.acquiredAt)) {
         throw new Error('Malformed lock file body')
       }
+
       const ageMs = safeLockAgeMs(body as LockFileBody)
+
       if (ageMs >= expiryMs || lockHolderIsGone(body)) {
         stale = true
         staleToken = typeof body.token === 'string' ? body.token : undefined
@@ -249,10 +259,12 @@ export async function acquireSchedulerLock(
     // unlink the live lock path and clobber a winner's newly created lock.
     const reclaimFile = `${lockFile}.reclaim.${randomUUID()}`
     let reclaimed = false
+
     try {
       if (staleToken !== undefined) {
         try {
           const current = JSON.parse(readFileSync(lockFile, 'utf8')) as LockFileBody
+
           if (current.token !== staleToken) {
             if (dbRelease) await dbRelease()
             return null
@@ -269,8 +281,10 @@ export async function acquireSchedulerLock(
       // Confirm the file we just moved out of the way is actually stale (and
       // not a fresh lock written in the narrow window before renameSync).
       let confirmedStale = true
+
       try {
         const moved = JSON.parse(readFileSync(reclaimFile, 'utf8')) as Partial<LockFileBody> | null
+
         if (moved && typeof moved === 'object' && typeof moved.acquiredAt === 'number' && Number.isFinite(moved.acquiredAt)) {
           if (staleToken !== undefined && moved.token !== staleToken && !lockHolderIsGone(moved) && safeLockAgeMs(moved as LockFileBody) < expiryMs) {
             confirmedStale = false
@@ -302,6 +316,7 @@ export async function acquireSchedulerLock(
       if (reclaimed) {
         try { unlinkSync(reclaimFile) } catch { /* ignore */ }
       }
+
       if (dbRelease) await dbRelease()
       return null
     }
@@ -311,16 +326,21 @@ export async function acquireSchedulerLock(
   return {
     release: async () => {
       if (released) return
+
       released = true
+
       try {
         const current = JSON.parse(readFileSync(lockFile, 'utf8')) as Partial<LockFileBody> | null
+
         if (current?.token === fileBody.token) {
           // Move to a unique release path first, then verify ownership before
           // unlinking so we can never delete a newer owner's lock file.
           const releaseFile = `${lockFile}.release.${randomUUID()}`
+
           try {
             renameSync(lockFile, releaseFile)
             let owned = false
+
             try {
               const moved = JSON.parse(readFileSync(releaseFile, 'utf8')) as Partial<LockFileBody> | null
               owned = moved?.token === fileBody.token
@@ -328,9 +348,11 @@ export async function acquireSchedulerLock(
             catch {
               owned = false
             }
+
             if (!owned) {
               try { linkSync(releaseFile, lockFile) } catch { /* another lock exists */ }
             }
+
             try { unlinkSync(releaseFile) } catch { /* ignore */ }
           }
           catch {
@@ -341,6 +363,7 @@ export async function acquireSchedulerLock(
       catch {
         // Already gone — fine.
       }
+
       if (dbRelease) await dbRelease()
     },
   }
@@ -386,6 +409,7 @@ async function releaseDbLock(
     await adminDb.unsafe(`SELECT pg_advisory_unlock(${key1}, ${key2})`)
     return
   }
+
   const lockName = lockNameForMysql(taskName)
   await adminDb.unsafe(`SELECT RELEASE_LOCK('${lockName}')`)
 }
@@ -399,6 +423,7 @@ function lockNameForMysql(taskName: string): string {
 function extractFirstBool(result: unknown, column: string): boolean {
   const row = pluckFirstRow(result)
   if (!row) return false
+
   const value = (row as Record<string, unknown>)[column]
   return value === true || value === 1 || value === '1' || value === 't'
 }
@@ -406,9 +431,11 @@ function extractFirstBool(result: unknown, column: string): boolean {
 function extractFirstInt(result: unknown, column: string): number | null {
   const row = pluckFirstRow(result)
   if (!row) return null
+
   const value = (row as Record<string, unknown>)[column]
   if (typeof value === 'number') return value
   if (typeof value === 'string' && /^-?\d+$/.test(value)) return Number.parseInt(value, 10)
+
   return null
 }
 
@@ -417,5 +444,6 @@ export function pluckFirstRow(result: unknown): unknown {
   if (Array.isArray(result)) return result[0]
   if (typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
     return (result as { rows: unknown[] }).rows[0]
+
   return null
 }

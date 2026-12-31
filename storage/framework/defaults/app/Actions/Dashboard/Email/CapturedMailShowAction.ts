@@ -21,6 +21,7 @@ export default new Action({
       const message = await showCapturedMail(id)
       if (!message)
         return response.json({ message: 'Captured email not found.' }, 404)
+
       const sanitized = {
         ...message,
         html: typeof message.html === 'string' ? sanitizeInboxHtml(message.html) : message.html,

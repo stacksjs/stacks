@@ -26,6 +26,7 @@ function read(): DashboardThemePreferences {
   catch {
     // Storage access can be disabled by the browser.
   }
+
   return DEFAULT_DASHBOARD_THEMES
 }
 
@@ -37,6 +38,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
     const draft = editor()
     const saved = preferences()
     if (!draft) return saved
+
     const preview = previewDashboardTheme(draft)
     return { ...saved, light: preview.id, dark: preview.id, installed: [preview] }
   })
@@ -82,6 +84,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
     catch {
       // The authenticated dashboard can still sync without browser storage.
     }
+
     preferences.set(next)
     dashboardPreferences.save('themes', next)
   }
@@ -116,6 +119,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
     const source = resolveDashboardTheme(id, installed())
     if (mode === 'edit' && !installed().some(theme => theme.id === id))
       return
+
     editor.set(createDashboardThemeDraft(source, mode))
   }
 
@@ -127,10 +131,12 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
   function saveDraft(): DashboardTheme | undefined {
     const draft = editor()
     if (!draft) return
+
     const current = preferences()
     const theme = parseInstalledDashboardTheme(draft.value)
     if (draft.editing && !current.installed.some(installed => installed.id === theme.id))
       throw new Error('This theme was removed. Duplicate a theme to create a new copy.')
+
     const next = installDashboardTheme(current, theme, !draft.editing)
     batch(() => {
       save(next)

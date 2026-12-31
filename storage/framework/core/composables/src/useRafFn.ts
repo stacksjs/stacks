@@ -31,6 +31,7 @@ export function useRafFn(
 
   function loop(timestamp: number): void {
     if (!isActive.value) return
+
     const delta = previousTimestamp ? timestamp - previousTimestamp : 0
     previousTimestamp = timestamp
     fn({ delta, timestamp })
@@ -40,6 +41,7 @@ export function useRafFn(
   function resume(): void {
     if (isActive.value) return
     if (typeof requestAnimationFrame === 'undefined') return
+
     isActive.value = true
     previousTimestamp = 0
     rafId = requestAnimationFrame(loop)
@@ -47,7 +49,9 @@ export function useRafFn(
 
   function pause(): void {
     if (!isActive.value) return
+
     isActive.value = false
+
     if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(rafId)
       rafId = null

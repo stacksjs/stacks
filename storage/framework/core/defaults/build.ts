@@ -34,12 +34,14 @@ const EXTENSION_DEVELOPMENT_PATHS = ['src', 'tests', 'scripts', 'dist', 'node_mo
 
 function shipsToApps(source: string): boolean {
   if (basename(source) === '.DS_Store' || basename(source).startsWith('._')) return false
+
   return !EXTENSION_DEVELOPMENT_PATHS.some(path => source === path || source.startsWith(`${path}/`))
 }
 
 for (const entry of await readdir(defaults)) {
   const source = join(defaults, entry)
   if (!shipsToApps(source)) continue
+
   const dest = join(here, entry)
   await rm(dest, { recursive: true, force: true })
   await cp(source, dest, { recursive: true, filter: shipsToApps })
@@ -54,13 +56,17 @@ for (const entry of await readdir(defaults)) {
 // duplication in git or at runtime.
 const coreRoot = join(here, '..')
 let mirroredPackageSkills = 0
+
 for (const pkg of (await readdir(coreRoot)).sort()) {
   if (pkg === 'defaults') continue
+
   const pkgSkillsDir = join(coreRoot, pkg, 'skills')
   if (!existsSync(pkgSkillsDir)) continue
+
   for (const skill of (await readdir(pkgSkillsDir)).sort()) {
     const skillSource = join(pkgSkillsDir, skill)
     if (!existsSync(join(skillSource, 'SKILL.md'))) continue
+
     const skillDest = join(here, 'ai/skills', skill)
     await rm(skillDest, { recursive: true, force: true })
     await cp(skillSource, skillDest, { recursive: true, filter: shipsToApps })
@@ -83,6 +89,7 @@ const projectFiles: Array<{ source: string, destination: string }> = [
 ]
 
 await rm(join(here, 'project'), { recursive: true, force: true })
+
 for (const file of projectFiles) {
   await cp(file.source, file.destination, { recursive: true })
   // eslint-disable-next-line no-console
@@ -93,6 +100,7 @@ for (const file of projectFiles) {
 // `engines.bun`), for `buddy upgrade` to raise an app's CI and container pins
 // to (alignBunPins in actions/src/upgrade/package-project.ts).
 const rootManifest = JSON.parse(await readFile(join(here, '../../../../package.json'), 'utf8'))
+
 if (typeof rootManifest.engines?.bun === 'string') {
   await writeFile(join(here, 'project/bun-version'), `${rootManifest.engines.bun}\n`)
   // eslint-disable-next-line no-console
@@ -109,6 +117,7 @@ await cp(serverSource, join(here, 'project/storage/framework/server'), {
   filter: (source) => {
     const rel = source.slice(serverSource.length).replace(/^\/+/, '')
     if (!rel) return true
+
     const first = rel.split('/')[0] ?? ''
     return !serverExcluded.has(first) && !basename(source).startsWith('._')
   },
@@ -129,6 +138,7 @@ await cp(join(here, '../../types'), join(here, 'project/storage/framework/types'
 // point `request-context.d.ts` at `@stacksjs/config` instead.
 const packagedRequestContextPath = join(here, 'project/storage/framework/types/request-context.d.ts')
 const packagedRequestContext = await readFile(packagedRequestContextPath, 'utf8')
+
 if (packagedRequestContext.includes('../core/config/src/request-context')) {
   await writeFile(
     packagedRequestContextPath,
@@ -148,6 +158,7 @@ await cp(join(here, '../../../../config'), configDest, {
   filter: (source) => {
     const name = basename(source)
     if (name === 'config') return true
+
     return name.endsWith('.ts') && !excludedConfigs.has(name)
   },
 })
@@ -156,6 +167,7 @@ await cp(join(defaults, 'scaffold/config'), configDest, {
   filter: (source) => {
     const name = basename(source)
     if (name === 'config') return true
+
     return name.endsWith('.ts') && !excludedConfigs.has(name)
   },
 })

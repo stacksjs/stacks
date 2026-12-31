@@ -9,6 +9,7 @@ export async function generateProject(root: string, selection: string): Promise<
   const config = readGenerationConfig(root)
   if (!config)
     return
+
   const requested = new Set(selection.split(','))
   const tasks = generationTasks.filter(task => requested.has(task) && config.tasks.includes(task))
   if (tasks.length === 0)
@@ -23,10 +24,12 @@ export async function generateProject(root: string, selection: string): Promise<
 async function runGeneration(root: string, tasks: GenerationTask[], config: ProjectGenerationConfig): Promise<void> {
   const commit = config.autoCommit ? prepareAutomaticCommit(root, tasks) : undefined
   const failures: string[] = []
+
   for (const task of tasks) {
     const firstFailure = failures.length
     const approval = config.commitApproval ? prepareCommitApproval(root, task, config.tasks) : undefined
     const guard = approval?.guard
+
     try {
       if (task === 'imports') {
         const { generateAutoImportFiles } = await import('@stacksjs/server')
@@ -34,6 +37,7 @@ async function runGeneration(root: string, tasks: GenerationTask[], config: Proj
       }
       else if (task === 'migrations') {
         const { generateMigrations, siblingMigrationDialects } = await import('@stacksjs/database')
+
         for (const dialect of [undefined, ...await siblingMigrationDialects()]) {
           const result = await generateMigrations({ dialect, fromDb: false, allowDestructive: false, trackIgnored: false, guard })
           if (resultFailed(result))
@@ -51,6 +55,7 @@ async function runGeneration(root: string, tasks: GenerationTask[], config: Proj
     catch (error) {
       failures.push(`${task}: ${error instanceof Error ? error.message : String(error)}`)
     }
+
     if (approval) {
       const current = readGenerationConfig(root)
       approval.finish(failures.length === firstFailure && current?.commitApproval === true && current.tasks.includes(task))
@@ -59,6 +64,7 @@ async function runGeneration(root: string, tasks: GenerationTask[], config: Proj
 
   if (failures.length > 0)
     throw new Error(failures.join('\n'))
+
   if (readGenerationConfig(root)?.autoCommit)
     commit?.()
 }

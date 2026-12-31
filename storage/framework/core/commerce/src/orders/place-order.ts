@@ -124,6 +124,7 @@ export async function findOrderByIdempotencyKey(key: string): Promise<OrderJsonR
       .selectAll()
       .executeTakeFirst()
     if (!row) return null
+
     const order = await db
       .selectFrom('orders')
       .where('id', '=', row.order_id)
@@ -138,8 +139,10 @@ export async function findOrderByIdempotencyKey(key: string): Promise<OrderJsonR
         // eslint-disable-next-line no-console
         console.warn('[commerce/orders] order_idempotency table missing - idempotency keys are accepted but NOT enforced. Run migrations to enable dedup.')
       }
+
       return null
     }
+
     throw err
   }
 }
@@ -171,6 +174,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         created_at: now,
         updated_at: now,
       }
+
       try {
         await trx
           .insertInto('orders')
@@ -182,6 +186,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         // Roll back this placement and let it reconcile the canonical order.
         if (isUniqueViolation(err))
           throw Object.assign(new Error('duplicate order identity', { cause: err }), { __placeFail: true, failedAt: 'order', reason: 'duplicate-order' })
+
         throw err
       }
 
@@ -202,6 +207,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       // adjustments are still provisional. This keeps a sale from
       // committing as an empty order when a line insert fails.
       let orderItemRows: OrderItemJsonResponse[] | undefined
+
       if (input.items && input.items.length > 0) {
         const values = input.items.map((item) => {
           if (!Number.isInteger(item.productId) || item.productId <= 0)
@@ -210,6 +216,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
             throw Object.assign(new Error('order item quantity must be a positive integer'), { __placeFail: true, failedAt: 'items', reason: 'unknown' })
           if (!Number.isFinite(item.price) || item.price < 0)
             throw Object.assign(new Error('order item price must be a non-negative finite number'), { __placeFail: true, failedAt: 'items', reason: 'unknown' })
+
           return {
             order_id: orderId,
             product_id: item.productId,
@@ -233,6 +240,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       // (the pre-fix code's Co-19 backstop) — we surface it as a
       // structured result instead of a generic SQL error.
       let paymentRow: PaymentJsonResponse | undefined
+
       if (input.payment) {
         try {
           const paymentUuid = randomUUIDv7()
@@ -257,6 +265,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         catch (err: unknown) {
           if (isUniqueViolation(err))
             throw Object.assign(new Error('duplicate payment transaction_id'), { __placeFail: true, failedAt: 'payment', reason: 'duplicate-payment' })
+
           throw Object.assign(err instanceof Error ? err : new Error(String(err)), { __placeFail: true, failedAt: 'payment', reason: 'unknown' })
         }
       }
@@ -270,6 +279,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         // Acquire product row locks in deterministic sorted ID order to prevent
         // AB/BA deadlocks between concurrent multi-item checkouts.
         await lockRows(trx, 'products', input.inventory.map(item => item.id))
+
         for (let i = 0; i < input.inventory.length; i++) {
           const { id, delta } = input.inventory[i]!
           if (!Number.isSafeInteger(delta) || delta === 0)
@@ -329,6 +339,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     // successfully" entry point. Both fire-and-forget; emission
     // failures never undo the write.
     void emitOrderCreated(result.order as unknown as Record<string, unknown>)
+
     if (result.payment) {
       void emitOrderPaid(
         result.order as unknown as Record<string, unknown>,
@@ -338,6 +349,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
     // The provider's webhook may have beaten this commit.
     const transactionId = (input.payment as { transaction_id?: string | null } | undefined)?.transaction_id
+
     if (transactionId && await catchUpPaymentEvents(transactionId) > 0) {
       const order = asModelRow<OrderJsonResponse>(await db.selectFrom('orders').where('id', '=', Number(result.order.id)).selectAll().executeTakeFirst(), true)
       const payment = asModelRow<PaymentJsonResponse>(await db.selectFrom('payments').where('transaction_id', '=', transactionId).selectAll().executeTakeFirst(), true)
@@ -348,12 +360,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   }
   catch (err: unknown) {
     const placeErr = err as { __placeFail?: boolean, reason?: string, failedAt?: string } | null
+
     if (placeErr?.__placeFail) {
       if (placeErr.reason === 'duplicate-idempotency-key' && input.idempotencyKey) {
         const existing = await findOrderByIdempotencyKey(input.idempotencyKey)
         if (existing)
           return { ok: true, order: existing, replayed: true }
       }
+
       return {
         ok: false,
         reason: placeErr.reason as Extract<PlaceOrderResult, { ok: false }>['reason'],

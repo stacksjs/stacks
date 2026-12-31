@@ -7,6 +7,7 @@ const scenario = process.env.BENCH_SCENARIO
 const serves = (id: string) => !scenario || scenario === id
 
 let fastify: any
+
 try {
   ;({ default: fastify } = await import('fastify') as any)
 }
@@ -20,6 +21,7 @@ if (serves('static-json'))
   app.get('/bench/json', () => ({ hello: 'world' }))
 if (serves('path-param'))
   app.get('/bench/users/:id', (request: any) => ({ id: request.params.id }))
+
 if (serves('post-validate')) {
   app.post('/bench/echo', {
     schema: {
@@ -46,6 +48,7 @@ await app.listen({ port, host: hostname })
 const address = app.server.address()
 if (!address || typeof address === 'string')
   throw new Error('Fastify did not expose its listening port')
+
 if (process.env.BENCH_READY_HANDSHAKE === '1')
   console.log(`{"port":${address.port},"rssBytes":${process.memoryUsage().rss}}`)
 else

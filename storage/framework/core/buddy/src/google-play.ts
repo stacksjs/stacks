@@ -96,6 +96,7 @@ function normalizePem(raw: string): string {
 
 function parseServiceAccountJson(raw: string, source: string): GooglePlayServiceAccountCredentials {
   let text = raw.trim()
+
   if (!text.startsWith('{')) {
     try {
       const decoded = Buffer.from(text, 'base64').toString('utf8').trim()
@@ -105,7 +106,9 @@ function parseServiceAccountJson(raw: string, source: string): GooglePlayService
       // Fall through to JSON.parse error below.
     }
   }
+
   let parsed: Record<string, unknown>
+
   try {
     parsed = JSON.parse(text) as Record<string, unknown>
   }
@@ -140,6 +143,7 @@ function parseServiceAccountJson(raw: string, source: string): GooglePlayService
       remediation: 'Download a fresh service account JSON key from Google Cloud IAM.',
     })
   }
+
   if (!privateKey.includes('-----BEGIN') || !privateKey.includes('PRIVATE KEY-----')) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -150,6 +154,7 @@ function parseServiceAccountJson(raw: string, source: string): GooglePlayService
   }
 
   let parsedTokenUrl: URL
+
   try {
     parsedTokenUrl = new URL(tokenUri)
   }
@@ -161,6 +166,7 @@ function parseServiceAccountJson(raw: string, source: string): GooglePlayService
       remediation: `Use ${DEFAULT_TOKEN_URI} or a valid HTTPS OAuth2 token endpoint.`,
     })
   }
+
   if (parsedTokenUrl.protocol !== 'https:' && parsedTokenUrl.hostname !== '127.0.0.1' && parsedTokenUrl.hostname !== 'localhost') {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -201,6 +207,7 @@ export function googlePlayCredentials(env: Record<string, string | undefined> = 
       remediation: 'Point GOOGLE_PLAY_SERVICE_ACCOUNT_PATH (or GOOGLE_APPLICATION_CREDENTIALS) to an existing service account JSON key.',
     })
   }
+
   return parseServiceAccountJson(readFileSync(filePath, 'utf8'), filePath)
 }
 
@@ -382,11 +389,14 @@ export function nextAndroidVersionCode(input: {
   storeTracks?: readonly PlayTrack[]
   localVersionCode?: number
 }): number {
+
   let maxCode = 0
+
   for (const bundle of input.storeBundles ?? []) {
     if (Number.isSafeInteger(bundle.versionCode) && bundle.versionCode > maxCode)
       maxCode = bundle.versionCode
   }
+
   for (const track of input.storeTracks ?? []) {
     for (const release of track.releases ?? []) {
       for (const raw of release.versionCodes ?? []) {
@@ -396,6 +406,7 @@ export function nextAndroidVersionCode(input: {
       }
     }
   }
+
   if (input.localVersionCode !== undefined && Number.isSafeInteger(input.localVersionCode) && input.localVersionCode > maxCode)
     maxCode = input.localVersionCode
 
@@ -408,6 +419,7 @@ export function nextAndroidVersionCode(input: {
       remediation: 'Inspect existing version codes and ensure versionCode stays below 2,100,000,000.',
     })
   }
+
   return next
 }
 
@@ -421,6 +433,7 @@ function validatePackageName(packageName: string): string {
       remediation: 'Use a valid reverse-DNS Android applicationId (e.g. com.example.app).',
     })
   }
+
   return trimmed
 }
 
@@ -459,8 +472,10 @@ export class GooglePlayPublisher {
           this.renewAt = issued.renewAt
         }).finally(() => { this.renewing = undefined })
       }
+
       await this.renewing
     }
+
     return `Bearer ${this.token}`
   }
 
@@ -477,13 +492,16 @@ export class GooglePlayPublisher {
       signal: init.signal ?? AbortSignal.timeout(60_000),
       headers,
     })
+
     if (!response.ok) {
       const body = await response.text().catch(() => '')
       const rawMessage = `Google Play ${init.method ?? 'GET'} ${new URL(url).pathname} answered ${response.status}${body ? `: ${body.slice(0, 400)}` : ''}`
       const diagnostic = diagnoseGooglePlayError(new Error(rawMessage), packageName)
       throw new GooglePlayError(diagnostic, { status: response.status })
     }
+
     if (response.status === 204) return null as T
+
     const text = await response.text()
     return (text ? JSON.parse(text) : null) as T
   }
@@ -495,6 +513,7 @@ export class GooglePlayPublisher {
       { method: 'POST', body: JSON.stringify({}), signal },
       pkg,
     )
+
     if (!data?.id) {
       throw new GooglePlayError({
         code: 'api-error',
@@ -503,6 +522,7 @@ export class GooglePlayPublisher {
         remediation: 'Retry the edit creation or verify Play Console API availability.',
       })
     }
+
     return { id: String(data.id), expiryTimeSeconds: String(data.expiryTimeSeconds ?? '') }
   }
 
@@ -543,6 +563,7 @@ export class GooglePlayPublisher {
         remediation: 'Verify the uploaded file is a valid signed Android App Bundle (.aab).',
       })
     }
+
     return {
       versionCode,
       ...(data?.sha1 ? { sha1: String(data.sha1) } : {}),

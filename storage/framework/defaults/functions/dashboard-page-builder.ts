@@ -185,6 +185,7 @@ export function palettePresetFor(id: ClientBuilderPalette): PalettePreset {
 export function fontClassFor(fontPair: ClientBuilderFontPair): string {
   if (fontPair === 'serif') return 'font-serif'
   if (fontPair === 'mono') return 'font-mono'
+
   return 'font-sans'
 }
 
@@ -193,6 +194,7 @@ export function fontStyleFor(fontPair: ClientBuilderFontPair): string {
     return 'font-family: Georgia, Cambria, "Times New Roman", Times, serif;'
   if (fontPair === 'mono')
     return 'font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;'
+
   return 'font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;'
 }
 
@@ -214,6 +216,7 @@ export function routePreviewForViewPath(rawViewPath: string): string {
     return '/'
   if (cleaned.endsWith('/index'))
     return `/${cleaned.slice(0, -'/index'.length)}`
+
   return `/${cleaned}`
 }
 
@@ -400,6 +403,7 @@ export function buildStarterTemplate(kind: 'saas' | 'pricing' | 'editorial' | 's
       ],
     }
   }
+
   if (kind === 'editorial') {
     return {
       version: 1,
@@ -417,6 +421,7 @@ export function buildStarterTemplate(kind: 'saas' | 'pricing' | 'editorial' | 's
       ],
     }
   }
+
   if (kind === 'showcase') {
     return {
       version: 1,
@@ -436,6 +441,7 @@ export function buildStarterTemplate(kind: 'saas' | 'pricing' | 'editorial' | 's
       ],
     }
   }
+
   return {
     version: 1,
     title: 'Launch Landing Page',
@@ -468,18 +474,23 @@ function escapeStxText(value: unknown): string {
 function safeStxHref(value: unknown, fallback = '#'): string {
   if (typeof value !== 'string')
     return fallback
+
   const trimmed = value.trim()
   if (!trimmed || /^\s*(?:javascript|vbscript|data):/i.test(trimmed))
     return fallback
   if (trimmed.startsWith('#'))
     return escapeStxText(trimmed)
+
   if (trimmed.startsWith('/')) {
     if (trimmed.startsWith('//') || trimmed.startsWith('/\\'))
       return fallback
+
     return escapeStxText(trimmed)
   }
+
   if (/^(?:https?:|mailto:)/i.test(trimmed))
     return escapeStxText(trimmed)
+
   return fallback
 }
 
@@ -496,6 +507,7 @@ export function compileClientStxPreview(doc: ClientBuilderDocument): string {
 
   const blockSnippets = doc.blocks.map((block) => {
     const p = block.props || {}
+
     switch (block.type) {
       case 'navbar': {
         const links = (Array.isArray(p.links) ? p.links : []) as Array<{ href?: unknown, label?: unknown } | null | undefined>
@@ -706,10 +718,12 @@ export function reorderBuilderBlocks(
   const copy = [...blocks]
   if (!sourceId || !targetId || sourceId === targetId)
     return copy
+
   const fromIdx = copy.findIndex(b => b.id === sourceId)
   const toIdx = copy.findIndex(b => b.id === targetId)
   if (fromIdx === -1 || toIdx === -1)
     return copy
+
   const [moved] = copy.splice(fromIdx, 1)
   copy.splice(toIdx, 0, moved!)
   return copy
@@ -721,13 +735,16 @@ export function insertBuilderBlockAfter(
   created: ClientBuilderBlock,
 ): ClientBuilderBlock[] {
   const next = [...blocks]
+
   if (afterId) {
     const idx = next.findIndex(b => b.id === afterId)
+
     if (idx !== -1) {
       next.splice(idx + 1, 0, created)
       return next
     }
   }
+
   const footerIndex = next.findIndex(b => b.type === 'footer')
   if (created.type !== 'footer' && footerIndex !== -1)
     next.splice(footerIndex, 0, created)
@@ -739,9 +756,11 @@ export function insertBuilderBlockAfter(
 export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object')
     return false
+
   const candidate = target as { tagName?: unknown, isContentEditable?: unknown }
   if (candidate.isContentEditable === true)
     return true
+
   const tag = typeof candidate.tagName === 'string' ? candidate.tagName.toUpperCase() : ''
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 }

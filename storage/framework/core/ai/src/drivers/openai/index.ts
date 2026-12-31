@@ -38,9 +38,11 @@ export function configure(config: OpenAIDriverConfig): void {
 
 function getConfig(config?: Partial<OpenAIDriverConfig>): OpenAIDriverConfig {
   const merged = { ...globalConfig, ...config }
+
   if (!merged.apiKey) {
     merged.apiKey = process.env.OPENAI_API_KEY || ''
   }
+
   return merged as OpenAIDriverConfig
 }
 
@@ -90,6 +92,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
       if (!data.choices || data.choices.length === 0) {
         throw new Error('OpenAI API returned empty choices')
       }
+
       return data.choices[0]!.message.content
     },
 
@@ -167,6 +170,7 @@ export function createOpenAIDriver(config: OpenAIDriverConfig): AIDriver {
       if (Array.isArray(input)) {
         return orderedEmbeddings(data.data, input.length)
       }
+
       return data.data[0]!.embedding
     }) as AIEmbedFn,
   }
@@ -335,6 +339,7 @@ export async function* streamChatEvents(
     const error = await response.text()
     throw Object.assign(new Error(`OpenAI API error: ${error}`), { status: response.status })
   }
+
   if (!response.body) throw new Error('No response body')
 
   const pending = new Map<number, { id: string, name: string, args: string }>()
@@ -353,14 +358,17 @@ export async function* streamChatEvents(
       toolCalls.push(call)
       yield { type: 'tool_call', call }
     }
+
     pending.clear()
   }
 
   for await (const chunk of sseJson<CompletionChunk>(response.body, 'OpenAI API')) {
     if (chunk.error)
       throw new Error(`OpenAI API error: ${chunk.error.type ? `${chunk.error.type}: ` : ''}${chunk.error.message ?? 'stream error'}`)
+
     if (chunk.model)
       model = chunk.model
+
     if (chunk.usage) {
       usage = {
         promptTokens: chunk.usage.prompt_tokens ?? 0,
@@ -377,6 +385,7 @@ export async function* streamChatEvents(
       content += choice.delta.content
       yield { type: 'text', text: choice.delta.content }
     }
+
     for (const piece of choice.delta?.tool_calls ?? []) {
       const entry = pending.get(piece.index) ?? { id: '', name: '', args: '' }
       if (piece.id) entry.id = piece.id
@@ -384,11 +393,13 @@ export async function* streamChatEvents(
       if (piece.function?.arguments) entry.args += piece.function.arguments
       pending.set(piece.index, entry)
     }
+
     if (choice.finish_reason) {
       finishReason = choice.finish_reason
       yield * flushCalls()
     }
   }
+
   yield * flushCalls()
 
   const result: AIResult = {
@@ -429,7 +440,9 @@ export function streamChat(
 export function orderedEmbeddings(rows: Array<{ index?: number, embedding: number[] }>, count: number): number[][] {
   if (!Array.isArray(rows) || rows.length !== count)
     throw new Error('OpenAI returned an incomplete embedding batch')
+
   const dimensions = rows[0]?.embedding?.length
+
   for (const row of rows) {
     if (!Array.isArray(row?.embedding) || !dimensions || row.embedding.length !== dimensions || !row.embedding.every(Number.isFinite))
       throw new Error('OpenAI returned an invalid embedding vector or inconsistent dimensions')
@@ -440,6 +453,7 @@ export function orderedEmbeddings(rows: Array<{ index?: number, embedding: numbe
     if (rows.some((row, index) => row.index !== index))
       throw new Error('OpenAI returned duplicate or missing embedding indices')
   }
+
   return rows.map(row => row.embedding)
 }
 
@@ -471,6 +485,7 @@ export async function embed(
   if (Array.isArray(input)) {
     return orderedEmbeddings(data.data, input.length)
   }
+
   return data.data[0]!.embedding
 }
 

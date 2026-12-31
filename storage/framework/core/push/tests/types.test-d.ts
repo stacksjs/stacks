@@ -68,6 +68,7 @@ const _sendWithShared = () => send(_tokens, { title: 'Hi' }, { driver: 'apns', o
 
 // Discriminated ExpoPushReceipt
 declare const receipt: expo.ExpoPushReceipt
+
 if (receipt.status === 'ok') {
   const _noErr: undefined = receipt.details
   void _noErr

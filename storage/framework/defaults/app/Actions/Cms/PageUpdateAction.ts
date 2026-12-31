@@ -16,6 +16,7 @@ export default new Action({
       return response.json({ error: 'Invalid page ID' }, 400)
 
     const siteId = currentSiteId()
+
     if (siteId !== undefined) {
       const existing = await pages.fetchById(id)
       if (!existing || (existing as { site_id?: number | null }).site_id !== siteId)
@@ -27,6 +28,7 @@ export default new Action({
     // blocks value that is present goes through the document path in
     // `pages.update`, which re-derives the path and snapshots a revision.
     const data: Record<string, unknown> = {}
+
     for (const field of ['title', 'slug', 'template', 'meta_description', 'status', 'blocks'] as const) {
       const value = request.get(field)
       if (value !== undefined && value !== null)

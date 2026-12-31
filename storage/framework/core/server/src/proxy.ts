@@ -116,13 +116,16 @@ export function resolveAppOwnedFrameworkPaths(viewsDir: string): Set<string> {
   const owned = new Set<string>()
   if (!viewsDir)
     return owned
+
   for (const path of FRAMEWORK_API_PATHS) {
     const rel = path.replace(/^\/+/, '')
     if (!rel)
       continue
+
     if (existsSync(join(viewsDir, `${rel}.stx`)) || existsSync(join(viewsDir, rel, 'index.stx')))
       owned.add(path)
   }
+
   return owned
 }
 
@@ -146,6 +149,7 @@ export interface ApiProxyConfig {
  */
 export function resolveApiProxyRules(input: ApiProxyConfig = {}, options: ResolveApiProxyOptions = {}): ApiProxyRules {
   const prefixes = [DEFAULT_API_PREFIX]
+
   for (const raw of input.prefixes ?? []) {
     const prefix = String(raw).trim()
     if (!prefix || !prefix.startsWith('/'))
@@ -158,6 +162,7 @@ export function resolveApiProxyRules(input: ApiProxyConfig = {}, options: Resolv
   }
 
   const paths: string[] = []
+
   for (const raw of input.paths ?? []) {
     const path = String(raw).trim()
     if (!path || !path.startsWith('/'))
@@ -207,6 +212,7 @@ export function isApiBoundRequest(req: Request, pathname: string, rules?: ApiPro
 export function isApiBoundPath(method: string, pathname: string, rules?: ApiProxyRules): boolean {
   const verb = method.toUpperCase()
   const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+
   if (FRAMEWORK_API_PATHS.includes(normalizedPath)) {
     // An app that defines its own `.stx` view for a framework default path
     // (such as `resources/views/me.stx`) owns GET/HEAD on that path unless it
@@ -217,6 +223,7 @@ export function isApiBoundPath(method: string, pathname: string, rules?: ApiProx
     if (!ownedByAppView)
       return true
   }
+
   if (FRAMEWORK_API_PREFIXES.some(prefix => matchesPrefix(pathname, prefix)))
     return true
   if (!rules)
@@ -320,6 +327,7 @@ class ProxyTimeoutError extends Error {
 function resolveProxyTimeoutMs(override?: number): number {
   if (typeof override === 'number' && Number.isFinite(override) && override > 0)
     return Math.floor(override)
+
   const configured = (config as { server?: { proxyTimeoutMs?: unknown } } | undefined)?.server?.proxyTimeoutMs
   const parsed = typeof configured === 'number' ? configured : Number(configured)
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_PROXY_TIMEOUT_MS
@@ -338,9 +346,11 @@ function combineAbortSignals(signals: readonly AbortSignal[]): { signal: AbortSi
       controller.abort(sig.reason)
       return { signal: controller.signal, cleanup: () => {} }
     }
+
     const onAbort = (): void => {
       controller.abort(sig.reason)
     }
+
     sig.addEventListener('abort', onAbort, { once: true })
     cleanups.push(() => sig.removeEventListener('abort', onAbort))
   }
@@ -399,6 +409,7 @@ const CLIENT_ADDRESS_HEADERS = new Set(['forwarded', 'x-real-ip', 'true-client-i
 
 function stripHopByHopHeaders(headers: Headers): void {
   const connection = headers.get('connection')
+
   if (connection) {
     for (const token of connection.split(',')) {
       const name = token.trim().toLowerCase()
@@ -406,6 +417,7 @@ function stripHopByHopHeaders(headers: Headers): void {
         headers.delete(name)
     }
   }
+
   for (const name of HOP_BY_HOP_HEADERS)
     headers.delete(name)
 }
@@ -455,12 +467,14 @@ export function proxyErrorResponse(req: Request, status: 408 | 502 | 504, messag
 
   if (wantsProblemJson(req.headers)) {
     let instance: string | undefined
+
     try {
       instance = new URL(req.url).pathname
     }
     catch {
       instance = undefined
     }
+
     return new Response(JSON.stringify({
       type: `https://stacksjs.com/docs/errors/${status}`,
       title,
@@ -530,9 +544,11 @@ export async function proxyToBackend(
 ): Promise<Response> {
   const incoming = new URL(req.url)
   let pathname = incoming.pathname
+
   if (stripPrefix && (pathname === stripPrefix || pathname.startsWith(`${stripPrefix}/`))) {
     pathname = pathname.slice(stripPrefix.length) || '/'
   }
+
   const normalizedBase = backendBase.replace(/\/+$/, '')
   const target = `${normalizedBase}${pathname}${incoming.search}`
 
@@ -545,6 +561,7 @@ export async function proxyToBackend(
   // one, so whatever is left here is believed there.
   const peer = peerAddress(peerOf)
   const trustedPeer = isTrustedProxyPeer(peer)
+
   if (!trustedPeer) {
     for (const name of [...fwd.keys()]) {
       if (name.startsWith('x-forwarded-') || CLIENT_ADDRESS_HEADERS.has(name))
@@ -555,10 +572,12 @@ export async function proxyToBackend(
     if (!peer || !addressInRanges(peer, CLOUDFLARE_IP_RANGES))
       fwd.delete('cf-connecting-ip')
   }
+
   if (peer) {
     const forwardedFor = fwd.get('x-forwarded-for')
     fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
   }
+
   if (!trustedPeer || !fwd.has('x-forwarded-host'))
     fwd.set('x-forwarded-host', incoming.host)
   if (!trustedPeer || !fwd.has('x-forwarded-proto'))
@@ -580,6 +599,7 @@ export async function proxyToBackend(
     clearTimeout(timeoutHandle)
     if (answered)
       return
+
     timeoutHandle = setTimeout(() => {
       timedOut = party
       timeoutController.abort(new ProxyTimeoutError(timeoutMs))
@@ -597,6 +617,7 @@ export async function proxyToBackend(
   waitFor('backend')
 
   let upstream: Response
+
   try {
     upstream = await fetch(target, {
       method: req.method,
@@ -610,9 +631,11 @@ export async function proxyToBackend(
   catch (error) {
     if (timedOut === 'client' && !peerOf.signal.aborted)
       return proxyErrorResponse(peerOf, 408, `No more of the request arrived for ${timeoutMs}ms`)
+
     if (timedOut && !peerOf.signal.aborted) {
       return proxyErrorResponse(peerOf, 504, `Upstream backend timed out after ${timeoutMs}ms`)
     }
+
     throw error
   }
   finally {

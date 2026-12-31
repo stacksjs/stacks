@@ -16,10 +16,12 @@ export function normalizeFeatureValue(value: unknown): FeatureValue {
     const serialized = JSON.stringify(value)
     if (serialized === undefined)
       throw new InvalidFeatureValueError('The value cannot be serialized.')
+
     return JSON.parse(serialized) as FeatureValue
   }
   catch (error) {
     if (error instanceof InvalidFeatureValueError) throw error
+
     throw new InvalidFeatureValueError(error instanceof Error ? error.message : String(error))
   }
 }

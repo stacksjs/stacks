@@ -11,6 +11,7 @@ export interface FeatureFlagSchemaOptions {
 export function featureFlagTableName(table = 'feature_flags'): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table))
     throw new FeatureFlagStoreError(`Invalid feature flag table name '${table}'.`)
+
   return table
 }
 
@@ -53,6 +54,7 @@ export function featureFlagMigrationSql(options: FeatureFlagSchemaOptions = {}):
 async function executeUnsafe(database: FeatureDatabaseClient, sql: string): Promise<void> {
   if (!database.unsafe)
     throw new FeatureFlagStoreError('The database client does not support schema provisioning via unsafe SQL.')
+
   const statement = database.unsafe(sql)
   if (statement && typeof statement === 'object' && 'execute' in statement && typeof statement.execute === 'function') await statement.execute()
   else await statement

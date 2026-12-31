@@ -59,6 +59,7 @@ export interface LinuxDiskstatDelta {
 
 function readBoundedText(path: string, maxBytes: number): string | null {
   let fd: number | undefined
+
   try {
     fd = openSync(path, 'r')
     const buffer = Buffer.alloc(maxBytes)
@@ -79,6 +80,7 @@ function readBoundedText(path: string, maxBytes: number): string | null {
 function nonNegativeInt(raw: string | undefined): number | null {
   if (raw === undefined || !/^\d+$/.test(raw))
     return null
+
   const parsed = Number(raw)
   return Number.isSafeInteger(parsed) ? parsed : null
 }
@@ -92,10 +94,12 @@ export function parseLinuxProcessIo(raw: string | null): LinuxProcessIo | null {
     return null
 
   const fields = new Map<string, number>()
+
   for (const line of raw.split('\n')) {
     const colon = line.indexOf(':')
     if (colon <= 0)
       continue
+
     const key = line.slice(0, colon).trim()
     const value = nonNegativeInt(line.slice(colon + 1).trim())
     if (value !== null)
@@ -140,6 +144,7 @@ export function parseLinuxDiskstats(raw: string | null): Map<string, LinuxDiskst
     const trimmed = line.trim()
     if (!trimmed)
       continue
+
     const parts = trimmed.split(/\s+/)
     if (parts.length < 14)
       continue
@@ -194,6 +199,7 @@ export function readLinuxDiskstats(diskstatsPath: string = '/proc/diskstats'): M
   const raw = readBoundedText(diskstatsPath, MAX_DISKSTATS_BYTES)
   if (raw === null)
     return null
+
   return parseLinuxDiskstats(raw)
 }
 
@@ -214,6 +220,7 @@ export function diffLinuxDiskstats(
     return null
 
   const deltas: LinuxDiskstatDelta[] = []
+
   for (const [device, end] of after) {
     const start = before.get(device)
     if (!start)

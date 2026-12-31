@@ -13,6 +13,7 @@ export default new Action({
     if (!user) {
       return response.unauthorized('Authentication required')
     }
+
     if (!await hasFullAccountAccess(request)) {
       return response.forbidden('A scoped token cannot revoke other access tokens.')
     }

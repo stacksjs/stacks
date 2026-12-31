@@ -16,10 +16,12 @@ export interface FakeSupportService {
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+
   if (value !== null && typeof value === 'object') {
     const row = value as Record<string, unknown>
     return `{${Object.keys(row).sort().map(key => `${JSON.stringify(key)}:${canonical(row[key])}`).join(',')}}`
   }
+
   return JSON.stringify(value) ?? 'null'
 }
 
@@ -40,17 +42,21 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
     const url = new URL(request.url)
     const prefix = `/api/v1/projects/${encodeURIComponent(project)}`
     if (!url.pathname.startsWith(`${prefix}/`)) return Response.json({ code: 'not_found' }, { status: 404 })
+
     const auth = request.headers.get('Authorization')
     const read = request.method === 'GET'
     if (auth !== `Bearer ${key}` && !(read && auth === `Bearer ${readKey}`))
       return Response.json({ code: 'unauthorized' }, { status: 401 })
+
     const path = url.pathname.slice(prefix.length)
+
     if (read && path === '/conversations') {
       const status = url.searchParams.get('status')
       const cursor = url.searchParams.get('cursor')
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 100) || 100))
       const before = cursor ? conversations.get(cursor)?.order : Infinity
       if (before === undefined) return Response.json({ code: 'validation' }, { status: 422 })
+
       const sliced = [...conversations.values()]
         .filter(item => item.order < before && (!status || item.summary.status === status))
         .sort((a, b) => b.order - a.order)
@@ -60,20 +66,26 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
         nextCursor: sliced.length > limit ? page[page.length - 1]!.summary.id : null,
       })
     }
+
     if (read) {
       const getMatch = path.match(/^\/conversations\/([^/]+)$/)
+
       if (getMatch) {
         const entry = conversations.get(decodeURIComponent(getMatch[1]!))
         return entry ? Response.json({ conversation: entry.summary }) : Response.json({ code: 'not_found' }, { status: 404 })
       }
+
       const msgMatch = path.match(/^\/conversations\/([^/]+)\/messages$/)
+
       if (msgMatch) {
         const entry = conversations.get(decodeURIComponent(msgMatch[1]!))
         if (!entry) return Response.json({ code: 'not_found' }, { status: 404 })
+
         const cursor = url.searchParams.get('cursor')
         const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 100) || 100))
         const startIdx = cursor ? entry.messages.findIndex(m => m.id === cursor) + 1 : 0
         if (cursor && startIdx === 0) return Response.json({ code: 'validation' }, { status: 422 })
+
         const sliced = entry.messages.slice(startIdx)
         const page = sliced.slice(0, limit)
         return Response.json({
@@ -81,34 +93,45 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
           nextCursor: sliced.length > limit ? page[page.length - 1]!.id : null,
         })
       }
+
       return Response.json({ code: 'not_found' }, { status: 404 })
     }
+
     if (request.method !== 'POST') return Response.json({ code: 'not_found' }, { status: 404 })
+
     let body: Record<string, unknown>
     try { body = await request.json() }
     catch { return Response.json({ code: 'validation' }, { status: 422 }) }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ code: 'validation' }, { status: 422 })
+
     if (path === '/sessions') {
       if (typeof body.externalId !== 'string' || !body.externalId.trim()) return Response.json({ code: 'validation' }, { status: 422 })
+
       let contact = contacts.get(body.externalId)
       if (!contact) { contact = { id: next('contact'), externalId: body.externalId }; contacts.set(body.externalId, contact) }
       return Response.json({ token: next('session'), expiresAt: new Date(now().getTime() + 900000).toISOString(), contact })
     }
+
     const retryKey = request.headers.get('Idempotency-Key')
     if (!retryKey) return Response.json({ code: 'validation' }, { status: 422 })
+
     const scopedKey = `${path}:${retryKey}`
     const fingerprint = canonical(body)
     const prior = retry.get(scopedKey)
     if (prior) return prior.body === fingerprint ? Response.json(prior.answer, { status: prior.status }) : Response.json({ code: 'conflict' }, { status: 409 })
+
     let answer: unknown
     let status = 201
+
     if (path === '/events') {
       if (typeof body.externalId !== 'string' || !body.externalId.trim() || typeof body.event !== 'string' || !body.event.trim()) return Response.json({ code: 'validation' }, { status: 422 })
+
       answer = { id: next('event'), accepted: true }
       status = 200
     }
     else if (path === '/conversations') {
       if (typeof body.externalId !== 'string' || !body.externalId.trim() || typeof body.subject !== 'string' || !body.subject.trim() || typeof body.body !== 'string' || !body.body.trim()) return Response.json({ code: 'validation' }, { status: 422 })
+
       let contact = contacts.get(body.externalId)
       if (!contact) { contact = { id: next('contact'), externalId: body.externalId }; contacts.set(body.externalId, contact) }
       const order = ++sequence
@@ -120,9 +143,11 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
     }
     else {
       const closeMatch = path.match(/^\/conversations\/([^/]+)\/close$/)
+
       if (closeMatch) {
         const entry = conversations.get(decodeURIComponent(closeMatch[1]!))
         if (!entry) return Response.json({ code: 'not_found' }, { status: 404 })
+
         entry.summary = { ...entry.summary, status: 'closed', updated_at: now().toISOString() }
         answer = { conversation: entry.summary }
         status = 200
@@ -130,14 +155,17 @@ export function createFakeSupportService(options: FakeSupportOptions = {}): Fake
       else {
         const match = path.match(/^\/conversations\/([^/]+)\/messages$/)
         if (!match) return Response.json({ code: 'not_found' }, { status: 404 })
+
         const entry = conversations.get(decodeURIComponent(match[1]!))
         if (!entry) return Response.json({ code: 'not_found' }, { status: 404 })
         if (typeof body.body !== 'string' || !body.body.trim() || !['public', 'internal'].includes(String(body.visibility))) return Response.json({ code: 'validation' }, { status: 422 })
+
         const message: SupportMessage = { id: next('message'), conversation_id: entry.summary.id, body: body.body, visibility: body.visibility as 'public' | 'internal', created_at: now().toISOString() }
         entry.messages.push(message)
         answer = { message }
       }
     }
+
     retry.set(scopedKey, { body: fingerprint, status, answer })
     return Response.json(answer, { status })
   }

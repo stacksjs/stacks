@@ -91,6 +91,7 @@ const StatefulOrder = defineModel({
 export async function checkModelStateMachineNarrowing(): Promise<void> {
   const order = await StatefulOrder.find(1)
   if (!order) return
+
   await order.transitionTo('paid')
   await order.canTransitionTo('shipped')
   const availStatus = order.availableTransitions()

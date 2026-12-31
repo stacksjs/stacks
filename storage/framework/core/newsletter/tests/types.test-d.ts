@@ -39,6 +39,7 @@ void _subOpts
 
 // Discriminated ConfirmResult and UnsubscribeResult
 declare const confirmed: ConfirmResult
+
 if (confirmed.ok) {
   const _email: string = confirmed.email
   const _listId: number = confirmed.listId
@@ -51,6 +52,7 @@ else {
 }
 
 declare const unsub: UnsubscribeResult
+
 if (unsub.ok) {
   const _listId: number = unsub.listId
   void _listId
@@ -62,6 +64,7 @@ else {
 
 // Discriminated RecordBounceResult
 declare const bounce: RecordBounceResult
+
 if (bounce.status === 'soft_bounced') {
   type _Soft = Expect<Equal<typeof bounce.type, 'soft'>>
   type _NotReached = Expect<Equal<typeof bounce.thresholdReached, false>>

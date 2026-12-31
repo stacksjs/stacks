@@ -59,16 +59,19 @@ export function restaurantWaitlistTimestamp(value: string): number {
   const raw = String(value || '').trim()
   if (!raw)
     return 0
+
   if (/^\d{10,13}$/.test(raw)) {
     const numeric = Number(raw)
     return raw.length === 13 ? Math.floor(numeric / 1000) : numeric
   }
+
   const source = /^\d{4}-\d{2}-\d{2} \d/.test(raw)
     ? `${raw.replace(' ', 'T')}Z`
     : raw
   const timestamp = new Date(source).getTime()
   if (!Number.isFinite(timestamp))
     throw new TypeError('WaitlistRestaurant.check_in_time must be a valid timestamp.')
+
   return Math.floor(timestamp / 1000)
 }
 
@@ -92,6 +95,7 @@ export function normalizeRestaurantWaitlistRecord(
   )
   if (customerId && customerIds && !customerIds.has(customerId))
     throw new TypeError(`${source}.customer_id references missing Customer ${customerId}.`)
+
   return {
     id,
     customerId,

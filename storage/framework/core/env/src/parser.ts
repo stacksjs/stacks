@@ -58,6 +58,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
     // Handle DOTENV_PUBLIC_KEY specially
     if (normalizedLine.startsWith('DOTENV_PUBLIC_KEY=')) {
       const match = normalizedLine.match(/^DOTENV_PUBLIC_KEY=["']?([^"'\n]+)["']?/)
+
       if (match && match[1] !== undefined) {
         parsed.DOTENV_PUBLIC_KEY = match[1]
       }
@@ -74,6 +75,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
       continue
     }
+
     const raw = match[2]
     const comment = inlineCommentIndex(raw)
     let value = (comment < 0 ? raw : raw.slice(0, comment)).trim()
@@ -89,6 +91,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
           if (ch === 'r') return '\r'
           if (ch === 't') return '\t'
           if (ch === '$') return ESCAPED_DOLLAR_SENTINEL
+
           return ch
         })
     }
@@ -132,6 +135,7 @@ function parseLayer(src: string, options: ParseOptions & { overload?: boolean },
     // values cannot trigger second-order command execution.
     if (!wasDecrypted && !isSingleQuoted) {
       value = expandCommands(value)
+
       if (value.includes('${')) {
         // Match the merge order both within this file and across layers.
         value = expandVariables(value, options.overload
@@ -162,6 +166,7 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
   return value.replace(/\$\{((?:[^{}]|\$\{[^{}]*\})+)\}/g, (match, expression: string) => {
     // Handle default value syntax: ${VAR:-default} or ${VAR-default}
     const defaultMatch = expression.match(/^([^:\-+]+)(:-|-)(.*)$/)
+
     if (defaultMatch) {
       const [, varName, operator, defaultValue] = defaultMatch
       const varValue = lookup(varName!)
@@ -178,6 +183,7 @@ function expandVariables(value: string, env: Record<string, string | undefined>)
 
     // Handle alternate value syntax: ${VAR:+alternate} or ${VAR+alternate}
     const alternateMatch = expression.match(/^([^:\-+]+)(:?\+)(.*)$/)
+
     if (alternateMatch) {
       const [, varName, operator, alternateValue] = alternateMatch
       const varValue = lookup(varName!)
@@ -250,6 +256,7 @@ function splitCommand(command: string): string[] {
 
   if (escaped || quote)
     throw new Error('Command substitution contains an unterminated escape or quote')
+
   if (current)
     parts.push(current)
 
@@ -280,12 +287,14 @@ function portableCommand(parts: string[]): string | undefined {
     return basename(args[0] ?? '')
   if (executable === 'dirname' && args.length === 1)
     return dirname(args[0] ?? '')
+
   if (executable === 'uname') {
     const flag = args[0] ?? '-s'
     if (args.length <= 1 && flag === '-m')
       return arch()
     if (args.length <= 1 && flag === '-r')
       return release()
+
     if (args.length <= 1 && flag === '-s') {
       const platformNames: Record<string, string> = {
         aix: 'AIX',
@@ -389,6 +398,7 @@ export async function loadEnvFiles(
       if ((error as { code?: unknown })?.code === 'ENOENT') {
         continue
       }
+
       allErrors.push(`Failed to read ${file}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }

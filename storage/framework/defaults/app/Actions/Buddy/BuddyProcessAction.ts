@@ -32,6 +32,7 @@ export default new Action({
 
       // Check if we need to open a repo
       const currentState = buddyState.getState()
+
       if (!currentState.repo) {
         if (!repo) {
           return response.unprocessableEntity('No repository is currently open. Please provide a repo path or URL.', {

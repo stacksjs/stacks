@@ -79,9 +79,11 @@ export function signHttpMessage(input: SignHttpMessageInput): SignedHttpMessage 
 
 function lookupHeader(headers: Record<string, string | undefined>, name: string): string | undefined {
   const target = name.toLowerCase()
+
   for (const [k, v] of Object.entries(headers)) {
     if (k.toLowerCase() === target) return v
   }
+
   return undefined
 }
 
@@ -105,6 +107,7 @@ export function verifyHttpMessage(input: VerifyHttpMessageInput): VerifyHttpMess
   if (!inputMatch) {
     return { valid: false, reason: 'malformed_signature_input' }
   }
+
   const [, label, sigParams] = inputMatch
 
   const sigMatch = new RegExp(`^${label}=:([A-Za-z0-9+/=]+):$`).exec(signature.trim())
@@ -127,6 +130,7 @@ export function verifyHttpMessage(input: VerifyHttpMessageInput): VerifyHttpMess
   if (created > nowSec + skew) {
     return { valid: false, reason: 'signature_created_in_future', created, expires }
   }
+
   if (nowSec > expires + skew) {
     return { valid: false, reason: 'signature_expired', created, expires }
   }

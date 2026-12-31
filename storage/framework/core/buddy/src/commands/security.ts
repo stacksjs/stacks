@@ -62,17 +62,21 @@ export function parseChecks<T extends string>(
 ): T[] | undefined {
   if (!value)
     return undefined
+
   const names = value.split(',').map(name => name.trim().toLowerCase()).filter(Boolean)
   const valid: T[] = []
   const unknown: string[] = []
+
   for (const name of names) {
     if ((known as readonly string[]).includes(name))
       valid.push(name as T)
     else
       unknown.push(name)
   }
+
   if (unknown.length > 0)
     throw new Error(`${flag}: unknown check ${unknown.map(name => `"${name}"`).join(', ')}. Choose from ${known.join(', ')}.`)
+
   return valid
 }
 
@@ -144,12 +148,15 @@ export function security(buddy: CLI): void {
       log.debug('Running `buddy security:scan` ...', options)
       const { failsScan, formatScan, runSecurityScan, SCAN_CHECKS } = await import('@stacksjs/security/scan')
       const rawFailOn = String(options.failOn ?? 'high').toLowerCase()
+
       if (!isFailOnSeverity(rawFailOn)) {
         await log.error(`--fail-on: unknown severity "${rawFailOn}". Choose from ${SEVERITY_NAMES.join(', ')}.`)
         process.exit(ExitCode.InvalidArgument)
       }
+
       let only: (typeof SCAN_CHECKS[number])[] | undefined
       let skip: (typeof SCAN_CHECKS[number])[] | undefined
+
       try {
         only = parseChecks(options.only, '--only', SCAN_CHECKS)
         skip = parseChecks(options.skip, '--skip', SCAN_CHECKS)
@@ -175,10 +182,12 @@ export function security(buddy: CLI): void {
 
       // eslint-disable-next-line no-console
       console.log(formatScan(report, { color: process.stdout.isTTY, showIgnored: Boolean(options.showIgnored) }))
+
       if (failed) {
         await outro(`Security scan failed (${rawFailOn} or worse)`, { startTime, useSeconds: true, type: 'error' })
         process.exit(ExitCode.FatalError)
       }
+
       await outro('Security scan passed', { startTime, useSeconds: true })
     })
 
@@ -198,6 +207,7 @@ export function security(buddy: CLI): void {
     .example('buddy security:audit --fix')
     .action(async (options: SecurityAuditOptions) => {
       let argv: readonly string[]
+
       try {
         argv = buildBuddyAuditArgs(options, projectPath())
       }

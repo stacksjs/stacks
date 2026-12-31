@@ -98,11 +98,13 @@ export function appendHistory(entry: string, config?: TinkerConfig): void {
 
   // Create/append with mode 0o600 directly (no TOCTOU 0644 window).
   appendFileSync(historyPath, `${entry}\n`, { mode: 0o600 })
+
   if (!existed) {
     try { chmodSync(historyPath, 0o600) } catch { /* best-effort */ }
   }
 
   let count = historyCountByPath.get(historyPath)
+
   if (count === undefined) {
     count = existed ? readHistory(config).length : 1
     historyCountByPath.set(historyPath, count)
@@ -116,6 +118,7 @@ export function appendHistory(entry: string, config?: TinkerConfig): void {
   // avoiding a synchronous full-file read on every single REPL command.
   if (count > maxSize) {
     const entries = readHistory(config)
+
     if (entries.length > maxSize) {
       const trimmed = entries.slice(entries.length - maxSize)
       writeFileSync(historyPath, `${trimmed.join('\n')}\n`, { mode: 0o600 })
@@ -186,6 +189,7 @@ function terminal(text: string, fd: 1 | 2 = 1): void {
 /** Print a described value for a terminal. The inverse of `serialize`, lossy on purpose. */
 export function renderValue(value: TinkerValue, indent = ''): string {
   const inner = `${indent}  `
+
   switch (value.t) {
     case 'undefined': return 'undefined'
     case 'null': return 'null'
@@ -248,9 +252,12 @@ export function renderValue(value: TinkerValue, indent = ''): string {
 function formatPanelsForTerminal(panels: TinkerPanel[]): string {
   if (!panels.length)
     return '  No panels available.\n'
+
   const lines: string[] = []
+
   for (const panel of panels) {
     lines.push(`  \x1B[36m${panel.title}\x1B[0m`)
+
     for (const section of panel.sections) {
       if (section.title)
         lines.push(`    \x1B[1m${section.title}\x1B[0m`)
@@ -259,6 +266,7 @@ function formatPanelsForTerminal(panels: TinkerPanel[]): string {
         lines.push(`      ${key.padEnd(width)}  ${value}`)
     }
   }
+
   return `${lines.join('\n')}\n`
 }
 
@@ -268,6 +276,7 @@ function formatPanelsForTerminal(panels: TinkerPanel[]): string {
 export function buildReplCompleter(session: Pick<TinkerSession, 'complete'>): (line: string) => [string[], string] {
   return (line: string): [string[], string] => {
     const trimmed = line.trimStart()
+
     if (trimmed.startsWith('.') && !trimmed.includes(' ')) {
       const hits = REPL_DOT_COMMANDS.filter(cmd => cmd.startsWith(trimmed))
       return [hits.length ? [...hits] : [...REPL_DOT_COMMANDS], trimmed]
@@ -275,6 +284,7 @@ export function buildReplCompleter(session: Pick<TinkerSession, 'complete'>): (l
 
     const items = session.complete(line)
     const dotMatch = /\.([A-Z_$][\w$]*)?$/i.exec(line)
+
     if (dotMatch) {
       const memberPrefix = dotMatch[1] ?? ''
       return [items.map(item => item.label), memberPrefix]
@@ -338,61 +348,76 @@ export async function executeReplDotCommand(
     catch (error) {
       write(`  Reload failed: ${error instanceof Error ? error.message : String(error)}\n`, 2)
     }
+
     return 'continue'
   }
 
   if (trimmed === '.models') {
     const models = session.models()
+
     if (!models.length) {
       write('  No models registered in this session.\n')
       return 'continue'
     }
+
     const width = models.reduce((max, model) => Math.max(max, model.name.length), 0)
+
     for (const model of models) {
       const table = model.table ? ` (${model.table})` : ''
       write(`  ${model.name.padEnd(width)}  ${model.attributes.length} attributes${table}\n`)
     }
+
     return 'continue'
   }
 
   if (trimmed === '.routes') {
     const routeList = await session.routes()
+
     if (!routeList.length) {
       write('  No routes registered in this session.\n')
       return 'continue'
     }
+
     const width = routeList.reduce((max, r) => Math.max(max, r.method.length), 0)
+
     for (const r of routeList) {
       const meta = [r.name ? `[${r.name}]` : '', r.middleware?.length ? `(${r.middleware.join(', ')})` : ''].filter(Boolean).join(' ')
       write(`  ${r.method.padEnd(width)}  ${r.path}${meta ? `  ${meta}` : ''}\n`)
     }
+
     return 'continue'
   }
 
   if (trimmed === '.schema' || trimmed.startsWith('.schema ')) {
     const tableArg = trimmed.slice('.schema'.length).trim() || undefined
     const tables = await session.schema(tableArg)
+
     if (!tables.length) {
       write(tableArg ? `  Table "${tableArg}" not found.\n` : '  No database tables available.\n')
       return 'continue'
     }
+
     for (const table of tables) {
       const count = table.rowCount !== undefined ? ` (${table.rowCount} rows)` : ''
       write(`  \x1B[36m${table.name}\x1B[0m${count}\n`)
+
       for (const col of table.columns) {
         const flags = [col.primaryKey ? 'PK' : '', col.nullable === false ? 'NOT NULL' : ''].filter(Boolean).join(', ')
         write(`    ${col.name}: ${col.type}${flags ? ` [${flags}]` : ''}\n`)
       }
     }
+
     return 'continue'
   }
 
   if (trimmed === '.sql' || trimmed.startsWith('.sql ')) {
     const query = trimmed.slice('.sql'.length).trim()
+
     if (!query) {
       write('  Usage: .sql <query>\n')
       return 'continue'
     }
+
     try {
       const result = await session.sql(query)
       write(`${renderValue(serialize(result.rows))}\n`)
@@ -401,6 +426,7 @@ export async function executeReplDotCommand(
     catch (error) {
       write(`  SQL error: ${error instanceof Error ? error.message : String(error)}\n`, 2)
     }
+
     return 'continue'
   }
 
@@ -444,8 +470,10 @@ function printFrame(frame: TinkerFrame, verbose: boolean): void {
 
 async function loadPreloads(modules: string[] | undefined, cwd: string): Promise<string[]> {
   const failed: string[] = []
+
   for (const mod of modules ?? []) {
     const name = mod.replace(/[@/\-.]/g, '_').replace(/^_+/, '')
+
     try {
       const specifier = mod.startsWith('.') ? resolve(cwd, mod) : mod
       ;(globalThis as Record<string, unknown>)[name] = await import(specifier)
@@ -454,6 +482,7 @@ async function loadPreloads(modules: string[] | undefined, cwd: string): Promise
       failed.push(`${mod}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
   return failed
 }
 
@@ -509,10 +538,12 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
     if (!evaluation.ok) {
       if (evaluation.cancelled)
         return
+
       const thrown = evaluation.thrown
       terminal(`${thrown instanceof Error ? Bun.inspect(thrown, { colors: Boolean(process.stderr.isTTY) }) : `Uncaught ${Bun.inspect(thrown)}`}\n`, 2)
       return
     }
+
     if (print && evaluation.value !== undefined) {
       // Reuse the captured snapshot. Reading a getter or calling toJSON again can change it.
       const result = evaluation.frames.find(frame => frame.type === 'result')
@@ -523,8 +554,10 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
 
   if (config.setup) {
     const setupEval = await session.evaluate(config.setup)
+
     if (!setupEval.ok) {
       report(setupEval, false)
+
       if (config.eval !== undefined || config.print !== undefined) {
         session.dispose()
         return { exitCode: 1 }
@@ -569,6 +602,7 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
   let editorMode = false
   let exitCode = 0
   reader.prompt()
+
   try {
     for await (const line of reader) {
       const trimmed = line.trim()
@@ -582,10 +616,12 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
           reader.prompt()
           continue
         }
+
         if (trimmed === '.end') {
           editorMode = false
           const code = buffer
           buffer = ''
+
           if (code.trim()) {
             try {
               appendHistory(code.replace(/\n/g, ' '), config)
@@ -593,14 +629,17 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
             catch {
               // An unwritable history file is not a reason to refuse the line.
             }
+
             const evaluation = await session.evaluate(code)
             report(evaluation, true)
             exitCode = evaluation.ok ? 0 : 1
           }
+
           reader.setPrompt('> ')
           reader.prompt()
           continue
         }
+
         buffer = buffer ? `${buffer}\n${line}` : line
         reader.setPrompt('... ')
         reader.prompt()
@@ -611,6 +650,7 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
         const outcome = await executeReplDotCommand(trimmed, session, config)
         if (outcome === 'exit')
           break
+
         if (outcome === 'editor') {
           editorMode = true
           buffer = ''
@@ -618,16 +658,19 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
           reader.prompt()
           continue
         }
+
         reader.prompt()
         continue
       }
 
       buffer = buffer ? `${buffer}\n${line}` : line
+
       if (!buffer.trim()) {
         buffer = ''
         reader.prompt()
         continue
       }
+
       if (isIncompleteSnippet(buffer, session.info.cwd)) {
         reader.setPrompt('... ')
         reader.prompt()
@@ -636,12 +679,14 @@ export async function startTinker(config: TinkerConfig = {}): Promise<{ exitCode
 
       const code = buffer
       buffer = ''
+
       try {
         appendHistory(code.replace(/\n/g, ' '), config)
       }
       catch {
         // An unwritable history file is not a reason to refuse the line.
       }
+
       const evaluation = await session.evaluate(code)
       report(evaluation, true)
       exitCode = evaluation.ok ? 0 : 1

@@ -72,6 +72,7 @@ export default defineValidator({
     }
     else {
       const rawMin = args[0]?.trim()
+
       if (rawMin) {
         if (!isValidIsoDate(rawMin))
           throw new Error(`[validation] IsoDate validator received invalid minimum date or mode "${rawMin}".`)

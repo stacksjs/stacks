@@ -42,6 +42,7 @@ function appKey(): string {
   const isExplicitLocalOrTest = env === 'local' || env === 'development' || env === 'dev' || env === 'test' || env === 'testing'
   if (!isExplicitLocalOrTest)
     throw new Error('[notifications/unsubscribe] APP_KEY is missing or too short (need at least 16 characters). Cannot sign unsubscribe links.')
+
   if (!ephemeralDevKey)
     ephemeralDevKey = randomBytes(32).toString('hex')
   return ephemeralDevKey
@@ -49,19 +50,23 @@ function appKey(): string {
 
 function previousAppKeys(): string[] {
   const raw = process.env.APP_PREVIOUS_KEYS
+
   if (raw !== undefined) {
     return raw
       .split(',')
       .map(key => key.trim())
       .filter(key => key.length >= 16)
   }
+
   const configured = (config?.app as { previousKeys?: string | string[] } | undefined)?.previousKeys
   if (Array.isArray(configured)) {
     return configured.map(key => String(key).trim()).filter(key => key.length >= 16)
   }
+
   if (typeof configured === 'string') {
     return configured.split(',').map(key => key.trim()).filter(key => key.length >= 16)
   }
+
   return []
 }
 
@@ -82,6 +87,7 @@ export function notificationUnsubscribeToken(userId: number, channel: Unsubscrib
   // eslint-disable-next-line no-control-regex
   if (!category || !category.trim() || category.includes(':') || /[\u0000-\u001F\u007F]/.test(category))
     throw new Error('An unsubscribe category must be non-empty and contain no colon or control characters')
+
   const payload = `${userId}:${channel}:${category}`
   return Buffer.from(`${payload}:${sign(payload)}`).toString('base64url')
 }
@@ -97,12 +103,15 @@ export function parseNotificationUnsubscribeToken(token: string): ParsedUnsubscr
     // Reject anything that does not round-trip, so one token has one spelling.
     if (!token || Buffer.from(decoded).toString('base64url') !== token)
       return null
+
     const parts = decoded.split(':')
     if (parts.length !== 4)
       return null
+
     const [rawUser, channel, category, supplied] = parts as [string, string, string, string]
     if (!rawUser || !category || !supplied || !CHANNELS.includes(channel as UnsubscribeChannel))
       return null
+
     const payload = `${rawUser}:${channel}:${category}`
     const suppliedBuf = Buffer.from(supplied)
     const keys = [appKey(), ...previousAppKeys()]
@@ -112,6 +121,7 @@ export function parseNotificationUnsubscribeToken(token: string): ParsedUnsubscr
     })
     if (!verified)
       return null
+
     const userId = Number(rawUser)
     return Number.isSafeInteger(userId) && userId > 0 && String(userId) === rawUser
       ? { userId, channel: channel as UnsubscribeChannel, category }
@@ -168,6 +178,7 @@ export async function unsubscribeTokenFromRequest(request: UnsubscribeTokenReque
   const query = new URL(request.url, 'http://localhost').searchParams.get('token')
   if (query)
     return query
+
   const body = await request.json?.().catch(() => ({})) as { token?: unknown } | null | undefined
   return String(body?.token || '')
 }
@@ -184,6 +195,7 @@ export async function unsubscribeWithToken(token: string): Promise<ParsedUnsubsc
   const parsed = parseNotificationUnsubscribeToken(token)
   if (!parsed)
     return null
+
   const user = await db.selectFrom('users').select(['id']).where('id', '=', parsed.userId).executeTakeFirst()
   if (user)
     await setNotificationPreference(parsed.userId, parsed.channel, false, parsed.category)

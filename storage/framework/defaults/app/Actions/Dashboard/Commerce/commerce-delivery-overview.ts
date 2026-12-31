@@ -66,6 +66,7 @@ export async function readDeliveryOverview(
   const routeRows = sqlRows(routes)
   const courierIds = referencedIds(routeRows, 'courier_id')
   const linked: Array<Record<string, unknown>> = []
+
   for (let i = 0; i < courierIds.length; i += 500) {
     const chunk = courierIds.slice(i, i + 500)
     linked.push(...sqlRows(await run.unsafe(`SELECT * FROM couriers WHERE id IN (${idPlaceholders(chunk, dialect)})`, chunk).execute()))

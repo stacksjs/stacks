@@ -110,12 +110,16 @@ async function resolveAuditUserId(): Promise<number | string | null> {
  */
 function redactSensitive(row: Record<string, unknown> | null | undefined, extraHidden?: ReadonlySet<string>): Record<string, unknown> | null {
   if (!row || typeof row !== 'object') return null
+
   const out: Record<string, unknown> = {}
+
   for (const [k, v] of Object.entries(row)) {
     if (SENSITIVE_FIELD_PATTERNS.some(rx => rx.test(k))) continue
     if (extraHidden?.has(k)) continue
+
     out[k] = v
   }
+
   return out
 }
 
@@ -127,8 +131,10 @@ function redactSensitive(row: Record<string, unknown> | null | undefined, extraH
  */
 function plainAttrs(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object') return null
+
   const v = value as { _attributes?: Record<string, unknown> }
   if (v._attributes && typeof v._attributes === 'object') return { ...v._attributes }
+
   return { ...(value as Record<string, unknown>) }
 }
 
@@ -185,6 +191,7 @@ async function writeAuditRow(payload: {
   new_values: Record<string, unknown> | null
   user_id: number | string | null
 }, required = false): Promise<void> {
+
   try {
     const { appendToAuditChain } = await import('@stacksjs/database/runtime')
     const ip = (await resolveTrailIp())?.slice(0, 45)
@@ -219,6 +226,7 @@ export async function recordModelAudit(
   after: Record<string, unknown> | null,
 ): Promise<void> {
   if (!before && !after) return
+
   const { old, next } = diffAttrs(before, after)
   if (before && after && next && Object.keys(next).length === 0) return
 
@@ -239,6 +247,7 @@ export function auditsModelReads(model: {
   audit?: ModelReadAuditOptions
   attributes?: Record<string, { sensitive?: boolean }>
 }): boolean {
+
   return model.audit?.reads ?? (complianceProfile() === 'hipaa'
     && Object.values(model.attributes ?? {}).some(attribute => attribute?.sensitive === true))
 }
@@ -248,11 +257,14 @@ export async function recordModelRead(modelName: string, operation: ModelReadOpe
   if (ids.length === 0) return
 
   const keys = new Set<string>()
+
   for (const id of ids) {
     if (typeof id !== 'number' && typeof id !== 'string' && typeof id !== 'bigint')
       throw new Error(`[orm] Cannot audit a ${modelName} read without a record identifier.`)
+
     keys.add(String(id))
   }
+
   const recordIds = [...keys]
   await writeAuditRow({
     auditable_type: modelName,
@@ -327,30 +339,38 @@ function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
+
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+
     for (let i = 0; i < a.length; i++) {
       if (!deepEqual(a[i], b[i])) return false
     }
+
     return true
   }
+
   const objA = a as Record<string, unknown>
   const objB = b as Record<string, unknown>
   const keysA = Object.keys(objA)
   const keysB = Object.keys(objB)
   if (keysA.length !== keysB.length) return false
+
   for (const k of keysA) {
     if (!Object.hasOwn(objB, k) || !deepEqual(objA[k], objB[k])) return false
   }
+
   return true
 }
 
 function parseJsonObject(value: unknown): Record<string, unknown> | null {
   if (value === null || value === undefined) return null
+
   const parsed = typeof value === 'string' ? safeJsonParse(value) : value
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     return parsed as Record<string, unknown>
   }
+
   return null
 }
 
@@ -359,15 +379,19 @@ function parseTimestampMs(value: unknown): number | null {
     const t = value.getTime()
     return Number.isFinite(t) ? t : null
   }
+
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null
   }
+
   const sqlParsed = parseSqlDateTime(value)
   if (sqlParsed && Number.isFinite(sqlParsed.getTime())) return sqlParsed.getTime()
+
   if (typeof value === 'string') {
     const direct = new Date(value)
     if (Number.isFinite(direct.getTime())) return direct.getTime()
   }
+
   return null
 }
 
@@ -411,6 +435,7 @@ function selectAuditsUpToTarget(
     if (hasChainSeq) {
       return rows.filter(r => r.chain_seq != null && Number(r.chain_seq) <= target)
     }
+
     return rows.filter(r => Number(r.id) <= target)
   }
 
@@ -418,6 +443,7 @@ function selectAuditsUpToTarget(
   if (targetMs === null) {
     throw new RangeError(`[orm] Invalid audit target timestamp: ${String(target)}`)
   }
+
   return rows.filter((r) => {
     const ts = parseTimestampMs(r.created_at)
     return ts !== null && ts <= targetMs
@@ -441,6 +467,7 @@ function replayAuditRows(rows: Array<Record<string, unknown>>): Record<string, u
       if (state === null) {
         state = oldValues ? { ...oldValues } : {}
       }
+
       if (oldValues) {
         for (const k of Object.keys(oldValues)) {
           if (newValues && !(k in newValues)) {
@@ -448,6 +475,7 @@ function replayAuditRows(rows: Array<Record<string, unknown>>): Record<string, u
           }
         }
       }
+
       if (newValues) {
         for (const [k, v] of Object.entries(newValues)) {
           if (v === undefined) delete state[k]
@@ -467,6 +495,7 @@ function replayAuditRows(rows: Array<Record<string, unknown>>): Record<string, u
             }
           }
         }
+
         if (newValues) {
           for (const [k, v] of Object.entries(newValues)) {
             if (v === undefined) delete state[k]
@@ -495,19 +524,23 @@ export function diffAuditSnapshots(
   const changed: Record<string, { before: unknown, after: unknown }> = {}
 
   if (!before && !after) return { added, removed, changed }
+
   if (!before && after) {
     for (const [k, v] of Object.entries(after)) added[k] = v
     return { added, removed, changed }
   }
+
   if (before && !after) {
     for (const [k, v] of Object.entries(before)) removed[k] = v
     return { added, removed, changed }
   }
 
   const keys = new Set([...Object.keys(before!), ...Object.keys(after!)])
+
   for (const key of keys) {
     const inBefore = Object.hasOwn(before!, key)
     const inAfter = Object.hasOwn(after!, key)
+
     if (!inBefore && inAfter) {
       added[key] = after![key]
     }
@@ -607,10 +640,13 @@ export async function restoreAuditTo(
 
     if (before) {
       const updatePayload: Record<string, unknown> = {}
+
       for (const [k, v] of Object.entries(targetState)) {
         if (k === primaryKey) continue
+
         updatePayload[k] = v
       }
+
       if (Object.keys(updatePayload).length > 0) {
         await db
           .updateTable(table)
@@ -725,6 +761,7 @@ export interface AuditOptions {
 
 export function resolveAuditOptions(useAudit: unknown): AuditOptions {
   if (!useAudit || typeof useAudit !== 'object') return {}
+
   const options = useAudit as AuditOptions
   return {
     transactional: options.transactional === true,
@@ -789,21 +826,25 @@ export function applyAudit(
   // (stacksjs/stacks#1876 X-2).
   const runWithOptionalTx = async <T>(fn: () => Promise<T>): Promise<T> => {
     if (!transactional) return await fn()
+
     const { db } = await import('@stacksjs/database/runtime')
     return await db.transaction(async () => fn())
   }
 
   // CREATE: capture the inserted row as new_values.
   const origCreate = baseModel.create
+
   if (typeof origCreate === 'function') {
     baseModel.create = function (...args: unknown[]) {
       if (enabled && !enabled())
         return origCreate.apply(this, args)
       return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreate as (...a: unknown[]) => unknown).apply(this, args)
+
         try {
           const newAttrs = plainAttrs(result)
           const id = newAttrs?.[primaryKey] as number | string | undefined
+
           if (id != null) {
             const userId = await resolveAuditUserId()
             await writeAuditRow({
@@ -820,6 +861,7 @@ export function applyAudit(
           log.warn(`[orm] audit(create) failed for ${modelName}`, { error: err })
           if (transactional) throw err
         }
+
         return result
       }))
     }
@@ -828,19 +870,23 @@ export function applyAudit(
   // CREATE MANY: one audit row per record, the same as create() would write.
   // The batch and its audit rows share the optional transaction.
   const origCreateMany = baseModel.createMany
+
   if (typeof origCreateMany === 'function') {
     baseModel.createMany = function (...args: unknown[]) {
       if (enabled && !enabled())
         return origCreateMany.apply(this, args)
       return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreateMany as (...a: unknown[]) => unknown).apply(this, args)
+
         try {
           const userId = Array.isArray(result) && result.length ? await resolveAuditUserId() : null
+
           for (const record of Array.isArray(result) ? result : []) {
             const newAttrs = plainAttrs(record)
             const id = newAttrs?.[primaryKey] as number | string | undefined
             if (id == null)
               continue
+
             await writeAuditRow({
               auditable_type: modelName,
               auditable_id: id,
@@ -855,6 +901,7 @@ export function applyAudit(
           log.warn(`[orm] audit(createMany) failed for ${modelName}`, { error: err })
           if (transactional) throw err
         }
+
         return result
       }))
     }
@@ -864,6 +911,7 @@ export function applyAudit(
   // happens before the actual write, so a failed write produces no audit
   // row — exactly what we want.
   const origUpdate = baseModel.update
+
   if (typeof origUpdate === 'function') {
     baseModel.update = function (id: number | string, data: Record<string, unknown>) {
       if (enabled && !enabled())
@@ -872,6 +920,7 @@ export function applyAudit(
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (origUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
+
         try {
           const after = plainAttrs(result) ?? (typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null)
           const { old, next } = diffAttrs(before, after)
@@ -894,6 +943,7 @@ export function applyAudit(
           log.warn(`[orm] audit(update) failed for ${modelName}#${String(id)}`, { error: err })
           if (transactional) throw err
         }
+
         return result
       }))
     }
@@ -905,6 +955,7 @@ export function applyAudit(
   const wrapDelete = (key: 'delete' | 'softDelete') => {
     const orig = baseModel[key]
     if (typeof orig !== 'function') return
+
     baseModel[key] = function (id: number | string) {
       if (enabled && !enabled())
         return orig.call(this, id)
@@ -912,6 +963,7 @@ export function applyAudit(
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (orig as (i: number | string) => unknown).call(this, id)
+
         try {
           // Only audit when the underlying op claims it actually deleted
           // something — `delete()` returns `false` for missing rows.
@@ -931,10 +983,12 @@ export function applyAudit(
           log.warn(`[orm] audit(${key}) failed for ${modelName}#${String(id)}`, { error: err })
           if (transactional) throw err
         }
+
         return result
       }))
     }
   }
+
   wrapDelete('delete')
   wrapDelete('softDelete')
 }
@@ -969,6 +1023,7 @@ export function auditHooks(
   const write = async (event: 'created' | 'updated' | 'deleted', id: unknown, old: Record<string, unknown> | null, next: Record<string, unknown> | null): Promise<void> => {
     if (id == null)
       return
+
     try {
       await writeAuditRow({
         auditable_type: modelName,
@@ -989,12 +1044,14 @@ export function auditHooks(
     afterCreate(model) {
       if (!active())
         return
+
       const attrs = plainAttrs(model)
       return write('created', attrs?.[primaryKey] ?? model?.[primaryKey], null, attrs)
     },
     beforeUpdate(model) {
       if (!active() || !model || typeof model !== 'object')
         return
+
       const original = originalAttributes(model)
       if (original)
         before.set(model, original)
@@ -1002,16 +1059,19 @@ export function auditHooks(
     afterUpdate(model) {
       if (!active() || !model || typeof model !== 'object')
         return
+
       const old = before.get(model) ?? null
       before.delete(model)
       const { old: changedFrom, next } = diffAttrs(old, plainAttrs(model))
       if (!next || Object.keys(next).length === 0)
         return
+
       return write('updated', plainAttrs(model)?.[primaryKey] ?? model[primaryKey], changedFrom, next)
     },
     afterDelete(model) {
       if (!active())
         return
+
       const attrs = plainAttrs(model)
       return write('deleted', attrs?.[primaryKey] ?? model?.[primaryKey], attrs, null)
     },

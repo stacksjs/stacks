@@ -109,6 +109,7 @@ export function verifyPreviewToken(
     return { valid: false, reason: 'invalid-signature' }
 
   let parsed: unknown
+
   try {
     const json = Buffer.from(encoded, 'base64url').toString('utf8')
     parsed = JSON.parse(json)

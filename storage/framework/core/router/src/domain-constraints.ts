@@ -27,11 +27,13 @@ export class BoundedMap<K, V> {
     if (map.has(key))
       map.delete(key)
     map.set(key, value)
+
     if (map.size > this.max) {
       const oldest = map.keys().next().value
       if (oldest !== undefined)
         map.delete(oldest)
     }
+
     return this
   }
 
@@ -66,6 +68,7 @@ export function compileDomainPattern(domain: string): { regex: RegExp, params: s
   let regexSource = ''
   const tokenRe = /\{([A-Za-z_][\w]*)\}/g
   let lastIdx = 0
+
   for (let match = tokenRe.exec(domain); match !== null; match = tokenRe.exec(domain)) {
     const literal = domain.slice(lastIdx, match.index).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
     regexSource += literal
@@ -73,6 +76,7 @@ export function compileDomainPattern(domain: string): { regex: RegExp, params: s
     regexSource += '([^.]+)'
     lastIdx = match.index + match[0].length
   }
+
   regexSource += domain.slice(lastIdx).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
   return {
     regex: new RegExp(`^${regexSource}$`, 'i'),
@@ -82,14 +86,17 @@ export function compileDomainPattern(domain: string): { regex: RegExp, params: s
 
 export function extractRequestHostname(req: Request): string {
   const hostHeader = req.headers.get('host')?.trim()
+
   if (hostHeader) {
     if (hostHeader.startsWith('[')) {
       const end = hostHeader.indexOf(']')
       return (end === -1 ? hostHeader : hostHeader.slice(0, end + 1)).toLowerCase()
     }
+
     const colon = hostHeader.indexOf(':')
     return (colon === -1 ? hostHeader : hostHeader.slice(0, colon)).toLowerCase()
   }
+
   try {
     return new URL(req.url).hostname.toLowerCase()
   }
@@ -108,8 +115,10 @@ export function matchDomainAndConstraints(
     const match = routeState.domainRegex.exec(hostname)
     if (!match)
       return false
+
     if (routeState.domainParams && routeState.domainParams.length > 0) {
       req.params ??= {}
+
       for (let i = 0; i < routeState.domainParams.length; i++) {
         req.params[routeState.domainParams[i]!] = match[i + 1] ?? ''
       }
@@ -128,9 +137,11 @@ export function matchDomainAndConstraints(
   for (const [paramName, rawVal] of Object.entries(params)) {
     if (rawVal === undefined)
       continue
+
     const constraint = routeConstraints?.[paramName] ?? globalParamPatterns?.get(paramName)
     if (constraint && !constraint.test(String(rawVal)))
       return false
   }
+
   return true
 }

@@ -36,19 +36,23 @@ export function parseDeploymentPreview(output: string, args?: string[]): Deploym
 
   const invalid = new Error('Buddy returned an invalid deployment preview contract.')
   let plan: DeploymentPreview
+
   try {
     plan = JSON.parse(line.slice(previewPrefix.length))
   }
   catch {
     throw invalid
   }
+
   if (!validPlan(plan))
     throw invalid
+
   if (args) {
     const domain = args.includes('--domain') ? args[args.indexOf('--domain') + 1] : null
     if (plan.environment !== args[args.indexOf('--env') + 1] || plan.target.domain !== domain || plan.target.site !== null)
       throw new Error('Buddy returned a deployment preview for a different target.')
   }
+
   return plan
 }
 
@@ -58,5 +62,6 @@ export async function runDeploymentPreview(args: string[], timeoutMs = 30_000): 
     throw new Error(`Deployment preview timed out after ${timeoutMs}ms.`)
   if (result.exitCode !== 0)
     throw new Error(result.stderr.trim() || `buddy deploy preview exited with code ${result.exitCode}`)
+
   return parseDeploymentPreview(result.stdout, args)
 }

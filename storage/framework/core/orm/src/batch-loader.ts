@@ -30,15 +30,18 @@ const requests = new WeakMap<object, WeakMap<object, unknown>>()
 
 function indexRows<TValue>(rows: TValue[], primaryKey = 'id'): Map<unknown, TValue> {
   const byKey = new Map<unknown, TValue>()
+
   for (const row of rows) {
     const id = (row as Record<string, unknown> | null | undefined)?.[primaryKey]
     if (id !== undefined) byKey.set(id, row)
   }
+
   return byKey
 }
 
 async function loadSingle<TKey, TValue>(model: BatchModel<TKey, TValue>, key: TKey): Promise<TValue | undefined> {
   if (typeof model.find === 'function') return model.find(key)
+
   const rows = await model.findMany?.([key])
   return indexRows(rows ?? [], model.getDefinition?.()?.primaryKey).get(key)
 }
@@ -50,6 +53,7 @@ async function drainBatch<TKey, TValue>(
 ): Promise<void> {
   // A later lookup may start a new batch while this query is in flight.
   state.pending = undefined
+
   try {
     if (typeof model.findMany !== 'function') {
       // Each lookup has its own result and failure, including rows without an id.
@@ -57,6 +61,7 @@ async function drainBatch<TKey, TValue>(
         void loadSingle(model, key).then(resolve, reject)
       return
     }
+
     const rows = await model.findMany(batch.keys)
     const byKey = indexRows(rows ?? [], model.getDefinition?.()?.primaryKey)
     for (const entry of batch.resolvers) entry.resolve(byKey.get(entry.key))
@@ -83,19 +88,24 @@ export function batchLoad<TKey = number | string, TValue = Record<string, unknow
   if (!request) return loadSingle(model, key)
 
   let models = requests.get(request)
+
   if (!models) {
     models = new WeakMap()
     requests.set(request, models)
   }
+
   let state = models.get(model) as ModelBatches<TKey, TValue> | undefined
+
   if (!state) {
     state = { cache: new Map() }
     models.set(model, state)
   }
+
   const existing = state.cache.get(key)
   if (existing) return existing.then()
 
   let batch = state.pending
+
   if (!batch) {
     batch = { keys: [], resolvers: [] }
     state.pending = batch
@@ -103,10 +113,12 @@ export function batchLoad<TKey = number | string, TValue = Record<string, unknow
     const owner = state
     queueMicrotask(() => { void drainBatch(model, owner, pending) })
   }
+
   const promise = new Promise<TValue | undefined>((resolve, reject) => {
     batch.keys.push(key)
     batch.resolvers.push({ key, resolve, reject })
   })
+
   state.cache.set(key, promise)
   const cache = state.cache
   promise.catch(() => cache.delete(key))

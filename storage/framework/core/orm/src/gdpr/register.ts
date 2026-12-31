@@ -42,6 +42,7 @@ function describeSubject(model: GdprModelPlan): string {
     return `via ${link.model} (\`${link.foreignKey}\`)`
   if (link.kind === 'email')
     return `email address in \`${link.column}\``
+
   const columns = link.columns.map(column => `\`${column}\``).join(' or ')
   const where = Object.entries(link.where).map(([key, value]) => `${key} = ${String(value)}`).join(', ')
   return where ? `${columns} where ${where}` : columns
@@ -106,6 +107,7 @@ export function renderProcessingRegister(register: GdprProcessingRegister, forma
   lines.push('')
   lines.push('## Unclassified')
   lines.push('')
+
   if (register.unclassified.length) {
     lines.push('These models belong to a user but declare neither personal attributes nor a `gdpr` trait, so access and erasure do not reach them. Classify each one, even if only as `erasure: \'keep\'`.')
     lines.push('')
@@ -115,6 +117,7 @@ export function renderProcessingRegister(register: GdprProcessingRegister, forma
   else {
     lines.push('None. Every model that belongs to a user is classified.')
   }
+
   lines.push('')
 
   return lines.join('\n')

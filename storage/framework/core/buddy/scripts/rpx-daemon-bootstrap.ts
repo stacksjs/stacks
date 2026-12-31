@@ -45,6 +45,7 @@ function resolveRpxEntry(): string | null {
 function resolveOnDemandSites(): { enabled: boolean, roots: string[] } | undefined {
   if (process.env.STACKS_RPX_ON_DEMAND === '0')
     return undefined
+
   const rootsEnv = process.env.STACKS_RPX_SITE_ROOTS
   const roots = rootsEnv
     ? rootsEnv.split(',').map(r => r.trim()).filter(Boolean)

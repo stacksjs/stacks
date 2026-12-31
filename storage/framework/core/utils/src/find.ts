@@ -41,6 +41,7 @@ async function withFsReadSlot<T>(operation: () => Promise<T>): Promise<T> {
     await new Promise<void>(resolve => fsReadQueue.push(resolve))
 
   activeFsReads++
+
   try {
     return await operation()
   }
@@ -90,6 +91,7 @@ async function searchDirectory(directory: string, excluded: ReadonlySet<string>,
     return []
 
   let items: Dirent[]
+
   try {
     items = await withFsReadSlot(() => fs.readdir(directory, { withFileTypes: true }))
   }

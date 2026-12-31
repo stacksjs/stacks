@@ -89,12 +89,14 @@ export function problemDetailsBody(options: ProblemDetailsOptions): ProblemDetai
   }
   if (options.instance)
     body.instance = options.instance.replace(/\?.*$/s, '').slice(0, 200)
+
   if (options.requestId) {
     // eslint-disable-next-line no-control-regex
     const cleanId = options.requestId.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 64)
     if (cleanId)
       body.requestId = cleanId
   }
+
   if (options.errors)
     body.errors = options.errors
   return body
@@ -103,7 +105,9 @@ export function problemDetailsBody(options: ProblemDetailsOptions): ProblemDetai
 /** Whether a request explicitly accepts RFC 9457 `application/problem+json` with `q > 0`. */
 export function wantsProblemJson(headers?: Headers | Record<string, string | undefined> | null): boolean {
   if (!headers) return false
+
   let accept = ''
+
   if (typeof (headers as Headers).get === 'function') {
     accept = String((headers as Headers).get('accept') ?? '')
   }
@@ -112,23 +116,30 @@ export function wantsProblemJson(headers?: Headers | Record<string, string | und
     const key = Object.keys(rec).find(k => k.toLowerCase() === 'accept')
     accept = key ? String(rec[key] ?? '') : ''
   }
+
   if (!accept) return false
+
   for (const part of accept.split(',')) {
     const [rawType = '', ...params] = part.trim().toLowerCase().split(';')
     if (rawType.trim() !== 'application/problem+json')
       continue
+
     let q = 1
+
     for (const param of params) {
       const trimmed = param.trim()
+
       if (trimmed.startsWith('q=')) {
         const parsed = Number(trimmed.slice(2).trim())
         q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
         break
       }
     }
+
     if (q > 0)
       return true
   }
+
   return false
 }
 
@@ -143,6 +154,7 @@ export function negotiatedErrorResponse(
   const rawStatus = Number.isFinite(options.status) ? Math.floor(options.status) : 500
   const status = Math.max(400, Math.min(599, rawStatus))
   const useProblem = options.forceProblemJson === true || wantsProblemJson(request?.headers)
+
   if (useProblem) {
     const problem = problemDetailsBody({
       status,
@@ -163,6 +175,7 @@ export function negotiatedErrorResponse(
       },
     })
   }
+
   return Response.json(errorBody({ ...options, status }), {
     status,
     headers: { 'Cache-Control': 'private, no-store' },

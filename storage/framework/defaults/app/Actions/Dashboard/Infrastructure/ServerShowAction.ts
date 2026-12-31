@@ -16,12 +16,14 @@ export default new Action({
       return response.json({ message: 'A server identifier is required.', error: 'A server identifier is required.' }, 400)
 
     let snapshot
+
     try {
       snapshot = await getDashboardCloudSnapshot(tsCloud)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Server state could not be loaded.', 'ServerShowAction')
     }
+
     const detail = resolveDashboardServer(snapshot, identifier)
     if (!detail)
       return response.json({ message: 'Server state was not found.', error: 'Server state was not found.' }, 404)

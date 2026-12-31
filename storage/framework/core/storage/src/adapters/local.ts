@@ -173,6 +173,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     const fullPath = this.resolvePath(path)
     if (fullPath === this.resolvePath(''))
       throw new Error('[storage/local] Refusing to delete the storage root directory')
+
     await removeDirectory(fullPath)
   }
 
@@ -378,16 +379,19 @@ export class LocalStorageAdapter implements StorageAdapter {
     const fullPath = this.resolvePath(path)
     const hasher = new Bun.CryptoHasher(algorithm)
     const reader = Bun.file(fullPath).stream().getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (value) hasher.update(value)
       }
     }
     finally {
       reader.releaseLock()
     }
+
     return hasher.digest('hex')
   }
 

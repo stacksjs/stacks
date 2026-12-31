@@ -56,6 +56,7 @@ export function parseCommentListQuery(read: QueryReader): CommentListQuery | { e
 function timestampText(value: unknown): string | null {
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value.toISOString()
+
   return value === undefined || value === null || value === '' ? null : String(value)
 }
 
@@ -95,6 +96,7 @@ function legacyFiltered(query: CommentListQuery) {
   let chain = db.selectFrom('comments')
   if (query.status !== 'all')
     chain = chain.where('status', '=', query.status)
+
   if (query.search) {
     const term = containsPattern(query.search)
     chain = chain.whereGroup(group => group
@@ -104,6 +106,7 @@ function legacyFiltered(query: CommentListQuery) {
       .orWhereRaw(raw`LOWER(author_email) LIKE ${term} ESCAPE '!'`)
       .orWhereRaw(raw`LOWER(post_title) LIKE ${term} ESCAPE '!'`))
   }
+
   return chain
 }
 
@@ -159,9 +162,11 @@ const NON_COMMENTABLE_TABLES = new Set([
  */
 async function ownerLabelColumns(types: string[]): Promise<Map<string, 'title' | 'name'>> {
   const columns = new Map<string, 'title' | 'name'>()
+
   for (const type of types) {
     if (!isSafeTableName(type) || NON_COMMENTABLE_TABLES.has(type.toLowerCase()))
       continue
+
     for (const column of ['title', 'name'] as const) {
       try {
         await db.unsafe(`SELECT id, ${column} FROM ${type} WHERE 1 = 0`).execute()
@@ -173,6 +178,7 @@ async function ownerLabelColumns(types: string[]): Promise<Map<string, 'title' |
       }
     }
   }
+
   return columns
 }
 
@@ -200,6 +206,7 @@ async function ownerLabels(rows: CommentableRow[], columns: Map<string, 'title' 
       }
     }
     const owners = await dynamicDb.selectFrom(type).select(['id', column]).whereIn('id', [...new Set(ids)]).execute()
+
     for (const owner of owners) {
       const label = String(owner[column] ?? '').trim()
       if (label)
@@ -265,6 +272,7 @@ interface CommentableSource {
 /** The trait comments' filter, match count and status counts, or null without the table. */
 async function prepareCommentables(query: CommentListQuery): Promise<CommentableSource | null> {
   let types: string[]
+
   try {
     const found = await db.unsafe('SELECT DISTINCT commentables_type FROM commentables').execute() as Array<{ commentables_type: string }>
     types = found.map(row => String(row.commentables_type))
@@ -274,6 +282,7 @@ async function prepareCommentables(query: CommentListQuery): Promise<Commentable
     // which is not an error; any other failure is.
     if (isMissingTableError(error))
       return null
+
     throw error
   }
 
@@ -281,6 +290,7 @@ async function prepareCommentables(query: CommentListQuery): Promise<Commentable
   // Until it has, a trait comment has no author name or email, as before,
   // rather than the list failing.
   let guestAuthors = true
+
   try {
     await db.unsafe('SELECT author_name, author_email FROM commentables WHERE 1 = 0').execute()
   }

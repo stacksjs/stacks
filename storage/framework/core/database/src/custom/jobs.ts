@@ -23,6 +23,7 @@ function hasJobsMigrationBeenCreated(): boolean {
     if (!existsSync(migrationsPath)) {
       return false
     }
+
     const files = readdirSync(migrationsPath)
     return files.some(file => file.includes('create-jobs-table'))
   }
@@ -33,10 +34,12 @@ function hasJobsMigrationBeenCreated(): boolean {
 
 async function jobBatchesTableExists(): Promise<boolean> {
   const driver = resolvedDatabaseDriver()
+
   if (driver === 'sqlite') {
     const sqlitePath = getDatabasePath()
     if (!existsSync(sqlitePath))
       return false
+
     try {
       const sqlite = new Database(sqlitePath)
       const result = sqlite.query(`SELECT name FROM sqlite_master WHERE type='table' AND name='job_batches'`).get()
@@ -161,6 +164,7 @@ async function jobsTableExists(): Promise<boolean> {
     const sqlitePath = getDatabasePath()
     if (!existsSync(sqlitePath))
       return false
+
     try {
       const sqlite = new Database(sqlitePath)
       const result = sqlite.query(`SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'`).get()
@@ -321,6 +325,7 @@ async function ensureQueueSupportTables(driver: string): Promise<void> {
 export async function createJobsMigration(): Promise<Result<MigrationResult[] | string, Error>> {
   try {
     const driver = resolvedDatabaseDriver()
+
     if (['sqlite', 'mysql', 'postgres'].includes(driver)) {
       const hasBeenMigrated = hasJobsMigrationBeenCreated()
 
@@ -647,6 +652,7 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
 
         // Check if SQLite driver is active - use SQLite directly
         const sqlitePath = getDatabasePath()
+
         if (driver === 'sqlite') {
           const sqlite = new Database(sqlitePath)
 
@@ -748,6 +754,7 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
         console.log('  Creating job_batches table...')
 
         const sqlitePath = getDatabasePath()
+
         if (driver === 'sqlite') {
           const sqlite = new Database(sqlitePath)
 

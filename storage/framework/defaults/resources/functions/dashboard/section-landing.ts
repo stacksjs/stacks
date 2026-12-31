@@ -162,6 +162,7 @@ export function getDashboardSectionLanding(hub: DashboardNavigationHub, roles: r
   const featured: DashboardNavigationCard[] = []
   for (const [href, description] of Object.entries(featuredByPath ?? {})) {
     const card = destinations.find(item => item.href === href && !used.has(item.id))
+
     if (card) {
       featured.push({ ...card, description })
       used.add(card.id)
@@ -179,6 +180,7 @@ export function getDashboardSectionLanding(hub: DashboardNavigationHub, roles: r
     const items = destinations.filter(card => !used.has(card.id) && matches(card))
     if (!items.length)
       return
+
     for (const item of items)
       used.add(item.id)
     groups.push({ title, first: items.slice(0, 4), more: items.slice(4) })
@@ -188,6 +190,7 @@ export function getDashboardSectionLanding(hub: DashboardNavigationHub, roles: r
     addGroup(title, ({ href }) => {
       if (!href.startsWith('/') || href.startsWith('//'))
         return false
+
       const path = dashboardNavigationPath(href)
       return paths.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
     })

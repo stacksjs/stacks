@@ -79,6 +79,7 @@ function wordToOrdinal(word: string): string {
     return ORDINAL_EXCEPTIONS[word]!
   if (word.endsWith('y'))
     return `${word.slice(0, -1)}ieth`
+
   return `${word}th`
 }
 
@@ -113,6 +114,7 @@ function spellOrdinalEnglish(value: number): string {
   const lastToken = spaceIdx === -1 ? cardinal : cardinal.slice(spaceIdx + 1)
 
   const hyphenIdx = lastToken.lastIndexOf('-')
+
   if (hyphenIdx !== -1) {
     const lead = lastToken.slice(0, hyphenIdx + 1)
     const tail = lastToken.slice(hyphenIdx + 1)
@@ -129,6 +131,7 @@ function buildNumberFormatOptions(
   // A value that rounds to zero is zero: without this, -0.0001 at two digits
   // printed as `-0.00`, and a -0.001 percentage as `-0%`.
   const options: Intl.NumberFormatOptions = { signDisplay: 'negative' }
+
   if (maxPrecision !== undefined) {
     options.minimumFractionDigits = precision ?? 0
     options.maximumFractionDigits = Math.max(options.minimumFractionDigits, maxPrecision)
@@ -137,6 +140,7 @@ function buildNumberFormatOptions(
     options.minimumFractionDigits = precision
     options.maximumFractionDigits = precision
   }
+
   return options
 }
 
@@ -204,10 +208,12 @@ export class NumberHelper {
       // -0.004 is $0.00, not -$0.00.
       signDisplay: 'negative',
     }
+
     if (precision !== undefined) {
       options.minimumFractionDigits = precision
       options.maximumFractionDigits = precision
     }
+
     return new Intl.NumberFormat(locale ?? activeLocale(), options).format(number)
   }
 
@@ -259,6 +265,7 @@ export class NumberHelper {
     ]
 
     const abs = Math.abs(number)
+
     for (const [threshold, shortUnit, longUnit] of units) {
       if (abs >= threshold) {
         const scaled = number / threshold
@@ -278,6 +285,7 @@ export class NumberHelper {
   static ordinal(number: number, locale?: string): string {
     if (!Number.isFinite(number))
       return String(number)
+
     const intVal = Math.trunc(number)
     // The suffixes are English, so the category has to be English too: under
     // German or French rules every number is `other`, which gave `1th`.
@@ -338,6 +346,7 @@ export class NumberHelper {
       throw new RangeError(`Offset must be a finite number, got ${offset}.`)
 
     const output: Array<[number, number]> = []
+
     for (let lower = start; lower < to;) {
       let upper = lower + by - offset
       if (upper > to)
@@ -346,8 +355,10 @@ export class NumberHelper {
       const nextLower = lower + by
       if (nextLower <= lower)
         break
+
       lower = nextLower
     }
+
     return output
   }
 

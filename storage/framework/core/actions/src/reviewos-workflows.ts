@@ -30,11 +30,13 @@ export interface ReviewOsWorkflowOptions {
 const states = new Set(['queued', 'running', 'waiting', 'paused', 'succeeded', 'failed', 'cancelled', 'skipped'])
 function fail(reason: string): never { throw new Error(`ReviewOS workflow request blocked: ${reason}`) }
 function positive(value: unknown): value is number { return Number.isSafeInteger(value) && Number(value) > 0 }
+
 function workflowPath(value: string): string {
   const path = value.startsWith('.reviewos/workflows/') ? value : `.reviewos/workflows/${value}`
   if (!/^\.reviewos\/workflows\/[\w.-]+\.ya?ml$/.test(path)) fail('Expected a committed workflow file')
   return path
 }
+
 function summary(value: unknown): ReviewOsWorkflowRun {
   const row = value as { number?: unknown, state?: unknown, head_sha?: unknown } | null | undefined
   if (!row || !positive(row.number) || typeof row.state !== 'string' || !states.has(row.state) || typeof row.head_sha !== 'string' || !/^[a-f0-9]{40}$/.test(row.head_sha)) fail('Invalid run source identity')
@@ -44,10 +46,12 @@ function summary(value: unknown): ReviewOsWorkflowRun {
 /** Public, bounded workflow metadata and dispatch. No controller database or runner credential. */
 export function reviewOsWorkflows(options: ReviewOsWorkflowOptions) {
   const origin = new URL(options.origin)
+
   if (origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash
     || !/^[\w.-]+\/[\w.-]+$/.test(options.repository) || options.repository.split('/').some(part => part === '.' || part === '..')) fail('Expected a canonical HTTPS instance and owner/repository')
   const [owner, repo] = options.repository.split('/') as [string, string]
   const request = options.fetch ?? fetch
+
   async function read(path: string, query: Record<string, string> = {}, body?: unknown): Promise<Record<string, unknown>> {
     const url = new URL(`/api/repos/${path}`, origin)
     for (const [key, value] of Object.entries({ owner, repo, ...query })) url.searchParams.set(key, value)
@@ -62,25 +66,31 @@ export function reviewOsWorkflows(options: ReviewOsWorkflowOptions) {
     try { return JSON.parse(Buffer.from(bytes).toString('utf8')) as Record<string, unknown> }
     catch { return fail('Metadata was not JSON') }
   }
+
   async function pages(path: string, field: string, query: Record<string, string> = {}): Promise<Record<string, unknown>[]> {
     const rows: Record<string, unknown>[] = [], cursors = new Set<string>()
     let cursor = ''
+
     for (let page = 0; page < 10; page++) {
       const data = await read(path, { ...query, per_page: '100', ...(cursor ? { cursor } : {}) })
       if (!Array.isArray(data[field])) fail('Invalid metadata collection')
       rows.push(...(data[field] as Record<string, unknown>[]))
       if (data.next === null) return rows
+
       if (typeof data.next !== 'string' || !data.next || cursors.has(data.next)) fail('Invalid metadata pagination')
       cursors.add(data.next)
       cursor = data.next
     }
+
     return fail('Metadata pagination exceeds its budget')
   }
+
   return {
     async runs(workflow: string, filter: { branch?: string, sha?: string } = {}): Promise<ReviewOsWorkflowRun[]> {
       const path = workflowPath(workflow)
       const workflows = (await pages('workflows', 'workflows')).filter(row => row.path === path && row.owner_defined !== true)
       if (!workflows.length) return []
+
       const first = workflows[0]
       if (workflows.length !== 1 || !first || !positive(first.id)) fail('Ambiguous workflow identity')
       if (filter.sha !== undefined && !/^[a-f0-9]{40}$/.test(filter.sha)) fail('Expected an exact source commit')

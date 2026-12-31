@@ -159,6 +159,7 @@ class StorageManager {
           }
         : builtConfig
     }
+
     return this._config
   }
 
@@ -187,6 +188,7 @@ class StorageManager {
     }
 
     const diskConfig = this.config.disks[diskName]
+
     if (!diskConfig) {
       const available = Object.keys(this.config.disks).join(', ')
 
@@ -313,9 +315,11 @@ class StorageManager {
    */
   fake(disk?: DiskName): FakeStorageDisk {
     const diskName = disk || this.config.default
+
     if (!this.fakedDisks.has(diskName)) {
       this.savedDisks.set(diskName, this.disks.get(diskName))
     }
+
     const fakeDisk = new FakeStorageDisk()
     this.fakedDisks.set(diskName, fakeDisk)
     this.disks.set(diskName, fakeDisk)
@@ -330,10 +334,12 @@ class StorageManager {
   persistentFake(disk?: DiskName): FakeStorageDisk {
     const diskName = disk || this.config.default
     const existing = this.fakedDisks.get(diskName)
+
     if (existing) {
       this.disks.set(diskName, existing)
       return existing
     }
+
     this.savedDisks.set(diskName, this.disks.get(diskName))
     const fakeDisk = new FakeStorageDisk()
     this.fakedDisks.set(diskName, fakeDisk)
@@ -348,20 +354,24 @@ class StorageManager {
     if (disk) {
       if (this.fakedDisks.has(disk)) {
         const previous = this.savedDisks.get(disk)
+
         if (previous) {
           this.disks.set(disk, previous)
         }
         else {
           this.disks.delete(disk)
         }
+
         this.fakedDisks.delete(disk)
         this.savedDisks.delete(disk)
       }
+
       return this
     }
 
     for (const [name] of this.fakedDisks) {
       const previous = this.savedDisks.get(name)
+
       if (previous) {
         this.disks.set(name, previous)
       }
@@ -369,6 +379,7 @@ class StorageManager {
         this.disks.delete(name)
       }
     }
+
     this.fakedDisks.clear()
     this.savedDisks.clear()
     return this
@@ -448,6 +459,7 @@ class StorageManager {
     if (typeof adapter.getStream !== 'function') {
       throw new Error(`[storage] disk '${this.config.default}' does not support getStream - adapter is missing the optional method`)
     }
+
     return adapter.getStream(path, options)
   }
 
@@ -485,6 +497,7 @@ class StorageManager {
     if (typeof adapter.putStream !== 'function') {
       throw new Error(`[storage] disk '${name}' does not support putStream - adapter is missing the optional method`)
     }
+
     return scanningPutStream(adapter, path, stream, rest, { disk: name })
   }
 
@@ -518,6 +531,7 @@ class StorageManager {
       const stream = await srcDisk.getStream(from)
       return dstDisk.putStream(to, stream)
     }
+
     const contents = await srcDisk.read(from)
     return dstDisk.write(to, contents)
   }
@@ -551,11 +565,13 @@ class StorageManager {
         else
           await srcDisk.copyFile(src.path, dst.path)
       }
+
       return this.transferResult(dstDisk, dst.path)
     }
 
     // Different disk names can point at the very same directory entry.
     const from = srcDisk instanceof LocalStorageAdapter ? srcDisk.fileIdentity(src.path) : undefined
+
     if (from && dstDisk instanceof LocalStorageAdapter) {
       const to = dstDisk.fileIdentity(dst.path)
       if (to && from.dev === to.dev && from.ino === to.ino)
@@ -566,18 +582,22 @@ class StorageManager {
       ? srcDisk.fileUnchanged(src.path)
       : undefined
     const result = await this.copyBetween(srcDisk, src.path, dstDisk, dst.path)
+
     if (operation === 'move') {
       // The transfer can take minutes. Don't unlink a new upload that
       // appeared at the same path while we were waiting for the other disk.
       if (unchanged && !unchanged())
         throw new Error(`Move source changed during transfer: ${source}`)
+
       if (srcDisk instanceof LocalStorageAdapter) {
         const current = srcDisk.fileIdentity(src.path)
         if (!from || !current || current.dev !== from.dev || current.ino !== from.ino || current.ctimeNs !== from.ctimeNs)
           throw new Error(`Move source changed during transfer: ${source}`)
       }
+
       await srcDisk.deleteFile(src.path)
     }
+
     return result
   }
 
@@ -636,6 +656,7 @@ class StorageManager {
     if (typeof adapter.signedUrl !== 'function') {
       throw new Error(`[storage] disk '${options.disk ?? this.config.default}' does not support signedUrl`)
     }
+
     return adapter.signedUrl(path, options)
   }
 
@@ -656,6 +677,7 @@ class StorageManager {
     if (typeof adapter.signedUrl === 'function') {
       return adapter.signedUrl(path, normalized)
     }
+
     return adapter.temporaryUrl(path, { expiresIn: normalized.expiresIn })
   }
 
@@ -689,6 +711,7 @@ class StorageManager {
     }
     else if (expiresAtOrOptions && typeof expiresAtOrOptions === 'object') {
       extra = expiresAtOrOptions
+
       if (expiresAtOrOptions.expiresIn !== undefined) {
         expiresIn = expiresAtOrOptions.expiresIn
       }
@@ -770,6 +793,7 @@ class StorageManager {
     if (typeof adapter.presignedUploadPolicy !== 'function') {
       throw new Error(`[storage] disk '${disk ?? this.config.default}' does not support presignedUploadPolicy - S3-only. Use \`presignedUploadUrl\` for the PUT-form, or \`Storage.put(file, opts)\` for server-proxied uploads.`)
     }
+
     return stagedPresignedUploadPolicy(adapter, rest)
   }
 
@@ -876,6 +900,7 @@ class StorageManager {
     if (!this.config.disks[name]) {
       throw new Error(`Disk [${name}] is not configured`)
     }
+
     this.config.default = name
     return this
   }

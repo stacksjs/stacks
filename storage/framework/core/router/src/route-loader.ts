@@ -83,10 +83,12 @@ export async function appRouteRegistry(): Promise<RouteRegistry> {
     return DEFAULT_ROUTE_REGISTRY
 
   const registry = (await import(file)).default as RouteRegistry | undefined
+
   if (!registry || typeof registry !== 'object' || Array.isArray(registry) || Object.keys(registry).length === 0) {
     log.debug('[route-loader] app/Routes.ts exports no registry; using the default')
     return DEFAULT_ROUTE_REGISTRY
   }
+
   return registry
 }
 
@@ -107,6 +109,7 @@ export async function loadRoutes(registry: RouteRegistry): Promise<void> {
       // Middleware-only groups still mount at the root. Diff their registrations
       // too, so the views server can report GET routes it would otherwise mask.
       const before = prefix ? undefined : registeredRouteKeys()
+
       if (prefix || middleware.length > 0) {
         await route.group({
           prefix,
@@ -118,8 +121,10 @@ export async function loadRoutes(registry: RouteRegistry): Promise<void> {
       else {
         await importRouteFile(config.path)
       }
+
       if (before) {
         const file = `routes/${assertSafeRouteName(config.path)}.ts`
+
         for (const entry of currentRouteTable()) {
           const method = String(entry.method ?? '').toUpperCase()
           const path = String(entry.path ?? '')
@@ -266,6 +271,7 @@ export function resolveDefaultRouteBundlesWithDiagnostics(
 
     const bundles = new Set<DefaultRouteBundle>()
     const unknown: string[] = []
+
     for (const name of names) {
       if ((DEFAULT_ROUTE_BUNDLES as readonly string[]).includes(name)
         || (OPT_IN_ROUTE_BUNDLES as readonly string[]).includes(name)) {
@@ -275,6 +281,7 @@ export function resolveDefaultRouteBundlesWithDiagnostics(
         unknown.push(name)
       }
     }
+
     return { bundles, unknown, explicit: true }
   }
 
@@ -351,6 +358,7 @@ export function bundleMounts(
 ): boolean {
   if (selection && !selection.bundles.has(bundle))
     return false
+
   return selection?.explicit ? true : featureEnabled
 }
 
@@ -372,10 +380,12 @@ export function mountedDefaultRouteBundles(
 ): Set<typeof DEFAULT_ROUTE_BUNDLES[number]> {
   const selection = resolveDefaultRouteBundlesWithDiagnostics(env)
   const mounted = new Set<typeof DEFAULT_ROUTE_BUNDLES[number]>()
+
   for (const bundle of DEFAULT_ROUTE_BUNDLES) {
     if (bundleMounts(selection, bundle, featureEnabled(DEFAULT_ROUTE_BUNDLE_FEATURES[bundle])))
       mounted.add(bundle)
   }
+
   return mounted
 }
 
@@ -411,6 +421,7 @@ async function loadFrameworkRoutes(): Promise<void> {
 
     const { frameworkPath } = await import('@stacksjs/path')
     const bootstrapPath = frameworkPath('defaults/bootstrap.ts')
+
     if (await Bun.file(bootstrapPath).exists()) {
       await withFallbackRouteNames(() => import(bootstrapPath))
     }
@@ -418,6 +429,7 @@ async function loadFrameworkRoutes(): Promise<void> {
   catch (error) {
     // Framework bootstrap is optional — don't crash if it doesn't exist
     const message = error instanceof Error ? error.message : String(error)
+
     if (!message.includes('Cannot find module') && !message.includes('MODULE_NOT_FOUND')) {
       console.error(`[Routes] Failed to load framework bootstrap: ${message}`)
     }
@@ -451,6 +463,7 @@ function assertSafeRouteName(routeName: string): string {
     throw new Error(`[route-loader] Invalid route path: null byte`)
 
   let decoded: string
+
   try {
     decoded = decodeURIComponent(routeName)
   }
@@ -516,6 +529,7 @@ function normalizeDefinition(def: string | RouteDefinition): RouteDefinition {
   if (typeof def === 'string') {
     return { path: def }
   }
+
   return def
 }
 
@@ -525,6 +539,7 @@ function normalizeDefinition(def: string | RouteDefinition): RouteDefinition {
 function normalizeMiddleware(middleware: MiddlewareReference | MiddlewareReference[] | undefined): MiddlewareReference[] {
   if (!middleware) return []
   if (typeof middleware === 'string') return [middleware]
+
   return middleware
 }
 

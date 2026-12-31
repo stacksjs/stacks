@@ -100,14 +100,17 @@ export async function discoverActionSources(projectRoot: string): Promise<Source
 
     const files: string[] = []
     const glob = new Bun.Glob('**/*.ts')
+
     for await (const file of glob.scan({ cwd: root.directory, absolute: true, onlyFiles: true })) {
       const sourcePath = relative(root.directory, file)
       if (sourcePath.endsWith('.test.ts') || basename(sourcePath).startsWith('_'))
         continue
+
       files.push(file)
     }
 
     const batchSize = 24
+
     for (let i = 0; i < files.length; i += batchSize) {
       const slice = files.slice(i, i + batchSize)
       const parsed = await Promise.all(slice.map(async (file) => {
@@ -122,6 +125,7 @@ export async function discoverActionSources(projectRoot: string): Promise<Source
           return null
         }
       }))
+
       for (const entry of parsed) {
         if (entry?.item)
           actions.set(entry.sourcePath, entry.item)
@@ -132,8 +136,10 @@ export async function discoverActionSources(projectRoot: string): Promise<Source
   const items = [...actions.values()].sort((left, right) => {
     if (left.origin !== right.origin)
       return left.origin === 'Application' ? -1 : 1
+
     return left.name.localeCompare(right.name)
   })
+
   actionSourcesCache.set(projectRoot, { expiresAt: Date.now() + ACTION_SOURCES_CACHE_TTL_MS, items })
   return items
 }

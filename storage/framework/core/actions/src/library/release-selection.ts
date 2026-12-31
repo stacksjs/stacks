@@ -17,10 +17,13 @@ export async function selectNativeLibraryReleaseVersion(options: {
   choose?: Parameters<typeof chooseReleaseVersion>[1]['choose']
   custom?: () => Promise<string>
 }): Promise<string | undefined> {
+
   const config = options.config ?? await configuredLibrary()
   if (config?.releaseable === false) return undefined
+
   const packages = await resolveLibraryPackages(config, { onUnmatched: 'skip' })
   if (!packages.some(pkg => !pkg.private)) return undefined
+
   const root = JSON.parse(await readFile(join(options.cwd, 'package.json'), 'utf8')) as { version?: string }
   return chooseReleaseVersion(root.version, { subject: 'library', preid: options.preid, choose: options.choose, custom: options.custom })
 }

@@ -31,6 +31,7 @@ let ensured = false
 async function ensureTable(): Promise<boolean> {
   if (ensured)
     return true
+
   try {
     const { db } = await import('@stacksjs/database/runtime')
     // `VARCHAR(255) PRIMARY KEY` is the framework's portable PK pattern across
@@ -59,6 +60,7 @@ async function ensureTable(): Promise<boolean> {
 export async function loadPersistedLastRun(jobName: string): Promise<Date | null> {
   if (!await ensureTable())
     return null
+
   try {
     const { db } = await import('@stacksjs/database/runtime')
     const row = await db
@@ -68,6 +70,7 @@ export async function loadPersistedLastRun(jobName: string): Promise<Date | null
       .executeTakeFirst() as { last_run_at?: string } | undefined
     if (!row?.last_run_at)
       return null
+
     const d = new Date(row.last_run_at)
     return Number.isNaN(d.getTime()) ? null : d
   }
@@ -79,6 +82,7 @@ export async function loadPersistedLastRun(jobName: string): Promise<Date | null
 /** Persist a marker without exposing a delete/insert gap to concurrent readers. */
 export async function persistLastRun(jobName: string, when: Date): Promise<void> {
   if (!await ensureTable()) return
+
   try {
     const { db } = await import('@stacksjs/database/runtime')
     await db.transaction(async (tx) => {
@@ -99,6 +103,7 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
   // minute is claimed first, and given back if the dispatch fails.
   if (driver === 'redis' || driver === 'sqs' || driver === 'memory') {
     let previousRun: string | undefined
+
     if (await ensureTable()) {
       const { db, lockRow } = await import('@stacksjs/database/runtime')
       const claimed = await db.transaction(async (tx) => {
@@ -106,6 +111,7 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
         const previous = await lockRow(tx, 'scheduled_job_runs', { job_name: jobName })
         if (previous && Math.floor(new Date(String(previous.last_run_at)).getTime() / 60_000) === Math.floor(when.getTime() / 60_000))
           return false
+
         previousRun = String(previous?.last_run_at ?? '')
         await tx.updateTable('scheduled_job_runs').set({ last_run_at: when.toISOString() }).where('job_name', '=', jobName).execute()
         return true
@@ -113,6 +119,7 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
       if (!claimed)
         return false
     }
+
     try {
       await storeJob(jobName, options)
     }
@@ -122,8 +129,10 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
         await db.updateTable('scheduled_job_runs').set({ last_run_at: previousRun })
           .where('job_name', '=', jobName).where('last_run_at', '=', when.toISOString()).execute()
       }
+
       throw error
     }
+
     return true
   }
 
@@ -131,6 +140,7 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
     await storeJob(jobName, options)
     return true
   }
+
   const row = buildScheduledJobRow(jobName, options)
   const { db, lockRow } = await import('@stacksjs/database/runtime')
   return db.transaction(async (tx) => {
@@ -138,6 +148,7 @@ export async function storeScheduledRun(jobName: string, when: Date, options: Pa
     const previous = await lockRow(tx, 'scheduled_job_runs', { job_name: jobName })
     if (previous && Math.floor(new Date(String(previous.last_run_at)).getTime() / 60_000) === Math.floor(when.getTime() / 60_000))
       return false
+
     await tx.insertInto('jobs').values({ ...row }).execute()
     await tx.updateTable('scheduled_job_runs').set({ last_run_at: when.toISOString() }).where('job_name', '=', jobName).execute()
     return true
@@ -184,13 +195,16 @@ async function redisHoldsJob(jobName: string, queueName: string): Promise<boolea
   const redisConfig = queueConfig?.connections?.redis
   if (!redisConfig)
     return false
+
   const { sharedRedisQueue } = await import('./drivers/redis')
   const queue = sharedRedisQueue(queueName, redisConfig as Parameters<typeof sharedRedisQueue>[1])
+
   for (const status of ['active', 'waiting', 'delayed'] as const) {
     const jobs = await queue.getJobs(status)
     if (jobs.some(job => payloadNames(job.data, jobName)))
       return true
   }
+
   return false
 }
 
@@ -206,16 +220,19 @@ export async function hasUnfinishedRun(jobName: string, queueName = 'default'): 
     const driver = resolveQueueDriver()
     if (driver === 'redis')
       return await redisHoldsJob(jobName, queueName)
+
     if (driver === 'memory') {
       const { getMemoryQueue } = await import('./drivers/memory')
       return getMemoryQueue(queueName).all().some(item => payloadNames(item.payload, jobName))
     }
+
     if (driver === 'sqs') {
       // SQS cannot be asked which messages it holds.
       if (!warnedAboutSqsOverlap) {
         warnedAboutSqsOverlap = true
         log.warn(`[scheduler] SQS cannot report unfinished jobs, so ${jobName} may overlap itself. Use the WithoutOverlapping job middleware instead.`)
       }
+
       return false
     }
 

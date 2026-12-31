@@ -39,15 +39,18 @@ export const HQ_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 function assertSafeHqUrl(raw: string): string {
   let parsed: URL
+
   try {
     parsed = new URL(raw)
   }
   catch {
     throw new HqReadError('The hosted provider baseUrl is not a valid URL.', raw)
   }
+
   const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback))
     throw new HqReadError('The hosted provider URL must use HTTPS.', raw)
+
   return parsed.toString()
 }
 
@@ -85,10 +88,12 @@ export function hqConfigured(options: DashboardHqDriverOptions | null | undefine
  */
 export function hqUrl(base: string, path: string, query?: Record<string, string | number | undefined>): string {
   const url = new URL(path.replace(/^\/+/, ''), base.endsWith('/') ? base : `${base}/`)
+
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== '')
       url.searchParams.set(key, String(value))
   }
+
   return url.toString()
 }
 
@@ -97,6 +102,7 @@ export function hqTimeout(options: DashboardHqDriverOptions | null | undefined):
   const asked = Number(options?.timeoutMs)
   if (!Number.isFinite(asked) || asked <= 0)
     return HQ_DEFAULT_TIMEOUT_MS
+
   return Math.min(HQ_MAX_TIMEOUT_MS, asked)
 }
 
@@ -124,6 +130,7 @@ export async function hqRead<T = unknown>(
 
   const url = assertSafeHqUrl(hqUrl(options!.baseUrl!, path, query))
   let answer: Response
+
   try {
     answer = await fetchImpl(url, {
       redirect: 'manual',
@@ -157,6 +164,7 @@ export async function hqRead<T = unknown>(
     throw new HqReadError(`The hosted provider answered ${answer.status}.`, url, answer.status)
 
   const declaredLength = Number(answer.headers.get('content-length') || '0')
+
   if (Number.isFinite(declaredLength) && declaredLength > HQ_MAX_RESPONSE_BYTES) {
     await answer.body?.cancel().catch(() => {})
     throw new HqReadError('The hosted provider response exceeded the maximum allowed size.', url, answer.status)
@@ -166,6 +174,7 @@ export async function hqRead<T = unknown>(
     const text = await answer.text()
     if (Buffer.byteLength(text, 'utf8') > HQ_MAX_RESPONSE_BYTES)
       throw new HqReadError('The hosted provider response exceeded the maximum allowed size.', url, answer.status)
+
     return JSON.parse(text) as T
   }
   catch (error) {

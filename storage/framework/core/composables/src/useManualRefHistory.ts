@@ -25,6 +25,7 @@ export interface UseManualRefHistoryReturn<T> {
 
 function cloneValue<T>(val: T, shouldClone: boolean): T {
   if (!shouldClone) return val
+
   return cloneSnapshot(val)
 }
 
@@ -86,6 +87,7 @@ export function useManualRefHistory<T>(
 
     const previous = newUndoStack[newUndoStack.length - 1]
     if (!previous) return
+
     source.value = cloneValue(previous.snapshot, clone)
   }
 
@@ -99,6 +101,7 @@ export function useManualRefHistory<T>(
       undoStack.value = [...undoStack.value, next]
 
     if (!next) return
+
     source.value = cloneValue(next.snapshot, clone)
   }
 

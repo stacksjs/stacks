@@ -7,6 +7,7 @@ export async function verifiedCredentialResult(): Promise<void> {
     kind: 'challenge' as const,
     userId: user.id,
   }))
+
   if (result) {
     const kind: 'challenge' = result.kind
     void kind

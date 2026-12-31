@@ -29,6 +29,7 @@ export async function answer(run: () => Promise<Response>): Promise<Response> {
       console.error(`[licensing] ${error.message}`)
       return response.json({ reason: 'not-configured', message: 'Licensing is not configured on this server.' }, 503)
     }
+
     throw error
   }
 }

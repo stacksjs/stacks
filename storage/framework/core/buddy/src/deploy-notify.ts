@@ -57,6 +57,7 @@ export interface DeployNotifyConfig {
  */
 export function driverForWebhookUrl(url: string): DeployWebhookDriver {
   let host = ''
+
   try {
     host = new URL(url).hostname.toLowerCase()
   }
@@ -68,6 +69,7 @@ export function driverForWebhookUrl(url: string): DeployWebhookDriver {
     return 'discord'
   if (host.endsWith('office.com') || host.endsWith('office365.com') || host.endsWith('outlook.com'))
     return 'teams'
+
   return 'slack'
 }
 
@@ -92,6 +94,7 @@ export function resolveDeployNotifyConfig(env: Record<string, string | undefined
 function summarizeError(error: unknown, limit = 1200): string {
   if (error == null)
     return 'No error detail was captured.'
+
   const text = error instanceof Error ? (error.stack || error.message) : String(error)
   const trimmed = text.trim()
   return trimmed.length > limit ? `${trimmed.slice(0, limit)}\n… (truncated)` : trimmed
@@ -100,6 +103,7 @@ function summarizeError(error: unknown, limit = 1200): string {
 function formatDuration(ms?: number): string | null {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0)
     return null
+
   const total = Math.round(ms / 1000)
   return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${total % 60}s`
 }
@@ -175,6 +179,7 @@ export async function notifyDeployOutcome(
     }
 
     const notifyOn = config.notifyOn ?? 'failure'
+
     if (outcome.status === 'succeeded' && notifyOn !== 'all') {
       log.debug('[deploy] deploy succeeded and DEPLOY_WEBHOOK_NOTIFY is not "all" - not notifying')
       return false

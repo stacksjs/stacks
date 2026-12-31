@@ -75,10 +75,12 @@ function getGlobalRegistry(): Record<symbol, unknown> {
 function getContextStorage(): AsyncLocalStorage<ContextStore> {
   const g = getGlobalRegistry()
   let storage = g[CONTEXT_STORAGE_KEY] as AsyncLocalStorage<ContextStore> | undefined
+
   if (!storage) {
     storage = new AsyncLocalStorage<ContextStore>()
     g[CONTEXT_STORAGE_KEY] = storage
   }
+
   return storage
 }
 
@@ -96,6 +98,7 @@ function assertSafeContextKey(key: string): void {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object')
     return false
+
   const proto = Object.getPrototypeOf(value)
   return proto === null || proto === Object.prototype
 }
@@ -104,64 +107,80 @@ function cloneValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (Array.isArray(value)) {
     if (seen.has(value))
       return []
+
     seen.add(value)
     const out = value.map(item => cloneValue(item, seen))
     seen.delete(value)
     return out
   }
+
   if (isPlainObject(value)) {
     if (seen.has(value))
       return {}
+
     seen.add(value)
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(value)) {
       if (UNSAFE_CONTEXT_KEYS.has(k))
         continue
+
       out[k] = cloneValue(v, seen)
     }
+
     seen.delete(value)
     return out
   }
+
   return value
 }
 
 function getFallbackStore(): ContextStore {
   const g = getGlobalRegistry()
   let fallback = g[CONTEXT_FALLBACK_KEY] as ContextStore | undefined
+
   if (!fallback) {
     fallback = { data: createNullRecord(), hidden: createNullRecord() }
     g[CONTEXT_FALLBACK_KEY] = fallback
   }
+
   return fallback
 }
 
 function getDehydratingCallbacks(): ContextLifecycleCallback[] {
   const g = getGlobalRegistry()
   let list = g[CONTEXT_DEHYDRATING_KEY] as ContextLifecycleCallback[] | undefined
+
   if (!list) {
     list = []
     g[CONTEXT_DEHYDRATING_KEY] = list
   }
+
   return list
 }
 
 function getHydratedCallbacks(): ContextLifecycleCallback[] {
   const g = getGlobalRegistry()
   let list = g[CONTEXT_HYDRATED_KEY] as ContextLifecycleCallback[] | undefined
+
   if (!list) {
     list = []
     g[CONTEXT_HYDRATED_KEY] = list
   }
+
   return list
 }
 
 function cloneRecord(record: Record<string, unknown>, nullProto = false): Record<string, unknown> {
   const out: Record<string, unknown> = nullProto ? createNullRecord() : {}
+
   for (const [k, v] of Object.entries(record)) {
     if (UNSAFE_CONTEXT_KEYS.has(k))
       continue
+
     out[k] = cloneValue(v)
   }
+
   return out
 }
 
@@ -197,6 +216,7 @@ export class ContextRepository {
   private store(): ContextStore {
     if (this.boundStore)
       return this.boundStore
+
     return getContextStorage().getStore() ?? getFallbackStore()
   }
 
@@ -223,6 +243,7 @@ export class ContextRepository {
   add(key: ContextKey, value: unknown): this
   add(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().data
+
     if (typeof key === 'string') {
       assertSafeContextKey(key)
       target[key] = value
@@ -233,6 +254,7 @@ export class ContextRepository {
         target[k] = v
       }
     }
+
     return this
   }
 
@@ -241,9 +263,11 @@ export class ContextRepository {
   addIf(key: ContextKey, value: unknown): this
   addIf(key: string, value: unknown): this {
     assertSafeContextKey(key)
+
     if (!this.has(key)) {
       this.store().data[key] = value
     }
+
     return this
   }
 
@@ -253,6 +277,7 @@ export class ContextRepository {
   addHidden(key: HiddenContextKey, value: unknown): this
   addHidden(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().hidden
+
     if (typeof key === 'string') {
       assertSafeContextKey(key)
       target[key] = value
@@ -263,6 +288,7 @@ export class ContextRepository {
         target[k] = v
       }
     }
+
     return this
   }
 
@@ -271,9 +297,11 @@ export class ContextRepository {
   addHiddenIf(key: HiddenContextKey, value: unknown): this
   addHiddenIf(key: string, value: unknown): this {
     assertSafeContextKey(key)
+
     if (!this.hasHidden(key)) {
       this.store().hidden[key] = value
     }
+
     return this
   }
 
@@ -283,12 +311,15 @@ export class ContextRepository {
   push(key: string, ...values: unknown[]): this {
     assertSafeContextKey(key)
     const target = this.store().data
+
     if (!hasOwn(target, key)) {
       target[key] = []
     }
+
     if (!Array.isArray(target[key])) {
       throw new TypeError(`Unable to push value onto context stack for key [${key}]: existing value is not an array.`)
     }
+
     ;(target[key] as unknown[]).push(...values)
     return this
   }
@@ -299,12 +330,15 @@ export class ContextRepository {
   pushHidden(key: string, ...values: unknown[]): this {
     assertSafeContextKey(key)
     const target = this.store().hidden
+
     if (!hasOwn(target, key)) {
       target[key] = []
     }
+
     if (!Array.isArray(target[key])) {
       throw new TypeError(`Unable to push value onto hidden context stack for key [${key}]: existing value is not an array.`)
     }
+
     ;(target[key] as unknown[]).push(...values)
     return this
   }
@@ -316,9 +350,11 @@ export class ContextRepository {
     const target = this.store().data
     if (!hasOwn(target, key))
       return undefined
+
     if (!Array.isArray(target[key])) {
       throw new TypeError(`Unable to pop value from context stack for key [${key}]: existing value is not an array.`)
     }
+
     return (target[key] as T[]).pop()
   }
 
@@ -329,9 +365,11 @@ export class ContextRepository {
     const target = this.store().hidden
     if (!hasOwn(target, key))
       return undefined
+
     if (!Array.isArray(target[key])) {
       throw new TypeError(`Unable to pop value from hidden context stack for key [${key}]: existing value is not an array.`)
     }
+
     return (target[key] as T[]).pop()
   }
 
@@ -346,6 +384,7 @@ export class ContextRepository {
     const stack = this.store().data[key]
     if (!Array.isArray(stack))
       return false
+
     return stack.some(item => isStackMatch(item, value, strict))
   }
 
@@ -360,6 +399,7 @@ export class ContextRepository {
     const stack = this.store().hidden[key]
     if (!Array.isArray(stack))
       return false
+
     return stack.some(item => isStackMatch(item, value, strict))
   }
 
@@ -452,10 +492,12 @@ export class ContextRepository {
   except<const K extends ContextKey>(keys: readonly K[]): [keyof AppContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppContext>, K> & Record<string, unknown> {
     const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(this.store().data)) {
       if (!excluded.has(k))
         out[k] = v
     }
+
     return out as [keyof AppContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppContext>, K> & Record<string, unknown>
   }
 
@@ -474,10 +516,12 @@ export class ContextRepository {
   exceptHidden<const K extends HiddenContextKey>(keys: readonly K[]): [keyof AppHiddenContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppHiddenContext>, K> & Record<string, unknown> {
     const excluded = new Set<string>(keys)
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(this.store().hidden)) {
       if (!excluded.has(k))
         out[k] = v
     }
+
     return out as [keyof AppHiddenContext] extends [never] ? Record<string, unknown> : Omit<Partial<AppHiddenContext>, K> & Record<string, unknown>
   }
 
@@ -501,9 +545,11 @@ export class ContextRepository {
   forget(keys: ContextKey | readonly ContextKey[]): this {
     const data = this.store().data
     const list = Array.isArray(keys) ? keys : [keys]
+
     for (const key of list) {
       delete data[key]
     }
+
     return this
   }
 
@@ -511,9 +557,11 @@ export class ContextRepository {
   forgetHidden(keys: HiddenContextKey | readonly HiddenContextKey[]): this {
     const hidden = this.store().hidden
     const list = Array.isArray(keys) ? keys : [keys]
+
     for (const key of list) {
       delete hidden[key]
     }
+
     return this
   }
 
@@ -613,9 +661,11 @@ export class ContextRepository {
       hidden: cloneRecord(s.hidden, true),
     }
     const clone = new ContextRepository(clonedStore)
+
     for (const cb of [...getDehydratingCallbacks()]) {
       cb(clone)
     }
+
     return {
       data: cloneRecord(clonedStore.data) as ContextSnapshot['data'],
       hidden: cloneRecord(clonedStore.hidden) as ContextSnapshot['hidden'],
@@ -630,9 +680,11 @@ export class ContextRepository {
     const s = this.store()
     s.data = snapshot?.data ? cloneRecord(snapshot.data, true) : createNullRecord()
     s.hidden = snapshot?.hidden ? cloneRecord(snapshot.hidden, true) : createNullRecord()
+
     for (const cb of [...getHydratedCallbacks()]) {
       cb(this)
     }
+
     return this
   }
 }

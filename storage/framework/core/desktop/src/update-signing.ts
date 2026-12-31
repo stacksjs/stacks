@@ -24,6 +24,7 @@ export interface UpdateKeypair {
 
 export function generateUpdateKeypair(keyId = 'main'): UpdateKeypair {
   if (!/^[\w.-]+$/.test(keyId)) throw new Error(`A key id is letters, digits, dots, dashes and underscores: ${keyId}`)
+
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   return {
     keyId,
@@ -34,14 +35,18 @@ export function generateUpdateKeypair(keyId = 'main'): UpdateKeypair {
 
 function privateKeyObject(encoded: string): ReturnType<typeof createPrivateKey> {
   if (!encoded.startsWith(UPDATE_PRIVATE_PREFIX)) throw new Error(`A desktop update private key starts with ${UPDATE_PRIVATE_PREFIX}`)
+
   let key: ReturnType<typeof createPrivateKey>
+
   try {
     key = createPrivateKey({ key: Buffer.from(encoded.slice(UPDATE_PRIVATE_PREFIX.length), 'base64url'), format: 'der', type: 'pkcs8' })
   }
   catch {
     throw new Error('The desktop update private key could not be read')
   }
+
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('The desktop update private key is not an Ed25519 key')
+
   return key
 }
 
@@ -53,6 +58,7 @@ export function updatePublicKey(privateKey: string): string {
 /** Whether a value is a public key an app can verify with: the prefix, then an Ed25519 key as base64url SPKI DER. */
 export function isUpdatePublicKey(encoded: string): boolean {
   if (typeof encoded !== 'string' || !encoded.startsWith(UPDATE_PUBLIC_PREFIX)) return false
+
   try {
     return createPublicKey({ key: Buffer.from(encoded.slice(UPDATE_PUBLIC_PREFIX.length), 'base64url'), format: 'der', type: 'spki' }).asymmetricKeyType === 'ed25519'
   }
@@ -70,6 +76,7 @@ export function isUpdatePublicKey(encoded: string): boolean {
  */
 export function desktopUpdatesProblems(updates: DesktopUpdatesConfig, key: string, options: { decodeKeys?: boolean } = {}): string[] {
   const errors: string[] = []
+
   try {
     const url = new URL(updates.feedUrl ?? '')
     const host = url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase()
@@ -79,12 +86,15 @@ export function desktopUpdatesProblems(updates: DesktopUpdatesConfig, key: strin
   catch {
     errors.push(`${key}.feedUrl is not a URL (got ${JSON.stringify(updates.feedUrl)})`)
   }
+
   const keys = Object.entries(updates.publicKeys ?? {})
   if (!keys.length) errors.push(`${key}.publicKeys needs at least one key (run \`buddy desktop:keygen\`)`)
+
   for (const [id, value] of keys) {
     if (typeof value !== 'string' || !value.startsWith(UPDATE_PUBLIC_PREFIX)) errors.push(`${key}.publicKeys.${id} is not a public key (it starts with ${UPDATE_PUBLIC_PREFIX})`)
     else if (options.decodeKeys && !isUpdatePublicKey(value)) errors.push(`${key}.publicKeys.${id} is not a readable Ed25519 public key: paste the one \`buddy desktop:keygen\` printed, whole`)
   }
+
   if (updates.checkEveryHours !== undefined && !(Number.isFinite(updates.checkEveryHours) && updates.checkEveryHours >= 0))
     errors.push(`${key}.checkEveryHours must be a number of hours, or 0 to turn the automatic check off`)
   return errors
@@ -110,6 +120,7 @@ export function signDesktopReleaseIndex(index: string, keyId: string, privateKey
 export function verifyDesktopReleaseIndex(index: string, keyId: string, signature: string, trustedKeys: Record<string, string>): void {
   const encoded = Object.hasOwn(trustedKeys, keyId) ? trustedKeys[keyId] : undefined
   if (!encoded?.startsWith(UPDATE_PUBLIC_PREFIX)) throw new Error('Desktop release index signing key is not trusted.')
+
   const key = createPublicKey({ key: Buffer.from(encoded.slice(UPDATE_PUBLIC_PREFIX.length), 'base64url'), format: 'der', type: 'spki' })
   const bytes = Buffer.from(signature, 'base64url')
   if (key.asymmetricKeyType !== 'ed25519' || bytes.length !== 64 || !verify(null, releaseIndexPayload(index, keyId), key, bytes))

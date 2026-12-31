@@ -22,7 +22,9 @@ export default new Action({
     const slug = String(request.getParam('slug') ?? '')
     if (!isValidModelSlug(slug))
       return response.json({ message: 'Model slug must be lowercase kebab-case.' }, 400)
+
     const modelName = slugToPascal(slug)
+
     try {
       const Model = await resolveDashboardModel(modelName)
       if (!Model || typeof Model.find !== 'function')
@@ -33,7 +35,9 @@ export default new Action({
         return response.json({ message: Model.autoIncrement === false ? 'A row key is required.' : 'A numeric row id is required.' }, 400)
       if (!(await Model.find(id)))
         return response.json({ message: `${modelName} ${id} not found.` }, 404)
+
       const panels = await relatedPanels(Model, modelName, id)
+
       if (auditsModelReads(Model)) {
         try {
           const result = response.json({ panels }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
@@ -44,6 +48,7 @@ export default new Action({
           return dashboardOperationalError(error, 'The related records could not be audited.', 'ModelRelatedAction.readAudit', 503)
         }
       }
+
       return { panels }
     }
     catch (error) {

@@ -18,9 +18,11 @@ export default new Action({
     const owner = webhookOwner(request)
     if (!owner)
       return response.json({ message: 'owner_type and owner_id are required (64 characters at most).' }, 422)
+
     const url = dashboardRequestValue(request, 'url')
     if (!url)
       return response.json({ message: 'url is required.' }, 422)
+
     const events = eventList(request.get('events')) ?? []
 
     try {

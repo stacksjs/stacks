@@ -63,6 +63,7 @@ export function resolveTenancyConfig(
   const flag = traits?.belongsToTenant
   if (!flag) return null
   if (flag === true) return { column: 'tenant_id', required: false }
+
   if (typeof flag === 'object') {
     const opts = flag as BelongsToTenantOptions
     const column = typeof opts.column === 'string' && opts.column.trim().length > 0
@@ -73,6 +74,7 @@ export function resolveTenancyConfig(
       required: Boolean(opts.required),
     }
   }
+
   return null
 }
 
@@ -93,10 +95,13 @@ export const Tenancy = {
   current(): TenantId | null {
     const state = getTenancyState()
     const store = state.storage.getStore()
+
     if (store) {
       if (store.suspended) return null
+
       return store.tenantId
     }
+
     return state.fallbackTenantId
   },
 
@@ -107,6 +112,7 @@ export const Tenancy = {
   set(tenantId: TenantId | null): void {
     const state = getTenancyState()
     const store = state.storage.getStore()
+
     if (store) {
       store.tenantId = tenantId
       store.suspended = false
@@ -122,6 +128,7 @@ export const Tenancy = {
   clear(): void {
     const state = getTenancyState()
     const store = state.storage.getStore()
+
     if (store) {
       store.tenantId = null
     }

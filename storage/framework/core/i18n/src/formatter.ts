@@ -168,21 +168,27 @@ export function formatRelativeTime(
   if (Math.abs(diffSeconds) < 60) {
     return rtf.format(diffSeconds, 'second')
   }
+
   if (Math.abs(diffMinutes) < 60) {
     return rtf.format(diffMinutes, 'minute')
   }
+
   if (Math.abs(diffHours) < 24) {
     return rtf.format(diffHours, 'hour')
   }
+
   if (Math.abs(diffDays) < 7) {
     return rtf.format(diffDays, 'day')
   }
+
   if (Math.abs(diffWeeks) < 4) {
     return rtf.format(diffWeeks, 'week')
   }
+
   if (Math.abs(diffMonths) < 12) {
     return rtf.format(diffMonths, 'month')
   }
+
   return rtf.format(diffYears, 'year')
 }
 
@@ -302,6 +308,7 @@ export function formatBytes(
     i++
     value /= k
   }
+
   const formatted = new Intl.NumberFormat(targetLocale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals,
@@ -476,6 +483,7 @@ function toMoment(date: Date | number | string): Date {
 function toDate(date: Date | number | string): Date {
   if (date instanceof Date) return date
   if (typeof date === 'number') return new Date(date)
+
   return new Date(date)
 }
 

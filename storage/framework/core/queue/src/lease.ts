@@ -40,6 +40,7 @@ export function describeReservation(row: { reserved_at: unknown, payload: unknow
   const reservedAt = Number(row.reserved_at)
   if (!Number.isFinite(reservedAt) || reservedAt <= 0)
     return undefined
+
   let envelope: unknown
   try { envelope = JSON.parse(String(row.payload)) }
   catch {}

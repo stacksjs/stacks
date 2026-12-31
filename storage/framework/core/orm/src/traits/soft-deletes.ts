@@ -110,6 +110,7 @@ export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKe
       const q = model.where(primaryKey, id).onlyTrashed?.()
       if (typeof q?.update === 'function')
         return mutationCount(await q.update({ [DELETED_AT_COLUMN]: null })) > 0
+
       return false
     },
 
@@ -130,6 +131,7 @@ export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKe
       const scoped = typeof q?.withTrashed === 'function' ? q.withTrashed() : q
       if (typeof scoped?.forceDelete === 'function')
         return mutationCount(await scoped.forceDelete()) > 0
+
       return false
     },
 
@@ -166,14 +168,18 @@ export function createSoftDeleteMethods(model: SoftDeleteCapableModel, primaryKe
  */
 export function resolveSoftDeleteOptions(value: unknown): SoftDeleteOptions {
   if (value === true || value == null) return {}
+
   if (typeof value === 'object' && !Array.isArray(value)) {
     const v = value as { cascade?: unknown }
+
     if (Array.isArray(v.cascade)) {
       const cascade = v.cascade.filter((x): x is string => typeof x === 'string')
       return cascade.length ? { cascade } : {}
     }
+
     return {}
   }
+
   return {}
 }
 
@@ -192,11 +198,14 @@ type RelationEntry = string | { model?: string, name?: string, foreignKey?: stri
 
 function extractRelationSpec(entry: RelationEntry): { className: string, foreignKey?: string } | null {
   if (typeof entry === 'string') return { className: entry }
+
   if (entry && typeof entry === 'object') {
     const className = typeof entry.model === 'string' ? entry.model : (typeof entry.name === 'string' ? entry.name : '')
     if (!className) return null
+
     return { className, foreignKey: typeof entry.foreignKey === 'string' ? entry.foreignKey : undefined }
   }
+
   return null
 }
 
@@ -235,11 +244,13 @@ function toSnakeCase(str: string): string {
 function relationMatches(className: string, relationName: string, plural: boolean): boolean {
   const candidates = new Set<string>([className.toLowerCase(), toSnakeCase(className)])
   const normalizedRel = toSnakeCase(relationName)
+
   for (const base of candidates) {
     if (relationName === base || normalizedRel === base) return true
     if (plural && (relationName === `${base}s` || normalizedRel === `${base}s`)) return true
     if (plural && base.endsWith('y') && (relationName === `${base.slice(0, -1)}ies` || normalizedRel === `${base.slice(0, -1)}ies`)) return true
   }
+
   return false
 }
 
@@ -266,6 +277,7 @@ async function cascadeChildren(
   try {
     // eslint-disable-next-line pickier/no-unused-vars
     const where = childModel.where as ((...a: unknown[]) => SoftDeleteQueryLike) | undefined
+
     if (typeof where !== 'function') {
       log.warn(`[orm] cascade ${action}: child model has no .where()`)
       return
@@ -278,6 +290,7 @@ async function cascadeChildren(
       // the user's intent of "remove these dependents."
       // eslint-disable-next-line pickier/no-unused-vars
       const childSoftDelete = childModel.softDelete as ((...a: unknown[]) => Promise<unknown>) | undefined
+
       if (typeof childSoftDelete === 'function') {
         // We need each child's PK to call softDelete(id). Pull the rows
         // first, then iterate. For very large fan-outs this is slower than
@@ -300,6 +313,7 @@ async function cascadeChildren(
 
       // Child has no softDelete — issue a bulk DELETE via the query builder.
       const q = where.call(childModel, foreignKey, parentId)
+
       if (typeof q?.delete === 'function') {
         log.debug(`[orm] cascade soft-delete: child has no softDeletes trait, hard-deleting from ${String(childModel.table ?? '?')}`)
         await q.delete()
@@ -311,6 +325,7 @@ async function cascadeChildren(
       // Without it there's no `deleted_at` column to clear.
       // eslint-disable-next-line pickier/no-unused-vars
       const childRestore = childModel.restore as ((...a: unknown[]) => Promise<unknown>) | undefined
+
       if (typeof childRestore !== 'function') {
         log.debug(`[orm] cascade restore: child has no restore() - nothing to do`)
         return

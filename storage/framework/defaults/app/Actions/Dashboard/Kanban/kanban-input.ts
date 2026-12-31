@@ -2,6 +2,7 @@
 export function decimalInput(value: unknown): number {
   if (typeof value === 'number')
     return value
+
   return typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : Number.NaN
 }
 

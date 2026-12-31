@@ -62,6 +62,7 @@ export async function logout(): Promise<void> {
 export async function refresh(): Promise<void> {
   // Both public lookup paths share the request-scoped Auth cache.
   Auth.setUser(undefined)
+
   if (request?._authenticatedUser) {
     request._authenticatedUser = undefined
   }

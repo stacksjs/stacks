@@ -17,21 +17,26 @@ async function hasInvoiceApprovalRole(user: unknown): Promise<boolean> {
   }
   if (typeof candidate.hasAnyRole === 'function')
     return Boolean(await candidate.hasAnyRole([...ALLOWED_INVOICE_ROLES]))
+
   if (typeof candidate.hasRole === 'function') {
     for (const role of ALLOWED_INVOICE_ROLES) {
       if (await candidate.hasRole(role))
         return true
     }
+
     return false
   }
+
   if (typeof candidate.role === 'string')
     return ALLOWED_INVOICE_ROLES.has(candidate.role.toLowerCase())
+
   if (Array.isArray(candidate.roles)) {
     return candidate.roles.some((r) => {
       const name = typeof r === 'string' ? r : (r as { name?: unknown })?.name
       return typeof name === 'string' && ALLOWED_INVOICE_ROLES.has(name.toLowerCase())
     })
   }
+
   return false
 }
 

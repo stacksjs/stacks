@@ -14,9 +14,11 @@ const hasFlag = (name: string): boolean => {
 }
 const getArg = (name: string): string | undefined => {
   const idx = args.findIndex(a => a.startsWith(`--${name}=`) || a.startsWith(`-${name.charAt(0)}=`))
+
   if (idx !== -1) {
     const arg = args[idx]
     if (!arg) return undefined
+
     const eqIdx = arg.indexOf('=')
     return eqIdx >= 0 ? arg.slice(eqIdx + 1) : undefined
   }
@@ -26,6 +28,7 @@ const getArg = (name: string): string | undefined => {
   if (value && !value.startsWith('-')) {
     return value
   }
+
   return undefined
 }
 

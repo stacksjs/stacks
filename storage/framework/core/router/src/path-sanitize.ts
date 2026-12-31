@@ -84,16 +84,20 @@ function pathParamRejection(value: string, options: SanitizePathParamOptions): P
   if (value.length === 0) {
     return 'empty'
   }
+
   const maxLength = options.maxLength ?? 255
   if (value.length > maxLength) {
     return 'too-long'
   }
+
   if (value.includes('\0')) {
     return 'null-byte'
   }
+
   if (CONTROL_CHARS.test(value)) {
     return 'control-char'
   }
+
   if (value.startsWith('/') || value.startsWith('\\') || /^[A-Z]:/i.test(value)) {
     return 'absolute-path'
   }
@@ -102,9 +106,11 @@ function pathParamRejection(value: string, options: SanitizePathParamOptions): P
   if (/(?:^|[\\/])\.\.?(?:[\\/]|$)/.test(value)) {
     return 'traversal'
   }
+
   if (!options.allowSlashes && /[\\/]/.test(value)) {
     return 'traversal'
   }
+
   return undefined
 }
 
@@ -123,10 +129,12 @@ export function sanitizePathParam(value: unknown, options: SanitizePathParamOpti
   if (typeof value !== 'string') {
     throw new PathParamError('not-string', value, options.context)
   }
+
   const reason = pathParamRejection(value, options)
   if (reason) {
     throw new PathParamError(reason, value, options.context)
   }
+
   return value
 }
 
@@ -139,15 +147,19 @@ export function sanitizePathParam(value: unknown, options: SanitizePathParamOpti
 export function normalizeRequestPath(rawPath: string): string | null {
   if (typeof rawPath !== 'string' || rawPath.length === 0)
     return null
+
   let decoded: string
+
   try {
     decoded = decodeURIComponent(rawPath)
   }
   catch {
     return null
   }
+
   if (decoded.includes('\0') || decoded.includes('\\'))
     return null
+
   const collapsed = decoded.replace(/\/{2,}/g, '/')
   const normalized = posix.normalize(collapsed.startsWith('/') ? collapsed : `/${collapsed}`)
   return normalized.startsWith('/') ? normalized : `/${normalized}`
@@ -163,6 +175,7 @@ export function safePathParam(value: unknown, options: SanitizePathParamOptions 
     if (typeof value !== 'string' || pathParamRejection(value, options)) {
       return null
     }
+
     return value
   }
   catch {

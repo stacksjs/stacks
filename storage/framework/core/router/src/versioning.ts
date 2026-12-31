@@ -66,6 +66,7 @@ function parseTimestamp(value: string | Date | number | undefined): Date | null 
     return null
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       return null
@@ -74,15 +75,18 @@ function parseTimestamp(value: string | Date | number | undefined): Date | null 
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d
   }
+
   if (typeof value === 'string') {
     const trimmed = value.trim()
     if (!trimmed)
       return null
     if (/^\d+$/.test(trimmed))
       return parseTimestamp(Number(trimmed))
+
     const d = new Date(trimmed)
     return Number.isNaN(d.getTime()) ? null : d
   }
+
   return null
 }
 
@@ -181,6 +185,7 @@ export function normalizeVersionPrefix(version: string): string {
   const trimmed = version.trim().replace(/^\/+|\/+$/g, '')
   if (!trimmed)
     return ''
+
   return /^\d+(?:\.\d+)?$/.test(trimmed) ? `/v${trimmed}` : `/${trimmed}`
 }
 
@@ -190,16 +195,20 @@ const MAX_ACCEPT_PARAM_REGEX_CACHE = 64
 
 function getAcceptParamRegex(paramName: string): RegExp {
   let cached = acceptParamRegexCache.get(paramName)
+
   if (!cached) {
     const escapedParam = paramName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     cached = new RegExp(`;\\s*${escapedParam}\\s*=\\s*"?([^";,\\s]+)"?`, 'i')
+
     if (acceptParamRegexCache.size >= MAX_ACCEPT_PARAM_REGEX_CACHE) {
       const oldest = acceptParamRegexCache.keys().next().value
       if (oldest !== undefined)
         acceptParamRegexCache.delete(oldest)
     }
+
     acceptParamRegexCache.set(paramName, cached)
   }
+
   return cached
 }
 
@@ -211,6 +220,7 @@ export function extractApiVersion(req: Request, options: ApiVersionMiddlewareOpt
 
   if (options.strategy === 'uri') {
     let pathname = ''
+
     try {
       pathname = new URL(req.url).pathname
     }
@@ -220,6 +230,7 @@ export function extractApiVersion(req: Request, options: ApiVersionMiddlewareOpt
 
     const prefix = options.uriPrefix ? `/${options.uriPrefix.replace(/^\/+|\/+$/g, '')}` : ''
     let rest = pathname
+
     if (prefix && (rest === prefix || rest.startsWith(`${prefix}/`))) {
       rest = rest.slice(prefix.length)
     }
@@ -242,6 +253,7 @@ export function extractApiVersion(req: Request, options: ApiVersionMiddlewareOpt
     const paramName = options.acceptParam ?? 'version'
     const paramRe = getAcceptParamRegex(paramName)
     const paramMatch = paramRe.exec(accept)
+
     if (paramMatch?.[1]) {
       detected = paramMatch[1].trim()
     }
@@ -269,6 +281,7 @@ export function createApiVersionMiddleware(options: ApiVersionMiddlewareOptions)
   const supportedSet = options.supported ? new Set(options.supported) : null
   const rejectUnsupported = options.rejectUnsupported ?? true
   const deprecatedMap = new Map<string, ResolvedRouteDeprecation>()
+
   if (options.deprecated) {
     for (const [ver, dep] of Object.entries(options.deprecated))
       deprecatedMap.set(ver, normalizeDeprecation(dep))

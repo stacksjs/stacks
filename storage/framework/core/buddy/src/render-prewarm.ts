@@ -46,26 +46,32 @@ export interface PrewarmTarget {
 export function sitemapTargets(xml: string, limit: number = RENDER_CACHE_LIMIT): PrewarmTarget[] {
   const seen = new Set<string>()
   const targets: PrewarmTarget[] = []
+
   for (const match of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
     const raw = match[1]!.replace(/&amp;/g, '&')
     let url: URL
+
     try {
       url = new URL(raw, 'http://localhost')
     }
     catch {
       continue
     }
+
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
       continue
+
     const target = { path: `${url.pathname}${url.search}`, host: url.host }
     const key = `${target.host}\0${target.path}`
     if (seen.has(key))
       continue
+
     seen.add(key)
     targets.push(target)
     if (targets.length >= limit)
       break
   }
+
   return targets
 }
 
@@ -81,6 +87,7 @@ export function sitemapTargets(xml: string, limit: number = RENDER_CACHE_LIMIT):
 export function renderCacheHost(multiHost: boolean, resolveHost: (request: Request) => string): (request: Request) => string {
   if (!multiHost)
     return () => ''
+
   return request => resolveHost(request)
 }
 
@@ -123,6 +130,7 @@ export async function prewarmFromSitemap(options: PrewarmOptions): Promise<Prewa
     ...(options.multiHost && host ? { 'x-forwarded-host': host, 'x-forwarded-proto': 'https' } : {}),
   })
   let targets: PrewarmTarget[] = []
+
   try {
     const response = await options.fetch(`${options.origin}${sitemapPath}`, {
       headers: { ...headers(), 'accept-encoding': 'identity' },
@@ -143,6 +151,7 @@ export async function prewarmFromSitemap(options: PrewarmOptions): Promise<Prewa
   const workers = Array.from({ length: Math.min(Math.max(1, options.concurrency ?? 2), targets.length) }, async () => {
     while (next < targets.length) {
       const target = targets[next++]!
+
       try {
         const response = await options.fetch(`${options.origin}${target.path}`, { headers: headers(target.host), redirect: 'manual' })
         await response.arrayBuffer()
@@ -188,6 +197,7 @@ export function prewarmOnListen(options: PrewarmOnListenOptions): PrewarmOnListe
   const acceptProbe = (request: Request, server?: RenderListener): Response | undefined => {
     if (!server || request.method !== 'HEAD' || !isRequest(request) || new URL(request.url).pathname !== sitemapPath)
       return undefined
+
     listener ??= server
     return new Response(null, { status: 204 })
   }
@@ -195,10 +205,12 @@ export function prewarmOnListen(options: PrewarmOnListenOptions): PrewarmOnListe
   const result = (async () => {
     const fetcher = options.fetch ?? fetch
     const deadline = performance.now() + (options.waitMs ?? 60_000)
+
     while (!listener) {
       const remaining = Math.ceil(deadline - performance.now())
       if (remaining <= 0)
         return undefined
+
       await fetcher(`${options.origin}${sitemapPath}`, {
         method: 'HEAD',
         headers: { [PREWARM_HEADER]: token, connection: 'close' },

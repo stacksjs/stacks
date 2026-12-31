@@ -42,10 +42,12 @@ export function emailAddress(value: unknown): string | null {
 
   if (!/^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]{2,}$/.test(email))
     return null
+
   const atIndex = email.indexOf('@')
   const domain = email.slice(atIndex + 1)
   if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..'))
     return null
+
   return email
 }
 
@@ -81,6 +83,7 @@ export async function subscriberIdsForEmail(email: string): Promise<number[]> {
 /** The list rows for any of `subscriberIds` on `listId`. */
 async function listMemberships(subscriberIds: number[], listId: number): Promise<Array<{ id: number, uuid: string, status: string }>> {
   const found: Array<{ id: number, uuid: string, status: string }> = []
+
   for (const subscriberId of subscriberIds) {
     const row = await db
       .selectFrom('email_list_subscribers')
@@ -91,6 +94,7 @@ async function listMemberships(subscriberIds: number[], listId: number): Promise
     if (row)
       found.push(row)
   }
+
   return found
 }
 
@@ -146,12 +150,15 @@ async function resolveList(listRef: string | number | undefined, publicOnly = fa
       list = await lists.create({ name: 'Default', slug: 'default', doubleOptIn: defaultDoubleOptIn })
     return { id: list.id, doubleOptIn: truthy((list as { double_opt_in?: unknown }).double_opt_in) }
   }
+
   const list = await lists.find(listRef)
   if (!list)
     throw new NewsletterListUnavailableError(listRef, 'missing')
+
   const row = list as { is_public?: unknown, isPublic?: unknown, double_opt_in?: unknown, doubleOptIn?: unknown }
   if (publicOnly && !truthy(row.is_public ?? row.isPublic))
     throw new NewsletterListUnavailableError(listRef, 'private')
+
   return { id: list.id, doubleOptIn: truthy(row.double_opt_in ?? row.doubleOptIn) }
 }
 
@@ -235,6 +242,7 @@ export async function subscribe(email: string, options: SubscribeOptions = {}): 
 
     subscriberIds = await subscriberIdsForEmail(email)
   }
+
   const subscriberId = subscriberIds[0]!
   const { reactivated: globalReactivated, suppressedStatus: globalSuppressed } = await reactivateSubscriber(subscriberId, joined, forceResubscribe)
   let reactivated = globalReactivated
@@ -360,6 +368,7 @@ function resolveNewsletterSigningSecret(secret?: string): string {
   const key = secret ?? process.env.APP_KEY
   if (!key || typeof key !== 'string' || key.trim() === '')
     throw new Error('[newsletter] Signing secret is required (pass secret or configure APP_KEY)')
+
   return key
 }
 
@@ -372,6 +381,7 @@ function safeEquals(a: string, b: string): boolean {
   const bufB = Buffer.from(b)
   if (bufA.length !== bufB.length)
     return false
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -453,6 +463,7 @@ export function verifyConfirmationToken(
   const sig = rest.slice(dot + 1)
 
   let key: string
+
   try {
     key = resolveNewsletterSigningSecret(secret)
   }
@@ -465,6 +476,7 @@ export function verifyConfirmationToken(
     return { ok: false, reason: 'invalid' }
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
   }
@@ -473,6 +485,7 @@ export function verifyConfirmationToken(
   }
 
   const candidate = parsed as Partial<ConfirmationTokenPayload> | null
+
   if (
     !candidate || typeof candidate !== 'object'
     || typeof candidate.subscriptionId !== 'number'
@@ -534,6 +547,7 @@ function buildConfirmationUrl(confirmUrl: string | ((token: string) => string), 
     return confirmUrl(token)
   if (confirmUrl.includes('{token}'))
     return confirmUrl.replaceAll('{token}', encodeURIComponent(token))
+
   const sep = confirmUrl.includes('?') ? '&' : '?'
   return `${confirmUrl}${sep}token=${encodeURIComponent(token)}`
 }
@@ -703,6 +717,7 @@ export async function confirm(
         .executeTakeFirst() as { status: string } | undefined
       if (current?.status !== 'subscribed')
         return { ok: false }
+
       return { ok: true, alreadyConfirmed: true, email: person.email, listId }
     }
 

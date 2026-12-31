@@ -42,12 +42,15 @@ export default new Action({
       return kanbanError('`userIds` cannot exceed 200 entries.', 422)
 
     const userIds: number[] = []
+
     for (const v of body.userIds) {
       const n = decimalInput(v)
       if (!Number.isSafeInteger(n) || n <= 0)
         return kanbanError('`userIds` contains an invalid id.', 400)
+
       userIds.push(n)
     }
+
     const uniqueUserIds = Array.from(new Set(userIds))
 
     try {
@@ -78,11 +81,14 @@ export default new Action({
         ).execute() as Array<{ user_id: number }>
         const existing = new Set(current.map(row => Number(row.user_id)))
         const removed = [...existing].filter(id => !uniqueUserIds.includes(id))
+
         if (removed.length) {
           const ids = removed.map((_, index) => param(index + 2)).join(',')
           await qb.unsafe(`DELETE FROM card_assignees WHERE card_id = ${param(1)} AND user_id IN (${ids})`, [cardId, ...removed]).execute()
         }
+
         const added = uniqueUserIds.filter(id => !existing.has(id))
+
         if (added.length) {
           await qb.insertInto('card_assignees').values(added.map(userId => ({
             card_id: cardId,

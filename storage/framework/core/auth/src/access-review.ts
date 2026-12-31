@@ -74,14 +74,17 @@ export async function accessReview(options: { now?: Date } = {}): Promise<Access
   const rows = await db.selectFrom('users').select(columns as never).orderBy('id', 'asc').execute() as Array<Record<string, unknown>>
 
   const passkeys = new Map<number, number>()
+
   if (await tableExists('passkeys')) {
     const keys = await db.selectFrom('passkeys').select(['user_id'] as never).execute() as Array<{ user_id: unknown }>
     for (const key of keys) passkeys.set(Number(key.user_id), (passkeys.get(Number(key.user_id)) ?? 0) + 1)
   }
 
   const users: AccessReviewUser[] = []
+
   for (const row of rows) {
     if (row.deleted_at !== null && row.deleted_at !== undefined) continue
+
     const id = Number(row.id)
     users.push({
       id,

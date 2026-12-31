@@ -11,6 +11,7 @@ function asUtcDate(value: unknown): Date | null {
     return null
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   const text = String(value).trim()
   // Bare SQL timestamps carry no zone and are stored in UTC.
   const iso = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text)

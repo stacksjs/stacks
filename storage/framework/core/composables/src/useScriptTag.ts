@@ -47,6 +47,7 @@ export function useScriptTag(
   function unload(): void {
     activeCleanup?.()
     activeCleanup = null
+
     if (scriptTag.value) {
       scriptTag.value.remove()
       scriptTag.value = null
@@ -78,6 +79,7 @@ export function useScriptTag(
       const onLoad = (): void => {
         detach()
         if (scriptTag.value !== el) return
+
         onLoaded?.(el)
         resolve(el)
       }

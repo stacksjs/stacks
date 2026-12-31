@@ -35,6 +35,7 @@ function toResult(feature: PhotonFeature): GeocodingResult | null {
   const [lng, lat] = feature.geometry?.coordinates ?? []
   if (lat === undefined || lng === undefined || !isValidLatLng({ lat, lng }))
     return null
+
   const p = feature.properties ?? {}
   const { main, secondary } = label(p)
   const precision = p.housenumber ? 'rooftop' : p.street || p.type === 'street' ? 'street' : p.type === 'postcode' ? 'postal' : p.type === 'city' ? 'locality' : 'unknown'
@@ -64,11 +65,13 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
     url.searchParams.set('limit', String(fetchLimit))
     if (opts.language)
       url.searchParams.set('lang', opts.language)
+
     if (opts.proximity) {
       assertValidLatLng(opts.proximity)
       url.searchParams.set('lat', String(opts.proximity.lat))
       url.searchParams.set('lon', String(opts.proximity.lng))
     }
+
     if (opts.bbox)
       url.searchParams.set('bbox', opts.bbox.join(','))
   }
@@ -77,16 +80,19 @@ export function photonDriver(options: PhotonDriverOptions = {}): GeocodingDriver
     const results = (body.features ?? []).map(toResult).filter((r): r is GeocodingResult => r !== null)
     const countries = opts.countries?.map(c => c.toUpperCase())
     const requestedLimit = opts.limit ?? defaultLimit
+
     if (countries?.length) {
       return results
         .filter(r => countries.includes(String(r.properties?.countrycode ?? '').toUpperCase()))
         .slice(0, requestedLimit)
     }
+
     return results.slice(0, requestedLimit)
   }
   const search = async (query: string, opts: GeocodeOptions) => {
     if (!query.trim())
       return []
+
     const url = new URL(`${base}/api`)
     url.searchParams.set('q', query)
     params(url, opts, 5)

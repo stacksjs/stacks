@@ -32,15 +32,19 @@ export function ianaZoneOf(tzid: string, defined?: CalendarTimeZone): string | u
   const known: boolean = isTimeZone(name)
   if (known)
     return name
+
   const windows = WINDOWS_ZONES_BY_NAME.get(name.toLowerCase())
   if (windows)
     return windows
+
   const segments = name.split('/').filter(Boolean)
+
   for (const length of [3, 2]) {
     const candidate = segments.slice(-length).join('/')
     if (segments.length > length && isTimeZone(candidate))
       return candidate
   }
+
   const location = defined?.location
   return isTimeZone(location) ? location : undefined
 }
@@ -50,6 +54,7 @@ function parseUtcOffset(value: string): number {
   const match = value.trim().match(/^([+-])(\d{2})(\d{2})(\d{2})?$/)
   if (!match)
     return 0
+
   const ms = (Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0)) * 1000
   return match[1] === '-' ? -ms : ms
 }
@@ -59,6 +64,7 @@ export function wallClockMs(value: string): number | undefined {
   const match = value.trim().match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/i)
   if (!match)
     return undefined
+
   const [, year, month, day, hour, minute, second] = match.map(Number)
   const date = new Date(Date.UTC(year!, month! - 1, day!, hour, minute, second))
   return date.getUTCMonth() + 1 === month && date.getUTCDate() === day ? date.getTime() : undefined
@@ -116,21 +122,25 @@ export class TimeZoneReader {
 function definedOffset(zone: CalendarTimeZone, wallMs: number): number | undefined {
   let latest: { onset: number, offset: number } | undefined
   let first: Observance | undefined
+
   for (const observance of zone.observances) {
     if (!first || observance.startMs < first.startMs)
       first = observance
     const onsets = [observance.startMs, ...observance.rdates]
     const rule = observance.rrule ? parseRRule(observance.rrule) : null
+
     if (rule) {
       // The rule's last start before this reading is at most a year back.
       const from = new Date(Math.max(observance.startMs, wallMs - 400 * 86_400_000))
       onsets.push(...expandRecurrence(rule, new Date(observance.startMs), from, new Date(wallMs)).map(date => date.getTime()))
     }
+
     for (const onset of onsets) {
       if (onset <= wallMs && (!latest || onset > latest.onset))
         latest = { onset, offset: observance.offsetToMs }
     }
   }
+
   return latest?.offset ?? first?.offsetFromMs
 }
 
@@ -143,6 +153,7 @@ export function instantInZone(wallMs: number, tzid: string, zones: ReadonlyMap<s
   const iana = ianaZoneOf(tzid, defined)
   if (iana)
     return zonedTimeToUtc(new Date(wallMs).toISOString().slice(0, 19), iana).getTime()
+
   const offset = defined && definedOffset(defined, wallMs)
   return offset === undefined ? undefined : wallMs - offset
 }

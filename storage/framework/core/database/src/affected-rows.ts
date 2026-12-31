@@ -40,12 +40,15 @@ export function mutationCount(result: unknown): number {
     return 0
 
   const record = result as Record<string, unknown>
+
   for (const key of ['changes', 'affectedRows', 'count', 'numAffectedRows', 'numDeletedRows', 'numInsertedOrUpdatedRows', 'numUpdatedRows']) {
     if (record[key] !== undefined && record[key] !== null)
       return mutationCount(record[key])
   }
+
   if (Array.isArray(result))
     return result.reduce((total, item) => total + mutationCount(item), 0)
+
   return 0
 }
 

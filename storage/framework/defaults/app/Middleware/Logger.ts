@@ -24,6 +24,7 @@ export default new Middleware({
     const method = request?.method || 'UNKNOWN'
     const url = request?.url || 'unknown'
     let path = 'unknown'
+
     try {
       path = url ? new URL(url, 'http://localhost').pathname : 'unknown'
     }

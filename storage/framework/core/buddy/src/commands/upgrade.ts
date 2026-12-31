@@ -61,6 +61,7 @@ export function upgrade(buddy: CLI): void {
       // the way to the action. Re-emit it as a true boolean the action
       // already understands.
       const opts: UpgradeOptions = { ...options }
+
       if (opts.postinstall === false) {
         delete (opts as Record<string, unknown>).postinstall
         opts.noPostinstall = true

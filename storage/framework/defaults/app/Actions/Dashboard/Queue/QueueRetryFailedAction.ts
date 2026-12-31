@@ -9,10 +9,12 @@ export async function retryFailedRecords(
   retry: (id: number) => Promise<void>,
 ): Promise<number> {
   let count = 0
+
   for (const row of rows) {
     const id = Number(row.id)
     if (!Number.isSafeInteger(id) || id <= 0)
       throw new TypeError('Invalid failed job id.')
+
     try {
       await retry(id)
       count++
@@ -23,6 +25,7 @@ export async function retryFailedRecords(
         throw error
     }
   }
+
   return count
 }
 

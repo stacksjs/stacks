@@ -130,6 +130,7 @@ function clamp(value: number, min: number, max: number): number {
     return max
   if (value === Number.NEGATIVE_INFINITY)
     return min
+
   return Math.min(Math.max(Math.floor(value), min), max)
 }
 
@@ -220,6 +221,7 @@ export function trueColorBg(r: number, g: number, b: number): ColorFn {
 
 export function link(url: string): ColorFn
 export function link(text: ColorInput, url: string): string
+
 export function link(textOrUrl: ColorInput, maybeUrl?: string): string | ColorFn {
   const createLink = (text: ColorInput, url: string): string => {
     const value = String(text)
@@ -438,6 +440,7 @@ function normalizedWidth(lines: string[]): number {
 
 export function align(text: string, width?: number, alignMode?: Alignment): string
 export function align(text: string, options?: AlignOptions): string
+
 export function align(text: string, widthOrOptions?: number | AlignOptions, alignMode: Alignment = 'left'): string {
   const lines = String(text).split(/\r?\n/)
   const options = typeof widthOrOptions === 'object' ? widthOrOptions : undefined

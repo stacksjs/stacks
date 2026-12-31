@@ -23,6 +23,7 @@ export default new Action({
       const existing = await findWebhookEndpoint(id)
       if (!existing)
         return response.json({ message: 'Webhook endpoint not found.' }, 404)
+
       await deleteWebhookEndpoint(id)
       const actor = await request.user?.().catch(() => null)
       log.info('[dashboard/webhooks] endpoint deleted', { actorId: actor?.id ?? null, endpointId: id })

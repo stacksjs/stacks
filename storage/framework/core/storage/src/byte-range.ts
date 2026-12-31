@@ -31,10 +31,12 @@ export async function rangeResponseBody(response: Response, path: string, start:
   const size = Number(response.headers.get('content-length') ?? Number.NaN)
   if (response.status === 200 && response.body && start === 0 && (end === undefined || size <= end + 1))
     return response.body
+
   await response.body?.cancel().catch(() => {})
   if (response.status === 416)
     return bytesStream(new Uint8Array())
   if (response.status === 200)
     throw new Error(`The storage provider ignored the byte range for ${path}.`)
+
   throw new Error(`Failed to read ${path} (bytes ${start}-${end ?? ''}): HTTP ${response.status}`)
 }

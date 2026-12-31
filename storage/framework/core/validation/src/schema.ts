@@ -129,13 +129,16 @@ function isValidTimestampInput(value: unknown): boolean {
   // SQL timestamps, minute precision, offsets and expanded ISO years remain supported.
   const parts = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.exec(trimmed)
   if (!parts) return false
+
   const calendar = new Date(`${parts[1]}-${parts[2]}-${parts[3]}T00:00:00.000Z`)
   if (!Number.isFinite(calendar.getTime()) || calendar.getUTCFullYear() !== Number(parts[1]) || calendar.getUTCMonth() + 1 !== Number(parts[2]) || calendar.getUTCDate() !== Number(parts[3])) return false
+
   if (parts[4] !== undefined) {
     const hour = Number(parts[4]), minute = Number(parts[5]), second = Number(parts[6] ?? 0)
     if (hour > 24 || minute > 59 || second > 59) return false
     if (hour === 24 && (minute !== 0 || second !== 0 || /[1-9]/.test(parts[7] ?? ''))) return false
   }
+
   return !Number.isNaN(new Date(trimmed.replace(' ', 'T')).getTime())
 }
 
@@ -149,6 +152,7 @@ function timestampInputFactory(): ReturnType<ValidationInstance['timestamp']> {
 // forwarding function per name, then resolve the upstream factory when that
 // function runs so extensions to ts-validation remain visible.
 const elementRule = Symbol.for('stacks.validation.arrayElement')
+
 function projectArray(validator: Validator<never>): Validator<never> {
   const array = validator as Validator<never> & { each: (rule: Validator<never>) => unknown, [elementRule]?: Validator<never> }
   const each = array.each
@@ -178,10 +182,12 @@ function projectArray(validator: Validator<never>): Validator<never> {
 function liveEnum(validator: Validator<never>, values: () => readonly string[]): Validator<never> {
   Object.defineProperty(validator, 'allowedValues', { get: () => [...values()], configurable: true })
   const rules = (validator as unknown as { rules?: Array<{ name: string, params?: Record<string, unknown> }> }).rules ?? []
+
   for (const rule of rules) {
     if (rule.name === 'enum' && rule.params)
       Object.defineProperty(rule.params, 'values', { get: () => values().join(', '), enumerable: true, configurable: true })
   }
+
   return validator
 }
 
@@ -191,24 +197,29 @@ function enforceFiniteNumber(validator: Validator<never>): Validator<never> {
   const withCustom = validator as Validator<never> & {
     custom?: (fn: (value: unknown) => boolean, message: string) => Validator<never>
   }
+
   if (typeof withCustom.custom === 'function') {
     withCustom.custom(
       (value: unknown) => typeof value !== 'number' || Number.isFinite(value),
       'Must be a finite number',
     )
   }
+
   return validator
 }
 
 const wrappedFactories: Record<string, (...args: unknown[]) => Validator<never>> = Object.create(null)
 
 let messageProviderRegistered = false
+
 function ensureMessageProviderRegistered(): void {
   if (messageProviderRegistered)
     return
+
   messageProviderRegistered = true
   registerMessageProvider(getCustomMessages)
 }
+
 ensureMessageProviderRegistered()
 
 /**
@@ -225,16 +236,20 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
     if (prop === 'object') return objectWithContext
     if (prop === 'date') return dateInputFactory
     if (prop === 'timestamp') return timestampInputFactory
+
     if (typeof prop === 'string') {
       const cached = wrappedFactories[prop]
       if (cached) return cached
       if (!FACTORY_KEYS.has(prop)) return Reflect.get(target, prop, receiver)
+
       const wrapped = (...args: unknown[]) => {
         const factory = Reflect.get(target, prop, receiver) as (...factoryArgs: unknown[]) => Validator<never>
+
         if (prop === 'enum' && typeof args[0] === 'function') {
           const values = args[0] as () => readonly string[]
           return withConditionals(liveEnum(factory([...values()]), values))
         }
+
         const validator = factory(...args)
         const hardened = prop === 'array'
           ? projectArray(validator)
@@ -243,9 +258,11 @@ export const schema: SchemaWithFile = new Proxy(v as unknown as SchemaWithFile, 
             : validator
         return withConditionals(hardened)
       }
+
       wrappedFactories[prop] = wrapped
       return wrapped
     }
+
     return Reflect.get(target, prop, receiver)
   },
 })

@@ -18,12 +18,14 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
       abortController = undefined
       request = undefined
     }
+
     request ??= (async () => {
       const gen = ++loadGeneration
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
       abortController = controller
       loading.set(true)
       error.set('')
+
       try {
         const body = await dashboardApi<{ files: ProjectConfigFile[] }>('/api/config/list', {
           projectConfig: true,
@@ -31,11 +33,13 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
         })
         if (gen !== loadGeneration)
           return
+
         files.set(body.files.map(file => ({ ...file, title: configFileLabel(file.name) })))
       }
       catch (cause) {
         if (gen !== loadGeneration || (cause instanceof Error && cause.name === 'AbortError'))
           return
+
         error.set(cause instanceof Error ? cause.message : 'Unable to load configuration')
         request = undefined
       }
@@ -44,6 +48,7 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
           loading.set(false)
       }
     })()
+
     return request
   }
 
@@ -123,6 +128,7 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
       const value = drafts[field.key]
       if (field.type === 'number' && typeof value === 'string')
         return value.trim() ? Number(value) : NaN
+
       return value
     }
 
@@ -140,11 +146,13 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
 
     async function initialize(requested?: string): Promise<void> {
       await inventory.load()
+
       if (inventory.error()) {
         error.set(inventory.error())
         loading.set(false)
         return
       }
+
       const previous = selection()
       const first = files().find(file => file.name === requested)
         ?? files().find(file => file.name === (selected() || previous.file))
@@ -179,17 +187,21 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
       message.set('')
       error.set('')
       loading.set(true)
+
       try {
         const result = draft?.document ?? await dashboardApi<ConfigDocument>(`/api/config/read?name=${encodeURIComponent(name)}`, { projectConfig: true })
         if (request !== generation)
           return
+
         pending.delete(name)
         setDocument(result)
+
         if (draft) {
           for (const [key, value] of draft.values)
             drafts[key] = value
           sourceDraft.set(draft.source)
         }
+
         setMode(draft?.mode ?? options?.mode ?? (name === 'dns' || result.fields.length ? 'fields' : 'source'))
         const confirmation = saved()
         if (!draft && confirmation?.file === name && confirmation.revision === result.revision)
@@ -212,6 +224,7 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
         return
 
       const updates = changedFields().map(field => ({ key: field.key, type: field.type, value: draftValue(field) }))
+
       if (mode() === 'fields' && updates.some(field => field.type === 'number' && !Number.isFinite(field.value))) {
         error.set('Enter a valid number in each number field.')
         return
@@ -220,6 +233,7 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
       message.set('')
       error.set('')
       saving.set(true)
+
       try {
         const result = await dashboardApi<ConfigDocument>('/api/config/update', {
           method: 'POST',
@@ -261,6 +275,7 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
       error.set('')
       selection.set({ file: '', mode: 'fields' })
       saved.set(null)
+
       try {
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem(`stacks-dashboard-config-selection:${section}`)
@@ -312,10 +327,12 @@ export function setUnsavedSettingsPane(key: string, dirty: boolean): void {
 
 export function projectConfigEditor(section: ProjectConfigSection): ReturnType<typeof createProjectConfigEditor> {
   let editor = editors.get(section)
+
   if (!editor) {
     editor = createProjectConfigEditor(section)
     editors.set(section, editor)
   }
+
   return editor
 }
 
@@ -329,6 +346,7 @@ export function requestedProjectConfigFile(): string | undefined {
 
 export function rememberProjectConfigFile(file: string): void {
   const url = new URL(location.href)
+
   if (url.searchParams.get('file') !== file) {
     url.searchParams.set('file', file)
     history.replaceState(history.state, '', url)

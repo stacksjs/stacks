@@ -16,6 +16,7 @@ export const SIZES = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4X
 export function sizeOf(name: string): { base: string, size: string | null, rank: number } {
   const match = /^(.*?)\s*[—–\-/]\s*(XXS|XS|S|M|L|XL|XXL|2XL|3XL|4XL)$/i.exec(String(name).trim())
   if (!match) return { base: String(name).trim(), size: null, rank: -1 }
+
   const size = match[2]!.toUpperCase()
   return { base: match[1]!, size, rank: (SIZES as readonly string[]).indexOf(size) }
 }
@@ -27,6 +28,7 @@ export function sizeOf(name: string): { base: string, size: string | null, rank:
 export function categoryRank(category: string | null | undefined, order: readonly string[] = []): number {
   const index = order.indexOf(String(category || ''))
   if (index !== -1) return index
+
   return category ? order.length : order.length + 1
 }
 
@@ -45,6 +47,7 @@ export function compareCatalog(order: readonly string[] = []): (a: Orderable, b:
     const byCategory = categoryRank(a.category, order) - categoryRank(b.category, order)
       || String(a.category || '').localeCompare(String(b.category || ''))
     if (byCategory) return byCategory
+
     const left = sizeOf(String(a.name || ''))
     const right = sizeOf(String(b.name || ''))
     return left.base.localeCompare(right.base) || left.rank - right.rank
@@ -62,6 +65,7 @@ export function compareCatalog(order: readonly string[] = []): (a: Orderable, b:
 export function matchesSearch(fields: unknown[], query: string): boolean {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
+
   const haystack = fields.map(field => String(field ?? '')).join(' ').toLowerCase()
   return words.every(word => haystack.includes(word))
 }
@@ -72,5 +76,6 @@ export function matchesSearch(fields: unknown[], query: string): boolean {
  */
 export function isLowStock(stock: number | null | undefined, reorderAt?: number | null, defaultLow = 5): boolean {
   if (stock === null || stock === undefined) return false
+
   return Number(stock) <= (reorderAt === null || reorderAt === undefined ? defaultLow : Number(reorderAt))
 }

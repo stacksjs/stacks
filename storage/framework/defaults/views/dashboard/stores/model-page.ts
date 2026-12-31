@@ -84,6 +84,7 @@ export const modelPageStore = defineStore('dashboard-model-page', () => {
     /** The page is gone. Only its own record is cleared, never the next page's. */
     closeRecord(slug: string, id: string): void {
       const shown = record()
+
       if (shown && shown.slug === slug && shown.id === id) {
         record.set(null)
         reloadRecord = null

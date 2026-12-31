@@ -10,6 +10,7 @@ export function createBrowserSessionCredential(): string {
 
 export function browserSessionIdentifier(credential: string): string | undefined {
   if (!/^bs1_[a-f0-9]{80}$/.test(credential)) return undefined
+
   return `${IDENTIFIER_PREFIX}${createHash('sha256').update(credential).digest('hex')}`
 }
 
@@ -17,5 +18,6 @@ export function browserSessionIdentifier(credential: string): string | undefined
 export function sessionCredentialIdentifier(credential: string): string | undefined {
   if (!credential || /^(?:bs1|access):/i.test(credential)) return undefined
   if (credential.startsWith(CREDENTIAL_PREFIX)) return browserSessionIdentifier(credential)
+
   return credential
 }

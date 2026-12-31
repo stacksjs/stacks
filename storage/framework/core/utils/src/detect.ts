@@ -24,6 +24,7 @@ export function detectIndent(text: string): IndentInfo {
 
     // Match leading whitespace
     const match = line.match(/^(\s+)/)
+
     if (match && match[1] !== undefined) {
       indents.push(match[1])
     }
@@ -35,6 +36,7 @@ export function detectIndent(text: string): IndentInfo {
 
   // Count occurrences of each indent pattern
   const indentCounts = new Map<string, number>()
+
   for (const indent of indents) {
     indentCounts.set(indent, (indentCounts.get(indent) || 0) + 1)
   }
@@ -42,6 +44,7 @@ export function detectIndent(text: string): IndentInfo {
   // Find most common indent
   let mostCommon = ''
   let maxCount = 0
+
   for (const [indent, count] of indentCounts) {
     if (count > maxCount) {
       maxCount = count

@@ -35,9 +35,11 @@ export interface PublicDnsRecord {
 export function mailDomainFromConfig(cfg: { domain?: unknown, from?: { address?: unknown } } | null | undefined): string | undefined {
   if (typeof cfg?.domain === 'string' && cfg.domain.trim())
     return cfg.domain.trim().toLowerCase()
+
   const address = cfg?.from?.address
   if (typeof address === 'string' && address.includes('@'))
     return address.split('@')[1]!.trim().toLowerCase() || undefined
+
   return undefined
 }
 
@@ -57,6 +59,7 @@ export function describeMailDnsProvider(input: {
   envFile: string
   env?: Record<string, string | undefined>
 }): DoctorCheckResult {
+
   const { domain, zone, nameservers, declared, envFile } = input
   if (nameservers.length === 0)
     return { status: 'warn', message: `Could not resolve the nameservers for ${domain}'s zone, so which provider holds it is unknown (a deploy will try every configured one).` }
@@ -70,6 +73,7 @@ export function describeMailDnsProvider(input: {
   }
 
   const label = dnsProviderLabel(provider)
+
   if (declared && declared !== provider) {
     return {
       status: 'warn',
@@ -111,6 +115,7 @@ export function describeMailDnsRecords(input: {
   /** Addresses the MX host resolves to, for the SPF comparison. */
   mxAddresses?: readonly string[]
 }): DoctorCheckResult {
+
   const { domain, records, dkimSelector } = input
   const dkimFqdn = `${dkimSelector}._domainkey.${domain}`
   const anomalies = findMailDnsAnomalies([...records], [
@@ -134,6 +139,7 @@ export function describeMailDnsRecords(input: {
 
   const spf = records.filter(record => record.type === 'TXT' && record.name === domain && record.content.toLowerCase().startsWith('v=spf1'))
   const addresses = input.mxAddresses ?? []
+
   if (spf.length === 1 && addresses.length > 0) {
     const mechanisms = spf[0]!.content.toLowerCase().split(/\s+/)
     const delegated = mechanisms.some(term => /^[+~?-]?(?:(?:a|mx)(?:[:/]|$)|include:|redirect=)/.test(term))
@@ -178,6 +184,7 @@ export function describePostmaster(domain: string, postmaster: unknown, apexTxt:
 export function joinTxtAnswers(answers: readonly (readonly string[])[]): string[] {
   const records: string[] = []
   let continues = false
+
   for (const chunks of answers) {
     const value = chunks.join('')
     if (continues && records.length > 0)
@@ -186,6 +193,7 @@ export function joinTxtAnswers(answers: readonly (readonly string[])[]): string[
       records.push(value)
     continues = chunks.length === 1 && chunks[0]!.length === 255
   }
+
   return records
 }
 

@@ -48,17 +48,20 @@ export const authStore = defineStore('auth', () => {
   const isAdmin = derived(() => {
     if (!loaded()) return false
     if (unauthenticated()) return localDev()
+
     return hasAdminRole(roles())
   })
   const isDev = derived(() => {
     if (!loaded()) return false
     if (unauthenticated()) return localDev()
+
     const current = roles()
     return hasAdminRole(current) || current.some(role => role.trim().toLowerCase() === 'dev')
   })
   const isClient = derived(() => {
     if (!loaded()) return false
     if (unauthenticated()) return !localDev()
+
     const current = roles()
     return current.some(role => role.trim().toLowerCase() === 'client')
       || (!hasAdminRole(current) && !current.some(role => role.trim().toLowerCase() === 'dev'))
@@ -74,8 +77,10 @@ export const authStore = defineStore('auth', () => {
   async function resolveIdentity(): Promise<void> {
     loading.set(true)
     error.set(null)
+
     try {
       const data = await dashboardApi<DashboardMeResponse>('/api/dashboard/auth/me')
+
       if (data.user) {
         userId.set(data.user.id)
         userName.set(data.user.name)
@@ -86,6 +91,7 @@ export const authStore = defineStore('auth', () => {
         userName.set(null)
         userEmail.set(null)
       }
+
       roles.set(data.roles ?? [])
       unauthenticated.set(Boolean(data.unauthenticated))
       localDev.set(data.localDev === true)
@@ -118,6 +124,7 @@ export const authStore = defineStore('auth', () => {
     pendingLoad = resolveIdentity().finally(() => {
       pendingLoad = null
     })
+
     return pendingLoad
   }
 

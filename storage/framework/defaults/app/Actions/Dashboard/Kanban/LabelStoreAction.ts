@@ -29,10 +29,12 @@ export default new Action({
     if (!Number.isFinite(boardId) || boardId <= 0) {
       return kanbanError('`boardId` is required.', 400)
     }
+
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     if (!name || name.length > 60) {
       return kanbanError('`name` is required and must be 1-60 characters.', 400)
     }
+
     const color = typeof body.color === 'string' && body.color ? body.color : 'slate'
 
     try {

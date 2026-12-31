@@ -13,12 +13,14 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Tax rate')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
     const conflict = commerceAliasError(request, ['is_default'])
     if (conflict)
       return conflict
+
     const data = toSnakeCaseKeys(request.only([
       'name',
       'rate',

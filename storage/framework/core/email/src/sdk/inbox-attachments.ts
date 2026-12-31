@@ -104,6 +104,7 @@ export class InboxAttachmentRefusedError extends Error {
 export function inboxAttachmentBlocked(metadata: Record<string, unknown> | null | undefined, attachmentName: string): boolean {
   if (!metadata) return false
   if (String(metadata.virusVerdict ?? '').toUpperCase() === 'FAIL' || metadata.infected === true) return true
+
   const listed = Array.isArray(metadata.attachments) ? metadata.attachments as Array<Record<string, unknown>> : []
   return listed.some(entry => entry?.name === attachmentName && (entry.withheld === true || entry.verdict === 'infected' || entry.verdict === 'suspicious'))
 }
@@ -117,9 +118,11 @@ export function withAttachmentVerdicts(attachments: InboxAttachment[], metadata:
   const marked = attachments.map(attachment => inboxAttachmentBlocked(metadata, attachment.name) ? { ...attachment, blocked: true } : attachment)
   const listed = Array.isArray(metadata?.attachments) ? metadata.attachments as Array<Record<string, unknown>> : []
   const stored = new Set(attachments.map(attachment => attachment.name))
+
   for (const entry of listed) {
     if (entry?.withheld === true && typeof entry.name === 'string' && !stored.has(entry.name))
       marked.push({ id: '', name: entry.name, size: Math.max(0, Number(entry.size) || 0), blocked: true })
   }
+
   return marked
 }

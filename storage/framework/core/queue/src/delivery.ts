@@ -47,6 +47,7 @@ export async function deliverPayload(
     const redisConfig = queueConfig?.connections?.redis
     if (!redisConfig)
       throw new Error('Redis queue connection is not configured. Check config/queue.ts')
+
     const { sharedRedisQueue } = await import('./drivers/redis')
     // bun-queue retries, times out and leases from the options stored with the
     // job, so they are resolved here rather than when the job runs.
@@ -105,9 +106,11 @@ async function settings(payload: string, options: DeliveryOptions): Promise<Pick
 export function storedConnection(recorded: unknown, payload: string): QueueDriver {
   if (recorded === 'redis' || recorded === 'sqs')
     return recorded
+
   const active = resolveQueueDriver()
   if ((active === 'redis' || active === 'sqs') && !payload.includes('"_queueProcessOwner":'))
     return active
+
   return 'database'
 }
 
@@ -117,6 +120,7 @@ export function payloadForRetry(payload: string, retriedFromFailed: boolean): st
     const envelope = JSON.parse(payload || '{}')
     if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope))
       return payload
+
     delete envelope._queueProcessOwner
     delete envelope._queueLeaseSec
     delete envelope._queueReleases

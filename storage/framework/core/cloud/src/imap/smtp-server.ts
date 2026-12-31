@@ -115,6 +115,7 @@ export class SmtpServer {
       ...config,
     }
     this.ses = new SESClient(config.region || 'us-east-1')
+
     if (config.sentBucket) {
       this.s3 = new S3Client(config.region || 'us-east-1')
     }
@@ -158,12 +159,15 @@ export class SmtpServer {
     if (this.server) {
       this.server.close()
     }
+
     if (this.tlsServer) {
       this.tlsServer.close()
     }
+
     for (const session of this.sessions.values()) {
       session.socket.destroy()
     }
+
     this.sessions.clear()
   }
 
@@ -180,6 +184,7 @@ export class SmtpServer {
     if (!this.cachedTlsCredentials) {
       if (!this.config.tls?.key || !this.config.tls?.cert)
         throw new Error('TLS credentials not configured')
+
       this.cachedTlsCredentials = {
         key: fs.readFileSync(this.config.tls.key),
         cert: fs.readFileSync(this.config.tls.cert),
@@ -195,12 +200,16 @@ export class SmtpServer {
   private isAuthRateLimited(ip: string): boolean {
     const rec = this.authFailures.get(ip)
     if (!rec) return false
+
     const now = Date.now()
     if (rec.blockedUntil > now) return true
+
     const windowMs = this.config.authFailureWindowMs ?? this.DEFAULT_AUTH_FAILURE_WINDOW_MS
+
     if (now - rec.windowStart > windowMs) {
       this.authFailures.delete(ip)
     }
+
     return false
   }
 
@@ -211,20 +220,25 @@ export class SmtpServer {
     const blockMs = this.config.authBlockMs ?? this.DEFAULT_AUTH_BLOCK_MS
 
     let rec = this.authFailures.get(ip)
+
     if (!rec || now - rec.windowStart > windowMs) {
       rec = { count: 1, windowStart: now, blockedUntil: 0 }
     }
     else {
       rec.count += 1
     }
+
     if (rec.count >= maxFailures) {
       rec.blockedUntil = now + blockMs
     }
+
     this.authFailures.delete(ip)
     this.authFailures.set(ip, rec)
+
     while (this.authFailures.size > this.MAX_AUTH_FAILURE_TRACKED_IPS) {
       const oldestKey = this.authFailures.keys().next().value
       if (oldestKey === undefined) break
+
       this.authFailures.delete(oldestKey)
     }
   }
@@ -235,9 +249,11 @@ export class SmtpServer {
 
   private constantTimeEqualUtf8(expected: Buffer, actual: Buffer): boolean {
     const maxLen = Math.max(expected.length, actual.length, 1)
+
     if (expected.length === actual.length && expected.length > 0) {
       return crypto.timingSafeEqual(expected, actual)
     }
+
     const a = Buffer.alloc(maxLen)
     const b = Buffer.alloc(maxLen)
     a.set(expected)
@@ -251,11 +267,13 @@ export class SmtpServer {
    */
   private handleConnection(socket: net.Socket, secure: boolean): void {
     const maxConnections = this.config.maxConnections ?? this.DEFAULT_MAX_CONNECTIONS
+
     if (this.sessions.size >= maxConnections) {
       if (!socket.destroyed) {
         socket.write('421 Too many connections\r\n')
         socket.end()
       }
+
       return
     }
 
@@ -337,6 +355,7 @@ export class SmtpServer {
     while (true) {
       const maxLineBytes = session.state === 'data' ? this.MAX_DATA_LINE_BYTES : this.MAX_COMMAND_LINE_BYTES
       const lineEnd = session.buffer.indexOf('\r\n')
+
       if (lineEnd === -1) {
         // Reject bare LF or bare CR (not at the very end of the buffer where '\n' may arrive in the next chunk)
         if (this.hasBareCrOrLfIncomplete(session.buffer)) {
@@ -344,14 +363,17 @@ export class SmtpServer {
           socket.destroy()
           return
         }
+
         if (Buffer.byteLength(session.buffer, 'utf8') > maxLineBytes) {
           this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
           socket.destroy()
         }
+
         return
       }
 
       const line = session.buffer.slice(0, lineEnd)
+
       if (Buffer.byteLength(line, 'utf8') > maxLineBytes) {
         this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
         socket.destroy()
@@ -402,6 +424,7 @@ export class SmtpServer {
    */
   private hasBareCrOrLfIncomplete(buf: string): boolean {
     if (buf.includes('\n')) return true
+
     const crIdx = buf.indexOf('\r')
     return crIdx !== -1 && crIdx < buf.length - 1
   }
@@ -412,6 +435,7 @@ export class SmtpServer {
   private send(session: SmtpSession, message: string): void {
     if (!session.socket || session.socket.destroyed || !session.socket.writable)
       return
+
     try {
       session.socket.write(`${message}\r\n`)
     }
@@ -429,6 +453,7 @@ export class SmtpServer {
 
     const command = trimmedLine.split(' ')[0]?.toUpperCase()
     if (!command) return
+
     const args = trimmedLine.slice(command.length).trim()
 
     console.log(`SMTP CMD [${session.username || 'anon'}]: ${command} ${command === 'AUTH' ? '[REDACTED]' : args}`)
@@ -500,6 +525,7 @@ export class SmtpServer {
     if (session.secure || this.config.allowInsecureAuth) {
       capabilities.push('250-AUTH PLAIN LOGIN')
     }
+
     capabilities.push('250 OK')
 
     for (const cap of capabilities) {
@@ -522,6 +548,7 @@ export class SmtpServer {
     }
 
     let creds: { key: Buffer; cert: Buffer }
+
     try {
       creds = this.getTlsCredentials()
     }
@@ -583,6 +610,7 @@ export class SmtpServer {
 
     const parts = args.trim().split(/\s+/)
     const mechanism = parts[0]?.toUpperCase()
+
     if (!mechanism) {
       this.send(session, '504 Authentication mechanism required')
       return
@@ -622,6 +650,7 @@ export class SmtpServer {
       // Format can be: \0username\0password, authzid\0authcid\0password, or legacy username\0password
       if (parts.length < 2 || parts.length > 3)
         throw new Error('Malformed AUTH PLAIN credentials')
+
       const username = parts.length === 3 ? parts[1] : parts[0]
       const password = parts.length === 3 ? parts[2] : parts[1]
       if (!username || password === undefined) throw new Error('Malformed AUTH PLAIN credentials')
@@ -637,6 +666,7 @@ export class SmtpServer {
    */
   private async authenticateUser(session: SmtpSession, username: string, password: string): Promise<void> {
     const clientIp = this.getClientIp(session)
+
     if (this.isAuthRateLimited(clientIp)) {
       this.send(session, '454 4.7.0 Too many authentication failures; try again later')
       return
@@ -644,6 +674,7 @@ export class SmtpServer {
 
     if (this.config.authenticate) {
       const authRes = await this.config.authenticate(username, password, clientIp).catch(() => ({ ok: false } as SmtpAuthResult))
+
       if (authRes.ok) {
         this.clearAuthFailures(clientIp)
         session.authenticated = true
@@ -654,6 +685,7 @@ export class SmtpServer {
         this.send(session, '235 Authentication successful')
         return
       }
+
       this.recordAuthFailure(clientIp)
       this.send(session, '535 Authentication failed')
       return
@@ -662,10 +694,12 @@ export class SmtpServer {
     // Strip domain from username if present, but validate it matches this.config.domain
     let cleanUsername = username
     let domainValid = true
+
     if (username.includes('@')) {
       const atIdx = username.indexOf('@')
       const local = username.slice(0, atIdx)
       const domain = username.slice(atIdx + 1)
+
       if (!local || domain.toLowerCase() !== this.config.domain.toLowerCase()) {
         domainValid = false
       }
@@ -710,12 +744,14 @@ export class SmtpServer {
 
     // Parse: FROM:<address>
     const match = args.match(/FROM:\s*<([^>]*)>/i)
+
     if (!match) {
       this.send(session, '501 Syntax error in MAIL FROM')
       return
     }
 
     const fromAddress = match[1]
+
     if (!fromAddress) {
       this.send(session, '501 Syntax error in MAIL FROM')
       return
@@ -727,6 +763,7 @@ export class SmtpServer {
         this.send(session, `553 Sender address must be from @${this.config.domain}`)
         return
       }
+
       if (session.email && fromAddress.toLowerCase() !== session.email.toLowerCase()) {
         this.send(session, '553 Sender address does not match authenticated user')
         return
@@ -754,18 +791,21 @@ export class SmtpServer {
 
     // Parse: TO:<address>
     const match = args.match(/TO:\s*<([^>]*)>/i)
+
     if (!match) {
       this.send(session, '501 Syntax error in RCPT TO')
       return
     }
 
     const recipient = match[1]?.trim()
+
     if (!recipient || !this.isValidRecipientAddress(recipient)) {
       this.send(session, '501 Syntax error in RCPT TO')
       return
     }
 
     const maxRecipients = this.config.maxRecipients ?? this.DEFAULT_MAX_RECIPIENTS
+
     if (session.rcptTo.length >= maxRecipients) {
       this.send(session, '452 Too many recipients')
       return
@@ -779,12 +819,15 @@ export class SmtpServer {
   private isValidRecipientAddress(address: string): boolean {
     if (address.length === 0 || address.length > 254) return false
     if (/[\s\u0000-\u001F\u007F<>,"\\]/.test(address)) return false
+
     const atIdx = address.indexOf('@')
     if (atIdx <= 0 || atIdx !== address.lastIndexOf('@')) return false
+
     const local = address.slice(0, atIdx)
     const domain = address.slice(atIdx + 1)
     if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false
     if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return false
+
     return /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,59}(?<!-))$/i.test(domain)
   }
 
@@ -819,6 +862,7 @@ export class SmtpServer {
         this.resetSession(session)
         return
       }
+
       // End of data
       await this.sendEmail(session)
     }
@@ -830,12 +874,14 @@ export class SmtpServer {
       // Handle dot-stuffing (lines starting with . have the dot removed)
       const actualLine = line.startsWith('.') ? line.slice(1) : line
       const lineBytes = Buffer.byteLength(actualLine, 'utf8') + 2
+
       if (session.dataBytes + lineBytes > this.MAX_MESSAGE_BYTES) {
         session.dataOverflow = true
         session.dataChunks = []
         session.dataBytes = 0
         return
       }
+
       session.dataBytes += lineBytes
       session.dataChunks ??= []
       session.dataChunks.push(`${actualLine}\r\n`)
@@ -852,14 +898,17 @@ export class SmtpServer {
       .replace(/"(?:\\.|[^"\\])*"/g, ' ')
     const addresses: string[] = []
     const parts = stripped.split(',')
+
     for (const part of parts) {
       const trimmed = part.trim()
       if (!trimmed) continue
+
       const angle = trimmed.match(/<([^<>]+)>/)
       const candidate = (angle ? angle[1] : trimmed)?.trim() ?? ''
       if (candidate)
         addresses.push(candidate.toLowerCase())
     }
+
     return addresses
   }
 
@@ -878,6 +927,7 @@ export class SmtpServer {
     for (const line of lines) {
       const colonIdx = line.indexOf(':')
       if (colonIdx <= 0) continue
+
       const name = line.slice(0, colonIdx).trim().toLowerCase()
       const value = line.slice(colonIdx + 1).trim()
       if (name === 'from') fromHeaders.push(value)
@@ -920,18 +970,21 @@ export class SmtpServer {
           email: session.email,
           metadata: session.authMetadata,
         })
+
         if (res.accepted) {
           this.send(session, `250 OK Message accepted, ID: ${res.messageId || 'queued'}`)
         }
         else {
           this.send(session, `550 5.7.1 ${res.error || 'Message rejected'}`)
         }
+
         this.resetSession(session)
         return
       }
 
       const authorizedEmail = session.email || session.mailFrom || ''
       const headerCheck = this.validateMessageSenderHeaders(rawEmail, authorizedEmail)
+
       if (!headerCheck.ok) {
         this.send(session, `550 5.7.1 ${headerCheck.reason}`)
         this.resetSession(session)

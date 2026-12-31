@@ -12,6 +12,7 @@ export default new Action({
 
   async handle() {
     const startedAt = performance.now()
+
     try {
       const [health, hqServices] = await Promise.all([
         checkApplicationHealth(),
@@ -26,6 +27,7 @@ export default new Action({
             `DashboardHealthAction.${name}`,
           )
         }
+
         return [name, {
           ...check,
           message: check.ok ? undefined : 'Dependency probe failed.',

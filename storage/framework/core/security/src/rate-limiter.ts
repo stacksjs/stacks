@@ -57,12 +57,14 @@ const MEMORY_SWEEP_COOLDOWN_MS = 5_000
 function assertPositiveFinite(value: number, name: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
     throw new RangeError(`${name} must be a finite positive number`)
+
   return value
 }
 
 function assertNonNegativeFinite(value: number, name: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     throw new RangeError(`${name} must be a finite non-negative number`)
+
   return value
 }
 
@@ -83,11 +85,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
   private evict(now: number): void {
     if (now - this.lastSweepAt >= MEMORY_SWEEP_COOLDOWN_MS) {
       this.lastSweepAt = now
+
       for (const [key, bucket] of this.buckets) {
         if (bucket.expiresAt <= now)
           this.buckets.delete(key)
       }
     }
+
     if (this.buckets.size < this.maxBuckets)
       return
 
@@ -95,15 +99,19 @@ export class MemoryRateLimitStore implements RateLimitStore {
     // preferring low-hit buckets first so an attacker spraying unique keys
     // cannot cheaply evict active high-hit/locked-out buckets.
     const targetSize = Math.max(0, this.maxBuckets - Math.max(1, Math.ceil(this.maxBuckets * 0.05)))
+
     for (const [key, bucket] of this.buckets) {
       if (this.buckets.size <= targetSize)
         break
+
       if (bucket.expiresAt <= now || bucket.hits <= 1)
         this.buckets.delete(key)
     }
+
     while (this.buckets.size > targetSize) {
       const oldest = this.buckets.keys().next().value
       if (oldest === undefined) break
+
       this.buckets.delete(oldest)
     }
   }
@@ -112,10 +120,12 @@ export class MemoryRateLimitStore implements RateLimitStore {
     const bucket = this.buckets.get(key)
     if (!bucket)
       return undefined
+
     if (bucket.expiresAt <= this.clock()) {
       this.buckets.delete(key)
       return undefined
     }
+
     return { ...bucket }
   }
 
@@ -181,6 +191,7 @@ export function createCacheRateLimitStore(
     const next = prev.then(fn, fn)
     const tail = next.then(() => undefined, () => undefined)
     keyLocks.set(key, tail)
+
     try {
       return await next
     }
@@ -202,22 +213,28 @@ export function createCacheRateLimitStore(
   const readBucket = async (key: string): Promise<RateLimitBucket | undefined> => {
     const now = clock()
     const tracked = activeWindows.get(key)
+
     if (tracked && typeof cache.increment === 'function') {
       if (tracked.expiresAt <= now) {
         activeWindows.delete(key)
         await deleteCacheKey(tracked.windowKey)
         return undefined
       }
+
       const rawHits = await cache.get<number | string>(tracked.windowKey)
       const hits = typeof rawHits === 'number' ? rawHits : (typeof rawHits === 'string' ? Number(rawHits) : Number.NaN)
       if (Number.isFinite(hits) && hits > 0)
         return { hits, expiresAt: tracked.expiresAt }
+
       return undefined
     }
+
     const raw = await cache.get<RateLimitBucket | string>(`${prefix}${key}`)
     if (!raw)
       return undefined
+
     let parsed: RateLimitBucket
+
     if (typeof raw === 'string') {
       try {
         parsed = JSON.parse(raw) as RateLimitBucket
@@ -229,12 +246,15 @@ export function createCacheRateLimitStore(
     else {
       parsed = raw
     }
+
     if (!parsed || typeof parsed.hits !== 'number' || typeof parsed.expiresAt !== 'number')
       return undefined
+
     if (parsed.expiresAt <= now) {
       await deleteCacheKey(`${prefix}${key}`)
       return undefined
     }
+
     return parsed
   }
 
@@ -242,22 +262,27 @@ export function createCacheRateLimitStore(
     get: readBucket,
     async set(key: string, bucket: RateLimitBucket, ttlSeconds: number): Promise<void> {
       const tracked = activeWindows.get(key)
+
       if (tracked) {
         activeWindows.delete(key)
         await deleteCacheKey(tracked.windowKey)
       }
+
       await cache.set(`${prefix}${key}`, bucket, Math.max(1, Math.ceil(ttlSeconds)))
     },
     async delete(key: string): Promise<void> {
       const tracked = activeWindows.get(key)
+
       if (tracked) {
         activeWindows.delete(key)
         await deleteCacheKey(tracked.windowKey)
       }
+
       await deleteCacheKey(`${prefix}${key}`)
     },
     async increment(key: string, amount: number, decaySeconds: number): Promise<RateLimitBucket> {
       const safeDecay = Math.max(1, Math.ceil(decaySeconds))
+
       if (typeof cache.increment === 'function') {
         const windowMs = safeDecay * 1000
         const windowBucket = Math.floor(clock() / windowMs)
@@ -267,6 +292,7 @@ export function createCacheRateLimitStore(
         const hits = await cache.increment(windowKey, amount, safeDecay)
         return { hits, expiresAt }
       }
+
       return await runSerialized(key, async () => {
         const now = clock()
         const existing = await readBucket(key)
@@ -295,6 +321,7 @@ export function createCacheRateLimitStore(
         const existing = await readBucket(key)
         if (existing && existing.hits >= maxAttempts)
           return { allowed: false, bucket: existing }
+
         const next: RateLimitBucket = existing
           ? { hits: existing.hits + 1, expiresAt: existing.expiresAt }
           : { hits: 1, expiresAt: now + safeDecay * 1000 }
@@ -399,10 +426,12 @@ export class RateLimiterManager {
     const bucket = await this.store.get(key)
     if (!bucket)
       return undefined
+
     if (bucket.expiresAt <= this.clock()) {
       await this.store.delete(key)
       return undefined
     }
+
     return bucket
   }
 
@@ -430,13 +459,16 @@ export class RateLimiterManager {
     else if (typeof this.store.increment === 'function') {
       // Atomically increment FIRST to prevent TOCTOU overshoot across concurrent callers.
       const bucket = await this.store.increment(key, 1, safeDecay)
+
       if (maxAttempts !== Number.POSITIVE_INFINITY && bucket.hits > maxAttempts) {
         // Only roll back if the EXACT same unexpired bucket is still live (never resurrect
         // a bucket that was concurrently cleared, expired, or replaced by a new window).
         const current = await this.getActiveBucket(key)
         const now = this.clock()
+
         if (current && current.expiresAt === bucket.expiresAt && current.expiresAt > now && current.hits > maxAttempts) {
           const remainingMs = current.expiresAt - now
+
           if (remainingMs > 0) {
             const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000))
             await this.store.set(
@@ -446,6 +478,7 @@ export class RateLimiterManager {
             )
           }
         }
+
         return false
       }
     }
@@ -468,6 +501,7 @@ export class RateLimiterManager {
       return false
     if (!Number.isFinite(maxAttempts) || maxAttempts <= 0)
       return true
+
     return (await this.attempts(key)) >= maxAttempts
   }
 
@@ -485,6 +519,7 @@ export class RateLimiterManager {
   async increment(key: string, decaySeconds = 60, amount = 1): Promise<number> {
     assertPositiveFinite(amount, 'amount')
     const safeDecay = Math.max(1, assertNonNegativeFinite(decaySeconds, 'decaySeconds'))
+
     if (typeof this.store.increment === 'function') {
       const updated = await this.store.increment(key, amount, safeDecay)
       return updated.hits
@@ -492,6 +527,7 @@ export class RateLimiterManager {
 
     const now = this.clock()
     const existing = await this.getActiveBucket(key)
+
     if (existing) {
       const updated: RateLimitBucket = {
         hits: existing.hits + amount,
@@ -543,6 +579,7 @@ export class RateLimiterManager {
       return Number.POSITIVE_INFINITY
     if (!Number.isFinite(maxAttempts) || maxAttempts <= 0)
       return 0
+
     const used = await this.attempts(key)
     return Math.max(0, maxAttempts - used)
   }
@@ -561,6 +598,7 @@ export class RateLimiterManager {
     const bucket = await this.getActiveBucket(key)
     if (!bucket)
       return 0
+
     return Math.max(0, Math.ceil((bucket.expiresAt - this.clock()) / 1000))
   }
 
@@ -571,6 +609,7 @@ export class RateLimiterManager {
     const existing = await this.getActiveBucket(key)
     if (!existing)
       return
+
     const remainingSeconds = Math.max(1, Math.ceil((existing.expiresAt - this.clock()) / 1000))
     await this.store.set(key, { hits: 0, expiresAt: existing.expiresAt }, remainingSeconds)
   }

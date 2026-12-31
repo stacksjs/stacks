@@ -37,6 +37,7 @@ interface EnvelopeV2 {
 
 function encryptionKey(key: Buffer): Buffer {
   if (key.length === 32) return key
+
   return createHash('sha256').update(key).digest()
 }
 
@@ -65,17 +66,21 @@ function encode(data: Buffer): string {
 function decode(value: unknown, label: string, expectedLength?: number): Buffer {
   if (typeof value !== 'string' || (value.length > 0 && !/^[A-Za-z0-9_-]+$/.test(value)))
     throw new Error(`${label} is not canonical base64url`)
+
   const decoded = Buffer.from(value, 'base64url')
   if (encode(decoded) !== value) throw new Error(`${label} is not canonical base64url`)
   if (expectedLength !== undefined && decoded.length !== expectedLength) throw new Error(`${label} has an invalid length`)
+
   return decoded
 }
 
 function parsePublicKey(value: string) {
   if (!value.startsWith(PUBLIC_KEY_PREFIX))
     throw new Error('Legacy or invalid public key. Run buddy env:rotate before creating new ciphertext.')
+
   const key = createPublicKey({ key: decode(value.slice(PUBLIC_KEY_PREFIX.length), 'public key'), format: 'der', type: 'spki' })
   if (key.asymmetricKeyType !== 'x25519') throw new Error('Public key is not X25519')
+
   return key
 }
 
@@ -88,6 +93,7 @@ function parsePublicKey(value: string) {
  */
 export function isValidPublicKey(value: unknown): value is string {
   if (typeof value !== 'string') return false
+
   try {
     const key = parsePublicKey(value)
     return value === `${PUBLIC_KEY_PREFIX}${encode(key.export({ format: 'der', type: 'spki' }))}`
@@ -99,14 +105,17 @@ export function isValidPublicKey(value: unknown): value is string {
 
 function parsePrivateKey(value: string) {
   if (!value.startsWith(PRIVATE_KEY_PREFIX)) throw new Error('Private key is not a version 2 X25519 key')
+
   const key = createPrivateKey({ key: decode(value.slice(PRIVATE_KEY_PREFIX.length), 'private key'), format: 'der', type: 'pkcs8' })
   if (key.asymmetricKeyType !== 'x25519') throw new Error('Private key is not X25519')
+
   return key
 }
 
 /** Validate a current public/private key relationship without exposing either key. */
 export function publicKeyMatchesPrivateKey(publicKey: unknown, privateKey: unknown): boolean {
   if (!isValidPublicKey(publicKey) || typeof privateKey !== 'string') return false
+
   try {
     const derived = createPublicKey(parsePrivateKey(privateKey))
     return publicKey === `${PUBLIC_KEY_PREFIX}${encode(derived.export({ format: 'der', type: 'spki' }))}`
@@ -139,6 +148,7 @@ export function encryptValue(value: string, recipientPublicKey: string): string 
   const shared = diffieHellman({ privateKey: ephemeral.privateKey, publicKey: recipient })
   const key = Buffer.from(hkdfSync('sha256', shared, salt, HKDF_INFO, 32))
   const metadata = { epk, salt: encode(salt), nonce: encode(nonce) }
+
   try {
     const cipher = createCipheriv('aes-256-gcm', key, nonce)
     cipher.setAAD(aad(metadata))
@@ -161,13 +171,16 @@ function parseEnvelope(value: string): EnvelopeV2 {
   const serialized = decode(value.slice(ENVELOPE_PREFIX.length), 'envelope').toString('utf8')
   const parsed = JSON.parse(serialized) as Record<string, unknown>
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('envelope is not an object')
+
   const keys = Object.keys(parsed).sort()
   const expected = ['ciphertext', 'epk', 'nonce', 'salt', 'tag', 'v']
   if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) throw new Error('envelope fields are invalid')
   if (parsed.v !== 2) throw new Error('envelope version is unsupported')
+
   for (const field of ['epk', 'salt', 'nonce', 'ciphertext', 'tag']) {
     if (typeof parsed[field] !== 'string') throw new Error(`${field} is invalid`)
   }
+
   return parsed as unknown as EnvelopeV2
 }
 
@@ -177,12 +190,14 @@ function decryptV2(encryptedValue: string, recipientPrivateKey: string): string 
     const recipient = parsePrivateKey(recipientPrivateKey)
     const ephemeral = createPublicKey({ key: decode(envelope.epk, 'ephemeral public key'), format: 'der', type: 'spki' })
     if (ephemeral.asymmetricKeyType !== 'x25519') throw new Error('ephemeral key is not X25519')
+
     const salt = decode(envelope.salt, 'salt', 16)
     const nonce = decode(envelope.nonce, 'nonce', 12)
     const ciphertext = decode(envelope.ciphertext, 'ciphertext')
     const tag = decode(envelope.tag, 'tag', 16)
     const shared = diffieHellman({ privateKey: recipient, publicKey: ephemeral })
     const key = Buffer.from(hkdfSync('sha256', shared, salt, HKDF_INFO, 32))
+
     try {
       const decipher = createDecipheriv('aes-256-gcm', key, nonce)
       decipher.setAAD(aad(envelope))
@@ -202,8 +217,10 @@ function decryptV2(encryptedValue: string, recipientPrivateKey: string): string 
 function decryptLegacy(encryptedValue: string, privateKey: string): string {
   try {
     if (!/^[0-9a-f]{64}$/.test(privateKey)) throw new Error('invalid legacy private key')
+
     const data = Buffer.from(encryptedValue.slice(LEGACY_PREFIX.length), 'base64')
     if (data.length < 32) throw new Error('invalid legacy payload')
+
     const publicKeyHash = createHash('sha256').update(Buffer.from(privateKey, 'hex')).digest()
     const key = createHash('sha256').update(publicKeyHash).digest()
     return aesDecrypt(data.subarray(32).toString('hex'), key, data.subarray(0, 16).toString('hex'), data.subarray(16, 32).toString('hex'))
@@ -219,6 +236,7 @@ export function isLegacyEncryptedValue(value: string): boolean {
 
 export function decryptValue(encryptedValue: string, privateKey: string): string {
   if (!encryptedValue.startsWith(LEGACY_PREFIX)) return encryptedValue
+
   return encryptedValue.startsWith(ENVELOPE_PREFIX)
     ? decryptV2(encryptedValue, privateKey)
     : decryptLegacy(encryptedValue, privateKey)

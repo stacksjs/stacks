@@ -81,13 +81,16 @@ export const manageCharge: ManageCharge = (() => {
       if (typeof options.amount !== 'number' || !Number.isFinite(options.amount) || options.amount <= 0) {
         throw new Error('[payments/refund] amount must be a positive finite number')
       }
+
       const original = await stripe.paymentIntents.retrieve(paymentIntentId)
       const captured = typeof original.amount_received === 'number'
         ? original.amount_received
         : original.amount
+
       if (captured === 0) {
         throw new Error('[payments/refund] PaymentIntent has no captured amount (amount_received === 0)')
       }
+
       if (typeof captured === 'number' && options.amount > captured) {
         throw new Error(`[payments/refund] amount ${options.amount} exceeds captured amount ${captured}`)
       }

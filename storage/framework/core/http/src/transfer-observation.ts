@@ -39,6 +39,7 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
   let overflowed = false
   let coalesced = false
   let start: number | null = null
+
   try {
     const value = performance.now()
     if (Number.isFinite(value)) start = value
@@ -72,6 +73,7 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
       overflowed = true
       return Number.MAX_SAFE_INTEGER
     }
+
     return current + incoming
   }
   const validAttempt = (value: number): boolean => Number.isSafeInteger(value) && value >= 1
@@ -79,12 +81,14 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
     if (!['invalid', 'oversized', 'unsupported', null].includes(omitted)) return false
     if (origin === null) return omitted !== null
     if (typeof origin !== 'string' || origin.length > 512 || omitted !== null) return false
+
     const parsed = new URL(origin)
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === origin
   }
   const observer: Readonly<HttpTransferObserver> = Object.freeze({
     onAttempt(value: Readonly<HttpAttemptObservation>): void {
       if (terminal) return
+
       try {
         const { attempt: number, requestedOrigin, originOmitted } = value
         if (!validAttempt(number) || !validOrigin(requestedOrigin, originOmitted)) { invalidObservation = true; return }
@@ -95,8 +99,10 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
     },
     onResponse(value: Readonly<HttpResponseObservation>): void {
       if (terminal) return
+
       try {
         const { attempt: number, responseOrigin, originOmitted, status, contentLength } = value
+
         if (!validAttempt(number) || !validOrigin(responseOrigin, originOmitted)
           || !Number.isInteger(status) || status < 0 || status > 599
           || (contentLength !== null && (!Number.isSafeInteger(contentLength) || contentLength < 0))) { invalidObservation = true; return }
@@ -108,6 +114,7 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
   })
   const received = (byteLength: number): void => {
     if (terminal) return
+
     if (!Number.isSafeInteger(byteLength) || byteLength < 1) { invalidObservation = true; return }
     const time = now()
     if (firstByteElapsedMs === null) firstByteElapsedMs = time
@@ -123,10 +130,12 @@ export function createHttpTransferObservation(): Readonly<HttpTransferObservatio
   }
   const finish = (reason: HttpTransferReason): Readonly<HttpTransferReport> => {
     if (terminal) return terminal
+
     if (!['complete', 'total-deadline', 'idle', 'transport', 'http-status', 'checksum', 'unknown'].includes(reason)) {
       invalidObservation = true
       reason = 'unknown'
     }
+
     const time = now()
     terminal = Object.freeze({
       reason, attempt, response, bytesReceived, chunksReceived, headersElapsedMs, firstByteElapsedMs, lastByteElapsedMs,

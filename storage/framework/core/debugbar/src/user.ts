@@ -19,6 +19,7 @@ const CACHE_MS = 3000
 export function describeUser(row: unknown): DebugbarUser | null {
   if (!row || typeof row !== 'object')
     return null
+
   const read = (key: string): unknown => {
     try {
       return (row as Record<string, unknown>)[key]
@@ -27,13 +28,16 @@ export function describeUser(row: unknown): DebugbarUser | null {
       return undefined
     }
   }
+
   const id = read('id')
   if (typeof id !== 'number' && typeof id !== 'string')
     return null
+
   const text = (key: string): string | undefined => {
     const value = read(key)
     return typeof value === 'string' && value.trim() ? value.trim() : undefined
   }
+
   const email = text('email')
   const name = text('name')
     ?? ([text('first_name') ?? text('firstName'), text('last_name') ?? text('lastName')].filter(Boolean).join(' ') || undefined)
@@ -47,6 +51,7 @@ export function requestToken(request: Request, cookieToken?: (request: Request) 
   const header = request.headers.get('authorization')
   if (header && /^bearer\s+\S/i.test(header))
     return { token: header.replace(/^bearer\s+/i, '').trim(), via: 'bearer' }
+
   const fromCookie = cookieToken?.(request)
   return fromCookie ? { token: fromCookie, via: 'cookie' } : undefined
 }

@@ -94,6 +94,7 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   let query: DbRuleQuery = spec.value === null
     ? baseSelect.where(spec.column, 'is', null)
     : baseSelect.where(spec.column, '=', spec.value)
+
   if (spec.ignore !== undefined && spec.ignore.id !== undefined && spec.ignore.id !== null) {
     assertSafeIdentifier(spec.ignore.idColumn, 'database rule ignore idColumn')
     query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)
@@ -101,6 +102,7 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
 
   for (const cond of spec.conditions) {
     assertSafeIdentifier(cond.column, 'database rule condition column')
+
     if (cond.type === 'eq') {
       query = cond.value === null
         ? query.where(cond.column, 'is', null)
@@ -221,6 +223,7 @@ abstract class BaseDbRule<TValue = unknown, TTable extends TableName = TableName
         errors: [{ message: 'value is required', rule: 'required' } as { message: string }],
       }
     }
+
     return { valid: true, errors: [] }
   }
 
@@ -242,10 +245,12 @@ export class UniqueRule<TValue = unknown, TTable extends TableName = TableName> 
 
   ignore(id: unknown, idColumn: DbRuleColumn<TTable> = 'id' as DbRuleColumn<TTable>): this {
     assertSafeIdentifier(idColumn, 'Rule.unique ignore idColumn')
+
     if (id === undefined || id === null) {
       this.ignoreSpec = undefined
       return this
     }
+
     this.ignoreSpec = { id, idColumn }
     return this
   }
@@ -274,11 +279,13 @@ export class UniqueRule<TValue = unknown, TTable extends TableName = TableName> 
           errors: [{ message: this.customMessage ?? `The ${col} field is required.`, rule: 'required' } as { message: string }],
         }
       }
+
       return { valid: true, errors: [] }
     }
 
     const spec = this.buildSpec(value, fieldName)
     const existsInDb = await this.runQuery(spec)
+
     if (existsInDb) {
       const msg = this.customMessage ?? `The ${spec.column} has already been taken.`
       return {
@@ -286,6 +293,7 @@ export class UniqueRule<TValue = unknown, TTable extends TableName = TableName> 
         errors: [{ message: msg, rule: 'unique' } as { message: string }],
       }
     }
+
     return { valid: true, errors: [] }
   }
 }
@@ -316,11 +324,13 @@ export class ExistsRule<TValue = unknown, TTable extends TableName = TableName> 
           errors: [{ message: this.customMessage ?? `The ${col} field is required.`, rule: 'required' } as { message: string }],
         }
       }
+
       return { valid: true, errors: [] }
     }
 
     const spec = this.buildSpec(value, fieldName)
     const existsInDb = await this.runQuery(spec)
+
     if (!existsInDb) {
       const msg = this.customMessage ?? `The selected ${spec.column} does not exist.`
       return {
@@ -328,6 +338,7 @@ export class ExistsRule<TValue = unknown, TTable extends TableName = TableName> 
         errors: [{ message: msg, rule: 'exists' } as { message: string }],
       }
     }
+
     return { valid: true, errors: [] }
   }
 }

@@ -108,6 +108,7 @@ function safePrices(payload: WooProductPayload, externalId: string, warnings: Ca
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `${error.message}; left unpriced` })
     return { currency: optionalString(payload.prices?.currency_code)?.toUpperCase() ?? null, priceMinor: null, compareAtMinor: null }
   }
@@ -131,6 +132,7 @@ export function wooSlug(value: unknown): string | null {
   const raw = optionalString(value)
   if (!raw || !raw.includes('%'))
     return raw
+
   try {
     return decodeURIComponent(raw)
   }
@@ -183,11 +185,13 @@ export function mapWooProduct(raw: WooProductPayload, context: WooMapContext = {
         const value = optionalString(picked?.value)
         if (!value)
           return 'Any'
+
         const term = (attribute.terms ?? []).find(candidate => candidate.slug === value)
         return term ? cleanName(term.name) : cleanName(value)
       })
 
       const detail = context.variations?.get(variationId)
+
       if (!detail) {
         warnings.push({ externalId, message: `variation ${variationId} could not be fetched; imported without a price` })
         return {
@@ -308,6 +312,7 @@ async function* wooPages(storeUrl: string, options: CatalogFetchOptions = {}): A
     const ids = result.items.map(item => String(item?.id))
     if (page > 1 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${url} repeated products from an earlier page; the store is not paginating. Use --limit to import the first page only.`)
+
     ids.forEach(id => seen.add(id))
 
     const take = limit ? result.items.slice(0, Math.max(0, limit - emitted)) : result.items
@@ -315,6 +320,7 @@ async function* wooPages(storeUrl: string, options: CatalogFetchOptions = {}): A
 
     const parents = take.filter(item => item?.type === 'variable' && (item.variations?.length ?? 0) > 0).map(item => String(item.id))
     let variations = new Map<string, WooProductPayload>()
+
     try {
       variations = await fetchVariations(base, parents, fetcher)
     }
@@ -323,10 +329,12 @@ async function* wooPages(storeUrl: string, options: CatalogFetchOptions = {}): A
       // importing; its variants arrive unpriced and the report says why.
       if (!(error instanceof CatalogFetchError))
         throw error
+
       warnings.push({ message: `variations could not be fetched (${error.message}); variable products are imported without variant prices` })
     }
 
     const products: CatalogProduct[] = []
+
     for (const entry of take) {
       try {
         const mapped = mapWooProduct(entry, { variations })

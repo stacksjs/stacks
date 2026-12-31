@@ -14,6 +14,7 @@ export default new Action({
     const access = await seatLicense(request)
     if (access.error)
       return access.error
+
     return response.json({ ok: true, seats: access.license.seats, assigned: await licensing.licenseSeats(access.license.key) })
   },
 })

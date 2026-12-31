@@ -76,12 +76,15 @@ export class IdempotencyClaim<TResponse = unknown> {
       const claims = claimsFor(this.store)
       if (claims.has(this.key))
         return false
+
       claims.add(this.key)
+
       try {
         if (await this.store.get(this.key)) {
           claims.delete(this.key)
           return false
         }
+
         await this.store.set(this.key, this.pending(), this.leaseSeconds)
       }
       catch (error) {
@@ -95,6 +98,7 @@ export class IdempotencyClaim<TResponse = unknown> {
         // The store is unreachable. The next tick tries again within the lease.
       })
     }, this.leaseSeconds * 1000 / 3)
+
     this.timer.unref?.()
     return true
   }
@@ -123,6 +127,7 @@ export class IdempotencyClaim<TResponse = unknown> {
   /** Give the key back, so the request can be made again. */
   async release(): Promise<void> {
     await this.settle()
+
     try {
       if (await this.owns())
         await this.store.delete(this.key)
@@ -135,6 +140,7 @@ export class IdempotencyClaim<TResponse = unknown> {
   /** Keep the response, to answer every later request with this key. */
   async complete(response: TResponse): Promise<void> {
     await this.settle()
+
     try {
       if (await this.owns()) {
         await this.store.set(this.key, {
@@ -166,6 +172,7 @@ export async function claimIdempotencyKey<TResponse = unknown>(
     const claim = new IdempotencyClaim(store, key, fingerprint, options)
     if (await claim.acquire())
       return { claim }
+
     const entry = await store.get(key)
     if (entry)
       return { held: true, entry }

@@ -17,6 +17,7 @@ function isBlank(value: unknown): boolean {
 
 function currencyCents(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return null
+
   const cents = Number(value)
   return Number.isSafeInteger(cents) && cents >= 0 ? cents : null
 }
@@ -24,19 +25,24 @@ function currencyCents(value: unknown): number | null {
 function parseFiniteNumber(value: unknown): number | null {
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : null
+
   if (typeof value === 'string') {
     const trimmed = value.trim()
     if (!trimmed) return null
+
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? parsed : null
   }
+
   return null
 }
 
 function isValidTime(value: unknown): boolean {
   if (typeof value !== 'string') return false
+
   const match = TIME_RE.exec(value.trim())
   if (!match) return false
+
   const hours = Number(match[1])
   const minutes = Number(match[2])
   const seconds = match[3] !== undefined ? Number(match[3]) : 0
@@ -45,8 +51,10 @@ function isValidTime(value: unknown): boolean {
 
 function isValidHttpUrl(value: unknown, maxLength: number): boolean {
   if (typeof value !== 'string') return false
+
   const trimmed = value.trim()
   if (!trimmed || trimmed.length > maxLength) return false
+
   try {
     const parsed = new URL(trimmed)
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
@@ -177,6 +185,7 @@ export function checkFieldValue(field: FormFieldDefinition, value: unknown, form
       if (/^data:/i.test(trimmed)) {
         if (!SAFE_SIGNATURE_DATA_URL_RE.test(trimmed))
           return `${field.label} must be a valid image signature`
+
         return null
       }
       if (/[<>]/.test(trimmed))
@@ -253,8 +262,10 @@ export function computeAmountCents(form: FormDefinition, fields: FormFieldDefini
   const amount = (value: unknown): number => {
     const cents = currencyCents(value ?? 0)
     if (cents === null) throw new RangeError('Payment amount must be nonnegative safe integer cents')
+
     return cents
   }
+
   switch (payment.mode) {
     case 'fixed':
       return amount(payment.amountCents)
@@ -287,12 +298,15 @@ export function computeAmountCents(form: FormDefinition, fields: FormFieldDefini
 export function validateSubmission(form: FormDefinition, payload: Record<string, unknown>): ValidateSubmissionResult {
   if (form.fields.some(field => isReservedFieldName(field.name)))
     return { ok: false, errors: { _form: 'This form has an invalid field name.' } }
+
   let fields: FormFieldDefinition[]
   try { fields = resolveVisibility(form.fields, form.steps ?? form.settings.steps ?? [], payload).fields }
   catch (error) {
     if (!(error instanceof RangeError)) throw error
+
     return { ok: false, errors: { _form: 'This form has invalid field conditions.' } }
   }
+
   const errors: SubmissionErrors = Object.create(null)
   const values: Record<string, unknown> = Object.create(null)
 
@@ -302,10 +316,12 @@ export function validateSubmission(form: FormDefinition, payload: Record<string,
 
     const raw = Object.hasOwn(payload, field.name) ? payload[field.name] : undefined
     const problem = checkFieldValue(field, raw, form)
+
     if (problem) {
       errors[field.name] = problem
       continue
     }
+
     const emptyMultiselect = field.type === 'multiselect' && Array.isArray(raw) && raw.length === 0
     if (!isBlank(raw) && !emptyMultiselect)
       values[field.name] = coerceFieldValue(field, raw)
@@ -318,8 +334,10 @@ export function validateSubmission(form: FormDefinition, payload: Record<string,
   try { amountCents = computeAmountCents(form, fields, values) }
   catch (error) {
     if (!(error instanceof RangeError)) throw error
+
     return { ok: false, errors: { _form: 'This form has an invalid payment amount.' } }
   }
+
   return {
     ok: true,
     values,

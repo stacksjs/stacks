@@ -55,13 +55,17 @@ function stockOf(product: Product, fields: RegisterFields): number | null {
 /** Combine repeated products into one validated line before checking or writing stock. */
 export function normalizeBasket(basket: readonly BasketLine[]): BasketLine[] {
   const quantities = new Map<number, number>()
+
   for (const { productId, quantity } of basket) {
     if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity) || quantity < 1)
       throw new Error('Basket products and quantities must be positive safe integers')
+
     const total = (quantities.get(productId) || 0) + quantity
     if (!Number.isSafeInteger(total)) throw new Error('Basket quantity exceeds the safe integer range')
+
     quantities.set(productId, total)
   }
+
   return [...quantities].map(([productId, quantity]) => ({ productId, quantity }))
 }
 
@@ -69,6 +73,7 @@ export function normalizeBasket(basket: readonly BasketLine[]): BasketLine[] {
 export function shelfLeft(product: Product, basket: BasketLine[], fields: RegisterFields = DEFAULT_FIELDS): number | null {
   const stock = stockOf(product, fields)
   if (stock === null) return null
+
   const inBasket = basket.filter(line => line.productId === idOf(product, fields)).reduce((sum, line) => sum + line.quantity, 0)
   return Math.max(0, stock - inBasket)
 }
@@ -83,6 +88,7 @@ export function canAdd(product: Product, basket: BasketLine[], fields: RegisterF
 export function addToBasket(basket: BasketLine[], product: Product, fields: RegisterFields = DEFAULT_FIELDS): BasketLine[] {
   const normalized = normalizeBasket(basket)
   if (!canAdd(product, normalized, fields)) return basket
+
   basket = normalized
   const id = idOf(product, fields)
   return basket.some(line => line.productId === id)
@@ -97,6 +103,7 @@ export function setQuantity(basket: BasketLine[], product: Product, quantity: nu
   basket = normalizeBasket(basket)
   const wanted = Math.min(Math.max(0, Math.floor(Number(quantity) || 0)), stock === null ? Number.POSITIVE_INFINITY : stock)
   if (wanted === 0) return basket.filter(line => line.productId !== id)
+
   return basket.some(line => line.productId === id)
     ? basket.map(line => line.productId === id ? { ...line, quantity: wanted } : line)
     : [...basket, { productId: id, quantity: wanted }]
@@ -141,6 +148,7 @@ export function stockLabel(product: Product, basket: BasketLine[] = [], fields: 
   const left = shelfLeft(product, basket, fields)
   if (left === null) return null
   if (left === 0) return { text: 'Sold out', tone: 'out' }
+
   const rawThreshold = fieldOf(product, fields.lowStock)
   const threshold = rawThreshold === null || rawThreshold === undefined ? defaultLow : Number(rawThreshold)
   return { text: `${left} left`, tone: left <= threshold ? 'low' : 'ok' }
@@ -149,9 +157,11 @@ export function stockLabel(product: Product, basket: BasketLine[] = [], fields: 
 /** The distinct values of a grouping (a shelf, a category), in the order the products come. */
 export function groupsOf<T>(products: T[], groupOf: (product: T) => string): string[] {
   const seen: string[] = []
+
   for (const product of products) {
     const name = groupOf(product)
     if (!seen.includes(name)) seen.push(name)
   }
+
   return seen
 }

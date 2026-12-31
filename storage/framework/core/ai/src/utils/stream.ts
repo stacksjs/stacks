@@ -20,14 +20,17 @@ import type { AIResult, AIStreamEvent } from '../types'
  */
 export async function* streamText(events: AsyncIterable<AIStreamEvent>): AsyncGenerator<string, AIResult, undefined> {
   let result: AIResult | undefined
+
   for await (const event of events) {
     if (event.type === 'text')
       yield event.text
     else if (event.type === 'done')
       result = event.result
   }
+
   if (!result)
     throw new Error('The stream ended without a result')
+
   return result
 }
 
@@ -38,19 +41,23 @@ async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> 
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+
   try {
     while (true) {
       const { done, value: chunk } = await reader.read()
       if (done)
         break
+
       buffer += decoder.decode(chunk, { stream: true })
       if (buffer.length > MAX_SSE_LINE_CHARS)
         throw new Error('SSE stream line exceeded maximum buffer size')
+
       const parts = buffer.split('\n')
       buffer = parts.pop() ?? ''
       for (const line of parts)
         yield line.endsWith('\r') ? line.slice(0, -1) : line
     }
+
     buffer += decoder.decode()
     if (buffer)
       yield buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer
@@ -73,10 +80,12 @@ export async function* sseJson<T = Record<string, unknown>>(body: ReadableStream
   const flush = (): string | null => {
     if (eventLines.length === 0)
       return null
+
     const payload = eventLines.join('\n').trim()
     eventLines = []
     if (!payload || payload === '[DONE]')
       return null
+
     return payload
   }
 
@@ -87,8 +96,10 @@ export async function* sseJson<T = Record<string, unknown>>(body: ReadableStream
         yield parseEvent(payload, provider) as T
       continue
     }
+
     if (!line.startsWith('data:'))
       continue
+
     const value = line.slice(5)
     const normalized = value.startsWith(' ') ? value.slice(1) : value
     // If a provider sends single-line JSON events without blank-line separators,
@@ -97,6 +108,7 @@ export async function* sseJson<T = Record<string, unknown>>(body: ReadableStream
       const trimmed = normalized.trim()
       if (!trimmed || trimmed === '[DONE]')
         continue
+
       if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
         try {
           yield JSON.parse(trimmed) as T
@@ -107,6 +119,7 @@ export async function* sseJson<T = Record<string, unknown>>(body: ReadableStream
         }
       }
     }
+
     eventLines.push(normalized)
   }
 

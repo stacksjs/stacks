@@ -62,10 +62,12 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
       if (record.expiresAt <= now)
         this.entries.delete(key)
     }
+
     while (this.entries.size >= MAX_MEMORY_ENTRIES) {
       const oldest = this.entries.keys().next().value
       if (oldest === undefined)
         break
+
       this.entries.delete(oldest)
     }
   }
@@ -74,10 +76,12 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     const record = this.entries.get(key)
     if (!record)
       return null
+
     if (record.expiresAt <= this.clock()) {
       this.entries.delete(key)
       return null
     }
+
     return record
   }
 
@@ -91,6 +95,7 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   setIfAbsent(key: string, record: IdempotencyRecord): boolean {
     if (this.get(key))
       return false
+
     this.set(key, record)
     return true
   }
@@ -128,6 +133,7 @@ export function resetIdempotencyStore(): void {
 /** Name, type, size and content of each uploaded file, in a stable order. */
 async function describeFiles(files: Record<string, unknown> | undefined): Promise<string> {
   const described: unknown[] = []
+
   for (const field of Object.keys(files ?? {}).sort()) {
     for (const file of [files![field]].flat()) {
       const digest = typeof (file as Blob | null)?.arrayBuffer === 'function'
@@ -137,6 +143,7 @@ async function describeFiles(files: Record<string, unknown> | undefined): Promis
       described.push([field, name, type, size, digest])
     }
   }
+
   return described.length > 0 ? JSON.stringify(described) : ''
 }
 
@@ -147,6 +154,7 @@ async function resolvePrincipalScope(request: Request): Promise<string> {
   }
 
   let userId = req._user?.id
+
   if (userId === undefined && req.user) {
     if (typeof req.user === 'function') {
       try {
@@ -166,12 +174,14 @@ async function resolvePrincipalScope(request: Request): Promise<string> {
     return `user:${String(userId)}`
 
   const authHeader = request.headers.get('authorization')
+
   if (authHeader) {
     const digest = createHash('sha256').update(authHeader).digest('hex').slice(0, 32)
     return `auth:${digest}`
   }
 
   const cookieHeader = request.headers.get('cookie')
+
   if (cookieHeader) {
     const digest = createHash('sha256').update(cookieHeader).digest('hex').slice(0, 32)
     return `cookie:${digest}`
@@ -189,6 +199,7 @@ async function computeRequestFingerprint(request: Request, principalScope: strin
     files?: Record<string, unknown>
   }
   let bodyText = ''
+
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     if (typeof reqAny._rawBody === 'string') {
       bodyText = reqAny._rawBody
@@ -211,6 +222,7 @@ async function computeRequestFingerprint(request: Request, principalScope: strin
       }
     }
   }
+
   return createHash('sha256')
     .update(`${principalScope}:${request.method.toUpperCase()}:${url.pathname}${url.search}:${bodyText}`)
     .digest('hex')
@@ -218,11 +230,14 @@ async function computeRequestFingerprint(request: Request, principalScope: strin
 
 function replayStoredResponse(stored: StoredIdempotentResponse, idempotencyKey: string): Response {
   const headers = new Headers()
+
   for (const [name, value] of stored.headers) {
     if (name.toLowerCase() === 'set-cookie')
       continue
+
     headers.append(name, value)
   }
+
   headers.set('Idempotency-Key', idempotencyKey)
   headers.set('Idempotency-Replayed', 'true')
   const bodyless = stored.status === 204 || stored.status === 205 || stored.status === 304
@@ -258,6 +273,7 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
       return await next(request)
 
     const rawKey = request.headers.get(headerName)
+
     if (rawKey === null) {
       if (required) {
         return Response.json(
@@ -265,6 +281,7 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
           { status: 400, headers: { 'Cache-Control': 'no-store' } },
         )
       }
+
       return await next(request)
     }
 
@@ -290,13 +307,16 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
           { status: 422, headers: { 'Cache-Control': 'no-store' } },
         )
       }
+
       if (existing?.state === 'completed' && existing.response)
         return replayStoredResponse(existing.response, key)
+
       return Response.json(
         { error: 'A request with this Idempotency-Key is currently in progress.' },
         { status: 409, headers: { 'Cache-Control': 'no-store' } },
       )
     }
+
     const { claim } = claimed
 
     try {
@@ -320,6 +340,7 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
       response.headers.forEach((value, name) => {
         if (name.toLowerCase() === 'set-cookie')
           return
+
         headersArray.push([name, value])
       })
 
@@ -350,7 +371,9 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
 function parseIdempotencyParam(param?: string): IdempotencyMiddlewareOptions {
   if (!param)
     return {}
+
   const opts: IdempotencyMiddlewareOptions = {}
+
   for (const part of param.split(',').map(s => s.trim()).filter(Boolean)) {
     if (part === 'required') {
       opts.required = true
@@ -361,6 +384,7 @@ function parseIdempotencyParam(param?: string): IdempotencyMiddlewareOptions {
         opts.ttlSeconds = Math.floor(ttl)
     }
   }
+
   return opts
 }
 
@@ -380,9 +404,11 @@ export default new Middleware({
 
     const opts = parseIdempotencyParam(request._middlewareParams?.idempotent)
     const rawKey = request.headers.get('Idempotency-Key')
+
     if (rawKey === null) {
       if (opts.required)
         throw new HttpError(400, 'Missing required Idempotency-Key header.')
+
       return
     }
 

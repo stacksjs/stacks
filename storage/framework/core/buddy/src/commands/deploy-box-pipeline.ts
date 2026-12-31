@@ -49,6 +49,7 @@ export function resolveDeployPipeline(provider: string, mode: DeploymentMode): D
     return 'box'
   if (provider === 'aws' && mode === 'server')
     return 'box'
+
   return 'cloudformation'
 }
 
@@ -82,6 +83,7 @@ export function awsBoxDeployProblem(config: { cloud?: { attachTo?: unknown } } |
   const attachTo = config?.cloud?.attachTo
   if (typeof attachTo === 'string' && attachTo)
     return `cloud.attachTo ('${attachTo}') is not supported for the aws provider yet: attaching resolves the shared box through the Hetzner API. Remove attachTo to give this project its own EC2 instance, or deploy it with cloud.provider 'hetzner' or 'ssh'.`
+
   return undefined
 }
 
@@ -100,6 +102,7 @@ export function awsCredentialSource(
     return `the '${env.AWS_PROFILE}' profile`
   if (credentialsFileExists)
     return '~/.aws/credentials'
+
   return undefined
 }
 
@@ -166,6 +169,7 @@ export function driverBoxRemote(
     const instance = result.perInstance.find(entry => entry.instanceId === target.id) ?? result.perInstance[0]
     if (!result.success || !instance || instance.status.toLowerCase() !== 'success')
       throw new Error(instance?.error || result.error || `remote command on ${target.id} ended ${instance?.status ?? 'without a result'}`)
+
     return instance.output ?? ''
   }
 

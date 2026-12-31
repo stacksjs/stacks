@@ -20,6 +20,7 @@ interface StoredEnvelope {
 
 function printPayload(raw: string): void {
   let envelope: StoredEnvelope
+
   try {
     envelope = JSON.parse(raw) as StoredEnvelope
   }
@@ -37,6 +38,7 @@ function printPayload(raw: string): void {
     console.log(`│ Backoff:    ${JSON.stringify(backoffConfig).substring(0, 50).padEnd(50)} │`)
   else if (backoff !== undefined)
     console.log(`│ Backoff:    ${JSON.stringify(backoff).substring(0, 50).padEnd(50)} │`)
+
   if (envelope.encrypted) {
     console.log(`│ ${'Parameters: encrypted'.padEnd(62)} │`)
     return
@@ -111,9 +113,11 @@ try {
     // Display exception with word wrap
     const exception = job.exception || 'Unknown error'
     const lines = exception.match(/.{1,62}/g) || [exception]
+
     for (const line of lines.slice(0, 20)) {
       console.log(`│ ${line.padEnd(62)} │`)
     }
+
     if (lines.length > 20) {
       console.log(`│ ... (${lines.length - 20} more lines)`.padEnd(64) + ' │')
     }
@@ -150,6 +154,7 @@ try {
 
     const now = Math.floor(Date.now() / 1000)
     let status = 'Pending'
+
     if (job.reserved_at) {
       status = 'Processing'
     }
@@ -208,6 +213,7 @@ catch (error) {
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)
   }
+
   await log.error('Failed to inspect job', error)
   process.exit(1)
 }

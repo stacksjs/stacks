@@ -57,6 +57,7 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
     actor: string
     nowMs?: number
   }): KeyTransparencyEntry {
+
     const prev = entries.length > 0 ? entries[entries.length - 1]! : null
     const publicKeySha256 = /^[a-f0-9]{64}$/i.test(input.publicKeyPemOrFingerprint.trim())
       ? input.publicKeyPemOrFingerprint.trim().toLowerCase()
@@ -91,15 +92,18 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
     }
 
     let anchorMatched = !trustedAnchor
+
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!
       if (e.epoch !== i + 1 || e.previousEntryHash !== expectedPrev) {
         return { valid: false, epochCount: entries.length, latestEpoch: entries[entries.length - 1]?.epoch ?? 0, equivocationDetected: true, brokenAtEpoch: e.epoch }
       }
+
       const { entryHash, ...base } = e
       if (hashEntry(base) !== entryHash) {
         return { valid: false, epochCount: entries.length, latestEpoch: entries[entries.length - 1]?.epoch ?? 0, equivocationDetected: true, brokenAtEpoch: e.epoch }
       }
+
       if (trustedAnchor && e.epoch === trustedAnchor.epoch) {
         if (e.entryHash !== trustedAnchor.entryHash) {
           equivocationDetected = true
@@ -108,6 +112,7 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
           anchorMatched = true
         }
       }
+
       expectedPrev = entryHash
     }
 
@@ -125,12 +130,14 @@ export function createKeyTransparencyLog(initialEntries: KeyTransparencyEntry[] 
 
   function currentKeyFor(entityId: string): KeyTransparencyEntry | null {
     const target = entityId.trim()
+
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i]!
       if (entry.entityId === target) {
         return entry.action === 'revoke' ? null : entry
       }
     }
+
     return null
   }
 

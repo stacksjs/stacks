@@ -22,6 +22,7 @@ export default new Action({
     catch (error) {
       if (error instanceof shippings.licenses.LicenseKeyInputError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
   },

@@ -18,14 +18,17 @@ const PRIVATE_BUNDLE_ID = 'dev.stacks.testing.chrome'
 /** The Chrome to drive: `CHROME_PATH`, else the first installed one found. Null when there is none. */
 export function findChrome(): string | null {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH
+
   if (process.platform === 'darwin') {
     const found = MAC_CHROMES.find(path => existsSync(path))
     if (found) return found
   }
+
   for (const name of PATH_CHROMES) {
     const found = Bun.which(name)
     if (found) return found
   }
+
   return null
 }
 
@@ -44,6 +47,7 @@ function plist(info: string, command: string): { ok: boolean, out: string } {
 export function chromeHasUpdater(executable: string): boolean {
   const app = appBundleOf(executable)
   if (!app || process.platform !== 'darwin') return false
+
   const info = join(app, 'Contents/Info.plist')
   return existsSync(info) && UPDATER_KEYS.some(key => plist(info, `Print :${key}`).ok)
 }
@@ -60,16 +64,21 @@ export interface PreparedChrome {
 /** Postorder, without following symlinks: nested frameworks must be sealed before their parents. */
 function frameworkVersions(directory: string): { path: string, identifier: string }[] {
   const result: { path: string, identifier: string }[] = []
+
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
+
     const child = join(directory, entry.name)
     result.push(...frameworkVersions(child))
     if (!entry.name.endsWith('.framework') || !existsSync(join(child, 'Versions'))) continue
+
     const identifier = plist(join(child, 'Resources/Info.plist'), 'Print :CFBundleIdentifier')
     if (!identifier.ok || !identifier.out) throw new Error(`Framework has no signing identifier: ${child}`)
+
     for (const version of readdirSync(join(child, 'Versions'), { withFileTypes: true }).filter(item => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name)))
       result.push({ path: join(child, 'Versions', version.name), identifier: identifier.out })
   }
+
   return result
 }
 
@@ -88,21 +97,26 @@ function frameworkVersions(directory: string): { path: string, identifier: strin
  */
 function supersededFrameworkVersions(directory: string): string[] {
   const result: string[] = []
+
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
+
     const child = join(directory, entry.name)
     result.push(...supersededFrameworkVersions(child))
     const versions = join(child, 'Versions')
     if (!entry.name.endsWith('.framework') || !existsSync(versions)) continue
+
     let current: string
     try { current = basename(readlinkSync(join(versions, 'Current'))) }
     catch { continue }
     if (!existsSync(join(versions, current))) continue
+
     for (const version of readdirSync(versions, { withFileTypes: true })) {
       if (version.isDirectory() && version.name !== current)
         result.push(join(versions, version.name))
     }
   }
+
   return result
 }
 
@@ -149,6 +163,7 @@ function verifiedUnchanged(app: string): boolean {
 /** Record that `app`, as it is now, passed strict verification. Written whole or not at all. */
 function recordVerified(app: string): void {
   const pending = `${stampOf(app)}.${process.pid}`
+
   try {
     writeFileSync(pending, `${STAMP_FORMAT}\n${bundleFingerprint(app)}\n`)
     renameSync(pending, stampOf(app))
@@ -163,6 +178,7 @@ function recordVerified(app: string): void {
 function trustedCopy(app: string): boolean {
   if (verifiedUnchanged(app)) return true
   if (!validSignature(app)) return false
+
   recordVerified(app)
   return true
 }
@@ -181,9 +197,11 @@ function trustedCopy(app: string): boolean {
  */
 export function prepareMacChrome(options: { source?: string, directory?: string } = {}): PreparedChrome {
   if (process.platform !== 'darwin') throw new Error('prepareMacChrome is for macOS; elsewhere launch Chrome as installed')
+
   const source = options.source ?? MAC_CHROMES[0]!
   const sourceApp = appBundleOf(source)
   if (!sourceApp || !existsSync(sourceApp)) throw new Error(`No Chrome app bundle at ${source}`)
+
   const sourceInfo = join(sourceApp, 'Contents/Info.plist')
   const version = plist(sourceInfo, 'Print :CFBundleShortVersionString').out || 'unknown'
   const executableName = plist(sourceInfo, 'Print :CFBundleExecutable').out || 'Google Chrome'
@@ -192,6 +210,7 @@ export function prepareMacChrome(options: { source?: string, directory?: string 
   const candidates = existsSync(directory) ? readdirSync(directory, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && (entry.name === 'Chrome.app' || (entry.name.startsWith('Chrome-') && entry.name.endsWith('.app'))))
     .map(entry => join(directory, entry.name)).sort() : []
+
   for (const candidate of candidates) {
     const executable = join(candidate, 'Contents/MacOS', executableName), info = join(candidate, 'Contents/Info.plist')
     // A copy made before superseded versions were left out still verifies,
@@ -211,6 +230,7 @@ export function prepareMacChrome(options: { source?: string, directory?: string 
     const result = Bun.spawnSync(command, { stdout: 'pipe', stderr: 'pipe' })
     if (result.exitCode !== 0) throw new Error(`${what} failed: ${result.stderr.toString().trim()}`)
   }
+
   try {
     run(['/bin/cp', '-cR', sourceApp, staged], 'Cloning Chrome')
     // The clone keeps the installed app's extended attributes (Finder info,
@@ -236,6 +256,7 @@ export function prepareMacChrome(options: { source?: string, directory?: string 
     try { renameSync(staged, destination) }
     catch (error) {
       if (destination !== app || !['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+
       destination = join(directory, `Chrome-${basename(staging)}.app`)
       renameSync(staged, destination)
     }

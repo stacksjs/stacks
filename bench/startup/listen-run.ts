@@ -31,6 +31,7 @@ export async function runListenBenchmark(args = process.argv.slice(2)): Promise<
     })
     samples.push({ ...scheduled, ...measurement })
   }
+
   validatePairedSamples(samples, options.pairs)
   const verified = await verifyStartupContext(context)
   const result = {

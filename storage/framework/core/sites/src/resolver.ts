@@ -29,6 +29,7 @@ export function normalizeHost(raw: string | null | undefined): string {
     const close = host.indexOf(']')
     if (close === -1)
       return ''
+
     host = host.slice(0, close + 1)
   }
   else {
@@ -76,6 +77,7 @@ export function classifyHost(host: string, options: Pick<ResolvedSitesOptions, '
     // belongs to the platform.
     if (sub && !sub.includes('.') && sub !== 'www')
       return { kind: 'subdomain', subdomain: sub }
+
     return { kind: 'platform' }
   }
 
@@ -86,6 +88,7 @@ function normalizeIp(ip: string): string {
   const trimmed = ip.trim().toLowerCase()
   if (trimmed.startsWith('::ffff:'))
     return trimmed.slice(7)
+
   return trimmed
 }
 
@@ -93,15 +96,20 @@ function parseIpv4(ip: string): number | null {
   const parts = ip.split('.')
   if (parts.length !== 4)
     return null
+
   let value = 0
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const octet = Number(part)
     if (octet < 0 || octet > 255)
       return null
+
     value = ((value << 8) | octet) >>> 0
   }
+
   return value
 }
 
@@ -114,10 +122,12 @@ function matchesTrustedProxy(remoteAddress: string, entry: string): boolean {
     return true
 
   const slash = target.indexOf('/')
+
   if (slash !== -1) {
     const netIp = parseIpv4(target.slice(0, slash))
     const peerIp = parseIpv4(peer)
     const prefix = Number(target.slice(slash + 1))
+
     if (netIp !== null && peerIp !== null && Number.isInteger(prefix) && prefix >= 0 && prefix <= 32) {
       const mask = prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0
       return (peerIp & mask) === (netIp & mask)
@@ -142,6 +152,7 @@ export function requestHost(
   remoteAddress?: string | null,
 ): string {
   let allowForwarded = Boolean(options.trustProxyHost)
+
   if (allowForwarded && options.trustedProxies && options.trustedProxies.length > 0) {
     allowForwarded = Boolean(
       remoteAddress && options.trustedProxies.some(proxy => matchesTrustedProxy(remoteAddress, proxy)),
@@ -150,8 +161,10 @@ export function requestHost(
 
   if (allowForwarded) {
     const forwarded = headers.get('x-forwarded-host')
+
     if (forwarded) {
       const hops = forwarded.split(',').map(part => part.trim()).filter(Boolean)
+
       if (hops.length > 0) {
         const rawHops = options.trustedProxyHops ?? 1
         const trustedHops = Number.isFinite(rawHops) ? Math.max(1, Math.floor(rawHops)) : 1
@@ -254,10 +267,12 @@ const cacheState = ((globalThis as Record<symbol, unknown>)[CACHE_STATE_KEY]
 
 function storeIdentity(store: SiteStore): number {
   let id = cacheState.storeIds.get(store)
+
   if (id === undefined) {
     id = cacheState.nextStoreId++
     cacheState.storeIds.set(store, id)
   }
+
   return id
 }
 
@@ -275,14 +290,17 @@ export function clearSiteCache(): void {
 function evictIfNeeded<V extends { expiresAt: number }>(map: Map<string, V>, maxEntries: number, now: number): void {
   if (map.size < maxEntries)
     return
+
   for (const [key, entry] of map) {
     if (entry.expiresAt <= now)
       map.delete(key)
   }
+
   while (map.size >= maxEntries) {
     const oldest = map.keys().next().value
     if (oldest === undefined)
       break
+
     map.delete(oldest)
   }
 }
@@ -293,6 +311,7 @@ function setPositiveCache(cacheKey: string, site: SiteContext, ttlSeconds: numbe
     negativeCache.delete(cacheKey)
     return
   }
+
   const now = Date.now()
   negativeCache.delete(cacheKey)
   evictIfNeeded(positiveCache, MAX_POSITIVE_CACHE_ENTRIES, now)
@@ -306,6 +325,7 @@ function setNegativeCache(cacheKey: string, ttlSeconds: number): void {
     negativeCache.delete(cacheKey)
     return
   }
+
   const now = Date.now()
   positiveCache.delete(cacheKey)
   evictIfNeeded(negativeCache, MAX_NEGATIVE_CACHE_ENTRIES, now)
@@ -339,6 +359,7 @@ export async function resolveSiteByHost(
 
   if (cacheEnabled) {
     const pos = positiveCache.get(cacheKey)
+
     if (pos) {
       if (pos.expiresAt > now) {
         // Refresh LRU recency on hit.
@@ -346,16 +367,19 @@ export async function resolveSiteByHost(
         positiveCache.set(cacheKey, pos)
         return structuredClone(pos.site)
       }
+
       positiveCache.delete(cacheKey)
     }
 
     const neg = negativeCache.get(cacheKey)
+
     if (neg) {
       if (neg.expiresAt > now) {
         negativeCache.delete(cacheKey)
         negativeCache.set(cacheKey, neg)
         return null
       }
+
       negativeCache.delete(cacheKey)
     }
   }

@@ -24,13 +24,16 @@ import { db } from './utils'
 /** Every table backing a model with `billable: true`, userland and framework defaults alike. */
 export async function findBillableTables(dirs: string[] = [path.userModelsPath(), path.frameworkPath('defaults/app/Models')]): Promise<string[]> {
   const tables = new Set<string>()
+
   for (const dir of dirs) {
     for (const { filePath, model } of await loadModelsFrom(dir)) {
       if (!model.traits?.billable)
         continue
+
       tables.add(getTableName(model, filePath) as unknown as string)
     }
   }
+
   return [...tables]
 }
 
@@ -47,12 +50,14 @@ export function billableColumnSql(table: string): string {
  */
 export async function ensureBillableColumns(options: { verbose?: boolean } = {}): Promise<{ success: boolean, error?: string }> {
   let tables: string[]
+
   try {
     tables = await findBillableTables()
   }
   catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
+
   for (const table of tables) {
     try {
       await db.unsafe(billableColumnSql(table)).execute()
@@ -64,5 +69,6 @@ export async function ensureBillableColumns(options: { verbose?: boolean } = {})
         log.debug(`[billable-columns] Skipped (already applied or ${table} missing): stripe_id`)
     }
   }
+
   return { success: true }
 }

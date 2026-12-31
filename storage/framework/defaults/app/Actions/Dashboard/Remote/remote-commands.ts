@@ -186,11 +186,14 @@ function sshConnectionArgv(host: RemoteHost, knownHostsPath: string): string[] {
   if (host.port !== undefined) {
     if (!Number.isSafeInteger(host.port) || host.port < 1 || host.port > 65_535)
       throw new RemoteCommandError('Configured host port must be an integer between 1 and 65535.', 422)
+
     argv.push('-p', String(host.port))
   }
+
   if (host.identityFile) {
     if (host.identityFile.startsWith('-') || /[\u0000-\u001f\u007f]/.test(host.identityFile))
       throw new RemoteCommandError('Configured host identityFile is invalid.', 422)
+
     argv.push('-i', host.identityFile, '-o', 'IdentitiesOnly=yes')
   }
 
@@ -211,6 +214,7 @@ export function resolveHost(hosts: readonly RemoteHost[], key: unknown): RemoteH
   const host = hosts.find(entry => entry.key === key)
   if (!host)
     throw new RemoteCommandError(`No configured host named "${key}".`, 404)
+
   assertSafeSshPart(host.user, 'user')
   assertSafeSshPart(host.host, 'hostname')
 
@@ -274,6 +278,7 @@ export async function authorize(
 export function clampOutput(value: string, limit: number = DEFAULT_MAX_OUTPUT): string {
   if (value.length <= limit)
     return value
+
   return `${value.slice(0, limit)}\n… output truncated at ${limit} characters`
 }
 
@@ -283,6 +288,7 @@ export function normalizeTimeout(value: number | undefined): number {
     return DEFAULT_TIMEOUT_MS
   if (!Number.isFinite(value) || value <= 0)
     throw new RemoteCommandError('The timeout must be a positive number of milliseconds.', 422)
+
   return Math.min(value, MAX_TIMEOUT_MS)
 }
 

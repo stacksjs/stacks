@@ -9,6 +9,7 @@ export function giftCardInputError(request: RequestInstance): Response | undefin
   ], ['customer_id'])
   if (conflict)
     return conflict
+
   for (const field of ['initial_balance', 'initialBalance', 'current_balance', 'currentBalance']) {
     const value = request.get<unknown>(field)
     if (value === null || value === '')

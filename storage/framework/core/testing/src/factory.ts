@@ -135,18 +135,22 @@ function tagModelRecord<T extends object>(record: T, modelName: string): T {
       writable: true,
     })
   }
+
   return record
 }
 
 function detectModelName(record: RowAttributes): string | undefined {
   if (!record || typeof record !== 'object')
     return undefined
+
   const tagged = (record as Record<symbol, unknown>)[FACTORY_MODEL_SYMBOL]
   if (typeof tagged === 'string' && tagged.length > 0)
     return tagged
+
   const ctorName = record.constructor?.name
   if (ctorName && ctorName !== 'Object')
     return ctorName
+
   return undefined
 }
 
@@ -154,10 +158,13 @@ function resolveForeignKeyName(foreignKeyOrRelation: string | undefined, targetM
   if (foreignKeyOrRelation) {
     if (foreignKeyOrRelation.endsWith('_id'))
       return foreignKeyOrRelation
+
     return `${snakeCase(foreignKeyOrRelation)}_id`
   }
+
   if (targetModelName)
     return `${snakeCase(targetModelName)}_id`
+
   throw new Error(
     'Unable to infer foreign key column name. Pass an explicit foreignKey (e.g. `.for(parent, "user_id")`) or create the parent via `factory(...)`.',
   )
@@ -166,6 +173,7 @@ function resolveForeignKeyName(foreignKeyOrRelation: string | undefined, targetM
 function resolveChildForeignKey(relationshipOrForeignKey: string | undefined, parentModelName: string): string {
   if (relationshipOrForeignKey && relationshipOrForeignKey.endsWith('_id'))
     return relationshipOrForeignKey
+
   return `${snakeCase(parentModelName)}_id`
 }
 
@@ -207,10 +215,12 @@ export function defineFactoryState<T extends object = RowAttributes>(
   state: Partial<T> | FactoryStateFn<T>,
 ): void {
   let map = namedStates.get(modelName)
+
   if (!map) {
     map = new Map()
     namedStates.set(modelName, map)
   }
+
   map.set(stateName, state as Partial<RowAttributes> | FactoryStateFn<never>)
 }
 
@@ -333,6 +343,7 @@ export class FactoryBuilder<
   sequence(...items: FactorySequenceItem<T>[]): FactoryBuilder<T, TMany> {
     if (items.length === 0)
       return this.clone({})
+
     return this.clone({ sequences: [...this.cfg.sequences, items] })
   }
 
@@ -397,6 +408,7 @@ export class FactoryBuilder<
   ): FactoryBuilder<T, TMany> {
     const list = Array.isArray(models) ? models : [models]
     const next = cloneRecycledMap(this.cfg.recycled)
+
     for (const model of list) {
       const resolvedName = modelName ?? detectModelName(model)
       if (!resolvedName) {
@@ -405,10 +417,12 @@ export class FactoryBuilder<
           + 'Pass models created by factory() or specify `recycle(model, "User")`.',
         )
       }
+
       const pool = next.get(resolvedName) ?? []
       pool.push(model)
       next.set(resolvedName, pool)
     }
+
     return this.clone({ recycled: next })
   }
 
@@ -425,21 +439,26 @@ export class FactoryBuilder<
   private resolveTableName(): string {
     if (this.cfg.tableOverride)
       return this.cfg.tableOverride
+
     const registered = customFactories.get(this.cfg.modelName)
     if (registered?.table)
       return registered.table
+
     return defaultTableName(this.cfg.modelName)
   }
 
   private async buildRawRecords(count: number): Promise<T[]> {
     assertPositiveCount(count)
     const registered = customFactories.get(this.cfg.modelName)
+
     if (registered) {
       const rows: T[] = []
+
       for (let i = 0; i < count; i++) {
         const built = await registered.definition(i)
         rows.push({ ...built } as T)
       }
+
       return rows
     }
 
@@ -459,12 +478,14 @@ export class FactoryBuilder<
     if (parent instanceof FactoryBuilder) {
       const fk = resolveForeignKeyName(foreignKey, parent.modelName)
       const recycledPool = this.cfg.recycled.get(parent.modelName)
+
       if (recycledPool && recycledPool.length > 0) {
         const chosen = recycledPool[index % recycledPool.length]!
         return { [fk]: chosen.id }
       }
 
       let resolvedParent = createdParentCache.get(relation)
+
       if (!resolvedParent) {
         const parentWithRecycle = this.propagateRecycleTo(parent)
         const createdParent = (persistParents
@@ -473,6 +494,7 @@ export class FactoryBuilder<
         resolvedParent = createdParent
         createdParentCache.set(relation, createdParent)
       }
+
       return { [fk]: resolvedParent.id }
     }
 
@@ -486,12 +508,15 @@ export class FactoryBuilder<
     extraModels: Array<{ modelName: string, record: RowAttributes }> = [],
   ): FactoryBuilder<U, M> {
     let next: FactoryBuilder<U, M> = target
+
     for (const [name, records] of this.cfg.recycled.entries()) {
       next = next.recycle(records, name)
     }
+
     for (const extra of extraModels) {
       next = next.recycle(extra.record, extra.modelName)
     }
+
     return next
   }
 
@@ -518,6 +543,7 @@ export class FactoryBuilder<
               + `Register it with defineFactoryState('${this.cfg.modelName}', '${stateInput}', ...).`,
             )
           }
+
           const patch = typeof registeredState === 'function'
             ? await registeredState({ ...row } as never, i)
             : registeredState
@@ -570,6 +596,7 @@ export class FactoryBuilder<
 
   private async insertRow(table: string, row: RowAttributes): Promise<T> {
     const registered = customFactories.get(this.cfg.modelName)
+
     if (registered?.insert) {
       const inserted = await registered.insert(table, row)
       return tagModelRecord(inserted as T, this.cfg.modelName)
@@ -652,6 +679,7 @@ export class FactoryBuilder<
     if (this.cfg.desiredCount !== null) {
       return (await this.makeMany(this.cfg.desiredCount, overrides)) as TMany extends true ? T[] : T
     }
+
     const rows = await this.buildRecords(1, overrides, false)
     return rows[0]! as TMany extends true ? T[] : T
   }
@@ -670,6 +698,7 @@ export class FactoryBuilder<
     if (this.cfg.desiredCount !== null) {
       return (await this.createMany(this.cfg.desiredCount, overrides)) as TMany extends true ? T[] : T
     }
+
     const rows = await this.createMany(1, overrides)
     return rows[0]! as TMany extends true ? T[] : T
   }
@@ -714,6 +743,7 @@ export function factory<K extends keyof FactoryModels & string>(
 export function factory<T extends object = RowAttributes>(
   modelName: FactoryModelName,
 ): FactoryBuilder<T, false>
+
 export function factory<T extends object = RowAttributes>(modelName: string): FactoryBuilder<T, false> {
   return new FactoryBuilder<T, false>(modelName)
 }

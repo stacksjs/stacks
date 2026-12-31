@@ -22,6 +22,7 @@ interface UseTimeoutOptions {
  */
 export function useTimeout(interval?: number, options?: { controls: true, immediate?: boolean }): UseTimeoutControls
 export function useTimeout(interval?: number, options?: { controls?: false, immediate?: boolean }): Ref<boolean>
+
 export function useTimeout(interval: number = 1000, options: UseTimeoutOptions = {}): Ref<boolean> | UseTimeoutControls {
   const { controls = false, immediate = true } = options
   const ready = ref(false)
@@ -32,6 +33,7 @@ export function useTimeout(interval: number = 1000, options: UseTimeoutOptions =
       clearTimeout(timeoutId)
       timeoutId = null
     }
+
     ready.value = false
   }
 

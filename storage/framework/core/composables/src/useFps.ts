@@ -18,6 +18,7 @@ export function useFps(every: number = 10): Ref<number> {
 
   function loop(): void {
     ticks++
+
     if (ticks >= every) {
       const now = performance.now()
       const diff = now - last
@@ -25,6 +26,7 @@ export function useFps(every: number = 10): Ref<number> {
       last = now
       ticks = 0
     }
+
     rafId = requestAnimationFrame(loop)
   }
 

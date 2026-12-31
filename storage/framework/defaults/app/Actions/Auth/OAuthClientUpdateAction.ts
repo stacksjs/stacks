@@ -73,6 +73,7 @@ export default new Action({
     catch (error) {
       if (error instanceof OAuthClientRegistrationError)
         return response.json({ message: error.message }, { status: 422 })
+
       throw error
     }
   },

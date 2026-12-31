@@ -140,12 +140,15 @@ export function productWritePayload(form: ProductFormFields, currency: string): 
 function value(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
+
   for (const key of keys) {
     const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== null && result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -158,6 +161,7 @@ function optionalText(input: unknown, source: string, field: string): string {
     return ''
   if (typeof input !== 'string')
     throw recordError(source, field, 'a string or null')
+
   return input.trim()
 }
 
@@ -165,6 +169,7 @@ function requiredText(input: unknown, source: string, field: string): string {
   const result = optionalText(input, source, field)
   if (!result)
     throw recordError(source, field, 'a non-empty string')
+
   return result
 }
 
@@ -175,6 +180,7 @@ function identifier(input: unknown, source: string, field = 'id'): string {
     return String(input)
   if (typeof input === 'bigint' && input > 0)
     return String(input)
+
   throw recordError(source, field, 'a positive integer or non-empty string')
 }
 
@@ -190,6 +196,7 @@ function number(input: unknown, source: string, field: string, options: { min?: 
     throw recordError(source, field, `at least ${options.min}`)
   if (options.max !== undefined && result > options.max)
     throw recordError(source, field, `at most ${options.max}`)
+
   return result
 }
 
@@ -202,6 +209,7 @@ function boolean(input: unknown, source: string, field: string): boolean {
     return true
   if (input === false || input === 0 || input === '0' || input === 'false')
     return false
+
   throw recordError(source, field, 'a boolean')
 }
 
@@ -216,6 +224,7 @@ function stringArray(input: unknown, source: string, field: string): string[] {
       throw recordError(source, field, 'a JSON string array')
     if (!parsed.every(item => typeof item === 'string'))
       throw recordError(source, field, 'a JSON string array')
+
     return parsed.map(item => item.trim()).filter(Boolean)
   }
   catch (error) {
@@ -234,6 +243,7 @@ function stringRecord(input: unknown, source: string, field: string): Record<str
     return {}
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(raw)
   }
@@ -243,12 +253,14 @@ function stringRecord(input: unknown, source: string, field: string): Record<str
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
     throw recordError(source, field, 'a valid JSON object')
+
   const entries = Object.entries(parsed)
   if (!entries.every(([, result]) =>
     result === null || ['string', 'number', 'boolean'].includes(typeof result),
   )) {
     throw recordError(source, field, 'a JSON object containing primitive values')
   }
+
   return Object.fromEntries(entries.map(([key, result]) => [key, result === null ? '' : String(result)]))
 }
 
@@ -260,15 +272,18 @@ export function normalizeCommerceCurrency(input: unknown): string {
   const currency = requiredText(input, 'Commerce configuration', 'currency').toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency))
     throw recordError('Commerce configuration', 'currency', 'a three-letter currency code')
+
   return currency
 }
 
 export function countProductRelations(records: readonly unknown[]): Map<string, number> {
   const counts = new Map<string, number>()
+
   for (const [index, record] of records.entries()) {
     const productId = identifier(value(record, 'product_id', 'productId'), `Product relation ${index + 1}`, 'product_id')
     counts.set(productId, (counts.get(productId) || 0) + 1)
   }
+
   return counts
 }
 

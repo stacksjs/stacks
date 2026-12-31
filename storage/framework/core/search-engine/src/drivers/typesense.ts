@@ -135,6 +135,7 @@ async function request<T>(method: string, path: string, body?: unknown, init: { 
   }
 
   if (res.status === 204) return undefined as T
+
   return await res.json() as T
 }
 
@@ -165,18 +166,22 @@ function convertToFilterBy(filter: SearchFilter | undefined): string | undefined
     // ("Numerical field has an invalid comparator", "must be `true` or `false`").
     if (typeof value === 'boolean' || typeof value === 'bigint' || (typeof value === 'number' && Number.isFinite(value)))
       return String(value)
+
     const str = String(value)
     // Typesense backtick-quoted literals do not support backslash escaping of
     // backticks; reject backticks and control characters to prevent filter breakout.
     if (/[`\r\n\0]/.test(str))
       throw new TypeError(`[search/typesense] Filter value contains disallowed backtick or control character`)
+
     return `\`${str}\``
   }
+
   const parts: string[] = []
 
   for (const [key, value] of Object.entries(filter)) {
     assertSafeField('typesense', key)
     if (value == null || value === '') continue
+
     parts.push(Array.isArray(value) ? `${key}:=[${value.map(quote).join(',')}]` : `${key}:=${quote(value)}`)
   }
 
@@ -203,6 +208,7 @@ function inferFieldType(value: unknown): string {
       return 'bool[]'
     if (typeof first === 'number')
       return Number.isInteger(first) ? 'int64[]' : 'float[]'
+
     return 'string[]'
   }
 
@@ -238,20 +244,24 @@ const indexSettings = new Map<string, Settings>()
 
 function rememberSettings(index: string, settings?: Settings): Settings {
   const merged: Settings = { ...indexSettings.get(index) }
+
   for (const [key, value] of Object.entries(settings ?? {})) {
     if (value !== undefined)
       (merged as Record<string, unknown>)[key] = value
   }
+
   indexSettings.set(index, merged)
   return merged
 }
 
 function attributeNames(list: Settings['searchableAttributes'] | Settings['filterableAttributes'] | undefined | null): string[] {
   const names: string[] = []
+
   for (const entry of list ?? []) {
     if (typeof entry === 'string') names.push(entry)
     else names.push(...entry.attributePatterns)
   }
+
   return names
 }
 
@@ -266,14 +276,17 @@ function attributeNames(list: Settings['searchableAttributes'] | Settings['filte
  */
 function mergeSample(docs: Record<string, unknown>[]): Record<string, unknown> {
   const sample: Record<string, unknown> = {}
+
   for (const doc of docs) {
     for (const [key, value] of Object.entries(doc)) {
       if (value == null) continue
+
       const current = sample[key]
       if (current === undefined || (Array.isArray(current) && current.length === 0 && Array.isArray(value) && value.length > 0))
         sample[key] = value
     }
   }
+
   return sample
 }
 
@@ -306,6 +319,7 @@ async function fetchCollection(indexName: string): Promise<TypesenseCollection |
     // node down - used to be read the same way, and the create that followed
     // failed with a message about the collection already existing.
     if (isNotFound(error)) return undefined
+
     throw error
   }
 }
@@ -344,6 +358,7 @@ function schemaPatch(existing: TypesenseField[], sample: Record<string, unknown>
 
   for (const field of existing) {
     if (field.name === 'id' || field.name.includes('*')) continue
+
     const facet = filterableDeclared ? filterable.includes(field.name) : Boolean(field.facet)
     const sort = sortable.includes(field.name) ? true : field.sort
     if (facet !== Boolean(field.facet) || sort !== field.sort)
@@ -352,6 +367,7 @@ function schemaPatch(existing: TypesenseField[], sample: Record<string, unknown>
 
   for (const [name, value] of Object.entries(sample)) {
     if (name === 'id' || known.has(name)) continue
+
     patch.push(fieldFor(name, value, settings))
   }
 
@@ -378,6 +394,7 @@ const declaredReady = new Set<string>()
 
 async function ensureDeclaredCollection(indexName: string, schema: SearchCollectionSchema): Promise<void> {
   if (declaredReady.has(indexName)) return
+
   if (!await fetchCollection(indexName))
     await request('POST', '/collections', collectionFromSchema(indexName, schema))
   declaredReady.add(indexName)
@@ -391,6 +408,7 @@ async function writeToCollection<T>(indexName: string, write: () => Promise<T>):
   catch (error) {
     const schema = declaredSchemas.get(indexName)
     if (!schema || !isNotFound(error)) throw error
+
     declaredReady.delete(indexName)
     await ensureDeclaredCollection(indexName, schema)
     return await write()
@@ -401,9 +419,11 @@ async function writeToCollection<T>(indexName: string, write: () => Promise<T>):
 export function collectionFromSchema(name: string, schema: SearchCollectionSchema): Record<string, unknown> {
   const fields = schema.fields.map((field) => {
     const out: Record<string, unknown> = { name: field.name, type: field.type }
+
     for (const key of ['facet', 'index', 'sort', 'optional', 'infix', 'locale', 'store'] as const) {
       if (field[key] !== undefined) out[key] = field[key]
     }
+
     return out
   })
   const collection: Record<string, unknown> = { name, fields }
@@ -423,6 +443,7 @@ export function collectionFromSchema(name: string, schema: SearchCollectionSchem
 async function ensureCollection(indexName: string, docs?: Record<string, unknown>[], settings?: Settings): Promise<void> {
   const effective = rememberSettings(indexName, settings)
   const declared = declaredSchemas.get(indexName)
+
   if (declared) {
     await ensureDeclaredCollection(indexName, declared)
     return
@@ -442,6 +463,7 @@ async function ensureCollection(indexName: string, docs?: Record<string, unknown
     return
 
   const fieldNames = new Set<string>(['id'])
+
   for (const name of [
     ...attributeNames(effective.searchableAttributes),
     ...attributeNames(effective.filterableAttributes),
@@ -467,8 +489,10 @@ async function ensureCollection(indexName: string, docs?: Record<string, unknown
  */
 function normalizeDocument(doc: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(doc)) {
     if (value == null) continue
+
     if (key === 'id' || typeof value === 'bigint') {
       out[key] = String(value)
     }
@@ -476,6 +500,7 @@ function normalizeDocument(doc: Record<string, unknown>): Record<string, unknown
       out[key] = value
     }
   }
+
   if (doc.id != null && out.id == null) out.id = String(doc.id)
   return out
 }
@@ -483,6 +508,7 @@ function normalizeDocument(doc: Record<string, unknown>): Record<string, unknown
 function queryByFrom(params: SearchEngineSearchParams): string | undefined {
   const raw = params.queryBy ?? params.query_by
   if (raw == null) return undefined
+
   return (Array.isArray(raw) ? raw.join(',') : String(raw)) || undefined
 }
 
@@ -514,6 +540,7 @@ function combineFilterBy(rawFilterBy: string | undefined, structuredFilter: Sear
   const structured = convertToFilterBy(structuredFilter)
   if (raw && structured)
     return `(${raw}) && (${structured})`
+
   return raw || structured
 }
 
@@ -522,16 +549,19 @@ function typesenseGeoFilter(geo: ResolvedGeo): string | undefined {
   const clauses: string[] = []
   if (geo.near && geo.radiusKm)
     clauses.push(`${geo.field}:(${geo.near.lat}, ${geo.near.lng}, ${geo.radiusKm} km)`)
+
   if (geo.box) {
     const [south, west, north, east] = geo.box
     clauses.push(`${geo.field}:(${north}, ${west}, ${north}, ${east}, ${south}, ${east}, ${south}, ${west})`)
   }
+
   return clauses.length ? clauses.join(' && ') : undefined
 }
 
 /** The distance sort rule, with the precision bucket when one is asked for. */
 function typesenseGeoSort(geo: ResolvedGeo): string | undefined {
   if (!geo.sort || !geo.near) return undefined
+
   const precision = geo.precisionKm ? `, precision: ${geo.precisionKm}km` : ''
   return `${geo.field}(${geo.near.lat}, ${geo.near.lng}${precision}):${geo.sort}`
 }
@@ -542,6 +572,7 @@ function passThroughValue(key: string, value: unknown): string {
     return value.map(v => passThroughValue(key, v)).join(',')
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint')
     return String(value)
+
   throw new TypeError(`[search/typesense] search parameter \`${key}\` must be a string, number, boolean or a list of them, got ${JSON.stringify(value)}`)
 }
 
@@ -610,6 +641,7 @@ function buildSearchParameters(index: string, params: SearchEngineSearchParams, 
   for (const [key, value] of Object.entries(params)) {
     if (PORTABLE_KEYS.has(key) || value === undefined || value === null)
       continue
+
     parameters[key] = passThroughValue(key, value)
   }
 
@@ -653,11 +685,14 @@ function toHit(hit: TypesenseHit): SearchHit {
   const highlightData = highlights ?? highlight
   if (highlightData !== undefined) meta.highlights = highlightData
   const raw: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries({ text_match, text_match_info, geo_distance_meters, highlight, highlights, ...rest })) {
     if (value !== undefined) raw[key] = value
   }
+
   if (Object.keys(raw).length === 0)
     return { ...document }
+
   meta.raw = raw
   return { ...document, _meta: meta }
 }
@@ -679,6 +714,7 @@ function toSearchResponse(result: TypesenseSearchResult, query: string, limit: n
     offset,
     estimatedTotalHits: result.found ?? hits.length,
   }
+
   if (result.facet_counts) {
     response.facetCounts = result.facet_counts.map(facet => ({
       field: facet.field_name,
@@ -686,6 +722,7 @@ function toSearchResponse(result: TypesenseSearchResult, query: string, limit: n
       ...(facet.stats && Object.keys(facet.stats).length > 0 ? { stats: facet.stats } : {}),
     }))
   }
+
   if (groups) response.groups = groups
   return response
 }
@@ -717,14 +754,17 @@ function liftMultiSearchUrlParameters(searches: Array<Record<string, string>>): 
   const url = new URLSearchParams()
   const wantsCache = searches.every(s => s.use_cache === 'true')
   const ttls = searches.map(s => s.cache_ttl).filter((t): t is string => t !== undefined).map(Number).filter(Number.isFinite)
+
   for (const s of searches) {
     for (const key of MULTI_SEARCH_URL_PARAMETERS)
       delete s[key]
   }
+
   if (wantsCache) {
     url.set('use_cache', 'true')
     if (ttls.length) url.set('cache_ttl', String(Math.min(...ttls)))
   }
+
   return url
 }
 
@@ -750,6 +790,7 @@ async function search<T extends object = Record<string, unknown>>(index: string,
     throw new TypesenseRequestError(500, 'POST', path, 'no result for the search')
   if (result.error)
     throw new TypesenseRequestError(result.code ?? 400, 'POST', path, result.error)
+
   return toSearchResponse(result, query, limit, offset) as SearchEngineSearchResponse<T>
 }
 
@@ -778,12 +819,14 @@ async function multiSearch(
   const built = searches.map(({ index, ...params }, position) => {
     if (typeof index !== 'string' || index === '')
       throw new TypeError(`[search/typesense] multiSearch search #${position} needs an \`index\``)
+
     return { index, ...buildSearchParameters(index, { ...common, ...params }) }
   })
 
   const bodySearches = built.map(b => ({ ...b.parameters, collection: b.index }))
   const body: Record<string, unknown> = { searches: bodySearches }
   let path = withQuery('/multi_search', liftMultiSearchUrlParameters(bodySearches))
+
   if (options.union) {
     body.union = true
     const { limit, offset } = resolveSearchParams(common, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
@@ -803,6 +846,7 @@ async function multiSearch(
         return { index: search.index, error: { message: 'Typesense returned no result for this search' } }
       if (result.error)
         return { index: search.index, error: { message: result.error, ...(result.code ? { status: result.code } : {}) } }
+
       return { ...toSearchResponse(result, search.query, search.limit, search.offset), index: search.index }
     }),
   }
@@ -819,6 +863,7 @@ async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngin
     const body = await res.json().catch(() => ({})) as { ok?: boolean, resource_error?: string }
     if (res.ok && body.ok === true)
       return { ok: true }
+
     const detail = body.resource_error ?? (res.ok ? 'not ready' : `HTTP ${res.status}${res.status === 503 ? ' (still loading or not ready)' : ''}`)
     // Typesense answers 503 with `ok: false` until its in-memory index is
     // rebuilt; a resource error (memory, disk) is a different, lasting problem.
@@ -862,6 +907,7 @@ async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
     throw new TypeError('[search/typesense] upsertAlias needs an alias and the collection it points at')
   if (alias === index)
     throw new TypeError(`[search/typesense] alias "${alias}" cannot point at a collection of the same name`)
+
   await carrySetLinks(alias, index)
   const result = await request<{ name: string, collection_name: string }>('PUT', aliasPath(alias), { collection_name: index })
   return { alias: result.name ?? alias, index: result.collection_name ?? index }
@@ -876,17 +922,20 @@ async function upsertAlias(alias: string, index: string): Promise<SearchAlias> {
 async function carrySetLinks(alias: string, index: string): Promise<void> {
   const current = await getAlias(alias)
   if (!current || current.index === index) return
+
   const [previous, next] = await Promise.all([
     request<Record<string, unknown>>('GET', collectionPath(current.index)),
     request<Record<string, unknown>>('GET', collectionPath(index)),
   ])
   const patch: Record<string, string[]> = {}
+
   for (const property of ['synonym_sets', 'curation_sets'] as const) {
     const had = Array.isArray(previous[property]) ? previous[property] as string[] : []
     const has = Array.isArray(next[property]) ? next[property] as string[] : []
     const missing = had.filter(name => !has.includes(name))
     if (missing.length > 0) patch[property] = [...has, ...missing]
   }
+
   if (Object.keys(patch).length > 0)
     await request('PATCH', collectionPath(index), patch)
 }
@@ -898,6 +947,7 @@ async function getAlias(alias: string): Promise<SearchAlias | null> {
   }
   catch (error) {
     if (isNotFound(error)) return null
+
     throw error
   }
 }
@@ -945,6 +995,7 @@ function unixSeconds(name: string, date: Date): number {
   const ms = date instanceof Date ? date.getTime() : Number.NaN
   if (!Number.isFinite(ms))
     throw new TypeError(`[search/typesense] \`${name}\` must be a valid Date`)
+
   return Math.floor(ms / 1000)
 }
 
@@ -955,6 +1006,7 @@ function unixSeconds(name: string, date: Date): number {
 async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
   if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
     throw new TypeError('[search/typesense] createSearchKey needs the `indexes` the key may search')
+
   const body: Record<string, unknown> = {
     description: options.description ?? 'Search-only key',
     actions: options.actions ?? ['documents:search'],
@@ -964,6 +1016,7 @@ async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
   const key = await request<TypesenseKey>('POST', '/keys', body)
   if (!key.value)
     throw new TypesenseRequestError(500, 'POST', '/keys', 'the response carried no key value')
+
   return { ...toKeyInfo(key), value: key.value }
 }
 
@@ -983,6 +1036,7 @@ export function deriveScopedKey(parentKey: string, embedded: Record<string, unkn
 async function createScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
   if (typeof parentKey !== 'string' || parentKey.length < 4)
     throw new TypeError('[search/typesense] createScopedSearchKey needs the search-only parent key')
+
   if (options.indexes && options.indexes.length > 0 && !(options.indexes.length === 1 && options.indexes[0] === '*')) {
     unsupportedFeature(
       'typesense',
@@ -990,15 +1044,19 @@ async function createScopedSearchKey(parentKey: string, options: ScopedSearchKey
       'Typesense scoped keys inherit collection access from the parent key; create a parent search key restricted to those collections via `createSearchKey({ indexes })` instead.',
     )
   }
+
   const embedded: Record<string, unknown> = {}
   const filterBy = convertToFilterBy(options.filter)
   if (filterBy) embedded.filter_by = filterBy
   if (options.expiresAt) embedded.expires_at = unixSeconds('expiresAt', options.expiresAt)
+
   if (options.limitMultiSearches !== undefined) {
     if (!Number.isInteger(options.limitMultiSearches) || options.limitMultiSearches < 1)
       throw new TypeError('[search/typesense] `limitMultiSearches` must be a positive integer')
+
     embedded.limit_multi_searches = options.limitMultiSearches
   }
+
   return deriveScopedKey(parentKey, embedded)
 }
 
@@ -1051,8 +1109,10 @@ function sleep(ms: number): Promise<void> {
  */
 async function postImportBatch(indexName: string, body: string, query: string): Promise<string> {
   const path = `${collectionPath(indexName)}/documents/import?${query}`
+
   for (let attempt = 1; ; attempt++) {
     let res: Response
+
     try {
       res = await fetch(`${baseUrl()}${path}`, {
         method: 'POST',
@@ -1063,15 +1123,19 @@ async function postImportBatch(indexName: string, body: string, query: string): 
     }
     catch (error) {
       if (attempt >= MAX_IMPORT_ATTEMPTS) throw error
+
       await sleep(250 * 2 ** (attempt - 1))
       continue
     }
+
     const text = await res.text().catch(() => '')
     if (res.ok) return text
+
     if ((res.status === 503 || res.status === 429) && attempt < MAX_IMPORT_ATTEMPTS) {
       await sleep(250 * 2 ** (attempt - 1))
       continue
     }
+
     throw new TypesenseRequestError(res.status, 'POST', path, text)
   }
 }
@@ -1121,16 +1185,19 @@ async function streamImport(indexName: string, source: SearchImportSource, optio
       await ensureCollection(indexName, batch.docs)
       ready = true
     }
+
     const text = await writeToCollection(indexName, () => postImportBatch(indexName, batch.docs.map(d => JSON.stringify(d)).join('\n'), query))
     const lines = text.split('\n').filter(entry => entry.trim() !== '')
     batch.docs.forEach((doc, i) => {
       let outcome: { success?: boolean, error?: string }
+
       try {
         outcome = lines[i] === undefined ? { success: false, error: 'no result line for this document' } : JSON.parse(lines[i]!)
       }
       catch {
         outcome = { success: false, error: lines[i] }
       }
+
       if (outcome.success === true) result.imported++
       else recordFailure({ line: batch.lines[i], id: doc.id, error: outcome.error ?? 'not written' })
     })
@@ -1143,6 +1210,7 @@ async function streamImport(indexName: string, source: SearchImportSource, optio
       await send(batch)
       return
     }
+
     const pending: Promise<void> = send(batch)
       .catch((error) => { firstError ??= error })
       .finally(() => { inFlight.delete(pending) })
@@ -1152,19 +1220,24 @@ async function streamImport(indexName: string, source: SearchImportSource, optio
 
   try {
     let batch: ImportBatch = { docs: [], lines: [] }
+
     for await (const entry of documentsFrom(source, 'typesense')) {
       if (firstError) break
+
       if (entry.error || !entry.doc) {
         recordFailure({ line: entry.line, error: entry.error ?? 'not a document' })
         continue
       }
+
       batch.docs.push(normalizeDocument(entry.doc))
       batch.lines.push(entry.line)
+
       if (batch.docs.length >= batchSize) {
         await dispatch(batch)
         batch = { docs: [], lines: [] }
       }
     }
+
     if (batch.docs.length > 0 && !firstError) await dispatch(batch)
     await Promise.all(inFlight)
   }
@@ -1173,6 +1246,7 @@ async function streamImport(indexName: string, source: SearchImportSource, optio
   }
 
   if (firstError) throw firstError
+
   return result
 }
 
@@ -1224,6 +1298,7 @@ async function deleteAllDocuments(indexName: string): Promise<EnqueuedTask> {
   catch (error) {
     if (!isNotFound(error)) throw error
   }
+
   return fakeTask(indexName)
 }
 
@@ -1238,8 +1313,10 @@ async function deleteIndex(indexName: string): Promise<EnqueuedTask> {
   }
   catch (error) {
     if (!isNotFound(error)) throw error
+
     log.debug(`[search/typesense] deleteIndex ${indexName}: already absent`)
   }
+
   indexSettings.delete(indexName)
   declaredReady.delete(indexName)
   return fakeTask(indexName)
@@ -1269,6 +1346,7 @@ async function createIndex(name: string, options?: CreateIndexOptions): Promise<
       declaredSchemas.set(name, options.schema)
       declaredReady.delete(name)
     }
+
     rememberSettings(name, options.settings)
     await ensureDeclaredCollection(name, options.schema)
     return fakeTask(name)
@@ -1399,6 +1477,7 @@ async function linkSet(index: string, property: 'synonym_sets' | 'curation_sets'
   const collection = await request<Record<string, unknown>>('GET', collectionPath(index))
   const linked = Array.isArray(collection[property]) ? collection[property] as string[] : []
   if (linked.includes(name)) return
+
   await request('PATCH', collectionPath(index), { [property]: [...linked, name] })
 }
 
@@ -1409,6 +1488,7 @@ async function ensureSet(kind: 'synonym_sets' | 'curation_sets', name: string): 
   }
   catch (error) {
     if (!isNotFound(error)) throw error
+
     await request('PUT', `/${kind}/${encodeURIComponent(name)}`, { items: [] })
   }
 }
@@ -1422,14 +1502,17 @@ interface TypesenseSynonym { id: string, synonyms: string[], root?: string }
  */
 function toContractSynonyms(entries: TypesenseSynonym[]): Synonyms {
   const synonyms: Record<string, string[]> = {}
+
   for (const entry of entries) {
     if (entry.root) {
       synonyms[entry.root] = [...(synonyms[entry.root] ?? []), ...entry.synonyms]
       continue
     }
+
     for (const word of entry.synonyms)
       synonyms[word] = [...(synonyms[word] ?? []), ...entry.synonyms.filter(other => other !== word)]
   }
+
   return synonyms as Synonyms
 }
 
@@ -1448,9 +1531,11 @@ async function getSynonyms(indexName: string): Promise<Synonyms> {
     }
     catch (error) {
       if (isNotFound(error)) return {} as Synonyms
+
       throw error
     }
   }
+
   const result = await request<{ synonyms?: TypesenseSynonym[] }>('GET', `${collectionPath(indexName)}/synonyms`)
   return toContractSynonyms(result.synonyms ?? [])
 }
@@ -1458,12 +1543,14 @@ async function getSynonyms(indexName: string): Promise<Synonyms> {
 /** Replace the index's synonyms. On Typesense 30 that is one set write, then the link. */
 async function updateSynonyms(indexName: string, synonyms: Synonyms): Promise<EnqueuedTask> {
   const items = toSynonymItems(synonyms)
+
   if (await usesSets()) {
     const name = synonymSetName(indexName)
     await request('PUT', `/synonym_sets/${encodeURIComponent(name)}`, { items })
     await linkSet(indexName, 'synonym_sets', name)
     return fakeTask(indexName)
   }
+
   await resetSynonyms(indexName)
   for (const { id, ...entry } of items)
     await request('PUT', `${collectionPath(indexName)}/synonyms/${encodeURIComponent(id)}`, entry)
@@ -1477,12 +1564,14 @@ async function resetSynonyms(indexName: string): Promise<EnqueuedTask> {
     }
     catch (error) {
       if (isNotFound(error)) return fakeTask(indexName)
+
       throw error
     }
     // Emptied rather than deleted, so the collection's link stays valid.
     await request('PUT', `/synonym_sets/${encodeURIComponent(synonymSetName(indexName))}`, { items: [] })
     return fakeTask(indexName)
   }
+
   const result = await request<{ synonyms?: TypesenseSynonym[] }>('GET', `${collectionPath(indexName)}/synonyms`)
   for (const set of result.synonyms ?? [])
     await request('DELETE', `${collectionPath(indexName)}/synonyms/${encodeURIComponent(set.id)}`)
@@ -1504,15 +1593,19 @@ function toCurationItem(curation: SearchCuration): Omit<TypesenseCuration, 'id'>
     throw new TypeError('[search/typesense] a curation needs an `id`')
   if (!curation.query && !curation.filterBy)
     throw new TypeError(`[search/typesense] curation "${curation.id}" needs a \`query\` or a \`filterBy\` to apply to`)
+
   for (const pin of curation.pin ?? []) {
     if (!pin?.id || !Number.isInteger(pin.position) || pin.position < 1)
       throw new TypeError(`[search/typesense] curation "${curation.id}": every pin needs a document id and a 1-based position`)
   }
+
   const rule: TypesenseCuration['rule'] = {}
+
   if (curation.query) {
     rule.query = curation.query
     rule.match = curation.match ?? 'exact'
   }
+
   if (curation.filterBy) rule.filter_by = curation.filterBy
   const item: Omit<TypesenseCuration, 'id'> = { rule }
   if (curation.pin?.length) item.includes = curation.pin.map(pin => ({ id: String(pin.id), position: pin.position }))
@@ -1544,9 +1637,11 @@ async function listCurations(index: string): Promise<SearchCuration[]> {
     }
     catch (error) {
       if (isNotFound(error)) return []
+
       throw error
     }
   }
+
   const result = await request<{ overrides?: TypesenseCuration[] }>('GET', `${collectionPath(index)}/overrides`)
   return (result.overrides ?? []).map(fromCurationItem)
 }
@@ -1554,6 +1649,7 @@ async function listCurations(index: string): Promise<SearchCuration[]> {
 /** Pin and hide documents for a query: a curation set item on Typesense 30, an override before it. */
 async function upsertCuration(index: string, curation: SearchCuration): Promise<SearchCuration> {
   const item = toCurationItem(curation)
+
   if (await usesSets()) {
     const name = curationSetName(index)
     await ensureSet('curation_sets', name)
@@ -1563,6 +1659,7 @@ async function upsertCuration(index: string, curation: SearchCuration): Promise<
   else {
     await request('PUT', `${collectionPath(index)}/overrides/${encodeURIComponent(curation.id)}`, item)
   }
+
   return fromCurationItem({ id: curation.id, ...item })
 }
 
@@ -1570,6 +1667,7 @@ async function deleteCuration(index: string, id: string): Promise<void> {
   const path = await usesSets()
     ? `/curation_sets/${encodeURIComponent(curationSetName(index))}/items/${encodeURIComponent(id)}`
     : `${collectionPath(index)}/overrides/${encodeURIComponent(id)}`
+
   try {
     await request('DELETE', path)
   }
@@ -1595,17 +1693,22 @@ function presetValue(params: SearchEngineSearchParams): Record<string, string> {
   if (sortBy) value.sort_by = sortBy
   const limit = params.limit ?? params.perPage
   if (limit !== undefined) value.per_page = String(limit)
+
   for (const [key, raw] of Object.entries(params)) {
     if (PORTABLE_KEYS.has(key) || raw === undefined || raw === null) continue
+
     value[key] = passThroughValue(key, raw)
   }
+
   if (params.geo)
     throw new TypeError('[search/typesense] a preset cannot store `geo`: the point changes per search, so pass it with the search')
+
   return value
 }
 
 async function upsertPreset(name: string, params: SearchEngineSearchParams): Promise<SearchPreset> {
   if (!name) throw new TypeError('[search/typesense] a preset needs a name')
+
   const value = presetValue(params ?? {})
   await request('PUT', `/presets/${encodeURIComponent(name)}`, { value })
   return { name, params: value }
@@ -1618,6 +1721,7 @@ async function getPreset(name: string): Promise<SearchPreset | null> {
   }
   catch (error) {
     if (isNotFound(error)) return null
+
     throw error
   }
 }

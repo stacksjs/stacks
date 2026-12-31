@@ -51,12 +51,15 @@ export interface PaymentRelationshipContext {
 function rawValue(record: unknown, ...keys: string[]): unknown {
   if (!record || typeof record !== 'object')
     return undefined
+
   const rec = record as Record<string, unknown> & { get?: (key: string) => unknown }
+
   for (const key of keys) {
     const result = typeof rec.get === 'function' ? rec.get(key) : rec[key]
     if (result !== undefined)
       return result
   }
+
   return undefined
 }
 
@@ -66,9 +69,11 @@ export function normalizeCardLastFour(input: unknown): string {
     return ''
   if (!/^[\d -]+$/.test(raw))
     throw new TypeError('Payment.card_last_four must contain only card digits and separators.')
+
   const digits = raw.replace(/\D/g, '')
   if (digits.length < 4 || digits.length > 19)
     throw new TypeError('Payment.card_last_four must contain between 4 and 19 card digits.')
+
   return digits.slice(-4)
 }
 
@@ -89,6 +94,7 @@ export function normalizePaymentRecord(
     : 0
   if (refundAmount > amount)
     throw new TypeError(`${source}.refund_amount must not exceed amount.`)
+
   const orderId = commerceOptionalIdentifier(
     commerceValue(record, 'order_id', 'orderId'),
     source,
@@ -96,6 +102,7 @@ export function normalizePaymentRecord(
   )
   if (orderId && relationships.orderIds && !relationships.orderIds.has(orderId))
     throw new TypeError(`${source}.order_id references missing Order ${orderId}.`)
+
   const customerId = commerceOptionalIdentifier(
     commerceValue(record, 'customer_id', 'customerId'),
     source,
@@ -177,10 +184,12 @@ export function summarizePayments(records: PaymentRecord[]): PaymentSummary {
   const refundedByCurrency: Record<string, number> = {}
   for (const record of successful)
     capturedByCurrency[record.currency] = (capturedByCurrency[record.currency] || 0) + record.amount
+
   for (const record of records) {
     if (record.refundAmount > 0)
       refundedByCurrency[record.currency] = (refundedByCurrency[record.currency] || 0) + record.refundAmount
   }
+
   return {
     total: records.length,
     successful: successful.length,

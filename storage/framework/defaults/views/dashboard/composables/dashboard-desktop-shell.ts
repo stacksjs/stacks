@@ -24,6 +24,7 @@ export interface CraftDesktopBridge {
 
 function runtimeCraftBridge(): CraftDesktopBridge | undefined {
   if (typeof window === 'undefined') return undefined
+
   return (window as unknown as { craft?: CraftDesktopBridge }).craft
 }
 
@@ -37,6 +38,7 @@ export async function applyDesktopPresence(
 ): Promise<void> {
   const app = craft?.app
   if (!app) return
+
   try {
     if (presence === 'menubar')
       await app.hideDockIcon?.()
@@ -54,6 +56,7 @@ export async function applyDesktopOpenAtLogin(
 ): Promise<boolean | null> {
   const autoLaunch = craft?.autoLaunch
   if (!autoLaunch || craft?.supports?.('autoLaunch') === false) return null
+
   try {
     const result = enabled ? await autoLaunch.enable?.() : await autoLaunch.disable?.()
     return typeof result === 'boolean' ? result : null
@@ -68,12 +71,14 @@ export async function applyDesktopAppIcon(
   craft: CraftDesktopBridge | undefined = runtimeCraftBridge(),
 ): Promise<void> {
   if (!craft || !iconUrl) return
+
   try {
     await craft.app?.setDockIcon?.(iconUrl)
   }
   catch {
     // Hosts without runtime Dock icon updates pick up the choice on next launch.
   }
+
   try {
     await craft.tray?.setIcon?.(iconUrl)
   }

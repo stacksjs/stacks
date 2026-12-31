@@ -65,10 +65,12 @@ function extractParamsFromPattern(pattern: string): { required: string[], option
 
   // Match {param}, {param?}, {param:column}, {param?:column}
   const curlyRe = /\{([A-Za-z_][\w]*)(?::[^}?]+)?(\?)?\}/g
+
   for (let match = curlyRe.exec(pattern); match !== null; match = curlyRe.exec(pattern)) {
     const name = match[1]!
     const isOptional = match[2] === '?'
     if (seen.has(name)) continue
+
     seen.add(name)
     if (isOptional) optional.push(name)
     else required.push(name)
@@ -76,10 +78,12 @@ function extractParamsFromPattern(pattern: string): { required: string[], option
 
   // Match :param and :param?
   const colonRe = /(?:^|\/):([A-Za-z_][\w]*)(\?)?(?=\/|$)/g
+
   for (let match = colonRe.exec(pattern); match !== null; match = colonRe.exec(pattern)) {
     const name = match[1]!
     const isOptional = match[2] === '?'
     if (seen.has(name)) continue
+
     seen.add(name)
     if (isOptional) optional.push(name)
     else required.push(name)
@@ -116,6 +120,7 @@ function makeUniqueIdentifier(base: string, used: Set<string>): string {
     used.add(base)
     return base
   }
+
   let suffix = 2
   while (used.has(`${base}${suffix}`))
     suffix++
@@ -138,8 +143,10 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
   for (const [key, state] of states) {
     if (key.startsWith('FALLBACK:'))
       continue
+
     const idx = key.indexOf(':')
     if (idx === -1) continue
+
     const rawMethod = key.slice(0, idx)
     const method = (rawMethod.includes('@') ? rawMethod.slice(0, rawMethod.indexOf('@')) : rawMethod).toUpperCase()
     const path = key.slice(idx + 1)
@@ -158,6 +165,7 @@ function collectRoutesFromRouter(router?: StacksRouterInstance): Array<{
 function buildParamsTypeExpr(required: string[], optional: string[]): string | null {
   if (required.length === 0 && optional.length === 0)
     return null
+
   const fields: string[] = [
     ...required.map(p => `${JSON.stringify(p)}: WayfinderParamValue`),
     ...optional.map(p => `${JSON.stringify(p)}?: WayfinderParamValue`),
@@ -225,22 +233,28 @@ interface TreeNode {
 
 function insertIntoTree(root: TreeNode, segments: string[], identifier: string): void {
   let node = root
+
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i]!
     let child = node.children.get(seg)
+
     if (!child) {
       child = { children: new Map() }
       node.children.set(seg, child)
     }
+
     node = child
   }
+
   node.leaf = identifier
 }
 
 function renderTree(node: TreeNode, indent = '  '): string {
   const lines: string[] = []
+
   for (const [key, child] of node.children) {
     const safeKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key)
+
     if (child.children.size === 0 && child.leaf) {
       lines.push(`${indent}${safeKey}: ${child.leaf},`)
     }
@@ -255,6 +269,7 @@ function renderTree(node: TreeNode, indent = '  '): string {
       lines.push(`${indent}}),`)
     }
   }
+
   return lines.join('\n')
 }
 
@@ -427,23 +442,28 @@ function interpolatePath(
   // A single named match() can register several methods. Keep every direct
   // export, and preserve the last method in each lookup without duplicate keys.
   const byName = new Map<string, WayfinderRouteDescriptor>()
+
   for (const descriptor of descriptors) {
     if (descriptor.name)
       byName.set(descriptor.name, descriptor)
   }
+
   const namedEntries = [...byName.values()]
   const routesByNameCode = namedEntries.length > 0
     ? `export const routesByName = {\n${namedEntries.map(d => `  ${JSON.stringify(d.name!)}: ${d.id},`).join('\n')}\n} as const\n`
     : `export const routesByName = {} as const\n`
 
   let treeCode = ''
+
   if (emitTree) {
     const root: TreeNode = { children: new Map() }
+
     for (const d of namedEntries) {
       const segments = d.name!.split('.').filter(Boolean)
       if (segments.length > 0)
         insertIntoTree(root, segments, d.id)
     }
+
     const body = renderTree(root)
     treeCode = body
       ? `\nexport const routes = {\n${body}\n} as const\n`

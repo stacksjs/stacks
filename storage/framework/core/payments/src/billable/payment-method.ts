@@ -39,6 +39,7 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
     const existingCustomer = typeof stripePaymentMethod.customer === 'string'
       ? stripePaymentMethod.customer
       : stripePaymentMethod.customer?.id
+
     if (existingCustomer && existingCustomer !== user.stripe_id) {
       throw new Error('Payment method does not belong to this customer')
     }
@@ -90,6 +91,7 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
 
     const flipDefault = async (executor: typeof db): Promise<void> => {
       await executor.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
+
       if (paymentMethodModel) {
         await executor
           .updateTable('payment_methods')
@@ -191,6 +193,7 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
     const existingCustomer = typeof paymentMethod.customer === 'string'
       ? paymentMethod.customer
       : paymentMethod.customer?.id
+
     if (existingCustomer && existingCustomer !== user.stripe_id) {
       throw new Error('Payment method does not belong to this customer')
     }

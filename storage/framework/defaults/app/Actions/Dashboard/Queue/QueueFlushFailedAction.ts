@@ -17,10 +17,12 @@ export default new Action({
 
     const rawHours = dashboardRequestValue(request, 'hours').trim()
     let hours = 0
+
     if (rawHours) {
       const parsed = Number(rawHours)
       if (!Number.isFinite(parsed) || parsed < 0)
         return response.json({ success: false, message: 'hours must be a non-negative number.' }, { status: 422 })
+
       hours = parsed
     }
 

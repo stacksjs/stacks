@@ -23,8 +23,10 @@ import { suppliedBehind } from './release-supplied'
 // CLI arg that confuses the spawned action's argv parsing.
 const raw = parseOptions() ?? {}
 const passthrough: Record<string, unknown> = {}
+
 for (const [k, v] of Object.entries(raw)) {
   if (k === '--' || k === '_') continue
+
   passthrough[k] = v
 }
 
@@ -55,16 +57,20 @@ const isDryRun = passthrough.dryRun === true || passthrough.dryRun === 'true'
 const manifest = await Bun.file(projectPath('package.json')).json()
 const frameworkManifest = Bun.file(projectPath('storage/framework/core/package.json'))
 const frameworkRelease = manifest.name === 'stacks' && await frameworkManifest.exists()
+
 if (!frameworkRelease && !passthrough.bump) {
   const selected = await selectNativeLibraryReleaseVersion({ cwd: projectPath(), preid: passthrough.preid?.toString() })
   if (selected) passthrough.bump = selected
 }
+
 const libraryPlan = frameworkRelease ? undefined : await planNativeLibraryRelease({ cwd: projectPath(), validateWorkflow: true, bump: passthrough.bump?.toString(), preid: passthrough.preid?.toString() })
 // The tag lifecycle creates the app release after exact archives verify.
 if (libraryPlan) {
   passthrough.skipGithubRelease = true
 }
+
 const actions: Action[] = isDryRun ? [Action.Bump] : [Action.GenerateLibraryEntries, Action.Bump]
+
 if (!isDryRun) {
   await assertPublicationAllowed({ cwd: projectPath(), channel: 'github-release' })
   const target = releasePushTarget(projectPath(), frameworkRelease ? 'main' : libraryPlan?.sourceCi.branch)
@@ -87,6 +93,7 @@ if (!isDryRun) {
 // whose whole purpose is "would this release work" should not answer yes when
 // the real thing would be blocked.
 const preflight = await runPinnedChecks({ cwd: projectPath() })
+
 if (preflight.bypassed) {
   log.warn(`${BYPASS_ENV} is set, so the pinned checks were skipped for this release.`)
 }
@@ -106,10 +113,12 @@ if (frameworkRelease) {
   const presence = await checkRegistryPresence(frameworkPackages(projectPath()))
   if (presence.unknown.length)
     log.warn(`Could not confirm on npm: ${presence.unknown.map(pkg => pkg.name).join(', ')}`)
+
   if (presence.missing.length) {
     await log.flush()
     await log.exit(formatMissingPackages(presence.missing), 1)
   }
+
   for (const { name, declared, latest } of await suppliedBehind((await frameworkManifest.json()).dependencies))
     log.warn(`${name} ${latest} is out, but Stacks asks for ${declared}. Apps keep the ${name} they have until Stacks asks for ${latest}.`)
 }
@@ -119,6 +128,7 @@ if (frameworkRelease) {
 // releasing the framework itself or when the project actually uses Pantry.
 if (frameworkRelease || existsSync(projectPath('pantry.lock'))) {
   const pantryToolchain = resolvePantryToolchain({ cwd: projectPath() })
+
   if (!pantryToolchain.ok) {
     await log.flush()
     await log.exit(pantryToolchain.message, 1)

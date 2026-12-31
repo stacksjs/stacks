@@ -48,8 +48,10 @@ type GlobToken = { kind: 'lit', ch: string } | { kind: 'seg' } | { kind: 'any' }
 function tokenizeGlob(pattern: string): GlobToken[] {
   const tokens: GlobToken[] = []
   let i = 0
+
   while (i < pattern.length) {
     const ch = pattern[i]!
+
     if (ch === '*') {
       if (pattern[i + 1] === '*') {
         while (i < pattern.length && pattern[i] === '*')
@@ -72,6 +74,7 @@ function tokenizeGlob(pattern: string): GlobToken[] {
       i++
     }
   }
+
   return tokens
 }
 
@@ -91,6 +94,7 @@ export function matchesPathPattern(pattern: string, pathname: string): boolean {
   const tokenCount = tokens.length
   let dp = new Uint8Array(tokenCount + 1)
   dp[0] = 1
+
   for (let j = 1; j <= tokenCount; j++) {
     const tok = tokens[j - 1]!
     if (dp[j - 1] && (tok.kind === 'any' || tok.kind === 'seg'))
@@ -100,8 +104,10 @@ export function matchesPathPattern(pattern: string, pathname: string): boolean {
   for (let i = 0; i < pathname.length; i++) {
     const ch = pathname[i]!
     const next = new Uint8Array(tokenCount + 1)
+
     for (let j = 1; j <= tokenCount; j++) {
       const tok = tokens[j - 1]!
+
       if (tok.kind === 'lit') {
         if (dp[j - 1] && tok.ch === ch)
           next[j] = 1
@@ -115,6 +121,7 @@ export function matchesPathPattern(pattern: string, pathname: string): boolean {
           next[j] = 1
       }
     }
+
     dp = next
   }
 
@@ -125,6 +132,7 @@ export function matchesPathPattern(pattern: string, pathname: string): boolean {
 export function injectsAnalyticsHead(config: AnalyticsConfig | undefined, pathname: string): boolean {
   if (config?.injectHead !== true)
     return false
+
   const except = config.injectHeadExcept ?? DEFAULT_INJECT_HEAD_EXCEPT
   return !except.some(pattern => matchesPathPattern(pattern, pathname))
 }
@@ -148,8 +156,10 @@ function alreadyCarries(html: string, tags: readonly AnalyticsHeadTag[]): boolea
       return html.includes(src) || html.includes(escapeAttribute(src))
 
     const marker = attributes['data-stacks-analytics']
+
     if (marker) {
       const escaped = escapeAttribute(marker)
+
       if (
         html.includes(`data-stacks-analytics="${marker}"`)
         || html.includes(`data-stacks-analytics="${escaped}"`)
@@ -178,8 +188,10 @@ const RAW_TEXT_TAGS = new Set(['script', 'style', 'title', 'textarea'])
 function skipTagAttributes(html: string, start: number): number {
   let i = start
   const len = html.length
+
   while (i < len) {
     const ch = html[i]!
+
     if (ch === '"' || ch === '\'') {
       const quote = ch
       i++
@@ -189,10 +201,13 @@ function skipTagAttributes(html: string, start: number): number {
         i++
       continue
     }
+
     if (ch === '>')
       return i + 1
+
     i++
   }
+
   return len
 }
 
@@ -215,6 +230,7 @@ function findHeadCloseIndex(html: string): number {
       const endComment = html.indexOf('-->', lt + 4)
       if (endComment === -1)
         return -1
+
       i = endComment + 3
       continue
     }
@@ -222,21 +238,26 @@ function findHeadCloseIndex(html: string): number {
     // Closing tag </...>
     if (html[lt + 1] === '/') {
       const closeMatch = /^<\/([a-z][a-z0-9-]*)\s*>/i.exec(html.slice(lt, lt + 32))
+
       if (closeMatch) {
         if (closeMatch[1]!.toLowerCase() === 'head')
           return lt
+
         i = lt + closeMatch[0].length
         continue
       }
+
       i = lt + 2
       continue
     }
 
     // Opening tag <name ...>
     const openMatch = /^<([a-z][a-z0-9-]*)(?=[\s/>]|$)/i.exec(html.slice(lt, lt + 32))
+
     if (openMatch) {
       const tagName = openMatch[1]!.toLowerCase()
       const afterOpen = skipTagAttributes(html, lt + openMatch[0].length)
+
       if (RAW_TEXT_TAGS.has(tagName)) {
         // Advance past matching </tagName> so literal `</head>` inside scripts/styles is ignored
         const endRe = new RegExp(`</${tagName}\\s*>`, 'gi')
@@ -244,9 +265,11 @@ function findHeadCloseIndex(html: string): number {
         const endMatch = endRe.exec(html)
         if (!endMatch)
           return -1
+
         i = endMatch.index + endMatch[0].length
         continue
       }
+
       i = afterOpen
       continue
     }
@@ -266,9 +289,11 @@ export function insertAnalyticsHead(html: string, tags: readonly AnalyticsHeadTa
     return { outcome: 'no-tags', html }
   if (alreadyCarries(html, tags))
     return { outcome: 'duplicate', html }
+
   const close = findHeadCloseIndex(html)
   if (close < 0)
     return { outcome: 'no-head', html }
+
   return { outcome: 'injected', html: `${html.slice(0, close)}${renderHeadTags([...tags])}\n${html.slice(close)}` }
 }
 
@@ -278,6 +303,7 @@ function encodingOf(response: Response): Encoding | null | undefined {
   const raw = response.headers.get('content-encoding')?.trim().toLowerCase()
   if (!raw || raw === 'identity')
     return null
+
   return raw === 'gzip' || raw === 'br' || raw === 'deflate' ? raw : undefined
 }
 
@@ -287,6 +313,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
     return null
 
   const clone = response.clone()
+
   if (!clone.body || typeof clone.body.getReader !== 'function') {
     const buf = new Uint8Array(await clone.arrayBuffer())
     return buf.byteLength > maxBytes ? null : buf
@@ -295,6 +322,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
   const reader = clone.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -302,11 +330,14 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
         break
       if (!value || value.byteLength === 0)
         continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
         return null
       }
+
       chunks.push(value)
     }
   }
@@ -316,12 +347,15 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
 
   if (chunks.length === 1)
     return chunks[0]!
+
   const merged = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return merged
 }
 
@@ -342,6 +376,7 @@ async function encode(html: string, encoding: Encoding | null): Promise<Uint8Arr
   const bytes = textEncoder.encode(html)
   if (encoding === null)
     return bytes
+
   const compressed = encoding === 'gzip'
     ? await gzipAsync(bytes)
     : encoding === 'br'
@@ -363,11 +398,13 @@ const warned = new Set<string>()
 function warnOnce(key: string, message: string, onWarning: (message: string) => void): void {
   if (warned.has(key))
     return
+
   if (warned.size >= MAX_WARNED_KEYS) {
     const oldest = warned.values().next().value
     if (oldest !== undefined)
       warned.delete(oldest)
   }
+
   warned.add(key)
   onWarning(message)
 }
@@ -395,12 +432,15 @@ export async function injectAnalyticsHead(
   const pathname = new URL(request.url).pathname
   if (!injectsAnalyticsHead(config, pathname) || !isFullDocument(request, response))
     return undefined
+
   const encoding = encodingOf(response)
   if (encoding === undefined)
     return undefined
+
   const onWarning = options.onWarning ?? (message => console.warn(message))
 
   let tags: AnalyticsHeadTag[]
+
   try {
     tags = getAnalyticsHead(config!)
   }
@@ -409,6 +449,7 @@ export async function injectAnalyticsHead(
     warnOnce(`config:${(error as Error).message}`, `[analytics] No tag injected: ${(error as Error).message}`, onWarning)
     return undefined
   }
+
   if (tags.length === 0)
     return undefined
 
@@ -416,20 +457,25 @@ export async function injectAnalyticsHead(
   const rawMaxBytes = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? Math.floor(maxBodyBytes) : DEFAULT_MAX_INJECT_BYTES
 
   let html: string
+
   try {
     const rawBytes = await readBoundedBytes(response, rawMaxBytes)
     if (!rawBytes)
       return undefined
+
     html = await decode(rawBytes, encoding, rawMaxBytes)
   }
   catch {
     return undefined
   }
+
   const inserted = insertAnalyticsHead(html, tags)
+
   if (inserted.outcome === 'duplicate') {
     warnOnce(`duplicate:${pathname}`, `[analytics] ${pathname} already loads the analytics script (from a layout or config/ui.ts), so injectHead added none. Remove one of the two.`, onWarning)
     return undefined
   }
+
   if (inserted.outcome !== 'injected')
     return undefined
 

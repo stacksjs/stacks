@@ -117,6 +117,7 @@ function httpsUrl(value: unknown): string | null {
   const raw = optionalString(value)
   if (!raw)
     return null
+
   try {
     return new URL(raw).protocol === 'https:' ? raw : null
   }
@@ -130,6 +131,7 @@ export function mapWooCustomer(raw: WooCustomerPayload): MappedAccountRecord<Acc
   const externalId = raw?.id === undefined || raw.id === null ? '' : String(raw.id)
   const warnings: CatalogWarning[] = []
   const email = normalizeEmail(raw?.email) ?? normalizeEmail(raw?.billing?.email)
+
   if (!externalId || !email) {
     warnings.push({ externalId: externalId || undefined, message: 'skipped: the customer has no valid email address, which Stacks customers are keyed by' })
     return { record: null, warnings }
@@ -157,6 +159,7 @@ export function mapWooCustomer(raw: WooCustomerPayload): MappedAccountRecord<Acc
 function shippingAddressOf(address: WooAddressPayload | null | undefined): string | null {
   if (!address || !optionalString(address.address_1))
     return null
+
   return addressLine(
     personName(address.first_name, address.last_name),
     address.company,
@@ -172,30 +175,36 @@ function shippingAddressOf(address: WooAddressPayload | null | undefined): strin
 export function mapWooOrder(raw: WooOrderPayload, context: { currency?: string } = {}): MappedAccountRecord<AccountOrder> {
   const externalId = raw?.id === undefined || raw.id === null ? '' : String(raw.id)
   const warnings: CatalogWarning[] = []
+
   if (!externalId) {
     warnings.push({ message: 'skipped: a WooCommerce order has no id' })
     return { record: null, warnings }
   }
 
   const sourceStatus = (raw.status ?? '').toLowerCase()
+
   if (NOT_ORDERS.has(sourceStatus)) {
     warnings.push({ externalId, message: `skipped: status "${sourceStatus}" is not a placed order` })
     return { record: null, warnings }
   }
 
   const currency = currencyCode(raw.currency) ?? currencyCode(context.currency)
+
   if (!currency) {
     warnings.push({ externalId, message: 'skipped: the order names no currency; pass --currency' })
     return { record: null, warnings }
   }
+
   const exponent = currencyExponent(currency)
   const amount = (value: unknown, label: string) => amountOrZero(value, exponent, label, externalId, warnings)
 
   const lines: AccountOrderLine[] = []
+
   for (const item of raw.line_items ?? []) {
     const lineId = item?.id === undefined || item.id === null ? '' : String(item.id)
     const quantity = quantityOf(item?.quantity)
     const name = cleanName(item?.name) || `Line ${lineId}`
+
     if (!lineId || quantity === null) {
       warnings.push({ externalId, message: `line "${name}" has no id or quantity; left out` })
       continue
@@ -217,23 +226,29 @@ export function mapWooOrder(raw: WooOrderPayload, context: { currency?: string }
   // A fee is a line the merchant added (gift wrap, a surcharge). A negative
   // fee is how some plugins discount, so it adds to the discount instead.
   let feeDiscount = 0
+
   for (const fee of raw.fee_lines ?? []) {
     const name = cleanName(fee?.name) || 'Fee'
     let minor: number | null = null
+
     try {
       minor = signedMinor(fee?.total, exponent)
     }
     catch (error) {
       if (!(error instanceof PriceFormatError))
         throw error
+
       warnings.push({ externalId, message: `fee "${name}": ${error.message}; left out` })
     }
+
     if (minor === null || minor === 0)
       continue
+
     if (minor < 0) {
       feeDiscount += -minor
       continue
     }
+
     lines.push({ externalId: `fee-${fee?.id ?? lines.length}`, productExternalId: null, variantExternalId: null, name, sku: null, quantity: 1, unitPriceMinor: minor })
   }
 
@@ -246,6 +261,7 @@ export function mapWooOrder(raw: WooOrderPayload, context: { currency?: string }
 
   // A refund's total is negative; the order's own total stays what was charged.
   let refundedMinor = 0
+
   for (const refund of raw.refunds ?? []) {
     try {
       refundedMinor += Math.abs(signedMinor(refund?.total, exponent) ?? 0)
@@ -253,6 +269,7 @@ export function mapWooOrder(raw: WooOrderPayload, context: { currency?: string }
     catch (error) {
       if (!(error instanceof PriceFormatError))
         throw error
+
       warnings.push({ externalId, message: `refund ${refund?.id ?? ''}: ${error.message}; not counted` })
     }
   }
@@ -293,6 +310,7 @@ export function wooAdminBase(storeUrl: string, adminUrl?: string): string {
   const base = normalizeStoreUrl(adminUrl ?? storeUrl)
   if (!base.startsWith('https://'))
     throw new TypeError(`${base} is not HTTPS. WooCommerce REST API keys are sent with HTTP Basic auth, which is only safe (and only accepted by WooCommerce) over HTTPS. Use the store's https:// address.`)
+
   return base
 }
 
@@ -335,15 +353,19 @@ async function* wooResource<Raw extends { id?: unknown }, Out>(storeUrl: string,
     const ids = raw.map(entry => String(entry?.id))
     if (page > 1 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${url} repeated ${resource} from an earlier page; the store is not paginating.`)
+
     ids.forEach(id => seen.add(id))
 
     const items: Out[] = []
     const warnings: CatalogWarning[] = []
+
     for (const entry of raw) {
       if (limit && emitted >= limit)
         break
+
       const mapped = map(entry)
       warnings.push(...mapped.warnings)
+
       if (mapped.record) {
         items.push(mapped.record)
         emitted++

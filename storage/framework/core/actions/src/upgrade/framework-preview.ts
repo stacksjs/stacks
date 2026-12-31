@@ -63,6 +63,7 @@ export async function resolveFrameworkUpgrade(projectRoot: string, options: Upgr
   // so we never target a non-existent ref.
   const willResolveStable = !usingLocal && !options.version && !options.canary && (!!options.stable || currentChannel !== 'canary')
   let latestStableRef = currentVersion ? `v${currentVersion}` : 'main'
+
   if (willResolveStable) {
     latestStableRef = (await resolveLatestStableTag()) ?? latestStableRef
   }
@@ -99,6 +100,7 @@ export async function previewFrameworkUpgrade(
   // Advisory only: a real run aborts on dirty managed paths unless --force.
   // The preview cannot clobber anything, so warn and keep going.
   const dirty = await detectDirtyManagedPaths(projectRoot)
+
   if (dirty.length > 0) {
     console.warn('  Note: these framework-managed paths have uncommitted changes (a real run would abort without --force):')
     for (const path of dirty) console.warn(`    - ${path}`)
@@ -107,9 +109,11 @@ export async function previewFrameworkUpgrade(
 
   // Up-to-date check with the same inputs as the real short-circuit.
   let previewSha: string | null = null
+
   if (!options.force && !ctx.targetVersion) {
     previewSha = await getRemoteSha(ctx, usingLocal, detectedLocal)
     const synced = readSyncedVersion(versionFile)
+
     if (shouldShortCircuit({ force: !!options.force, targetVersion: ctx.targetVersion, remoteSha: previewSha, synced, channel: ctx.channel })) {
       console.log(`✔ Already on the latest ${ctx.channel} (${previewSha!.slice(0, 7)}). A real run would change nothing.`)
       return
@@ -122,6 +126,7 @@ export async function previewFrameworkUpgrade(
   let sourceVersion: string | null = null
 
   const tmpBase = mkdtempSync(join(tmpdir(), 'stacks-upgrade-dry-run-'))
+
   try {
     let repoTmp: string | null = null
 
@@ -132,12 +137,15 @@ export async function previewFrameworkUpgrade(
         : await snapshotTree(localTarget, managed.skip)
 
       let after: Map<string, SnapshotEntry>
+
       if (usingLocal && detectedLocal) {
         const src = join(detectedLocal, managed.subPath)
+
         if (!existsSync(src)) {
           console.log(`  ${managed.label.padEnd(10)} skip: source missing at ${src}`)
           continue
         }
+
         after = managed.isFile
           ? await singleFileSnapshot(src)
           : await snapshotTree(src, managed.skip)
@@ -157,6 +165,7 @@ export async function previewFrameworkUpgrade(
                 silent: true,
               })
             }
+
             after = await singleFileSnapshot(join(repoTmp, managed.subPath))
           }
           else {
@@ -218,6 +227,7 @@ export async function previewFrameworkUpgrade(
   }
 
   console.log('')
+
   if (currentVersion || sourceVersion) {
     console.log(currentVersion === sourceVersion
       ? `  version: unchanged (v${currentVersion ?? 'unknown'})`
@@ -226,6 +236,7 @@ export async function previewFrameworkUpgrade(
 
   console.log('\n  A real run would:')
   console.log('    - sync the managed paths above into place')
+
   if (!ctx.targetVersion) {
     console.log(`    - write channel "${ctx.channel}" to .stacks-channel`)
     console.log(previewSha
@@ -234,6 +245,7 @@ export async function previewFrameworkUpgrade(
   }
 
   const runHooks = !options.noPostinstall && options.postinstall !== false
+
   if (!runHooks) {
     console.log('    - skip post-sync hooks (--no-postinstall)')
   }
@@ -247,12 +259,15 @@ export async function previewFrameworkUpgrade(
       if (managed.isFile) return false
       if (managed.label !== 'core' && managed.label !== 'defaults') return false
       if (summary.added + summary.changed === 0) return false
+
       return pkgJsonInTree(join(projectRoot, managed.localPath))
     })
+
     if (shouldRefreshPostSyncDependencies(corePkgChanged, !!options.force)) {
       const installer = detectDependencyInstaller(existsSync(join(projectRoot, 'pantry.lock')))
       console.log(`    - run \`${installer} install --force\` to refresh dependencies`)
     }
+
     if (existsSync(join(projectRoot, 'database', 'types.d.ts')))
       console.log('    - regenerate database/types.d.ts')
     if (existsSync(join(projectRoot, 'database', 'migrations')))
@@ -304,6 +319,7 @@ export async function detectDirtyManagedPaths(root: string): Promise<string[]> {
  */
 export async function getRemoteSha(context: UpgradeContext, fromLocal: boolean, stacksRoot: string | null): Promise<string | null> {
   const SHA_RE = /^[0-9a-f]{40}$/i
+
   try {
     if (fromLocal && stacksRoot) {
       // syncFromLocal copies the selected working checkout, so freshness
@@ -353,8 +369,10 @@ export async function getRemoteSha(context: UpgradeContext, fromLocal: boolean, 
 export async function singleFileSnapshot(absPath: string): Promise<Map<string, SnapshotEntry>> {
   const out = new Map<string, SnapshotEntry>()
   if (!existsSync(absPath)) return out
+
   try {
     const file = Bun.file(absPath)
+
     if (file.size > 0) {
       const buf = await file.arrayBuffer()
       out.set('self', { size: file.size, hash: Bun.hash(buf) as bigint })
@@ -363,6 +381,7 @@ export async function singleFileSnapshot(absPath: string): Promise<Map<string, S
   catch {
     // ignore — empty snapshot signals "no prior file"
   }
+
   return out
 }
 
@@ -373,6 +392,7 @@ export function pkgJsonInTree(dir: string): boolean {
   // `bun install` are worse than false positives.
   try {
     if (!existsSync(dir)) return false
+
     const top = readFileSync(join(dir, 'package.json'), 'utf-8')
     return top.length > 0
   }

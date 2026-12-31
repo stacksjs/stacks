@@ -102,6 +102,7 @@ if (options.dryRun) {
 // syncing these managed paths.
 if (shouldCheckDirtyManagedPaths({ force: !!options.force, alreadyRestarted })) {
   const dirty = await detectDirtyManagedPaths(projectRoot)
+
   if (dirty.length > 0) {
     // Use console.warn (synchronous) — `log.warn` is async, and a follow-up
     // `process.exit` would run before its output flushed.
@@ -124,9 +125,11 @@ if (shouldCheckDirtyManagedPaths({ force: !!options.force, alreadyRestarted })) 
 // sync run rather than block the update on a network blip. Stashed in an outer
 // binding so we can record it post-sync without a second ls-remote.
 let resolvedRemoteSha: string | null = null
+
 if (!options.force && !ctx.targetVersion) {
   resolvedRemoteSha = await getRemoteSha(ctx, usingLocal, detectedLocal)
   const synced = readSyncedVersion(versionFile)
+
   if (shouldShortCircuit({ force: !!options.force, targetVersion: ctx.targetVersion, remoteSha: resolvedRemoteSha, synced, channel: ctx.channel })) {
     console.log(`✔ Already on the latest ${ctx.channel} (${resolvedRemoteSha!.slice(0, 7)}).`)
     process.exit(ExitCode.Success)
@@ -164,6 +167,7 @@ try {
       // For root scripts, drop them through the temp-dir copy path further
       // below (kept simple: handled by `syncRootFilesFromGitHub`).
       if (managed.isFile) continue
+
       await syncFromGitHub(ctx.ref, managed, localTarget, !!options.force)
     }
 
@@ -199,6 +203,7 @@ const newVersion = readVersion(corePkgPath)
 // to avoid pathological loops if the new code keeps disagreeing with
 // itself somehow.
 const ownHashAfter = await hashFileOrZero(ownPath)
+
 if (ownHashBefore !== 0n && ownHashAfter !== 0n && ownHashBefore !== ownHashAfter && !alreadyRestarted) {
   console.log('Upgrade pulled a newer version of the upgrade action - re-running once to pick up new sync paths and hooks.\n')
   // Forward the user's original args plus the sentinel.
@@ -219,6 +224,7 @@ if (ownHashBefore !== 0n && ownHashAfter !== 0n && ownHashBefore !== ownHashAfte
 // Per-path summary — useful when an update touches >1 area so the user can
 // see "ah, defaults moved a lot too".
 console.log('Sync summary:')
+
 for (const { managed, summary } of perPath) {
   if (managed.isFile) {
     const moved = summary.added + summary.changed > 0
@@ -228,6 +234,7 @@ for (const { managed, summary } of perPath) {
     // Collapse no-op paths to a single "unchanged" line so identical-content
     // updates don't read as noisy "+0 ~0 -0" output.
     const noop = summary.added + summary.changed + summary.removed === 0
+
     if (noop) {
       console.log(`  ${managed.label.padEnd(10)} unchanged (${summary.unchanged} files)`)
     }
@@ -256,6 +263,7 @@ for (const { managed, summary } of perPath) {
 // Post-sync hooks. Run by default — the whole point of `buddy update` being
 // dead simple is that the user shouldn't have to chase follow-up commands.
 const runHooks = !options.noPostinstall && options.postinstall !== false
+
 if (runHooks) {
   try {
     await runPostSyncHooks({ aggregate, perPath, projectRoot, alreadyRestarted: alreadyRestarted || !!options.force })
@@ -297,6 +305,7 @@ process.exit(ExitCode.Success)
 async function hashFileOrZero(absPath: string): Promise<bigint> {
   try {
     if (!existsSync(absPath)) return 0n
+
     const buf = await Bun.file(absPath).arrayBuffer()
     return Bun.hash(buf) as bigint
   }
@@ -307,6 +316,7 @@ async function hashFileOrZero(absPath: string): Promise<bigint> {
 
 async function syncFromLocal(stacksRoot: string, managed: ManagedPath, localTarget: string): Promise<void> {
   const src = join(stacksRoot, managed.subPath)
+
   if (!existsSync(src)) {
     console.warn(`  skip ${managed.label}: source missing at ${src}`)
     return
@@ -344,8 +354,10 @@ async function syncFromGitHub(ref: string, managed: ManagedPath, localTarget: st
   // under types/ - would be overwritten with the framework's copy. Put those
   // back afterwards, the way the local sync never touches them.
   const kept = new Map<string, Buffer>()
+
   for (const name of managed.skip ?? []) {
     const file = join(localTarget, name)
+
     try {
       if (existsSync(file) && statSync(file).isFile())
         kept.set(file, readFileSync(file))
@@ -374,6 +386,7 @@ async function syncRootFilesFromGitHub(ref: string, force = false): Promise<void
   const fetchedAll = await Promise.all(rootFiles.map(async (managed) => {
     const dest = p.projectPath(managed.localPath)
     if (!existsSync(dest)) return true
+
     try {
       const url = `https://raw.githubusercontent.com/stacksjs/stacks/${encodeURIComponent(ref)}/${managed.subPath}`
       const res = await fetch(url, {
@@ -381,6 +394,7 @@ async function syncRootFilesFromGitHub(ref: string, force = false): Promise<void
         signal: AbortSignal.timeout(15_000),
       })
       if (!res.ok) return false
+
       const body = Buffer.from(await res.arrayBuffer())
       writeFileSync(dest, body)
       if (managed.executable) chmodSync(dest, 0o755)
@@ -396,6 +410,7 @@ async function syncRootFilesFromGitHub(ref: string, force = false): Promise<void
 
   // Fallback to giget tarball only if direct raw fetch failed (e.g. offline cache).
   const tmpDir = p.projectPath('.tmp-upgrade')
+
   try {
     await downloadTemplate(`github:stacksjs/stacks#${ref}`, {
       dir: tmpDir,
@@ -408,6 +423,7 @@ async function syncRootFilesFromGitHub(ref: string, force = false): Promise<void
     for (const managed of rootFiles) {
       const src = join(tmpDir, managed.subPath)
       const dest = p.projectPath(managed.localPath)
+
       try {
         if (existsSync(src) && existsSync(dest)) {
           copyFileSync(src, dest)
@@ -434,9 +450,11 @@ async function runPostSyncHooks(args: {
   projectRoot: string
   alreadyRestarted: boolean
 }): Promise<void> {
+
   const { aggregate, perPath, projectRoot, alreadyRestarted } = args
 
   const changeCount = aggregate.added + aggregate.changed + aggregate.removed
+
   if (!shouldRunPostSyncHooks(changeCount, alreadyRestarted)) {
     console.log('Nothing changed - skipping post-sync hooks.')
     return
@@ -448,6 +466,7 @@ async function runPostSyncHooks(args: {
   //    boot, but doing it here means the next `buddy <something>` invocation
   //    just works without an extra step.
   console.log('Regenerating auto-import manifest...')
+
   try {
     const { generateAutoImportFiles } = await import('@stacksjs/server')
     await generateAutoImportFiles()
@@ -469,8 +488,10 @@ async function runPostSyncHooks(args: {
     if (managed.isFile) return false
     if (managed.label !== 'core' && managed.label !== 'defaults') return false
     if (summary.added + summary.changed === 0) return false
+
     return pkgJsonInTree(join(projectRoot, managed.localPath))
   }), alreadyRestarted)
+
   if (corePkgChanged) {
     const installer = detectDependencyInstaller(existsSync(join(projectRoot, 'pantry.lock')))
     const cmd = resolveDependencyRefreshCommand({
@@ -480,6 +501,7 @@ async function runPostSyncHooks(args: {
     })
 
     console.log(`Running \`${installer} install\` to refresh dependencies...`)
+
     try {
       await runPostSyncDependencyRefresh({
         cmd,
@@ -514,6 +536,7 @@ async function runPostSyncHooks(args: {
   //    in the migrations table, so re-running on a fully-migrated DB is a
   //    no-op. Skip if no migration files exist (fresh app, no DB yet).
   const migrationsDir = join(projectRoot, 'database', 'migrations')
+
   if (existsSync(migrationsDir)) {
     console.log('Running pending migrations...')
     const migrateScript = p.frameworkPath('core/buddy/src/cli.ts')

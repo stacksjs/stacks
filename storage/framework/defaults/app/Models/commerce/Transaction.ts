@@ -82,6 +82,7 @@ const definition = {
         const paymentMethod = faker.helpers.arrayElement(['CREDIT_CARD', 'DEBIT_CARD', 'CASH', 'WALLET'])
 
         let details
+
         if (paymentMethod === 'CREDIT_CARD' || paymentMethod === 'DEBIT_CARD') {
           details = {
             last4: faker.finance.creditCardNumber('####'),

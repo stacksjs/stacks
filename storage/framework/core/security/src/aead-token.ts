@@ -28,6 +28,7 @@ function deriveKey32(keyMaterial: string | Uint8Array): Buffer {
   if (buf.length === 0) {
     throw new RangeError('AEAD token keyMaterial must not be empty')
   }
+
   try {
     return createHash('sha256').update(buf).digest()
   }
@@ -49,14 +50,17 @@ export function sealAeadToken(
   if (!Number.isFinite(nowSec)) {
     throw new RangeError('AEAD token nowSec must be finite')
   }
+
   const ttl = options.ttlSeconds ?? 900
   if (!Number.isFinite(ttl) || ttl <= 0) {
     throw new RangeError('AEAD token ttlSeconds must be a positive finite number')
   }
+
   const exp = nowSec + Math.max(1, Math.floor(ttl))
   const envelope = { ...claims, iat: nowSec, nbf: nowSec, exp }
   const iv = randomBytes(12)
   const key = deriveKey32(keyMaterial)
+
   try {
     const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
     if (options.aad) cipher.setAAD(Buffer.from(options.aad, 'utf8'))
@@ -75,13 +79,16 @@ export function openAeadToken<T = Record<string, unknown>>(
   options: OpenAeadTokenOptions = {},
 ): OpenAeadTokenResult<T> {
   if (typeof token !== 'string' || !token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
+
   const raw = Buffer.from(token.slice('v4.local.'.length), 'base64url')
   if (raw.length < 29) return { valid: false, reason: 'malformed_token' }
+
   const iv = raw.subarray(0, 12)
   const tag = raw.subarray(12, 28)
   const ct = raw.subarray(28)
 
   let key: Buffer
+
   try {
     key = deriveKey32(keyMaterial)
   }
@@ -90,6 +97,7 @@ export function openAeadToken<T = Record<string, unknown>>(
   }
 
   let parsed: Record<string, unknown>
+
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
     if (options.aad) decipher.setAAD(Buffer.from(options.aad, 'utf8'))
@@ -99,6 +107,7 @@ export function openAeadToken<T = Record<string, unknown>>(
     if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
       return { valid: false, reason: 'malformed_token' }
     }
+
     parsed = decoded as Record<string, unknown>
   }
   catch {
@@ -110,14 +119,18 @@ export function openAeadToken<T = Record<string, unknown>>(
 
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000)
   if (!Number.isFinite(nowSec)) return { valid: false, reason: 'malformed_token' }
+
   if (typeof parsed.exp !== 'number' || !Number.isFinite(parsed.exp)) {
     return { valid: false, reason: 'malformed_token' }
   }
+
   if (typeof parsed.nbf === 'number' && Number.isFinite(parsed.nbf) && nowSec < parsed.nbf) {
     return { valid: false, reason: 'not_yet_valid' }
   }
+
   if (nowSec >= parsed.exp) {
     return { valid: false, reason: 'expired' }
   }
+
   return { valid: true, claims: parsed as T }
 }

@@ -45,10 +45,12 @@ export type DestroyModelRecordResult
 
 export async function destroyModelRecord(id: RowKey, dependencies: DestroyModelRecordDependencies): Promise<DestroyModelRecordResult> {
   const { Model } = dependencies
+
   try {
     const row = await Model.find(id)
     if (!row)
       return { ok: false, reason: 'missing' }
+
     await (typeof row.delete === 'function' ? row.delete() : Model.delete(id))
     return { ok: true, outcome: 'deleted' }
   }
@@ -67,12 +69,14 @@ export async function destroyModelRecord(id: RowKey, dependencies: DestroyModelR
     // only the default leaves an anonymized account behind.
     if (action === 'keep')
       return { ok: false, reason: 'referenced' }
+
     return { ok: true, outcome: action === 'delete' ? 'deleted' : 'anonymized' }
   }
   catch (error) {
     // Rules that delete the row meet the same foreign keys the delete did.
     if (isForeignKeyViolation(error))
       return { ok: false, reason: 'referenced' }
+
     return { ok: false, reason: 'erasure-failed', cause: error }
   }
 }

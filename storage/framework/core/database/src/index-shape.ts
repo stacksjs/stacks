@@ -28,12 +28,14 @@ export function indexShape(statement: string): IndexShape | undefined {
   // at the first `)`: an expression column like `lower(email)` has its own.
   let depth = 1
   let end = head[0].length
+
   for (; end < statement.length && depth > 0; end++) {
     if (statement[end] === '(')
       depth++
     else if (statement[end] === ')')
       depth--
   }
+
   if (depth > 0)
     return undefined
 
@@ -81,6 +83,7 @@ export function comparableIndexKey(statement: string): string | undefined {
   const shape = indexShape(statement)
   if (!shape)
     return undefined
+
   return collapseWhitespace(
     shape.key
       .replace(/::\s*(?:"[^"]+"|[a-z_]\w*)(?:\s+varying|\s+precision|\s+with(?:out)?\s+time\s+zone)?(?:\[\])?/gi, '')

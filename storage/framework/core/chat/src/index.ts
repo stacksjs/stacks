@@ -104,6 +104,7 @@ export type {
   SlackMessage,
   SlackTextType,
 } from './drivers/slack'
+
 export type {
   DiscordAllowedMentions,
   DiscordAllowedMentionType,
@@ -114,6 +115,7 @@ export type {
   DiscordEmbedFooter,
   DiscordMessage,
 } from './drivers/discord'
+
 export type {
   TeamsAdaptiveCard,
   TeamsCardAction,

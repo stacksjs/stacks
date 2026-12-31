@@ -1,4 +1,5 @@
 import type { ModelRow, NewModelData, Receipt } from '@stacksjs/orm'
+
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
 type NewReceipt = ReceiptWriteData<NewModelData<typeof Receipt>>
 import { randomUUIDv7 } from 'bun'

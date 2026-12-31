@@ -8,6 +8,7 @@ import { unlockUniqueJob } from '@stacksjs/queue'
 // the job holds is cleared.
 const options = queueActionOptions()
 const jobName = options.name
+
 if (!jobName) {
   await log.error('Usage: buddy queue:unlock <JobName> [key]')
   process.exit(1)

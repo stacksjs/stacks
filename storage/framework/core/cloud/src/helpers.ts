@@ -130,6 +130,7 @@ async function describeStack(cloudFormation: StackDescriber, stackName: string) 
   catch (error) {
     if (isMissingStackError(error))
       return undefined
+
     throw error
   }
 }
@@ -369,9 +370,11 @@ export function applyPurchaseFlags(base: PurchaseOptions, flags: Record<string, 
       continue
     if (flag === '__proto__' || flag === 'constructor' || flag === 'prototype')
       continue
+
     const targetKey = Object.hasOwn(REGISTRANT_FLAGS, flag) ? REGISTRANT_FLAGS[flag]! : flag
     if (!Object.hasOwn(base, targetKey))
       continue
+
     options[targetKey] = value
   }
 
@@ -503,6 +506,7 @@ export function declaresJumpBox(cloud: CloudStackConfig): boolean {
   const jumpBox = cloud.infrastructure?.jumpBox
   if (!jumpBox)
     return false
+
   return jumpBox === true || jumpBox.enabled !== false
 }
 
@@ -546,6 +550,7 @@ export async function getJumpBoxInstanceId(options: JumpBoxOptions = {}): Promis
   const state = await getJumpBoxState(options)
   if (state.isErr)
     throw state.error
+
   return state.value.instanceId
 }
 
@@ -609,6 +614,7 @@ export async function deleteJumpBox(options: JumpBoxOptions = {}): Promise<Resul
     return err(`Could not read the jump box from the deployed stack: ${result.error.message}`)
 
   const state = result.value
+
   if (!state.instanceId) {
     const pending = state.declared ? ' config/cloud.ts still declares one, so the next `buddy deploy` creates it; remove `infrastructure.jumpBox` to keep it gone.' : ''
     return ok(report(true, state, `${where(state)} has no jump box.${pending}`))
@@ -638,6 +644,7 @@ async function resolveStackScope(cloud?: CloudStackConfig): Promise<{ projectNam
  */
 export function matchesStackResourceName(name: string | undefined, projectName: string, stackName: string): boolean {
   if (!name) return false
+
   const lower = name.toLowerCase()
   const proj = projectName.toLowerCase()
   const stack = stackName.toLowerCase()
@@ -653,6 +660,7 @@ export function matchesStackResourceName(name: string | undefined, projectName: 
 
 function matchesLogGroupName(logGroupName: string | undefined, projectName: string, stackName: string): boolean {
   if (!logGroupName) return false
+
   const lower = logGroupName.toLowerCase()
   const proj = projectName.toLowerCase()
   const stack = stackName.toLowerCase()
@@ -662,11 +670,13 @@ function matchesLogGroupName(logGroupName: string | undefined, projectName: stri
   const awsServiceMatch = /^\/aws\/[a-z0-9-]+\/(.+)$/i.exec(lower)
   if (awsServiceMatch && matchesStackResourceName(awsServiceMatch[1], proj, stack))
     return true
+
   return false
 }
 
 function matchesParameterName(paramName: string | undefined, projectName: string, stackName: string): boolean {
   if (!paramName) return false
+
   const lower = paramName.toLowerCase()
   const proj = projectName.toLowerCase()
   const stack = stackName.toLowerCase()
@@ -681,6 +691,7 @@ function matchesParameterName(paramName: string | undefined, projectName: string
 
 function isParameterNotFoundError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
+
   const err = error as { name?: unknown, code?: unknown, message?: unknown }
   const name = typeof err.name === 'string' ? err.name : ''
   const code = typeof err.code === 'string' ? err.code : ''
@@ -715,6 +726,7 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
   const iam = options.client ? options.client() : new IAMClient('us-east-1')
   const allUsers: unknown[] = []
   let marker: string | undefined
+
   do {
     const data = await iam.listUsers(marker ? { Marker: marker } as never : undefined) as {
       Users?: unknown[]
@@ -732,6 +744,7 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
     const userNameLower = (u.UserName as string | undefined)?.toLowerCase()
     if (!userNameLower || userNameLower === 'stacks' || userNameLower === teamLower)
       return false
+
     return userNameLower.startsWith(`${teamLower}-`) || userNameLower.startsWith(`${teamLower}_`)
   })
 
@@ -747,6 +760,7 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
     // Paginate all policies attached to the user
     const attachedPolicies: Array<Record<string, unknown>> = []
     let policyMarker: string | undefined
+
     do {
       const policies = await iam.listAttachedUserPolicies({
         UserName: userName,
@@ -774,6 +788,7 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
     // Paginate all access keys for the user
     const allAccessKeys: Array<Record<string, unknown>> = []
     let keyMarker: string | undefined
+
     do {
       const accessKeys = await iam.listAccessKeys({
         UserName: userName,
@@ -838,6 +853,7 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
       }
 
       log.info(`Deleting bucket ${bucketName} versions and objects...`)
+
       try {
         // Delete all versions and delete markers first (also covers unversioned current
         // objects without generating extra delete markers on versioned buckets).
@@ -848,8 +864,10 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
 
         const deleteVersionBatch = async (items: Array<{ Key: string, VersionId?: string }>): Promise<void> => {
           if (items.length === 0) return
+
           for (let i = 0; i < items.length; i += 1000) {
             const chunk = items.slice(i, i + 1000)
+
             if (typeof s3.deleteObjectVersions === 'function') {
               await s3.deleteObjectVersions(bucketName, chunk)
             }
@@ -941,6 +959,7 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
 
         // If the bucket has uncompleted multipart uploads, abort them with bounded concurrency
         const uploads = await s3.listMultipartUploads(bucketName)
+
         if (uploads && uploads.length > 0) {
           log.info('Aborting bucket multipart uploads...')
 
@@ -987,19 +1006,23 @@ export async function deleteStacksFunctions(options: RegionalOptions<Pick<Lambda
   const regions = [...new Set([await stacksCloudRegion(options.config), 'us-east-1'])]
 
   const targets: Array<{ lambda: ReturnType<typeof client>, name: string }> = []
+
   for (const region of regions) {
     const lambda = client(region)
     let marker: string | undefined
+
     do {
       const data = await lambda.listFunctions(marker ? { Marker: marker } as never : undefined) as {
         Functions?: unknown[]
         NextMarker?: string
       }
+
       for (const func of data.Functions ?? []) {
         const name = (func as Record<string, unknown>).FunctionName as string | undefined
         if (name && matchesStackResourceName(name, projectName, stackName))
           targets.push({ lambda, name })
       }
+
       marker = data.NextMarker
     } while (marker)
   }
@@ -1012,10 +1035,12 @@ export async function deleteStacksFunctions(options: RegionalOptions<Pick<Lambda
   }
   catch (error) {
     const e = error as Error
+
     if (e.message.includes('it is a replicated function')) {
       log.info('Function is replicated, skipping...')
       return ok('CloudFront is still deleting the some functions. Try again later.')
     }
+
     return err(handleError('Error deleting stacks functions', e).message)
   }
 
@@ -1026,6 +1051,7 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
   try {
     const { projectName, stackName } = await resolveStackScope(options.config)
     const regions: string[] = []
+
     if (options.regions && options.regions.length > 0) {
       regions.push(...options.regions)
     }
@@ -1034,6 +1060,7 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
       const regionsResult = await ec2Request(await stacksCloudRegion(options.config), 'DescribeRegions')
       const regionSet = regionsResult.regionInfo as unknown as Record<string, unknown>
       const regionItems = (regionSet?.item ?? regionsResult.Regions ?? regionsResult.regionSet ?? []) as unknown as Array<Record<string, unknown>>
+
       if (Array.isArray(regionItems)) {
         for (const r of regionItems) {
           const name = (r.regionName ?? r.RegionName) as string | undefined
@@ -1052,6 +1079,7 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
     for (const region of regions) {
       const client = clientFactory(region)
       let nextToken: string | undefined
+
       do {
         const logGroups = await client.describeLogGroups(nextToken ? { nextToken } as never : undefined) as {
           logGroups?: Array<{ logGroupName?: string }>
@@ -1065,6 +1093,7 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
             }
           }
         }
+
         nextToken = logGroups?.nextToken
       } while (nextToken)
     }
@@ -1084,16 +1113,19 @@ export async function deleteParameterStore(options: RegionalOptions<Pick<SSMClie
     const targets: string[] = []
     let found = false
     let nextToken: string | undefined
+
     do {
       const data = await ssm.describeParameters(nextToken ? { NextToken: nextToken } as never : undefined) as {
         Parameters?: Array<{ Name?: string }>
         NextToken?: string
       }
+
       for (const param of data.Parameters ?? []) {
         found = true
         if (param.Name && matchesParameterName(param.Name, projectName, stackName))
           targets.push(param.Name)
       }
+
       nextToken = data.NextToken
     } while (nextToken)
 
@@ -1200,6 +1232,7 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
         // Delete network interfaces
         for (const ni of networkInterfaces) {
           const niId = ni.networkInterfaceId as string | undefined
+
           if (niId) {
             const attachment = ni.attachment as Record<string, unknown> | undefined
             // If the network interface is attached to an instance, terminate the instance
@@ -1266,6 +1299,7 @@ async function listAllStacks(
 ): Promise<Array<Record<string, unknown>>> {
   const summaries: Array<Record<string, unknown>> = []
   let nextToken: string | undefined
+
   do {
     const data = await (cloudFormation.listStacks as unknown as (s: string[], token?: string) => Promise<{
       StackSummaries?: Array<Record<string, unknown>>
@@ -1337,12 +1371,14 @@ export async function diffStackTemplate(localTemplate: string, options: Regional
 
   let stack: string
   let deployedTemplate: string | undefined
+
   try {
     stack = await deployedStackName(cloudFormation, cloud)
   }
   catch (error: unknown) {
     return err(error instanceof Error ? error : new Error(String(error)))
   }
+
   try {
     deployedTemplate = (await cloudFormation.getTemplate(stack)).TemplateBody
   }
@@ -1353,6 +1389,7 @@ export async function diffStackTemplate(localTemplate: string, options: Regional
 
   const deployed = typeof deployedTemplate === 'string'
   let changed = true
+
   if (deployed) {
     try {
       changed = !Bun.deepEquals(JSON.parse(deployedTemplate as string), JSON.parse(localTemplate))
@@ -1379,16 +1416,19 @@ export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClie
   const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
 
   let needsCreate = false
+
   try {
     const response = await ssm.getParameter({ Name: parameterName })
     const timestamp = response.Parameter ? response.Parameter.Value : undefined
     if (timestamp)
       return timestamp
+
     needsCreate = true
   }
   catch (error: unknown) {
     if (!isParameterNotFoundError(error))
       throw error
+
     needsCreate = true
   }
 

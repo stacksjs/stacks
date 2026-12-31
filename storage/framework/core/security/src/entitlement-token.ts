@@ -43,32 +43,38 @@ export function verifyEntitlementToken(
   if (parts.length !== 3) {
     return { valid: false, reason: 'malformed_token' }
   }
+
   const [headerB64, payloadB64, sigB64] = parts
   const signingInput = `${headerB64}.${payloadB64}`
 
   let header: { alg?: string, typ?: string }
+
   try {
     header = JSON.parse(b64uDecode(headerB64!).toString('utf8')) as { alg?: string, typ?: string }
   }
   catch {
     return { valid: false, reason: 'malformed_token' }
   }
+
   if (header.alg !== 'Ed25519' || header.typ !== 'STX-ENTITLEMENT-V1') {
     return { valid: false, reason: 'malformed_token' }
   }
 
   let sigOk = false
+
   try {
     sigOk = verify(null, Buffer.from(signingInput, 'utf8'), publicKeyPem, b64uDecode(sigB64!))
   }
   catch {
     sigOk = false
   }
+
   if (!sigOk) {
     return { valid: false, reason: 'invalid_signature' }
   }
 
   let payload: EntitlementPayload
+
   try {
     payload = JSON.parse(b64uDecode(payloadB64!).toString('utf8')) as EntitlementPayload
   }

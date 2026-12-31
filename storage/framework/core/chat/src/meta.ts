@@ -45,6 +45,7 @@ export class MetaMessagingClient {
       throw new Error('Meta messaging requires a version, numeric account ID and access token')
     if (!['messenger', 'instagram', 'instagram-facebook'].includes(config.provider))
       throw new Error('Unsupported Meta messaging provider')
+
     this.config = { ...config }
     this.fetcher = transport.fetch ?? ((input, init) => fetch(input, init)) as typeof fetch
   }
@@ -62,12 +63,14 @@ export class MetaMessagingClient {
     const data = await chatJson<{ id: string, name?: string, error?: unknown }>(response)
     if (data.error || data.id !== this.config.accountId)
       throw new Error('Meta account verification did not match configured account')
+
     return { id: data.id, name: data.name }
   }
 
   async sendText(recipientId: string, text: string): Promise<MetaSendResult> {
     if (!/^\d+$/.test(recipientId) || !text || text.length > 1000)
       return { outcome: 'rejected', error: 'Numeric scoped recipient and text of 1–1000 characters required' }
+
     try {
       const response = await chatRequest(this.fetcher, this.endpoint(`${this.config.accountId}/messages`), {
         method: 'POST',
@@ -82,6 +85,7 @@ export class MetaMessagingClient {
         return { outcome: 'unknown', error: 'Meta acknowledgement recipient mismatch', httpStatus: response.status }
       if (typeof data.message_id !== 'string' || !data.message_id.trim())
         return { outcome: 'unknown', error: 'Meta acknowledgement has no message ID', httpStatus: response.status }
+
       return { outcome: 'accepted', messageId: data.message_id, recipientId: data.recipient_id, httpStatus: response.status }
     }
     catch (error) {

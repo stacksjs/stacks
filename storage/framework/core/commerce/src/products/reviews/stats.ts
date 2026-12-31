@@ -54,6 +54,7 @@ function summarise(rows: { rating: number | null }[]): ReviewStats {
     }
 
     const rating = Number(row.rating)
+
     if (Number.isNaN(rating)) {
       stats.commentsOnly++
       continue
@@ -117,6 +118,7 @@ export async function fetchStatsByProductIds(
     .execute()
 
   const grouped = new Map<number, { rating: number | null }[]>()
+
   for (const row of rows as { product_id: number, rating: number | null }[]) {
     const bucket = grouped.get(row.product_id)
     if (bucket)

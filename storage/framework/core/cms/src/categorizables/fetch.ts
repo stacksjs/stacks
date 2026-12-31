@@ -78,6 +78,7 @@ export async function firstOrCreate(
   description?: string,
 ): Promise<CategorizableTable> {
   const db = await getDb()
+
   try {
     // First try to find the category by name
     const existingCategory = await db

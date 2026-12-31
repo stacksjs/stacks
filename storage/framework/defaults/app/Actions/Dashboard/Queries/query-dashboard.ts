@@ -112,6 +112,7 @@ export function parseQueryLogList(value?: unknown, label = 'query log list'): st
     throw new TypeError(`${label} must be JSON text`)
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(value)
   }
@@ -129,14 +130,18 @@ export function mapDashboardQueryLog(row: QueryLogSourceRow | Record<string, unk
   const label = `query log ${row.id}`
   if (!((typeof row.id === 'number' && Number.isSafeInteger(row.id) && row.id > 0) || (typeof row.id === 'string' && row.id.trim())))
     throw new TypeError('Query log id must be a positive integer or a non-empty string')
+
   const text = (value: unknown, field: string): string => {
     if (value == null) return ''
     if (typeof value !== 'string') throw new TypeError(`${label} ${field} must be text or null`)
+
     return value
   }
+
   const status = queryStatus(row.status, label)
   if (typeof row.query !== 'string' || !row.query.trim())
     throw new TypeError(`${label} query must be a non-empty string`)
+
   const executedAt = row.executed_at instanceof Date ? row.executed_at.toISOString() : row.executed_at
   if (typeof executedAt !== 'string' || !executedAt.trim())
     throw new TypeError(`${label} executed_at must be a non-empty string`)
@@ -166,6 +171,7 @@ export function mapDashboardQueryLog(row: QueryLogSourceRow | Record<string, unk
 function queryStatus(value: unknown, label: string): DashboardQueryLog['status'] {
   if (value === 'completed' || value === 'failed' || value === 'slow')
     return value
+
   throw new TypeError(`${label} status must be completed, failed, or slow`)
 }
 
@@ -177,6 +183,7 @@ function finiteNumber(value: unknown, label: string): number {
       : Number.NaN
   if (!Number.isFinite(parsed))
     throw new TypeError(`${label} must be a finite number`)
+
   return parsed
 }
 
@@ -187,6 +194,7 @@ function nullableFiniteNumber(value: unknown, label: string): number | null {
 export function queryLogId(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value)))
     return null
+
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }

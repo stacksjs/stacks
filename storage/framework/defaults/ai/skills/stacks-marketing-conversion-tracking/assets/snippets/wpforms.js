@@ -23,6 +23,7 @@
   }
   function confirmationNode(id) {
     if (!id || !/^\d+$/.test(id)) return null;
+
     try { return document.querySelector('#wpforms-confirmation-' + id); } catch (e) { return null; }
   }
   // A delayed callback can run after another callback has already observed
@@ -33,15 +34,19 @@
   function markConfirmationSeen(node) {
     if (supportsWeakSet) {
       if (handledConfirmationNodes.has(node)) return false;
+
       handledConfirmationNodes.add(node);
       return true;
     }
+
     if (handledConfirmationNodes.indexOf(node) !== -1) return false;
+
     handledConfirmationNodes.push(node);
     return true;
   }
   function push(id) {
     if (!id || !/^\d+$/.test(id)) return;
+
     window.dataLayer.push({ event: 'wpforms_form_submitted', form_id: id });
   }
   // Method 2 owns and pushes its enriched payload. The detector sees only a
@@ -57,6 +62,7 @@
   }
   function storePending(id) {
     if (!id) return;
+
     try {
       window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: id, time: Date.now(), path: window.location.pathname }));
     } catch (e) {}
@@ -65,8 +71,10 @@
     try {
       var raw = window.sessionStorage.getItem(PENDING_KEY);
       if (!raw) return null;
+
       window.sessionStorage.removeItem(PENDING_KEY);
       var value = JSON.parse(raw);
+
       if (!value || !/^\d+$/.test(String(value.id || '')) ||
           typeof value.time !== 'number' || Date.now() - value.time > PENDING_TTL_MS ||
           Date.now() < value.time) return null;
@@ -75,14 +83,17 @@
   }
   function hasVisibleErrors(root) {
     var errors = root.querySelectorAll('.wpforms-error, .wpforms-error-container, [aria-invalid="true"]');
+
     for (var i = 0; i < errors.length; i++) {
       if (errors[i].getClientRects().length) return true;
     }
+
     return false;
   }
   function processNativeVerdict() {
     var marker = takePending();
     if (!marker) return;
+
     if (hasVisibleErrors(document)) discardAdapterSnapshot(marker.id, null, 'native-no-confirmation');
     else if (confirmationNode(marker.id)) emitConfirmed(marker.id, null, 'native-message');
     else if (marker.path && marker.path !== window.location.pathname) {
@@ -117,6 +128,7 @@
       // Use the current client-validation result, without reading answers.
       var jq = window.jQuery;
       var validator = typeof jq === 'function' ? jq(form).data('validator') : null;
+
       if (validator && validator.errorList) {
         if (validator.errorList.length) return;
       } else if (hasVisibleErrors(form)) return;
@@ -135,12 +147,16 @@
   var seenSuccessEvents = typeof WeakSet === 'function' ? new WeakSet() : [];
   function markEventSeen(set, event) {
     if (!event || (typeof event !== 'object' && typeof event !== 'function')) return false;
+
     if (typeof WeakSet === 'function' && set instanceof WeakSet) {
       if (set.has(event)) return false;
+
       set.add(event);
       return true;
     }
+
     if (set.indexOf(event) !== -1) return false;
+
     set.push(event);
     return true;
   }
@@ -149,8 +165,10 @@
   }
   function hookWpformsEvents() {
     if (jqueryHooked) return;
+
     var jq = window.jQuery || window.$;
     if (typeof jq !== 'function') return;
+
     jqueryHooked = true;
     jq(document).on('wpformsAjaxSubmitSuccess.ctWpforms', function (event) {
       if (!markEventSeen(seenSuccessEvents, event)) return;
@@ -161,6 +179,7 @@
       var before = confirmationNode(id);
       setTimeout(function () {
         var after = confirmationNode(id);
+
         if (after && after !== before && markConfirmationSeen(after)) {
           emitConfirmed(id, form, 'ajax-message');
         } else if (!redirectEpochByForm || (redirectEpochByForm.get(form) || 0) === redirectEpoch) {

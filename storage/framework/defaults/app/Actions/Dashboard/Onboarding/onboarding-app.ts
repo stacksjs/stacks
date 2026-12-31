@@ -102,6 +102,7 @@ async function paymentSetup(): Promise<Setup> {
   const driver = configuredPaymentDriver()
   if (driver === 'stripe' && !isStripeConfigured())
     return feature('commerce') ? failedSetup('Add the Stripe secret key and install the payment dependencies.') : notNeeded
+
   try {
     paymentDriver(driver)
     return { ...setUp, detail: 'Payment processing has not been tested.' }
@@ -113,9 +114,11 @@ async function paymentSetup(): Promise<Setup> {
 
 async function searchSetup(explicitlyConfigured: boolean): Promise<Setup> {
   if (!explicitlyConfigured || config.searchEngine.driver === 'null') return notNeeded
+
   const { searchEngineHealthProbe, searchEngineReady } = await import('@stacksjs/search-engine')
   const result = await runHealthProbes([searchEngineHealthProbe(searchEngineReady, { timeoutMs: 1500 })])
   if (result.checks.search?.ok) return setUp
+
   return result.checks.search?.message === 'timeout' ? unknownSetup('The search check timed out.') : failedSetup('The search engine did not answer its health check.')
 }
 
@@ -128,6 +131,7 @@ export async function readDashboardOnboardingApp(): Promise<DashboardOnboardingA
     const key = file === 'search-engine' ? 'searchEngine' : file
     if (failed.has(file) || (source?.from === 'files' && source.root && !loaded.has(file) && existsSync(join(source.root, 'config', `${file}.ts`))))
       return `config/${file}.ts could not be loaded.`
+
     try {
       if (validateConfig({ [key]: Reflect.get(config, key) }).length)
         return `config/${file}.ts has invalid settings.`
@@ -146,9 +150,11 @@ export async function readDashboardOnboardingApp(): Promise<DashboardOnboardingA
   async function serviceSetup(id: ServiceId): Promise<Setup> {
     const problem = configProblem(configFile[id]) || (id === 'mail' ? configProblem('services') : undefined)
     if (problem) return unknownSetup(problem)
+
     const custom = customReport?.checks.find(check => check.name === id)
     if (custom) return custom.status === 'ok' ? setUp : failedSetup('The app’s health check did not pass.')
     if (declaredChecks.has(id)) return unknownSetup('The app’s health check could not run.')
+
     const native = nativeReport?.services.find(service => service.name === id)
     if (native?.status === 'healthy') return setUp
     if (native?.message === 'timeout') return unknownSetup('The connection check timed out.')
@@ -176,10 +182,12 @@ export async function readDashboardOnboardingApp(): Promise<DashboardOnboardingA
     const [label, description] = featureInfo[id]
     let detail = configProblem(id)
     let enabled: boolean | null = null
+
     if (!detail) {
       try { enabled = feature(id) }
       catch { detail = `config/${id}.ts could not be read.` }
     }
+
     const install = enabled === false && (FEATURE_NAMES as readonly string[]).includes(id) ? `buddy ${id}:install` : undefined
     return { id, label, description, enabled, ...(install ? { install } : {}), ...(detail ? { detail } : {}) }
   })
@@ -188,11 +196,14 @@ export async function readDashboardOnboardingApp(): Promise<DashboardOnboardingA
     const setup = await serviceSetup(id).catch(() => unknownSetup())
     return { id, ...serviceInfo[id], ...setup }
   }))
+
   let complianceError = configProblem('compliance')
   let compliance: DashboardOnboardingAppData['compliance'] = null
+
   if (!complianceError) {
     try { compliance = complianceProfile() || null }
     catch { complianceError = 'config/compliance.ts does not name a supported profile.' }
   }
+
   return { features, services, compliance, ...(complianceError ? { complianceError } : {}) }
 }

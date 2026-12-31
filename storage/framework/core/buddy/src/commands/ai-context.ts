@@ -28,6 +28,7 @@ export function generateAiContextOutput(
     : `${result.text}\n\nContext metrics:\n${JSON.stringify(result.metrics, null, 2)}\n`
 
   if (!options.output) return { output, outputPath: null }
+
   const outputPath = resolve(projectRoot, String(options.output))
   mkdirSync(dirname(outputPath), { recursive: true })
   writeFileSync(outputPath, output)

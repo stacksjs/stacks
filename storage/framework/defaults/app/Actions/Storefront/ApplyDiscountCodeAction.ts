@@ -58,10 +58,12 @@ export default new Action({
       productsBySlug.set(String(row.slug), row)
 
     const lines: StorefrontLine[] = []
+
     for (const item of items) {
       const product = productsBySlug.get(String(item.product_sku ?? ''))
       if (!product)
         continue
+
       lines.push({
         id: Number(item.id),
         productId: Number(product.id),
@@ -70,10 +72,12 @@ export default new Action({
         unitPrice: Math.round(Number(item.unit_price)),
       })
     }
+
     if (lines.length === 0)
       return refuse('Your cart is empty.', { status: 400 })
 
     let rules: DiscountRule[] = []
+
     try {
       rules = await discounts.fetchRules({ codes: [code] })
     }

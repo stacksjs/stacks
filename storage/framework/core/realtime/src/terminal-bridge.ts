@@ -218,15 +218,19 @@ const socketBacklogs = new WeakMap<BridgeSocket, SocketBacklog>()
 function flushSocket(socket: BridgeSocket): void {
   const backlog = socketBacklogs.get(socket)
   if (!backlog) return
+
   while (backlog.bytes.length > 0) {
     const next = backlog.bytes[0]!
     const written = Math.max(0, socket.write(next))
+
     if (written < next.length) {
       backlog.bytes[0] = next.subarray(written)
       return
     }
+
     backlog.bytes.shift()
   }
+
   socketBacklogs.delete(socket)
   if (backlog.ending) socket.end()
 }
@@ -234,11 +238,13 @@ function flushSocket(socket: BridgeSocket): void {
 function writeJsonLine(socket: BridgeSocket, payload: Record<string, unknown>): void {
   const backlog = socketBacklogs.get(socket)
   const line = Buffer.from(`${JSON.stringify(payload)}\n`)
+
   if (backlog) {
     // `drain` sends these, in the order they were written.
     backlog.bytes.push(line)
     return
   }
+
   socketBacklogs.set(socket, { bytes: [line], ending: false })
   flushSocket(socket)
 }
@@ -335,9 +341,11 @@ export class DenTerminalBridge {
     if (this.ctrlSock && this.ctrlAuthed && this.ctrlKey === key) {
       return this.ctrlSock
     }
+
     if (this.ctrlSock && this.ctrlKey !== key) {
       this.resetControlSocket(new Error('dend target changed'))
     }
+
     if (this.ctrlConnecting) {
       await this.ctrlConnecting
       if (this.ctrlSock && this.ctrlAuthed && this.ctrlKey === key) return this.ctrlSock
@@ -1057,9 +1065,11 @@ export class DenHostPool {
 
   addHost(config: DenHostConfig): DenTerminalBridge {
     const existing = this.hosts.get(config.id)
+
     if (existing) {
       existing.bridge.close()
     }
+
     const bridge = new DenTerminalBridge({
       socketPath: config.socketPath,
       host: config.host,
@@ -1073,6 +1083,7 @@ export class DenHostPool {
   removeHost(id: string): boolean {
     const entry = this.hosts.get(id)
     if (!entry) return false
+
     entry.bridge.close()
     return this.hosts.delete(id)
   }
@@ -1134,6 +1145,7 @@ export class DenHostPool {
     for (const { bridge } of this.hosts.values()) {
       bridge.close()
     }
+
     this.hosts.clear()
   }
 }

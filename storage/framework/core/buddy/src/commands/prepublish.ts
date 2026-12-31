@@ -25,6 +25,7 @@ export function prepublish(buddy: CLI): void {
       // exited 0 and `buddy prepublish && npm publish` published anyway
       // (stacksjs/stacks#3158).
       const result = await runAction(Action.Prepublish, options)
+
       if (resultFailed(result)) {
         await log.error('Prepublish failed, so nothing should be published.', result.error)
         await log.flush()

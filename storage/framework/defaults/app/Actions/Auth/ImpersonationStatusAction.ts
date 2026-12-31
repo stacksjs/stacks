@@ -46,6 +46,7 @@ async function resolveUserLabel(userId: number): Promise<string | undefined> {
       .executeTakeFirst() as { name?: string | null, email?: string | null } | undefined
     if (!row)
       return undefined
+
     return row.email || row.name || undefined
   }
   catch {
@@ -66,6 +67,7 @@ async function findActiveSessionForActor(actorId: number, now: number): Promise<
     const row = rows[0]
     if (!row)
       return null
+
     return {
       id: String(row.id),
       actorId: Number(row.actor_id),
@@ -79,6 +81,7 @@ async function findActiveSessionForActor(actorId: number, now: number): Promise<
   catch (err) {
     if (isMissingTableError(err))
       return null
+
     throw err
   }
 }
@@ -105,9 +108,11 @@ export default new Action({
 
     if (!session) {
       const credential = readImpersonationCredential(request)
+
       if (credential) {
         try {
           const found = await createDatabaseImpersonationStore().find(hashCredential(credential))
+
           if (
             found
             && found.endedAt === null

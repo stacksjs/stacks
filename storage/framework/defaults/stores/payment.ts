@@ -23,6 +23,7 @@ function authenticatedUserId(): string {
   const id = useAuth().user.value?.id
   if (id === null || id === undefined)
     throw new Error('Authentication required before using the payment store.')
+
   return encodeURIComponent(String(id))
 }
 
@@ -49,6 +50,7 @@ function stripeClientSecret(result: { clientConfirmation?: { provider: string, c
     throw new Error('The payment needs nothing confirmed in the browser.')
   if (confirmation.provider !== 'stripe' || !confirmation.clientSecret)
     throw new Error(`This store confirms Stripe payments; the configured provider is ${confirmation.provider}.`)
+
   return confirmation.clientSecret
 }
 

@@ -41,18 +41,23 @@ const sameSql = (sql: string | undefined) => (sql ?? '').replace(/\s+/g, ' ').tr
  */
 function retainingColumns(next: MigrationPlan, previous: MigrationPlan | undefined, retained: readonly { table?: string, column?: string }[]): MigrationPlan {
   const wanted = new Map<string, Set<string>>()
+
   for (const operation of retained) {
     if (!operation.table || !operation.column) continue
+
     const columns = wanted.get(operation.table) ?? new Set<string>()
     columns.add(operation.column)
     wanted.set(operation.table, columns)
   }
+
   if (!wanted.size) return next
+
   const plan = next as { tables?: { table?: string, columns?: { name?: string }[] }[] }
   const before = previous as { tables?: { table?: string, columns?: { name?: string }[] }[] } | undefined
   const tables = (plan.tables ?? []).map((table) => {
     const names = wanted.get(table.table ?? '')
     if (!names?.size) return table
+
     const earlier = (before?.tables ?? []).find(entry => entry.table === table.table)
     const carried = (earlier?.columns ?? []).filter(column => column.name && names.has(column.name))
     return carried.length ? { ...table, columns: [...(table.columns ?? []), ...carried] } : table
@@ -75,8 +80,10 @@ function retainingColumns(next: MigrationPlan, previous: MigrationPlan | undefin
 export function openNativeDatabase(options: { path: string, models: Record<string, NativeModel> }): Database {
   if (options.path !== ':memory:' && !isAbsolute(options.path))
     throw new Error('A native database requires an absolute Application Support path')
+
   if (options.path !== ':memory:') mkdirSync(dirname(options.path), { recursive: true, mode: 0o700 })
   const db = new Database(options.path, { create: true })
+
   try {
     // Native helpers reserve stdout for their readiness handshake. Use the
     // query builder's quiet mode before deriving or applying schema changes.
@@ -99,12 +106,16 @@ export function openNativeDatabase(options: { path: string, models: Record<strin
       // only when every operation that produced it is a drop being declined.
       const kept = new Set(diff.operations.filter(operation => !retained.includes(operation)).map(operation => sameSql(operation.sql)))
       const skip = new Set(retained.map(operation => sameSql(operation.sql)).filter(sql => sql && !kept.has(sql)))
+
       for (const statement of diff.statements) {
         if (skip.has(sameSql(statement))) continue
+
         if (statement.replace(/--[^\n]*/g, '').trim()) db.exec(statement)
       }
+
       if (db.query('PRAGMA foreign_key_check').all().length)
         throw new Error('Native model upgrade violates foreign-key constraints')
+
       db.query('INSERT INTO _stacks_native_schema (id, snapshot) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET snapshot = excluded.snapshot').run(JSON.stringify(retainingColumns(next, previous, retained)))
     }).immediate()
     db.exec('PRAGMA foreign_keys = ON;')
@@ -125,6 +136,7 @@ export function createNativeModelApi(options: {
   models: Record<string, NativeModel>
   authorize: (request: Request, model: string, ability: string) => boolean | Promise<boolean>
 }): (request: Request) => Promise<Response | null> {
+
   const models = Object.entries(options.models).flatMap(([name, model]) => {
     const definition = model[MODEL_DEFINITION]
     const api = definition.traits?.useApi
@@ -132,15 +144,19 @@ export function createNativeModelApi(options: {
     if (!Array.isArray(api.middleware) || api.middleware.length)
       throw new Error(`${name}: native CRUD requires explicit middleware: [] and transport authorization`)
     if (!api.uri) throw new Error(`${name}: native CRUD requires a useApi uri`)
+
     return [{ name, model, definition, api, base: apiBasePath(api.uri, api.prefix) }]
   })
+
   const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'private, no-store' } })
   return async (request) => {
     const url = new URL(request.url)
+
     for (const entry of models) {
       const { name, model, definition, api, base } = entry
       const suffix = url.pathname.slice(base.length)
       if (!url.pathname.startsWith(base) || (suffix && !/^\/\d+$/.test(suffix))) continue
+
       const id = suffix ? Number(suffix.slice(1)) : undefined
       const ability = request.method === 'GET' ? (id === undefined ? 'index' : 'show')
         : request.method === 'POST' && id === undefined ? 'store'
@@ -149,18 +165,22 @@ export function createNativeModelApi(options: {
       const enabledRoutes = api.routes ?? ['index', 'show', 'store', 'update', 'destroy']
       if (!ability || !enabledRoutes.includes(ability)) return json({ error: 'Method not allowed' }, 405)
       if (!await options.authorize(request, name, ability)) return json({ error: 'Forbidden' }, 403)
+
       try {
         if (ability === 'index') {
           const { perPage, offset } = resolveIndexPageArgs(url.searchParams)
           return json({ data: toAttrs(await model.limit(perPage).offset(offset).get()) })
         }
+
         if (id !== undefined && !await model.find(id)) return json({ error: 'Not found' }, 404)
         if (ability === 'show') return json({ data: toAttrs(await model.find(id!)) })
+
         if (ability === 'destroy') { await model.destroy(id!); return new Response(null, { status: 204 }) }
         let body: unknown
         try { body = await request.json() }
         catch { return json({ error: 'Invalid JSON' }, 400) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Expected an object' }, 422)
+
         const hiddenFields = Object.entries(definition.attributes ?? {})
           .filter(([, attr]) => (attr as { hidden?: unknown } | undefined)?.hidden === true)
           .map(([attrName]) => attrName)
@@ -178,6 +198,7 @@ export function createNativeModelApi(options: {
         return json(body, result.status)
       }
     }
+
     return null
   }
 }

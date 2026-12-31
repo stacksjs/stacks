@@ -35,6 +35,7 @@ function safeEquals(a: string, b: string): boolean {
   const bufB = Buffer.from(b)
   if (bufA.length !== bufB.length)
     return false
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -64,6 +65,7 @@ async function readRawAndParsedBody(request: WebhookRequestLike | null | undefin
     if (typeof request.body === 'string') {
       return { rawBody: request.body, payload: request.body ? JSON.parse(request.body) : {} }
     }
+
     return { rawBody: JSON.stringify(request.body), payload: request.body }
   }
 
@@ -163,6 +165,7 @@ export default new Action({
 
     // Fast path: if a shared secret is configured and presented, validate it in constant time.
     let authenticated = false
+
     if (expectedSecret && providedSecret) {
       if (!safeEquals(providedSecret, expectedSecret)) {
         return response.json(
@@ -170,11 +173,13 @@ export default new Action({
           { status: 401 },
         )
       }
+
       authenticated = true
     }
 
     let rawBody = ''
     let payload: unknown
+
     try {
       const parsed = await readRawAndParsedBody(request)
       rawBody = parsed.rawBody
@@ -191,11 +196,13 @@ export default new Action({
           )
         }
       }
+
       return response.json({ ok: false, error: 'Invalid JSON webhook payload.' }, { status: 400 })
     }
 
     if (!authenticated) {
       const nativeCheck = await verifyProviderNativeSignature(rawProvider, request, rawBody, payload)
+
       if (nativeCheck.configured) {
         if (!nativeCheck.ok) {
           return response.json(
@@ -203,6 +210,7 @@ export default new Action({
             { status: 401 },
           )
         }
+
         authenticated = true
       }
       else if (expectedSecret) {

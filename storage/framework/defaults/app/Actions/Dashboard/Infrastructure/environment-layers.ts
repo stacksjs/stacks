@@ -90,6 +90,7 @@ function revisionOf(layers: EnvironmentLayer[]): string {
 export async function readEnvironmentLayers(options: EnvironmentLayersOptions = {}): Promise<EnvironmentLayers> {
   const { cwd, env, privateKey } = resolved(options)
   const layers: EnvironmentLayer[] = []
+
   for (const file of environmentFiles(env, cwd)) {
     const content = await readFile(join(cwd, file), 'utf8')
     layers.push({ file, content, raw: parseEnvironmentEntries(content) })
@@ -98,16 +99,19 @@ export async function readEnvironmentLayers(options: EnvironmentLayersOptions = 
   const entries: Record<string, string> = {}
   const sources: Record<string, string> = {}
   const unreadable: Record<string, string> = {}
+
   for (const layer of layers) {
     const { parsed, skippedEncrypted } = parse(layer.content, {
       privateKey,
       processEnv: { ...process.env, ...entries } as Record<string, string>,
     })
+
     for (const [key, value] of Object.entries(parsed)) {
       entries[key] = value
       sources[key] = layer.file
       delete unreadable[key]
     }
+
     for (const key of skippedEncrypted)
       unreadable[key] = layer.file
   }
@@ -158,12 +162,15 @@ async function saveLayers(
     const encrypt = value !== '' && (isCiphertext(layer?.raw[key]) || (secrets.has(key) && envHasCiphertext(content)))
 
     let written = value
+
     if (encrypt) {
       const publicKey = declaredEnvPublicKey(content, file)?.key
+
       if (!publicKey) {
         issues.push({ key, message: `${file} holds encrypted values but declares no public key. Repair it before changing ${key}.` })
         continue
       }
+
       try {
         written = encryptValue(value, publicKey)
       }
@@ -237,9 +244,11 @@ export function keysReadElsewhere(layers: EnvironmentLayers, file: string): KeyR
     const source = layers.sources[key]
     if (source && order.indexOf(source) > position)
       return [{ key, file: source, readable: true }]
+
     const unreadable = layers.unreadable[key]
     if (unreadable && order.indexOf(unreadable) > position)
       return [{ key, file: unreadable, readable: false }]
+
     return []
   })
 }

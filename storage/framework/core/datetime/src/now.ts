@@ -45,6 +45,7 @@ function daysInCalendarMonth(year: number, month: number): number {
   if (month === 2) {
     return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28
   }
+
   return [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month] ?? 30
 }
 
@@ -95,6 +96,7 @@ export class DateTime {
     if (tz !== undefined && !isTimeZone(tz)) {
       throw new RangeError(`Unknown time zone "${tz}"`)
     }
+
     this._tz = tz
 
     if (date === undefined) {
@@ -102,17 +104,20 @@ export class DateTime {
     }
     else if (date instanceof DateTime) {
       this.date = new Date(date.timestamp)
+
       if (tz === undefined && date._tz !== undefined) {
         this._tz = date._tz
       }
     }
     else if (date instanceof Date) {
       if (!Number.isFinite(date.getTime())) throw new RangeError('Invalid date')
+
       this.date = new Date(date.getTime())
     }
     else if (typeof date === 'number') {
       const d = new Date(date)
       if (!Number.isFinite(d.getTime())) throw new RangeError('Invalid date')
+
       this.date = d
     }
     else if (formatStr) {
@@ -137,6 +142,7 @@ export class DateTime {
     if (this._tz) {
       return getZonedParts(this.date, this._tz)
     }
+
     return {
       year: this.date.getFullYear(),
       month: this.date.getMonth() + 1,
@@ -155,21 +161,27 @@ export class DateTime {
       DateTime.testNow = null
       return
     }
+
     if (at instanceof DateTime) {
       DateTime.testNow = new Date(at.timestamp)
       return
     }
+
     if (at instanceof Date) {
       if (!Number.isFinite(at.getTime())) throw new RangeError('Invalid testNow date')
+
       DateTime.testNow = new Date(at.getTime())
       return
     }
+
     if (typeof at === 'number') {
       const d = new Date(at)
       if (!Number.isFinite(d.getTime())) throw new RangeError('Invalid testNow timestamp')
+
       DateTime.testNow = d
       return
     }
+
     DateTime.testNow = parse(at)
   }
 
@@ -205,6 +217,7 @@ export class DateTime {
     if (!isTimeZone(zone)) {
       throw new RangeError(`Unknown time zone "${zone}"`)
     }
+
     return new DateTime(new Date(this.date.getTime()), undefined, zone)
   }
 
@@ -232,11 +245,14 @@ export class DateTime {
       if (localeOrOptions === undefined) {
         return format(this.date, formatStr, { tz: this._tz })
       }
+
       if (typeof localeOrOptions === 'string') {
         return format(this.date, formatStr, { locale: localeOrOptions, tz: this._tz })
       }
+
       return format(this.date, formatStr, { tz: this._tz, ...localeOrOptions })
     }
+
     return format(this.date, formatStr, localeOrOptions)
   }
 
@@ -280,9 +296,11 @@ export class DateTime {
       if (syntax === 'absolute') {
         return short ? '0s' : '0 seconds'
       }
+
       if (locale.toLowerCase().startsWith('en')) {
         return 'just now'
       }
+
       const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: short ? 'short' : 'long' })
       return rtf.format(0, 'second')
     }
@@ -377,6 +395,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(year, p.month, p.day, p.hour, p.minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCFullYear(year)
     else d.setFullYear(year)
@@ -388,6 +407,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, month, p.day, p.hour, p.minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMonth(month - 1)
     else d.setMonth(month - 1)
@@ -399,6 +419,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, day, p.hour, p.minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCDate(day)
     else d.setDate(day)
@@ -410,6 +431,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, hour, p.minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCHours(hour)
     else d.setHours(hour)
@@ -421,6 +443,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(minute)
     else d.setMinutes(minute)
@@ -432,6 +455,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(second)
     else d.setSeconds(second)
@@ -461,6 +485,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day + n, p.hour, p.minute, p.second)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCDate(d.getUTCDate() + n)
     else d.setDate(d.getDate() + n)
@@ -486,6 +511,7 @@ export class DateTime {
         shifted.getUTCMilliseconds(),
       )
     }
+
     return this.cloneWithDate(addCalendarMonths(this.date, n, { utc: this._tz === 'UTC' }))
   }
 
@@ -499,17 +525,22 @@ export class DateTime {
 
   addWeekdays(n: number): DateTime {
     if (!Number.isFinite(n)) throw new RangeError('addWeekdays expects a finite number')
+
     const count = Math.trunc(n)
     if (count === 0) return this.cloneWithDate(new Date(this.date))
+
     const step = count > 0 ? 1 : -1
     let remaining = Math.abs(count)
     let cursor: DateTime = this
+
     while (remaining > 0) {
       cursor = cursor.addDays(step)
+
       if (cursor.isWeekday()) {
         remaining--
       }
     }
+
     return cursor
   }
 
@@ -539,6 +570,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, 0, 0)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(0, 0)
     else d.setSeconds(0, 0)
@@ -550,6 +582,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, 59, 999)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(59, 999)
     else d.setSeconds(59, 999)
@@ -561,6 +594,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, 0, 0, 0)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(0, 0, 0)
     else d.setMinutes(0, 0, 0)
@@ -572,6 +606,7 @@ export class DateTime {
       const p = this.getParts()
       return this.fromZonedParts(p.year, p.month, p.day, p.hour, 59, 59, 999)
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(59, 59, 999)
     else d.setMinutes(59, 59, 999)
@@ -585,6 +620,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}T00:00:00`
       return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCHours(0, 0, 0, 0)
     else d.setHours(0, 0, 0, 0)
@@ -599,6 +635,7 @@ export class DateTime {
       const end = zonedTimeToUtc(ymd, this._tz)
       return this.cloneWithDate(new Date(end.getTime() + 999))
     }
+
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCHours(23, 59, 59, 999)
     else d.setHours(23, 59, 59, 999)
@@ -623,7 +660,9 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-01T00:00:00`
       return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
     }
+
     const d = new Date(this.date)
+
     if (this._tz === 'UTC') {
       d.setUTCDate(1)
       d.setUTCHours(0, 0, 0, 0)
@@ -632,6 +671,7 @@ export class DateTime {
       d.setDate(1)
       d.setHours(0, 0, 0, 0)
     }
+
     return this.cloneWithDate(d)
   }
 
@@ -643,6 +683,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(lastDay)}T23:59:59`
       return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
     }
+
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -658,6 +699,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-${pad2(quarterStartMonth)}-01T00:00:00`
       return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
     }
+
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -674,6 +716,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-${pad2(quarterEndMonth)}-${pad2(lastDay)}T23:59:59`
       return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
     }
+
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     const m = utc ? this.date.getUTCMonth() : this.date.getMonth()
@@ -687,6 +730,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-01-01T00:00:00`
       return this.cloneWithDate(zonedTimeToUtc(ymd, this._tz))
     }
+
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     return this.cloneWithDate(dateFromParts(y, 0, 1, 0, 0, 0, 0, utc))
@@ -698,6 +742,7 @@ export class DateTime {
       const ymd = `${String(p.year).padStart(4, '0')}-12-31T23:59:59`
       return this.cloneWithDate(new Date(zonedTimeToUtc(ymd, this._tz).getTime() + 999))
     }
+
     const utc = this._tz === 'UTC'
     const y = utc ? this.date.getUTCFullYear() : this.date.getFullYear()
     return this.cloneWithDate(dateFromParts(y, 11, 31, 23, 59, 59, 999, utc))
@@ -726,8 +771,10 @@ export class DateTime {
         return other.tz(this._tz)
       if (this._tz === undefined && other._tz !== undefined)
         return new DateTime(new Date(other.timestamp))
+
       return other
     }
+
     return new DateTime(other, undefined, this._tz)
   }
 
@@ -875,12 +922,14 @@ export class DateTime {
 
     if (months > 0) {
       const anchor = o.addMonthsNoOverflow(months)
+
       if (this.timestamp < anchor.timestamp) {
         months--
       }
     }
     else if (months < 0) {
       const anchor = o.addMonthsNoOverflow(months)
+
       if (this.timestamp > anchor.timestamp) {
         months++
       }

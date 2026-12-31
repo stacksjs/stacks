@@ -72,10 +72,12 @@ function filter(query: Pick<UpsellListQuery, 'search' | 'state'>, dialect: Query
     clauses.push(`${enabled} AND (o.starts_at IS NULL OR o.starts_at <= ${bind(nowValue)}) AND o.ends_at IS NOT NULL AND o.ends_at < ${bind(nowValue)}`)
   if (query.state === 'running')
     clauses.push(`${enabled} AND (o.starts_at IS NULL OR o.starts_at <= ${bind(nowValue)}) AND (o.ends_at IS NULL OR o.ends_at >= ${bind(nowValue)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     clauses.push(`(${['o.name', `COALESCE(o.headline, '')`, `COALESCE(o.message, '')`].map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length ? ` WHERE ${clauses.map(c => `(${c})`).join(' AND ')}` : '', values }
 }
 
@@ -89,6 +91,7 @@ function revenueSql(dialect: QueryBuilderDialect): string {
 
 function orderBy(query: Pick<UpsellListQuery, 'sort' | 'direction'>, dialect: QueryBuilderDialect): string {
   const direction = query.direction === 'asc' ? 'ASC' : 'DESC'
+
   switch (query.sort) {
     case 'name': return ` ORDER BY LOWER(o.name) ${direction}, o.id ${direction}`
     case 'revenue': return ` ORDER BY ${revenueSql(dialect)} ${direction}, LOWER(o.name) ASC, o.id ${direction}`
@@ -102,6 +105,7 @@ function orderBy(query: Pick<UpsellListQuery, 'sort' | 'direction'>, dialect: Qu
 async function productNames(ids: number[], run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<Map<number, string>> {
   if (ids.length === 0)
     return new Map()
+
   const rows = await run.unsafe(`SELECT id, name FROM products WHERE id IN (${idPlaceholders(ids, dialect)})`, ids).execute()
   return new Map(sqlRows(rows).map(row => [Number(row.id), String(row.name ?? `Product ${row.id}`)]))
 }
@@ -111,6 +115,7 @@ async function statsByOffer(offerIds: number[], run: CommerceSqlRunner, dialect:
   const out = new Map<number, UpsellStats>()
   if (offerIds.length === 0)
     return out
+
   const rows = await run.unsafe(
     `SELECT post_purchase_offer_id AS offer_id, ${asText('status', dialect)} AS status, COUNT(*) AS row_count, SUM(COALESCE(amount, 0)) AS amount_total, SUM(COALESCE(quantity, 0)) AS unit_total
     FROM post_purchase_offer_responses WHERE post_purchase_offer_id IN (${idPlaceholders(offerIds, dialect)})
@@ -118,12 +123,14 @@ async function statsByOffer(offerIds: number[], run: CommerceSqlRunner, dialect:
     offerIds,
   ).execute()
   const groups = new Map<number, Array<{ status: string, rows: number, amount: number, units: number }>>()
+
   for (const row of sqlRows(rows)) {
     const id = Number(row.offer_id)
     const list = groups.get(id) ?? []
     list.push({ status: String(row.status), rows: countOf(row.row_count), amount: countOf(row.amount_total), units: countOf(row.unit_total) })
     groups.set(id, list)
   }
+
   for (const id of offerIds)
     out.set(id, statsFrom(groups.get(id) ?? []))
   return out
@@ -132,6 +139,7 @@ async function statsByOffer(offerIds: number[], run: CommerceSqlRunner, dialect:
 async function recordsFor(rows: Array<Record<string, unknown>>, nowValue: string, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<UpsellOfferRecord[]> {
   if (rows.length === 0)
     return []
+
   const ids = rows.map(row => Number(row.id))
   const productIds = [...new Set(rows.flatMap(row => [...parseIdList(row.product_ids), ...parseIdList(row.trigger_product_ids)]))]
   const [names, stats] = await Promise.all([productNames(productIds, run, dialect), statsByOffer(ids, run, dialect)])
@@ -252,16 +260,19 @@ export async function saveUpsellOffer(id: number | null, payload: UpsellWritePay
 
   const names = await productNames(checked.productIds, run, dialect)
   const errors: Record<string, string> = {}
+
   for (const field of ['productIds', 'triggerProductIds'] as const) {
     const missing = parseIdList(payload[field]).filter(productId => !names.has(productId))
     if (missing.length)
       errors[field] = `no product with id ${missing.join(', ')}`
   }
+
   if (Object.keys(errors).length)
     return { ok: false, status: 422, message: 'The offer names products that do not exist.', errors }
 
   const now = formatDate(new Date())
   let offerId = id
+
   if (id === null) {
     const uuid = randomUUIDv7()
     await run.insertInto('post_purchase_offers').values({ ...checked.data, uuid, created_at: now, updated_at: now }).execute()
@@ -277,6 +288,7 @@ export async function saveUpsellOffer(id: number | null, payload: UpsellWritePay
   const detail = await readUpsellDetail(Number(offerId), 1, run, dialect)
   if (!detail)
     return { ok: false, status: 404, message: `Offer ${offerId} does not exist.` }
+
   return { ok: true, record: detail.record }
 }
 
@@ -290,11 +302,13 @@ export async function deleteUpsellOffer(id: number, run: typeof db = db): Promis
     const answered = await tx.selectFrom('post_purchase_offer_responses').where('post_purchase_offer_id', '=', id).select(['id']).limit(1).executeTakeFirst()
     if (answered)
       return { ok: false, status: 409, message: 'Orders have already responded to this offer, and those records are kept. Switch it off instead.' }
+
     const result = await tx.deleteFrom('post_purchase_offers').where('id', '=', id).executeTakeFirst()
     return mutationCount(result) > 0 ? { ok: true } : { ok: false, status: 404, message: `Offer ${id} does not exist.` }
   }
   const txHost = run as unknown as { transaction?: () => { execute: <T>(fn: (tx: typeof db) => Promise<T>) => Promise<T> } }
   if (typeof txHost?.transaction === 'function')
     return txHost.transaction().execute(tx => exec(tx))
+
   return exec(run)
 }

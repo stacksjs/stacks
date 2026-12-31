@@ -12,6 +12,7 @@ function isPrivateOrLocalDomain(hostname: string, labels: string[]): boolean {
     return true
   if (hostname === 'home.arpa' || hostname.endsWith('.home.arpa'))
     return true
+
   return false
 }
 
@@ -34,12 +35,14 @@ export default defineValidator({
 
   validate(value, { field, args }) {
     const flags = new Set<string>()
+
     for (const rawArg of args) {
       const flag = rawArg.trim().toLowerCase()
       if (!flag)
         continue
       if (!ALLOWED_FLAGS.has(flag))
         throw new Error(`[validation] Domain validator received unknown option "${rawArg}". Allowed options: public, wildcard.`)
+
       flags.add(flag)
     }
 
@@ -47,9 +50,11 @@ export default defineValidator({
       return `The ${field} must be a valid domain name.`
 
     let candidate = value
+
     if (candidate.startsWith('*.')) {
       if (!flags.has('wildcard'))
         return `The ${field} must be a valid domain name.`
+
       candidate = candidate.slice(2)
     }
 

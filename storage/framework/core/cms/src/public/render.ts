@@ -16,11 +16,13 @@ export interface CmsSiteContextLike {
 }
 
 let renderTemplateFn: typeof import('@stacksjs/stx').renderTemplate | null = null
+
 async function getRenderTemplate(): Promise<typeof import('@stacksjs/stx').renderTemplate> {
   if (!renderTemplateFn) {
     const mod = await import('@stacksjs/stx')
     renderTemplateFn = mod.renderTemplate
   }
+
   return renderTemplateFn
 }
 
@@ -51,6 +53,7 @@ function resolveViewFile(relative: string, roots: readonly string[] = defaultVie
     if (existsSync(candidate))
       return candidate
   }
+
   return null
 }
 
@@ -88,6 +91,7 @@ export function resolvePageTemplate(
   roots: readonly string[] = defaultViewRoots(),
 ): string | null {
   const safeName = sanitizeTemplateName(template)
+
   if (safeName) {
     const custom = resolveViewFile(`cms/${safeName}.stx`, roots)
     if (custom)
@@ -115,6 +119,7 @@ async function renderBlock(block: PageBlock, site: CmsSiteContextLike): Promise<
   // The rich-text vocabulary sanitizes at render, by contract with its schema.
   if (typeof props.html === 'string')
     props.html = sanitizeRichText(props.html)
+
   if (Array.isArray(props.columns)) {
     props.columns = props.columns.map(column =>
       column && typeof column === 'object' && typeof (column as { html?: unknown }).html === 'string'
@@ -123,6 +128,7 @@ async function renderBlock(block: PageBlock, site: CmsSiteContextLike): Promise<
   }
 
   const renderTemplate = await getRenderTemplate()
+
   try {
     return await renderTemplate(partial, {
       context: { block: { id: block.id, type: block.type }, props, site },
@@ -150,6 +156,7 @@ export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPag
   const isPreview = Boolean(page.isPreview)
 
   const template = resolvePageTemplate(page.template)
+
   if (!template) {
     // No template shipped or overridden - serve the bare content so the page
     // still exists; the default template ships with the framework, so this

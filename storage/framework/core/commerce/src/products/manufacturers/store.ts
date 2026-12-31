@@ -1,4 +1,5 @@
 import type { Manufacturer, ModelRow, NewModelData } from '@stacksjs/orm'
+
 type ManufacturerJsonResponse = ModelRow<typeof Manufacturer>
 type NewManufacturer = NewModelData<typeof Manufacturer>
 import { randomUUIDv7 } from 'bun'
@@ -40,6 +41,7 @@ export async function store(data: NewManufacturer): Promise<ManufacturerJsonResp
       throw new HttpError(409, 'A manufacturer with this name already exists')
     if (error instanceof Error)
       throw new Error(`Failed to create manufacturer: ${error.message}`)
+
     throw error
   }
 }

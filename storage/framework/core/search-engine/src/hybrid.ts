@@ -76,6 +76,7 @@ function defaultGetId(item: unknown): string {
       return String(record.id)
     if (record._id !== undefined && record._id !== null)
       return String(record._id)
+
     if (record.document && typeof record.document === 'object') {
       const doc = record.document as Record<string, unknown>
       if (doc.id !== undefined && doc.id !== null)
@@ -84,8 +85,10 @@ function defaultGetId(item: unknown): string {
         return String(doc._id)
     }
   }
+
   if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean')
     return String(item)
+
   try {
     return JSON.stringify(item)
   }
@@ -97,12 +100,15 @@ function defaultGetId(item: unknown): string {
 function defaultGetScore(item: unknown): number | undefined {
   if (!item || typeof item !== 'object')
     return undefined
+
   const record = item as Record<string, unknown>
+
   for (const key of ['score', '_score', 'similarity', 'relevance']) {
     const candidate = record[key]
     if (typeof candidate === 'number' && Number.isFinite(candidate))
       return candidate
   }
+
   return undefined
 }
 
@@ -122,11 +128,13 @@ export function reciprocalRankFusion<T>(
     throw new RangeError(`RRF constant k must be a non-negative finite number, got ${k}`)
 
   const weights = options.weights ?? []
+
   for (let i = 0; i < weights.length; i++) {
     const w = weights[i]
     if (w !== undefined && (!Number.isFinite(w) || w < 0))
       throw new RangeError(`RRF weight at index ${i} must be a non-negative finite number, got ${w}`)
   }
+
   const getId = options.getId ?? (defaultGetId as (item: T) => string)
 
   const byId = new Map<string, {
@@ -152,12 +160,14 @@ export function reciprocalRankFusion<T>(
       const id = getId(item)
       if (seenInList.has(id))
         continue
+
       seenInList.add(id)
 
       const rank = position + 1
       const contribution = weight / (k + rank)
 
       let entry = byId.get(id)
+
       if (!entry) {
         entry = {
           item,
@@ -204,6 +214,7 @@ function extractAndNormalize<T>(
     const id = getId(item)
     if (seen.has(id))
       continue
+
     seen.add(id)
     const rank = i + 1
     const extracted = getScore(item)

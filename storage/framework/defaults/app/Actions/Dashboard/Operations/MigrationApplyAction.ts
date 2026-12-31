@@ -20,6 +20,7 @@ export default new Action({
     const confirmation = stringValue(input.confirmation)
     if (!revision || !confirmation)
       return response.json({ message: 'Plan revision and typed confirmation are required.' }, 422)
+
     try {
       const tracked = await trackOperatorOperation(request, 'dashboard.migrations.apply', { revision }, () => applyMigrationPlan({ revision, confirmation }))
       return { success: true, ...tracked.result, operation: tracked.operation }
@@ -27,6 +28,7 @@ export default new Action({
     catch (error) {
       if (error instanceof MigrationOperationError)
         return response.json({ message: error.message }, 409)
+
       return dashboardOperationalError(error, 'The migration plan could not be applied.', 'MigrationApplyAction')
     }
   },

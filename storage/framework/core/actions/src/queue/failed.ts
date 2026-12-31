@@ -31,6 +31,7 @@ try {
   if (sinceCutoff) {
     failedJobs = failedJobs.filter((j) => {
       if (!j.failed_at) return false
+
       const ts = Date.parse(String(j.failed_at))
       return Number.isFinite(ts) && ts >= sinceCutoff
     })
@@ -43,6 +44,7 @@ try {
     else {
       console.log('✓ No failed jobs found')
     }
+
     process.exit(0)
   }
 
@@ -76,6 +78,7 @@ catch (error) {
     process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
     process.exit(0)
   }
+
   await log.error('Failed to fetch failed jobs', error)
   process.exit(1)
 }
@@ -92,8 +95,10 @@ catch (error) {
 function parseSinceDuration(input: string): number | null {
   const m = /^(\d+)([smhd])$/.exec(input.trim())
   if (!m) return null
+
   const n = Number(m[1])
   if (!Number.isFinite(n) || n <= 0) return null
+
   const mult = m[2] === 's'
     ? 1_000
     : m[2] === 'm'

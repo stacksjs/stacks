@@ -31,10 +31,12 @@ export default new Action({
     if (!boardId) {
       return kanbanError('`boardId` is required and must be a positive integer.', 400)
     }
+
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     if (!name || name.length > 80) {
       return kanbanError('`name` is required and must be 1-80 characters.', 400)
     }
+
     const color = typeof body.color === 'string' && body.color ? body.color : 'slate'
     const cardLimit = body.cardLimit == null ? null : decimalInput(body.cardLimit)
     if (cardLimit !== null && (!Number.isSafeInteger(cardLimit) || cardLimit < 0))

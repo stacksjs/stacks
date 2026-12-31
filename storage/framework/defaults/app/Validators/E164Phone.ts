@@ -21,12 +21,14 @@ export default defineValidator({
 
   validate(value, { field, args }) {
     const allowedCodes: string[] = []
+
     for (const rawArg of args) {
       const normalized = rawArg.trim().replace(/^\+/, '')
       if (!normalized)
         continue
       if (!COUNTRY_CODE_PATTERN.test(normalized))
         throw new Error(`[validation] E164Phone validator received invalid country calling code "${rawArg}".`)
+
       allowedCodes.push(normalized)
     }
 

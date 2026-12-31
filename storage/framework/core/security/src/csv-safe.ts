@@ -12,11 +12,13 @@ export function sanitizeCsvCell(value: unknown): string {
   // spreadsheet reads as text. Only text can carry an injected formula.
   if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'bigint')
     return String(value)
+
   let str = String(value)
   if (FORMULA_TRIGGER.test(str) || FORMULA_TRIGGER.test(str.trimStart()))
     str = `'${str}`
   if (/[",\r\n]/.test(str))
     return `"${str.replace(/"/g, '""')}"`
+
   return str
 }
 

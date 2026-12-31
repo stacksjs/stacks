@@ -376,15 +376,18 @@ const LOCALIZATION_FIELDS: readonly (keyof AppStoreLocalizationInput)[] = [
 
 function assertNotAborted(signal?: AbortSignal, context = 'iOS App Store delivery'): void {
   if (!signal?.aborted) return
+
   throw new IosDeliveryError('cancelled', `${context} was cancelled.`, { cause: signal.reason })
 }
 
 function isAbortError(error: unknown): boolean {
   if (error instanceof IosDeliveryError && error.code === 'cancelled') return true
+
   if (error instanceof Error) {
     if (error.name === 'AbortError') return true
     if (/\b(?:aborted|cancelled|canceled)\b/i.test(error.message)) return true
   }
+
   return false
 }
 
@@ -404,12 +407,15 @@ async function sleepAbortable(
   baseSleep?: (ms: number) => Promise<void>,
 ): Promise<void> {
   assertNotAborted(signal)
+
   if (baseSleep) {
     if (!signal) {
       await baseSleep(ms)
       return
     }
+
     let onAbort: (() => void) | undefined
+
     try {
       await Promise.race([
         baseSleep(ms),
@@ -422,6 +428,7 @@ async function sleepAbortable(
     finally {
       if (onAbort) signal.removeEventListener('abort', onAbort)
     }
+
     assertNotAborted(signal)
     return
   }
@@ -430,12 +437,14 @@ async function sleepAbortable(
     let settled = false
     const onAbort = () => {
       if (settled) return
+
       settled = true
       clearTimeout(timer)
       reject(new IosDeliveryError('cancelled', 'iOS App Store delivery was cancelled.', { cause: signal?.reason }))
     }
     const timer = setTimeout(() => {
       if (settled) return
+
       settled = true
       signal?.removeEventListener('abort', onAbort)
       resolve()
@@ -449,6 +458,7 @@ function canonicalJson(value: unknown): string {
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(item => canonicalJson(item)).join(',')}]`
+
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -486,10 +496,12 @@ function finalizeReceipt(body: Omit<IosAppStoreDeliveryReceipt, 'receiptSha256'>
  */
 export function verifyIosDeliveryReceipt(receipt: unknown): receipt is IosAppStoreDeliveryReceipt {
   if (!receipt || typeof receipt !== 'object') return false
+
   const candidate = receipt as Partial<IosAppStoreDeliveryReceipt>
   if (candidate.schemaVersion !== '1.0.0') return false
   if (typeof candidate.receiptSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(candidate.receiptSha256)) return false
   if (!candidate.source || !candidate.app || !candidate.upload) return false
+
   return computeIosDeliveryReceiptHash(candidate as IosAppStoreDeliveryReceipt) === candidate.receiptSha256
 }
 
@@ -499,6 +511,7 @@ export function verifyIosDeliveryReceipt(receipt: unknown): receipt is IosAppSto
 export function writeIosDeliveryReceipt(filePath: string, receipt: IosAppStoreDeliveryReceipt): void {
   mkdirSync(dirname(filePath), { recursive: true })
   const temporary = `${filePath}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
     renameSync(temporary, filePath)
@@ -515,10 +528,12 @@ export function writeIosDeliveryReceipt(filePath: string, receipt: IosAppStoreDe
 export function readIosDeliveryReceipt(filePath: string): { receipt: IosAppStoreDeliveryReceipt | null, valid: boolean, error?: string } {
   if (!existsSync(filePath))
     return { receipt: null, valid: false }
+
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
     if (!verifyIosDeliveryReceipt(parsed))
       return { receipt: null, valid: false, error: `Delivery receipt at ${filePath} failed schema or SHA-256 integrity verification.` }
+
     return { receipt: parsed, valid: true }
   }
   catch (error) {
@@ -533,8 +548,10 @@ export function readIosDeliveryReceipt(filePath: string): { receipt: IosAppStore
 function parseCodesignInfo(output: string): { authorities: string[], teamIdentifier: string | null } {
   const authorities: string[] = []
   let teamIdentifier: string | null = null
+
   for (const rawLine of output.split('\n')) {
     const line = rawLine.trim()
+
     if (line.startsWith('Authority=')) {
       const value = line.slice('Authority='.length).trim()
       if (value) authorities.push(value)
@@ -544,12 +561,14 @@ function parseCodesignInfo(output: string): { authorities: string[], teamIdentif
       if (value && value !== 'not set') teamIdentifier = value
     }
   }
+
   return { authorities, teamIdentifier }
 }
 
 async function readPlistKey(run: CommandRunner, plistPath: string, key: string): Promise<string | null> {
   const result = await run(['plutil', '-extract', key, 'raw', '-o', '-', plistPath])
   if (result.code !== 0) return null
+
   const value = result.output.trim()
   return value || null
 }
@@ -601,6 +620,7 @@ export async function validateSignedIosArchive(options: ValidateSignedIosArchive
   }
 
   let discoveredBundles: string[]
+
   try {
     discoveredBundles = archiveBundles(archivePath)
   }
@@ -652,6 +672,7 @@ export async function validateSignedIosArchive(options: ValidateSignedIosArchive
 
     const detailResult = await run(['codesign', '-dvv', bundlePath])
     const { authorities, teamIdentifier } = parseCodesignInfo(detailResult.output)
+
     if (detailResult.code !== 0) {
       bundleErrors.push(`Could not inspect code signature details for ${bundlePath}: ${detailResult.output.trim() || `exit code ${detailResult.code}`}.`)
     }
@@ -675,9 +696,11 @@ export async function validateSignedIosArchive(options: ValidateSignedIosArchive
     const embeddedProfile = join(bundlePath, 'embedded.mobileprovision')
     let profilePath: string | null = null
     let profileInspection: ProvisioningProfileInspection | null = null
+
     if (existsSync(embeddedProfile)) {
       profilePath = embeddedProfile
       const decoded = await run(['security', 'cms', '-D', '-i', embeddedProfile])
+
       if (decoded.code !== 0 || !decoded.output.includes('<plist')) {
         bundleErrors.push(`Could not decode embedded provisioning profile ${embeddedProfile}: ${decoded.output.trim() || `exit code ${decoded.code}`}.`)
       }
@@ -751,6 +774,7 @@ export async function validateSignedIosIpa(options: ValidateSignedIosIpaOptions)
   }
 
   const stat = statSync(ipaPath)
+
   if (!stat.isFile()) {
     return {
       valid: false,
@@ -784,6 +808,7 @@ export async function validateSignedIosIpa(options: ValidateSignedIosIpaOptions)
     }
     else {
       assertNotAborted(options.signal, 'IPA altool validation')
+
       try {
         await uploadIpa({
           ipa: ipaPath,
@@ -851,6 +876,7 @@ export async function monitorIosBuildDelivery(
   const record = (phase: IosProcessingPhase, extra: Omit<IosProcessingTransition, 'at' | 'elapsedMs' | 'phase'> = {}) => {
     const key = `${phase}:${extra.buildId ?? ''}:${extra.processingState ?? ''}:${extra.internalBuildState ?? ''}:${extra.detail ?? ''}`
     if (key === lastPhaseKey) return
+
     lastPhaseKey = key
     const entry: IosProcessingTransition = {
       at: new Date(now()).toISOString(),
@@ -909,13 +935,16 @@ export async function monitorIosBuildDelivery(
       }
       else if (build.processingState === 'VALID') {
         record('valid', { buildId: build.id, processingState: build.processingState })
+
         if (appliedBuildId !== build.id) {
           if (options.notes && Object.keys(options.notes).length)
             await api.setWhatToTest(build.id, options.notes)
+
           if (targetGroups.length) {
             record('testflight-assigning', { buildId: build.id, processingState: build.processingState, detail: `Assigning to ${targetGroups.map(g => g.name).join(', ')}` })
             await api.assignBuildToInternalGroups(appId, build, options.groups ?? [])
           }
+
           appliedBuildId = build.id
         }
 
@@ -950,6 +979,7 @@ export async function monitorIosBuildDelivery(
             const liveOlder = older
               .filter(candidate => !candidate.expired && candidate.processingState === 'VALID')
               .sort((a, b) => b.number - a.number)
+
             for (const retiring of liveOlder.slice(Math.max(0, keep))) {
               assertNotAborted(options.signal, 'Build retirement')
               await api.expire(retiring.id)
@@ -976,6 +1006,7 @@ export async function monitorIosBuildDelivery(
       }
 
       const elapsed = now() - start
+
       if (elapsed + interval > options.timeoutMs) {
         const message = `Timed out after ${elapsed}ms waiting for build ${version} (${options.buildNumber}) to become ready.`
         record('timed-out', {
@@ -1015,18 +1046,21 @@ export async function monitorIosBuildDelivery(
         error: message,
       }
     }
+
     throw error
   }
 }
 
 function validateUrl(value: string, field: string, locale: string): void {
   let parsed: URL
+
   try {
     parsed = new URL(value)
   }
   catch {
     throw new IosDeliveryError('invalid-input', `Invalid URL for localization ${locale}.${field}: ${JSON.stringify(value)}.`)
   }
+
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
     throw new IosDeliveryError('invalid-input', `Localization ${locale}.${field} must use http or https: ${JSON.stringify(value)}.`)
 }
@@ -1069,6 +1103,7 @@ function validateSyncVersionOptions(options: SyncAppStoreVersionOptions): {
       throw new IosDeliveryError('invalid-input', `Invalid App Store locale identifier: ${JSON.stringify(rawLocale)}.`)
     if (!fields || typeof fields !== 'object')
       throw new IosDeliveryError('invalid-input', `Localization payload for ${locale} must be an object.`)
+
     if (fields.supportUrl !== undefined && fields.supportUrl !== '')
       validateUrl(fields.supportUrl, 'supportUrl', locale)
     if (fields.marketingUrl !== undefined && fields.marketingUrl !== '')
@@ -1215,6 +1250,7 @@ export async function syncAppStoreVersionAndMetadata(
     })
     if (!created?.data?.id)
       throw new IosDeliveryError('api-error', `App Store Connect did not return an ID when creating version ${versionString}.`)
+
     versionId = String(created.data.id)
     appStoreState = String(created.data.attributes?.appStoreState ?? 'PREPARE_FOR_SUBMISSION')
     currentReleaseType = (created.data.attributes?.releaseType ?? releaseType ?? null) as AppStoreReleaseType | null
@@ -1243,11 +1279,13 @@ export async function syncAppStoreVersionAndMetadata(
 
   if (versionId && versionAction !== 'locked' && versionAction !== 'conflict') {
     assertNotAborted(options.signal, 'App Store version build inspection')
+
     try {
       const currentBuild = await client.request(
         `/v1/appStoreVersions/${encodeURIComponent(versionId)}/build?fields[builds]=version,processingState,expired`,
         { signal: options.signal },
       )
+
       if (currentBuild?.data?.id) {
         attachedBuildId = String(currentBuild.data.id)
         attachedBuildState = String(currentBuild.data.attributes?.processingState ?? '') || null
@@ -1256,6 +1294,7 @@ export async function syncAppStoreVersionAndMetadata(
     }
     catch (error) {
       if (isAbortError(error)) throw error
+
       const message = error instanceof Error ? error.message : String(error)
       if (!/answered 404\b/.test(message)) throw error
     }
@@ -1303,14 +1342,18 @@ export async function syncAppStoreVersionAndMetadata(
       options.signal,
     )
     const byLocale = new Map<string, { id: string, attrs: Record<string, string | undefined> }>()
+
     for (const row of existingLocalizations) {
       const locale = String(row.attributes?.locale ?? '')
       if (!locale) continue
+
       const attrs: Record<string, string | undefined> = {}
+
       for (const field of LOCALIZATION_FIELDS) {
         const value = row.attributes?.[field]
         if (typeof value === 'string') attrs[field] = value
       }
+
       byLocale.set(locale, { id: String(row.id), attrs })
       effectiveLocalizations.set(locale, { ...attrs })
     }
@@ -1318,15 +1361,18 @@ export async function syncAppStoreVersionAndMetadata(
     for (const [locale, desired] of Object.entries(localizations)) {
       assertNotAborted(options.signal, `App Store localization sync (${locale})`)
       const current = byLocale.get(locale)
+
       if (current) {
         const patch: Record<string, string> = {}
         const changedFields: string[] = []
+
         for (const field of LOCALIZATION_FIELDS) {
           if (desired[field] !== undefined && desired[field] !== current.attrs[field]) {
             patch[field] = desired[field]!
             changedFields.push(field)
           }
         }
+
         if (changedFields.length === 0) {
           localizationEntries.push({ locale, id: current.id, action: 'unchanged', changedFields: [] })
         }
@@ -1359,12 +1405,14 @@ export async function syncAppStoreVersionAndMetadata(
       else {
         const createAttrs: Record<string, string> = { locale }
         const changedFields: string[] = []
+
         for (const field of LOCALIZATION_FIELDS) {
           if (desired[field] !== undefined) {
             createAttrs[field] = desired[field]!
             changedFields.push(field)
           }
         }
+
         if (mode === 'plan') {
           localizationEntries.push({ locale, id: null, action: 'would-create', changedFields })
           blockers.push(`Localization ${locale} does not exist yet on version ${versionString} (plan mode).`)
@@ -1420,6 +1468,7 @@ export async function syncAppStoreVersionAndMetadata(
     }
 
     const requireWhatsNew = options.requireWhatsNew ?? hasReleasedVersion
+
     if (versionId) {
       if (effectiveLocalizations.size === 0) {
         blockers.push(`App Store version ${versionString} has no localizations.`)
@@ -1428,6 +1477,7 @@ export async function syncAppStoreVersionAndMetadata(
         const hasDescription = [...effectiveLocalizations.values()].some(loc => Boolean(loc.description?.trim()))
         if (!hasDescription)
           blockers.push(`App Store version ${versionString} is missing a localized description.`)
+
         if (requireWhatsNew) {
           for (const [locale, loc] of effectiveLocalizations.entries()) {
             if (!loc.whatsNew?.trim())
@@ -1492,6 +1542,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
 
   if (mode !== 'plan' && mode !== 'apply')
     throw new IosDeliveryError('invalid-input', `Delivery mode must be 'plan' or 'apply', got ${String(options.mode)}.`)
+
   const bundleId = options.bundleId?.trim()
   const teamId = options.teamId?.trim().toUpperCase()
   const version = options.version?.trim()
@@ -1569,8 +1620,10 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
 
     // 2. Inspect prior receipt for idempotent retry
     let priorReceipt: IosAppStoreDeliveryReceipt | null = null
+
     if (options.receiptPath && existsSync(options.receiptPath)) {
       const prior = readIosDeliveryReceipt(options.receiptPath)
+
       if (prior.valid && prior.receipt) {
         if (
           prior.receipt.app.bundleId === bundleId
@@ -1605,6 +1658,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
         signal: options.signal,
       })
       warnings.push(...archiveValidation.warnings)
+
       if (!archiveValidation.valid) {
         errors.push(...archiveValidation.errors)
         return persist('failed')
@@ -1624,6 +1678,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
       ipaSha256 = ipaValidation.sha256
       ipaBytes = ipaValidation.bytes
       warnings.push(...ipaValidation.warnings)
+
       if (!ipaValidation.valid) {
         errors.push(...ipaValidation.errors)
         return persist('failed')
@@ -1670,9 +1725,11 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
         errors.push(uploadError)
         return persist('failed')
       }
+
       assertNotAborted(options.signal)
       attemptCount += 1
       step(`Uploading signed IPA for ${version} (${options.buildNumber}) to App Store Connect`)
+
       try {
         await uploadIpa({
           ipa: options.ipaPath,
@@ -1699,6 +1756,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
     // 5. Monitor processing & TestFlight delivery
     assertNotAborted(options.signal)
     const shouldMonitor = mode === 'apply' || reusableStoreBuild !== null
+
     if (shouldMonitor) {
       step(`Monitoring App Store Connect processing for ${version} (${options.buildNumber})`)
       processing = await monitorIosBuildDelivery(options.api, {
@@ -1720,6 +1778,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
         if (processing.error) errors.push(processing.error)
         return persist('cancelled')
       }
+
       if (processing.status !== 'ready' && mode === 'apply') {
         if (processing.error) errors.push(processing.error)
         return persist('failed')
@@ -1728,6 +1787,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
 
     // 6. Synchronize App Store version & localized metadata
     assertNotAborted(options.signal)
+
     if (options.appStore) {
       step(`${mode === 'plan' ? 'Planning' : 'Synchronizing'} App Store version ${version} and localized metadata`)
       const validBuildId = processing?.build?.processingState === 'VALID' && !processing.build.expired
@@ -1743,6 +1803,7 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
         signal: options.signal,
       })
       warnings.push(...appStoreVersion.reviewReadiness.warnings)
+
       if (mode === 'apply' && !appStoreVersion.reviewReadiness.ready) {
         errors.push(...appStoreVersion.reviewReadiness.blockers)
         return persist('blocked')
@@ -1763,8 +1824,10 @@ export async function deliverIosAppStoreRelease(options: DeliverIosAppStoreRelea
       if (!errors.includes(message)) errors.push(message)
       return persist('cancelled')
     }
+
     if (error instanceof IosDeliveryError && error.code === 'invalid-input')
       throw error
+
     const message = error instanceof Error ? error.message : String(error)
     errors.push(message)
     return persist('failed')
@@ -1781,30 +1844,36 @@ export function formatIosDeliverySummary(receipt: IosAppStoreDeliveryReceipt): s
     `  Source: tag=${receipt.source.tag}${receipt.source.commitSha ? ` sha=${receipt.source.commitSha.slice(0, 12)}` : ''}${receipt.source.branch ? ` branch=${receipt.source.branch}` : ''}`,
     `  Upload: ${receipt.upload.status}${receipt.upload.ipaSha256 ? ` (sha256=${receipt.upload.ipaSha256.slice(0, 16)}...)` : ''}`,
   ]
+
   if (receipt.signing.archiveValidation) {
     const a = receipt.signing.archiveValidation
     lines.push(`  Archive signing: ${a.valid ? 'valid' : 'invalid'} (${a.bundles.length} bundle${a.bundles.length === 1 ? '' : 's'})`)
   }
+
   if (receipt.processing) {
     const p = receipt.processing
     lines.push(`  Processing: ${p.status}${p.build ? ` (build ${p.build.id}, state=${p.build.processingState})` : ''}${p.internalBuildState ? ` [TestFlight=${p.internalBuildState}]` : ''}`)
   }
+
   if (receipt.appStoreVersion) {
     const v = receipt.appStoreVersion
     lines.push(`  App Store version: ${v.version.versionString} (${v.version.action}, state=${v.version.appStoreState ?? 'none'}, build=${v.buildAttachment.action}, reviewReady=${v.reviewReadiness.ready})`)
     if (v.localizations.length)
       lines.push(`  Localizations: ${v.localizations.map(loc => `${loc.locale}:${loc.action}`).join(', ')}`)
   }
+
   if (receipt.warnings.length) {
     lines.push('  Warnings:')
     for (const warning of receipt.warnings)
       lines.push(`    - ${warning}`)
   }
+
   if (receipt.errors.length) {
     lines.push('  Errors / Blockers:')
     for (const error of receipt.errors)
       lines.push(`    - ${error}`)
   }
+
   lines.push(`  Receipt SHA-256: ${receipt.receiptSha256}`)
   return lines.join('\n')
 }

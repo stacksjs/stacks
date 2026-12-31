@@ -84,10 +84,12 @@ function isSafeEntryId(id: string): boolean {
 function entryPath(id: string): string | null {
   if (!isSafeEntryId(id))
     return null
+
   const dir = resolve(registryDir())
   const target = resolve(dir, `${id}.json`)
   if (!target.startsWith(`${dir}${sep}`))
     return null
+
   return target
 }
 
@@ -112,6 +114,7 @@ function readEntry(id: string): RegisteredProject | null {
   const file = entryPath(id)
   if (!file)
     return null
+
   try {
     const entry = JSON.parse(readFileSync(file, 'utf8')) as Partial<RegisteredProject> | null
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.path !== 'string' || !isAbsolute(entry.path))
@@ -136,6 +139,7 @@ function readEntry(id: string): RegisteredProject | null {
 function writeAtomic(file: string, content: string, mode?: number): void {
   const nonce = `${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}`
   const temporary = `${file}.${nonce}.tmp`
+
   try {
     writeFileSync(temporary, content, { mode })
     renameSync(temporary, file)
@@ -153,9 +157,11 @@ function withPortReservationLock<T>(fn: () => T): T {
   const dir = registryDir()
   const lockDir = join(dir, '.port-reserve.lock')
   let locked = false
+
   try {
     mkdirSync(dir, { recursive: true })
     const deadline = Date.now() + 2_000
+
     while (Date.now() < deadline) {
       try {
         mkdirSync(lockDir)
@@ -165,6 +171,7 @@ function withPortReservationLock<T>(fn: () => T): T {
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
           break
+
         try {
           const info = statSync(lockDir)
           if (Date.now() - info.mtimeMs > 10_000)
@@ -175,6 +182,7 @@ function withPortReservationLock<T>(fn: () => T): T {
     }
   }
   catch {}
+
   try {
     return fn()
   }
@@ -192,6 +200,7 @@ function writeEntry(project: RegisteredProject): void {
   const file = entryPath(project.id)
   if (!file)
     throw new Error(`Invalid project id: ${project.id}`)
+
   mkdirSync(registryDir(), { recursive: true })
   const { id: _id, ...stored } = project
   writeAtomic(file, `${JSON.stringify(stored, null, 2)}\n`)
@@ -377,6 +386,7 @@ export interface ListProjectsOptions {
  */
 export function listProjects(options: ListProjectsOptions = {}): RegisteredProject[] {
   let files: string[]
+
   try {
     files = readdirSync(registryDir())
   }
@@ -491,6 +501,7 @@ export function findProject(query: string, cwd: string = process.cwd()): Project
   }
 
   const directory = resolve(cwd, wanted)
+
   try {
     if (statSync(directory).isDirectory())
       return projectAt(directory)
@@ -549,6 +560,7 @@ export function readProjectService(root: string, name: string): ProjectService |
   const file = servicePath(root, name)
 
   let service: ProjectService | null
+
   try {
     service = JSON.parse(readFileSync(file, 'utf8')) as ProjectService | null
   }
@@ -570,16 +582,19 @@ export function readProjectService(root: string, name: string): ProjectService |
 /** Find currently running instances of an owned project service. */
 export function listProjectServiceInstances(root: string, name: string): ProjectService[] {
   let files: string[]
+
   try {
     files = readdirSync(servicesDir(root))
   }
   catch {
     return []
   }
+
   const prefix = `${slug(name)}-`
   return files.flatMap((file) => {
     if (!file.startsWith(prefix) || !/^\d+\.json$/.test(file.slice(prefix.length)))
       return []
+
     const service = readProjectService(root, file.slice(0, -5))
     return service && file === `${prefix}${service.pid}.json` ? [service] : []
   })
@@ -591,6 +606,7 @@ export function listProjectServiceInstances(root: string, name: string): Project
  */
 export function clearProjectService(root: string, name: string, pid: number = process.pid): void {
   const file = servicePath(root, name)
+
   try {
     if ((JSON.parse(readFileSync(file, 'utf8')) as ProjectService).pid === pid)
       rmSync(file, { force: true })

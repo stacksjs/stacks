@@ -87,6 +87,7 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
     const max = options.maxEntries ?? DEFAULT_MAX_PASSWORD_CONFIRM_ENTRIES
     if (!Number.isInteger(max) || max < 1)
       throw new RangeError('MemoryPasswordConfirmationStore maxEntries must be a positive integer')
+
     this.maxEntries = max
     this.hasCustomNow = typeof options.now === 'function'
     this.now = options.now ?? Date.now
@@ -95,6 +96,7 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
   private isExpired(entry: MemoryPasswordConfirmationEntry, explicitNowMs?: number): boolean {
     if (explicitNowMs !== undefined)
       return entry.expiresAtMs <= explicitNowMs
+
     const currentNow = this.now()
     if (this.hasCustomNow)
       return entry.expiresAtMs <= currentNow
@@ -102,18 +104,21 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
     // evaluate wall-clock TTL via `wallExpiresAtMs`; otherwise use `expiresAtMs`.
     if (Math.abs(entry.confirmedAtMs - entry.storedAtWallMs) > 60_000)
       return entry.wallExpiresAtMs <= currentNow
+
     return entry.expiresAtMs <= currentNow
   }
 
   /** Remove all expired confirmation records from memory. */
   prune(nowMs?: number): number {
     let removed = 0
+
     for (const [key, entry] of this.entries) {
       if (this.isExpired(entry, nowMs)) {
         this.entries.delete(key)
         removed++
       }
     }
+
     return removed
   }
 
@@ -121,6 +126,7 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
     const entry = this.entries.get(key)
     if (!entry)
       return null
+
     if (this.isExpired(entry, nowMs)) {
       this.entries.delete(key)
       return null
@@ -133,6 +139,7 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
 
   set(key: string, confirmedAtMs: number, ttlSeconds: number = DEFAULT_PASSWORD_CONFIRM_TIMEOUT_SECONDS): void {
     const ttlMs = Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? ttlSeconds * 1000 : 0
+
     if (ttlMs <= 0) {
       this.entries.delete(key)
       return
@@ -151,10 +158,12 @@ export class MemoryPasswordConfirmationStore implements PasswordConfirmationStor
 
     if (this.entries.size >= this.maxEntries) {
       this.prune()
+
       while (this.entries.size >= this.maxEntries) {
         const oldest = this.entries.keys().next().value
         if (oldest === undefined)
           break
+
         this.entries.delete(oldest)
       }
     }
@@ -193,6 +202,7 @@ export class CachePasswordConfirmationStore implements PasswordConfirmationStore
   async set(key: string, confirmedAtMs: number, ttlSeconds: number): Promise<void> {
     if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0)
       return this.delete(key)
+
     const { cache } = await import('@stacksjs/cache')
     if (!await cache.set(this.entry(key), confirmedAtMs, Math.ceil(ttlSeconds)))
       throw new Error('[auth] The password confirmation could not be stored in the cache.')
@@ -217,6 +227,7 @@ let customStore: PasswordConfirmationStore | undefined
 function defaultStore(): PasswordConfirmationStore {
   if (customStore)
     return customStore
+
   const driver = config.cache?.driver ?? 'memory'
   return driver === 'memory' || driver === 'lru' ? memoryStore : cacheStore
 }
@@ -236,6 +247,7 @@ function configuredTimeoutSeconds(override?: number): number {
   if (override !== undefined) {
     return override
   }
+
   const fromConfig = (config.auth as { passwordConfirmTimeout?: number } | undefined)?.passwordConfirmTimeout
   return typeof fromConfig === 'number' && Number.isFinite(fromConfig) && fromConfig > 0
     ? fromConfig
@@ -262,6 +274,7 @@ export function passwordConfirmationKey(request: { headers: Headers } | null | u
   const id = normalizeConfirmationKey(userId)
   if (typeof request?.headers?.get !== 'function')
     return id
+
   const authorization = request.headers.get('authorization') ?? ''
   const credential = (/^bearer\s+/i.test(authorization) ? authorization.replace(/^bearer\s+/i, '').trim() : '')
     || authCookieToken(request)
@@ -317,12 +330,15 @@ export async function getPasswordConfirmedAt(
 ): Promise<number | null> {
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return null
+
   const store = options.store ?? defaultStore()
+
   for (const candidate of lookupKeys(key)) {
     const confirmedAt = await store.get(candidate, options.now?.())
     if (confirmedAt !== null)
       return confirmedAt
   }
+
   return null
 }
 
@@ -341,14 +357,17 @@ export async function hasConfirmedPassword(
   const store = options.store ?? defaultStore()
   const nowMs = (options.now ?? Date.now)()
   const windowMs = configuredTimeoutSeconds(timeoutSeconds) * 1000
+
   for (const candidate of lookupKeys(key)) {
     const confirmedAt = await store.get(candidate, options.now ? nowMs : undefined)
     if (confirmedAt === null)
       continue
     if (Number.isFinite(windowMs) && windowMs > 0 && nowMs - confirmedAt <= windowMs)
       return true
+
     await store.delete(candidate)
   }
+
   return false
 }
 
@@ -361,6 +380,7 @@ export async function clearPasswordConfirmation(
 ): Promise<void> {
   const key = normalizeConfirmationKey(userIdOrSessionId)
   if (!key) return
+
   const store = options.store ?? defaultStore()
   for (const candidate of lookupKeys(key))
     await store.delete(candidate)
@@ -382,23 +402,29 @@ export async function recordPasswordConfirmation(
 
 function expectsJsonResponse(request: Request): boolean {
   const accept = (request.headers.get('accept') || '').toLowerCase()
+
   if (accept) {
     let bestJsonQ = -1
     let bestHtmlQ = -1
+
     for (const part of accept.split(',')) {
       const [rawType = '', ...params] = part.trim().split(';')
       const type = rawType.trim()
       if (!type)
         continue
+
       let q = 1
+
       for (const param of params) {
         const trimmed = param.trim()
+
         if (trimmed.startsWith('q=')) {
           const parsed = Number(trimmed.slice(2).trim())
           q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0
           break
         }
       }
+
       if (type === 'application/json' || (type.startsWith('application/') && type.endsWith('+json'))) {
         if (q > bestJsonQ)
           bestJsonQ = q
@@ -408,6 +434,7 @@ function expectsJsonResponse(request: Request): boolean {
           bestHtmlQ = q
       }
     }
+
     if (bestJsonQ > 0 && bestJsonQ >= bestHtmlQ)
       return true
     if (bestHtmlQ > 0 && bestHtmlQ > bestJsonQ)
@@ -441,6 +468,7 @@ function expectsJsonResponse(request: Request): boolean {
 function withReturn(redirectTo: string, request: Request): string {
   if (request.method !== 'GET' || !redirectTo.startsWith('/') || /[?&]redirect=/.test(redirectTo))
     return redirectTo
+
   try {
     const { pathname, search } = new URL(request.url)
     return `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}redirect=${encodeURIComponent(pathname + search)}`
@@ -498,6 +526,7 @@ export function createPasswordConfirmMiddleware(
         store: options.store,
         now: options.now,
       })
+
       if (confirmed) {
         return await next(request)
       }

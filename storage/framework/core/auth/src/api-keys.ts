@@ -154,13 +154,16 @@ function appApiKeysModel(): string | null {
 async function apiKeysTableClash(): Promise<string | null> {
   if (frameworkTableConfirmed)
     return null
+
   const exists = await tableExists(TABLE)
+
   if (exists) {
     for (const column of FRAMEWORK_COLUMNS) {
       if (!await tableHasColumn(TABLE, column))
         return `it has no ${column} column`
     }
   }
+
   const model = appApiKeysModel()
   if (model)
     return `the app model ${model} declares it`
@@ -182,6 +185,7 @@ function parseList(value: unknown): string[] {
     return value.map(String)
   if (typeof value !== 'string' || value === '')
     return []
+
   try {
     const parsed = JSON.parse(value)
     return Array.isArray(parsed) ? parsed.map(String) : []
@@ -196,6 +200,7 @@ function parseDate(value: unknown): Date | null {
     return null
   if (value instanceof Date)
     return value
+
   const text = String(value)
   // `YYYY-MM-DD HH:MM:SS`, as sqlDateTime() writes it, is UTC.
   const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
@@ -312,6 +317,7 @@ async function ownerAccountDisabled(executor: ApiKeyQueryExecutor, ownerId: numb
   const id = String(ownerId)
   if (!/^\d+$/.test(id))
     return false
+
   try {
     const row = await executor.selectFrom('users').where('id', '=', Number(id)).selectAll().executeTakeFirst()
     return isDisabledAccount(row)
@@ -322,6 +328,7 @@ async function ownerAccountDisabled(executor: ApiKeyQueryExecutor, ownerId: numb
     const message = error instanceof Error ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?users|relation "users" does not exist|Table '(?:[^'.]+\.)?users' doesn't exist)$/i.test(message))
       return false
+
     throw error
   }
 }
@@ -332,6 +339,7 @@ async function createApiKeyWithExecutor(executor: ApiKeyQueryExecutor, options: 
     throw new Error('[api-keys] A key needs a name.')
   if (kind === 'publishable' && !(options.allowedOrigins?.length))
     throw new Error('[api-keys] A publishable key needs the origins it may be used from (allowedOrigins).')
+
   validateIps(options.allowedIps ?? [])
   // The longest a key may live (stacksjs/stacks#3607): a key made without an
   // expiry is given the maximum, and one asked to outlive it is refused.
@@ -340,6 +348,7 @@ async function createApiKeyWithExecutor(executor: ApiKeyQueryExecutor, options: 
   const limit = apiKeyExpiryLimit(made, maxLifetime)
   if (limit && options.expiresAt && options.expiresAt.getTime() > limit.getTime())
     throw new ApiKeyLifetimeError(maxLifetime, `it cannot expire on ${options.expiresAt.toISOString()}. Leave the expiry out to give it the longest allowed, or choose an earlier one.`)
+
   const expiresAt = options.expiresAt ?? limit
   // It would be refused wherever it was used.
   if (userOwned(options.owner.type) && await ownerAccountDisabled(executor, options.owner.id))
@@ -368,6 +377,7 @@ async function createApiKeyWithExecutor(executor: ApiKeyQueryExecutor, options: 
   const row = await executor.selectFrom(TABLE).where('uuid', '=', uuid).selectAll().executeTakeFirst()
   if (!row)
     throw new Error('[api-keys] The created key could not be read back.')
+
   const key = decode(row)
   if (audit)
     await recordModelAudit('ApiKey', key.id, null, row)
@@ -409,6 +419,7 @@ export async function revokeApiKey(id: number): Promise<boolean> {
       : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
     if (!row)
       return false
+
     if (!row.revoked_at) {
       const now = sqlDateTime()
       const changes = { revoked_at: now, updated_at: now }
@@ -417,6 +428,7 @@ export async function revokeApiKey(id: number): Promise<boolean> {
         await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
       announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
     }
+
     forgetCachedAfterCommit(String(row.key_hash))
     return true
   })
@@ -436,6 +448,7 @@ export async function revokeOwnerApiKeys(owner: { type: string, id: number | str
   // revoke. Refusing instead would roll back the disable that called this.
   if (await apiKeysTableClash())
     return 0
+
   const wanted = owner.type.toLowerCase()
   const audit = identityAuditEnabled()
   const revoked = await db.transaction(async () => {
@@ -449,21 +462,26 @@ export async function revokeOwnerApiKeys(owner: { type: string, id: number | str
     const live = rows.filter(row => String(row.owner_type).toLowerCase() === wanted)
     if (!live.length)
       return []
+
     const now = sqlDateTime()
     await asApiKeyExecutor(db).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', 'in', live.map(row => Number(row.id))).execute()
+
     for (const row of live) {
       if (audit)
         await recordModelAudit('ApiKey', Number(row.id), row, { ...row, revoked_at: now, updated_at: now })
       announceSecurityEvent('api-key:revoked', { keyId: Number(row.id), name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
     }
+
     return live
   })
   if (!revoked.length)
     return 0
+
   const forget = (): void => {
     for (const row of revoked)
       forgetCached(String(row.key_hash))
   }
+
   if (!enqueueAfterCommit(forget))
     forget()
   return revoked.length
@@ -493,6 +511,7 @@ async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
       : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
     if (!row)
       return false
+
     if (Boolean(row.suspended_at) !== suspended) {
       const now = sqlDateTime()
       const changes = { suspended_at: suspended ? now : null, updated_at: now }
@@ -500,6 +519,7 @@ async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
       if (audit)
         await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
     }
+
     forgetCachedAfterCommit(String(row.key_hash))
     return true
   })
@@ -532,21 +552,29 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
       : await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
     if (!row)
       return null
+
     const set: Record<string, unknown> = { updated_at: sqlDateTime() }
+
     if (changes.name !== undefined) {
       if (!changes.name.trim()) throw new Error('[api-keys] An API key needs a name.')
+
       set.name = changes.name.trim()
     }
+
     if (changes.scopes !== undefined) set.scopes = JSON.stringify(changes.scopes)
+
     if (changes.allowedOrigins !== undefined) {
       if (String(row.kind) === 'publishable' && changes.allowedOrigins.length === 0)
         throw new Error('[api-keys] A publishable API key must keep at least one allowed origin.')
+
       set.allowed_origins = JSON.stringify(changes.allowedOrigins)
     }
+
     if (changes.allowedIps !== undefined) {
       validateIps(changes.allowedIps)
       set.allowed_ips = JSON.stringify(changes.allowedIps)
     }
+
     if (changes.expiresAt !== undefined) {
       // Within the maximum lifetime, counted from when the key was made
       // (stacksjs/stacks#3607). A key that should live longer is rotated.
@@ -556,8 +584,10 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
         throw new ApiKeyLifetimeError(maxLifetime, 'its expiry cannot be removed.')
       if (limit && changes.expiresAt && changes.expiresAt.getTime() > limit.getTime())
         throw new ApiKeyLifetimeError(maxLifetime, `this one cannot expire after ${limit.toISOString()}. Rotate it for a key with a lifetime of its own.`)
+
       set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
     }
+
     await asApiKeyExecutor(db).updateTable(TABLE).set(set).where('id', '=', id).execute()
     const updated = await asApiKeyExecutor(db).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
     if (audit && updated)
@@ -586,12 +616,15 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
   const created = await db.transaction(async (rawTrx) => {
     const trx = asApiKeyExecutor(rawTrx)
     let query = trx.selectFrom(TABLE).where('id', '=', id).selectAll()
+
     if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function') {
       query = query.lockForUpdate()
     }
+
     const row = await query.executeTakeFirst()
     if (!row)
       throw new Error(`[api-keys] No API key ${id}.`)
+
     const old = decode(row)
     if (old.revokedAt)
       throw new Error(`[api-keys] API key ${id} is revoked; create a new one instead.`)
@@ -625,11 +658,13 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
     await trx.updateTable(TABLE).set(changes).where('id', '=', id).execute()
     if (audit)
       await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
+
     if (overlap === 0) {
       // An overlapping key is not revoked; it expires when the overlap ends.
       // Announced once the rotation commits, like the replacement's creation.
       announceSecurityEvent('api-key:revoked', { keyId: old.id, name: old.name, owner: { type: old.ownerType, id: old.ownerId } })
     }
+
     oldKeyHash = String(row.key_hash)
     return replacement
   })
@@ -637,6 +672,7 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
   if (oldKeyHash) {
     forgetCachedAfterCommit(oldKeyHash)
   }
+
   return created
 }
 
@@ -660,6 +696,7 @@ export interface ApiKeysInUse {
 export async function apiKeysInUse(now: Date = new Date()): Promise<ApiKeysInUse> {
   if (!await tableExists(TABLE))
     return { live: 0, withoutExpiry: 0, lifetimesMs: [] }
+
   await assertFrameworkApiKeysTable()
   const rows = await asApiKeyExecutor(db).selectFrom(TABLE)
     .whereNull('revoked_at')
@@ -667,19 +704,24 @@ export async function apiKeysInUse(now: Date = new Date()): Promise<ApiKeysInUse
     .execute()
 
   const inUse: ApiKeysInUse = { live: 0, withoutExpiry: 0, lifetimesMs: [] }
+
   for (const row of rows) {
     const expiresAt = parseDate(row.expires_at)
     if (expiresAt && expiresAt.getTime() <= now.getTime())
       continue
+
     inUse.live++
+
     if (!expiresAt) {
       inUse.withoutExpiry++
       continue
     }
+
     const createdAt = parseDate(row.created_at)
     if (createdAt)
       inUse.lifetimesMs.push(expiresAt.getTime() - createdAt.getTime())
   }
+
   return inUse
 }
 
@@ -728,9 +770,11 @@ async function lookup(hash: string): Promise<FoundKey | null> {
     return cached.key ? { key: cached.key, ownerDisabled: cached.ownerDisabled } : null
 
   const negUntil = negativeCache.get(hash)
+
   if (negUntil !== undefined) {
     if (negUntil > now)
       return null
+
     negativeCache.delete(hash)
   }
 
@@ -745,7 +789,9 @@ async function lookup(hash: string): Promise<FoundKey | null> {
     && await ownerAccountDisabled(asApiKeyExecutor(db.primary), key.ownerId)
   if (generation !== cacheGeneration)
     return key ? { key, ownerDisabled } : null
+
   const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
+
   if (key) {
     if (cache.size >= MAX_CACHED)
       cache.delete(cache.keys().next().value!)
@@ -756,6 +802,7 @@ async function lookup(hash: string): Promise<FoundKey | null> {
       negativeCache.delete(negativeCache.keys().next().value!)
     negativeCache.set(hash, now + negativeCacheTtlSeconds * 1000)
   }
+
   return key ? { key, ownerDisabled } : null
 }
 
@@ -765,11 +812,13 @@ export function apiKeyFromRequest(request: Request): string | null {
   const fromHeader = request.headers.get(header)?.trim()
   if (fromHeader)
     return fromHeader
+
   const authorization = request.headers.get('authorization') ?? ''
   const match = /^Bearer\s+(\S+)$/i.exec(authorization)
   // Only a bearer that looks like a key: a personal access token is not one.
   if (match?.[1] && Object.values(prefixes).some(prefix => prefix && match[1]!.startsWith(prefix)))
     return match[1]
+
   return null
 }
 
@@ -782,15 +831,19 @@ export type ApiKeyVerification = { ok: true, key: ApiKeyRecord } | ApiKeyFailure
 
 function originOf(request: Request): string | null {
   const origin = request.headers.get('origin')
+
   if (origin !== null) {
     const normalized = origin.trim().toLowerCase()
     if (!normalized || normalized === 'null')
       return null
+
     return normalized
   }
+
   const referer = request.headers.get('referer')
   if (!referer)
     return null
+
   try {
     return new URL(referer).origin.toLowerCase()
   }
@@ -802,19 +855,23 @@ function originOf(request: Request): string | null {
 /** Whether `origin` is allowed by an entry such as `https://example.com` or `https://*.example.com`. */
 export function originAllowed(origin: string, allowed: readonly string[]): boolean {
   let parsed: URL
+
   try {
     parsed = new URL(origin)
   }
   catch {
     return false
   }
+
   return allowed.some((entry) => {
     const rule = entry.trim().toLowerCase().replace(/\/+$/, '')
     if (rule === '*')
       return true
+
     const wildcard = /^(https?):\/\/\*\.(.+)$/.exec(rule)
     if (wildcard)
       return parsed.protocol === `${wildcard[1]}:` && parsed.host.endsWith(`.${wildcard[2]}`)
+
     return parsed.origin === rule
   })
 }
@@ -825,18 +882,23 @@ export function ipAllowed(address: string | null, allowed: readonly string[]): b
     return true
   if (!address)
     return false
+
   const lowerAddr = address.toLowerCase()
   const plain = lowerAddr.startsWith('::ffff:') && isIP(lowerAddr.slice(7)) === 4 ? lowerAddr.slice(7) : address
   const family = isIP(plain)
   if (!family)
     return false
+
   const list = new BlockList()
+
   for (const entry of allowed) {
     const [range, bits] = entry.split('/')
     const entryFamily = isIP(range ?? '')
     if (!entryFamily)
       continue
+
     const type = entryFamily === 4 ? 'ipv4' : 'ipv6'
+
     if (bits === undefined) {
       list.addAddress(range!, type)
     }
@@ -845,9 +907,11 @@ export function ipAllowed(address: string | null, allowed: readonly string[]): b
       const maxBits = entryFamily === 4 ? 32 : 128
       if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits)
         continue
+
       list.addSubnet(range!, prefix, type)
     }
   }
+
   return list.check(plain, family === 4 ? 'ipv4' : 'ipv6')
 }
 
@@ -887,6 +951,7 @@ export async function verifyApiKeyValue(plaintext: string | null | undefined, op
   const found = await lookup(hashApiKey(plaintext))
   if (!found)
     return { ok: false, status: 401, reason: 'unknown', message: 'The API key is not valid.' }
+
   const { key } = found
   // Disabling an account revokes its keys, so one that is still live is
   // refused as revoked (stacksjs/stacks#3605).
@@ -898,11 +963,13 @@ export async function verifyApiKeyValue(plaintext: string | null | undefined, op
     return { ok: false, status: 403, reason: 'suspended', message: 'The API key is suspended.' }
   if (!ipAllowed(options.ip ?? null, key.allowedIps))
     return { ok: false, status: 403, reason: 'ip', message: 'The API key may not be used from this address.' }
+
   if (key.kind === 'publishable') {
     const origin = options.origin?.toLowerCase()
     if (!origin || !originAllowed(origin, key.allowedOrigins))
       return { ok: false, status: 403, reason: 'origin', message: 'The API key may not be used from this origin.' }
   }
+
   if (options.scopes?.length && !apiKeyHasScopes(key, options.scopes))
     return { ok: false, status: 403, reason: 'scope', message: `The API key lacks the scope this needs: ${options.scopes.join(', ')}.` }
 
@@ -919,10 +986,12 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined
 
 function noteApiKeyUse(id: number): void {
   pendingUse.set(id, sqlDateTime())
+
   if (pendingUse.size >= MAX_PENDING_USE) {
     void flushApiKeyUsage().catch(error => console.error(`[api-keys] Could not record key usage: ${(error as Error).message}`))
     return
   }
+
   if (!flushTimer) {
     flushTimer = setTimeout(() => {
       flushTimer = undefined
@@ -942,9 +1011,11 @@ export async function flushApiKeyUsage(): Promise<number> {
     clearTimeout(flushTimer)
     flushTimer = undefined
   }
+
   const batch = [...pendingUse]
   pendingUse.clear()
   const CHUNK = 16
+
   for (let i = 0; i < batch.length; i += CHUNK) {
     await Promise.all(
       batch.slice(i, i + CHUNK).map(([id, usedAt]) =>
@@ -952,5 +1023,6 @@ export async function flushApiKeyUsage(): Promise<number> {
       ),
     )
   }
+
   return batch.length
 }

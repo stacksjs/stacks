@@ -38,6 +38,7 @@ export default new Action({
 
       // Check if we need to open a repo (required for agentic mode)
       const currentState = buddyState.getState()
+
       if (!useSimpleMode) {
         if (!currentState.repo) {
           if (!repo) {
@@ -48,12 +49,14 @@ export default new Action({
               headers: { 'Content-Type': 'application/json' },
             })
           }
+
           await openRepository(repo)
         }
         else if (repo && repo !== currentState.repo.path) {
           await openRepository(repo)
         }
       }
+
       const { stream, fullResponse } = useSimpleMode
         ? await buddyStreamSimple(command, history)
         : await buddyProcessStreaming(command, driver || undefined, history)
@@ -69,6 +72,7 @@ export default new Action({
       const safeEnqueue = (controller: ReadableStreamDefaultController<Uint8Array>, chunk: string) => {
         if (closed)
           return
+
         try {
           controller.enqueue(encoder.encode(chunk))
         }
@@ -80,7 +84,9 @@ export default new Action({
       const safeClose = (controller: ReadableStreamDefaultController<Uint8Array>) => {
         if (closed)
           return
+
         closed = true
+
         try {
           controller.close()
         }
@@ -99,6 +105,7 @@ export default new Action({
 
           try {
             let result = await reader.read()
+
             while (!result.done && !closed) {
               // Convert chunk to text and send as SSE data event
               const text = decoder.decode(result.value, { stream: true })
@@ -114,6 +121,7 @@ export default new Action({
 
             // Only apply changes for agentic mode (simple mode has no file changes)
             let modifiedFiles: string[] = []
+
             if (!isSimpleMode && !closed) {
               modifiedFiles = await applyChanges(response)
             }
@@ -142,11 +150,14 @@ export default new Action({
             catch {
               // Ignore if already released
             }
+
             activeReader = null
           }
         },
+
         cancel() {
           closed = true
+
           if (activeReader) {
             activeReader.cancel().catch(() => {})
             activeReader = null

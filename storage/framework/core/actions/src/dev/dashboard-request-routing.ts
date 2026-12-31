@@ -9,6 +9,7 @@ export interface DashboardAllowedOriginOptions {
 function addOrigin(origins: Set<string>, value: string | null | undefined): void {
   if (!value)
     return
+
   try {
     origins.add(new URL(value).origin)
   }
@@ -23,22 +24,27 @@ export function resolveAllowedDashboardOrigins(options: DashboardAllowedOriginOp
     `http://127.0.0.1:${options.port}`,
     `http://[::1]:${options.port}`,
   ])
+
   if (options.listenerPort && options.listenerPort !== options.port) {
     origins.add(`http://localhost:${options.listenerPort}`)
     origins.add(`http://127.0.0.1:${options.listenerPort}`)
     origins.add(`http://[::1]:${options.listenerPort}`)
   }
+
   addOrigin(origins, options.originUrl)
   addOrigin(origins, options.browserUrl)
+
   if (options.domain) {
     addOrigin(origins, `https://${options.domain}`)
     addOrigin(origins, `http://${options.domain}:${options.port}`)
   }
+
   return [...origins]
 }
 
 export function isAllowedDashboardHost(request: Request, allowedOrigins: readonly string[]): boolean {
   let host = request.headers.get('host')?.trim()
+
   if (!host) {
     try {
       host = new URL(request.url).host
@@ -47,6 +53,7 @@ export function isAllowedDashboardHost(request: Request, allowedOrigins: readonl
       return false
     }
   }
+
   const normalizedHost = host.toLowerCase()
   return allowedOrigins.some((origin) => {
     try {
@@ -68,6 +75,7 @@ export function shouldDelegateDashboardRequest(pathname: string, method: string)
     return true
   if (pathname.startsWith('/auth/') || pathname === '/me' || pathname === '/me/data-export' || pathname === '/two-factor' || pathname === '/up' || pathname.startsWith('/payments/'))
     return true
+
   const normalizedMethod = method.toUpperCase()
   return normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD'
 }

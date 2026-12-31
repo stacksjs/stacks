@@ -47,14 +47,17 @@ export async function decodeSpeech(input: Uint8Array, limits: SpeechDecodeLimits
 
   const unsupported = unsupportedFormat(input)
   if (unsupported) return fail({ kind: 'unsupported', format: unsupported })
+
   const ogg = scanOgg(input)
   if (ogg && ogg.codec !== 'Opus') return fail({ kind: 'unsupported', format: ogg.codec })
   // ts-videos measures an Ogg file only after decoding all of it, and keeps
   // what its last granule position claims. Count the packets instead.
   if (ogg && ogg.seconds > maxDuration + 1) return fail({ kind: 'duration' })
+
   checkpoint()
 
   let decoded: Awaited<ReturnType<typeof decodeAudio>>
+
   try {
     // One second past the limit: a recording that stops exactly at the limit
     // still carries the encoder's priming samples at this point.
@@ -64,13 +67,17 @@ export async function decodeSpeech(input: Uint8Array, limits: SpeechDecodeLimits
     if (signal?.aborted) throw signal.reason
     if (error instanceof AudioTooLongError) return fail({ kind: 'duration' })
     if (error instanceof UnsupportedAudioCodecError) return fail({ kind: 'unsupported', format: error.codec })
+
     return fail({ kind: 'undecodable', detail: error instanceof Error ? error.message : String(error) })
   }
+
   checkpoint()
   if (!(decoded.sampleRate > 0 && decoded.sampleRate <= MAX_SOURCE_RATE)) return fail({ kind: 'sample-rate', rate: decoded.sampleRate })
+
   const samples = resampleAudio(mixChannels(decoded.channels, 1), decoded.sampleRate, SPEECH_RATE)
   const durationSeconds = (samples[0]?.length ?? 0) / SPEECH_RATE
   if (durationSeconds <= 0 || durationSeconds > maxDuration) return fail({ kind: 'duration' })
+
   checkpoint()
   return { ok: true, audio: encodeWav(samples, SPEECH_RATE), durationSeconds }
 }
@@ -86,6 +93,7 @@ function unsupportedFormat(bytes: Uint8Array): string | null {
   // An MPEG frame sync with layer bits of zero is ADTS AAC. The other layers
   // are MPEG audio: ts-videos decodes layer III (MP3) and names I and II.
   if (bytes[0] === 0xFF && ((bytes[1] ?? 0) & 0xE6) === 0xE0) return 'AAC in an ADTS stream'
+
   return null
 }
 
@@ -98,6 +106,7 @@ function unsupportedFormat(bytes: Uint8Array): string | null {
  */
 function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
   if (text(bytes, 0, 4) !== 'OggS') return null
+
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let serial: number | undefined
   let codec = 'Ogg audio other than Opus'
@@ -107,20 +116,25 @@ function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
   let start = -1
   let length = 0
   let headerChunks: Uint8Array[] = []
+
   for (let page = 0; page + 27 <= bytes.length && text(bytes, page, 4) === 'OggS';) {
     const segments = bytes[page + 26]!
     let body = page + 27 + segments
     if (body > bytes.length) break
+
     serial ??= view.getUint32(page + 14, true)
     const ours = view.getUint32(page + 14, true) === serial
+
     for (let index = 0; index < segments; index++) {
       const size = bytes[page + 27 + index]!
+
       if (ours) {
         const clamped = Math.max(0, Math.min(size, bytes.length - body))
         if (start < 0) start = body
         if (packets === 0 && clamped > 0)
           headerChunks.push(bytes.subarray(body, body + clamped))
         length += clamped
+
         if (size < 255) {
           if (packets === 0) {
             const header = headerChunks.length === 1
@@ -128,10 +142,12 @@ function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
               : (() => {
                   const joined = new Uint8Array(length)
                   let off = 0
+
                   for (const chunk of headerChunks) {
                     joined.set(chunk, off)
                     off += chunk.length
                   }
+
                   return joined
                 })()
             codec = oggCodec(header, 0, header.length)
@@ -143,15 +159,19 @@ function scanOgg(bytes: Uint8Array): { codec: string, seconds: number } | null {
           else if (packets > 1) {
             samples += length ? opusPacketSamples(bytes[start]!, length > 1 ? bytes[start + 1]! : 0) : 960
           }
+
           packets++
           start = -1
           length = 0
         }
       }
+
       body += size
     }
+
     page = body
   }
+
   return { codec, seconds: Math.max(0, samples - preSkip) / 48000 }
 }
 
@@ -160,6 +180,7 @@ function oggCodec(bytes: Uint8Array, start: number, length: number): string {
   if (bytes[start] === 1 && text(bytes, start + 1, 6) === 'vorbis') return 'Vorbis'
   if (bytes[start] === 0x7F && text(bytes, start + 1, 4) === 'FLAC') return 'FLAC'
   if (text(bytes, start, 8) === 'Speex   ') return 'Speex'
+
   return 'Ogg audio other than Opus'
 }
 

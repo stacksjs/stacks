@@ -10,9 +10,11 @@ function parseIpv4Octets(ip: string): [number, number, number, number] | null {
   const parts = ip.trim().split('.')
   if (parts.length !== 4)
     return null
+
   const nums = parts.map(p => /^\d{1,3}$/.test(p) ? Number(p) : -1)
   if (nums.some(n => n < 0 || n > 255))
     return null
+
   return nums as [number, number, number, number]
 }
 
@@ -22,31 +24,40 @@ function expandIpv6ToBigInt(rawIp: string): bigint | null {
     return null
   // Convert embedded IPv4 dotted-quad tail (e.g. 64:ff9b::127.0.0.1 or 0:0:0:0:0:ffff:127.0.0.1) to two 16-bit hex groups
   const v4TailMatch = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(clean)
+
   if (v4TailMatch) {
     const v4 = parseIpv4Octets(v4TailMatch[2]!)
     if (!v4)
       return null
+
     const hi = ((v4[0] << 8) | v4[1]).toString(16)
     const lo = ((v4[2] << 8) | v4[3]).toString(16)
     clean = `${v4TailMatch[1]}${hi}:${lo}`
   }
+
   const halves = clean.split('::')
   if (halves.length > 2)
     return null
+
   const left = halves[0] ? halves[0].split(':') : []
   const right = halves[1] ? halves[1].split(':') : []
   const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0
   if (missing < 0 || (halves.length === 1 && left.length !== 8))
     return null
+
   const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right]
   if (groups.length !== 8)
     return null
+
   let out = 0n
+
   for (const g of groups) {
     if (!/^[0-9a-f]{1,4}$/i.test(g))
       return null
+
     out = (out << 16n) | BigInt(Number.parseInt(g, 16))
   }
+
   return out
 }
 
@@ -105,8 +116,10 @@ export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
   // Block integer / hex / octal single-token OR dotted octal/hex IPv4 obfuscations (e.g. 2130706433, 0x7f000001, 0177.0.0.1, 0x7f.0.0.1)
   if (/^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(ip))
     return { blocked: true, reason: 'obfuscated_ip' }
+
   if (ip.includes('.') && !ip.includes(':')) {
     const segs = ip.split('.')
+
     if (segs.length >= 2 && segs.length <= 4 && segs.every(s => /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(s))) {
       const hasObfuscated = segs.length !== 4 || segs.some(s => /^0x/i.test(s) || (s.length > 1 && s.startsWith('0')))
       if (hasObfuscated)
@@ -123,7 +136,9 @@ export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
     const tail = ip.slice(7)
     if (tail.includes('.') && !tail.includes(':'))
       return isBlockedSsrfIp(tail)
+
     const [high, low, extra] = tail.split(':')
+
     if (high && low && extra === undefined && !tail.includes('.')) {
       const hi = Number.parseInt(high, 16)
       const lo = Number.parseInt(low, 16)
@@ -133,6 +148,7 @@ export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
   }
 
   const v4 = parseIpv4Octets(ip)
+
   if (v4) {
     const [a, b, c] = v4
     if (a === 0)
@@ -161,11 +177,13 @@ export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
       return { blocked: true, reason: 'ipv4_cgnat' }
     if (a >= 224)
       return { blocked: true, reason: 'ipv4_multicast_or_reserved' }
+
     return { blocked: false }
   }
 
   // Parsed 128-bit IPv6 checks (handles both compressed and expanded forms)
   const v6 = expandIpv6ToBigInt(ip)
+
   if (v6 !== null) {
     if (v6 === 0n || v6 === 1n)
       return { blocked: true, reason: 'ipv6_loopback_or_unspecified' }
@@ -208,6 +226,7 @@ export function isBlockedSsrfIp(rawIp: string): SsrfIpCheckResult {
     // ff00::/8 multicast
     if ((v6 >> 120n) === 0xFFn)
       return { blocked: true, reason: 'ipv6_multicast' }
+
     return { blocked: false }
   }
 
@@ -220,12 +239,14 @@ export function validateOutboundSsrfUrl(
   options: ValidateOutboundSsrfUrlOptions = {},
 ): OutboundSsrfUrlResult {
   let u: URL
+
   try {
     u = new URL(rawUrl)
   }
   catch {
     return { allowed: false, reason: 'invalid_url' }
   }
+
   if (options.requireHttps) {
     if (u.protocol !== 'https:')
       return { allowed: false, reason: `disallowed_scheme:${u.protocol}` }
@@ -233,6 +254,7 @@ export function validateOutboundSsrfUrl(
   else if (u.protocol !== 'https:' && u.protocol !== 'http:') {
     return { allowed: false, reason: `disallowed_scheme:${u.protocol}` }
   }
+
   if (options.requireStandardPort && u.port && u.port !== (u.protocol === 'https:' ? '443' : '80'))
     return { allowed: false, reason: 'non_standard_port_blocked' }
   if (u.username || u.password)

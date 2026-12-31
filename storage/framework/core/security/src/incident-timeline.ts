@@ -51,6 +51,7 @@ export function computeIncidentSlaMetrics(
 
     if (inc.acknowledgedAt) {
       const ackMs = Date.parse(inc.acknowledgedAt)
+
       if (Number.isFinite(ackMs) && ackMs >= createdMs) {
         const mins = (ackMs - createdMs) / 60_000
         ackDurations.push(mins)
@@ -61,6 +62,7 @@ export function computeIncidentSlaMetrics(
 
     if (inc.resolvedAt) {
       const resMs = Date.parse(inc.resolvedAt)
+
       if (Number.isFinite(resMs) && resMs >= createdMs) {
         const mins = (resMs - createdMs) / 60_000
         resDurations.push(mins)

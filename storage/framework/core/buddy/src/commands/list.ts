@@ -64,6 +64,7 @@ export function list(buddy: CLI): void {
 
       // Filter commands if filter option is provided
       let filteredCommands = commands
+
       if ((options).filter) {
         const filterStr = String((options).filter).toLowerCase()
         filteredCommands = commands.filter((cmd: Command) => {
@@ -88,10 +89,12 @@ export function list(buddy: CLI): void {
         }
         else {
           console.log(dim('No commands found'))
+
           if ((options).filter) {
             console.log(dim(`Try removing the filter: ${(options).filter}`))
           }
         }
+
         return
       }
 
@@ -114,6 +117,7 @@ export function list(buddy: CLI): void {
 
           // Extract group from command name (e.g., "env:get" -> "env", "make:model" -> "make")
           let group = 'General'
+
           if (name.includes(':')) {
             group = name.split(':')[0] ?? 'General'
           }
@@ -133,6 +137,7 @@ export function list(buddy: CLI): void {
           if (!groups.has(group)) {
             groups.set(group, [])
           }
+
           groups.get(group)!.push(cmd)
         }
 
@@ -154,6 +159,7 @@ export function list(buddy: CLI): void {
           if (aIndex >= 0 && bIndex >= 0) return aIndex - bIndex
           if (aIndex >= 0) return -1
           if (bIndex >= 0) return 1
+
           return a[0].localeCompare(b[0])
         })
 

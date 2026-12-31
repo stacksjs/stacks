@@ -67,6 +67,7 @@ const ALWAYS = new Set(['timeline', 'queries', 'request'])
 function loadPrefs(): Prefs {
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640
   const defaults: Prefs = { open: false, minimized: false, tab: 'queries', height: 320, follow: false, interpolate: false, badgeSide: 'right' }
+
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Prefs>
     return {
@@ -97,10 +98,12 @@ function icon(path: string): SVGElement {
 function parseShortcut(shortcut: string | false | undefined): ((event: KeyboardEvent) => boolean) | undefined {
   if (!shortcut)
     return undefined
+
   const parts = shortcut.toLowerCase().split('+').map(part => part.trim()).filter(Boolean)
   const key = parts.pop()
   if (!key)
     return undefined
+
   const wants = (name: string): boolean => parts.includes(name)
   return event => event.altKey === wants('alt')
     && event.shiftKey === wants('shift')
@@ -254,20 +257,24 @@ class App implements PanelHost {
   /** Record that a request produced a record. Called for every response the page receives. */
   note(seen: { id: string, method: string, url: string, kind: Entry['kind'], status: number | undefined, duration?: number }): void {
     const existing = this.list.find(entry => entry.id === seen.id)
+
     if (existing) {
       existing.status ??= seen.status
       return
     }
+
     this.list.push({ ...seen, at: Date.now() })
     // Found after the fact, without its method: read the record to name it.
     if (!seen.method)
       void this.load(seen.id)
+
     if (this.list.length > MAX_ENTRIES) {
       // Never drop the page itself or what is on screen.
       const index = this.list.findIndex(entry => entry.id !== this.pageId && entry.id !== this.current)
       if (index >= 0)
         this.list.splice(index, 1)
     }
+
     if (this.prefs.follow && seen.kind === 'api' && this.current !== undefined)
       this.select(seen.id)
     else if (this.current !== undefined)
@@ -277,6 +284,7 @@ class App implements PanelHost {
   /** The record a router navigation to `url` produced, if the page fetched one. */
   navigated(url: string | undefined): void {
     let target: string | undefined
+
     try {
       const parsed = new URL(url ?? location.href, location.href)
       target = parsed.pathname + parsed.search
@@ -313,6 +321,7 @@ class App implements PanelHost {
     const entry = this.list.find(candidate => candidate.id === id)
     if (!entry || entry.record)
       return Promise.resolve()
+
     const existing = this.loading.get(id)
     if (existing)
       return existing
@@ -323,8 +332,10 @@ class App implements PanelHost {
       for (const wait of [0, 60, 140, 300, 600, 1200]) {
         if (wait > 0)
           await new Promise(resolve => setTimeout(resolve, wait))
+
         try {
           const response = await this.request(`requests/${id}`)
+
           if (response.ok) {
             entry.record = await response.json() as DebugbarRecord
             entry.status = entry.record.summary.status
@@ -333,6 +344,7 @@ class App implements PanelHost {
             entry.kind = entry.record.summary.kind
             break
           }
+
           if (response.status !== 404)
             break
         }
@@ -340,6 +352,7 @@ class App implements PanelHost {
           break
         }
       }
+
       if (!entry.record)
         entry.missing = true
       this.listVersion++
@@ -362,6 +375,7 @@ class App implements PanelHost {
     else {
       this.prefs.open = !this.prefs.open
     }
+
     this.prefs.minimized = false
     this.savePrefs()
     this.apply()
@@ -378,29 +392,35 @@ class App implements PanelHost {
     const ceiling = window.innerHeight - BAR_HEIGHT - 40
     if (window.innerWidth < 640)
       return Math.max(140, Math.min(ceiling, Math.round(window.innerHeight * 0.55)))
+
     return Math.max(160, ceiling)
   }
 
   private syncTheme(): void {
     const root = document.documentElement
     const attr = root.getAttribute('data-theme')?.toLowerCase()
+
     if (attr === 'dark' || attr === 'light') {
       this.host.setAttribute('data-theme', attr)
       return
     }
+
     if (root.classList.contains('dark')) {
       this.host.setAttribute('data-theme', 'dark')
       return
     }
+
     if (root.classList.contains('light')) {
       this.host.setAttribute('data-theme', 'light')
       return
     }
+
     this.host.removeAttribute('data-theme')
   }
 
   private bindThemeSync(): void {
     this.syncTheme()
+
     try {
       new MutationObserver(safe(() => this.syncTheme())).observe(document.documentElement, {
         attributes: true,
@@ -432,6 +452,7 @@ class App implements PanelHost {
   /** Make room under the page while the panel covers it, and give it back after. */
   private pad(pixels: number): void {
     const element = document.documentElement
+
     if (pixels > 0) {
       if (this.originalPadding === undefined)
         this.originalPadding = element.style.paddingBottom
@@ -451,9 +472,11 @@ class App implements PanelHost {
     const matches = parseShortcut(this.options.shortcut)
     if (!matches)
       return
+
     window.addEventListener('keydown', safe((event: KeyboardEvent) => {
       if (!matches(event))
         return
+
       event.preventDefault()
       if (this.prefs.minimized)
         this.setMinimized(false)
@@ -471,9 +494,11 @@ class App implements PanelHost {
       this.brand.focus()
       return
     }
+
     const target = event.target as HTMLElement | null
     if (target?.getAttribute('role') !== 'tab')
       return
+
     const all = [...this.tabs.querySelectorAll<HTMLElement>('[role="tab"]')]
     const index = all.indexOf(target)
     const next = event.key === 'ArrowRight'
@@ -483,6 +508,7 @@ class App implements PanelHost {
         : event.key === 'Home' ? all[0] : event.key === 'End' ? all[all.length - 1] : undefined
     if (!next)
       return
+
     event.preventDefault()
     this.prefs.tab = next.dataset.tab ?? this.prefs.tab
     this.savePrefs()
@@ -545,11 +571,14 @@ class App implements PanelHost {
     const specs: TabSpec[] = []
     const sections = record?.collectors ?? {}
     const size = (name: string): number | undefined => Array.isArray(sections[name]) ? (sections[name] as unknown[]).length : undefined
+
     for (const [id, label] of BUILT_IN_TABS) {
       const present = id === 'route' ? sections.route !== undefined || sections.views !== undefined : sections[id] !== undefined
       if (!present && !ALWAYS.has(id))
         continue
+
       const spec: TabSpec = { id, label }
+
       if (id === 'queries') {
         const queries = sections.queries as { count?: number, nPlusOne?: unknown[], failed?: number, slow?: number, duplicates?: number } | undefined
         spec.count = queries?.count ?? 0
@@ -571,13 +600,17 @@ class App implements PanelHost {
       else if (id === 'messages' || id === 'logs' || id === 'events' || id === 'mail' || id === 'jobs') {
         spec.count = size(id)
       }
+
       specs.push(spec)
     }
+
     const builtIn = new Set(BUILT_IN_TABS.map(([id]) => id))
+
     for (const name of Object.keys(sections)) {
       if (!builtIn.has(name) && !FOLDED.has(name))
         specs.push({ id: `custom:${name}`, label: record?.labels?.[name] ?? name })
     }
+
     specs.push({ id: 'requests', label: 'Requests', count: this.list.length })
     if (this.options.signInAs !== false)
       specs.push({ id: 'signin', label: 'Sign in as' })
@@ -603,6 +636,7 @@ class App implements PanelHost {
     this.tabsSignature = signature
     if (!sameTabs)
       clear(this.tabs)
+
     for (const spec of sameTabs ? [] : specs) {
       const selected = spec.id === this.prefs.tab
       const tab = h('button', { 'class': 'tab', 'type': 'button', 'role': 'tab', 'aria-selected': String(selected), 'tabindex': selected ? '0' : '-1', 'data-tab': spec.id },
@@ -624,6 +658,7 @@ class App implements PanelHost {
       return
     if (key === this.renderedFor)
       return
+
     this.renderedFor = key
     clear(this.body)
     this.body.scrollTop = 0
@@ -635,14 +670,17 @@ class App implements PanelHost {
     try {
       if (tab === 'requests')
         return requestsPanel(this)
+
       if (tab === 'signin') {
         this.signInDirty = false
         return signInPanel(this, () => { this.signInDirty = true })
       }
+
       if (!record) {
         const entry = this.list.find(candidate => candidate.id === this.current)
         return empty(entry?.missing ? 'This request\'s record is not on disk. It may have been pruned, or the server restarted before it was written.' : 'Loading the record...')
       }
+
       switch (tab) {
         case 'messages': return messagesPanel(record)
         case 'timeline': return timelinePanel(record)
@@ -659,8 +697,10 @@ class App implements PanelHost {
         case 'request': return requestPanel(record)
         case 'environment': return environmentPanel(record)
       }
+
       if (tab.startsWith('custom:'))
         return customPanel(record, tab.slice(7))
+
       return empty('Nothing to show.')
     }
     catch {
@@ -677,11 +717,13 @@ class App implements PanelHost {
 
   private renderChips(record: DebugbarRecord | undefined): void {
     clear(this.chips)
+
     if (!record) {
       const entry = this.list.find(candidate => candidate.id === this.current)
       this.chips.appendChild(h('span', { class: 'chip' }, h('span', { class: 'lbl' }, entry?.missing ? 'No record for this request' : 'Loading...')))
       return
     }
+
     const summary = record.summary
     const queries = record.collectors.queries as { nPlusOne?: unknown[], slow?: number, failed?: number, duplicates?: number } | undefined
     const statusTone = summary.status >= 500 ? 'bad' : summary.status >= 400 ? 'warn' : 'ok'
@@ -771,6 +813,7 @@ function watchNetwork(app: () => App | undefined, nativeFetch: typeof fetch): vo
       const target = sameOriginPath(url)
       if (!id || !target || target.internal || !/^[0-9a-z]{20,32}$/.test(id))
         return
+
       app()?.note({ id, method: method.toUpperCase(), url: target.path, status, kind: document ? 'fragment' : 'api', duration })
     }
     catch { /* observing only */ }
@@ -836,6 +879,7 @@ function earlierRequests(app: App): void {
     for (const entry of entries as Array<PerformanceResourceTiming & { responseStatus?: number }>) {
       if (entry.initiatorType !== 'fetch' && entry.initiatorType !== 'xmlhttprequest')
         continue
+
       const id = entry.serverTiming?.find(timing => timing.name === 'debugbar')?.description
       const target = id ? sameOriginPath(entry.name) : undefined
       if (!id || !target || target.internal || !/^[0-9a-z]{20,32}$/.test(id))
@@ -873,6 +917,7 @@ function boot(): void {
   }
 
   let options: ClientOptions = {}
+
   try {
     options = JSON.parse(script?.dataset.options ?? '{}') as ClientOptions
   }

@@ -120,6 +120,7 @@ export function createDeviceEnrollmentManager(
         const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
         if (!verify(null, challenge, pub, sig))
           return { ok: false, reason: 'invalid_csr_signature' }
+
         fingerprint = computePublicKeyFingerprint(input.publicKeyPem)
       }
       catch {
@@ -206,6 +207,7 @@ export function createDeviceEnrollmentManager(
         ) {
           return { valid: true, usedGraceKey: true, device: record }
         }
+
         return { valid: false, reason: 'signature_mismatch' }
       }
       catch {

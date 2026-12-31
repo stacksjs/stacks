@@ -38,6 +38,7 @@ export function testFlightDelivery(value: unknown): TestFlightDelivery {
     return 'xcode-cloud'
   if (value === 'upload')
     return 'upload'
+
   throw new Error(`ios.testFlightDelivery must be 'xcode-cloud' or 'upload', not ${JSON.stringify(value)}`)
 }
 
@@ -83,6 +84,7 @@ export interface IosReleaseArtifacts {
 export function iosReleaseArtifacts(projectDirectory: string, tag: string): IosReleaseArtifacts {
   if (!/^v\d+\.\d+\.\d+-build\.\d+$/.test(tag))
     throw new Error(`${tag} is not an iOS build tag (v<version>-build.<n>)`)
+
   const directory = join(resolve(projectDirectory), 'build', 'release')
   return {
     directory,
@@ -133,12 +135,14 @@ export interface KeyFile {
 export async function withKeyFile<T>(credentials: AppStoreConnectCredentials, work: (key: KeyFile) => Promise<T>, env: Record<string, string | undefined> = process.env): Promise<T> {
   if (!/^[A-Za-z0-9]+$/.test(credentials.keyId))
     throw new Error('APP_STORE_CONNECT_KEY_ID is not an App Store Connect key id')
+
   const existing = appStoreConnectKeyPath(env)
   if (existing)
     return work({ path: resolve(existing), keyId: credentials.keyId, issuerId: credentials.issuerId })
   // mkdtemp makes the directory 0700; the file is 0600 inside it.
   const directory = mkdtempSync(join(tmpdir(), 'stacks-app-store-connect-'))
   const path = join(directory, `AuthKey_${credentials.keyId}.p8`)
+
   try {
     writeFileSync(path, `${credentials.privateKey.trim()}\n`, { mode: 0o600, flag: 'wx' })
     return await work({ path, keyId: credentials.keyId, issuerId: credentials.issuerId })
@@ -237,11 +241,13 @@ export interface SigningIdentity {
 /** The code signing identities `security find-identity -v -p codesigning` lists. */
 export function parseSigningIdentities(output: string): SigningIdentity[] {
   const identities: SigningIdentity[] = []
+
   for (const line of output.split('\n')) {
     const match = /^\s*\d+\)\s+([0-9A-F]{40})\s+"(.+)"\s*$/i.exec(line)
     if (match)
       identities.push({ sha1: match[1]!.toUpperCase(), name: match[2]! })
   }
+
   return identities
 }
 
@@ -260,9 +266,11 @@ export function archiveBundles(archive: string, list: (directory: string) => str
   const apps = list(applications).filter(name => name.endsWith('.app')).sort()
   if (apps.length !== 1)
     throw new Error(`${archive} holds ${apps.length} apps; a release archive holds exactly one`)
+
   const bundles: string[] = []
   const visit = (bundle: string) => {
     bundles.push(bundle)
+
     for (const folder of ['PlugIns', 'Extensions', 'Watch', 'AppClips']) {
       for (const name of list(join(bundle, folder)).sort()) {
         if (name.endsWith('.app') || name.endsWith('.appex'))
@@ -285,6 +293,7 @@ async function plistValue(run: CommandRunner, plist: string, key: string): Promi
   const result = await run(['plutil', '-extract', key, 'raw', '-o', '-', plist])
   if (result.code !== 0)
     throw new Error(`Could not read ${key} from ${plist}: ${result.output.trim()}`)
+
   return result.output.trim()
 }
 
@@ -299,6 +308,7 @@ export function profileDirectories(home: string = process.env.HOME || homedir())
 function installProfile(profile: ProvisioningProfile, directories: readonly string[]): void {
   if (!/^[0-9a-f-]{36}$/i.test(profile.uuid))
     throw new Error(`App Store Connect returned an unexpected profile id for ${profile.bundleId}`)
+
   for (const directory of directories) {
     mkdirSync(directory, { recursive: true })
     writeFileSync(join(directory, `${profile.uuid}.mobileprovision`), Buffer.from(profile.content, 'base64'), { mode: 0o600 })
@@ -326,6 +336,7 @@ export function xcodeProject(projectDirectory: string, list: (directory: string)
   const projects = list(projectDirectory).filter(name => name.endsWith('.xcodeproj')).sort()
   if (projects.length !== 1)
     throw new Error(`${projectDirectory} holds ${projects.length} Xcode projects; build:ios generates exactly one`)
+
   return { project: join(projectDirectory, projects[0]!), scheme: basename(projects[0]!, '.xcodeproj') }
 }
 
@@ -369,6 +380,7 @@ export async function buildIpa(options: BuildIpaOptions): Promise<IosReleaseArti
   const profiles: Record<string, string> = {}
   // The app comes first, and every other bundle in the archive is one of its extensions.
   const appBundleId = await plistValue(run, join(app, 'Info.plist'), 'CFBundleIdentifier')
+
   for (const bundle of bundles) {
     const bundleId = bundle === app ? appBundleId : await plistValue(run, join(bundle, 'Info.plist'), 'CFBundleIdentifier')
     const profile = await options.api.appStoreProfile(bundleId, certificate.id, bundle === app ? {} : { extensionOf: appBundleId })
@@ -387,6 +399,7 @@ export async function buildIpa(options: BuildIpaOptions): Promise<IosReleaseArti
   const produced = existsSync(artifacts.exportDirectory) ? readdirSync(artifacts.exportDirectory).filter(name => name.endsWith('.ipa')) : []
   if (exported.code !== 0 || produced.length !== 1)
     throw new Error(`xcodebuild -exportArchive failed (the full log is ${artifacts.log}):\n${failureSummary(exported.output)}`)
+
   renameSync(join(artifacts.exportDirectory, produced[0]!), artifacts.ipa)
   rmSync(artifacts.exportDirectory, { recursive: true, force: true })
   rmSync(artifacts.exportOptions, { force: true })
@@ -406,6 +419,7 @@ export interface UploadIpaOptions {
 export async function uploadIpa(options: UploadIpaOptions): Promise<void> {
   if (!existsSync(options.ipa))
     throw new Error(`${options.ipa} does not exist`)
+
   const run = options.run ?? runCommand
   const result = await withKeyFile(options.credentials, key => run(uploadArguments({ ipa: options.ipa, key, validate: options.validate })), options.env)
   // altool has reported failures with a zero exit status before.

@@ -41,12 +41,14 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
 
 function hasUnsafeSegment(key: string): boolean {
   if (!key) return false
+
   return key.split('.').some(seg => UNSAFE_KEYS.has(seg))
 }
 
@@ -60,37 +62,48 @@ export function dot(
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   if (hasUnsafeSegment(prepend)) return result
+
   const active = new WeakSet<object>()
 
   const walk = (value: unknown, prefix: string): void => {
     if (Array.isArray(value)) {
       if (active.has(value)) return
+
       if (value.length === 0) {
         if (prefix) result[prefix] = []
         return
       }
+
       active.add(value)
+
       for (let i = 0; i < value.length; i++) {
         const key = prefix ? `${prefix}.${i}` : String(i)
         walk(value[i], key)
       }
+
       active.delete(value)
       return
     }
 
     if (isPlainObject(value)) {
       if (active.has(value)) return
+
       const entries = Object.entries(value)
+
       if (entries.length === 0) {
         if (prefix) result[prefix] = {}
         return
       }
+
       active.add(value)
+
       for (const [k, v] of entries) {
         if (UNSAFE_KEYS.has(k)) continue
+
         const key = prefix ? `${prefix}.${k}` : k
         walk(v, key)
       }
+
       active.delete(value)
       return
     }
@@ -120,18 +133,22 @@ export function undot(input: Record<string, unknown>): Record<string, unknown> {
     if (segments.some(seg => UNSAFE_KEYS.has(seg))) continue
 
     let cursor: Record<string, unknown> = result
+
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i]!
+
       if (i === segments.length - 1) {
         cursor[seg] = val
       }
       else {
         const next = cursor[seg]
+
         if (!isPlainObject(next) || !built.has(next as Record<string, unknown>)) {
           const container: Record<string, unknown> = isPlainObject(next) ? { ...(next as Record<string, unknown>) } : {}
           built.add(container)
           cursor[seg] = container
         }
+
         cursor = cursor[seg] as Record<string, unknown>
       }
     }
@@ -152,6 +169,7 @@ export function undot(input: Record<string, unknown>): Record<string, unknown> {
 function listsFromIndexKeys(value: unknown, built: Set<Record<string, unknown>>): unknown {
   if (!isPlainObject(value) || !built.has(value as Record<string, unknown>))
     return value
+
   const record = value as Record<string, unknown>
   for (const key of Object.keys(record))
     record[key] = listsFromIndexKeys(record[key], built)
@@ -167,9 +185,11 @@ export function sliding<T>(items: readonly T[], size = 2, step = 1): T[][] {
   if (!Number.isFinite(size) || size < 1) {
     throw new RangeError('sliding size must be at least 1')
   }
+
   if (!Number.isFinite(step) || step < 1) {
     throw new RangeError('sliding step must be at least 1')
   }
+
   const windowSize = Math.floor(size)
   const windowStep = Math.floor(step)
   const windows: T[][] = []
@@ -177,6 +197,7 @@ export function sliding<T>(items: readonly T[], size = 2, step = 1): T[][] {
   for (let i = 0; i + windowSize <= items.length; i += windowStep) {
     windows.push(items.slice(i, i + windowSize))
   }
+
   return windows
 }
 
@@ -192,9 +213,11 @@ export function splitIn<T>(items: readonly T[], numberOfGroups: number): T[][] {
 
   const chunkSize = Math.ceil(items.length / groups)
   const result: T[][] = []
+
   for (let i = 0; i < items.length; i += chunkSize) {
     result.push(items.slice(i, i + chunkSize))
   }
+
   return result
 }
 
@@ -202,6 +225,7 @@ function matchesEnsureType(value: unknown, expected: EnsureType): boolean {
   if (typeof expected === 'function') {
     return value instanceof expected
   }
+
   switch (expected) {
     case 'array':
       return Array.isArray(value)
@@ -218,6 +242,7 @@ function describeType(value: unknown): string {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
   if (typeof value === 'object') return value.constructor?.name || 'object'
+
   return typeof value
 }
 
@@ -234,8 +259,10 @@ export function ensure<E extends EnsureType>(
   types: E | readonly E[],
 ): readonly ResolvedEnsureType<E>[] {
   const allowed = Array.isArray(types) ? types : [types]
+
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
+
     if (!allowed.some(t => matchesEnsureType(item, t))) {
       const expectedStr = allowed.map(describeExpected).join(' | ')
       throw new TypeError(
@@ -243,6 +270,7 @@ export function ensure<E extends EnsureType>(
       )
     }
   }
+
   return items as readonly ResolvedEnsureType<E>[]
 }
 
@@ -254,12 +282,15 @@ export function multiply<T>(items: readonly T[], multiplier: number): T[] {
   if (!Number.isFinite(count) || count <= 0 || items.length === 0) {
     return []
   }
+
   const result: T[] = []
+
   for (let i = 0; i < count; i++) {
     for (let j = 0; j < items.length; j++) {
       result.push(items[j]!)
     }
   }
+
   return result
 }
 
@@ -307,6 +338,7 @@ export function chunkWhile<T>(
 
   for (let i = 1; i < items.length; i++) {
     const item = items[i]!
+
     if (predicate(item, i, current)) {
       current.push(item)
     }
@@ -329,6 +361,7 @@ export function select<T, K extends keyof T>(
 ): Array<Pick<T, K>> {
   return items.map((item) => {
     const picked = {} as Pick<T, K>
+
     if (item !== null && typeof item === 'object') {
       for (const key of keys) {
         if (Object.hasOwn(item as object, key)) {
@@ -341,6 +374,7 @@ export function select<T, K extends keyof T>(
         }
       }
     }
+
     return picked
   })
 }
@@ -368,10 +402,12 @@ export function value<T, K extends keyof T, D = undefined>(
   for (const item of items) {
     if (item === null || item === undefined || typeof item !== 'object' || !Object.hasOwn(item as object, key))
       continue
+
     const found = (item as Record<PropertyKey, unknown>)[key]
     if (found !== null && found !== undefined)
       return found as T[K]
   }
+
   return defaultValue
 }
 
@@ -411,29 +447,36 @@ function wrapResult(res: unknown): unknown {
   if (res && typeof res === 'object') {
     if (EXTENDED_MARKER in res) return res
     if (isCollection(res)) return enhanceCollection(res as CollectionOperations<unknown>)
+
     if (Array.isArray(res) && res.length === 2 && isCollection(res[0]) && isCollection(res[1])) {
       return [
         enhanceCollection(res[0] as CollectionOperations<unknown>),
         enhanceCollection(res[1] as CollectionOperations<unknown>),
       ]
     }
+
     if (res instanceof Map) {
       let hasCollections = false
+
       for (const v of res.values()) {
         if (isCollection(v)) {
           hasCollections = true
           break
         }
       }
+
       if (hasCollections) {
         const wrapped = new Map()
+
         for (const [k, v] of res.entries()) {
           wrapped.set(k, isCollection(v) ? enhanceCollection(v as CollectionOperations<unknown>) : v)
         }
+
         return wrapped
       }
     }
   }
+
   return res
 }
 
@@ -452,9 +495,11 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
     dot(prepend = ''): ExtendedCollection<Record<string, unknown>> {
       const dotted = base.items.map((item) => {
         if (hasUnsafeSegment(prepend)) return {}
+
         if (isPlainObject(item) || Array.isArray(item)) {
           return dot(item as Record<string, unknown> | readonly unknown[], prepend)
         }
+
         return prepend ? { [prepend]: item } : { '0': item }
       })
       return collect(dotted)
@@ -465,6 +510,7 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
         if (isPlainObject(item)) {
           return undot(item)
         }
+
         return {}
       })
       return collect(expanded)
@@ -512,22 +558,28 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
   proxy = new Proxy(base as unknown as ExtendedCollection<T>, {
     get(target, prop, receiver) {
       if (prop === EXTENDED_MARKER) return true
+
       if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(extensions, prop)) {
         return (extensions as unknown as Record<string, unknown>)[prop]
       }
+
       const orig = Reflect.get(target, prop, receiver)
       if (typeof orig !== 'function') return orig
+
       return (...args: unknown[]) => {
         const result = orig.apply(target, args)
         if (result === target) return proxy
+
         return wrapResult(result)
       }
     },
     has(target, prop) {
       if (prop === EXTENDED_MARKER) return true
+
       if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(extensions, prop)) {
         return true
       }
+
       return Reflect.has(target, prop)
     },
   })

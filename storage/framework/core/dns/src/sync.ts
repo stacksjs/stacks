@@ -24,6 +24,7 @@ const SINGLE_VALUED: ReadonlySet<string> = new Set<string>(['A', 'AAAA', 'CNAME'
 function ttlNumber(ttl: number | 'auto' | undefined): number {
   if (ttl === 'auto' || ttl == null || typeof ttl !== 'number' || !Number.isFinite(ttl))
     return 600
+
   return Math.min(2_147_483_647, Math.max(600, Math.floor(ttl))) // registrars such as Porkbun enforce a 600s minimum
 }
 
@@ -60,6 +61,7 @@ export function applicationDnsHosts(sites: Readonly<Record<string, unknown>>): s
   return [...new Set(Object.values(sites).flatMap((site) => {
     if (!site || typeof site !== 'object' || ('redirect' in site && site.redirect) || !('domain' in site))
       return []
+
     const domains = Array.isArray(site.domain) ? site.domain : [site.domain]
     return domains.flatMap((domain) => {
       const host = typeof domain === 'string' ? publicDnsHostname(domain) : undefined
@@ -71,11 +73,13 @@ export function applicationDnsHosts(sites: Readonly<Record<string, unknown>>): s
 /** Hostname boundaries for relative declarations in config/dns.ts. */
 export function configDnsDomains(sites: Readonly<Record<string, unknown>>, fallback?: string): string[] {
   const domains = [...new Set(applicationDnsHosts(sites).map(domain => domain.replace(/^www\./, '')))]
+
   if (!domains.length && fallback) {
     const domain = publicDnsHostname(fallback)
     if (domain)
       domains.push(domain.replace(/^www\./, ''))
   }
+
   return domains.filter(domain => !domains.some(other => other !== domain && domain.endsWith(`.${other}`)))
 }
 
@@ -83,6 +87,7 @@ function publicDnsHostname(value: string): string | undefined {
   try {
     const url = new URL(value.includes('://') ? value : `https://${value}`)
     const host = normalizeName(url.hostname)
+
     if (/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(host)
       && !/\.(?:localhost|local|internal)$/.test(host))
       return host
@@ -103,15 +108,20 @@ function parseIpv4Octets(value: string): [number, number, number, number] | null
   const parts = value.trim().split('.')
   if (parts.length !== 4)
     return null
+
   const octets: number[] = []
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const n = Number(part)
     if (n < 0 || n > 255)
       return null
+
     octets.push(n)
   }
+
   return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
 }
 
@@ -128,6 +138,7 @@ function isPublicIpv4Octets([a, b]: [number, number, number, number]): boolean {
     return false
   if (a >= 224) // Multicast 224.0.0.0/4 & Reserved/Broadcast 240.0.0.0/4
     return false
+
   return true
 }
 
@@ -135,6 +146,7 @@ function parseIpv6Groups(raw: string): number[] | null {
   const value = (raw.trim().split('%')[0] ?? '').toLowerCase()
   if (!value)
     return null
+
   const doubleColonParts = value.split('::')
   if (doubleColonParts.length > 2)
     return null
@@ -142,22 +154,28 @@ function parseIpv6Groups(raw: string): number[] | null {
   const parseSegmentList = (segmentStr: string): number[] | null => {
     if (!segmentStr)
       return []
+
     const tokens = segmentStr.split(':')
     const groups: number[] = []
+
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i]!
+
       if (i === tokens.length - 1 && token.includes('.')) {
         const octets = parseIpv4Octets(token)
         if (!octets)
           return null
+
         groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
       }
       else {
         if (!/^[0-9a-f]{1,4}$/.test(token))
           return null
+
         groups.push(Number.parseInt(token, 16))
       }
     }
+
     return groups
   }
 
@@ -170,9 +188,11 @@ function parseIpv6Groups(raw: string): number[] | null {
   const right = parseSegmentList(doubleColonParts[1]!)
   if (!left || !right)
     return null
+
   const missing = 8 - (left.length + right.length)
   if (missing < 1)
     return null
+
   return [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
 }
 
@@ -183,15 +203,19 @@ export function isPublishable(record: DnsRecord): boolean {
     const octets = parseIpv4Octets(record.content)
     if (!octets)
       return false
+
     return isPublicIpv4Octets(octets)
   }
+
   if (record.type === 'AAAA') {
     const groups = parseIpv6Groups(record.content)
     if (!groups)
       return false
+
     const allZero = groups.every(g => g === 0)
     if (allZero) // Unspecified ::
       return false
+
     const isLoopback = groups.slice(0, 7).every(g => g === 0) && groups[7] === 1
     if (isLoopback) // Loopback ::1
       return false
@@ -207,8 +231,10 @@ export function isPublishable(record: DnsRecord): boolean {
       return false
     if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) // Discard-Only 0100::/64
       return false
+
     return true
   }
+
   return true
 }
 
@@ -326,11 +352,13 @@ export function dnsRecordInScope(name: string, zone: string): boolean {
 function equivalentDnsContent(type: DnsRecordType, value: string): string {
   if (type === 'CNAME' || type === 'MX')
     return normalizeName(value)
+
   if (type === 'AAAA') {
     const groups = parseIpv6Groups(value)
     if (groups)
       return groups.map(g => g.toString(16).padStart(4, '0')).join(':')
   }
+
   return unquote(value)
 }
 
@@ -353,6 +381,7 @@ export function planDnsSync(desired: readonly DnsRecord[], current: readonly Dns
       && (want.type !== 'MX' || record.priority === want.priority))
     if (present)
       return { record: want, action: 'keep' as const }
+
     const policy = want.type === 'TXT' ? policyTag(unquote(want.content)) : undefined
     const conflict = sameName.some(record => (record.type === want.type && SINGLE_VALUED.has(want.type))
       || want.type === 'CNAME' || record.type === 'CNAME'
@@ -405,6 +434,7 @@ export async function resolveLiveRecords(domain: string, names: Iterable<string>
     const code = (error as { code?: string } | null)?.code
     if (code === 'ENODATA' || code === 'ENOTFOUND')
       return []
+
     throw error
   })
   const zone = normalizeName(domain)
@@ -457,6 +487,7 @@ function hostOf(domain: string, fqdn: string): string {
   const normalizedDomain = normalizeName(domain)
   const name = normalizeName(fqdn)
   if (name === normalizedDomain) return '@'
+
   return name.endsWith(`.${normalizedDomain}`) ? name.slice(0, -(normalizedDomain.length + 1)) : name
 }
 
@@ -483,35 +514,45 @@ export function renderDnsConfig(domain: string, records: readonly DnsRecord[]): 
   ]
 
   const aRecords = byType('A')
+
   if (aRecords.length) {
     lines.push(`  a: [`)
     for (const r of aRecords) lines.push(`    { name: ${str(hostOf(zone, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
   }
+
   const aaaaRecords = byType('AAAA')
+
   if (aaaaRecords.length) {
     lines.push(`  aaaa: [`)
     for (const r of aaaaRecords) lines.push(`    { name: ${str(hostOf(zone, r.name))}, address: ${str(r.content)}, ttl: 600 },`)
     lines.push(`  ],`)
   }
+
   const cname = byType('CNAME')
+
   if (cname.length) {
     lines.push(`  cname: [`)
     for (const r of cname) lines.push(`    { name: ${str(hostOf(zone, r.name))}, target: ${str(r.content)}, ttl: 'auto' },`)
     lines.push(`  ],`)
   }
+
   const txt = byType('TXT')
+
   if (txt.length) {
     lines.push(`  txt: [`)
     for (const r of txt) lines.push(`    { name: ${str(hostOf(zone, r.name))}, ttl: 'auto', content: ${JSON.stringify(unquote(r.content))} },`)
     lines.push(`  ],`)
   }
+
   const mx = byType('MX')
+
   if (mx.length) {
     lines.push(`  mx: [`)
     for (const r of mx) lines.push(`    { name: ${str(hostOf(zone, r.name))}, mailServer: ${str(r.content)}, ttl: 'auto', priority: ${Number.isFinite(r.priority) ? r.priority : 10} },`)
     lines.push(`  ],`)
   }
+
   const ns = byType('NS')
   if (ns.length)
     lines.push(`  nameservers: [${ns.map(r => str(normalizeName(r.content))).join(', ')}],`)
@@ -575,6 +616,7 @@ export async function syncDnsConfig(
   const listed = provider ? await provider.listRecords(domain) : undefined
   if (provider && (!listed?.success || !Array.isArray(listed.records)))
     throw new Error(listed?.message?.trim() || `Could not read the ${provider?.name} zone for ${domain}`)
+
   const current = listed?.records ?? await resolveLiveRecords(domain, desired.map(record => record.name), options.resolver)
   const plan = planDnsSync(desired, current, { zone: domain })
 
@@ -596,6 +638,7 @@ export async function syncDnsConfig(
   // so a deploy could only ever say "1 failed" - not which record, not why -
   // and the one thing needed to fix it was the thing being discarded.
   const failures: DnsSyncFailure[] = []
+
   for (const record of plan.create) {
     try {
       const result = await provider.createRecord(domain, record)

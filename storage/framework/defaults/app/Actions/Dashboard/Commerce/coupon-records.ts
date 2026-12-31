@@ -61,6 +61,7 @@ export function normalizeCouponRecord(
   )
   if (productId && !productIds.has(productId))
     throw new TypeError(`${source}.product_id references missing Product ${productId}.`)
+
   const discountType = commerceEnum(
     commerceValue(record, 'discount_type', 'discountType'),
     source,

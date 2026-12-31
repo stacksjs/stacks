@@ -32,12 +32,15 @@ export function addLaplaceNoise(
   if (!Number.isFinite(trueValue)) {
     throw new RangeError('Differential privacy requires a finite trueValue')
   }
+
   if (!Number.isFinite(epsilon) || !Number.isFinite(sensitivity) || epsilon <= 0 || sensitivity < 0) {
     throw new RangeError('Differential privacy requires finite epsilon > 0 and sensitivity >= 0')
   }
+
   if (deterministicU !== undefined && !Number.isFinite(deterministicU)) {
     throw new RangeError('Differential privacy deterministicU must be finite')
   }
+
   const scale = sensitivity / epsilon
   const u = deterministicU !== undefined ? Math.max(-0.499999, Math.min(0.499999, deterministicU)) : uniformOpenInterval()
   const noise = -scale * Math.sign(u) * Math.log(1 - 2 * Math.abs(u))
@@ -56,6 +59,7 @@ export function enforceKAnonymityBuckets(
   if (!Number.isFinite(rawMinK)) {
     throw new RangeError('k-anonymity minK must be a finite number')
   }
+
   const minK = Math.max(2, Math.floor(rawMinK))
   return buckets.map((b) => {
     if (
@@ -72,6 +76,7 @@ export function enforceKAnonymityBuckets(
         value: null,
       }
     }
+
     const noisyVal = options.epsilon !== undefined && options.sensitivity !== undefined
       ? addLaplaceNoise(b.aggregateValue, options.sensitivity, options.epsilon)
       : b.aggregateValue

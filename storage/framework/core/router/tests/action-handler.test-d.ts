@@ -126,6 +126,7 @@ const AsyncRefusalAction = new Action({
     const email: string = request.get('email')
     if (email === 'blocked@example.com')
       return refuse('Blocked address', { field: 'email' })
+
     return { subscribed: true, email }
   },
   notice: result => `Subscribed ${result.email}`,

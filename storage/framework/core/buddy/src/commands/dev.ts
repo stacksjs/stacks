@@ -22,6 +22,7 @@ const DEV_BOOT_STARTING_LINE_COUNT = 3
 function eraseDevBootStartingLines(progressLines = 0): void {
   if (!process.stdout.isTTY)
     return
+
   for (let i = 0; i < DEV_BOOT_STARTING_LINE_COUNT + progressLines; i++) {
     readline.moveCursor(process.stdout, 0, -1)
     readline.clearLine(process.stdout, 0)
@@ -47,6 +48,7 @@ const DEV_BOOT_VERBOSE_HINT_SECONDS = 30
 export function devBootProgressLine(elapsedSeconds: number, waitingOn: Array<{ name: string, port: number }>, verbose = false): string | null {
   if (!waitingOn.length || elapsedSeconds < DEV_BOOT_PROGRESS_EVERY_SECONDS)
     return null
+
   const servers = waitingOn.map(server => `the ${server.name} on :${server.port}`).join(', ')
   const line = `still starting, ${Math.floor(elapsedSeconds)}s so far, waiting for ${servers}`
   return !verbose && elapsedSeconds >= DEV_BOOT_VERBOSE_HINT_SECONDS
@@ -95,6 +97,7 @@ const activeRpxRegistryIds: string[] = []
 
 // Lazy-load @stacksjs/actions to avoid triggering bun-router config warnings at CLI startup
 let _actions: typeof import('@stacksjs/actions') | undefined
+
 async function actions(): Promise<typeof import('@stacksjs/actions')> {
   if (!_actions) _actions = await import('@stacksjs/actions')
   return _actions
@@ -118,6 +121,7 @@ async function actions(): Promise<typeof import('@stacksjs/actions')> {
  */
 async function checkFrameworkDefaults(): Promise<void> {
   let skew: ReturnType<typeof inspectDefaultsProvenance>
+
   try {
     skew = inspectDefaultsProvenance(projectPath())
   }
@@ -188,6 +192,7 @@ export function resolvePrettyDevDomain(appUrl: string | undefined, nativeMode = 
     const hostname = url.hostname.toLowerCase()
     if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '0.0.0.0')
       return null
+
     return hostname
   }
   catch {
@@ -207,6 +212,7 @@ export function shouldUsePrettyDevUrls(input: {
   proxyManagedExternally: boolean
   systemAuthorized: boolean
 }): boolean {
+
   return input.domain !== null
     && !input.localhostOnly
     && (input.proxyManagedExternally || input.systemAuthorized)
@@ -293,8 +299,10 @@ export function resolveDevelopmentLaunch(input: {
 
 function viewSource(root: string, route: string): string | undefined {
   const base = join(root, 'resources/views', route)
+
   for (const extension of ['stx', 'vue', 'html']) {
     const path = `${base}.${extension}`
+
     if (existsSync(path)) {
       try {
         return readFileSync(path, 'utf8')
@@ -304,6 +312,7 @@ function viewSource(root: string, route: string): string | undefined {
       }
     }
   }
+
   return undefined
 }
 
@@ -355,14 +364,17 @@ export function developmentUrl(baseUrl: string, entryPath: string): string {
 
 export function developmentBrowserCommand(url: string, platform: NodeJS.Platform = process.platform): string[] {
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
   catch {
     throw new Error(`[dev] Refusing to open invalid browser URL: ${JSON.stringify(url)}`)
   }
+
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error(`[dev] Refusing to open non-HTTP(S) browser URL: ${parsed.protocol}`)
+
   const safeUrl = parsed.toString()
   if (platform === 'darwin')
     return ['open', safeUrl]
@@ -370,6 +382,7 @@ export function developmentBrowserCommand(url: string, platform: NodeJS.Platform
     // Use rundll32 directly instead of `cmd /c start` so Windows cmd.exe never
     // interprets &, |, %, ^, <, > metacharacters in query strings or URLs.
     return ['rundll32', 'url.dll,FileProtocolHandler', safeUrl]
+
   return ['xdg-open', safeUrl]
 }
 
@@ -433,10 +446,12 @@ export async function claimDevPorts(
 
   for (const server of servers) {
     let port = server.preferred
+
     if (taken.has(port) || !(await isFree(port))) {
       for (let candidate = server.preferred + 1; candidate < server.preferred + attempts; candidate++) {
         if (taken.has(candidate) || preferred.has(candidate) || !(await isFree(candidate)))
           continue
+
         port = candidate
         break
       }
@@ -453,6 +468,7 @@ export async function claimDevPorts(
 
 async function runDesktopDev(options: DevOptions & { native?: boolean, config?: string, root?: string }, perf: number): Promise<void> {
   let desktopSelection: { root: string, explicit: boolean }
+
   try {
     desktopSelection = resolveDesktopCommandRoot(options, projectPath())
   }
@@ -460,6 +476,7 @@ async function runDesktopDev(options: DevOptions & { native?: boolean, config?: 
     await outro(error instanceof Error ? error.message : String(error), { startTime: perf, useSeconds: true, type: 'error' })
     process.exit(ExitCode.InvalidArgument)
   }
+
   const { root: desktopRoot, explicit } = desktopSelection
   if (explicit)
     process.env[DESKTOP_ROOT_ENV] = desktopRoot
@@ -472,10 +489,12 @@ async function runDesktopDev(options: DevOptions & { native?: boolean, config?: 
     const { runAction } = await import('@stacksjs/actions')
     const { Action } = await import('@stacksjs/enums')
     const result = await runAction(Action.BuildDesktopWebview, options)
+
     if (resultFailed(result)) {
       await outro('While running the desktop app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
       process.exit(ExitCode.FatalError)
     }
+
     await outro('The desktop app was closed', { startTime: perf, useSeconds: true })
     process.exit(ExitCode.Success)
   }
@@ -486,13 +505,16 @@ async function runDesktopDev(options: DevOptions & { native?: boolean, config?: 
     const { runAction } = await import('@stacksjs/actions')
     const { Action } = await import('@stacksjs/enums')
     const result = await runAction(Action.BuildDesktopMacos, options)
+
     if (resultFailed(result)) {
       await outro('While building the native macOS app, there was an issue', { startTime: perf, useSeconds: true }, result.error)
       process.exit(ExitCode.FatalError)
     }
+
     await outro('Opened the native macOS app', { startTime: perf, useSeconds: true })
     process.exit(ExitCode.Success)
   }
+
   if (explicit) {
     await outro(
       options.native
@@ -502,6 +524,7 @@ async function runDesktopDev(options: DevOptions & { native?: boolean, config?: 
     )
     process.exit(ExitCode.FatalError)
   }
+
   await startDevelopmentServer({ ...options, native: true }, perf)
 }
 
@@ -512,11 +535,13 @@ export function applyDashboardDevOptions(options: DevOptions, env: Record<string
     env.STACKS_NO_NATIVE = '1'
   if (options.withLocalhost || options['with-localhost'] || options.proxy === false)
     env.STACKS_DEV_LOCALHOST = '1'
+
   if (options.port !== undefined && options.port !== '') {
     const raw = String(options.port).trim()
     const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535)
       throw new Error(`Invalid --port value "${options.port}". Expected an integer between 0 and 65535.`)
+
     env.PORT_DASHBOARD = String(parsed)
     env.PORT_ADMIN = String(parsed)
   }
@@ -606,6 +631,7 @@ export function dev(buddy: CLI): void {
       if (target) {
         const serverOptions = { ...options }
         const a = await actions()
+
         switch (target) {
           case 'native':
             await startDevelopmentServer({ ...serverOptions, native: true }, perf)
@@ -898,6 +924,7 @@ export function dev(buddy: CLI): void {
 async function startStandaloneDevelopmentServer(target: 'frontend' | 'api', options: DevOptions, watchTypes = false): Promise<void> {
   const { startAppDevSession } = await import('@stacksjs/actions/dev/app-session')
   let frontendPort: number | undefined
+
   if (target === 'frontend') {
     process.env.STACKS_DEV_ENTRY_PATH = resolveDevelopmentEntryPath({ site: options.site })
     const preferred = Number(process.env.PORT) || 3000
@@ -933,6 +960,7 @@ async function startStandaloneDevelopmentServer(target: 'frontend' | 'api', opti
         void log.warn('[dev:api] type watcher exited:', error)
       })
     }
+
     await session.finished
   }
   catch (error) {
@@ -1062,15 +1090,18 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
 
   // Minimal header while backends boot — URLs print once everything is ready.
   console.log()
+
   if (prettySetupRequired) {
     console.log(`  ${yellow('⚠')}  ${yellow('Pretty URL setup required')} ${dim('- using localhost for this session')}`)
     console.log(`  ${dim('    ')}${dim('Run `./buddy setup:ssl` once, then restart `./buddy dev`.')}`)
     console.log()
   }
+
   if (portShifts.length > 0) {
     console.log(`  ${yellow('⚠')}  ${yellow('Ports in use by another process')} ${dim(`- ${portShifts.join(', ')}`)}`)
     console.log()
   }
+
   console.log(`  ${bold(cyan('stacks'))} ${dim(`v${version}`)}  ${dim('starting…')}`)
   console.log()
 
@@ -1108,6 +1139,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   const SHUTDOWN_GRACE_MS = 1500
   const cleanup = (signal: NodeJS.Signals) => {
     if (isExiting) return
+
     isExiting = true
     // Say why we are going away. Without this the shutdown path writes nothing
     // at all, so a deliberate exit and a crash leave byte-identical logs: the
@@ -1168,6 +1200,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   const { startAppDevSession } = await import('@stacksjs/actions/dev/app-session')
   if (isExiting)
     return
+
   appSession = startAppDevSession({
     root,
     frontendPort,
@@ -1220,10 +1253,12 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
     const elapsed = (Date.now() - bootStartedMs) / 1000
     if (elapsed < nextProgressAt)
       return
+
     nextProgressAt += DEV_BOOT_PROGRESS_EVERY_SECONDS
     const line = devBootProgressLine(elapsed, [...waitingOn], options.verbose)
     if (!line)
       return
+
     console.log(`  ${dim(line)}`)
     progressLines++
   }, 1000)
@@ -1233,6 +1268,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
     .then(async () => {
       clearInterval(progress)
       if (readyAnnounced) return
+
       readyAnnounced = true
 
       // Bring up the HTTPS reverse proxy (rpx + tlsx) for the pretty domain.
@@ -1240,6 +1276,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
       // or falls back to the working http://localhost ones — a pretty URL that
       // refuses to connect is worse than an honest localhost link.
       let proxyReachable = false
+
       if (hasCustomDomain && domain) {
         // Kick off the proxy/TLS/daemon setup; don't await it directly — instead
         // wait on the real signal: :443 actually accepting connections. The
@@ -1266,6 +1303,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
         })()
 
         proxyReachable = await waitForHttpsProxy(443, 16_000)
+
         if (!proxyReachable) {
           console.log(`  ${yellow('⚠')}  ${yellow('HTTPS proxy not reachable on :443')} - serving ${cyan(`http://localhost:${frontendPort}`)} instead`)
           console.log(`  ${dim('    ')}${dim('rpx needs a valid SUDO_PASSWORD in .env to bind :443; trust the local CA, then restart `./buddy dev`.')}`)
@@ -1362,6 +1400,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
 function isComingSoonMode(): boolean {
   if (existsSync(projectPath('storage/framework/coming-soon')))
     return true
+
   try {
     const idx = projectPath('resources/views/index.stx')
     return existsSync(idx) && /siteMode\s*=\s*['"]coming-soon['"]/.test(readFileSync(idx, 'utf8'))
@@ -1405,6 +1444,7 @@ function printDevReadyBanner(input: {
   dashboardPort: number
   dashboardDomain: string | null
 }): void {
+
   const {
     options,
     nativeMode,
@@ -1426,6 +1466,7 @@ function printDevReadyBanner(input: {
     dashboardPort,
     dashboardDomain,
   } = input
+
   const verbose = options.verbose ?? false
 
   // The pretty https://<domain> URLs are the headline whenever the proxy is
@@ -1456,15 +1497,18 @@ function printDevReadyBanner(input: {
     console.log(`  ${green('➜')}  ${bold('Dashboard')}:   ${cyan(dbUrl)}`)
   if (includeSchedule)
     console.log(`  ${green('➜')}  ${bold('Scheduler')}:   ${cyan('running')} ${dim('(--no-schedule to turn off)')}`)
+
   if (useProxy) {
     console.log(`  ${dim('➜')}  ${dim('Direct')}:      ${dim(`${developmentUrl(`http://localhost:${frontendPort}`, entryPath)} (bypasses the proxy)`)}`)
     if (includeDashboard && dashboardDomain)
       console.log(`  ${dim('➜')}  ${dim('Direct')}:      ${dim(`http://127.0.0.1:${dashboardPort} (admin panel, bypasses the proxy)`)}`)
   }
+
   if (isComingSoonMode()) {
     console.log()
     console.log(`  ${yellow('●')}  ${bold(yellow('Coming soon mode'))} ${dim('- visitors see the holding page; bypass with the coming-soon secret.')}`)
   }
+
   if (verbose && domain) {
     console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`localhost:${frontendPort} → ${domain}`)}`)
     console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`${frontendBaseUrl}/api → localhost:${apiPort}`)}`)
@@ -1473,6 +1517,7 @@ function printDevReadyBanner(input: {
     if (includeDashboard)
       console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`127.0.0.1:${dashboardPort} → ${dashboardDomain}`)}`)
   }
+
   console.log()
 }
 
@@ -1520,6 +1565,7 @@ async function launchNativeAppWindow(url: string, options: DevOptions): Promise<
   }
 
   const craftBinaryPath = resolveCraftBinaryPath()
+
   if (!craftBinaryPath) {
     console.log(`  ${dim('Native window unavailable. Install Craft via Pantry (`pantry install craft`) or set CRAFT_BIN to a Craft binary.')}\n`)
     return undefined
@@ -1566,6 +1612,7 @@ async function importCraftSdk(): Promise<CraftSdk> {
 
   const packageNames = ['craft-native', '@craft-native/craft', '@stacksjs/ts-craft'] as const
   let primaryError: unknown
+
   for (const packageName of packageNames) {
     try {
       return await import(packageName) as CraftSdk
@@ -1581,6 +1628,7 @@ async function importCraftSdk(): Promise<CraftSdk> {
 export function matchesProjectCommand(command: string, projectRoot: string): boolean {
   const normalizedRoot = projectRoot.replace(/\/+$/, '')
   let idx = command.indexOf(normalizedRoot)
+
   while (idx !== -1) {
     const before = idx === 0 ? '' : command[idx - 1]!
     const after = command[idx + normalizedRoot.length] ?? ''
@@ -1588,8 +1636,10 @@ export function matchesProjectCommand(command: string, projectRoot: string): boo
     const validAfter = after === '' || /[\s/"'):]/.test(after)
     if (validBefore && validAfter)
       return true
+
     idx = command.indexOf(normalizedRoot, idx + 1)
   }
+
   return false
 }
 
@@ -1637,6 +1687,7 @@ async function cleanupStaleDevProcesses(ports: number[]): Promise<void> {
 async function spawnTextBounded(cmd: string[], timeoutMs = 3000): Promise<string> {
   const proc = Bun.spawn(cmd, { stdout: 'pipe', stderr: 'ignore' })
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     const outPromise = new Response(proc.stdout).text()
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -1744,12 +1795,14 @@ async function printRegisteredRoutes(apiPort: number): Promise<void> {
     const res = await fetch(`http://127.0.0.1:${apiPort}/__routes`, { signal: ac.signal }).catch(() => null)
     clearTimeout(t)
     if (!res || !res.ok) return
+
     const routes = (await res.json()) as Array<{ method: string, path: string, name?: string }>
     if (!Array.isArray(routes) || routes.length === 0) return
 
     const sorted = [...routes].sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
     const longestPath = Math.max(...sorted.map(r => r.path.length))
     console.log(`  ${dim('Registered routes')}\n`)
+
     for (const r of sorted) {
       const color = METHOD_COLORS[r.method.toUpperCase()] ?? dim
       const method = color(r.method.toUpperCase().padEnd(6))
@@ -1757,6 +1810,7 @@ async function printRegisteredRoutes(apiPort: number): Promise<void> {
       const named = r.name ? `  ${dim(`(${r.name})`)}` : ''
       console.log(`  ${method}  ${path}${named}`)
     }
+
     console.log()
   }
   catch {
@@ -1785,6 +1839,7 @@ async function probeDevServerHttp(port: number, signal?: AbortSignal): Promise<b
     return health < 500
   if (signal?.aborted)
     return false
+
   // The first STX page can block on CSS compilation.
   const root = await probe('/', 8000)
   return root !== undefined && root < 500
@@ -1813,6 +1868,7 @@ async function portIsFree(port: number): Promise<boolean> {
   }
 
   let server: { stop: (force?: boolean) => void } | undefined
+
   try {
     server = Bun.serve({ port, hostname: '0.0.0.0', reusePort: false, fetch: () => new Response() })
   }
@@ -1842,13 +1898,16 @@ async function someoneIsListening(port: number, host: string): Promise<boolean> 
 
 async function waitForPort(port: number, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
+
   while (!signal?.aborted && Date.now() < deadline) {
     if (await probeDevServerHttp(port, signal))
       return true
+
     // Tight poll: a refused connection rejects instantly, so this is cheap and
     // detects "just bound" within ~50ms instead of up to a quarter second.
     await new Promise(r => setTimeout(r, 50))
   }
+
   return false
 }
 
@@ -1860,6 +1919,7 @@ async function waitForPort(port: number, timeoutMs: number, signal?: AbortSignal
 async function waitForHttpsProxy(port: number, timeoutMs: number): Promise<boolean> {
   const { connect } = await import('node:net')
   const deadline = Date.now() + timeoutMs
+
   while (Date.now() < deadline) {
     const ok = await new Promise<boolean>((resolve) => {
       const socket = connect({ port, host: '127.0.0.1' })
@@ -1874,8 +1934,10 @@ async function waitForHttpsProxy(port: number, timeoutMs: number): Promise<boole
     })
     if (ok)
       return true
+
     await new Promise(r => setTimeout(r, 200))
   }
+
   return false
 }
 
@@ -1931,11 +1993,13 @@ async function ensureRpxDevelopmentHttps(
 
   const hostnames = buildDevelopmentTlsHostnames(domain, dashboardDomain)
   const entries = await readAll(getRegistryDir(), false).catch(() => [])
+
   for (const entry of entries) {
     const host = entry.to?.trim()
     if (host && !hostnames.includes(host))
       hostnames.push(host)
   }
+
   const tlsOptions = buildRegistryTlsProxyOptions(hostnames, domain, verbose)
 
   const hostnameInCert = certIncludesSanHostnames(RPX_HOST_CERT_PATH, hostnames)
@@ -1943,6 +2007,7 @@ async function ensureRpxDevelopmentHttps(
 
   let certRegenerated = false
   const existing = await checkExistingCertificates(tlsOptions)
+
   if (!existing || !hostnameInCert || !cnMatchesApp) {
     clearSslConfigCache()
     await generateCertificate({ ...tlsOptions, forceRegenerate: true } as unknown as Parameters<typeof generateCertificate>[0])
@@ -1950,6 +2015,7 @@ async function ensureRpxDevelopmentHttps(
   }
 
   let trusted = isRootCaTrustedForSsl(RPX_ROOT_CA_PATH, domain, { verbose })
+
   if (!trusted && trustCertificate) {
     trusted = trustRootCaForBrowsers(RPX_ROOT_CA_PATH, { serverName: domain, verbose })
       || await forceTrustCertificate(RPX_ROOT_CA_PATH, { serverName: domain, verbose })
@@ -2027,6 +2093,7 @@ export function buildRpxProxySpecs(input: {
   dashboardDomain: string | null
   includeDocs: boolean
 }): RpxProxySpec[] {
+
   const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs } = input
 
   return [
@@ -2051,6 +2118,7 @@ export function buildRpxProxySpecs(input: {
 async function unregisterRpxProxies(ids: string[]): Promise<void> {
   if (ids.length === 0)
     return
+
   try {
     const { removeEntry } = await importDevelopmentRpx()
     for (const id of ids)
@@ -2078,6 +2146,7 @@ async function removeStalePublicDomainOverrides(domain: string, dashboardDomain:
   // hand-written (non-rpx) entry from being rewritten for no reason.
   const present = await checkHosts(hosts, verbose).catch(() => hosts.map(() => false))
   const staleHosts = hosts.filter((_, i) => present[i] === true)
+
   if (staleHosts.length > 0) {
     await removeHosts(staleHosts, verbose).catch(() => { /* best-effort */ })
     const remaining = await checkHosts(staleHosts, verbose).catch(() => staleHosts.map(() => true))
@@ -2101,6 +2170,7 @@ async function removeStalePublicDomainOverrides(domain: string, dashboardDomain:
 
 function removeStaleRpxResolver(resolverPath: string, domain: string, contentLooksLikeRpxResolver: (content: string) => boolean): void {
   let isRpxManaged = false
+
   try {
     isRpxManaged = contentLooksLikeRpxResolver(readFileSync(resolverPath, 'utf8'))
   }
@@ -2112,6 +2182,7 @@ function removeStaleRpxResolver(resolverPath: string, domain: string, contentLoo
   const rm = process.env.SUDO_PASSWORD
     ? `printf '%s\n' "$SUDO_PASSWORD" | sudo -S rm -f ${quotedPath}`
     : `sudo -n rm -f ${quotedPath}`
+
   try {
     execSync(rm, { stdio: ['pipe', 'ignore', 'ignore'] })
     log.info(`Removed stale rpx DNS resolver ${resolverPath} (left by a previous dev session)`)
@@ -2135,6 +2206,7 @@ async function prepareRpxTlsForDev(input: {
   skipHosts?: boolean
   trustCertificate?: boolean
 }): Promise<void> {
+
   const { domain, dashboardDomain, options, skipHosts = false, trustCertificate = true } = input
   const verbose = options.verbose ?? false
 
@@ -2157,6 +2229,7 @@ async function prepareRpxTlsForDev(input: {
   const dnsDomains = !skipHosts && hostsNeedingFile.length > 0
     ? hosts
     : []
+
   if (dnsDomains.length > 0) {
     const dnsReady = await setupDevelopmentDns({ domains: dnsDomains, verbose }).catch(() => false)
     if (!dnsReady && verbose)
@@ -2183,13 +2256,16 @@ export async function setupPrettyDevEnvironment(input: {
   skipTrust?: boolean
   verbose?: boolean
 }): Promise<boolean> {
+
   const domain = resolvePrettyDevDomain(input.domain ?? process.env.APP_URL ?? 'stacks.localhost')
+
   if (!domain) {
     log.info('APP_URL already uses localhost; no pretty URL setup is needed')
     return true
   }
 
   const rpx = await importDevelopmentRpx()
+
   if (!rpx.authorizeSystemAccess({ interactive: process.stdin.isTTY === true && process.stdout.isTTY === true })) {
     log.error('Pretty URL setup needs administrator authorization to bind ports 80 and 443 and trust the local CA')
     return false
@@ -2233,7 +2309,9 @@ async function startRpxDaemonIfNeeded(input: {
   verbose: boolean
   stopRpx: (opts: { timeoutMs: number }) => Promise<unknown>
 }): Promise<void> {
+
   const { ensureDaemonRunning, isDaemonRunning: isRpxUp } = await importDevelopmentRpx()
+
   if (await isRpxUp()) {
     // A live pid file is not proof the daemon serves :443 — a previous run can
     // leave a bootstrap process that never elevated (bad sudo, port busy), and
@@ -2241,6 +2319,7 @@ async function startRpxDaemonIfNeeded(input: {
     // when the port actually answers; otherwise stop it and respawn below.
     if (await waitForHttpsProxy(443, 1500))
       return
+
     await input.stopRpx({ timeoutMs: 5000 }).catch(() => { /* stale */ })
   }
 
@@ -2278,6 +2357,7 @@ async function registerRpxProxiesForDomain(input: {
   includeDocs: boolean
   options: DevOptions
 }): Promise<void> {
+
   const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs, options } = input
   const verbose = options.verbose ?? false
   const proxies = buildRpxProxySpecs({ domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs })
@@ -2311,6 +2391,7 @@ async function registerRpxProxiesForDomain(input: {
     const { isDaemonRunning } = await importDevelopmentRpx()
     if (!(await isDaemonRunning()))
       throw error
+
     if (verbose) {
       const message = error instanceof Error ? error.message : String(error)
       console.log(`  ${dim('    ')}${dim(`rpx daemon spawn skipped (${message}); reusing existing daemon`)}`)
@@ -2318,6 +2399,7 @@ async function registerRpxProxiesForDomain(input: {
   }
 
   const createdAt = new Date().toISOString()
+
   for (const proxy of proxies) {
     await writeEntry({
       id: proxy.id,

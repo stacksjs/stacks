@@ -20,6 +20,7 @@ export async function saveDiscount(id: number | null, payload: DiscountWritePayl
     return { ok: false, status: 422, message: 'The discount could not be saved.', errors: checked.errors }
 
   const now = formatDate(new Date())
+
   try {
     if (id === null) {
       const uuid = randomUUIDv7()
@@ -27,6 +28,7 @@ export async function saveDiscount(id: number | null, payload: DiscountWritePayl
       const row = await run.selectFrom('discounts').where('uuid', '=', uuid).selectAll().executeTakeFirst()
       if (!row)
         return { ok: false, status: 404, message: 'The saved discount could not be loaded.' }
+
       return { ok: true, record: normalizeDiscountRecord(row, now, currency) }
     }
 
@@ -36,11 +38,13 @@ export async function saveDiscount(id: number | null, payload: DiscountWritePayl
       return { ok: false, status: 404, message: `Discount ${id} does not exist.` }
     if (!row)
       return { ok: false, status: 404, message: `Discount ${id} does not exist.` }
+
     return { ok: true, record: normalizeDiscountRecord(row, now, currency) }
   }
   catch (error) {
     if (isUniqueViolation(error))
       return { ok: false, status: 422, message: 'Another discount already uses that code.', errors: { code: 'is already used by another discount' } }
+
     throw error
   }
 }

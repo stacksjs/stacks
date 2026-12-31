@@ -12,10 +12,12 @@ export const TEAM_NAME_MAX_LENGTH = 100
 export function teamName(value: unknown): string | null {
   if (typeof value !== 'string')
     return null
+
   const name = value.trim().replace(/\s+/g, ' ')
   // eslint-disable-next-line no-control-regex
   if (name.length === 0 || name.length > TEAM_NAME_MAX_LENGTH || /[\u0000-\u001F\u007F<>]/.test(name))
     return null
+
   return name
 }
 
@@ -29,10 +31,12 @@ export default new Action({
     const refusal = await refuseUnlessTeamManager(request)
     if (refusal)
       return refusal
+
     const teamId = parsePositiveId(request.getParam('id'))!
     const name = teamName(request.get('name'))
     if (!name)
       return response.json({ message: `A team name is 1 to ${TEAM_NAME_MAX_LENGTH} characters on one line.`, errors: { name: [`A team name is 1 to ${TEAM_NAME_MAX_LENGTH} characters on one line.`] } }, 422)
+
     try {
       const before = await db.transaction(async (trx) => {
         const current = await lockRow(trx, 'teams', { id: teamId })
@@ -46,10 +50,12 @@ export default new Action({
         const saved = await lockRow(trx, 'teams', { id: teamId })
         if (saved?.name !== name)
           throw new TeamStateConflictError('The team could not be renamed. Refresh it and try again.')
+
         return current
       })
       if (!before)
         return response.json({ message: 'Team not found.' }, 404)
+
       if (before.name !== name) {
         await logActivity({
           type: 'team.renamed',
@@ -59,11 +65,13 @@ export default new Action({
           changes: { name: { from: before.name ?? null, to: name } },
         })
       }
+
       return { id: teamId, name }
     }
     catch (error) {
       if (error instanceof TeamStateConflictError)
         return response.json({ message: error.message }, 409)
+
       return teamOperationalError(error, 'The team could not be renamed.', 'UpdateTeamAction')
     }
   },

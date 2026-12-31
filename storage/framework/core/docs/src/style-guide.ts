@@ -130,6 +130,7 @@ export function styleGuideCssTokens(css: string, selector = ':root'): StyleGuide
   const block = stripped.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
   if (!block)
     throw new Error(`Style guide: no token block for ${selector}`)
+
   return [...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+)(?:;|$)/g)]
     .map(match => ({ name: match[1]!, value: match[2]!.trim() }))
 }
@@ -138,36 +139,44 @@ export function styleGuideCssTokens(css: string, selector = ':root'): StyleGuide
 function props(content: string): StyleGuideComponent['props'] {
   const found = new Map<string, StyleGuideComponent['props'][number]>()
   const contractName = content.match(/\bdefineProps\s*<\s*(\w+)\s*>/)?.[1]
+
   if (contractName) {
     const body = content.match(new RegExp(`interface\\s+${contractName}\\s*\\{([\\s\\S]*?)\\n[ \\t]*\\}`))?.[1]
+
     for (const match of (body || '').matchAll(/(?:\/\*\*([\s\S]*?)\*\/\s*)?([\w$]+)(\?)?\s*:\s*([^;\n]+)[;\n]?/g)) {
       const name = match[2]!
       found.set(name, { name, type: match[4]!.trim(), description: `${match[3] ? 'Optional. ' : 'Required. '}${(match[1] || '').replace(/\s*\*\s*/g, ' ').trim()}`.trim() })
     }
   }
+
   for (const match of content.matchAll(/@prop\s+\{([^}]+)\}\s+(\S+)\s*([^\n\r]*)/g)) {
     const name = match[2]!.replace(/^\[|\]$/g, '')
     found.set(name, { name, type: match[1]!, description: match[3]!.replace(/\*\/.*$/, '').trim() })
   }
+
   for (const match of content.matchAll(/\$props\.([a-z_$][\w$]*)|\buseReactiveProp(?:<[^>]+>)?\(\s*['"]([^'"]+)['"]/gi)) {
     const name = match[1] || match[2]!
     if (!found.has(name))
       found.set(name, { name, type: 'Not declared', description: 'Read by the implementation; see source for defaults and accepted values.' })
   }
+
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 async function walk(directory: string): Promise<string[]> {
   const files: string[] = []
+
   for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules')
       continue
+
     const path = join(directory, entry.name)
     if (entry.isDirectory())
       files.push(...await walk(path))
     else if (entry.isFile() && entry.name.endsWith('.stx'))
       files.push(path)
   }
+
   return files
 }
 
@@ -179,6 +188,7 @@ function contained(root: string, path: string): boolean {
 async function safeOutput(root: string, path: string): Promise<void> {
   if (!contained(root, path))
     throw new Error(`Style guide: output must be inside the project: ${path}`)
+
   for (let current = path; current !== root; current = dirname(current)) {
     try {
       if ((await lstat(current)).isSymbolicLink())
@@ -194,6 +204,7 @@ async function safeOutput(root: string, path: string): Promise<void> {
 function route(value: string): string {
   if (!value.startsWith('/') || /[?#<>"'\\]|\/\//.test(value) || value.split('/').includes('..'))
     throw new Error(`Style guide: invalid local route: ${value}`)
+
   return value.replace(/\/$/, '')
 }
 
@@ -215,9 +226,11 @@ export async function loadStyleGuideConfig(root: string = process.cwd(), file = 
   const path = resolve(root, file)
   if (!existsSync(path))
     return undefined
+
   const module = await import(pathToFileURL(path).href)
   if (!module.default || typeof module.default !== 'object')
     throw new Error(`Style guide: ${file} must export a configuration object`)
+
   return module.default as StyleGuideConfig
 }
 
@@ -234,6 +247,7 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
     throw new Error('Style guide: docs and public output directories must be separate')
   if (!config.brand?.name || !config.sources?.length)
     throw new Error('Style guide: brand.name and at least one component source are required')
+
   const appearanceNames = config.preview?.appearances?.map(appearance => slug(appearance.name))
   if (appearanceNames && (!appearanceNames.length || appearanceNames.some(name => !name) || new Set(appearanceNames).size !== appearanceNames.length))
     throw new Error('Style guide: appearance names must be nonempty and unique')
@@ -243,23 +257,29 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
   const storyFiles = new Map<string, InputFile>()
   const contracts = new Map<string, string>()
   const sourceIds = new Set<string>()
+
   for (const source of config.sources) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(source.id) || sourceIds.has(source.id))
       throw new Error(`Style guide: source IDs must be unique lowercase slugs: ${source.id}`)
+
     sourceIds.add(source.id)
     const directory = resolve(root, source.directory)
     if (contained(directory, docs) || contained(directory, assets) || directory === docs || directory === assets)
       throw new Error('Style guide: outputs cannot be inside component sources')
+
     for (const path of await walk(directory)) {
       const local = slash(relative(directory, path))
       if (source.exclude?.some(pattern => new Bun.Glob(pattern).match(local)))
         continue
+
       const file = { path, source: `${source.id}/${local}`, content: await readFile(path, 'utf8') }
       inputs.push(file)
+
       if (path.endsWith('.story.stx')) {
         storyFiles.set(path, file)
         continue
       }
+
       const name = basename(path, '.stx')
       // Analyze template composition only. Type arguments such as <Props> and
       // code samples in comments are not rendered child components or slots.
@@ -281,38 +301,48 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
       })
     }
   }
+
   for (const [index, directory] of (config.stories || []).entries()) {
     const base = resolve(root, directory)
+
     for (const path of await walk(base)) {
       if (!path.endsWith('.story.stx') || storyFiles.has(path))
         continue
+
       const file = { path, source: `stories-${index}/${slash(relative(base, path))}`, content: await readFile(path, 'utf8') }
       inputs.push(file)
       storyFiles.set(path, file)
     }
   }
+
   const stories: Story[] = []
+
   for (const file of [...storyFiles.values()].sort((a, b) => a.source.localeCompare(b.source))) {
     const parsed = parseStoryContent(file.content, file.path)
     if (!parsed || parsed.variants.some(variant => !variant.source))
       throw new Error(`Style guide: ${file.source} needs a Story with explicit, nonempty Variants`)
+
     const id = `${slug(file.source.replace(/\.story\.stx$/, ''))}-${hash(file.source).slice(0, 8)}`
     const component = file.content.match(/<Story\b[^>]*\bcomponent=["']([^"']+)["']/)?.[1]
     const story: Story = { id, title: parsed.title, group: parsed.group || 'Patterns', component, file, variants: parsed.variants.map(variant => ({ id: variant.id, title: variant.title, source: variant.source! })) }
     if (new Set(story.variants.map(variant => variant.id)).size !== story.variants.length)
       throw new Error(`Style guide: duplicate variant titles in ${file.source}`)
+
     if (component) {
       const target = components.find(item => item.id === component)
       if (!target)
         throw new Error(`Style guide: unknown component ${component} in ${file.source}`)
+
       target.stories.push(id)
       contracts.set(component, `${contracts.get(component)}\n${file.content}`)
       target.props = props(contracts.get(component)!)
       target.events = [...new Set([...target.events, ...annotations(file.content, 'event')])]
       target.description ||= annotations(file.content, 'description')[0] || ''
     }
+
     stories.push(story)
   }
+
   components.sort((a, b) => a.id.localeCompare(b.id))
 
   const styleFiles = await Promise.all((config.styles?.files || []).map(async file => ({ path: resolve(root, file), source: slash(file), content: await readFile(resolve(root, file), 'utf8') })))
@@ -321,26 +351,33 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
   let css = `${utilityCss}\n${styleFiles.map(file => file.content).join('\n')}\n${config.styles?.css || ''}\n`
   const output = new Map<string, string | Uint8Array>()
   const assetHashes: Record<string, string> = {}
+
   async function readAsset(url: string): Promise<Buffer> {
     if (!url.startsWith('/') || url.startsWith('//') || /[?#]/.test(url))
       throw new Error(`Style guide: CSS assets must be local public paths: ${url}`)
+
     const source = resolve(root, 'public', `.${url}`)
     if (!contained(resolve(root, 'public'), source) || !contained(await realpath(resolve(root, 'public')), await realpath(source)))
       throw new Error(`Style guide: asset outside public: ${url}`)
+
     return readFile(source)
   }
+
   async function localAsset(url: string): Promise<string> {
     if (url.startsWith('data:') || url.startsWith('#'))
       return url
+
     const bytes = await readAsset(url)
     const name = `${hash(bytes).slice(0, 12)}-${basename(url)}`
     output.set(join(assets, 'assets', name), bytes)
     assetHashes[url] = hash(bytes)
     return `./assets/${name}`
   }
+
   const urls = [...new Set([...css.matchAll(/url\(\s*['"]?([^)'"\s]+)['"]?\s*\)/g)].map(match => match[1]!))]
   const fontUrls = new Set([...css.matchAll(/@font-face\s*\{[^}]*\}/gi)].flatMap(block => [...block[0].matchAll(/url\(\s*['"]?([^)'"\s]+)['"]?\s*\)/g)].map(match => match[1]!)))
   const rewrittenUrls = new Map<string, string>()
+
   for (const url of urls) {
     if (fontUrls.has(url) && !url.startsWith('data:')) {
       // An allow-scripts iframe has an opaque origin. Font requests require
@@ -362,45 +399,56 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
     const replacement = rewrittenUrls.get(found)
     return replacement !== undefined ? `url(${quote}${replacement}${quote})` : full
   })
+
   output.set(join(assets, 'components.css'), css)
   const implementation = hash(await readFile(import.meta.path))
   const renderer = JSON.parse(await readFile(resolve(dirname(Bun.resolveSync('@stacksjs/stx/render', import.meta.dir)), '../package.json'), 'utf8')).version as string
   const fingerprint = (): string => hash(json({ format: FORMAT, implementation, renderer, config, inputs: inputs.map(file => [file.source, hash(file.content)]).sort(), utilityCss: hash(utilityCss), assets: Object.fromEntries(Object.entries(assetHashes).sort()) }))
   const manifestPath = join(docs, 'manifest.json')
   let previous: Manifest | undefined
+
   if (existsSync(manifestPath)) {
     await safeOutput(root, manifestPath)
     previous = JSON.parse(await readFile(manifestPath, 'utf8')) as Manifest
     if (previous.format !== FORMAT || !previous.files || typeof previous.files !== 'object')
       throw new Error('Style guide: invalid ownership manifest')
+
     for (const file of Object.keys(previous.files)) {
       const path = resolve(root, file)
       if ((!contained(docs, path) && !contained(assets, path)) || file !== slash(relative(root, path)) || path === manifestPath)
         throw new Error(`Style guide: invalid owned path: ${file}`)
+
       await safeOutput(root, path)
     }
   }
+
   const currentAssets = { ...assetHashes }
   let fresh = Boolean(previous)
+
   for (const url of previous?.assets || []) {
     try { assetHashes[url] = hash(await readAsset(url)) }
     catch { fresh = false }
   }
+
   fresh &&= previous?.fingerprint === fingerprint()
+
   if (fresh && previous) {
     for (const [file, digest] of Object.entries(previous.files)) {
       if (!existsSync(resolve(root, file)) || hash(await readFile(resolve(root, file))) !== digest) {
         if (options.check)
           throw new Error(`Style guide output is stale: ${file}. Run buddy docs:style-guide.`)
+
         fresh = false
         break
       }
     }
   }
+
   if (fresh && previous)
     return { ...previous.result, checked: Boolean(options.check) }
   if (options.check)
     throw new Error('Style guide is stale. Run buddy docs:style-guide and commit the generated files.')
+
   for (const key of Object.keys(assetHashes))
     delete assetHashes[key]
   Object.assign(assetHashes, currentAssets)
@@ -426,6 +474,7 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
     const examples: string[] = []
     const scripts = [...story.file.content.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map(match => match[0]).join('\n')
     const scopedStyles = [...story.file.content.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi)].map(match => match[0]).join('\n')
+
     for (const variant of story.variants) {
       let rendered = await renderTemplateString(`${scripts}\n${variant.source}\n${scopedStyles}`, story.file.path, {
         options: {
@@ -442,15 +491,19 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
       const markup = rendered.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
       if (/<[A-Z][\w.-]*(?:\s|\/?>)/.test(markup))
         throw new Error(`Style guide: unresolved component in ${story.file.source}: ${variant.title}`)
+
       rendered = rendered.replace(/<script([^>]*\bdata-stx-runtime\b[^>]*)>([\s\S]*?)<\/script>/gi, (tag, attrs: string, code: string) => {
         if (/\bsrc\s*=/.test(attrs))
           return tag
+
         const name = `runtime-${hash(code).slice(0, 12)}.js`
         output.set(join(assets, name), code)
         return `<script${attrs} src="./${name}"></script>`
       })
+
       examples.push(`## ${cell(variant.title)}\n`)
       const appearances = config.preview?.appearances || [{ name: 'Default', bodyClass: config.preview?.bodyClass, background: config.brand.background || '#fff', foreground: config.brand.foreground || '#17202a' }]
+
       for (const appearance of appearances) {
         const name = `${story.id}-${variant.id}-${slug(appearance.name)}.html`
         // CSP is also set in the page for direct opens; the embedding sandbox removes app-origin access.
@@ -463,16 +516,19 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
       const example = [scripts, variant.source, scopedStyles].filter(Boolean).join('\n\n')
       examples.push(`\n\`\`\`stx\n${example}\n\`\`\`\n`)
     }
+
     const source = contained(root, story.file.path) ? slash(relative(root, story.file.path)) : story.file.source
     output.set(join(docs, 'patterns', `${story.id}.md`), page(story.title, `Source: \`${source}\`. Group: ${cell(story.group)}. Local demonstration data only.\n\n${examples.join('\n')}`))
     sidebar.push({ text: story.title, link: `${docsRoute}/patterns/${story.id}` })
   }
+
   for (const component of components) {
     const examples = component.stories.length ? component.stories.map(id => link(`patterns/${id}`, stories.find(story => story.id === id)!.title)).join(', ') : 'Reference only. Add an isolated .story.stx fixture before enabling a preview; this component is never executed by the inventory scan.'
     const body = `${cell(component.description || `${component.name} component in ${component.library}.`)}\n\nSource: \`${component.source}\`. Stable ID: \`${component.id}\`.\n\n## Examples\n\n${examples}\n\n## Props\n\n${component.props.length ? table(['Name', 'Type', 'Contract'], component.props.map(prop => [prop.name, prop.type, prop.description])) : 'No public prop declarations or supported prop reads were detected. Consult the source before assuming a prop contract.'}\n## Slots\n\n${component.slots.length ? component.slots.map(slot => `- \`${cell(slot)}\``).join('\n') : 'No slot outlets detected.'}\n\n## Events\n\n${component.events.length ? component.events.map(event => `- ${cell(event)}`).join('\n') : 'No explicit @event contract documented. DOM bindings and internal event handlers are not inferred as public events.'}\n\n## Composition\n\n${component.dependencies.length ? component.dependencies.map(dependency => `- \`${cell(dependency)}\``).join('\n') : 'No child component tags detected.'}\n`
     output.set(join(docs, `${componentPage(component)}.md`), page(component.name, body))
     sidebar.push({ text: `${component.library}: ${component.name}`, link: `${docsRoute}/${componentPage(component)}` })
   }
+
   const inventory = components.map(component => `| ${link(componentPage(component), component.name)} | ${cell(component.library)} | ${component.stories.length ? `${component.stories.length} fixture(s)` : 'Reference only'} |`).join('\n')
   const patterns = stories.map(story => `- ${link(`patterns/${story.id}`, story.title)} (${cell(story.group)}, ${story.variants.length} variants)`).join('\n')
   output.set(join(docs, 'index.md'), page(`${config.brand.name} component guide`, `${cell(config.brand.description || '')}\n\n${components.length} components, ${stories.length} isolated stories and ${stories.reduce((count, story) => count + story.variants.length, 0)} variants. Generated from production sources, with ${cell(config.brand.name)} branding.\n\n${link('foundations', 'Foundations, tokens and branding')}\n\n## Patterns and live examples\n\n${patterns || 'No isolated stories configured yet.'}\n\n## All components\n\nEvery configured component is indexed. Reference-only entries do not claim tested behavior or visual coverage.\n\n| Component | Library | Examples |\n| --- | --- | --- |\n${inventory}\n`))
@@ -486,6 +542,7 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
     if (existsSync(path) && !previous?.files[slash(relative(root, path))])
       throw new Error(`Style guide: refusing to overwrite an unowned file: ${slash(relative(root, path))}`)
   }
+
   for (const [path, content] of output) {
     await mkdir(dirname(path), { recursive: true })
     const temp = `${path}.style-guide-tmp`
@@ -494,10 +551,12 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
     try { await rename(temp, path) }
     finally { await rm(temp, { force: true }) }
   }
+
   for (const file of Object.keys(previous?.files || {})) {
     if (!files[file])
       await rm(resolve(root, file), { force: true })
   }
+
   await mkdir(docs, { recursive: true })
   await writeFile(manifestPath, json({ format: FORMAT, fingerprint: fingerprint(), files, result, assets: Object.keys(assetHashes).sort() } satisfies Manifest))
   return { ...result, checked: false }
@@ -506,13 +565,17 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: Gene
 export async function runStyleGuide(options: RunStyleGuideOptions & { optional: true }): Promise<StyleGuideResult | undefined>
 export async function runStyleGuide(options?: RunStyleGuideOptions & { optional?: false }): Promise<StyleGuideResult>
 export async function runStyleGuide(options?: RunStyleGuideOptions): Promise<StyleGuideResult | undefined>
+
 export async function runStyleGuide(options: RunStyleGuideOptions = {}): Promise<StyleGuideResult | undefined> {
   const root = resolve(options.root || process.cwd())
   const config = await loadStyleGuideConfig(root, options.config)
+
   if (!config) {
     if (options.optional)
       return undefined
+
     throw new Error('Style guide: create config/style-guide.ts first. See the Stacks style guide documentation.')
   }
+
   return generateStyleGuide(config, { root, check: options.check })
 }

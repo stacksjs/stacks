@@ -89,6 +89,7 @@ export class Chart {
     const ctx = this.canvas.getContext('2d')
     if (!ctx)
       throw new Error('Chart: 2D canvas context unavailable')
+
     this.ctx = ctx
     this.type = config.type
     this.data = config.data
@@ -113,10 +114,12 @@ export class Chart {
   destroy(): void {
     if (Chart.instances.get(this.canvas) !== this)
       return
+
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = null
     }
+
     this.canvas.removeEventListener('mousemove', this.boundMove)
     this.canvas.removeEventListener('mouseleave', this.boundLeave)
     this.canvas.removeEventListener('keydown', this.boundKey)
@@ -133,6 +136,7 @@ export class Chart {
   private observeResize(): void {
     if (this.options.responsive === false || typeof ResizeObserver === 'undefined')
       return
+
     this.resizeObserver = new ResizeObserver(() => this.render())
     this.resizeObserver.observe(this.canvas.parentElement ?? this.canvas)
   }
@@ -140,8 +144,10 @@ export class Chart {
   private attachInteractions(): void {
     if (this.options.plugins?.tooltip?.enabled === false)
       return
+
     this.canvas.addEventListener('mousemove', this.boundMove)
     this.canvas.addEventListener('mouseleave', this.boundLeave)
+
     if (this.options.plugins?.tooltip?.crosshair) {
       this.canvas.addEventListener('keydown', this.boundKey)
       this.canvas.addEventListener('blur', this.boundLeave)
@@ -181,6 +187,7 @@ export class Chart {
   private render(): void {
     if (Chart.instances.get(this.canvas) !== this)
       return
+
     const { width, height } = this.syncCanvasSize()
     this.ctx.clearRect(0, 0, width, height)
     this.hitItems = []
@@ -272,9 +279,11 @@ export class Chart {
 
     if (cfg.stacked) {
       const count = this.categoryCount()
+
       for (let i = 0; i < count; i++) {
         let pos = 0
         let neg = 0
+
         for (const ds of datasets) {
           const value = ds.data[i] ?? 0
           const v = Number.isFinite(value) ? value : 0
@@ -282,6 +291,7 @@ export class Chart {
             pos += v
           else neg += v
         }
+
         if (pos > max)
           max = pos
         if (neg < min)
@@ -293,6 +303,7 @@ export class Chart {
         for (const v of ds.data) {
           if (!Number.isFinite(v))
             continue
+
           if (v < min)
             min = v
           if (v > max)
@@ -305,16 +316,19 @@ export class Chart {
       min = 0
     if (!Number.isFinite(max))
       max = 1
+
     if (cfg.beginAtZero !== false) {
       min = Math.min(min, 0)
       max = Math.max(max, 0)
     }
+
     if (cfg.min !== undefined && Number.isFinite(cfg.min))
       min = cfg.min
     if (cfg.max !== undefined && Number.isFinite(cfg.max))
       max = cfg.max
     if (min > max)
       [min, max] = [max, min]
+
     if (min === max) {
       max = min + 1
     }
@@ -330,6 +344,7 @@ export class Chart {
     const cfg = this.options.scales?.[axisId] ?? {}
     if (cfg.display === false)
       return
+
     const showGrid = cfg.grid?.display ?? (axisId === 'y')
     const tickColor = cfg.ticks?.color === 'currentColor'
       ? getComputedStyle(this.canvas).color
@@ -339,6 +354,7 @@ export class Chart {
     this.ctx.save()
     this.ctx.font = `${cfg.ticks?.font?.size ?? 11}px system-ui, sans-serif`
     this.ctx.textBaseline = 'middle'
+
     if (showGrid) {
       this.ctx.strokeStyle = gridColor
       this.ctx.lineWidth = 1
@@ -347,12 +363,14 @@ export class Chart {
 
     for (const tick of axis.ticks) {
       const y = this.scaleY(plot, axis, tick)
+
       if (showGrid) {
         this.ctx.beginPath()
         this.ctx.moveTo(plot.x, y)
         this.ctx.lineTo(plot.x + plot.w, y)
         this.ctx.stroke()
       }
+
       const label = cfg.ticks?.callback
         ? cfg.ticks.callback(tick, axis.ticks.indexOf(tick), axis.ticks)
         : formatTick(tick)
@@ -362,6 +380,7 @@ export class Chart {
       const tx = side === 'left' ? plot.x - padding : plot.x + plot.w + padding
       this.ctx.fillText(String(label), tx, y)
     }
+
     this.ctx.restore()
   }
 
@@ -386,6 +405,7 @@ export class Chart {
       const x = band ? band(i) + band.bandwidth() / 2 : this.scaleX(plot, count, i)
       this.ctx.fillText(labels[i] ?? '', x, plot.y + plot.h + 8)
     }
+
     this.ctx.restore()
   }
 
@@ -397,6 +417,7 @@ export class Chart {
   private scaleX(plot: Box, count: number, i: number): number {
     if (count <= 1)
       return plot.x + plot.w / 2
+
     return plot.x + (i / (count - 1)) * plot.w
   }
 
@@ -408,6 +429,7 @@ export class Chart {
     const span = axis.max - axis.min
     if (span === 0)
       return plot.y + plot.h / 2
+
     return plot.y + plot.h - ((value - axis.min) / span) * plot.h
   }
 
@@ -415,6 +437,7 @@ export class Chart {
     const count = this.categoryCount()
     datasets.forEach((ds, idx) => {
       const axis = ds.yAxisID === 'y1' && yAxis1 ? yAxis1 : yAxis
+
       if (ds.type === 'bar') {
         this.drawBarSeries(plot, labels, [ds], yAxis, yAxis1, [idx])
         return
@@ -433,6 +456,7 @@ export class Chart {
 
       if (points.length === 0)
         return
+
       const defined = (point: { value: number }) => Number.isFinite(point.value)
 
       // Chart.js's `tension` field controls smoothing. We map any
@@ -478,16 +502,19 @@ export class Chart {
       points.forEach((p, i) => {
         if (!defined(p))
           return
+
         const before = points[i - 1]
         const after = points[i + 1]
         const isolated = (!before || !defined(before)) && (!after || !defined(after))
         const r = ds.pointRadius ?? (isolated ? 2 : 0)
+
         if (r > 0) {
           this.ctx.fillStyle = ds.pointBackgroundColor ?? color
           this.ctx.beginPath()
           this.ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
           this.ctx.fill()
         }
+
         this.hitItems.push({
           datasetIndex: idx,
           dataIndex: i,
@@ -529,9 +556,11 @@ export class Chart {
       const axisId = ds.yAxisID === 'y1' ? 'y1' : 'y'
       if (!this.options.scales?.[axisId]?.stacked)
         return slotCount++
+
       const existing = stacks.get(axisId)
       if (existing !== undefined)
         return existing
+
       stacks.set(axisId, slotCount)
       return slotCount++
     })
@@ -555,6 +584,7 @@ export class Chart {
         const rawValue = ds.data[i]
         if (rawValue === undefined || !Number.isFinite(rawValue))
           return
+
         const value = rawValue
         const slot = slots[dsIdx]!
         const totals = value >= 0 ? positive : negative
@@ -605,6 +635,7 @@ export class Chart {
     const ds = datasets[0]
     if (!ds)
       return
+
     const labels = this.data.labels ?? []
 
     const legend = this.layoutLegend(width, height)
@@ -612,6 +643,7 @@ export class Chart {
     let plotH = height
     let offsetX = 0
     let offsetY = 0
+
     if (legend.position === 'right') {
       plotW = width - legend.w
     }
@@ -637,6 +669,7 @@ export class Chart {
     const radius = Math.min(plotW, plotH) / 2 - 8
     if (!Number.isFinite(radius) || radius <= 0)
       return
+
     const cutoutRaw = this.options.cutout
     const defaultCutout = this.type === 'doughnut' ? 0.6 : 0
     const parsedCutout = typeof cutoutRaw === 'string' && cutoutRaw.endsWith('%')
@@ -666,6 +699,7 @@ export class Chart {
 
     this.ctx.save()
     this.ctx.translate(cx, cy)
+
     for (const s of slices) {
       const i = s.index
       const value = ds.data[i] ?? 0
@@ -689,6 +723,7 @@ export class Chart {
         value,
       })
     }
+
     this.ctx.restore()
     // Reset the path's bound context so the generator instance doesn't
     // hold a reference to a destroyed canvas across re-renders.
@@ -716,6 +751,7 @@ export class Chart {
   private drawLegend(legend: ReturnType<Chart['layoutLegend']>, datasets: ChartDataset[], labels?: string[]): void {
     if (legend.position === 'none')
       return
+
     const cfg = this.options.plugins?.legend
     const items = labels && (this.type === 'pie' || this.type === 'doughnut')
       ? labels.map((label, i): { label: string, color: string } => {
@@ -749,6 +785,7 @@ export class Chart {
       const y = legend.position === 'top' ? 12 : (this.canvas.clientHeight || 0) - 12
       let x = padding
       this.ctx.textAlign = 'left'
+
       for (const it of items) {
         this.ctx.fillStyle = it.color
         this.ctx.fillRect(x, y - boxW / 2, boxW, boxW)
@@ -761,6 +798,7 @@ export class Chart {
     else {
       const x = legend.position === 'right' ? (this.canvas.clientWidth || 0) - 110 : 8
       let y = padding + 6
+
       for (const it of items) {
         this.ctx.fillStyle = it.color
         this.ctx.fillRect(x, y - boxW / 2, boxW, boxW)
@@ -770,6 +808,7 @@ export class Chart {
         y += 18
       }
     }
+
     this.ctx.restore()
   }
 
@@ -779,6 +818,7 @@ export class Chart {
     const point = this.hitItems.find(item => item.dataIndex === this.activeIndex)
     if (!point)
       return
+
     this.ctx.save()
     this.ctx.setLineDash([4, 3])
     this.ctx.strokeStyle = 'rgba(128, 141, 160, 0.55)'
@@ -793,6 +833,7 @@ export class Chart {
   private setActiveIndex(index: number | null): void {
     if (!this.options.plugins?.tooltip?.crosshair || index === this.activeIndex)
       return
+
     this.activeIndex = index
     this.render()
   }
@@ -805,10 +846,12 @@ export class Chart {
   private handleMouseMove(event: MouseEvent): void {
     if (this.hitItems.length === 0)
       return
+
     const rect = this.canvas.getBoundingClientRect()
     const mx = event.clientX - rect.left
     const my = event.clientY - rect.top
     const plot = this.plot
+
     if (this.options.plugins?.tooltip?.crosshair && plot
       && (mx < plot.x || mx > plot.x + plot.w || my < plot.y || my > plot.y + plot.h)) {
       this.clearHover()
@@ -830,15 +873,18 @@ export class Chart {
 
     let nearest: HitItem | null = null
     let bestDist = Number.POSITIVE_INFINITY
+
     for (const h of this.hitItems) {
       const dx = h.x - mx
       const dy = h.y - my
       const dist = dx * dx + dy * dy
+
       if (dist < bestDist) {
         bestDist = dist
         nearest = h
       }
     }
+
     if (nearest && bestDist < 60 * 60)
       this.showTooltip(event.clientX, event.clientY, [nearest])
     else this.clearHover()
@@ -849,11 +895,14 @@ export class Chart {
       this.clearHover()
       return
     }
+
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
       return
+
     const indices = [...new Set(this.hitItems.map(point => point.dataIndex))].sort((a, b) => a - b)
     if (!indices.length)
       return
+
     event.preventDefault()
     const active = this.activeIndex === null ? -1 : indices.indexOf(this.activeIndex)
     const index = active === -1
@@ -863,6 +912,7 @@ export class Chart {
     const point = items[0]
     if (!point)
       return
+
     const rect = this.canvas.getBoundingClientRect()
     this.showTooltip(rect.left + point.x, rect.top + point.y, items, true)
   }
@@ -870,21 +920,26 @@ export class Chart {
   private findClosestByIndex(mx: number): HitItem[] | null {
     let bestIndex = -1
     let bestDist = Number.POSITIVE_INFINITY
+
     for (const h of this.hitItems) {
       const dist = Math.abs(h.x - mx)
+
       if (dist < bestDist) {
         bestDist = dist
         bestIndex = h.dataIndex
       }
     }
+
     if (bestIndex < 0)
       return null
+
     return this.hitItems.filter(h => h.dataIndex === bestIndex)
   }
 
   private showTooltip(clientX: number, clientY: number, items: HitItem[], keyboard = false): void {
     this.setActiveIndex(items[0]?.dataIndex ?? null)
     const config = this.options.plugins?.tooltip
+
     if (!this.tooltipEl) {
       this.tooltipEl = document.createElement('div')
       this.tooltipEl.setAttribute('role', 'tooltip')
@@ -912,6 +967,7 @@ export class Chart {
     items.forEach((it) => {
       const ds = this.data.datasets[it.datasetIndex]
       if (!ds) return
+
       const ctx: TooltipCallbackContext = {
         dataset: ds,
         datasetIndex: it.datasetIndex,
@@ -930,6 +986,7 @@ export class Chart {
       ? cb.title(items.flatMap((it) => {
           const ds = this.data.datasets[it.datasetIndex]
           if (!ds) return []
+
           return [{
             dataset: ds,
             datasetIndex: it.datasetIndex,
@@ -945,6 +1002,7 @@ export class Chart {
 
     this.tooltipEl.setAttribute('aria-live', keyboard ? 'polite' : 'off')
     this.tooltipEl.textContent = ''
+
     if (titleText) {
       const t = document.createElement('strong')
       t.textContent = titleText
@@ -952,6 +1010,7 @@ export class Chart {
       this.tooltipEl.appendChild(t)
       this.tooltipEl.appendChild(document.createElement('br'))
     }
+
     if (config?.crosshair) {
       for (const row of rows) {
         const item = document.createElement('div')
@@ -965,6 +1024,7 @@ export class Chart {
     else {
       this.tooltipEl.appendChild(document.createTextNode(rows.map(row => row.text).join('\n')))
     }
+
     this.tooltipEl.style.display = 'block'
     const { offsetWidth, offsetHeight } = this.tooltipEl
     const left = clientX + 12 + offsetWidth <= window.innerWidth ? clientX + 12 : clientX - offsetWidth - 12

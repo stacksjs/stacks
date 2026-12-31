@@ -36,6 +36,7 @@ export function evaluateProductionSecurityPosture(input: SecurityPostureInput): 
   const findings: SecurityPostureFinding[] = []
 
   const debugOn = input.appDebug === true || String(input.appDebug ?? '').toLowerCase() === 'true'
+
   if (production && debugOn) {
     findings.push({
       severity: 'critical',
@@ -45,6 +46,7 @@ export function evaluateProductionSecurityPosture(input: SecurityPostureInput): 
   }
 
   const keyLen = (input.appKey ?? '').trim().length
+
   if (production && keyLen < 32) {
     findings.push({
       severity: 'critical',
@@ -70,6 +72,7 @@ export function evaluateProductionSecurityPosture(input: SecurityPostureInput): 
   }
 
   const hasWildcard = (input.corsOrigins ?? []).some(o => o.trim() === '*')
+
   if (input.corsAllowCredentials && hasWildcard) {
     findings.push({
       severity: 'critical',

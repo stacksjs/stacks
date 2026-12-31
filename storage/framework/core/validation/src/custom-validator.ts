@@ -115,11 +115,13 @@ export interface ResolvedSyncValidationRule {
 export function resolveValidatorSyncRule(validator: StacksValidator<unknown, boolean>): ResolvedSyncValidationRule | undefined {
   if (!validator.rule)
     return undefined
+
   const resolved = typeof validator.rule === 'function'
     ? (validator.rule as (s: SchemaInstance) => unknown)(schema)
     : validator.rule
   if (resolved && typeof resolved === 'object' && typeof (resolved as { validate?: unknown }).validate === 'function')
     return resolved as ResolvedSyncValidationRule
+
   return undefined
 }
 
@@ -148,6 +150,7 @@ export function parseValidatorSpecString(
   }
 
   const colon = trimmed.indexOf(':')
+
   if (colon === -1) {
     const target = aliases && Object.hasOwn(aliases, trimmed) ? aliases[trimmed]! : trimmed
     return { name: target, args: [] }

@@ -58,9 +58,11 @@ function read(file: string): string {
   try { return readFileSync(file, 'utf8') }
   catch { return '' /* A view that cannot be read still gets a route-derived title. */ }
 }
+
 function titleOf(text: string, route: string): string {
   const tag = text.match(/<title\b[^>]*>([^<{@]+)<\/title>/i)?.[1]?.trim()
   if (tag) return tag
+
   const parts = route.split('/').filter(Boolean).map(part => part.startsWith('[') ? `by ${words(part.slice(1, -1).replace(/^\.\.\./, ''))}` : words(part))
   return parts.length ? sentence(parts.join(' / ')) : 'Home'
 }
@@ -70,6 +72,7 @@ export function discoverViews(options: Pick<ViewScreenOptions, 'root' | 'directo
   const root = resolve(options.root ?? process.cwd())
   const views: ViewScreen[] = []
   const ids = new Set<string>()
+
   for (const directory of options.directories ?? ['resources/views']) {
     for (const entry of createRouter(root, { pagesDir: directory, emit: false })) {
       const route = entry.pattern.replace(/\*(\w*)/g, (_all, name: string) => `[...${name || 'path'}]`).replace(/:(\w+)/g, '[$1]')
@@ -107,6 +110,7 @@ export function discoverViews(options: Pick<ViewScreenOptions, 'root' | 'directo
 export function screensFromViews(options: ViewScreenOptions = {}): ScreenshotPage[] {
   const pages: ScreenshotPage[] = []
   const known = new Set<string>()
+
   for (const view of discoverViews(options)) {
     known.add(view.route)
     const rules = [options.each?.(view), options.routes?.[view.route]]
@@ -119,20 +123,27 @@ export function screensFromViews(options: ViewScreenOptions = {}): ScreenshotPag
       ...options.defaults,
       sources: [view.source],
     }
+
     for (const rule of rules) {
       if (rule === undefined) continue
+
       if (rule === false || typeof rule === 'string') { page.skip = rule || 'Left out of the screen documentation on purpose.'; continue }
       Object.assign(page, rule)
     }
+
     if (view.dynamic && typeof page.path === 'string' && page.path === view.route && !page.model && !page.skip) {
       if (options.strict) throw new Error(`Dynamic view needs a concrete path or model: ${view.route} (${view.source})`)
+
       page.skip = `Needs a seeded example: give ${view.route} a concrete path, fixture resolver or model.`
     }
+
     if (typeof page.path === 'function' && !page.route) page.route = view.route
     pages.push(page)
   }
+
   for (const route of Object.keys(options.routes ?? {})) {
     if (!known.has(route)) throw new Error(`Screenshot rule for a view that does not exist: ${route}`)
   }
+
   return [...pages, ...(options.extra ?? [])]
 }

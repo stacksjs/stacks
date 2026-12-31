@@ -38,6 +38,7 @@ export function readCsrfToken(cookieSource?: string): string | null {
     const value = part.slice(separator + 1).trim()
     if (!value)
       return null
+
     try {
       return decodeURIComponent(value)
     }

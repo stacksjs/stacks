@@ -63,6 +63,7 @@ function collectCandidates(): string[] {
   // Last resort: a Chromium that Playwright may have cached. We only borrow the
   // binary — we never import or require Playwright itself.
   const cacheRoot = join(process.env.HOME || '', 'Library/Caches/ms-playwright')
+
   if (existsSync(cacheRoot)) {
     try {
       const hit = Bun.spawnSync(['find', cacheRoot, '-maxdepth', '3', '-name', 'chrome-headless-shell', '-o', '-maxdepth', '3', '-name', 'Chromium'])
@@ -73,6 +74,7 @@ function collectCandidates(): string[] {
 
   if (!out.length)
     throw new Error('No Chromium-family browser found. Install one (e.g. `brew install --cask chromium`) or set BROWSE_BROWSER=/path/to/chrome.')
+
   return out
 }
 
@@ -111,13 +113,17 @@ class Cdp {
     }
     const drain = (): void => {
       this.drainHandle = undefined
+
       while (this.inbound.length > 0) {
         const next = this.inbound.shift()!
+
         if (next.kind === 'reject') {
           rejectPending(next.reason)
           continue
         }
+
         const msg = JSON.parse(next.raw)
+
         if (msg.id != null && this.pending.has(msg.id)) {
           const { resolve, reject } = this.pending.get(msg.id)!
           this.pending.delete(msg.id)
@@ -193,6 +199,7 @@ class Cdp {
       clearImmediate(this.drainHandle)
       this.drainHandle = undefined
     }
+
     this.inbound.length = 0
     try { this.ws.close() }
     catch { /* ignore */ }
@@ -206,22 +213,28 @@ interface Session { proc: ReturnType<typeof spawn>, port: number, userDataDir: s
 export async function waitForBrowserPort(proc: { exitCode: number | null }, portFile: string, timeoutMs: number): Promise<number | null> {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000)
     throw new TypeError('Browser startup timeout must be an integer between 1 and 30000.')
+
   const deadline = performance.now() + timeoutMs
+
   while (performance.now() < deadline && proc.exitCode === null) {
     try {
       const line = readFileSync(portFile, 'utf8').split('\n')[0]?.trim()
       const port = Number(line)
+
       if (Number.isInteger(port) && port > 0 && port <= 65535) {
         if (performance.now() >= deadline || proc.exitCode !== null) return null
+
         return port
       }
     }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
+
     const remaining = deadline - performance.now()
     if (remaining > 0) await Bun.sleep(Math.min(50, remaining))
   }
+
   return null
 }
 
@@ -260,6 +273,7 @@ async function tryLaunch(browser: string): Promise<Session | null> {
   // Chromium writes the chosen port to <user-data-dir>/DevToolsActivePort.
   const portFile = join(userDataDir, 'DevToolsActivePort')
   let port: number | null = null
+
   try {
     port = await waitForBrowserPort(proc, portFile, 15_000)
     if (port !== null) return { proc, port, userDataDir, browser: executable }
@@ -272,18 +286,22 @@ async function tryLaunch(browser: string): Promise<Session | null> {
       catch { /* a failed launch must not mask the next browser candidate */ }
     }
   }
+
   return null
 }
 
 async function launch(): Promise<Session> {
   const tried: string[] = []
+
   for (const browser of collectCandidates()) {
     if (!runs(browser)) { tried.push(`${browser} (won't run)`); continue }
     const s = await tryLaunch(browser)
     if (s)
       return s
+
     tried.push(`${browser} (no DevTools port)`)
   }
+
   throw new Error(`Could not launch any browser. Tried:\n  ${tried.join('\n  ')}\nSet BROWSE_BROWSER=/path/to/chrome to override.`)
 }
 
@@ -308,6 +326,7 @@ async function openPage(port: number): Promise<Cdp> {
     catch { /* not ready yet */ }
     await Bun.sleep(50)
   }
+
   throw new Error('Could not find a page target to attach to.')
 }
 
@@ -333,6 +352,7 @@ async function createPage(port: number): Promise<BrowserPage> {
 async function closePage(port: number, page: BrowserPage): Promise<boolean> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/json/close/${encodeURIComponent(page.targetId)}`)
+
     if (!response.ok) {
       page.cdp.close()
       return false
@@ -342,6 +362,7 @@ async function closePage(port: number, page: BrowserPage): Promise<boolean> {
     page.cdp.close()
     return false
   }
+
   page.cdp.close()
 
   // Chromium acknowledges target closure before every renderer/helper has
@@ -358,6 +379,7 @@ async function closePage(port: number, page: BrowserPage): Promise<boolean> {
     catch {
       return false
     }
+
     await Bun.sleep(25)
   }
 
@@ -406,9 +428,11 @@ async function gotoAndInstrument(cdp: Cdp, url: string, opts: { viewport?: { w: 
   // to the target origin.
   if (opts.cookies?.length) {
     const origin = new URL(url)
+
     for (const entry of opts.cookies) {
       const eq = entry.indexOf('=')
       if (eq === -1) continue
+
       await cdp.send('Network.setCookie', {
         name: entry.slice(0, eq).trim(),
         value: entry.slice(eq + 1).trim(),
@@ -523,6 +547,7 @@ async function captureScreenshot(cdp: Cdp, opts: { full?: boolean, element?: str
     })
     if (!r.result?.value)
       throw new Error(`Element not found: ${opts.element}`)
+
     clip = { ...r.result.value, scale: 1 }
     captureBeyondViewport = true
   }
@@ -590,6 +615,7 @@ function crawlTarget(candidate: string, origin: string): string | null {
 function parseFlags(args: string[]): { positional: string[], flags: Record<string, string | boolean | Array<string | boolean>> } {
   const positional: string[] = []
   const flags: Record<string, string | boolean | Array<string | boolean>> = {}
+
   for (let i = 0; i < args.length; i++) {
     const a = args.at(i)
     if (a === undefined)
@@ -611,12 +637,14 @@ function parseFlags(args: string[]): { positional: string[], flags: Record<strin
     }
     else { positional.push(a) }
   }
+
   return { positional, flags }
 }
 
 /** Normalize a (possibly repeated) flag into a flat string list. */
 function flagList(value: string | boolean | Array<string | boolean> | undefined): string[] {
   if (value == null || value === false) return []
+
   const arr = Array.isArray(value) ? value : [value]
   return arr.filter((v): v is string => typeof v === 'string')
 }
@@ -638,8 +666,10 @@ function parseViewport(value: string | undefined): { w: number, h: number } {
 export function parseDeviceScale(value: string | boolean | Array<string | boolean> | undefined): number {
   if (value === undefined) return 1
   if (typeof value !== 'string' || !value.trim()) throw new TypeError('--scale requires one positive finite device-pixel ratio, for example --scale 2.')
+
   const scale = Number(value)
   if (!Number.isFinite(scale) || scale <= 0) throw new TypeError(`Invalid --scale "${value}". Expected a positive finite device-pixel ratio.`)
+
   return scale
 }
 
@@ -679,6 +709,7 @@ class ScenarioAssertionError extends Error {}
 
 export function parseScenarioStep(value: string): ScenarioStep {
   let parsed: unknown
+
   try {
     parsed = JSON.parse(value)
   }
@@ -719,10 +750,13 @@ export async function runScenarioStep(cdp: Pick<Cdp, 'send'>, step: ScenarioStep
     const deadline = performance.now() + step.timeoutMs
     let last: ScenarioAssertionError | undefined
     const expired = () => new Error(`${last?.message || `Scenario assert failed (${step.selector || ''})`}; timed out after ${step.timeoutMs}ms`)
+
     while (true) {
       const budget = deadline - performance.now()
       if (budget <= 0) throw expired()
+
       let timeout: ReturnType<typeof setTimeout> | undefined
+
       try {
         const expiry = Promise.withResolvers<never>()
         timeout = setTimeout(() => expiry.reject(expired()), budget)
@@ -731,18 +765,22 @@ export async function runScenarioStep(cdp: Pick<Cdp, 'send'>, step: ScenarioStep
           expiry.promise,
         ])
         if (performance.now() > deadline) throw expired()
+
         return answer
       }
       catch (error) {
         if (!(error instanceof ScenarioAssertionError)) throw error
+
         last = error
         const remaining = deadline - performance.now()
         if (remaining <= 0) throw error
+
         await Bun.sleep(Math.min(50, remaining))
       }
       finally { if (timeout !== undefined) clearTimeout(timeout) }
     }
   }
+
   if (step.action === 'wait') {
     await Bun.sleep(Number(step.ms))
     return { action: step.action, ms: Number(step.ms), ok: true }
@@ -776,6 +814,7 @@ export async function runScenarioStep(cdp: Pick<Cdp, 'send'>, step: ScenarioStep
     })
     if (result.exceptionDetails)
       throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'Evaluation failed')
+
     return { action: step.action, value: result.result?.value, ok: true }
   }
 
@@ -855,17 +894,21 @@ export async function runScenarioStep(cdp: Pick<Cdp, 'send'>, step: ScenarioStep
     returnByValue: true,
   })
   const value = result.result?.value as Record<string, unknown> | undefined
+
   if (!value?.ok) {
     if (step.action === 'assert' && value)
       throw new ScenarioAssertionError(`Scenario assert failed: ${String(value.error || 'unknown error')} (${step.selector || ''})`)
+
     throw new Error(`Scenario ${step.action} failed: ${String(value?.error || 'unknown error')} (${step.selector || step.key || ''})`)
   }
+
   if (step.action === 'click') {
     const point = value.clickPoint as { x: number, y: number }
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 })
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 })
     delete value.clickPoint
   }
+
   return value
 }
 
@@ -908,7 +951,9 @@ async function main() {
   // saved choice and no OS dark-mode preference actually sees.
   if (flags.scheme !== undefined && flags.scheme !== 'light' && flags.scheme !== 'dark')
     throw new TypeError(`Invalid --scheme "${String(flags.scheme)}". Expected "light" or "dark".`)
+
   const scheme = typeof flags.scheme === 'string' ? flags.scheme : 'light'
+
   try {
     if (command === 'navigate' || command === 'go') {
       const cdp = await openPage(session.port)
@@ -935,6 +980,7 @@ async function main() {
       const modes = [flags.full && 'full', flags.element && 'element', scrollY != null && 'scroll-y'].filter(Boolean)
       if (modes.length > 1)
         throw new TypeError(`--full, --element, and --scroll-y are mutually exclusive; got ${modes.join(', ')}.`)
+
       const out = (flags.out as string) || `storage/framework/runtime/shots/${new URL(url).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home'}.png`
       mkdirSync(out.split('/').slice(0, -1).join('/') || '.', { recursive: true })
       const state = await gotoAndInstrument(cdp, url, { viewport, scale, cookies, settleMs, scheme, reducedMotion: !!flags.full || !!flags.element })
@@ -949,6 +995,7 @@ async function main() {
       const outDir = (flags['out-dir'] as string) || 'storage/framework/runtime/shots/responsive'
       mkdirSync(outDir, { recursive: true })
       const results: any[] = []
+
       for (const bp of BREAKPOINTS) {
         const cdp = await openPage(session.port)
         const state = await gotoAndInstrument(cdp, url, { viewport: { w: bp.w, h: bp.h }, scale, cookies, settleMs, scheme, reducedMotion: true })
@@ -964,6 +1011,7 @@ async function main() {
         state.dispose()
         cdp.close()
       }
+
       console.log(JSON.stringify({ url, results }, null, 2))
     }
 
@@ -1037,6 +1085,7 @@ async function main() {
       })
 
       let scenarioFailed = false
+
       for (const step of steps) {
         try {
           results.push(await runScenarioStep(cdp, step))
@@ -1046,12 +1095,14 @@ async function main() {
           scenarioFailed = true
           break
         }
+
         if (step.action !== 'wait')
           await Bun.sleep(step.settle ?? 250)
       }
 
       const collectionErrors: { phase: string, error: string }[] = []
       let finalState: unknown = null
+
       try {
         const collected = await cdp.send('Runtime.evaluate', {
           expression: `({
@@ -1075,7 +1126,9 @@ async function main() {
       catch (error) {
         collectionErrors.push({ phase: 'final-state', error: error instanceof Error ? error.message : String(error) })
       }
+
       let screenshot: string | null = null
+
       if (typeof flags.out === 'string') {
         try {
           const output = flags.out
@@ -1087,6 +1140,7 @@ async function main() {
           collectionErrors.push({ phase: 'screenshot', error: error instanceof Error ? error.message : String(error) })
         }
       }
+
       const failedRequests = state.responses.filter(response => response.status >= 400)
       console.log(JSON.stringify({
         url,
@@ -1137,10 +1191,12 @@ async function main() {
       }
       const replacePage = async (): Promise<void> => {
         const closed = await closePage(session.port, browserPage)
+
         if (!closed) {
           kill(session)
           session = await launch()
         }
+
         browserPage = await createReplacementPage()
         cdp = browserPage.cdp
       }
@@ -1155,8 +1211,10 @@ async function main() {
         }
       }> => {
         let lastError: unknown
+
         for (let attempt = 0; attempt < 2; attempt++) {
           let state: PageState | undefined
+
           try {
             state = await gotoAndInstrument(cdp, current, {
               scale,
@@ -1239,6 +1297,7 @@ async function main() {
               await replacePage()
           }
         }
+
         throw lastError
       }
 
@@ -1247,6 +1306,7 @@ async function main() {
           const current = queue.shift()!
           if (visited.has(current))
             continue
+
           visited.add(current)
 
           const { state, value } = await inspectPage(current)
@@ -1270,6 +1330,7 @@ async function main() {
             },
             overflowingElements: value.overflowing || [],
           })
+
           if (flags.progress) {
             const page = pages.at(-1)!
             console.error(`[crawl] ${pages.length} ${page.status ?? 'none'} ${page.path}`)
@@ -1279,6 +1340,7 @@ async function main() {
             const target = crawlTarget(href, start.origin)
             if (!target || queued.has(target) || visited.has(target))
               continue
+
             queued.add(target)
             queue.push(target)
           }

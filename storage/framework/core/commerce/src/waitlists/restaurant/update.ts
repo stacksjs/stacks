@@ -4,6 +4,7 @@ import { asModelRow } from '../../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
 import { type WaitlistRestaurantWriteData, restaurantWaitlistWriteData } from './write-data'
+
 type WaitlistRestaurantJsonResponse = ModelRow<typeof WaitlistRestaurant>
 type WaitlistRestaurantUpdate = WaitlistRestaurantWriteData<UpdateModelData<typeof WaitlistRestaurant>>
 
@@ -56,6 +57,7 @@ type RestaurantStatus = 'waiting' | 'seated' | 'cancelled' | 'no_show'
 export async function transitionStatus(id: number, from: readonly RestaurantStatus[], to: RestaurantStatus): Promise<boolean> {
   if (!from.length)
     return false
+
   const result = await db.updateTable('waitlist_restaurants')
     .set({ ...restaurantWaitlistWriteData({ status: to }), updated_at: formatDate(new Date()) })
     .where('id', '=', id)

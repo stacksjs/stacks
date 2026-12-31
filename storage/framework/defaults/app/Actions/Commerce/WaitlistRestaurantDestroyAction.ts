@@ -11,6 +11,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Restaurant waitlist entry')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const deleted = await waitlists.restaurant.destroy(id)

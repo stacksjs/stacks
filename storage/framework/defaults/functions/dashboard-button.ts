@@ -77,12 +77,14 @@ export function buttonStateToggles(
   const sizeKey = String(size)
   const own = new Set(String(callerClass || '').split(/\s+/).filter(Boolean))
   const wanted = new Set((buttonVariantClasses[variantKey] ?? buttonVariantClasses.primary).split(/\s+/).filter(Boolean))
+
   if (variantKey !== 'bare') {
     const sizeMap = iconOnly ? buttonIconOnlySizeClasses : buttonSizeClasses
     const sizeTokens = (sizeMap[sizeKey] ?? sizeMap.md).split(/\s+/).filter(Boolean)
     for (const token of sizeTokens)
       wanted.add(token)
   }
+
   const all = new Set([
     ...Object.values(buttonVariantClasses),
     ...Object.values(buttonSizeClasses),

@@ -142,6 +142,7 @@ export function applyFrameworkRenamesToPlan(
   for (const group of renames) {
     for (const { from, to } of group.tables) {
       const oldIndex = next.tables.findIndex(table => table.table === from)
+
       if (oldIndex !== -1) {
         if (next.tables.some(table => table.table === to)) {
           next.tables.splice(oldIndex, 1)
@@ -170,6 +171,7 @@ export function applyFrameworkRenamesToPlan(
       const table = next.tables.find(entry => entry.table === tableName)
       if (!table)
         continue
+
       const oldIndex = table.columns.findIndex(column => column.name === from)
       if (oldIndex === -1)
         continue
@@ -220,18 +222,22 @@ function quote(dialect: RenameDialect, identifier: string): string {
 function firstValue(row: unknown): unknown {
   if (!row || typeof row !== 'object')
     return undefined
+
   return Object.values(row as Record<string, unknown>)[0]
 }
 
 function pickString(row: unknown, ...keys: string[]): string {
   if (!row || typeof row !== 'object')
     return ''
+
   const record = row as Record<string, unknown>
+
   for (const key of keys) {
     const value = record[key] ?? record[key.toLowerCase()] ?? record[key.toUpperCase()]
     if (typeof value === 'string')
       return value
   }
+
   return ''
 }
 
@@ -250,6 +256,7 @@ function catalog(dialect: RenameDialect, run: RenameSqlRunner) {
         return await count(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ${literal(table)}`) > 0
       if (dialect === 'mysql')
         return await count(`SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ${literal(table)}`) > 0
+
       return await count(`SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ${literal(table)}`) > 0
     },
 
@@ -258,6 +265,7 @@ function catalog(dialect: RenameDialect, run: RenameSqlRunner) {
         return await count(`SELECT COUNT(*) AS n FROM pragma_table_info(${literal(table)}) WHERE name = ${literal(column)}`) > 0
       if (dialect === 'mysql')
         return await count(`SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ${literal(table)} AND COLUMN_NAME = ${literal(column)}`) > 0
+
       return await count(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ${literal(table)} AND column_name = ${literal(column)}`) > 0
     },
 
@@ -312,45 +320,56 @@ export function sqliteLiteralIndexColumns(createSql: string, tableColumns: Itera
   let depth = 1
   let quote: string | undefined
   let term = ''
+
   for (let i = on.index + on[0].length; i < createSql.length; i++) {
     const char = createSql[i]!
+
     if (quote) {
       term += char
       if (char === quote)
         quote = undefined
       continue
     }
+
     if (char === '"' || char === '\'' || char === '`') {
       quote = char
       term += char
       continue
     }
+
     if (char === '(')
       depth++
+
     if (char === ')' && --depth === 0) {
       terms.push(term)
       break
     }
+
     if (char === ',' && depth === 1) {
       terms.push(term)
       term = ''
       continue
     }
+
     term += char
   }
+
   if (depth !== 0)
     return []
 
   const known = new Set([...tableColumns].map(column => column.toLowerCase()))
   const missing: string[] = []
+
   for (const raw of terms) {
     const match = /^\s*"((?:[^"]|"")+)"(?:\s+COLLATE\s+(?:"[^"]*"|\w+))?(?:\s+(?:ASC|DESC))?\s*$/i.exec(raw)
     if (!match)
       continue
+
     const name = match[1]!.replace(/""/g, '"')
     if (!known.has(name.toLowerCase()))
       missing.push(name)
   }
+
   return missing
 }
 
@@ -400,6 +419,7 @@ export async function applyFrameworkRenamesToDatabase(
       const missing = sqliteLiteralIndexColumns(index.sql, await db.sqliteColumns(index.table))
       if (missing.length === 0)
         continue
+
       await run(`DROP INDEX ${q(index.name)}`)
       result.applied.push(
         `dropped index ${index.name}: ${index.table} has no column ${missing.join(', ')}, so SQLite had indexed `
@@ -420,6 +440,7 @@ export async function applyFrameworkRenamesToDatabase(
         plans.push({ from, to, action: 'skip' })
         continue
       }
+
       if (!(await db.tableExists(to))) {
         plans.push({ from, to, action: 'rename' })
         continue
@@ -481,19 +502,24 @@ export async function applyFrameworkRenamesToDatabase(
       for (const { from, to } of group.tables) {
         if (!(await db.tableExists(to)))
           continue
+
         for (const index of await db.sqliteIndexes(to)) {
           const renamed = renameIdentifierPart(index.name, from, to)
           if (renamed === index.name)
             continue
+
           if ((await db.sqliteIndexes(to)).some(existing => existing.name === renamed)) {
             result.skipped.push(`index ${index.name} left as is: ${renamed} already exists`)
             continue
           }
+
           const createSql = replaceIndexName(index.sql, index.name, renamed)
+
           if (!createSql) {
             result.skipped.push(`index ${index.name} left as is: could not read its definition`)
             continue
           }
+
           await ensureSqliteForeignKeys()
           await run(createSql)
           await run(`DROP INDEX ${q(index.name)}`)
@@ -505,10 +531,12 @@ export async function applyFrameworkRenamesToDatabase(
     for (const { table, from, to } of group.columns) {
       if (!(await db.tableExists(table)) || !(await db.columnExists(table, from)))
         continue
+
       if (await db.columnExists(table, to)) {
         result.skipped.push(`${table} has both ${from} and ${to}; ${from} is left in place, move its values by hand if it holds any (${group.reference})`)
         continue
       }
+
       await ensureSqliteForeignKeys()
       await run(`ALTER TABLE ${q(table)} RENAME COLUMN ${q(from)} TO ${q(to)}`)
       result.applied.push(`renamed ${table}.${from} -> ${to}`)
@@ -528,5 +556,6 @@ export function replaceIndexName(createSql: string, from: string, to: string): s
   const pattern = new RegExp(`^(\\s*CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?)(["\`\\[]?)${escaped}(["\`\\]]?)(\\s)`, 'i')
   if (!pattern.test(createSql))
     return undefined
+
   return createSql.replace(pattern, (_match, head: string, open: string, close: string, space: string) => `${head}${open}${to}${close}${space}`)
 }

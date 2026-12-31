@@ -36,6 +36,7 @@ function safeStringifyValue(value: unknown): string {
     return value
   if (typeof value === 'bigint')
     return `${value}n`
+
   try {
     return JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? `${v}n` : v)) ?? String(value)
   }
@@ -192,7 +193,9 @@ export function serializableContext(value: unknown, seen: Set<unknown> = new Set
     // A cause chain can loop back on itself (`err.cause = err`).
     if (seen.has(value))
       return '[circular]'
+
     seen.add(value)
+
     try {
       return {
         name: value.name,
@@ -216,6 +219,7 @@ export function serializableContext(value: unknown, seen: Set<unknown> = new Set
   // different keys ({ billing: address, shipping: address }) is not a cycle,
   // and marking the second one "[circular]" lost it from the log.
   seen.add(value)
+
   try {
     if (Array.isArray(value))
       return value.map(entry => serializableContext(entry, seen))
@@ -283,9 +287,11 @@ export function handleError(
     ? redactAndSerializeContext(contextData) as Record<string, unknown>
     : undefined
   let logMessage = `ERROR: ${stripAnsi(errorMessage)}`
+
   if (redactedContext) {
     logMessage += `\nContext: ${JSON.stringify(redactedContext, null, 2)}`
   }
+
   if (cause?.stack) {
     logMessage += `\nCaused by: ${stripAnsi(cause.stack)}`
   }
@@ -299,6 +305,7 @@ export function handleError(
   const error = inheritedCause !== undefined
     ? new Error(errorMessage, { cause: inheritedCause })
     : new Error(errorMessage)
+
   if (err instanceof Error) {
     error.name = err.name
     Object.assign(error, err)

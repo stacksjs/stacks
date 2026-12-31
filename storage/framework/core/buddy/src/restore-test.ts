@@ -63,6 +63,7 @@ export function unrestorableReceipt(input: {
   scratch: string
   now?: () => Date
 }): RestoreTestReceipt {
+
   const { target, file, manifest } = input
   return {
     version: 1,
@@ -89,6 +90,7 @@ export async function newestTestableDump(dir: string, names: string[]): Promise<
     if (manifest)
       return { file: join(dir, name), manifest }
   }
+
   return null
 }
 
@@ -102,6 +104,7 @@ export function scratchDatabaseName(target: BackupTarget, configured?: unknown):
   const name = typeof configured === 'string' && configured.trim() ? configured.trim() : `${live}_restore_test`
   if (name === live || (target.engine === 'sqlite' && /[\\/]/.test(name)))
     throw new Error(`The restore test's scratch database cannot be the live one, or a path (${name}). Set backups.restoreTestDatabase to another name.`)
+
   return name
 }
 
@@ -127,6 +130,7 @@ export function sqlCommand(target: BackupTarget, sql: string, database: string |
       env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },
     }
   }
+
   if (target.engine === 'mysql') {
     return {
       bin: 'mysql',
@@ -143,6 +147,7 @@ export function sqlCommand(target: BackupTarget, sql: string, database: string |
       env: target.password ? { MYSQL_PWD: target.password } : {},
     }
   }
+
   throw new Error('SQLite is restored and counted in-process.')
 }
 
@@ -156,6 +161,7 @@ export function countRowsSql(engine: BackupTarget['engine'], names: string[]): s
   return names.map((name, index) => {
     if (engine === 'postgres' && !isPostgresTableName(name))
       throw new Error(`The manifest names a table pg_dump could not have written: ${JSON.stringify(name)}.`)
+
     const table = engine === 'postgres' ? name : `\`${name.replace(/`/g, '``')}\``
     return `SELECT ${index}, COUNT(*) FROM ${table}`
   }).join(' UNION ALL ')
@@ -172,6 +178,7 @@ async function runSql(target: BackupTarget, sql: string, database: string | null
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   if (code !== 0)
     throw new Error(withoutPassword(`${command.bin}: ${toolFailureDetail(stderr, command.bin) || `exit code ${code}`}`, target.password))
+
   return stdout
 }
 
@@ -181,10 +188,12 @@ async function countServerRows(target: BackupTarget, database: string, names: st
   // Counted a table at a time when one is missing, so the rest still count.
   try {
     const output = names.length ? await runSql(target, countRowsSql(target.engine, names), database) : ''
+
     for (const line of output.split('\n').filter(Boolean)) {
       const [index, count] = line.split('\t')
       counts[names[Number(index)]!] = Number(count)
     }
+
     return counts
   }
   catch {
@@ -197,6 +206,7 @@ async function countServerRows(target: BackupTarget, database: string, names: st
         // Missing after the restore: compareRowCounts says so.
       }
     }
+
     return counts
   }
 }
@@ -214,6 +224,7 @@ export async function runRestoreTest(input: {
   scratch: string
   now?: () => Date
 }): Promise<RestoreTestReceipt> {
+
   const now = input.now ?? (() => new Date())
   const started = now()
   const { target, file, manifest, key } = input
@@ -229,12 +240,14 @@ export async function runRestoreTest(input: {
     problems.push(`${basename(file)} does not match the checksum in its manifest, so it changed after it was written.`)
 
   let restored: TableCounts = {}
+
   if (checksum) {
     try {
       if (target.engine === 'sqlite') {
         const scratch = join(dirname(file), input.scratch)
         // Only ever the test's own scratch file, left by a test that was killed.
         rmSync(scratch, { force: true })
+
         try {
           // A whole database beside the dumps for as long as the count takes:
           // readable by whoever may read a dump, and nobody else.
@@ -248,6 +261,7 @@ export async function runRestoreTest(input: {
       }
       else {
         await runSql(target, `CREATE DATABASE ${quotedDatabase(target.engine, input.scratch)}`, target.engine === 'postgres' ? target.database : null)
+
         try {
           await readDump(restoreCommand({ ...target, database: input.scratch })!, file, target.password, key ? { key } : {})
           restored = await countServerRows(target, input.scratch, Object.keys(manifest.tables))
@@ -256,6 +270,7 @@ export async function runRestoreTest(input: {
           await runSql(target, `DROP DATABASE IF EXISTS ${quotedDatabase(target.engine, input.scratch)}`, target.engine === 'postgres' ? target.database : null)
         }
       }
+
       problems.push(...compareRowCounts(manifest.tables, restored))
     }
     catch (error) {
@@ -305,5 +320,6 @@ export function formatReceipt(receipt: RestoreTestReceipt): string {
   const rows = Object.values(receipt.tables).reduce((sum, table) => sum + table.backup, 0)
   if (receipt.passed)
     return `Restore test passed: ${receipt.file} restored into ${receipt.scratch}, ${tables} tables and ${rows} rows as recorded, in ${receipt.seconds}s.\n`
+
   return [`Restore test FAILED for ${receipt.file}:`, ...receipt.problems.map(problem => `  ${problem}`), ''].join('\n')
 }

@@ -58,15 +58,19 @@ export class MemoryJobHeartbeatMonitor {
 
     for (const spec of expected) {
       const rec = this.records.get(spec.jobName)
+
       if (!rec) {
         overdueJobs.push({ jobName: spec.jobName, reason: 'Job has never recorded a heartbeat.', lastRunAt: null })
         continue
       }
+
       if (rec.status === 'failed') {
         overdueJobs.push({ jobName: spec.jobName, reason: `Last run failed${rec.detail ? `: ${rec.detail}` : ''}.`, lastRunAt: rec.lastRunAt })
         continue
       }
+
       const ageSec = (nowMs - new Date(rec.lastRunAt).getTime()) / 1000
+
       if (!Number.isFinite(ageSec) || ageSec > spec.maxAgeSeconds) {
         overdueJobs.push({
           jobName: spec.jobName,
@@ -75,6 +79,7 @@ export class MemoryJobHeartbeatMonitor {
         })
         continue
       }
+
       okJobs.push(spec.jobName)
     }
 

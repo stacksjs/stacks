@@ -155,6 +155,7 @@ function toNowMs(now?: number | Date): number {
   const ms = now instanceof Date ? now.getTime() : now ?? Date.now()
   if (!Number.isSafeInteger(ms))
     throw new RangeError('Inventory hold time must be valid epoch milliseconds')
+
   return ms
 }
 
@@ -209,6 +210,7 @@ export function createMemoryInventoryHoldStore(initialStock: Readonly<Record<num
       const current = stock.get(productId)
       if (current === undefined || current < quantity)
         return false
+
       stock.set(productId, current - quantity)
       return true
     },
@@ -218,18 +220,22 @@ export function createMemoryInventoryHoldStore(initialStock: Readonly<Record<num
     },
     async listActiveHoldsForProduct(productId: number, nowMs: number) {
       const result: InventoryHold[] = []
+
       for (const hold of holds.values()) {
         if (hold.productId === productId && hold.status === 'active' && hold.expiresAt > nowMs)
           result.push({ ...hold })
       }
+
       return result
     },
     async listExpiredActiveHolds(nowMs: number) {
       const result: InventoryHold[] = []
+
       for (const hold of holds.values()) {
         if (hold.status === 'active' && hold.expiresAt <= nowMs)
           result.push({ ...hold })
       }
+
       return result
     },
     async saveHold(hold: InventoryHold) {
@@ -244,6 +250,7 @@ export function createMemoryInventoryHoldStore(initialStock: Readonly<Record<num
         return false
       if (guard?.minExpiresAt !== undefined && existing.expiresAt <= guard.minExpiresAt)
         return false
+
       holds.set(holdId, { ...existing, status, updatedAt })
       return true
     },
@@ -276,6 +283,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
   async function ensureTable(): Promise<void> {
     if (tableReady)
       return
+
     try {
       await db.unsafe(INVENTORY_HOLDS_SCHEMA_SQL).execute()
       tableReady = true
@@ -306,6 +314,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
     },
     async getHold(holdId: string) {
       await ensureTable()
+
       try {
         const row = await db
           .selectFrom('inventory_holds')
@@ -317,11 +326,13 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       catch (err) {
         if (isMissingTableError(err))
           return null
+
         throw err
       }
     },
     async listActiveHoldsForProduct(productId: number, nowMs: number) {
       await ensureTable()
+
       try {
         const rows = await db
           .selectFrom('inventory_holds')
@@ -335,11 +346,13 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       catch (err) {
         if (isMissingTableError(err))
           return []
+
         throw err
       }
     },
     async listExpiredActiveHolds(nowMs: number) {
       await ensureTable()
+
       try {
         const rows = await db
           .selectFrom('inventory_holds')
@@ -352,6 +365,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       catch (err) {
         if (isMissingTableError(err))
           return []
+
         throw err
       }
     },
@@ -496,14 +510,17 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         `id = ${p(3)}`,
         `status = ${p(4)}`,
       ]
+
       if (guard?.maxExpiresAt !== undefined) {
         params.push(guard.maxExpiresAt)
         conditions.push(`expires_at <= ${p(params.length)}`)
       }
+
       if (guard?.minExpiresAt !== undefined) {
         params.push(guard.minExpiresAt)
         conditions.push(`expires_at > ${p(params.length)}`)
       }
+
       const res = await db.unsafe(
         `UPDATE inventory_holds SET status = ${p(1)}, updated_at = ${p(2)} WHERE ${conditions.join(' AND ')}`,
         params,
@@ -514,6 +531,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       await ensureTable()
       const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
       const p = dialect.param
+
       try {
         const expired = await db
           .selectFrom('inventory_holds')
@@ -523,6 +541,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
           .execute() as Array<{ id: string }>
         if (expired.length === 0)
           return []
+
         const ids = expired.map(r => String(r.id))
         const placeholders = ids.map((_, i) => p(i + 4)).join(', ')
         await db.unsafe(
@@ -536,6 +555,7 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       catch (err) {
         if (isMissingTableError(err))
           return []
+
         throw err
       }
     },
@@ -561,6 +581,7 @@ async function withProductLock<T>(productId: number, fn: () => Promise<T>): Prom
   const run = previous.then(fn, fn)
   const settled = run.then(() => undefined, () => undefined)
   productLocks.set(productId, settled)
+
   try {
     return await run
   }
@@ -699,19 +720,23 @@ export async function confirmInventoryHold(
       expectedStatus: 'active',
       minExpiresAt: nowMs,
     })
+
     if (!claimed) {
       const latest = await store.getHold(holdId)
       if (!latest)
         return { ok: false, reason: 'not-found' }
+
       if (latest.status === 'active' && latest.expiresAt <= nowMs) {
         await store.updateHoldStatus(holdId, 'expired', nowMs, { expectedStatus: 'active', maxExpiresAt: nowMs })
         return { ok: false, reason: 'expired', status: 'expired' }
       }
+
       return { ok: false, reason: 'invalid-status', status: latest.status }
     }
 
     if (options.decrementStock && store.decrementPhysicalStock) {
       let decremented = false
+
       try {
         decremented = await store.decrementPhysicalStock(fresh.productId, fresh.quantity)
         if (!decremented)
@@ -753,12 +778,14 @@ export async function releaseInventoryHold(
       return { ok: false, reason: 'invalid-status', status: fresh.status }
 
     const updated = await store.updateHoldStatus(holdId, 'released', nowMs, { expectedStatus: 'active' })
+
     if (!updated) {
       const latest = await store.getHold(holdId)
       return latest
         ? { ok: false, reason: 'invalid-status', status: latest.status }
         : { ok: false, reason: 'not-found' }
     }
+
     return {
       ok: true,
       hold: { ...fresh, status: 'released', updatedAt: nowMs },

@@ -54,6 +54,7 @@ function parsePriceToCents(raw: string): number | null {
   const num = Number.parseFloat(normalized)
   if (!Number.isFinite(num) || num <= 0 || num > 10_000)
     return null
+
   return Math.round(num * 100)
 }
 
@@ -64,12 +65,14 @@ function extractTags(text: string): { cleaned: string, dietaryTags: string[] } {
   // Match parenthetical or bracketed dietary codes like "(V, GF)" or "[Vegan]"
   cleaned = cleaned.replace(/[([]([^)\]]{1,40})[)\]]/g, (full, inner: string) => {
     let matchedAny = false
+
     for (const [pattern, tag] of DIETARY_PATTERNS) {
       if (pattern.test(inner)) {
         tags.add(tag)
         matchedAny = true
       }
     }
+
     return matchedAny ? '' : full
   })
 
@@ -84,19 +87,23 @@ function extractTags(text: string): { cleaned: string, dietaryTags: string[] } {
 function inferAllergens(name: string, description: string, dietaryTags: string[]): string[] {
   const combined = `${name} ${description}`
   const found = new Set<string>()
+
   for (const [pattern, allergen] of ALLERGEN_PATTERNS) {
     if (pattern.test(combined))
       found.add(allergen)
   }
+
   if (dietaryTags.includes('gluten-free'))
     found.delete('Gluten')
   if (dietaryTags.includes('dairy-free') || dietaryTags.includes('vegan'))
     found.delete('Dairy')
+
   if (dietaryTags.includes('vegan')) {
     found.delete('Eggs')
     found.delete('Fish')
     found.delete('Shellfish')
   }
+
   if (dietaryTags.includes('nut-free'))
     found.delete('Nuts')
   return [...found]
@@ -113,6 +120,7 @@ function looksLikeSectionHeader(line: string): boolean {
     return true
   if (line === line.toUpperCase() && /[A-Z]/.test(line) && line.split(/\s+/).length <= 5)
     return true
+
   return false
 }
 
@@ -131,6 +139,7 @@ export function parseRawMenuText(rawText: string, defaultSection = 'Menu'): Pars
     const existing = sections.find(s => s.name.toLowerCase() === cleanName.toLowerCase())
     if (existing)
       return existing
+
     const created: ParsedMenuSection = { name: cleanName, items: [] }
     sections.push(created)
     return created
@@ -149,15 +158,18 @@ export function parseRawMenuText(rawText: string, defaultSection = 'Menu'): Pars
     }
 
     const match = PRICE_PATTERN.exec(line)
+
     if (match) {
       const priceText = match[2] ?? match[3] ?? match[5] ?? ''
       const priceCents = parsePriceToCents(priceText)
+
       if (priceCents === null) {
         warnings.push(`Skipped unrecognized price on line: "${line}"`)
         continue
       }
 
       const beforePrice = line.slice(0, match.index).replace(/[\s.\-–—:]+$/, '').trim()
+
       if (!beforePrice) {
         warnings.push(`Skipped nameless item on line: "${line}"`)
         continue

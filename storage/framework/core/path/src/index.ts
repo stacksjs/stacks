@@ -1212,6 +1212,7 @@ export function inspectDefaultsProvenance(projectRoot: string = projectPath()): 
     return notApplicable()
 
   let marker: DefaultsSyncMarker | null = null
+
   try {
     const raw = JSON.parse(readFileSync(join(targetDefaults, DEFAULTS_SYNC_MARKER), 'utf8'))
     if (typeof raw?.version === 'string')
@@ -1815,10 +1816,12 @@ export function ensureRuntimeDirectories(): RuntimeDirectoryState[] {
 
       if (stats.isSymbolicLink()) {
         const pointsAtTarget = resolve(dirname(legacyPath), readlinkSync(legacyPath)) === resolve(targetPath)
+
         if (!pointsAtTarget) {
           results.push({ legacy: legacyPath, target: targetPath, cleared: false })
           continue
         }
+
         unlinkSync(legacyPath)
       }
       else if (stats.isDirectory()) {

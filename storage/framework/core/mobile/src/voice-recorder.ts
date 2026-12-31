@@ -20,6 +20,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   const maxSeconds = options.maxSeconds ?? 300
   const maxBytes = options.maxBytes ?? 12 * 1024 * 1024
   if (![maxSeconds, maxBytes].every(value => Number.isSafeInteger(value) && value > 0) || maxSeconds > 300) throw new TypeError('Invalid voice recording limits')
+
   let snapshot: VoiceRecorderSnapshot = { status: 'idle', audio: null, error: null }
   const listeners = new Set<(value: VoiceRecorderSnapshot) => void>()
   let owner: object = {}
@@ -32,12 +33,15 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
   const publish = (value: VoiceRecorderSnapshot) => { snapshot = value; for (const listener of listeners) listener({ ...value }) }
   const resolveStopWaiter = () => { const done = stopWaiter; stopWaiter = null; done?.() }
   const stopTracks = () => { clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); stream = null }
+
   function cancel() {
     owner = {}
     pendingStop = undefined
+
     if (nativeOwner) {
       const key = nativeOwner
       nativeOwner = null
+
       try {
         void Promise.resolve(nativeFunctionNow('audioRecording.cancel')?.(key)).catch(() => {})
       }
@@ -45,6 +49,7 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
         // A bridge that already discarded the file must not block local cleanup.
       }
     }
+
     const previous = recorder
     recorder = null
     if (previous && previous.state !== 'inactive') previous.stop()
@@ -52,24 +57,30 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     resolveStopWaiter()
     publish({ status: 'idle', audio: null, error: null })
   }
+
   async function start() {
     cancel()
     const mine = owner
     publish({ status: 'requesting', audio: null, error: null })
     if (owner !== mine) return
+
     try {
       const startNative = nativeFunctionNow('audioRecording.start')
+
       if (startNative) {
         const key = globalThis.crypto.randomUUID()
         nativeOwner = key
         if (await startNative(key, { maxSeconds }) === false)
           throw new Error('Microphone recording could not start.')
         if (owner !== mine) return
+
         timer = setTimeout(() => { if (owner === mine) void stop() }, maxSeconds * 1000 - 250)
         publish({ status: 'recording', audio: null, error: null })
         return
       }
+
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('Microphone recording is unavailable. Upload an audio recording instead.')
+
       const input = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false })
       if (owner !== mine) { input.getTracks().forEach(track => track.stop()); return }
       stream = input
@@ -81,17 +92,20 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
       let tooLarge = false
       current.ondataavailable = event => {
         if (owner !== mine || !event.data.size) return
+
         size += event.data.size
         if (size > maxBytes) { tooLarge = true; chunks.length = 0; if (current.state !== 'inactive') current.stop(); stopTracks(); return }
         if (!tooLarge) chunks.push(event.data)
       }
       current.onerror = () => {
         if (owner !== mine) return
+
         cancel()
         publish({ status: 'error', audio: null, error: 'Recording failed. Please try again.' })
       }
       current.onstop = () => {
         if (owner !== mine) return
+
         recorder = null
         stopTracks()
         const audio = new Blob(chunks, { type: current.mimeType || mimeType || 'audio/webm' })
@@ -104,22 +118,27 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
     }
     catch (error) {
       if (owner !== mine) return
+
       cancel()
       publish({ status: 'error', audio: null, error: error instanceof Error ? error.message : 'Microphone permission was refused.' })
     }
   }
+
   function stop(): Promise<void> {
     if (pendingStop) return pendingStop
+
     const mine = owner
     const work = finish()
     if (owner === mine) pendingStop = work
     return work
   }
+
   async function finish() {
     if (snapshot.status === 'requesting') {
       cancel()
       return
     }
+
     if (!nativeOwner) {
       if (recorder && recorder.state !== 'inactive') {
         const active = recorder
@@ -128,23 +147,29 @@ export function createVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRe
           active.stop()
         })
       }
+
       return
     }
+
     const mine = owner
     const key = nativeOwner
     clearTimeout(timer)
+
     try {
       const audio = await nativeFunctionNow('audioRecording.stop')?.(key) as NativeVoiceFile | undefined
       if (owner !== mine) return
       if (!audio?.path || !audio.size || audio.size > maxBytes || !Number.isFinite(audio.durationSeconds) || audio.durationSeconds <= 0 || audio.durationSeconds > maxSeconds + 1) throw new Error('The recording is empty or exceeds its limits.')
+
       publish({ status: 'ready', audio, error: null })
     }
     catch (error) {
       if (owner !== mine) return
+
       cancel()
       publish({ status: 'error', audio: null, error: error instanceof Error ? error.message : 'Recording failed.' })
     }
   }
+
   return {
     start, cancel, dispose() { cancel(); listeners.clear() },
     stop,
@@ -191,6 +216,7 @@ function sanitizeRecordingBasename(raw: string): string {
   const leaf = raw.replace(/[\x00-\x1F\x7F]/g, '').split(/[\\/]/).pop()?.trim() ?? ''
   if (!leaf || leaf === '.' || leaf === '..' || leaf.includes('..'))
     return ''
+
   return leaf.replace(/[^\w.-]/g, '_').replace(/^\.+/, '')
 }
 
@@ -215,12 +241,15 @@ export function voiceRecordingFilename(
 /** Build an upload using the host's real FormData; native recordings remain file descriptors. */
 export function voiceRecordingFormData(audio: Blob | NativeVoiceFile, fields: Record<string, string> = {}, name = 'audio'): FormData {
   if (!name || Object.hasOwn(fields, name)) throw new TypeError('Use a distinct recording field name')
+
   const form = new FormData()
+
   if (typeof Blob !== 'undefined' && audio instanceof Blob) {
     form.append(name, audio, voiceRecordingFilename(audio))
   }
   else {
     if (!audio || !('path' in audio) || typeof audio.path !== 'string' || !audio.path || !nativeFunctionNow('audioRecording.stop')) throw new TypeError('A native recording requires its native upload host')
+
     const resolvedName = voiceRecordingFilename(audio)
     const descriptor = resolvedName === audio.name ? audio : { ...audio, name: resolvedName }
     // STX's native FormData accepts NativeFile, while the DOM overload accepts
@@ -229,9 +258,12 @@ export function voiceRecordingFormData(audio: Blob | NativeVoiceFile, fields: Re
     const stored = form.get(name)
     if (!stored || typeof stored !== 'object' || !('path' in stored) || stored.path !== audio.path) throw new TypeError('The upload host did not preserve the native recording file')
   }
+
   for (const [field, value] of Object.entries(fields)) {
     if (typeof value !== 'string') throw new TypeError('Upload fields must be strings')
+
     form.append(field, value)
   }
+
   return form
 }

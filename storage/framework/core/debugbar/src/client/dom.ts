@@ -26,20 +26,24 @@ export function safe<A extends unknown[]>(fn: (...args: A) => unknown): (...args
 function append(parent: Node, child: Child): void {
   if (child === null || child === undefined || child === false)
     return
+
   if (Array.isArray(child)) {
     for (const item of child)
       append(parent, item)
     return
   }
+
   parent.appendChild(child instanceof Node ? child : document.createTextNode(String(child)))
 }
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, ...children: Child[]): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag)
+
   if (props) {
     for (const [key, value] of Object.entries(props)) {
       if (value === null || value === undefined || value === false)
         continue
+
       if (key === 'class')
         element.className = String(value)
       else if (key.startsWith('on') && typeof value === 'function')
@@ -52,6 +56,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, 
         element.setAttribute(key, String(value))
     }
   }
+
   for (const child of children)
     append(element, child)
   return element
@@ -71,6 +76,7 @@ export function ms(value: number | undefined): string {
     return `${Math.round(value)}ms`
   if (value >= 10)
     return `${value.toFixed(1)}ms`
+
   return `${value.toFixed(2)}ms`
 }
 
@@ -81,6 +87,7 @@ export function bytes(value: number | undefined): string {
     return `${(value / 1048576).toFixed(1)}MB`
   if (value >= 1024)
     return `${(value / 1024).toFixed(1)}KB`
+
   return `${value}B`
 }
 

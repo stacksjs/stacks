@@ -103,6 +103,7 @@ export function validateConfig(config: unknown): ValidationError[] {
   // Validate theme
   if (candidate.theme !== undefined) {
     const validThemes = ['default', 'dracula', 'nord', 'solarized', 'monokai']
+
     if (typeof candidate.theme !== 'string' || !validThemes.includes(candidate.theme)) {
       errors.push({
         path: 'theme',
@@ -156,6 +157,7 @@ export function validateConfig(config: unknown): ValidationError[] {
       // Proven an object by the branch above, so its members can be read.
       const defaultFlags = candidate.defaultFlags as Record<string, unknown>
       const flagKeys = ['verbose', 'quiet', 'debug']
+
       for (const key of Object.keys(defaultFlags)) {
         if (!flagKeys.includes(key)) {
           errors.push({
@@ -212,6 +214,7 @@ export function validateConfig(config: unknown): ValidationError[] {
           // String plugins are module paths, which is valid
           return
         }
+
         if (typeof plugin !== 'object' || plugin === null) {
           errors.push({
             path: `plugins[${index}]`,
@@ -220,7 +223,9 @@ export function validateConfig(config: unknown): ValidationError[] {
           })
           return
         }
+
         const candidatePlugin = plugin as Record<string, unknown>
+
         if (!candidatePlugin.name || typeof candidatePlugin.name !== 'string') {
           errors.push({
             path: `plugins[${index}].name`,
@@ -228,6 +233,7 @@ export function validateConfig(config: unknown): ValidationError[] {
             value: candidatePlugin.name,
           })
         }
+
         if (!candidatePlugin.setup || typeof candidatePlugin.setup !== 'function') {
           errors.push({
             path: `plugins[${index}].setup`,
@@ -235,6 +241,7 @@ export function validateConfig(config: unknown): ValidationError[] {
             value: candidatePlugin.setup,
           })
         }
+
         if (candidatePlugin.hooks !== undefined) {
           if (typeof candidatePlugin.hooks !== 'object' || candidatePlugin.hooks === null) {
             errors.push({
@@ -250,6 +257,7 @@ export function validateConfig(config: unknown): ValidationError[] {
 
   // Check for unknown keys
   const validKeys = ['theme', 'emoji', 'commands', 'defaultFlags', 'aliases', 'plugins']
+
   for (const key of Object.keys(config)) {
     if (!validKeys.includes(key)) {
       errors.push({
@@ -289,11 +297,14 @@ export async function loadBuddyConfig(): Promise<BuddyConfig> {
 
         // Validate config
         const validationErrors = validateConfig(config)
+
         if (validationErrors.length > 0) {
           log.error('Invalid buddy.config.ts:')
+
           for (const error of validationErrors) {
             log.error(`  - ${error.path}: ${error.message}`)
           }
+
           throw new Error('Configuration validation failed')
         }
 
@@ -353,8 +364,10 @@ export async function loadPlugins(cli: CLI, config: BuddyConfig): Promise<void> 
             }
           })
         }
+
         if (plugin.hooks.afterCommand) {
           const afterHook = plugin.hooks.afterCommand
+
           for (const cmd of (cli.commands ?? []) as Array<{ name?: string, commandAction?: (...args: unknown[]) => unknown }>) {
             if (typeof cmd.commandAction === 'function') {
               const originalAction = cmd.commandAction
@@ -403,9 +416,11 @@ export async function applyBuddyConfig(buddy: CLI): Promise<void> {
     if (config.defaultFlags.verbose && !(buddy).isVerbose) {
       (buddy).isVerbose = true
     }
+
     if (config.defaultFlags.quiet && !(buddy).isQuiet) {
       (buddy).isQuiet = true
     }
+
     if (config.defaultFlags.debug && !(buddy).isDebug) {
       (buddy).isDebug = true
     }
@@ -425,6 +440,7 @@ export async function applyBuddyConfig(buddy: CLI): Promise<void> {
     for (const [alias, command] of Object.entries(config.aliases)) {
       // Find the target command and add the alias
       const targetCommand = buddy.commands.find(cmd => cmd.name === command)
+
       if (targetCommand && !targetCommand.aliasNames.includes(alias)) {
         targetCommand.aliasNames.push(alias)
       }

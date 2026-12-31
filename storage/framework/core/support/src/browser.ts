@@ -54,13 +54,16 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
     async boot(options) {
       if (!options.project?.trim()) throw new Error('HQ.support project is required.')
       if (booting) throw new Error('HQ.support messenger is already booting.')
+
       cleanupPending ||= booted
       booted = false
       booting = true
       const current = ++generation
+
       try {
         if (cleanupPending) teardown()
         if (current !== generation) return
+
         await widget.boot({ url: options.endpoint ?? 'https://hq.support', project: options.project, token: options.sessionToken, locale: options.locale })
         if (current === generation) booted = true
         else if (!booting && !booted) teardown()
@@ -82,10 +85,12 @@ export function createSupportBrowser(widget: SupportWidget): SupportBrowser {
     async track(event, attributes) {
       requireBoot()
       if (!event.trim()) throw new Error('HQ.support event is required.')
+
       await widget.track({ event, attributes })
     },
     shutdown() {
       if (!booted && !booting && !cleanupPending) return
+
       generation++
       booted = false
       booting = false
@@ -104,9 +109,11 @@ function normalizeAllowedOrigin(origin: string): string | null {
     const parsed = new URL(origin)
     if (parsed.username || parsed.password)
       return null
+
     const isLocal = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
     if (parsed.protocol !== 'https:' && !isLocal)
       return null
+
     return parsed.origin
   }
   catch {
@@ -127,6 +134,7 @@ export function validateSupportLoaderUrl(
     throw new Error('Invalid support loader URL')
 
   let url: URL
+
   try {
     url = new URL(rawUrl)
   }
@@ -142,6 +150,7 @@ export function validateSupportLoaderUrl(
     throw new Error('Untrusted support loader protocol')
 
   const allowSet = new Set<string>()
+
   for (const entry of allowedOrigins) {
     const normalized = normalizeAllowedOrigin(entry)
     if (normalized)
@@ -182,43 +191,56 @@ export function mountNativeSupport(container: HTMLElement, options: NativeSuppor
   const controller: NativeSupportMount = {
     async refresh() {
       if (disposed) return
+
       clear()
       const current = epoch
       inFlight = true
       abort = new AbortController()
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10000)])
       const init: RequestInit = { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal }
+
       try {
         const response = await fetcher('/api/support/config', init)
         if (!response.ok) return
+
         const config: unknown = await response.json()
         signal.throwIfAborted()
         if (!config || typeof config !== 'object') throw new Error('Configuration unavailable')
+
         const value = config as Record<string, unknown>
         if (value.enabled !== true) return
         if (typeof value.project !== 'string' || !value.project || value.sessionEndpoint !== '/api/support/session' || typeof value.endpoint !== 'string' || typeof value.loaderUrl !== 'string') throw new Error('Configuration unavailable')
+
         const endpointUrl = new URL(value.endpoint)
         if (endpointUrl.username || endpointUrl.password || endpointUrl.hash || endpointUrl.search || (endpointUrl.protocol !== 'https:' && !(endpointUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpointUrl.hostname)))) throw new Error('Invalid support origin')
+
         const validatedLoaderUrl = validateSupportLoaderUrl(value.loaderUrl, allowedLoaderOrigins)
         let csrfToken = options.getCsrfToken?.()
+
         if (!csrfToken) {
           const csrfResponse = await fetcher('/api/csrf-token', init)
           if (!csrfResponse.ok) throw new Error('Session unavailable')
+
           const csrf = await csrfResponse.json() as { token?: unknown }
           if (typeof csrf.token !== 'string' || !csrf.token) throw new Error('Session unavailable')
+
           csrfToken = csrf.token
         }
+
         signal.throwIfAborted()
         const token = options.getToken?.()
         const sessionResponse = await fetcher('/api/support/session', { ...init, method: 'POST', headers: { Accept: 'application/json', 'x-csrf-token': csrfToken, ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
         if (sessionResponse.status === 401 || sessionResponse.status === 403) return
         if (!sessionResponse.ok) throw new Error('Session unavailable')
+
         const session = await sessionResponse.json() as { token?: unknown }
         signal.throwIfAborted()
         if (typeof session.token !== 'string' || !session.token) throw new Error('Session unavailable')
         if (disposed || current !== epoch) return
+
         const module = await load(validatedLoaderUrl)
         if (disposed || current !== epoch) return
+
         const next = module.createSupport({ container, inline: false })
         active = next
         await next.boot({ project: value.project, endpoint: value.endpoint, sessionToken: session.token, locale: typeof value.locale === 'string' ? value.locale : 'en' })

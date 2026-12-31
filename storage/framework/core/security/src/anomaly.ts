@@ -28,11 +28,13 @@ export function computeRollingBaseline(samples: readonly number[]): BaselineStat
   let sum = 0
   let min = valid[0]!
   let max = valid[0]!
+
   for (const v of valid) {
     sum += v
     if (v < min) min = v
     if (v > max) max = v
   }
+
   const mean = sum / valid.length
   const variance = valid.reduce((acc, v) => acc + (v - mean) ** 2, 0) / valid.length
   return {

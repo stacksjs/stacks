@@ -222,6 +222,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
 
     // Group failed jobs by queue
     const failedByQueue = new Map<string, number>()
+
     for (const fj of failedJobs) {
       const queueName = fj.queue || 'default'
       failedByQueue.set(queueName, (failedByQueue.get(queueName) || 0) + 1)
@@ -335,6 +336,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
 
     // Determine overall status
     let overallStatus: HealthStatus = 'healthy'
+
     if (queueStatuses.some(q => q.status === 'unhealthy')) {
       overallStatus = 'unhealthy'
     }
@@ -343,6 +345,7 @@ export async function checkQueueHealth(config: HealthCheckConfig = {}): Promise<
     }
 
     const judgeErrorRate = failedHere >= cfg.minFailedForErrorRate!
+
     if (judgeErrorRate && errorRate !== null && errorRate >= cfg.maxErrorRateCritical!) {
       overallStatus = 'unhealthy'
       alerts.push({
@@ -473,5 +476,6 @@ export function utcSeconds(value: string): number {
 export function failedJobCutoff(hours: number | undefined, nowMs: number = Date.now()): string | null {
   if (!hours || !Number.isFinite(hours) || hours <= 0)
     return null
+
   return new Date(nowMs - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
 }

@@ -1041,10 +1041,12 @@ export function buildListedSections(items: readonly NavItem[]): Array<[string, s
     collect(section, rows)
 
   const sections = new Map<string, NavItem[]>()
+
   for (const item of items) {
     const section = homes.get(item.to ?? '') ?? (dashboardPageModel(item.to ?? '') ? 'data' : 'app')
     sections.set(section, [...sections.get(section) ?? [], item])
   }
+
   return [...sections].map(([section, rows]) => [section, section, rows])
 }
 

@@ -110,7 +110,9 @@ export function evaluateEscalationState(
   for (const step of plan.steps) {
     if (alreadySent.has(step.id))
       continue
+
     const dueMs = createdMs + step.delaySeconds * 1000
+
     if (nowMs >= dueMs) {
       dueSteps.push(step)
     }

@@ -69,11 +69,13 @@ export function createStore(options: { directory: string, maxRequests: number })
   async function recordIds(): Promise<string[]> {
     try {
       const ids: string[] = []
+
       for (const name of await readdir(directory)) {
         const match = RECORD_FILE.exec(name)
         if (match)
           ids.push(match[1]!)
       }
+
       return ids.sort()
     }
     catch {
@@ -88,11 +90,14 @@ export function createStore(options: { directory: string, maxRequests: number })
       await Promise.all(names.map(async (name) => {
         if (!/^[0-9a-z]{20,32}\.json\.\d+\.tmp$/.test(name))
           return
+
         const full = join(directory, name)
+
         if (maxAgeMs <= 0) {
           await unlink(full).catch(() => {})
           return
         }
+
         try {
           const info = await stat(full)
           if (now - info.mtimeMs >= maxAgeMs)
@@ -106,14 +111,17 @@ export function createStore(options: { directory: string, maxRequests: number })
 
   async function prune(sweep = true): Promise<number> {
     let names: string[]
+
     try {
       names = await readdir(directory)
     }
     catch {
       return 0
     }
+
     const ids: string[] = []
     const temps: string[] = []
+
     for (const name of names) {
       const match = RECORD_FILE.exec(name)
       if (match)
@@ -121,10 +129,13 @@ export function createStore(options: { directory: string, maxRequests: number })
       else if (sweep && /^[0-9a-z]{20,32}\.json\.\d+\.tmp$/.test(name))
         temps.push(name)
     }
+
     ids.sort()
     const excess = ids.slice(0, Math.max(0, ids.length - max))
+
     if (summaries.size > max) {
       const retained = new Set(ids.slice(-max))
+
       for (const id of summaries.keys()) {
         if (!retained.has(id))
           summaries.delete(id)
@@ -136,11 +147,14 @@ export function createStore(options: { directory: string, maxRequests: number })
       for (const id of excess)
         summaries.delete(id)
     }
+
     knownFileCount = ids.length - excess.length
+
     if (sweep && temps.length > 0) {
       const now = Date.now()
       await Promise.all(temps.map(async (name) => {
         const full = join(directory, name)
+
         try {
           const info = await stat(full)
           if (now - info.mtimeMs >= STALE_TMP_MS)
@@ -149,6 +163,7 @@ export function createStore(options: { directory: string, maxRequests: number })
         catch { /* already removed */ }
       }))
     }
+
     return excess.length
   }
 
@@ -174,8 +189,10 @@ export function createStore(options: { directory: string, maxRequests: number })
   async function write(record: DebugbarRecord): Promise<void> {
     if (!isRecordId(record.id))
       return
+
     const run = (async () => {
       let temporary: string | undefined
+
       try {
         await prepare()
         const path = join(directory, `${record.id}.json`)
@@ -200,6 +217,7 @@ export function createStore(options: { directory: string, maxRequests: number })
           await unlink(temporary).catch(() => {})
       }
     })()
+
     inFlight.add(run)
     void run.finally(() => { inFlight.delete(run) })
     return run
@@ -209,6 +227,7 @@ export function createStore(options: { directory: string, maxRequests: number })
     // The id becomes a file name. Nothing but an id gets that far.
     if (!isRecordId(id))
       return null
+
     try {
       const record = JSON.parse(await readFile(join(directory, `${id}.json`), 'utf8')) as DebugbarRecord
       return record && record.id === id ? record : null
@@ -222,24 +241,31 @@ export function createStore(options: { directory: string, maxRequests: number })
     const safeLimit = Number.isFinite(limit) ? limit : 50
     const ids = (await recordIds()).reverse().slice(0, Math.max(1, Math.min(safeLimit, max)))
     const rows: Array<{ id: string, startedAt: string, summary: DebugbarSummary }> = []
+
     for (const id of ids) {
       let known = summaries.get(id)
+
       if (!known) {
         const record = await read(id)
         if (!record)
           continue
+
         known = { startedAt: record.startedAt, summary: record.summary }
         summaries.set(id, known)
       }
+
       rows.push({ id, ...known })
     }
+
     if (summaries.size > max * 2) {
       const keep = new Set(ids)
+
       for (const id of summaries.keys()) {
         if (!keep.has(id))
           summaries.delete(id)
       }
     }
+
     return rows
   }
 

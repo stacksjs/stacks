@@ -27,6 +27,7 @@ export function isAppFile(file: string): boolean {
   const base = root()
   if (!file.startsWith(base + sep))
     return false
+
   const inside = file.slice(base.length)
   return !FRAMEWORK_SEGMENTS.some(segment => inside.includes(segment))
 }
@@ -35,6 +36,7 @@ export function displayPath(file: string): string {
   const base = root()
   if (file.startsWith(base + sep))
     return file.slice(base.length + 1)
+
   return file === base ? '' : relative(base, file)
 }
 
@@ -43,11 +45,14 @@ const FRAME = /^\s*at\s+(?:async\s+)?(?:(.+?)\s+\()?((?:\/|[A-Za-z]:\\|file:\/\/
 export function parseStack(stack: string | undefined, limit: number = 30): StackFrame[] {
   if (!stack)
     return []
+
   const frames: StackFrame[] = []
+
   for (const line of stack.split('\n')) {
     const match = FRAME.exec(line)
     if (!match)
       continue
+
     const file = match[2]!.replace(/^file:\/\//, '')
     frames.push({
       function: match[1] && match[1] !== '<anonymous>' ? match[1] : undefined,
@@ -59,6 +64,7 @@ export function parseStack(stack: string | undefined, limit: number = 30): Stack
     if (frames.length >= limit)
       break
   }
+
   return frames
 }
 
@@ -71,18 +77,22 @@ export function callerSource(): string | undefined {
   const previous = Error.stackTraceLimit
   // The default of ten frames is usually all query builder.
   Error.stackTraceLimit = 40
+
   try {
     Error.captureStackTrace(holder, callerSource)
   }
   finally {
     Error.stackTraceLimit = previous
   }
+
   if (!holder.stack)
     return undefined
+
   const stack = holder.stack
   const base = root()
   const basePrefix = base + sep
   let start = 0
+
   while (start < stack.length) {
     const end = stack.indexOf('\n', start)
     const line = end === -1 ? stack.slice(start) : stack.slice(start, end)
@@ -93,13 +103,16 @@ export function callerSource(): string | undefined {
       continue
     if (FRAMEWORK_SEGMENTS.some(segment => line.indexOf(segment, rootPos + base.length) >= 0))
       continue
+
     const match = FRAME.exec(line)
     if (!match)
       continue
+
     const file = match[2]!.startsWith('file://') ? match[2]!.slice(7) : match[2]!
     if (isAppFile(file))
       return `${displayPath(file)}:${match[3]}`
   }
+
   return undefined
 }
 
@@ -109,10 +122,12 @@ export async function sourceExcerpt(file: string, line: number, radius: number =
   // Only ever the project's own files: the path came out of a stack trace.
   if (!absolute.startsWith(root() + sep) || absolute.includes(`${sep}..${sep}`))
     return undefined
+
   try {
     const lines = (await readFile(absolute, 'utf8')).split('\n')
     if (line < 1 || line > lines.length)
       return undefined
+
     const start = Math.max(1, line - radius)
     const end = Math.min(lines.length, line + radius)
     return {

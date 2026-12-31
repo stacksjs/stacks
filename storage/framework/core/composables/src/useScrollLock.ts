@@ -27,8 +27,10 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
       const target = unref(element)
       return target ? [target] : []
     }
+
     if (typeof document === 'undefined')
       return []
+
     const targets: HTMLElement[] = []
     if (document.body)
       targets.push(document.body)
@@ -52,6 +54,7 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
 
     for (const el of targets) {
       const existing = lockRegistry.get(el)
+
       if (existing) {
         existing.count += 1
       }
@@ -63,12 +66,14 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
         el.style.overflow = 'hidden'
       }
     }
+
     lockedEls = targets
   }
 
   function unlock(): void {
     if (lockedEls.length === 0)
       return
+
     const targets = lockedEls
     lockedEls = []
 
@@ -76,7 +81,9 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
       const entry = lockRegistry.get(el)
       if (!entry)
         continue
+
       entry.count -= 1
+
       if (entry.count <= 0) {
         el.style.overflow = entry.originalOverflow
         lockRegistry.delete(el)

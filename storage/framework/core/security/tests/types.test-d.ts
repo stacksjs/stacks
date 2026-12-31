@@ -45,6 +45,7 @@ const mwOpts: EncryptCookiesMiddlewareOptions = { except: ['theme', 'locale'] as
 // AEAD token discrimination
 const sealed: AeadTokenString = sealAeadToken({ sub: 'u1' } as const, 'secret-key')
 const opened: OpenAeadTokenResult<{ sub: string }> = openAeadToken<{ sub: string }>(sealed, 'secret-key')
+
 if (opened.valid) {
   type _Claims = Expect<Equal<typeof opened.claims, { sub: string }>>
   const _sub: string = opened.claims.sub
@@ -58,6 +59,7 @@ else {
 
 // Signed envelope & capability token discrimination
 declare const envRes: VerifyEnvelopeResult<{ missionId: number }>
+
 if (envRes.valid) {
   const _id: number = envRes.payload.missionId
   void _id
@@ -68,6 +70,7 @@ else {
 }
 
 const capRes: VerifyCapabilityTokenResult<{ role: 'guest' }> = verifyCapabilityToken<{ role: 'guest' }>('tok', 'secret-1234567890')
+
 if (capRes.valid) {
   type _Cap = Expect<Equal<typeof capRes.claims, CapabilityClaims<{ role: 'guest' }>>>
   const _scope: string = capRes.claims.scope
@@ -76,6 +79,7 @@ if (capRes.valid) {
 
 // Scoped API key discrimination (including missing_scope retaining record)
 declare const keyRes: VerifiedScopedApiKey
+
 if (keyRes.valid) {
   const _rec: StoredScopedApiKey = keyRes.record
   const _prev: boolean = keyRes.usedPreviousKey
@@ -88,6 +92,7 @@ else if (keyRes.reason === 'missing_scope') {
 
 // SSRF & CSRF & Inbound webhook & DPoP discriminations
 const ipCheck: SsrfIpCheckResult = isBlockedSsrfIp('127.0.0.1')
+
 if (ipCheck.blocked) {
   type _IpReason = Expect<Equal<typeof ipCheck.reason, SsrfIpBlockReason>>
   const _r: SsrfIpBlockReason = ipCheck.reason
@@ -95,6 +100,7 @@ if (ipCheck.blocked) {
 }
 
 const urlCheck: OutboundSsrfUrlResult = validateOutboundSsrfUrl('https://example.com', ['93.184.216.34'] as const)
+
 if (!urlCheck.allowed) {
   type _UrlReason = Expect<Equal<typeof urlCheck.reason, OutboundSsrfBlockReason>>
   const _r: OutboundSsrfBlockReason = urlCheck.reason
@@ -102,6 +108,7 @@ if (!urlCheck.allowed) {
 }
 
 const originCheck: SameOriginCheckResult = verifySameOriginRequest({ headers: { origin: 'https://app.test' } as const }, { allowedOrigins: ['https://app.test'] as const })
+
 if (!originCheck.allowed) {
   type _OriginReason = Expect<Equal<typeof originCheck.reason, SameOriginFailureReason>>
   const _r: SameOriginFailureReason = originCheck.reason
@@ -114,6 +121,7 @@ const whCheck: InboundWebhookVerifyResult = verifyInboundWebhookSignature({
   timestampHeader: '1700000000',
   secrets: ['s1'] as const,
 })
+
 if (whCheck.valid) {
   const _idx: number = whCheck.matchedSecretIndex
   void _idx
@@ -125,6 +133,7 @@ else {
 }
 
 declare const dpopRes: VerifyDpopProofResult
+
 if (dpopRes.valid) {
   const _jkt: string = dpopRes.jkt
   const _jti: string = dpopRes.jti

@@ -38,12 +38,14 @@ function record(hash: Hash, ...fields: Array<string | number>): void {
 
 function hashEntry(path: string, name: string, hash: Hash): void {
   let stat: ReturnType<typeof fs.lstatSync>
+
   try {
     stat = fs.lstatSync(path)
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       throw error
+
     record(hash, 'missing', name)
     return
   }

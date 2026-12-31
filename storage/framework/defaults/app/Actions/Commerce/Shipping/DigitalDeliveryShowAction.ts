@@ -13,6 +13,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Digital delivery')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     const model = await shippings.digital.fetchById(id)

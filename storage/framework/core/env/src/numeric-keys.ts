@@ -106,10 +106,12 @@ let appSchemaLoaded = false
 function loadAppEnvSchema(): void {
   if (appSchemaLoaded)
     return
+
   appSchemaLoaded = true
   const file = projectPath('config/env.ts')
   if (!existsSync(file))
     return
+
   try {
     // eslint-disable-next-line ts/no-require-imports
     require(file)
@@ -128,6 +130,7 @@ function loadAppEnvSchema(): void {
 export function isDeclaredStringEnvKey(key: string): boolean {
   if (FRAMEWORK_STRING_ENV_KEYS.has(key) || STRING_ENV_SUFFIXES.some(suffix => key.endsWith(suffix)))
     return true
+
   loadAppEnvSchema()
   return declaredStringKeys.has(key)
 }
@@ -136,6 +139,7 @@ export function isDeclaredStringEnvKey(key: string): boolean {
 export function isDeclaredNumericEnvKey(key: string): boolean {
   if (FRAMEWORK_NUMERIC_ENV_KEYS.has(key))
     return true
+
   loadAppEnvSchema()
   return declaredNumericKeys.has(key)
 }

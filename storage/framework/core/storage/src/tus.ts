@@ -35,11 +35,13 @@ async function runExclusive<T>(locks: Map<string, Promise<unknown>>, key: string
   const tail = prev.then(() => gate, () => gate)
   locks.set(key, tail)
   await prev.catch(() => {})
+
   try {
     return await fn()
   }
   finally {
     release()
+
     if (locks.get(key) === tail) {
       locks.delete(key)
     }
@@ -60,32 +62,41 @@ async function readBoundedBody(
   flush?: (bytes: Uint8Array) => Promise<void>,
 ): Promise<Uint8Array | null> {
   const contentLength = request.headers.get('Content-Length')
+
   if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
     const declared = Number(contentLength.trim())
+
     if (declared > maxBytes) {
       await request.body?.cancel().catch(() => {})
       return null
     }
   }
+
   if (!request.body) {
     return new Uint8Array(0)
   }
+
   const reader = request.body.getReader()
   let chunks: Uint8Array[] = []
   let held = 0
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value || value.byteLength === 0) continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         await reader.cancel().catch(() => {})
         return null
       }
+
       chunks.push(new Uint8Array(value))
       held += value.byteLength
+
       while (flush && held >= flushBytes + MIN_TAIL_BYTES) {
         const bytes = concatChunks(chunks, held)
         await flush(bytes.subarray(0, flushBytes))
@@ -101,6 +112,7 @@ async function readBoundedBody(
   finally {
     reader.releaseLock()
   }
+
   return concatChunks(chunks, held)
 }
 
@@ -204,25 +216,32 @@ export function parseTusMetadata(header: string | null): Record<string, string> 
   if (!header || !header.trim()) return result
 
   const pairs = header.split(',')
+
   for (const rawPair of pairs) {
     const trimmed = rawPair.trim()
     if (!trimmed) continue
+
     const spaceIdx = trimmed.indexOf(' ')
+
     if (spaceIdx === -1) {
       if (!/^[\x21-\x7E]+$/.test(trimmed)) {
         throw new TusStoreError(400, `Invalid Upload-Metadata key "${trimmed}"`)
       }
+
       result[trimmed] = ''
       continue
     }
+
     const key = trimmed.slice(0, spaceIdx)
     const encodedVal = trimmed.slice(spaceIdx + 1).trim()
     if (!key || !/^[\x21-\x7E]+$/.test(key) || encodedVal.includes(' ')) {
       throw new TusStoreError(400, `Malformed Upload-Metadata entry "${trimmed}"`)
     }
+
     if (!BASE64_RE.test(encodedVal)) {
       throw new TusStoreError(400, `Invalid base64 in Upload-Metadata for key "${key}"`)
     }
+
     result[key] = Buffer.from(encodedVal, 'base64').toString('utf8')
   }
 
@@ -234,10 +253,12 @@ export function parseTusMetadata(header: string | null): Record<string, string> 
  */
 export function encodeTusMetadata(metadata: Record<string, string>): string {
   const parts: string[] = []
+
   for (const [key, value] of Object.entries(metadata)) {
     if (!value) parts.push(key)
     else parts.push(`${key} ${Buffer.from(value, 'utf8').toString('base64')}`)
   }
+
   return parts.join(',')
 }
 
@@ -245,12 +266,15 @@ function concatChunks(chunks: Uint8Array[], totalLength: number): Uint8Array {
   if (chunks.length === 1 && chunks[0]!.byteLength === totalLength) {
     return chunks[0]!
   }
+
   const out = new Uint8Array(totalLength)
   let pos = 0
+
   for (const chunk of chunks) {
     out.set(chunk, pos)
     pos += chunk.byteLength
   }
+
   return out
 }
 
@@ -259,10 +283,12 @@ function verifySha256Checksum(header: string, chunk: Uint8Array): void {
   if (parts.length !== 2) {
     throw new TusStoreError(400, 'Malformed Upload-Checksum header')
   }
+
   const [algorithm, expectedB64] = parts as [string, string]
   if (algorithm.toLowerCase() !== TUS_CHECKSUM_ALGORITHM) {
     throw new TusStoreError(400, `Unsupported checksum algorithm "${algorithm}"; supported: ${TUS_CHECKSUM_ALGORITHM}`)
   }
+
   const actualB64 = createHash('sha256').update(chunk).digest('base64')
   const expectedBuf = Buffer.from(expectedB64, 'utf8')
   const actualBuf = Buffer.from(actualB64, 'utf8')
@@ -291,13 +317,16 @@ export class MemoryTusUploadStore implements TusUploadStore {
 
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
+
     if (this.uploads.size >= this.maxUploads || input.createdAt - this.lastPrunedAt >= 60_000) {
       this.lastPrunedAt = input.createdAt
       await this.pruneExpired(input.createdAt)
     }
+
     if (this.uploads.size >= this.maxUploads) {
       throw new TusStoreError(507, 'Upload store capacity reached')
     }
+
     const meta: TusUpload = {
       id: input.id,
       offset: 0,
@@ -315,31 +344,38 @@ export class MemoryTusUploadStore implements TusUploadStore {
   async get(id: string): Promise<TusUpload | null> {
     const entry = this.uploads.get(id)
     if (!entry) return null
+
     return { ...entry.meta, metadata: { ...entry.meta.metadata } }
   }
 
   async append(id: string, offset: number, chunk: Uint8Array): Promise<TusUpload> {
     const entry = this.uploads.get(id)
     if (!entry) throw new TusStoreError(404, 'Upload not found')
+
     if (entry.meta.offset !== offset) {
       throw new TusStoreError(409, `Offset mismatch: expected ${entry.meta.offset}, received ${offset}`)
     }
+
     if (entry.meta.offset + chunk.byteLength > entry.meta.length) {
       throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
     }
+
     if (chunk.byteLength > 0) {
       entry.chunks.push(new Uint8Array(chunk))
       entry.meta.offset += chunk.byteLength
     }
+
     if (entry.meta.offset === entry.meta.length) {
       entry.meta.completed = true
     }
+
     return { ...entry.meta, metadata: { ...entry.meta.metadata } }
   }
 
   async finalize(id: string): Promise<TusUpload> {
     const entry = this.uploads.get(id)
     if (!entry) throw new TusStoreError(404, 'Upload not found')
+
     entry.meta.completed = true
     return { ...entry.meta, metadata: { ...entry.meta.metadata } }
   }
@@ -356,12 +392,14 @@ export class MemoryTusUploadStore implements TusUploadStore {
   async read(id: string): Promise<Uint8Array | null> {
     const entry = this.uploads.get(id)
     if (!entry) return null
+
     return concatChunks(entry.chunks, entry.meta.offset)
   }
 
   async readStream(id: string): Promise<ReadableStream<Uint8Array> | null> {
     const entry = this.uploads.get(id)
     if (!entry) return null
+
     const snapshot = entry.chunks.map(c => new Uint8Array(c))
     return new ReadableStream<Uint8Array>({
       start(controller) {
@@ -418,10 +456,12 @@ export class LocalTusUploadStore implements TusUploadStore {
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
     await mkdir(this.directory, { recursive: true })
+
     if (input.createdAt - this.lastPrunedAt >= LOCAL_PRUNE_INTERVAL_MS) {
       this.lastPrunedAt = input.createdAt
       await this.pruneExpired(input.createdAt)
     }
+
     const upload: TusUpload = {
       id: input.id,
       offset: 0,
@@ -440,8 +480,10 @@ export class LocalTusUploadStore implements TusUploadStore {
 
   async get(id: string): Promise<TusUpload | null> {
     if (!SAFE_UPLOAD_ID_RE.test(id)) return null
+
     const file = Bun.file(this.metaPath(id))
     if (!await file.exists()) return null
+
     const parsed = await file.json().catch(() => null) as TusUpload | null
     return parsed ? { ...parsed, metadata: { ...parsed.metadata } } : null
   }
@@ -451,15 +493,18 @@ export class LocalTusUploadStore implements TusUploadStore {
     return runExclusive(this.locks, id, async () => {
       const upload = await this.get(id)
       if (!upload) throw new TusStoreError(404, 'Upload not found')
+
       if (upload.offset !== offset) {
         throw new TusStoreError(409, `Offset mismatch: expected ${upload.offset}, received ${offset}`)
       }
+
       if (upload.offset + chunk.byteLength > upload.length) {
         throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
       }
 
       if (chunk.byteLength > 0) {
         const handle = await open(this.dataPath(id), 'r+')
+
         try {
           // One write may take only part of the bytes.
           for (let written = 0; written < chunk.byteLength;)
@@ -468,12 +513,14 @@ export class LocalTusUploadStore implements TusUploadStore {
         finally {
           await handle.close()
         }
+
         upload.offset += chunk.byteLength
       }
 
       if (upload.offset === upload.length) {
         upload.completed = true
       }
+
       await this.writeMeta(upload)
       return { ...upload, metadata: { ...upload.metadata } }
     })
@@ -484,6 +531,7 @@ export class LocalTusUploadStore implements TusUploadStore {
     return runExclusive(this.locks, id, async () => {
       const upload = await this.get(id)
       if (!upload) throw new TusStoreError(404, 'Upload not found')
+
       upload.completed = true
       await this.writeMeta(upload)
       return { ...upload, metadata: { ...upload.metadata } }
@@ -500,6 +548,7 @@ export class LocalTusUploadStore implements TusUploadStore {
 
   async terminate(id: string): Promise<boolean> {
     if (!SAFE_UPLOAD_ID_RE.test(id)) return false
+
     return runExclusive(this.locks, id, async () => {
       const existed = await Bun.file(this.metaPath(id)).exists()
       await rm(this.metaPath(id), { force: true })
@@ -510,15 +559,19 @@ export class LocalTusUploadStore implements TusUploadStore {
 
   async read(id: string): Promise<Uint8Array | null> {
     if (!SAFE_UPLOAD_ID_RE.test(id)) return null
+
     const file = Bun.file(this.dataPath(id))
     if (!await file.exists()) return null
+
     return new Uint8Array(await file.arrayBuffer())
   }
 
   async readStream(id: string): Promise<ReadableStream<Uint8Array> | null> {
     if (!SAFE_UPLOAD_ID_RE.test(id)) return null
+
     const file = Bun.file(this.dataPath(id))
     if (!await file.exists()) return null
+
     return file.stream() as ReadableStream<Uint8Array>
   }
 
@@ -532,8 +585,10 @@ export class LocalTusUploadStore implements TusUploadStore {
     let removed = 0
     for (const name of names) {
       if (!name.endsWith('.json')) continue
+
       const id = name.slice(0, -5)
       const upload = await this.get(id)
+
       if (upload && upload.expiresAt <= now && (!upload.completed || upload.copied)) {
         await this.terminate(id)
         removed++
@@ -626,6 +681,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
 
   private resolveKey(input: TusCreateInput): string {
     if (this.keyFor) return this.keyFor(input)
+
     const filename = input.metadata.filename
       ? input.metadata.filename.replace(/[/\\]+/g, '_').replace(/^\.+/, '')
       : ''
@@ -634,6 +690,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
 
   private async flushBuffer(state: S3UploadState): Promise<void> {
     if (state.pendingBytes === 0) return
+
     const body = concatChunks(state.pendingChunks, state.pendingBytes)
     const partNumber = state.nextPartNumber
     const { etag } = await this.client.uploadPart({
@@ -653,13 +710,16 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
 
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
+
     if (this.uploads.size >= this.maxUploads || input.createdAt - this.lastPrunedAt >= 60_000) {
       this.lastPrunedAt = input.createdAt
       await this.pruneExpired(input.createdAt)
     }
+
     if (this.uploads.size >= this.maxUploads) {
       throw new TusStoreError(507, 'Upload store capacity reached')
     }
+
     const key = this.resolveKey(input)
     const contentType = input.metadata.filetype || input.metadata['content-type'] || undefined
     const { uploadId } = await this.client.createMultipartUpload({
@@ -698,6 +758,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
   async get(id: string): Promise<TusUpload | null> {
     const state = this.uploads.get(id)
     if (!state) return null
+
     return { ...state.meta, metadata: { ...state.meta.metadata } }
   }
 
@@ -705,20 +766,24 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
     return runExclusive(this.locks, id, async () => {
       const state = this.uploads.get(id)
       if (!state) throw new TusStoreError(404, 'Upload not found')
+
       if (state.meta.offset !== offset) {
         throw new TusStoreError(409, `Offset mismatch: expected ${state.meta.offset}, received ${offset}`)
       }
+
       if (state.meta.offset + chunk.byteLength > state.meta.length) {
         throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
       }
 
       if (chunk.byteLength > 0) {
         const copy = new Uint8Array(chunk)
+
         if (this.minPartSize > 0) {
           const prevChunksLen = state.pendingChunks.length
           const prevPendingBytes = state.pendingBytes
           state.pendingChunks.push(copy)
           state.pendingBytes += copy.byteLength
+
           if (state.pendingBytes >= this.minPartSize) {
             try {
               await this.flushBuffer(state)
@@ -743,6 +808,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
           state.nextPartNumber = partNumber + 1
           state.parts.push({ partNumber, etag })
         }
+
         state.meta.offset += chunk.byteLength
       }
 
@@ -754,6 +820,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
     return runExclusive(this.locks, id, async () => {
       const state = this.uploads.get(id)
       if (!state) throw new TusStoreError(404, 'Upload not found')
+
       if (state.meta.completed) {
         return { ...state.meta, metadata: { ...state.meta.metadata } }
       }
@@ -794,7 +861,9 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
     return runExclusive(this.locks, id, async () => {
       const state = this.uploads.get(id)
       if (!state) return false
+
       this.uploads.delete(id)
+
       if (!state.meta.completed && !state.aborted) {
         state.aborted = true
         await this.client.abortMultipartUpload({
@@ -803,6 +872,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
           uploadId: state.uploadId,
         })
       }
+
       return true
     })
   }
@@ -830,24 +900,30 @@ function extractUploadId(pathname: string, prefix: string): { isCollection: bool
   if (cleanPath === prefix) {
     return { isCollection: true, id: null }
   }
+
   const matchPrefix = prefix === '/' ? '/' : `${prefix}/`
   if (!cleanPath.startsWith(matchPrefix)) {
     return { isCollection: false, id: null }
   }
+
   const rest = cleanPath.slice(matchPrefix.length)
   if (!rest || rest.includes('/')) {
     return { isCollection: false, id: null }
   }
+
   let decoded: string
+
   try {
     decoded = decodeURIComponent(rest)
   }
   catch {
     return { isCollection: false, id: null }
   }
+
   if (!SAFE_UPLOAD_ID_RE.test(decoded)) {
     return { isCollection: false, id: null }
   }
+
   return { isCollection: false, id: decoded }
 }
 
@@ -879,6 +955,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
 
   const defaultSafeStorageKey = (upload: TusUpload): string => {
     const rawFilename = upload.metadata.filename
+
     if (rawFilename) {
       try {
         const base = rawFilename.split(/[/\\]/).pop() ?? ''
@@ -889,18 +966,21 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         // Fall back to upload.id when client-supplied filename is unsafe.
       }
     }
+
     return upload.id
   }
 
   /** The upload as stored on the disk, or null when there is no disk that takes it. */
   const copyToStorage = async (upload: TusUpload): Promise<TusUpload | null> => {
     if (!options.storage) return null
+
     const key = options.storageKey
       ? options.storageKey(upload)
       : defaultSafeStorageKey(upload)
 
     if (typeof options.storage.putStream === 'function' && typeof store.readStream === 'function') {
       const stream = await store.readStream(upload.id)
+
       if (stream) {
         await options.storage.putStream(key, stream, {
           contentType: upload.metadata.filetype || upload.metadata['content-type'],
@@ -912,6 +992,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
 
     if (typeof options.storage.put === 'function' && typeof store.read === 'function') {
       const bytes = await store.read(upload.id)
+
       if (bytes) {
         await options.storage.put(key, bytes, {
           contentType: upload.metadata.filetype || upload.metadata['content-type'],
@@ -935,15 +1016,18 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
   const settleUpload = async (id: string, request: Request, known: TusUpload): Promise<TusUpload> => {
     let stored = unsettled.get(id) ?? null
     unsettled.set(id, stored)
+
     if (!stored) {
       const finalized = typeof store.finalize === 'function' ? await store.finalize(id) : known
       const copy = await copyToStorage(finalized)
       stored = { upload: copy ?? finalized, copied: copy !== null }
       unsettled.set(id, stored)
     }
+
     if (options.onUploadComplete) {
       await options.onUploadComplete(stored.upload, { request, store })
     }
+
     await store.settle?.(id, { copied: stored.copied })
     unsettled.delete(id)
     return stored.upload
@@ -970,9 +1054,11 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         'Tus-Extension': TUS_EXTENSIONS,
         'Tus-Checksum-Algorithm': TUS_CHECKSUM_ALGORITHM,
       })
+
       if (maxSize !== undefined) {
         headers.set('Tus-Max-Size', String(maxSize))
       }
+
       return new Response(null, { status: 204, headers })
     }
 
@@ -1001,10 +1087,12 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
             headers: baseTusHeaders(),
           })
         }
+
         const length = Number(rawLength.trim())
         if (!Number.isSafeInteger(length) || length < 0) {
           return new Response('Invalid Upload-Length', { status: 400, headers: baseTusHeaders() })
         }
+
         if (maxSize !== undefined && length > maxSize) {
           return new Response(`Upload exceeds maximum allowed size of ${maxSize} bytes`, {
             status: 413,
@@ -1059,6 +1147,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         if (!upload) {
           return new Response(null, { status: 404, headers: baseTusHeaders() })
         }
+
         if (now() > upload.expiresAt) {
           await dropExpired(upload)
           return new Response(null, { status: 410, headers: baseTusHeaders() })
@@ -1074,6 +1163,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
             return new Response(null, { status: 404, headers: baseTusHeaders() })
           }
         }
+
         const headers = baseTusHeaders({
           'Upload-Offset': String(upload.offset),
           'Upload-Length': String(upload.length),
@@ -1102,6 +1192,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
             headers: baseTusHeaders(),
           })
         }
+
         const requestOffset = Number(rawOffset.trim())
 
         return await runExclusive(requestLocks, id, async () => {
@@ -1109,10 +1200,12 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
           if (!existing) {
             return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
           }
+
           if (now() > existing.expiresAt) {
             await dropExpired(existing)
             return new Response('Upload expired', { status: 410, headers: baseTusHeaders() })
           }
+
           if (existing.offset !== requestOffset) {
             return new Response('Upload-Offset conflict', {
               status: 409,
@@ -1131,6 +1224,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
             : await readBoundedBody(request, remaining, Math.max(APPEND_BYTES, Math.ceil(existing.length / MAX_APPENDS)), async (bytes) => {
                 offset = (await store.append(id, offset, bytes)).offset
               })
+
           if (chunk === null) {
             return new Response('Upload chunk exceeds declared Upload-Length', {
               status: 409,
@@ -1164,9 +1258,11 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         return await runExclusive(requestLocks, id, async () => {
           const removed = await store.terminate(id)
           unsettled.delete(id)
+
           if (!removed) {
             return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
           }
+
           return new Response(null, { status: 204, headers: baseTusHeaders() })
         })
       }
@@ -1180,6 +1276,7 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
           headers: baseTusHeaders(),
         })
       }
+
       throw err
     }
   }

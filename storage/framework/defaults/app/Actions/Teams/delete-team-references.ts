@@ -13,6 +13,7 @@ export async function deleteTeamReferences(teamId: number): Promise<string[]> {
   })
   const policies = new Map<string, 'detach' | 'delete'>()
   const appTables = new Set<string>()
+
   for (const [name, definition] of Object.entries<GdprModelDefinition>(models)) {
     const table = gdprTableName(name, definition).toLowerCase()
     if (origins[name] === 'app')
@@ -31,21 +32,25 @@ export async function deleteTeamReferences(teamId: number): Promise<string[]> {
     for (const reference of references) {
       if (reference.toTable.toLowerCase() !== parent.toLowerCase())
         continue
+
       const name = reference.fromTable.toLowerCase()
       const table = quote(reference.fromTable)
       const column = quote(reference.fromColumn)
       const scope = `${column} IN (SELECT ${quote(reference.toColumn)} FROM ${quote(parent)} WHERE ${parentScope})`
       const policy = appTables.has(name) ? undefined : policies.get(name)
+
       if (!policy || ancestors.has(name)) {
         const rows = await db.unsafe(`SELECT 1 FROM ${table} WHERE ${scope} LIMIT 1`, [teamId]).execute()
         if (rows.length > 0)
           blockers.add(reference.fromTable)
         continue
       }
+
       if (policy === 'detach') {
         await db.unsafe(`UPDATE ${table} SET ${column} = NULL WHERE ${scope}`, [teamId]).execute()
         continue
       }
+
       await clearChildren(reference.fromTable, scope, new Set([...ancestors, name]))
       if (!blockers.size)
         await db.unsafe(`DELETE FROM ${table} WHERE ${scope}`, [teamId]).execute()

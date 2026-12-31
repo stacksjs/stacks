@@ -49,6 +49,7 @@ export function workerSnapshotState(snapshot: WorkerSnapshot, now: number = Date
     return { ...snapshot, worker: { ...snapshot.worker, status: 'stopped' }, activeJobs: 0,
       metrics: { ...snapshot.metrics, throughputPerMinute: 0, averageDuration: 0 } }
   }
+
   return snapshot
 }
 

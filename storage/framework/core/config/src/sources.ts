@@ -191,6 +191,7 @@ export function registerBundledConfig(config: BundledConfig): void {
   if (scope[OVERRIDES_READY_KEY]) {
     throw new Error('Config has already loaded from config/ on disk, so the bundled config would be ignored. Register it before anything imports @stacksjs/config.')
   }
+
   scope[BUNDLED_KEY] = config
 }
 
@@ -224,9 +225,11 @@ export function recordConfigSource(source: ConfigSource): void {
 export function describeConfigSource(source: ConfigSource): string {
   if (source.from === 'skipped') return 'config: not loaded (SKIP_CONFIG_LOADING), framework defaults throughout'
   if (source.from === 'cache') return `config: ${source.loaded.length} section(s) loaded from config cache`
+
   const where = source.from === 'bundled' ? 'compiled into the app' : `from ${source.root ?? '.'}/config`
   const failed = source.failed.length ? `; failed: ${source.failed.map(file => `${file.name}.ts (${file.error})`).join(', ')}` : ''
   if (!source.loaded.length) return `config: no config/*.ts ${source.from === 'bundled' ? 'compiled into the app' : `under ${source.root ?? '.'}`}, framework defaults throughout${failed}`
+
   const app = source.app?.length ? `; app namespaces: ${source.app.map(name => `config.${name}`).join(', ')}` : ''
   return `config: ${source.loaded.map(name => `${name}.ts`).join(', ')} ${where}${app}; framework defaults for the rest${failed}`
 }

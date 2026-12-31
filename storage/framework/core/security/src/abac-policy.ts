@@ -33,8 +33,10 @@ export function evaluateAbacPolicy(context: AbacContext, rules: readonly AbacRul
     if (!rule.actions.includes('*') && !rule.actions.includes(context.action)) {
       continue
     }
+
     evaluated += 1
     let matched = false
+
     try {
       matched = Boolean(rule.condition(context))
     }
@@ -49,8 +51,10 @@ export function evaluateAbacPolicy(context: AbacContext, rules: readonly AbacRul
           reason: rule.description ?? `Deny rule ${rule.id} evaluation failed closed.`,
         }
       }
+
       matched = false
     }
+
     if (!matched) continue
 
     if (rule.effect === 'deny') {
@@ -62,6 +66,7 @@ export function evaluateAbacPolicy(context: AbacContext, rules: readonly AbacRul
         reason: rule.description ?? `Explicitly denied by ABAC rule ${rule.id}`,
       }
     }
+
     if (!firstAllow) {
       firstAllow = rule
     }

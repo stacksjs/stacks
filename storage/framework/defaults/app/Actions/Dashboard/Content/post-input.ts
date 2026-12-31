@@ -56,10 +56,12 @@ function ids(value: unknown, field: string): number[] | undefined | { message: s
 
   const values = Array.isArray(value) ? value : [value]
   const unique = new Set<number>()
+
   for (const entry of values) {
     const id = positiveIdOrNull(entry)
     if (!id)
       return { message: `Invalid ${field} id.` }
+
     unique.add(id)
     if (unique.size > 50)
       return { message: `Select at most 50 distinct ${field} IDs.` }
@@ -75,6 +77,7 @@ export function invalidPostContent(payload: PostPayload): string | null {
     return 'Content must be between 10 and 100000 characters.'
   if (payload.excerpt && (payload.excerpt.trim().length < 10 || payload.excerpt.length > 500))
     return 'Excerpt must be between 10 and 500 characters when provided.'
+
   if (payload.poster) {
     try {
       const url = new URL(payload.poster)
@@ -173,11 +176,13 @@ export function postPayload(request: RequestInstance): PostPayload | { message: 
     if (value != null && typeof value !== 'string')
       return { message: `${field} must be text.` }
   }
+
   const status = request.get('status')
   if (status !== undefined && (typeof status !== 'string' || !['draft', 'published', 'archived'].includes(status.trim().toLowerCase())))
     return { message: 'Status must be draft, published or archived.' }
 
   let featured: boolean
+
   try {
     const value = request.get('featured')
     featured = parseBooleanInput(value === undefined ? request.get('is_featured') : value, 'Featured') ?? false
@@ -185,6 +190,7 @@ export function postPayload(request: RequestInstance): PostPayload | { message: 
   catch (error) {
     if (error instanceof InputValidationError)
       return { message: error.message }
+
     throw error
   }
 
@@ -196,6 +202,7 @@ export function postPayload(request: RequestInstance): PostPayload | { message: 
   const categoryIds = ids(request.get('categoryIds') ?? request.get('category_ids'), 'category')
   if (categoryIds && 'message' in categoryIds)
     return categoryIds
+
   const tagIds = ids(request.get('tagIds') ?? request.get('tag_ids'), 'tag')
   if (tagIds && 'message' in tagIds)
     return tagIds

@@ -51,6 +51,7 @@ export function useAsyncState<T>(
       clearTimeout(delayTimer)
       delayTimer = null
     }
+
     if (resolvePendingDelay !== null) {
       const resolve = resolvePendingDelay
       resolvePendingDelay = null
@@ -91,6 +92,7 @@ export function useAsyncState<T>(
       const result = typeof promise === 'function' ? await promise() : await promise
       if (disposed || currentGen !== generation)
         return state.value
+
       state.value = result
       isReady.value = true
       return result
@@ -98,10 +100,13 @@ export function useAsyncState<T>(
     catch (e) {
       if (disposed || currentGen !== generation)
         return state.value
+
       error.value = e
+
       if (onError) {
         onError(e)
       }
+
       return state.value
     }
     finally {

@@ -87,6 +87,7 @@ export function createPersistentSseRingBuffer(
       const list = kv.get<PersistentSseEvent<TData>[]>(namespace, tenantKey(tenantId), nowMs) ?? []
       if (!afterEventId)
         return list
+
       const idx = list.findIndex(item => item.id === afterEventId)
       return idx === -1 ? list : list.slice(idx + 1)
     },

@@ -26,6 +26,7 @@ import { findOrCreate } from './store'
  */
 export async function fetchTagById(id: number): Promise<TaggableTable | undefined> {
   const db = await getDb()
+
   try {
     const result = await db
       .selectFrom('taggables')
@@ -55,6 +56,7 @@ export async function fetchTagById(id: number): Promise<TaggableTable | undefine
  */
 export async function fetchTags(): Promise<TaggableTable[]> {
   const db = await getDb()
+
   try {
     return await db
       .selectFrom('taggables')
@@ -108,6 +110,7 @@ export async function firstOrCreate(
  */
 export async function countTaggedPosts(taggableType: string): Promise<number> {
   const db = await getDb()
+
   try {
     const result = await db
       .selectFrom(cmsTableRef('taggable_models'))
@@ -132,6 +135,7 @@ export async function countTaggedPosts(taggableType: string): Promise<number> {
  */
 export async function countTotalTags(): Promise<number> {
   const db = await getDb()
+
   try {
     const result = await db
       .selectFrom('taggables')
@@ -156,6 +160,7 @@ export async function countTotalTags(): Promise<number> {
  */
 export async function findMostUsedTag(taggableType?: string): Promise<{ name: string, count: number } | null> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     const tagsTable = cmsTable('tags')
     const pivotTable = cmsTable('taggable_models')
@@ -197,6 +202,7 @@ export async function findMostUsedTag(taggableType?: string): Promise<{ name: st
  */
 export async function findLeastUsedTag(): Promise<{ name: string, count: number } | null> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     const tagsTable = cmsTable('tags')
     const pivotTable = cmsTable('taggable_models')
@@ -233,6 +239,7 @@ export async function findLeastUsedTag(): Promise<{ name: string, count: number 
  */
 export async function fetchTagsWithPostCounts(): Promise<Array<{ name: string, postCount: number }>> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     const tagsTable = cmsTable('tags')
     const pivotTable = cmsTable('taggable_models')
@@ -266,6 +273,7 @@ export async function fetchTagsWithPostCounts(): Promise<Array<{ name: string, p
  */
 export async function fetchTagDistribution(): Promise<Array<{ name: string, count: number, percentage: number }>> {
   const { db, sql } = await getDatabaseRuntime()
+
   try {
     const tagsTable = cmsTable('tags')
     const pivotTable = cmsTable('taggable_models')

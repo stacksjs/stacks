@@ -51,6 +51,7 @@ export function createVoiceAccessToken(options: VoiceAccessTokenOptions): string
   const voiceGrant: Record<string, unknown> = {
     incoming: { allow: options.incomingAllow !== false },
   }
+
   if (options.outgoingApplicationSid) {
     voiceGrant.outgoing = { application_sid: options.outgoingApplicationSid }
   }

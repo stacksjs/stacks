@@ -22,8 +22,10 @@ function https(value: string): URL {
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.username || url.password || url.hash)
     throw new TypeError('Enterprise OIDC requires HTTPS URLs without credentials or fragments.')
+
   return url
 }
+
 function options(config: EnterpriseOidcConfig) {
   const transport = config.fetch ?? fetch
   return { [oauth.customFetch]: async (url: string, init: RequestInit) => {
@@ -35,7 +37,9 @@ function options(config: EnterpriseOidcConfig) {
 
 function verifyEndpoint(endpoint: string | undefined, approved: string | undefined, issuerOrigin: string) {
   if (!endpoint) throw new TypeError('OIDC discovery is missing a required endpoint.')
+
   const url = https(endpoint)
+
   if (approved !== undefined) {
     if (endpoint !== approved) throw new TypeError('OIDC discovery does not match the approved endpoint.')
   }
@@ -48,6 +52,7 @@ async function provider(config: EnterpriseOidcConfig) {
   const issuer = https(config.issuer)
   https(config.redirectUri)
   if (!config.clientId || !config.clientSecret) throw new TypeError('OIDC client configuration is missing.')
+
   const requestOptions = options(config)
   const metadata = await oauth.processDiscoveryResponse(issuer, await oauth.discoveryRequest(issuer, { ...requestOptions, algorithm: 'oidc' }))
   const approved = config.approvedEndpoints
@@ -84,6 +89,7 @@ export async function verifyEnterpriseOidcCallback(config: EnterpriseOidcConfig,
   const expected = new URL(config.redirectUri)
   if (callback.origin !== expected.origin || callback.pathname !== expected.pathname)
     throw new TypeError('OIDC callback does not match the registered redirect URI.')
+
   const { metadata, client, requestOptions } = await provider(config)
   const params = oauth.validateAuthResponse(metadata, client, callback, challenge.state)
   const response = await oauth.authorizationCodeGrantRequest(metadata, client, oauth.ClientSecretPost(config.clientSecret), params, config.redirectUri, challenge.verifier, requestOptions)
@@ -91,5 +97,6 @@ export async function verifyEnterpriseOidcCallback(config: EnterpriseOidcConfig,
   await oauth.validateApplicationLevelSignature(metadata, response, requestOptions)
   const claims = oauth.getValidatedIdTokenClaims(result)
   if (!claims?.sub || claims.iss !== config.issuer) throw new TypeError('OIDC identity is missing.')
+
   return { issuer: claims.iss, subject: claims.sub, email: typeof claims.email === 'string' ? claims.email : null, emailVerified: claims.email_verified === true }
 }

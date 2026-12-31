@@ -69,9 +69,11 @@ function parsePromoBoundary(value: string | number | Date | null | undefined, bo
     return value.getTime()
   if (typeof value === 'number')
     return Number.isFinite(value) ? (Math.abs(value) < 1e12 ? value * 1000 : value) : Number.NaN
+
   const text = String(value).trim()
   if (!text)
     return Number.NaN
+
   if (/^\d+$/.test(text)) {
     const n = Number(text)
     return Math.abs(n) < 1e12 ? n * 1000 : n
@@ -80,6 +82,7 @@ function parsePromoBoundary(value: string | number | Date | null | undefined, bo
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
     if (!isCalendarDate(text))
       return bound === 'start' ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER
+
     return bound === 'start' ? zonedTimeToUtc(text, timeZone).valueOf() : zonedTimeToUtc(addDays(text, 1), timeZone).valueOf() - 1
   }
   // SQL space-separated timestamps (`YYYY-MM-DD HH:MM:SS`) are UTC, never local server TZ.
@@ -87,6 +90,7 @@ function parsePromoBoundary(value: string | number | Date | null | undefined, bo
     return Date.parse(`${text.replace(' ', 'T')}Z`)
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
     return Date.parse(`${text}Z`)
+
   return Date.parse(text)
 }
 

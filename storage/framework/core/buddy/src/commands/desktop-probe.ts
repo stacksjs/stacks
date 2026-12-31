@@ -44,11 +44,13 @@ export function desktopProbeFlags(options: DesktopProbeOptions): string[] {
     ['instances', 'instances'],
     ['timeout', 'timeout'],
   ]
+
   for (const [key, flag] of valued) {
     const value = options[key]
     if (value !== undefined && value !== '' && typeof value !== 'boolean')
       flags.push(`--${flag}=${value}`)
   }
+
   return flags
 }
 

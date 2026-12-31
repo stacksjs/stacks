@@ -71,10 +71,12 @@ function hmacBase64(keyBase64: string, data: string): string {
 /** Case-insensitive header lookup, returning `''` for anything absent. */
 function header(headers: Record<string, string | undefined>, name: string): string {
   const wanted = name.toLowerCase()
+
   for (const [key, value] of Object.entries(headers)) {
     if (key.toLowerCase() === wanted)
       return value ?? ''
   }
+
   return ''
 }
 
@@ -109,6 +111,7 @@ export function canonicalizedResource(account: string, url: string | URL): strin
   const parsed = typeof url === 'string' ? new URL(url) : url
 
   const grouped = new Map<string, string[]>()
+
   for (const [name, value] of parsed.searchParams) {
     const key = name.toLowerCase()
     const existing = grouped.get(key)

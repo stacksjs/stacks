@@ -36,18 +36,22 @@ export function parsePeerStartupOptions(args: readonly string[]): PeerStartupOpt
 
   for (const argument of args) {
     if (argument === '--') continue
+
     if (argument.startsWith('--runs=')) {
       runs = Number(argument.slice('--runs='.length))
       continue
     }
+
     if (argument.startsWith('--targets=')) {
       targetIds = argument.slice('--targets='.length).split(',')
       continue
     }
+
     if (argument.startsWith('--output=')) {
       output = argument.slice('--output='.length)
       continue
     }
+
     throw new Error(`Unknown peer startup benchmark option: ${argument}`)
   }
 
@@ -65,14 +69,17 @@ export function parsePeerStartupOptions(args: readonly string[]): PeerStartupOpt
   const targets = targetIds.map((id) => {
     const target = targetById(id)
     if (!target) throw new Error(`Unknown peer startup target: ${id}`)
+
     return target
   })
+
   return { output, runs, targets }
 }
 
 export function peerStartupSchedule(targets: readonly Target[], runs: number): ScheduledPeerSample[] {
   if (!Number.isSafeInteger(runs) || runs < MIN_PEER_STARTUP_RUNS)
     throw new Error(`runs must be an integer of at least ${MIN_PEER_STARTUP_RUNS}, received ${runs}`)
+
   return Array.from({ length: runs }, (_, run) => balancedTargetOrder(targets, run, runs)
     .map((target, order) => ({ order, run, target }))).flat()
 }

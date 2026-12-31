@@ -76,9 +76,11 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         timestamp: item.timestamp,
       }))
     }
+
     const list = buffers.get(tenantId) ?? []
     if (!afterEventId)
       return [...list]
+
     const idx = list.findIndex(item => item.id === afterEventId)
     return idx === -1 ? [...list] : list.slice(idx + 1)
   }
@@ -86,6 +88,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
   function publish(tenantId: string, event: string, data: unknown): SseEventMessage {
     const safeData = options.sanitizePayload ? options.sanitizePayload(data) : data
     let msg: SseEventMessage
+
     if (options.persistence) {
       const persisted = options.persistence.append(tenantId, event, safeData)
       msg = {
@@ -110,15 +113,18 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
       if (buffers.has(tenantId))
         buffers.delete(tenantId)
       buffers.set(tenantId, buf)
+
       while (buffers.size > maxTenants) {
         const oldestKey = buffers.keys().next().value
         if (oldestKey === undefined) break
+
         buffers.delete(oldestKey)
       }
     }
 
     const frame = formatSseFrame(msg)
     const subs = subscribers.get(tenantId)
+
     if (subs) {
       for (const sub of [...subs]) {
         try {
@@ -129,6 +135,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         }
       }
     }
+
     return msg
   }
 
@@ -137,22 +144,26 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
     const targetSets = closeOpts.tenantId !== undefined
       ? [subscribers.get(closeOpts.tenantId)].filter((s): s is Set<SseSubscriber> => Boolean(s))
       : [...subscribers.values()]
+
     for (const set of targetSets) {
       for (const sub of [...set]) {
         if (sub.userId !== userId)
           continue
         if (closeOpts.tokenId !== undefined && sub.tokenId !== closeOpts.tokenId)
           continue
+
         sub.close()
         closed += 1
       }
     }
+
     return closed
   }
 
   function subscriberCount(tenantId?: string): number {
     if (tenantId !== undefined)
       return subscribers.get(tenantId)?.size ?? 0
+
     let total = 0
     for (const set of subscribers.values())
       total += set.size
@@ -186,21 +197,26 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         clearInterval(heartbeatTimer)
         heartbeatTimer = null
       }
+
       if (maxDurationTimer) {
         clearTimeout(maxDurationTimer)
         maxDurationTimer = null
       }
+
       if (abortHandler && opts.signal) {
         opts.signal.removeEventListener('abort', abortHandler)
         abortHandler = null
       }
+
       if (registered) {
         const set = subscribers.get(tenantId)
+
         if (set) {
           set.delete(registered)
           if (set.size === 0)
             subscribers.delete(tenantId)
         }
+
         registered = null
       }
     }
@@ -212,6 +228,7 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
         }
         const close = (): void => {
           cleanup()
+
           try {
             controller.close()
           }
@@ -232,13 +249,16 @@ export function createSseChannelHub(options: SseHubOptions = {}): SseChannelHub 
           close,
         }
         let set = subscribers.get(tenantId)
+
         if (!set) {
           set = new Set<SseSubscriber>()
           subscribers.set(tenantId, set)
         }
+
         set.add(registered)
 
         send(`retry: 5000\n: connected tenant=${safeTenantLabel}\n\n`)
+
         if (opts.lastEventId) {
           for (const missed of recentEvents(tenantId, opts.lastEventId))
             send(formatSseFrame(missed))

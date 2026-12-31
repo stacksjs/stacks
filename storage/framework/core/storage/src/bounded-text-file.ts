@@ -35,6 +35,7 @@ export async function readBoundedBytes(path: string, options: BoundedTextFileOpt
     throw new BoundedTextFileError('UNSUPPORTED_PLATFORM', 'Bounded file reads require O_NOFOLLOW and O_NONBLOCK support')
 
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+
   try {
     const stat = await file.stat()
     if (!stat.isFile())
@@ -45,17 +46,21 @@ export async function readBoundedBytes(path: string, options: BoundedTextFileOpt
     const hardCap = maxBytes + 1
     let bytes = new Uint8Array(Math.min(Math.max(stat.size + 1, 1), hardCap))
     let length = 0
+
     while (true) {
       if (length === bytes.length) {
         if (length >= hardCap)
           throw new BoundedTextFileError('FILE_TOO_LARGE', `File exceeds ${maxBytes} bytes`)
+
         const grown = new Uint8Array(Math.min(Math.max(bytes.length * 2, 4096), hardCap))
         grown.set(bytes)
         bytes = grown
       }
+
       const { bytesRead } = await file.read(bytes, length, bytes.length - length, null)
       if (bytesRead === 0)
         break
+
       length += bytesRead
       if (length > maxBytes)
         throw new BoundedTextFileError('FILE_TOO_LARGE', `File exceeds ${maxBytes} bytes`)
@@ -78,6 +83,7 @@ export async function readBoundedBytes(path: string, options: BoundedTextFileOpt
  */
 export async function readBoundedTextFile(path: string, options: BoundedTextFileOptions): Promise<string> {
   const bytes = await readBoundedBytes(path, options)
+
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   }

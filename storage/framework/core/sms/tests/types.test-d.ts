@@ -68,6 +68,7 @@ type _NormalReply = Expect<Equal<typeof _normalReply, null>>
 
 // classifySmsIntent narrows keyword when intent !== 'message' and accepts readonly lists
 const _classified = classifySmsIntent('STOP', { optOut: ['STOP'] as const })
+
 if (_classified.intent !== 'message') {
   type _Kw = Expect<Equal<typeof _classified.keyword, string>>
   const _kwCheck: _Kw = true

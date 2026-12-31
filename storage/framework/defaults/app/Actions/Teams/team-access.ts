@@ -18,10 +18,13 @@ export async function refuseUnlessTeamManager(request: RequestInstance): Promise
   const teamId = parsePositiveId(request.getParam('id'))
   if (!teamId)
     return response.json({ message: 'Team not found.' }, 404)
+
   const user = await authenticatedUser(request)
   if (!user?.id)
     return response.json({ message: 'Unauthenticated.' }, 401)
+
   let member: { role: string } | undefined
+
   try {
     member = await db
       .selectFrom('team_members')
@@ -34,9 +37,11 @@ export async function refuseUnlessTeamManager(request: RequestInstance): Promise
   catch (error) {
     return teamOperationalError(error, 'The team could not be checked.', 'refuseUnlessTeamManager')
   }
+
   if (!member)
     return response.json({ message: 'Team not found.' }, 404)
   if (!teamManagerRoles().includes(String(member.role)))
     return response.json({ message: `Only the team's ${teamManagerRoles().join(' and ')} members can manage its people.` }, 403)
+
   return null
 }

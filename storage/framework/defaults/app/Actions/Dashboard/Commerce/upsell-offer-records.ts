@@ -98,6 +98,7 @@ export function parseIdList(raw: unknown): number[] {
     return [...new Set(raw.map(Number).filter(n => Number.isSafeInteger(n) && n > 0))]
   if (typeof raw !== 'string' || raw.trim() === '')
     return []
+
   try {
     return parseIdList(JSON.parse(raw))
   }
@@ -122,6 +123,7 @@ export function upsellState(row: Record<string, unknown>, now: string): UpsellSt
     return 'scheduled'
   if (row.ends_at && promotionTimestamp(row.ends_at, 'ends_at') < now)
     return 'ended'
+
   return 'running'
 }
 
@@ -164,8 +166,10 @@ export function normalizeUpsellOfferRecord(
 /** Funnel counts from `(status, rows, amount, units)` groups of one offer's responses. */
 export function statsFrom(groups: ReadonlyArray<{ status: string, rows: number, amount: number, units: number }>): UpsellStats {
   const stats = emptyUpsellStats()
+
   for (const group of groups) {
     stats.views += group.rows
+
     if (group.status === 'accepted') {
       stats.accepted += group.rows
       stats.revenue += group.amount
@@ -181,6 +185,7 @@ export function statsFrom(groups: ReadonlyArray<{ status: string, rows: number, 
       stats.failed += group.rows
     }
   }
+
   stats.conversionRate = stats.views ? stats.accepted / stats.views : 0
   return stats
 }
@@ -277,5 +282,6 @@ export function upsellWriteData(payload: UpsellWritePayload): UpsellWriteResult 
 
   if (Object.keys(errors).length > 0)
     return { ok: false, errors }
+
   return { ok: true, data, productIds: [...new Set([...productIds, ...triggers])] }
 }

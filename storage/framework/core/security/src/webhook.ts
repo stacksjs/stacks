@@ -81,10 +81,12 @@ export interface VerifyWebhookOptions {
 export function timingSafeStringEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a, 'utf8')
   const bufB = Buffer.from(b, 'utf8')
+
   if (bufA.length !== bufB.length) {
     timingSafeEqual(bufA, bufA)
     return false
   }
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -115,6 +117,7 @@ function hexToBuffer(hex: string): Buffer {
   // Validate hex chars before decoding so we can fail loudly on garbage.
   if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0)
     throw new InvalidWebhookSignature('Signature is not valid hex', 'malformed')
+
   return Buffer.from(hex, 'hex')
 }
 
@@ -125,9 +128,11 @@ function base64ToBuffer(b64: string, label = 'Signature'): Buffer {
   const trimmed = b64.trim()
   if (!trimmed || !/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed) || trimmed.length % 4 === 1)
     throw new InvalidWebhookSignature(`${label} is not valid base64`, 'malformed')
+
   const buf = Buffer.from(trimmed, 'base64')
   if (buf.length === 0)
     throw new InvalidWebhookSignature(`${label} is not valid base64`, 'malformed')
+
   return buf
 }
 
@@ -150,6 +155,7 @@ function bufferEquals(a: Buffer, b: Buffer): boolean {
     timingSafeEqual(a, a)
     return false
   }
+
   return timingSafeEqual(a, b)
 }
 
@@ -179,6 +185,7 @@ function parseTimestampedSignature(header: string, label: string): { timestamp: 
     const idx = part.indexOf('=')
     if (idx === -1)
       continue
+
     const key = part.slice(0, idx).trim()
     const value = part.slice(idx + 1).trim()
     if (key === 't')
@@ -203,6 +210,7 @@ function resolveToleranceSeconds(value: number | undefined): number {
   const tolerance = value ?? 300
   if (!Number.isFinite(tolerance) || tolerance < 0)
     throw new RangeError('toleranceSeconds must be a non-negative finite number')
+
   return tolerance
 }
 
@@ -235,6 +243,7 @@ function verifyTimestampedSignature(
 
   for (const sig of signatures) {
     let candidate: Buffer
+
     try {
       candidate = hexToBuffer(sig)
     }
@@ -242,6 +251,7 @@ function verifyTimestampedSignature(
       // Skip a malformed v1 entry — there may be several, and another may match.
       continue
     }
+
     if (bufferEquals(expected, candidate))
       return true
   }
@@ -332,9 +342,11 @@ export function signWebhook(
   const secrets = (Array.isArray(secret) ? secret : [secret]).filter(value => typeof value === 'string' && value.length > 0)
   if (!secrets.length)
     throw new InvalidWebhookSignature('Webhook signing secret is empty', 'missing')
+
   const timestamp = options.timestamp ?? Math.floor(Date.now() / 1000)
   if (!Number.isInteger(timestamp) || timestamp < 0)
     throw new InvalidWebhookSignature('Webhook timestamp must be whole unix seconds', 'malformed')
+
   const signedPayload = typeof body === 'string'
     ? `${timestamp}.${body}`
     : Buffer.concat([Buffer.from(`${timestamp}.`, 'utf8'), body])
@@ -415,6 +427,7 @@ export function verifyHmac(
   // while rejecting mismatched algorithm prefixes (e.g. `md5=...` when expecting `sha256`).
   const eq = signatureHeader.indexOf('=')
   let hex = signatureHeader
+
   if (eq !== -1 && /^[a-z0-9]+$/i.test(signatureHeader.slice(0, eq))) {
     const prefix = signatureHeader.slice(0, eq).toLowerCase()
     if (prefix !== algorithm.toLowerCase()) {
@@ -423,6 +436,7 @@ export function verifyHmac(
         'malformed',
       )
     }
+
     hex = signatureHeader.slice(eq + 1)
   }
 
@@ -486,6 +500,7 @@ export function verifyLinear(
 
   // Replay guard: check explicit options.timestamp or payload's webhookTimestamp if present.
   let rawTimestamp: unknown = options.timestamp
+
   if (rawTimestamp === undefined) {
     try {
       const text = typeof payload === 'string' ? payload : payload.toString('utf8')
@@ -611,10 +626,12 @@ export function verifySvix(
 
   const entries = headers.signature.trim().split(/\s+/).filter(Boolean)
   const v1Candidates: string[] = []
+
   for (const entry of entries) {
     const commaIdx = entry.indexOf(',')
     if (commaIdx === -1)
       continue
+
     const version = entry.slice(0, commaIdx)
     const sig = entry.slice(commaIdx + 1)
     if (version === 'v1' && sig.length > 0)
@@ -626,12 +643,14 @@ export function verifySvix(
 
   for (const candidateB64 of v1Candidates) {
     let candidate: Buffer
+
     try {
       candidate = base64ToBuffer(candidateB64, 'Svix signature')
     }
     catch {
       continue
     }
+
     if (bufferEquals(expected, candidate))
       return true
   }
@@ -682,13 +701,16 @@ export function verifyMeta(
     throw new InvalidWebhookSignature('Meta webhook secret is empty', 'missing')
   if (!signatureHeader)
     throw new InvalidWebhookSignature('X-Hub-Signature-256 header is missing', 'missing')
+
   const prefix = 'sha256='
   if (!signatureHeader.startsWith(prefix))
     throw new InvalidWebhookSignature('X-Hub-Signature-256 has wrong algorithm prefix', 'malformed')
+
   const provided = hexToBuffer(signatureHeader.slice(prefix.length))
   const expected = hmac(secret, body, 'sha256')
   if (!bufferEquals(expected, provided))
     throw new InvalidWebhookSignature('Meta webhook signature did not match', 'mismatch')
+
   return true
 }
 
@@ -714,8 +736,10 @@ export function verifyTwilio(
 
   const provided = base64ToBuffer(signatureHeader, 'X-Twilio-Signature')
   let data = url
+
   for (const key of Object.keys(params).sort()) {
     const val = params[key]
+
     if (Array.isArray(val)) {
       for (const entry of val)
         data += `${key}${entry}`
@@ -724,9 +748,11 @@ export function verifyTwilio(
       data += `${key}${val}`
     }
   }
+
   const expected = hmac(authToken, data, 'sha1')
   if (!bufferEquals(expected, provided))
     throw new InvalidWebhookSignature('Twilio webhook signature did not match', 'mismatch')
+
   return true
 }
 
@@ -744,6 +770,7 @@ export function verifyEd25519Signature(
 ): boolean {
   if (!publicKeyPemOrHex || !signatureHexOrBase64)
     return false
+
   try {
     const key = publicKeyPemOrHex.includes('BEGIN PUBLIC KEY')
       ? createPublicKey(publicKeyPemOrHex)
@@ -778,22 +805,27 @@ export function verifyDiscord(
     throw new InvalidWebhookSignature('Discord public key is empty', 'missing')
   if (!signatureHex)
     throw new InvalidWebhookSignature('X-Signature-Ed25519 header is missing', 'missing')
+
   const tsStr = String(timestampHeader ?? '').trim()
   if (!tsStr)
     throw new InvalidWebhookSignature('X-Signature-Timestamp header is missing', 'missing')
+
   if (options.toleranceSeconds !== undefined) {
     if (!/^\d+$/.test(tsStr))
       throw new InvalidWebhookSignature('X-Signature-Timestamp header is malformed', 'malformed')
+
     const tolerance = resolveToleranceSeconds(options.toleranceSeconds)
     const nowSec = Math.floor((options.now ?? Date.now()) / 1000)
     if (Math.abs(nowSec - Number.parseInt(tsStr, 10)) > tolerance)
       throw new InvalidWebhookSignature('Discord webhook timestamp is outside tolerance window', 'expired')
   }
+
   const signed = typeof body === 'string'
     ? Buffer.from(`${tsStr}${body}`, 'utf8')
     : Buffer.concat([Buffer.from(tsStr, 'utf8'), body])
   if (!verifyEd25519Signature(publicKeyHex, signed, signatureHex, 'hex'))
     throw new InvalidWebhookSignature('Discord webhook signature did not match', 'mismatch')
+
   return true
 }
 

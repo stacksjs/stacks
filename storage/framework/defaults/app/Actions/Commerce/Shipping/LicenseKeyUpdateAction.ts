@@ -14,6 +14,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'License key')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
@@ -29,6 +30,7 @@ export default new Action({
     catch (error) {
       if (error instanceof shippings.licenses.LicenseKeyInputError)
         return response.json({ message: error.message }, 422)
+
       throw error
     }
   },

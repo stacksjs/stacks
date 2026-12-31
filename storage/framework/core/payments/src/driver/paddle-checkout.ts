@@ -72,12 +72,15 @@ function text(status: number, message: string): Response {
  */
 export async function servePaddleCheckout(request: Request, driver?: PaymentDriver): Promise<Response> {
   let payments = driver
+
   if (!payments) {
     const { paymentDriver } = await import('./index')
     payments = paymentDriver()
   }
+
   if (!(payments instanceof PaddleDriver))
     return text(404, 'Not found.')
+
   const token = payments.clientToken
   if (!token)
     return text(503, 'Checkout is not set up: set PADDLE_CLIENT_TOKEN, a client-side token from Paddle.')
@@ -87,6 +90,7 @@ export async function servePaddleCheckout(request: Request, driver?: PaymentDriv
     return text(400, 'This link does not name a checkout.')
 
   let successUrl: string | null
+
   try {
     successUrl = await payments.checkoutSuccessUrl(transactionId)
   }
@@ -95,6 +99,7 @@ export async function servePaddleCheckout(request: Request, driver?: PaymentDriv
       return text(error.status === 404 ? 404 : 502, error.status === 404 ? 'This checkout does not exist.' : 'Checkout is unavailable right now. Try again in a moment.')
     if (error instanceof TypeError)
       return text(400, 'This checkout cannot be opened here.')
+
     throw error
   }
 

@@ -132,6 +132,7 @@ export function resolveNamedConnection(name: string, options: NamedConnectionOpt
     throw new NamedConnectionError(`[database] Connection "${name}" has driver "${String(options.driver)}"; named connections support: ${[...DRIVERS].join(', ')}.`)
 
   const database = options.database ?? options.path
+
   if (options.driver === 'sqlite') {
     if (!database)
       throw new NamedConnectionError(`[database] SQLite connection "${name}" needs a \`database\` (file path).`)
@@ -152,16 +153,19 @@ export function resolveNamedConnection(name: string, options: NamedConnectionOpt
 export function namedConnections(): Record<string, ResolvedNamedConnection> {
   const entries = source?.connections() ?? {}
   const named: Record<string, ResolvedNamedConnection> = {}
+
   for (const [name, value] of Object.entries(entries)) {
     if (isNamedConnectionEntry(name, value))
       named[name] = resolveNamedConnection(name, value)
   }
+
   return named
 }
 
 /** One named connection's validated config. Throws for an unknown name. */
 export function namedConnectionConfig(name: string): ResolvedNamedConnection {
   const value = source?.connections()?.[name]
+
   if (!isNamedConnectionEntry(name, value)) {
     const known = Object.keys(namedConnections())
     throw new NamedConnectionError(
@@ -170,6 +174,7 @@ export function namedConnectionConfig(name: string): ResolvedNamedConnection {
         : `[database] No named connection "${name}" in config/database.ts${known.length ? ` (defined: ${known.join(', ')})` : ''}.`,
     )
   }
+
   return resolveNamedConnection(name, value)
 }
 
@@ -208,6 +213,7 @@ function stripLiterals(statement: string): string {
       out += ' '
       if (nl === -1)
         break
+
       i = nl + 1
       continue
     }
@@ -218,6 +224,7 @@ function stripLiterals(statement: string): string {
       out += ' '
       if (end === -1)
         break
+
       i = end + 2
       continue
     }
@@ -226,20 +233,25 @@ function stripLiterals(statement: string): string {
     if (ch === '\'') {
       out += '\'\''
       i += 1
+
       while (i < len) {
         const c = statement[i]!
+
         if (c === '\\' && i + 1 < len) {
           i += 2
           continue
         }
+
         if (c === '\'') {
           if (statement[i + 1] === '\'') {
             i += 2
             continue
           }
+
           i += 1
           break
         }
+
         i += 1
       }
       continue
@@ -249,16 +261,20 @@ function stripLiterals(statement: string): string {
     if (ch === '"') {
       out += '""'
       i += 1
+
       while (i < len) {
         const c = statement[i]!
+
         if (c === '"') {
           if (statement[i + 1] === '"') {
             i += 2
             continue
           }
+
           i += 1
           break
         }
+
         i += 1
       }
       continue
@@ -268,16 +284,20 @@ function stripLiterals(statement: string): string {
     if (ch === '`') {
       out += '``'
       i += 1
+
       while (i < len) {
         const c = statement[i]!
+
         if (c === '`') {
           if (statement[i + 1] === '`') {
             i += 2
             continue
           }
+
           i += 1
           break
         }
+
         i += 1
       }
       continue
@@ -286,12 +306,14 @@ function stripLiterals(statement: string): string {
     // PostgreSQL dollar-quoted literal: $tag$...$tag$
     if (ch === '$') {
       const match = /^\$[A-Za-z_0-9]*\$/.exec(statement.slice(i))
+
       if (match) {
         const tag = match[0]
         const close = statement.indexOf(tag, i + tag.length)
         out += '\'\''
         if (close === -1)
           break
+
         i = close + tag.length
         continue
       }
@@ -315,7 +337,9 @@ export function isReadOnlyStatement(statement: string): boolean {
     return true
   if (text.includes(';'))
     return false
+
   const keyword = /^[a-z]+/i.exec(text)?.[0]?.toUpperCase()
+
   switch (keyword) {
     case 'SELECT':
     case 'VALUES':
@@ -344,9 +368,11 @@ export function pragmaStatements(connection: Pick<NamedConnectionOptions, 'pragm
   const pragmas = { ...(connection.pragmas ?? {}) }
   if ((connection.readonly || connection.immutable) && !('query_only' in pragmas))
     pragmas.query_only = true
+
   for (const [name, value] of Object.entries(pragmas)) {
     if (!PRAGMA_NAME.test(name))
       throw new NamedConnectionError(`[database] Invalid PRAGMA name "${name}".`)
+
     const rendered = typeof value === 'boolean'
       ? (value ? 'ON' : 'OFF')
       : typeof value === 'number'
@@ -354,6 +380,7 @@ export function pragmaStatements(connection: Pick<NamedConnectionOptions, 'pragm
         : /^[a-z0-9_.-]+$/i.test(value) ? value : `'${value.replace(/'/g, '\'\'')}'`
     statements.push(`PRAGMA ${name} = ${rendered}`)
   }
+
   return statements
 }
 
@@ -386,6 +413,7 @@ export function openSqliteFile(options: Omit<NamedConnectionOptions, 'driver'> &
   const database = resolved.immutable
     ? new SqliteDatabase(sqliteFilename(resolved.database!, true), sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI)
     : new SqliteDatabase(resolved.database!, resolved.readonly ? { readonly: true } : { create: true, readwrite: true })
+
   try {
     if (!resolved.readonly && !resolved.immutable) {
       const explicitKeys = new Set(Object.keys(resolved.pragmas ?? {}).map(k => k.toLowerCase()))
@@ -394,6 +422,7 @@ export function openSqliteFile(options: Omit<NamedConnectionOptions, 'driver'> &
       if (!explicitKeys.has('busy_timeout'))
         database.run('PRAGMA busy_timeout = 5000;')
     }
+
     for (const statement of pragmaStatements(resolved))
       database.run(statement)
   }
@@ -401,12 +430,14 @@ export function openSqliteFile(options: Omit<NamedConnectionOptions, 'driver'> &
     database.close()
     throw error
   }
+
   return database
 }
 
 function networkUrl(connection: ResolvedNamedConnection): string {
   if (connection.url)
     return connection.url
+
   const scheme = connection.driver === 'mysql' ? 'mysql' : 'postgres'
   const auth = connection.username
     ? `${encodeURIComponent(connection.username)}:${encodeURIComponent(connection.password ?? '')}@`
@@ -427,6 +458,7 @@ export function networkDatabase(connection: ResolvedNamedConnection): string | u
     return connection.database
   if (!connection.url)
     return undefined
+
   const path = decodeURIComponent(new URL(connection.url).pathname.slice(1))
   return path || undefined
 }
@@ -533,6 +565,7 @@ async function retire(handle: Handle): Promise<void> {
 function track<T>(handle: Handle, query: T): T {
   if (!query || (typeof query !== 'object' && typeof query !== 'function'))
     return query
+
   const settle = () => {
     handle.inflight--
     if (handle.inflight === 0)
@@ -547,6 +580,7 @@ function track<T>(handle: Handle, query: T): T {
       handle.inflight++
       return handle.ready.then(run).finally(settle)
     }
+
     return handle.ready.then(run)
   }
   return new Proxy(query as object, {
@@ -556,8 +590,10 @@ function track<T>(handle: Handle, query: T): T {
         return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
           begin(() => Promise.resolve({ then: (value as (...a: unknown[]) => unknown).bind(target) } as PromiseLike<unknown>)).then(onFulfilled, onRejected)
       }
+
       if (prop === 'execute' && typeof value === 'function')
         return (...args: unknown[]) => begin(() => Promise.resolve((value as (...a: unknown[]) => unknown).apply(target, args)))
+
       return typeof value === 'function' ? value.bind(target) : value
     },
   }) as T
@@ -600,15 +636,18 @@ function connectionFacade(state: ConnectionState): unknown {
         // with the registry; `closeNamedConnections()` owns that.
         if (prop === 'close' || prop === 'end')
           return async () => {}
+
         const { sql } = target()
         const value = Reflect.get(sql, prop)
         if (typeof value !== 'function')
           return value
+
         if (prop === 'begin' || prop === 'transaction') {
           // Statements inside a transaction run on the transaction's own
           // connection; guard it the same way and enforce read-only on MySQL.
           return (...args: unknown[]) => {
             const callback = args.findIndex(arg => typeof arg === 'function')
+
             if (callback >= 0) {
               const original = args[callback] as (tx: unknown) => unknown
               args[callback] = async (tx: unknown) => {
@@ -618,12 +657,15 @@ function connectionFacade(state: ConnectionState): unknown {
                   }
                   catch { /* MySQL may disallow changing mode after BEGIN; statement guard still enforces read-only */ }
                 }
+
                 return await original(wrap(() => ({ sql: tx as SqlCallable })))
               }
             }
+
             return (value as (...a: unknown[]) => unknown).apply(sql, args)
           }
         }
+
         return (value as (...a: unknown[]) => unknown).bind(sql)
       },
     })
@@ -652,6 +694,7 @@ const WRITE_BUILDER_METHODS = new Set([
 function guardBuilder(state: ConnectionState, builder: ReturnType<typeof createQueryBuilder>): ReturnType<typeof createQueryBuilder> {
   if (!state.config.readonly)
     return builder
+
   return new Proxy(builder as object, {
     get(target, prop, receiver) {
       if (typeof prop === 'string' && WRITE_BUILDER_METHODS.has(prop)) {
@@ -659,6 +702,7 @@ function guardBuilder(state: ConnectionState, builder: ReturnType<typeof createQ
           throw new ReadOnlyConnectionError(state.config.name, `${prop}(${typeof args[0] === 'string' ? args[0] : ''})`)
         }
       }
+
       return Reflect.get(target, prop, receiver)
     },
   }) as ReturnType<typeof createQueryBuilder>
@@ -682,11 +726,13 @@ function stateFor(name: string): ConnectionState {
     return existing
 
   assertDialect(config)
+
   if (existing?.current) {
     // The config changed under a live connection: retire the old handle once
     // its queries have settled; the next access opens the new one.
     void retire(existing.current).catch(error => console.error(`[database] Failed to close connection "${name}": ${(error as Error).message}`))
   }
+
   if (existing)
     retireSync(existing)
 
@@ -719,6 +765,7 @@ function ensureOpen(state: ConnectionState): Handle {
       void Promise.resolve(handle.sql.close()).catch(() => {})
     })
   }
+
   return state.current
 }
 
@@ -764,6 +811,7 @@ async function reopenState(state: ConnectionState, overrides: { database?: strin
       ? { ...state.config, database: overrides.database, path: undefined }
       : state.config
     const handle = openHandle(next)
+
     try {
       await handle.ready
     }
@@ -771,6 +819,7 @@ async function reopenState(state: ConnectionState, overrides: { database?: strin
       await Promise.resolve(handle.sql.close()).catch(() => {})
       throw error
     }
+
     const previous = state.current
     state.config = next
     state.current = handle
@@ -833,6 +882,7 @@ function syncHandle(state: ConnectionState): SqliteDatabase {
   const { driver, ...config } = state.config
   if (driver !== 'sqlite')
     throw new NamedConnectionError(`[database] Connection "${config.name}" uses ${driver}; prepared statements run on SQLite connections only. Use the query builder.`)
+
   state.syncDb ??= openSqliteFile(config)
   return state.syncDb
 }
@@ -842,6 +892,7 @@ function prepareOn<Row>(state: ConnectionState, sql: string, options: PreparedSt
   // builder's writes; `query_only` refuses it in the engine as well.
   if (state.config.readonly && !isReadOnlyStatement(sql))
     throw new ReadOnlyConnectionError(state.config.name, sql)
+
   let statement: Statement<Row, SQLQueryBindings[]> | undefined
   let generation = -1
   const current = (): Statement<Row, SQLQueryBindings[]> => {
@@ -851,6 +902,7 @@ function prepareOn<Row>(state: ConnectionState, sql: string, options: PreparedSt
         statement.safeIntegers(true)
       generation = state.generation
     }
+
     return statement
   }
   // Prepared now, so a typo fails where it is written rather than at first use.

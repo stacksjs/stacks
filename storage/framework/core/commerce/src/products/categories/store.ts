@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type CategoryJsonResponse = RowOf<'categories'>
 import { randomUUIDv7 } from 'bun'
 import { db } from '@stacksjs/database/runtime'
@@ -58,6 +59,7 @@ export async function store(data: CategoryWriteData): Promise<CategoryJsonRespon
       throw new HttpError(409, 'A category with this name or slug already exists')
     if (error instanceof Error)
       throw new Error(`Failed to create category: ${error.message}`)
+
     throw error
   }
 }

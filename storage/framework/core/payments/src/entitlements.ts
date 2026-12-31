@@ -69,33 +69,41 @@ export function validateSaasPlans(plans: readonly SaasPlan[]): void {
   const keys = new Map<string, string>()
   const prices = new Map<string, string>()
   const free: string[] = []
+
   for (const plan of plans) {
     const key = planKeyOf(plan)
     if (!key)
       throw new SaasConfigError(`[saas] A plan needs a key or a product name.`)
     if (keys.has(key))
       throw new SaasConfigError(`[saas] Two plans have the key "${key}" ("${keys.get(key)}" and "${plan.productName}"). Give each plan its own key.`)
+
     keys.set(key, plan.productName)
     if (plan.free)
       free.push(key)
+
     for (const pricing of plan.pricing ?? []) {
       if (prices.has(pricing.key))
         throw new SaasConfigError(`[saas] The price "${pricing.key}" is in two plans ("${prices.get(pricing.key)}" and "${key}").`)
+
       prices.set(pricing.key, key)
     }
+
     for (const [meter, limit] of Object.entries(plan.limits ?? {})) {
       if (limit !== null && (!Number.isInteger(limit) || limit < 0))
         throw new SaasConfigError(`[saas] Plan "${key}" limits "${meter}" to ${String(limit)}; a limit is a whole number of units, or null for unlimited.`)
     }
+
     for (const [meter, overage] of Object.entries(plan.overage ?? {})) {
       if (!plan.limits || !(meter in plan.limits))
         throw new SaasConfigError(`[saas] Plan "${key}" bills overage on "${meter}", which it sets no limit for. Add "${meter}" to its limits.`)
       if (!overage?.priceKey)
         throw new SaasConfigError(`[saas] Plan "${key}" bills overage on "${meter}" without a priceKey.`)
     }
+
     if (plan.trialDays !== undefined && (!Number.isInteger(plan.trialDays) || plan.trialDays < 0))
       throw new SaasConfigError(`[saas] Plan "${key}" has trialDays ${String(plan.trialDays)}; it is a whole number of days.`)
   }
+
   if (free.length > 1)
     throw new SaasConfigError(`[saas] More than one plan is marked free (${free.join(', ')}). An account with no subscription needs exactly one.`)
 }
@@ -105,10 +113,12 @@ let validatedPlans: readonly SaasPlan[] | undefined
 /** The plans in `config/saas.ts`, validated (once per config object). */
 export function saasPlans(): readonly SaasPlan[] {
   const plans = ((config as { saas?: { plans?: SaasPlan[] } }).saas?.plans) ?? []
+
   if (validatedPlans !== plans) {
     validateSaasPlans(plans)
     validatedPlans = plans
   }
+
   return plans
 }
 
@@ -116,6 +126,7 @@ export function saasPlans(): readonly SaasPlan[] {
 export function findPlan(key: string | null | undefined): SaasPlan | undefined {
   if (!key)
     return undefined
+
   const plans = saasPlans()
   return plans.find(plan => planKeyOf(plan) === key) ?? plans.find(plan => plan.pricing?.some(pricing => pricing.key === key))
 }
@@ -174,12 +185,14 @@ async function entitlingSubscription(owner: { type: string, id: string }, nowMs:
   ])
   if (!named || !legacy)
     return named ?? legacy
+
   return Number(named.id) > Number(legacy.id) ? named : legacy
 }
 
 function toDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === '')
     return null
+
   const text = String(value)
   const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
   return Number.isNaN(date.getTime()) ? null : date
@@ -221,9 +234,11 @@ function setCachedEntitlements(cacheKey: string, value: Entitlements, until: num
     if (entry.until <= now)
       cache.delete(key)
   }
+
   while (cache.size > MAX_ENTITLEMENTS_CACHE_SIZE) {
     const oldest = cache.keys().next().value
     if (oldest === undefined) break
+
     cache.delete(oldest)
   }
 }
@@ -235,10 +250,12 @@ function setCachedEntitlements(cacheKey: string, value: Entitlements, until: num
  */
 export function invalidateEntitlements(owner?: BillableOwner): void {
   cacheGeneration++
+
   if (!owner) {
     cache.clear()
     return
   }
+
   const { type, id } = normalizeOwner(owner)
   cache.delete(`${type}:${id}`)
 }
@@ -251,6 +268,7 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
   const cached = cache.get(cacheKey)
   if (cached && cached.until > nowMs)
     return cached.value
+
   if (cached)
     cache.delete(cacheKey)
 
@@ -261,6 +279,7 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
 
   let value: Entitlements
   let cacheUntil = nowMs + ENTITLEMENTS_TTL_MS
+
   if (subscription) {
     // `plan` holds the pricing key a subscription was created with; older
     // rows may only carry a `type` that names the plan.

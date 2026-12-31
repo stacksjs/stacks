@@ -66,6 +66,7 @@ export function imageSize(bytes: Uint8Array): { width: number, height: number } 
   // states the size. Segment lengths include their own two bytes.
   if (bytes.length > 4 && view.getUint16(0) === 0xFFD8) {
     let offset = 2
+
     while (offset + 1 < bytes.length) {
       if (view.getUint8(offset) !== 0xFF) {
         offset++
@@ -89,6 +90,7 @@ export function imageSize(bytes: Uint8Array): { width: number, height: number } 
 
       if (offset + 3 >= bytes.length)
         return undefined
+
       const segmentLength = view.getUint16(offset + 2)
       if (segmentLength < 2)
         return undefined
@@ -96,6 +98,7 @@ export function imageSize(bytes: Uint8Array): { width: number, height: number } 
       if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
         if (offset + 8 >= bytes.length)
           return undefined
+
         return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) }
       }
 
@@ -152,6 +155,7 @@ const MAX_RETRY_AFTER_MS = 120_000
 function detectImageMimeType(path: string, bytes: Uint8Array): string {
   if (bytes.byteLength >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)
     return 'image/jpeg'
+
   if (bytes.byteLength >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
     && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
     return 'image/webp'
@@ -159,10 +163,12 @@ function detectImageMimeType(path: string, bytes: Uint8Array): string {
     return 'image/gif'
   if (bytes.byteLength >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47)
     return 'image/png'
+
   const lower = path.toLowerCase()
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
   if (lower.endsWith('.webp')) return 'image/webp'
   if (lower.endsWith('.gif')) return 'image/gif'
+
   return 'image/png'
 }
 
@@ -302,6 +308,7 @@ export async function syncFirefoxPreviews(
 
   // Upload first, so the listing is never momentarily empty.
   const uploaded: FirefoxPreview[] = []
+
   for (const [index, file] of files.entries()) {
     const form = new FormData()
     form.append('image', new Blob([file.bytes as BlobPart], { type: detectImageMimeType(file.path, file.bytes) }), basename(file.path))
@@ -314,6 +321,7 @@ export async function syncFirefoxPreviews(
     const created = await response.json() as { id: number }
 
     const caption = store.screenshotCaptions?.[index]
+
     if (caption) {
       await amo(`/addons/addon/${encodeURIComponent(config.geckoId)}/previews/${created.id}/`, auth, {
         method: 'PATCH',
@@ -326,6 +334,7 @@ export async function syncFirefoxPreviews(
   }
 
   const removed: number[] = []
+
   for (const preview of existing) {
     await amo(`/addons/addon/${encodeURIComponent(config.geckoId)}/previews/${preview.id}/`, auth, { method: 'DELETE' })
     removed.push(preview.id)

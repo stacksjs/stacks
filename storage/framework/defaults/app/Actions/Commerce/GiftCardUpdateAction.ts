@@ -16,6 +16,7 @@ export default new Action({
     const identifier = commerceIdentifier(request, 'Gift card')
     if (identifier.error)
       return identifier.error
+
     const { id } = identifier
 
     await request.validate()
@@ -27,6 +28,7 @@ export default new Action({
     const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1 })
     if (initialErr)
       return initialErr
+
     const currentErr = commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })
     if (currentErr)
       return currentErr

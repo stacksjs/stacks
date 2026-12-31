@@ -17,10 +17,12 @@ const queueName = (value: unknown): string => String(value || 'default')
 /** Declared queues remain discoverable before their first job is dispatched. */
 export function withDeclaredQueues(counts: QueueCounts[], names: Iterable<string>): QueueCounts[] {
   const queues = new Map(counts.map(row => [row.name, row]))
+
   for (const name of [...new Set(names)].sort()) {
     const key = queueName(name)
     if (!queues.has(key)) queues.set(key, { name: key, pending: 0, active: 0, failed: 0, total: 0 })
   }
+
   return [...queues.values()]
 }
 
@@ -57,6 +59,7 @@ export async function readQueueCounts(database: typeof db = db): Promise<QueueCo
 
   // A NULL, an empty and a 'default' queue are all the default queue.
   const queues = new Map<string, { total: number, active: number, firstId: number }>()
+
   for (const row of jobRows) {
     const name = queueName(row.queue)
     const current = queues.get(name) ?? { total: 0, active: 0, firstId: Number.POSITIVE_INFINITY }

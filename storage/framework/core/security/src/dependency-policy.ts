@@ -22,6 +22,7 @@ export function auditDependencyPolicy(
 
   for (const [name, rawSpec] of entries) {
     const spec = rawSpec.trim()
+
     if (blocked.has(name.toLowerCase())) {
       violations.push({
         packageName: name,
@@ -31,6 +32,7 @@ export function auditDependencyPolicy(
         message: `Package ${name} is on the organization blocklist.`,
       })
     }
+
     if (spec === '*' || spec.toLowerCase() === 'latest' || spec === 'x') {
       violations.push({
         packageName: name,
@@ -40,6 +42,7 @@ export function auditDependencyPolicy(
         message: `Unpinned dependency version (${spec}) allows arbitrary breaking or malicious upgrades.`,
       })
     }
+
     if (/^http:\/\//i.test(spec)) {
       violations.push({
         packageName: name,
@@ -49,6 +52,7 @@ export function auditDependencyPolicy(
         message: `Plaintext HTTP tarball URL (${spec}) is vulnerable to MITM tampering.`,
       })
     }
+
     if (/^git(?:\+https?|\+ssh)?:\/\//i.test(spec) && !/#[a-f0-9]{40}$/i.test(spec)) {
       violations.push({
         packageName: name,

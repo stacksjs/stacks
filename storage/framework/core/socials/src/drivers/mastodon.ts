@@ -117,10 +117,12 @@ interface MastodonMediaAttachment {
 
 function pollLimits(polls: Record<string, unknown> | undefined): MastodonPollLimits | null {
   if (!polls) return null
+
   const maxOptions = Number(polls.max_options)
   const maxCharactersPerOption = Number(polls.max_characters_per_option)
   const minExpiration = Number(polls.min_expiration)
   const maxExpiration = Number(polls.max_expiration)
+
   if (![maxOptions, maxCharactersPerOption, minExpiration, maxExpiration].every(value => Number.isSafeInteger(value) && value > 0)
     || maxOptions < 2 || maxExpiration < minExpiration) return null
   return { maxOptions, maxCharactersPerOption, minExpiration, maxExpiration }
@@ -130,6 +132,7 @@ function pollPayload(poll: MastodonPoll, limits: MastodonPollLimits | undefined)
   if (!limits) throw new Error('The Mastodon instance did not report its poll limits.')
   if (!Array.isArray(poll.options) || poll.options.some(option => typeof option !== 'string' || !option.trim()))
     throw new Error('Each poll option needs text.')
+
   const options = poll.options.map(option => option.trim())
   if (options.length < 2 || options.length > limits.maxOptions)
     throw new Error(`This Mastodon instance allows between 2 and ${limits.maxOptions} poll options.`)
@@ -138,12 +141,14 @@ function pollPayload(poll: MastodonPoll, limits: MastodonPollLimits | undefined)
   if (new Set(options).size !== options.length) throw new Error('Poll options must be distinct.')
   if (!Number.isSafeInteger(poll.expiresIn) || poll.expiresIn < limits.minExpiration || poll.expiresIn > limits.maxExpiration)
     throw new Error(`This Mastodon instance allows poll durations between ${limits.minExpiration} and ${limits.maxExpiration} seconds.`)
+
   return { options, expires_in: poll.expiresIn, multiple: poll.multiple === true, hide_totals: poll.hideTotals === true }
 }
 
 function statusAddress(value: string | null | undefined): string | null {
   const url = typeof value === 'string' ? URL.parse(value) : null
   if (!url || url.protocol !== 'https:' || url.username || url.password) return null
+
   url.hash = ''
   return url.href
 }
@@ -157,6 +162,7 @@ export function normalizeInstance(value: string, options: { allowHttp?: boolean 
     throw new Error('Mastodon instance URL is invalid.')
 
   const allowHttp = options.allowHttp === true
+
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
     const allowedScheme = allowHttp ? /^https?:\/\//i : /^https:\/\//i
     if (!allowedScheme.test(trimmed))
@@ -165,18 +171,21 @@ export function normalizeInstance(value: string, options: { allowHttp?: boolean 
 
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
   let url: URL
+
   try {
     url = new URL(withScheme)
   }
   catch {
     throw new Error('Mastodon instance URL is invalid.')
   }
+
   if (!allowHttp && url.protocol !== 'https:')
     throw new Error('Mastodon instance URL must use https://.')
   if (url.username || url.password)
     throw new Error('Mastodon instance URL must not contain credentials.')
   if (!url.hostname)
     throw new Error('Mastodon instance URL is invalid.')
+
   return `${url.protocol}//${url.host}`
 }
 
@@ -206,18 +215,22 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   private cacheLimits(instance: string, value: MastodonLimits, ttlMs: number): void {
     const now = Date.now()
     this.limits.delete(instance)
+
     if (this.limits.size >= MAX_LIMITS_CACHE_ENTRIES) {
       for (const [key, entry] of this.limits) {
         if (entry.expires <= now)
           this.limits.delete(key)
       }
+
       while (this.limits.size >= MAX_LIMITS_CACHE_ENTRIES) {
         const oldest = this.limits.keys().next().value
         if (oldest === undefined)
           break
+
         this.limits.delete(oldest)
       }
     }
+
     this.limits.set(instance, { value, expires: now + ttlMs })
   }
 
@@ -231,6 +244,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   async instanceLimits(identity: SocialIdentityCredentials): Promise<MastodonLimits> {
     const instance = this.instanceOf(identity)
     const cached = this.limits.get(instance)
+
     if (cached && Date.now() < cached.expires) {
       this.limits.delete(instance)
       this.limits.set(instance, cached)
@@ -240,6 +254,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     try {
       const response = await fetchPublicUrl(`${instance}/api/v2/instance`, {}, { maxRedirects: 0, timeoutMs: 5_000 })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
       const json = await response.json() as {
         configuration?: { statuses?: Record<string, unknown>, polls?: Record<string, unknown>, media_attachments?: Record<string, unknown> }
         api_versions?: { mastodon?: number }
@@ -278,6 +293,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   protected tokenOf(identity: SocialIdentityCredentials): string {
     if (!identity.accessToken)
       throw new Error('Mastodon access token is missing for this identity.')
+
     return identity.accessToken
   }
 
@@ -300,6 +316,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   async resolvePostId(identity: SocialIdentityCredentials, permalink: string): Promise<string> {
     const address = statusAddress(permalink)
     if (!address) throw new Error('Enter an HTTPS link to a Mastodon post.')
+
     const search = new URL('/api/v2/search', this.instanceOf(identity))
     search.search = new URLSearchParams({ q: address, type: 'statuses', resolve: 'true', limit: '1' }).toString()
     const result = await this.request<{ statuses?: Array<{ id: string, url?: string | null, uri?: string }> }>(search.href, {
@@ -310,6 +327,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     const found = result.statuses?.find(status => statusAddress(status.url) === address || statusAddress(status.uri) === address)
     if (!found || !/^[0-9]{1,32}$/.test(found.id))
       throw new Error('The Mastodon instance could not find the post at this link.')
+
     return found.id
   }
 
@@ -358,21 +376,27 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     const headers = { authorization: `Bearer ${this.tokenOf(identity)}` }
     const signal = AbortSignal.timeout(MEDIA_PROCESSING_TIMEOUT_MS)
     let attachment = uploaded
+
     while (!attachment.url) {
       if (signal.aborted)
         throw new MastodonApiError('Mastodon took too long to process the attachment.', 503, '')
+
       try {
         attachment = await this.request<MastodonMediaAttachment>(statusUrl, { headers, signal, redirect: 'error' })
       }
       catch (error) {
         if (signal.aborted)
           throw new MastodonApiError('Mastodon took too long to process the attachment.', 503, '')
+
         throw error
       }
+
       if (!attachment.url) await Bun.sleep(1000)
     }
+
     if (attachment.id !== uploaded.id || !validReference(attachment.url) || (attachment.type !== kind && attachment.type !== 'gifv'))
       throw new Error(`Mastodon did not return a processed ${kind} attachment.`)
+
     return uploaded.id
   }
 
@@ -398,6 +422,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
 
     if ((options.poll || options.quotedStatusId !== undefined) && post.media?.length)
       throw new Error('Mastodon does not allow images with a poll or a quote.')
+
     if (post.video) {
       validatePostVideo(post.video, post.media)
       if (options.poll || options.quotedStatusId !== undefined)
@@ -407,16 +432,20 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
       if (limits.videoSizeLimit && post.video.bytes.length > limits.videoSizeLimit)
         throw new Error(`Video exceeds this Mastodon instance’s ${limits.videoSizeLimit}-byte limit.`)
     }
+
     if (options.poll && options.quotedStatusId !== undefined)
       throw new Error('Choose a poll or a quoted post on Mastodon.')
+
     if (options.quotedStatusId !== undefined) {
       if (!limits.quotePosts) throw new Error('This Mastodon instance does not advertise quote posts.')
       if (!/^[0-9]{1,32}$/.test(options.quotedStatusId)) throw new Error('Choose a valid Mastodon status to quote.')
     }
+
     const poll = options.poll ? pollPayload(options.poll, limits.poll) : undefined
 
     const mediaIds: string[] = []
     if (post.video) mediaIds.push(await this.uploadVideo(identity, post.video))
+
     for (const item of (post.media || []).slice(0, limits.mediaAttachments)) {
       const image = await resolvePostImage(item, url => this.fetchImage(url))
       if (image)
@@ -522,6 +551,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     const instance = this.instanceOf(identity)
     const headers = { authorization: `Bearer ${this.tokenOf(identity)}` }
     const asked = new Map<string, string>()
+
     for (const uri of uris) {
       const id = String(lastPathSegment(uri) || '').trim()
       if (id) asked.set(id, uri)
@@ -529,13 +559,16 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
 
     const ids = [...asked.keys()]
     const statuses: MastodonStatusCounts[] = []
+
     for (let start = 0; start < ids.length; start += 40) {
       const chunk = ids.slice(start, start + 40)
+
       try {
         statuses.push(...await this.request<MastodonStatusCounts[]>(`${instance}/api/v1/statuses?${chunk.map(id => `id[]=${encodeURIComponent(id)}`).join('&')}`, { headers }))
       }
       catch (error) {
         if (!isNotFound(error)) throw error
+
         for (const id of chunk) {
           try {
             statuses.push(await this.request<MastodonStatusCounts>(`${instance}/api/v1/statuses/${encodeURIComponent(id)}`, { headers }))
@@ -550,6 +583,7 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
     return statuses.flatMap((status) => {
       const uri = asked.get(String(status.id))
       if (uri === undefined) return []
+
       const fields = {
         likes: status.favourites_count,
         reposts: status.reblogs_count,

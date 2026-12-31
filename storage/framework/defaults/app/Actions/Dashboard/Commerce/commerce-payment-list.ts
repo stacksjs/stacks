@@ -100,6 +100,7 @@ export function paymentFilter(query: Pick<PaymentListQuery, 'search' | 'status' 
     clauses.push(`${asText('status', dialect)} = ${bind(query.status)}`)
   if (query.method)
     clauses.push(`${asText('method', dialect)} = ${bind(query.method)}`)
+
   if (query.days > 0) {
     const since = bind(sqlDateTime(new Date(now.getTime() - query.days * 86_400_000)))
     // SQLite keeps timestamps as text and compares them as text, where
@@ -107,6 +108,7 @@ export function paymentFilter(query: Pick<PaymentListQuery, 'search' | 'status' 
     // both sides go through datetime() there. The others parse the value.
     clauses.push(dialect === 'sqlite' ? `datetime(created_at) >= datetime(${since})` : `created_at >= ${since}`)
   }
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -121,6 +123,7 @@ export function paymentFilter(query: Pick<PaymentListQuery, 'search' | 'status' 
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -128,6 +131,7 @@ export function paymentFilter(query: Pick<PaymentListQuery, 'search' | 'status' 
 async function recordsFor(payments: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<PaymentRecord[]> {
   if (payments.length === 0)
     return []
+
   const orderIds = referencedIds(payments, 'order_id')
   const customerIds = referencedIds(payments, 'customer_id')
   const [orders, customers] = await Promise.all([
@@ -163,6 +167,7 @@ async function summarize(where: string, values: unknown[], run: CommerceSqlRunne
   const capturedByCurrency: Record<string, number> = {}
   const refundedByCurrency: Record<string, number> = {}
   const perCurrency = new Map<string, { currency: string, captured: number, refunded: number }>()
+
   for (const row of sqlRows(currencies)) {
     // Normalized as the records are, so "usd" and "USD" are one currency.
     const currency = commerceCurrency(row.currency, 'Payment summary')
@@ -179,10 +184,12 @@ async function summarize(where: string, values: unknown[], run: CommerceSqlRunne
 
   const tally = (result: unknown) => {
     const merged = new Map<string, number>()
+
     for (const row of sqlRows(result)) {
       const key = String(row.value ?? '').trim() || 'unknown'
       merged.set(key, (merged.get(key) ?? 0) + countOf(row.item_count))
     }
+
     return [...merged.entries()].map(([key, count]) => ({ key, count }))
   }
 
@@ -261,6 +268,7 @@ export async function readPaymentsForExport(
 ): Promise<PaymentRecord[]> {
   const { where, values } = paymentFilter(query, dialect, now)
   const records: PaymentRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -271,5 +279,6 @@ export async function readPaymentsForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }

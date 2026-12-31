@@ -51,10 +51,12 @@ export default new Action({
           const bucketMs = Number(row.hour_bucket) * HOUR_MS
           if (!Number.isFinite(bucketMs))
             continue
+
           const date = new Date(bucketMs)
           const key = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()} ${date.getHours()}:00`
           hourlyStats[key] = (hourlyStats[key] ?? 0) + Number(row.count ?? 0)
         }
+
         aggregatedInSql = true
       }
     }

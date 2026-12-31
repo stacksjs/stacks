@@ -153,6 +153,7 @@ export async function discoverJobs(jobsPath?: string, options: { strict?: boolea
 
       try {
         const job = await loadJob(file, options.strict)
+
         if (job) {
           discovered.push(job)
           jobRegistry.register(job)
@@ -160,6 +161,7 @@ export async function discoverJobs(jobsPath?: string, options: { strict?: boolea
       }
       catch (error) {
         if (options.strict) throw error
+
         log.warn(`Failed to load job from ${file}: ${(error as Error).message}`)
       }
     }
@@ -171,6 +173,7 @@ export async function discoverJobs(jobsPath?: string, options: { strict?: boolea
   }
   catch (error) {
     if (options.strict) throw error
+
     log.error(`Failed to discover jobs: ${(error as Error).message}`)
     return []
   }
@@ -221,10 +224,12 @@ async function loadJob(filePath: string, strict = false): Promise<DiscoveredJob 
     }
 
     if (strict) throw new TypeError(`No executable job export in ${filePath}`)
+
     return null
   }
   catch (error) {
     if (strict) throw error
+
     log.debug(`Could not load job from ${filePath}: ${(error as Error).message}`)
     return null
   }
@@ -296,6 +301,7 @@ export async function executeJob<T = unknown>(name: string, payload?: unknown): 
       if (typeof fnJob.handle === 'function') {
         return await fnJob.handle(payload) as T
       }
+
       throw new Error(`Job "${name}" does not have a handle method`)
     }
   }

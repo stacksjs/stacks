@@ -33,6 +33,7 @@ export function useBase64(
         binary += String.fromCharCode(byte)
       if (typeof btoa !== 'undefined')
         return btoa(binary)
+
       return Buffer.from(input).toString('base64')
     }
 

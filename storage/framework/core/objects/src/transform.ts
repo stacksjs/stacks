@@ -160,6 +160,7 @@ export function invert<const O extends Record<string, string | number>>(
   obj: O,
 ): Record<`${O[keyof O]}`, keyof O & string>
 export function invert<O extends Record<string, PropertyKey>>(obj: O): Record<string, keyof O & string>
+
 export function invert<O extends Record<string, PropertyKey>>(obj: O): Record<string, keyof O & string> {
   return Object.fromEntries(
     Object.entries(obj).map(([key, value]) => [String(value), key]),
@@ -186,6 +187,7 @@ export function isEmptyObject(obj: object): boolean {
     if (Object.hasOwn(obj, _key))
       return false
   }
+
   return true
 }
 
@@ -234,6 +236,7 @@ export function getPath<S, const Path extends readonly PathStep[], F>(
   fallback: F,
 ): Exclude<PathValue<S, Path>, undefined> | F
 export function getPath(source: unknown, path: readonly PathStep[], fallback?: unknown): unknown
+
 export function getPath(source: unknown, path: readonly PathStep[], fallback?: unknown): unknown {
   let current = source
 
@@ -242,6 +245,7 @@ export function getPath(source: unknown, path: readonly PathStep[], fallback?: u
       return fallback
     if (!Object.hasOwn(current, step))
       return fallback
+
     current = (current as Record<PropertyKey, unknown>)[step]
   }
 
@@ -301,8 +305,10 @@ export type SetPathResult<S, Path extends readonly PathStep[], V> =
         : unknown
 
 export function setPath<O extends object, const Path extends readonly PathStep[], V>(source: O, path: Path, value: V): SetPathResult<O, Path, V>
+
 export function setPath(source: object, path: readonly PathStep[], value: unknown): unknown {
   if (path.length === 0) return value
+
   const [step, ...rest] = path as [PathStep, ...PathStep[]]
   const container: Record<PropertyKey, unknown> = Array.isArray(source)
     ? copyArray(source) as unknown as Record<PropertyKey, unknown>
@@ -312,6 +318,7 @@ export function setPath(source: object, path: readonly PathStep[], value: unknow
     defineKey(container, step, value)
     return container
   }
+
   const existing = Object.hasOwn(container, step) ? container[step] : undefined
   const child = (existing === null || typeof existing !== 'object')
     ? (typeof rest[0] === 'number' ? [] : {})
@@ -323,10 +330,13 @@ export function setPath(source: object, path: readonly PathStep[], value: unknow
 /** Copy enumerable siblings as data properties, preserving sparse slots and length. */
 function copyArray(source: unknown[]): unknown[] {
   const copy: unknown[] = new Array(source.length)
+
   for (const key of Reflect.ownKeys(source)) {
     if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue
+
     defineKey(copy as unknown as Record<PropertyKey, unknown>, key, (source as unknown as Record<PropertyKey, unknown>)[key])
   }
+
   return copy
 }
 
@@ -336,6 +346,7 @@ function defineKey(target: Record<PropertyKey, unknown>, key: PropertyKey, value
     Object.defineProperty(target, key, { value })
     return
   }
+
   Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true })
 }
 
@@ -347,6 +358,7 @@ export type ObjectPath = string | readonly PathStep[]
 function normalizePathSteps(path: ObjectPath): readonly PathStep[] {
   if (typeof path === 'string')
     return path === '' ? [] : path.split('.')
+
   return path
 }
 
@@ -357,11 +369,13 @@ function isForbiddenPathStep(step: PathStep): boolean {
 function isPlainRecord(item: unknown): item is Record<string, unknown> {
   if (typeof item !== 'object' || item === null)
     return false
+
   const proto = Object.getPrototypeOf(item)
   if (proto === null || proto === Object.prototype)
     return true
   if (Object.getPrototypeOf(proto) !== null)
     return false
+
   const ctor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value
   return typeof ctor === 'function'
     && Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object)
@@ -388,6 +402,7 @@ export function hasPath(source: unknown, path: ObjectPath): boolean {
     return false
 
   let current = source
+
   for (const step of steps) {
     if (isForbiddenPathStep(step))
       return false
@@ -395,6 +410,7 @@ export function hasPath(source: unknown, path: ObjectPath): boolean {
       return false
     if (!Object.hasOwn(current, step))
       return false
+
     current = (current as Record<PropertyKey, unknown>)[step]
   }
 
@@ -412,24 +428,30 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
   if (rest.length === 0) {
     if (Array.isArray(source)) {
       if (step === 'length') return source
+
       const copy = copyArray(source)
       const idx = isArrayIndex(step, copy.length)
+
       if (idx !== null) {
         copy.splice(idx, 1)
       }
       else {
         delete (copy as unknown as Record<PropertyKey, unknown>)[step]
       }
+
       return copy
     }
 
     const result: Record<PropertyKey, unknown> = Object.getPrototypeOf(source) === null ? Object.create(null) : {}
     const stepKey = String(step)
+
     for (const key of Reflect.ownKeys(source)) {
       if (key === stepKey || !Object.prototype.propertyIsEnumerable.call(source, key))
         continue
+
       defineKey(result, key, (source as Record<PropertyKey, unknown>)[key])
     }
+
     return result
   }
 
@@ -444,10 +466,13 @@ function deleteAtSteps(source: object, steps: readonly PathStep[]): unknown {
   }
 
   const result: Record<PropertyKey, unknown> = Object.getPrototypeOf(source) === null ? Object.create(null) : {}
+
   for (const key of Reflect.ownKeys(source)) {
     if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue
+
     defineKey(result, key, (source as Record<PropertyKey, unknown>)[key])
   }
+
   defineKey(result, step, updatedChild)
   return result
 }
@@ -474,12 +499,14 @@ export function deletePath<T extends object, const K extends keyof T & PathStep>
   path: readonly [K],
 ): Omit<T, K>
 export function deletePath<T extends object>(source: T, path: ObjectPath): T
+
 export function deletePath<T extends object>(source: T, path: ObjectPath): T {
   const steps = normalizePathSteps(path)
   if (steps.length === 0 || steps.some(isForbiddenPathStep))
     return source
   if (!hasPath(source, steps))
     return source
+
   return deleteAtSteps(source, steps) as T
 }
 
@@ -543,20 +570,24 @@ export function flattenObject(
           defineKey(result, prefix, [])
         return
       }
+
       active.add(current)
       // Enumerate present slots so a single high index cannot expand into
       // millions of synthetic entries for holes.
       for (const key of Object.getOwnPropertyNames(current)) {
         const i = isArrayIndex(key, current.length)
         if (i === null) continue
+
         const nextKey = prefix ? `${prefix}${delimiter}${i}` : key
         visit(current[i], nextKey, depth + 1)
       }
+
       active.delete(current)
       return
     }
 
     const keys = Object.keys(current)
+
     if (keys.length === 0) {
       if (prefix)
         defineKey(result, prefix, {})
@@ -564,12 +595,15 @@ export function flattenObject(
     }
 
     active.add(current)
+
     for (const key of keys) {
       if (FORBIDDEN_PATH_KEYS.has(key))
         continue
+
       const nextKey = prefix ? `${prefix}${delimiter}${key}` : key
       visit(current[key], nextKey, depth + 1)
     }
+
     active.delete(current)
   }
 
@@ -632,23 +666,28 @@ export function deepClone<T>(value: T): T {
     if (input instanceof Map) {
       const copy = new Map<unknown, unknown>()
       seen.set(input, copy)
+
       for (const [k, v] of input.entries()) {
         copy.set(clone(k), clone(v))
       }
+
       return copy
     }
 
     if (input instanceof Set) {
       const copy = new Set<unknown>()
       seen.set(input, copy)
+
       for (const v of input.values()) {
         copy.add(clone(v))
       }
+
       return copy
     }
 
     if (input instanceof Error) {
       let copy: Error
+
       if (input instanceof AggregateError) {
         copy = new AggregateError([], input.message)
         seen.set(input, copy)
@@ -660,40 +699,49 @@ export function deepClone<T>(value: T): T {
         copy = new Ctor(input.message)
         seen.set(input, copy)
       }
+
       copy.name = input.name
       if (input.stack !== undefined)
         copy.stack = input.stack
       if ('cause' in input)
         (copy as Error & { cause?: unknown }).cause = clone((input as Error & { cause?: unknown }).cause)
+
       for (const key of Object.keys(input)) {
         defineKey(copy as unknown as Record<PropertyKey, unknown>, key, clone((input as unknown as Record<PropertyKey, unknown>)[key]))
       }
+
       return copy
     }
 
     if (Array.isArray(input)) {
       const copy: unknown[] = new Array(input.length)
       seen.set(input, copy)
+
       for (const key of Reflect.ownKeys(input)) {
         if (!isStructuralKey(input, key))
           continue
+
         defineKey(
           copy as unknown as Record<PropertyKey, unknown>,
           key,
           clone((input as unknown as Record<PropertyKey, unknown>)[key]),
         )
       }
+
       return copy
     }
 
     const proto = Object.getPrototypeOf(input)
     const copy: Record<PropertyKey, unknown> = proto === null ? Object.create(null) : Object.create(proto)
     seen.set(input, copy)
+
     for (const key of Reflect.ownKeys(input)) {
       if (!isStructuralKey(input, key))
         continue
+
       defineKey(copy, key, clone((input as Record<PropertyKey, unknown>)[key]))
     }
+
     return copy
   }
 
@@ -723,6 +771,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     const pair = seen.get(left)
     if (pair?.has(right))
       return true
+
     if (pair)
       pair.add(right)
     else
@@ -737,6 +786,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     if (left instanceof Date || right instanceof Date) {
       if (!(left instanceof Date) || !(right instanceof Date))
         return finish(false)
+
       const lt = left.getTime()
       const rt = right.getTime()
       return finish(lt === rt || (Number.isNaN(lt) && Number.isNaN(rt)))
@@ -745,12 +795,14 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     if (left instanceof RegExp || right instanceof RegExp) {
       if (!(left instanceof RegExp) || !(right instanceof RegExp))
         return finish(false)
+
       return finish(left.source === right.source && left.flags === right.flags)
     }
 
     if (left instanceof URL || right instanceof URL) {
       if (!(left instanceof URL) || !(right instanceof URL))
         return finish(false)
+
       return finish(left.href === right.href)
     }
 
@@ -759,12 +811,15 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         return finish(false)
       if (left.byteLength !== right.byteLength)
         return finish(false)
+
       const la = new Uint8Array(left)
       const rb = new Uint8Array(right)
+
       for (let i = 0; i < la.length; i++) {
         if (la[i] !== rb[i])
           return finish(false)
       }
+
       return true
     }
 
@@ -773,12 +828,15 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         return finish(false)
       if (left.constructor !== right.constructor || left.byteLength !== right.byteLength)
         return finish(false)
+
       const la = new Uint8Array(left.buffer, left.byteOffset, left.byteLength)
       const rb = new Uint8Array(right.buffer, right.byteOffset, right.byteLength)
+
       for (let i = 0; i < la.length; i++) {
         if (la[i] !== rb[i])
           return finish(false)
       }
+
       return true
     }
 
@@ -791,6 +849,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
       // deep key matching only for unmatched object keys.
       const unmatchedLeft: Array<[unknown, unknown]> = []
       const matchedRightKeys = new Set<unknown>()
+
       for (const [k, v] of left.entries()) {
         if (right.has(k) && eq(v, right.get(k))) {
           matchedRightKeys.add(k)
@@ -803,19 +862,25 @@ export function deepEqual(a: unknown, b: unknown): boolean {
           return finish(false)
         }
       }
+
       if (unmatchedLeft.length === 0)
         return true
+
       const remainingRight: Array<[unknown, unknown]> = []
+
       for (const entry of right.entries()) {
         if (!matchedRightKeys.has(entry[0]))
           remainingRight.push(entry)
       }
+
       for (const [k, v] of unmatchedLeft) {
         const matchIdx = remainingRight.findIndex(([rk, rv]) => eq(k, rk) && eq(v, rv))
         if (matchIdx === -1)
           return finish(false)
+
         remainingRight.splice(matchIdx, 1)
       }
+
       return true
     }
 
@@ -828,6 +893,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
       // deep equality only for unmatched object members.
       const unmatchedLeft: unknown[] = []
       const matchedRight = new Set<unknown>()
+
       for (const item of left.values()) {
         if (right.has(item) && !matchedRight.has(item)) {
           matchedRight.add(item)
@@ -836,19 +902,25 @@ export function deepEqual(a: unknown, b: unknown): boolean {
           unmatchedLeft.push(item)
         }
       }
+
       if (unmatchedLeft.length === 0)
         return true
+
       const remainingRight: unknown[] = []
+
       for (const item of right.values()) {
         if (!matchedRight.has(item))
           remainingRight.push(item)
       }
+
       for (const item of unmatchedLeft) {
         const matchIdx = remainingRight.findIndex(candidate => eq(item, candidate))
         if (matchIdx === -1)
           return finish(false)
+
         remainingRight.splice(matchIdx, 1)
       }
+
       return true
     }
 
@@ -866,6 +938,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
       || right instanceof Number || right instanceof String || right instanceof Boolean) {
       if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right))
         return finish(false)
+
       const lv = (left as { valueOf: () => unknown }).valueOf()
       const rv = (right as { valueOf: () => unknown }).valueOf()
       if (lv !== rv && !(Number.isNaN(lv) && Number.isNaN(rv)))

@@ -33,6 +33,7 @@ function testPathEnv(paths: string[] | undefined): { STACKS_TEST_PATHS: string }
 async function namedTestFiles(paths: string[] | undefined, suite?: 'unit' | 'feature'): Promise<string[] | null> {
   if (!paths?.length)
     return null
+
   try {
     const files = resolveNamedTestFiles(projectPath(), paths)
     return suite ? withinSuite(files, suite, paths) : files
@@ -47,6 +48,7 @@ async function namedTestFiles(paths: string[] | undefined, suite?: 'unit' | 'fea
 function scopedTests(label: string, paths: string[] | undefined): string {
   if (!paths?.length)
     return label
+
   return `${label} for ${paths.length === 1 ? paths[0] : `${paths.length} paths`}`
 }
 
@@ -97,12 +99,15 @@ export function test(buddy: CLI): void {
 
       if (options.parallel) {
         let processes: number | undefined
+
         if (options.processes !== undefined && options.processes !== '') {
           const parsed = Number.parseInt(String(options.processes), 10)
+
           if (!Number.isFinite(parsed) || parsed <= 0) {
             await log.error(`Invalid --processes value "${options.processes}": expected a positive integer.`)
             process.exit(ExitCode.InvalidArgument)
           }
+
           processes = parsed
         }
 
@@ -147,6 +152,7 @@ export function test(buddy: CLI): void {
         )}\n`)
 
         const headline = `${summary.passed} pass, ${summary.failed} fail, ${summary.skipped} skip across ${summary.totalFiles} file(s) using ${summary.workers} worker(s)`
+
         if (!summary.ok) {
           await outro(`Parallel tests failed (${headline})`, { startTime: perf, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
@@ -168,6 +174,7 @@ export function test(buddy: CLI): void {
           await proc.stop()
         })
         let exitCode = 1
+
         try {
           exitCode = (await proc.exited).code
         }
@@ -175,10 +182,12 @@ export function test(buddy: CLI): void {
           dispose()
           await proc.stop().catch(() => {})
         }
+
         if (exitCode !== 0) {
           await outro('Tests with coverage failed', { startTime: perf, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
         }
+
         await outro(scopedTests('Finished running tests with coverage', paths), {
           startTime: perf,
           useSeconds: true,
@@ -378,8 +387,10 @@ export function test(buddy: CLI): void {
       const password = process.env.STACKS_AUDIT_PASSWORD
       let targets: string[]
       let authOrigin: string | undefined
+
       try {
         targets = await lighthouseTargets(options)
+
         if (options.basicAuth) {
           authOrigin = basicAuditOrigin(base, targets)
           if (!username || !password) throw new TypeError('Set STACKS_AUDIT_USERNAME and STACKS_AUDIT_PASSWORD for --basic-auth')
@@ -387,8 +398,10 @@ export function test(buddy: CLI): void {
           delete process.env.STACKS_AUDIT_USERNAME
           delete process.env.STACKS_AUDIT_PASSWORD
         }
+
         if (options.lighthouse) {
           if (!['mobile', 'desktop', 'both'].includes(options.device || 'both')) throw new TypeError('Choose mobile, desktop or both')
+
           const minimum = Number(options.minScore ?? 100)
           if (!Number.isFinite(minimum) || minimum < 0 || minimum > 100) throw new TypeError('Minimum score must be between 0 and 100')
         }
@@ -397,6 +410,7 @@ export function test(buddy: CLI): void {
         await log.error(error instanceof Error ? error.message : String(error))
         process.exit(ExitCode.InvalidArgument)
       }
+
       const { auditPage, formatPageAudit, installBasicAuth, launch, pageAuditClean } = await import('@stacksjs/testing/browser')
       const viewport = options.mobile ? { width: 390, height: 844, mobile: true, deviceScaleFactor: 2 } : { width: 1440, height: 900 }
       // This one-shot command exits immediately. Await disposal of its Chrome
@@ -404,15 +418,19 @@ export function test(buddy: CLI): void {
       const { cdp, close, port } = await launch({ viewport, shared: false })
       const reports = []
       let lighthouse: Awaited<ReturnType<typeof auditLighthouse>> = []
+
       try {
         if (authOrigin) await installBasicAuth(cdp, authOrigin, username!, password!)
+
         for (const target of targets) {
           const url = new URL(target, base).href
           const report = await auditPage(url, { cdp, quietMs: Number(options.quietMs) || 1000, timeoutMs: Number(options.timeout) || 15000 })
           reports.push(report)
           if (!options.json) await log.info(formatPageAudit(report))
         }
+
         if (!authOrigin) await close()
+
         if (options.lighthouse) {
           // Keep the HTTP auth cache, but stop the audited page's timers and network activity.
           if (authOrigin) await cdp.send('Page.navigate', { url: 'about:blank' })
@@ -428,6 +446,7 @@ export function test(buddy: CLI): void {
       finally {
         await close()
       }
+
       if (options.json) process.stdout.write(`${JSON.stringify(options.lighthouse ? { pages: reports, lighthouse } : reports, null, 2)}\n`)
       process.exit(reports.every(pageAuditClean) && lighthouse.every(result => result.passed) ? ExitCode.Success : ExitCode.FatalError)
     })

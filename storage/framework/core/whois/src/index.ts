@@ -19,6 +19,7 @@ function parseIpv4Part(part: string): number | null {
   if (/^0x[0-9a-f]+$/i.test(part)) return Number.parseInt(part.slice(2), 16)
   if (/^0[0-7]+$/.test(part)) return Number.parseInt(part, 8)
   if (/^\d+$/.test(part)) return Number.parseInt(part, 10)
+
   return null
 }
 
@@ -27,30 +28,40 @@ function parseIpv4(host: string): [number, number, number, number] | null {
   const parts = host.split('.')
   if (parts.length < 1 || parts.length > 4)
     return null
+
   const nums: number[] = []
+
   for (const part of parts) {
     const n = parseIpv4Part(part)
     if (n === null || !Number.isFinite(n) || n < 0)
       return null
+
     nums.push(n)
   }
+
   let ip32 = 0
+
   if (nums.length === 1) {
     if (nums[0]! > 0xFFFFFFFF) return null
+
     ip32 = nums[0]! >>> 0
   }
   else if (nums.length === 2) {
     if (nums[0]! > 0xFF || nums[1]! > 0xFFFFFF) return null
+
     ip32 = (((nums[0]! << 24) >>> 0) | nums[1]!) >>> 0
   }
   else if (nums.length === 3) {
     if (nums[0]! > 0xFF || nums[1]! > 0xFF || nums[2]! > 0xFFFF) return null
+
     ip32 = (((nums[0]! << 24) >>> 0) | (nums[1]! << 16) | nums[2]!) >>> 0
   }
   else {
     if (nums.some(n => n > 0xFF)) return null
+
     ip32 = (((nums[0]! << 24) >>> 0) | (nums[1]! << 16) | (nums[2]! << 8) | nums[3]!) >>> 0
   }
+
   return [(ip32 >>> 24) & 0xFF, (ip32 >>> 16) & 0xFF, (ip32 >>> 8) & 0xFF, ip32 & 0xFF]
 }
 
@@ -67,6 +78,7 @@ function isPrivateIpv4([a, b]: [number, number, number, number]): boolean {
     return true
   if (a >= 224)
     return true
+
   return false
 }
 
@@ -133,6 +145,7 @@ function isPrivateHost(rawHost: string): boolean {
         return isPrivateIpv4(last4)
       if (g0 === 0x0064 && g1 === 0xFF9B && (groups[2] === 0 || groups[2] === 1)) // NAT64 64:ff9b::/96 & 64:ff9b:1::/48
         return isPrivateIpv4(last4)
+
       return false
     }
     catch {
@@ -172,6 +185,7 @@ export function validateWhoisTarget(
   // eslint-disable-next-line no-control-regex
   if (typeof server !== 'string' || /[\u0000-\u001F\u007F]/.test(server))
     throw new Error(`Invalid WHOIS server host: "${server}"`)
+
   const host = server.trim()
   if (!host || /[\s/\\@]/.test(host))
     throw new Error(`Invalid WHOIS server host: "${server}"`)
@@ -206,6 +220,7 @@ export function extractWhoisReferral(rawData: string): string | null {
     const match = rawData.match(pattern)
     if (!match?.[1])
       continue
+
     let candidate = match[1].trim()
     candidate = candidate.replace(/^(?:r?whois|https?):\/\//i, '')
     candidate = candidate.replace(/\/.*$/, '')
@@ -255,49 +270,62 @@ async function resolveAndValidatePublicHost(host: string, allowPrivateHost?: boo
     throw new Error(`Disallowed private or loopback host: "${host}"`)
   if (Net.isIP(clean) !== 0)
     return clean
+
   const records = await dnsLookup(clean, { all: true })
   if (!records || records.length === 0)
     throw new Error(`Could not resolve host: "${host}"`)
+
   for (const record of records) {
     if (isPrivateHost(record.address))
       throw new Error(`Host "${host}" resolved to disallowed private IP: ${record.address}`)
   }
+
   return records[0]!.address
 }
 
 async function readResponseTextBounded(res: Response, maxBytes: number): Promise<string> {
   const cl = Number(res.headers.get('content-length'))
+
   if (Number.isFinite(cl) && cl > maxBytes) {
     void res.body?.cancel().catch(() => {})
     throw new Error(`RDAP response exceeds maximum size (${maxBytes} bytes)`)
   }
+
   if (!res.body)
     return ''
+
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       if (!value) continue
+
       total += value.byteLength
+
       if (total > maxBytes) {
         void reader.cancel().catch(() => {})
         throw new Error(`RDAP response exceeds maximum size (${maxBytes} bytes)`)
       }
+
       chunks.push(value)
     }
   }
   finally {
     reader.releaseLock()
   }
+
   const combined = new Uint8Array(total)
   let offset = 0
+
   for (const chunk of chunks) {
     combined.set(chunk, offset)
     offset += chunk.byteLength
   }
+
   return new TextDecoder().decode(combined)
 }
 
@@ -317,15 +345,18 @@ export async function rdapLookup(
   const validateRdapUrl = async (url: URL): Promise<void> => {
     if (url.protocol !== 'https:' && !(options?.allowPrivateHost && url.protocol === 'http:'))
       throw new Error(`RDAP endpoint must use HTTPS: ${url.href}`)
+
     if (!options?.allowPrivateHost) {
       if (isPrivateHost(url.hostname))
         throw new Error(`Disallowed private or loopback RDAP host: "${url.hostname}"`)
+
       await resolveAndValidatePublicHost(url.hostname, false)
     }
   }
 
   const timeoutMs = options?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
   let res: Response | undefined
+
   for (let hop = 0; hop <= MAX_RDAP_REDIRECTS; hop++) {
     await validateRdapUrl(currentUrl)
     res = await fetch(currentUrl.href, {
@@ -333,6 +364,7 @@ export async function rdapLookup(
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     })
+
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location')
       void res.body?.cancel().catch(() => {})
@@ -340,6 +372,7 @@ export async function rdapLookup(
         throw new Error(`RDAP redirect (${res.status}) missing Location header`)
       if (hop === MAX_RDAP_REDIRECTS)
         throw new Error(`RDAP lookup exceeded maximum redirects (${MAX_RDAP_REDIRECTS})`)
+
       currentUrl = new URL(location, currentUrl)
       continue
     }
@@ -350,6 +383,7 @@ export async function rdapLookup(
     throw new Error(`RDAP lookup failed with HTTP ${res?.status ?? 'unknown'}`)
 
   const rawText = await readResponseTextBounded(res, MAX_RDAP_RESPONSE_BYTES)
+
   if (options?.parse === false) {
     return {
       _raw: rawText,
@@ -358,6 +392,7 @@ export async function rdapLookup(
   }
 
   let rawParsed: unknown
+
   try {
     rawParsed = JSON.parse(rawText)
   }
@@ -367,6 +402,7 @@ export async function rdapLookup(
       parsedData: null,
     }
   }
+
   const data = (rawParsed && typeof rawParsed === 'object' ? rawParsed : {}) as {
     ldhName?: unknown
     status?: unknown[]
@@ -381,6 +417,7 @@ export async function rdapLookup(
   let registrar = ''
   const entities = Array.isArray(data.entities) ? data.entities : []
   const registrarEntity = entities.find(e => Array.isArray(e.roles) && e.roles.includes('registrar'))
+
   if (registrarEntity && Array.isArray(registrarEntity.vcardArray?.[1])) {
     const fnEntry = registrarEntity.vcardArray[1].find((entry): entry is unknown[] => Array.isArray(entry) && entry[0] === 'fn')
     if (fnEntry && typeof fnEntry[3] === 'string')
@@ -435,6 +472,7 @@ export function parseIanaWhoisServer(body: string): string {
 export function getWhoIsServer(tld: keyof typeof SERVERS): string | undefined {
   if (tld === 'com')
     return 'whois.verisign-grs.com'
+
   return SERVERS[tld]
 }
 
@@ -503,6 +541,7 @@ export class WhoIsParser {
       const line = rawLine.trim()
       if (line.startsWith('>>>') || /^Record maintained by\b/i.test(line))
         break
+
       if (!line) {
         if (listIndent)
           pending = null
@@ -512,8 +551,10 @@ export class WhoIsParser {
       const colon = line.indexOf(':')
       const label = colon === -1 ? '' : line.slice(0, colon).trim()
       const field = Object.hasOwn(outputData, label) ? label : fields.get(label.toLowerCase())
+
       if (colon !== -1 && field !== undefined) {
         const value = line.slice(colon + 1).trim()
+
         if (value) {
           assign(field, value)
           pending = null
@@ -529,10 +570,12 @@ export class WhoIsParser {
         // Unrequested labels still delimit fields. A continuation may itself
         // contain a colon, as in a URL or timestamp.
         const indent = rawLine.length - rawLine.trimStart().length
+
         if (/^[a-z][\w .-]*:(?:\s|$)/i.test(line) || (listIndent && indent !== listIndent)) {
           pending = null
           continue
         }
+
         assign(pending, line)
         if (indent && Array.isArray(outputData[pending]))
           listIndent = indent
@@ -616,18 +659,23 @@ export async function tcpWhois(
 
     const finish = (err?: unknown): void => {
       if (settled) return
+
       settled = true
       socket.destroy()
+
       if (err) {
         reject(err)
         return
       }
+
       const combined = new Uint8Array(totalBytes)
       let offset = 0
+
       for (const chunk of chunks) {
         combined.set(chunk, offset)
         offset += chunk.byteLength
       }
+
       resolve(decoder.decode(combined))
     }
 
@@ -638,10 +686,12 @@ export async function tcpWhois(
         ? encoder.encode(data)
         : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
       totalBytes += bytes.byteLength
+
       if (totalBytes > MAX_WHOIS_RESPONSE_BYTES) {
         finish(new Error(`WHOIS response from ${server}:${port} exceeded ${MAX_WHOIS_RESPONSE_BYTES} bytes`))
         return
       }
+
       chunks.push(bytes)
     })
 
@@ -755,9 +805,11 @@ export async function whois(
 
   if (server === '') {
     let serverData = getWhoIsServer(tld as keyof typeof SERVERS)
+
     if (!serverData) {
       log.debug(`No WhoIs server found for TLD: ${tld}! Attempting IANA WhoIs database for server!`)
       serverData = await findWhoIsServer(tld, options?.timeout ?? DEFAULT_FETCH_TIMEOUT_MS)
+
       if (!serverData) {
         if (options?.rdapFallback) {
           try {
@@ -772,12 +824,14 @@ export async function whois(
             log.debug(`RDAP fallback failed for ${domain}`, rdapErr)
           }
         }
+
         log.debug('WhoIs server could not be found!')
         return {
           _raw: '',
           parsedData: null,
         }
       }
+
       log.debug(`WhoIs server found for ${tld}: ${serverData}`)
     }
 
@@ -806,6 +860,7 @@ export async function whois(
       const queryOptions = qOptions || ''
       log.debug(`Attempting WHOIS lookup for ${domain} on server ${currentServer}`)
       let hopRaw: string
+
       try {
         hopRaw = await tcpWhois(domain, queryOptions, currentServer, currentPort, encoding, proxy, targetOptions)
       }
@@ -814,8 +869,10 @@ export async function whois(
           log.debug(`Referral WHOIS lookup on ${currentServer} failed; preserving prior response`, hopErr)
           break
         }
+
         throw hopErr
       }
+
       if (hopRaw)
         rawData = hopRaw
 
@@ -840,6 +897,7 @@ export async function whois(
     }
 
     log.debug(`Raw WHOIS data received:`, rawData)
+
     if (!rawData && options?.rdapFallback) {
       return await rdapLookup(domain, {
         endpoint: options.rdapEndpoint,
@@ -877,6 +935,7 @@ export async function whois(
   }
   catch (err: unknown) {
     log.debug(`Error in WHOIS lookup for ${domain} on server ${server}`, err)
+
     if (options?.rdapFallback) {
       try {
         return await rdapLookup(domain, {
@@ -890,6 +949,7 @@ export async function whois(
         log.debug(`RDAP fallback failed for ${domain}`, rdapErr)
       }
     }
+
     return {
       _raw: '',
       parsedData: null,
@@ -901,6 +961,7 @@ export async function whois(
 export function lookup<TParsed extends Record<string, unknown>>(domain: string, options: WhoIsOptions<TParsed> & { parseData: TParsed }): Promise<WhoIsResponse<TParsed>>
 // eslint-disable-next-line pickier/no-unused-vars
 export function lookup(domain: string, options?: WhoIsOptions | null): Promise<WhoIsResponse>
+
 export function lookup(domain: string, options: WhoIsOptions | null = null): Promise<WhoIsResponse> {
   log.debug(`Lookup called for ${domain}`)
   return whois(domain, true, options)

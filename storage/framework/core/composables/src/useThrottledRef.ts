@@ -24,6 +24,7 @@ export function useThrottledRef<T>(value: T, delay: number = 200): Ref<T> {
       // Enough time has passed, update immediately
       lastUpdate = now
       throttled.value = newVal
+
       if (timeoutId !== null) {
         clearTimeout(timeoutId)
         timeoutId = null

@@ -34,22 +34,26 @@ function numericIdentifier(input: unknown, source: string, field = 'id'): number
   const id = commerceNumber(input, source, field, { integer: true, min: 1 })
   if (!Number.isSafeInteger(id))
     throw new TypeError(`${source}.${field} must be a safe positive integer.`)
+
   return id
 }
 
 export function indexShippingZoneMethods(records: readonly unknown[]): Map<number, ShippingZoneMethod> {
   const result = new Map<number, ShippingZoneMethod>()
+
   for (const record of records) {
     const id = numericIdentifier(commerceValue(record, 'id'), 'ShippingMethod')
     const source = `ShippingMethod ${id}`
     if (result.has(id))
       throw new TypeError(`Duplicate ShippingMethod ${id}.`)
+
     result.set(id, {
       id,
       name: commerceRequiredString(commerceValue(record, 'name'), source, 'name'),
       status: commerceEnum(commerceValue(record, 'status'), source, 'status', shippingMethodStatuses),
     })
   }
+
   return result
 }
 

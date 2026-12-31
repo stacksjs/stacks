@@ -35,8 +35,10 @@ async function emit(event: string, payload: EmailEventPayload): Promise<void> {
   try {
     const mod = await import('@stacksjs/events').catch(() => null)
     if (!mod) return
+
     const dispatch = (mod as { dispatch?: (t: string, p: unknown) => void }).dispatch
     if (typeof dispatch !== 'function') return
+
     dispatch(event, payload)
   }
   catch {
@@ -83,6 +85,7 @@ export function suppressionTypeFor(classification: 'complaint'): 'complaint'
 export function suppressionTypeFor(classification: 'unsubscribe'): 'unsubscribe'
 export function suppressionTypeFor(classification: 'bounce-soft' | 'delivered'): null
 export function suppressionTypeFor(classification: EmailEventClassification): SuppressionType | null
+
 export function suppressionTypeFor(classification: EmailEventClassification): SuppressionType | null {
   switch (classification) {
     case 'bounce-hard': return 'bounce'

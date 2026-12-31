@@ -5,6 +5,7 @@ import { startProcessor, stopProcessor } from '@stacksjs/queue'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 
 let options: Record<string, string>
+
 try {
   options = queueActionOptions()
 }
@@ -39,9 +40,11 @@ process.on('uncaughtException', (error) => {
 // still running past it are reclaimed by the reservation sweep.
 const SHUTDOWN_GRACE_MS = Number(process.env.STACKS_QUEUE_SHUTDOWN_GRACE_MS) || 10_000
 let shuttingDown = false
+
 async function gracefulShutdown(signal: NodeJS.Signals): Promise<void> {
   if (shuttingDown)
     return
+
   shuttingDown = true
   log.info(`[queue] Worker received ${signal}, draining in-flight jobs (max ${SHUTDOWN_GRACE_MS / 1000}s)…`)
   // Hard backstop: a wedged handler must not hold the worker open forever.
@@ -52,14 +55,17 @@ async function gracefulShutdown(signal: NodeJS.Signals): Promise<void> {
     console.error('[queue] Drain window exceeded - forcing worker exit.')
     process.exit(1)
   }, SHUTDOWN_GRACE_MS + 2_000).unref()
+
   try {
     await stopProcessor({ graceMs: SHUTDOWN_GRACE_MS })
   }
   catch (error) {
     await log.error('[queue] Error while draining worker on shutdown:', error)
   }
+
   process.exit(0)
 }
+
 process.on('SIGTERM', () => { void gracefulShutdown('SIGTERM') })
 process.on('SIGINT', () => { void gracefulShutdown('SIGINT') })
 
@@ -71,10 +77,12 @@ function limitOption(name: 'maxJobs' | 'maxTime' | 'memory', flag: string): numb
   const value = options[name]
   if (value === undefined)
     return undefined
+
   if (!/^\d+$/.test(value)) {
     process.stderr.write(`${flag} takes a whole number, got "${value}"\n`)
     process.exit(1)
   }
+
   return Number(value)
 }
 

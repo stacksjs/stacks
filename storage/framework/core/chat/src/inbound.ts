@@ -100,11 +100,14 @@ async function readBoundedRequestBody(
       const { done, value } = await reader.read()
       if (done)
         break
+
       total += value.byteLength
+
       if (total > limit) {
         await reader.cancel().catch(() => {})
         return { ok: false, status: 413 }
       }
+
       chunks.push(value)
     }
   }
@@ -139,12 +142,14 @@ export function verifySlackInteraction(
   const tsStr = String(timestamp).trim()
   if (!/^\d+$/.test(tsStr))
     return false
+
   const tsSeconds = Number.parseInt(tsStr, 10)
   if (!Number.isSafeInteger(tsSeconds))
     return false
 
   if (typeof toleranceSeconds !== 'number' || !Number.isFinite(toleranceSeconds))
     return false
+
   const nowSeconds = Math.floor(now / 1000)
   if (toleranceSeconds >= 0 && Math.abs(nowSeconds - tsSeconds) > toleranceSeconds)
     return false
@@ -156,10 +161,12 @@ export function verifySlackInteraction(
   const expected = `v0=${createHmac('sha256', signingSecret).update(`v0:${tsStr}:${bodyText}`).digest('hex')}`
   const expectedBuf = Buffer.from(expected)
   const actualBuf = Buffer.from(signature.trim())
+
   if (expectedBuf.length !== actualBuf.length) {
     timingSafeEqual(expectedBuf, expectedBuf)
     return false
   }
+
   return timingSafeEqual(expectedBuf, actualBuf)
 }
 
@@ -167,6 +174,7 @@ function hexToBytes(hex: string): Uint8Array | null {
   const clean = hex.trim()
   if (!clean || clean.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(clean))
     return null
+
   const out = new Uint8Array(clean.length / 2)
   for (let i = 0; i < out.length; i++)
     out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16)
@@ -191,12 +199,14 @@ export async function verifyDiscordInteraction(
   const tsStr = String(timestamp).trim()
   if (!/^\d+$/.test(tsStr))
     return false
+
   const tsSeconds = Number.parseInt(tsStr, 10)
   if (!Number.isSafeInteger(tsSeconds))
     return false
 
   if (typeof toleranceSeconds !== 'number' || !Number.isFinite(toleranceSeconds))
     return false
+
   const nowSeconds = Math.floor(now / 1000)
   if (toleranceSeconds >= 0 && Math.abs(nowSeconds - tsSeconds) > toleranceSeconds)
     return false
@@ -247,6 +257,7 @@ function formatSlackResponse(result: string | ChatInteractionReply | Response | 
     return Response.json({ response_type: 'ephemeral', text: result })
   if (result.raw)
     return Response.json(result.raw, { status: result.status ?? 200 })
+
   return Response.json({
     response_type: result.ephemeral === false ? 'in_channel' : 'ephemeral',
     ...(result.text !== undefined ? { text: result.text } : {}),
@@ -263,6 +274,7 @@ function formatDiscordResponse(result: string | ChatInteractionReply | Response 
     return Response.json({ type: 4, data: { content: result } })
   if (result.raw)
     return Response.json(result.raw, { status: result.status ?? 200 })
+
   return Response.json({
     type: 4,
     data: {
@@ -279,12 +291,16 @@ const DANGEROUS_OPTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 function parseDiscordOptions(options: unknown, depth = 0): { args: Record<string, unknown>, text: string } {
   if (!Array.isArray(options) || depth >= MAX_DISCORD_OPTION_DEPTH)
     return { args: Object.create(null), text: '' }
+
   const args: Record<string, unknown> = Object.create(null)
   const parts: string[] = []
+
   for (const opt of options) {
     if (!opt || typeof opt !== 'object')
       continue
+
     const entry = opt as { name?: string, value?: unknown, options?: unknown[] }
+
     if (typeof entry.name === 'string' && entry.name && !DANGEROUS_OPTION_KEYS.has(entry.name)) {
       if (entry.value !== undefined) {
         args[entry.name] = entry.value
@@ -299,6 +315,7 @@ function parseDiscordOptions(options: unknown, depth = 0): { args: Record<string
       }
     }
   }
+
   return { args, text: parts.join(' ') }
 }
 
@@ -331,6 +348,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
       const normalized = normalizeCommandName(name)
       if (!normalized)
         throw new TypeError('Command name must not be empty')
+
       commands.set(normalized, handler)
       return router
     },
@@ -338,6 +356,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
     action(pattern: string | RegExp, handler: ChatActionHandler) {
       if (typeof pattern === 'string' && !pattern.trim())
         throw new TypeError('Action pattern must not be empty')
+
       actions.push({ pattern, handler })
       return router
     },
@@ -352,6 +371,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
         const handler = commands.get(normalizeCommandName(ctx.command))
         if (handler)
           return handler(ctx)
+
         return fallbackHandler?.(ctx)
       }
 
@@ -368,6 +388,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
             return entry.handler({ ...ctx, match })
         }
       }
+
       return fallbackHandler?.(ctx)
     },
 
@@ -375,6 +396,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
       const read = await readBoundedRequestBody(request, options.maxBodyBytes)
       if (!read.ok)
         return new Response('Payload too large', { status: 413 })
+
       const rawBody = read.text
       const signature = request.headers.get('x-slack-signature')
       const timestamp = request.headers.get('x-slack-request-timestamp')
@@ -386,17 +408,21 @@ export function createChatCommandRouter(): ChatCommandRouter {
 
       if (contentType.includes('application/json')) {
         let parsedJson: unknown
+
         try {
           parsedJson = JSON.parse(rawBody)
         }
         catch {
           return new Response('Invalid JSON body', { status: 400 })
         }
+
         if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson))
           return new Response('Invalid JSON body', { status: 400 })
+
         const json = parsedJson as Record<string, unknown>
         if (json.type === 'url_verification' && typeof json.challenge === 'string')
           return Response.json({ challenge: json.challenge })
+
         return Response.json({ ok: true })
       }
 
@@ -404,16 +430,20 @@ export function createChatCommandRouter(): ChatCommandRouter {
 
       // Slack interactive payload (buttons, select menus, modals, shortcuts)
       const payloadRaw = form.get('payload')
+
       if (payloadRaw) {
         let parsedPayload: unknown
+
         try {
           parsedPayload = JSON.parse(payloadRaw)
         }
         catch {
           return new Response('Invalid Slack interactive payload', { status: 400 })
         }
+
         if (!parsedPayload || typeof parsedPayload !== 'object' || Array.isArray(parsedPayload))
           return new Response('Invalid Slack interactive payload', { status: 400 })
+
         const payload = parsedPayload as {
           actions?: Array<{
             action_id?: string
@@ -463,6 +493,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
 
       // Slack slash command
       const command = form.get('command')
+
       if (command) {
         const text = form.get('text') ?? ''
         const raw: Record<string, string> = {}
@@ -494,6 +525,7 @@ export function createChatCommandRouter(): ChatCommandRouter {
       const read = await readBoundedRequestBody(request, options.maxBodyBytes)
       if (!read.ok)
         return new Response('Payload too large', { status: 413 })
+
       const rawBody = read.text
       const signature = request.headers.get('x-signature-ed25519')
       const timestamp = request.headers.get('x-signature-timestamp')
@@ -502,14 +534,17 @@ export function createChatCommandRouter(): ChatCommandRouter {
         return new Response('Invalid Discord signature', { status: 401 })
 
       let parsedInteraction: unknown
+
       try {
         parsedInteraction = JSON.parse(rawBody)
       }
       catch {
         return new Response('Invalid JSON body', { status: 400 })
       }
+
       if (!parsedInteraction || typeof parsedInteraction !== 'object' || Array.isArray(parsedInteraction))
         return new Response('Invalid JSON body', { status: 400 })
+
       const interaction = parsedInteraction as {
         type?: number
         member?: { user?: { id?: string, username?: string } }

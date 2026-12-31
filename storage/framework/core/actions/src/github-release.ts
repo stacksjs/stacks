@@ -68,6 +68,7 @@ export function parseGitHubRemote(url: string | undefined): GitHubRepository | n
   const match = url?.trim().match(/^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/)
   if (!match)
     return null
+
   return { owner: match[1]!, repo: match[2]! }
 }
 
@@ -87,6 +88,7 @@ export function resolveGitHubToken(env: Record<string, string | undefined> = pro
     return gh.stdout.trim()
 
   const credential = run(['git', 'credential', 'fill'], 'protocol=https\nhost=github.com\n\n')
+
   if (credential.exitCode === 0) {
     const password = credential.stdout.split('\n').find(line => line.startsWith('password='))?.slice('password='.length).trim()
     if (password)
@@ -116,11 +118,13 @@ async function runCommandAsync(cmd: string[], input?: string, timeoutMs = 2_500)
         }
         catch {}
       }
+
       try {
         child.kill('SIGKILL')
       }
       catch {}
     }
+
     try {
       const outcome = await Promise.race([
         Promise.all([child.exited, new Response(child.stdout).text()]).then(([exitCode, stdout]) => ({ exitCode, stdout })),
@@ -161,6 +165,7 @@ export async function resolveGitHubTokenAsync(
     return gh.stdout.trim()
 
   const credential = await run(['git', 'credential', 'fill'], 'protocol=https\nhost=github.com\n\n')
+
   if (credential.exitCode === 0) {
     const password = credential.stdout.split('\n').find(line => line.startsWith('password='))?.slice('password='.length).trim()
     if (password)
@@ -174,6 +179,7 @@ export async function resolveGitHubTokenAsync(
 export function fitReleaseBody(body: string, compareUrl?: string): string {
   if (body.length <= MAX_RELEASE_BODY)
     return body
+
   const note = `\n\n…the notes were longer than GitHub allows${compareUrl ? `; see [every change](${compareUrl})` : ''}.\n`
   const cut = body.slice(0, MAX_RELEASE_BODY - note.length)
   return `${cut.slice(0, Math.max(0, cut.lastIndexOf('\n')))}${note}`
@@ -225,6 +231,7 @@ export async function createGitHubRelease(
 
 async function apiMessage(response: Response): Promise<string> {
   const text = await response.text().catch(() => '')
+
   try {
     return (JSON.parse(text) as { message?: string }).message || text || response.statusText
   }

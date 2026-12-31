@@ -139,6 +139,7 @@ export function decideSharding(
   }
 
   const parentModel = model.belongsTo[0]
+
   if (parentModel) {
     const parentTable = tableByModel.get(parentModel)
     return {
@@ -290,6 +291,7 @@ export function formatShardingReport(decisions: ShardingDecision[]): string {
   }
 
   const warnings = decisions.filter(d => d.warning)
+
   if (warnings.length) {
     lines.push(`Warnings:`)
     for (const d of warnings)

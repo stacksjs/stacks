@@ -13,11 +13,13 @@ export async function releaseWorkflowIos(root: string, config: WorkflowConfig, o
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   if ((config.branch ?? 'main') !== 'main' || git('branch', '--show-current') !== 'main') throw new Error('Release from main')
   if (git('status', '--porcelain', '--untracked-files=no')) throw new Error('Commit the reviewed changes before releasing')
+
   if (!options.dryRun) {
     git('fetch', '--quiet', '--tags', 'origin')
     git('merge', '--ff-only', 'origin/main')
     await assertPublicationAllowed({ cwd: root, channel: 'ios' })
   }
+
   if (git('rev-parse', 'HEAD') !== git('rev-parse', 'origin/main')) throw new Error('Qualify and push this main source before releasing')
   // This happens before touching a manifest, writing notes or allocating a tag.
   const accepted = await requireQualifiedWorkflow(root, config)
@@ -34,10 +36,12 @@ export async function releaseWorkflowIos(root: string, config: WorkflowConfig, o
   for (const file of files) git('add', '--', file)
   // Metadata and notes form one commit; preflight happened before either changed.
   commitWorkflowRelease(root, config, identity, files)
+
   if (!options.skipGithubRelease) {
     const published = await publishGitHubRelease({ cwd: root, tag: identity.tag, name: `${identity.version} (build ${identity.build})`, summary: notes.text || NO_VISIBLE_CHANGES })
     log.info(describeGitHubRelease(identity.tag, published))
   }
+
   const wait = waitMinutes(options.wait)
   if (wait !== null) log.info(`Release workflow ${await waitForWorkflowRelease(root, config, wait)} confirms native acceptance and tester availability`)
   else log.info(`Follow delivery with buddy workflow:runs. The release workflow verifies the downloaded app before signing and uploading`)

@@ -55,6 +55,7 @@ function nonNegativeInteger(name: string, value: unknown): number {
   const n = Number(value)
   if (!Number.isInteger(n) || n < 0)
     throw new TypeError(`[search] \`${name}\` must be a non-negative integer, got ${JSON.stringify(value)}`)
+
   return n
 }
 
@@ -72,6 +73,7 @@ export function resolveSearchParams(
   const limit = Math.min(parsedLimit, MAX_SEARCH_LIMIT)
 
   let offset = 0
+
   if (p.offset != null) {
     offset = nonNegativeInteger('offset', p.offset)
   }
@@ -79,6 +81,7 @@ export function resolveSearchParams(
     const page = nonNegativeInteger('page', p.page)
     if (page < 1)
       throw new TypeError('[search] `page` is 1-based and must be at least 1')
+
     offset = (page - 1) * limit
   }
 
@@ -91,6 +94,7 @@ function finite(name: string, value: unknown, min: number, max: number): number 
   const n = typeof value === 'number' ? value : Number.NaN
   if (!Number.isFinite(n) || n < min || n > max)
     throw new TypeError(`[search] \`geo.${name}\` must be a number from ${min} to ${max}, got ${JSON.stringify(value)}`)
+
   return n
 }
 
@@ -98,6 +102,7 @@ function positive(name: string, value: unknown): number {
   const n = typeof value === 'number' ? value : Number.NaN
   if (!Number.isFinite(n) || n <= 0)
     throw new TypeError(`[search] \`geo.${name}\` must be a positive number of kilometres, got ${JSON.stringify(value)}`)
+
   return n
 }
 
@@ -111,23 +116,29 @@ export function resolveGeo(geo: SearchGeoParams): ResolvedGeo {
     throw new TypeError(`[search] \`geo\` must be an object, got ${JSON.stringify(geo)}`)
   if (typeof geo.field !== 'string')
     throw new TypeError('[search] `geo.field` names the geopoint field to search')
+
   assertSafeField('search', geo.field)
 
   const resolved: ResolvedGeo = { field: geo.field }
+
   if (geo.near != null) {
     resolved.near = {
       lat: finite('near.lat', geo.near.lat, -90, 90),
       lng: finite('near.lng', geo.near.lng, -180, 180),
     }
   }
+
   if (geo.radiusKm != null) {
     if (!resolved.near)
       throw new TypeError('[search] `geo.radiusKm` needs `geo.near`, the point to measure the radius from')
+
     resolved.radiusKm = positive('radiusKm', geo.radiusKm)
   }
+
   if (geo.box != null) {
     if (!Array.isArray(geo.box) || geo.box.length !== 4)
       throw new TypeError('[search] `geo.box` is [south, west, north, east]')
+
     const [south, west, north, east] = geo.box
     const box: [number, number, number, number] = [
       finite('box[0] (south)', south, -90, 90),
@@ -137,23 +148,32 @@ export function resolveGeo(geo: SearchGeoParams): ResolvedGeo {
     ]
     if (box[0] > box[2])
       throw new TypeError('[search] `geo.box` south edge is north of its north edge; the box is [south, west, north, east]')
+
     resolved.box = box
   }
+
   if (geo.sort !== undefined && geo.sort !== false && geo.sort !== 'asc' && geo.sort !== 'desc')
     throw new TypeError(`[search] \`geo.sort\` is 'asc', 'desc' or false, got ${JSON.stringify(geo.sort)}`)
+
   const sort = geo.sort === false ? undefined : (geo.sort ?? (resolved.near ? 'asc' : undefined))
+
   if (sort) {
     if (!resolved.near)
       throw new TypeError('[search] sorting by distance needs `geo.near`, the point to measure from')
+
     resolved.sort = sort
   }
+
   if (geo.precisionKm != null) {
     if (!resolved.sort)
       throw new TypeError('[search] `geo.precisionKm` buckets the distance sort, so it needs one')
+
     resolved.precisionKm = positive('precisionKm', geo.precisionKm)
   }
+
   if (!resolved.radiusKm && !resolved.box && !resolved.sort)
     throw new TypeError('[search] `geo` needs `radiusKm`, `box` or a distance sort to do anything')
+
   return resolved
 }
 
@@ -180,6 +200,7 @@ export function sortToList(
   sort: Readonly<Record<string, SearchSortDirection>>,
 ): `${string}:${SearchSortDirection}`[]
 export function sortToList(driver: SearchDriverName, sort: SearchSort | undefined): string[]
+
 export function sortToList(driver: SearchDriverName, sort: SearchSort | undefined): string[] {
   if (sort == null)
     return []
@@ -189,9 +210,11 @@ export function sortToList(driver: SearchDriverName, sort: SearchSort | undefine
     return sort.filter(Boolean)
 
   const rules: string[] = []
+
   for (const [field, direction] of Object.entries(sort)) {
     assertSafeField(driver, field)
     rules.push(`${field}:${String(direction).toLowerCase() === 'desc' ? 'desc' : 'asc'}`)
   }
+
   return rules
 }

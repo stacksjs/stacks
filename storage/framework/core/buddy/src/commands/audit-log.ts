@@ -26,6 +26,7 @@ export function auditVerifyFailed(reports: AuditChainReport[]): boolean {
 
 export function formatAuditVerify(reports: AuditChainReport[]): string {
   const lines: string[] = []
+
   for (const report of reports) {
     switch (report.status) {
       case 'absent':
@@ -49,6 +50,7 @@ export function formatAuditVerify(reports: AuditChainReport[]): string {
         break
     }
   }
+
   if (reports.some(report => report.status === 'ok' && report.checked > 0))
     lines.push('', 'A chain proves its rows link up. Keep each head hash somewhere outside this database, so a rewrite of a whole chain shows too.')
   return `${lines.join('\n')}\n`
@@ -61,6 +63,7 @@ export function auditExportVerifyFailed(reports: AuditChainExportReport[]): bool
 export function formatAuditExportVerify(reports: AuditChainExportReport[]): string {
   if (reports.length === 0)
     return 'The file has no audit rows.\n'
+
   const lines = reports.map(report => report.break
     ? report.break.message
     : `${report.chain}: ${rows(report.checked)} from ${report.first} to ${report.last!.seq} link up. Last ${report.last!.seq} ${report.last!.hash}`)
@@ -72,6 +75,7 @@ export function formatAuditExportVerify(reports: AuditChainExportReport[]): stri
 /** `--from` / `--to`: a date or a date and time. Undefined when not given, null when unreadable. */
 export function parseAuditDate(value: unknown): Date | null | undefined {
   if (value === undefined || value === null || value === '') return undefined
+
   const date = new Date(String(value))
   return Number.isNaN(date.getTime()) ? null : date
 }
@@ -91,10 +95,12 @@ export function auditLog(buddy: CLI): void {
 
       if (typeof options.file === 'string') {
         const file = Bun.file(options.file)
+
         if (!await file.exists()) {
           await log.error(`No file at ${options.file}.`)
           process.exit(ExitCode.InvalidArgument)
         }
+
         const { verifyAuditChainExport } = await import('@stacksjs/database')
         const reports = verifyAuditChainExport((await file.text()).split('\n'))
         process.stdout.write(options.json ? `${JSON.stringify(reports, null, 2)}\n` : formatAuditExportVerify(reports))
@@ -104,6 +110,7 @@ export function auditLog(buddy: CLI): void {
 
       const { verifyAuditChains } = await import('@stacksjs/database')
       let reports: AuditChainReport[]
+
       try {
         reports = await verifyAuditChains()
       }
@@ -111,6 +118,7 @@ export function auditLog(buddy: CLI): void {
         await log.error(`Could not read the audit tables: ${error instanceof Error ? error.message : String(error)}`)
         process.exit(ExitCode.FatalError)
       }
+
       process.stdout.write(options.json ? `${JSON.stringify(reports, null, 2)}\n` : formatAuditVerify(reports))
       await log.flush()
       process.exit(auditVerifyFailed(reports) ? ExitCode.FatalError : ExitCode.Success)
@@ -126,16 +134,20 @@ export function auditLog(buddy: CLI): void {
     .action(async (options: { chain?: string, from?: string, to?: string, out?: string }) => {
       const { AUDIT_CHAIN_SPECS, exportAuditChain } = await import('@stacksjs/database')
       const known = AUDIT_CHAIN_SPECS.map(spec => spec.table)
+
       if (options.chain !== undefined && !known.includes(String(options.chain))) {
         await log.error(`--chain takes one of ${known.join(', ')}; got ${String(options.chain)}.`)
         process.exit(ExitCode.InvalidArgument)
       }
+
       const from = parseAuditDate(options.from)
       const to = parseAuditDate(options.to)
+
       if (from === null || to === null) {
         await log.error(`--${from === null ? 'from' : 'to'} takes a date such as 2030-04-01; got ${String(from === null ? options.from : options.to)}.`)
         process.exit(ExitCode.InvalidArgument)
       }
+
       if (typeof options.out === 'boolean' || options.out === '') {
         await log.error('--out takes a file path.')
         process.exit(ExitCode.InvalidArgument)
@@ -143,28 +155,34 @@ export function auditLog(buddy: CLI): void {
 
       const writer = options.out ? Bun.file(options.out).writer() : undefined
       const counts: Array<{ chain: string, count: number }> = []
+
       try {
         for (const chain of options.chain ? [String(options.chain)] : known) {
           let count = 0
+
           for await (const line of exportAuditChain(chain, { from, to })) {
             const text = `${JSON.stringify(line)}\n`
             if (writer) writer.write(text)
             else process.stdout.write(text)
             count++
           }
+
           counts.push({ chain, count })
         }
+
         await writer?.end()
       }
       catch (error) {
         await log.error(`Could not export the audit rows: ${error instanceof Error ? error.message : String(error)}`)
         process.exit(ExitCode.FatalError)
       }
+
       if (writer) {
         // Standard output carries the rows when there is no file, so only a file gets a summary.
         for (const { chain, count } of counts) log.info(`${chain}: ${rows(count)}`)
         log.success(`Wrote ${options.out}. Check it with \`buddy audit-log:verify --file ${options.out}\`.`)
       }
+
       await log.flush()
       process.exit(ExitCode.Success)
     })

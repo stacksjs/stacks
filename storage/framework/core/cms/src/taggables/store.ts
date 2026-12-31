@@ -36,6 +36,7 @@ export async function findOrCreateMany(names: string[], taggableType: string): P
  */
 export async function findOrCreate(data: TagData): Promise<TaggableTable> {
   const db = await getDb()
+
   try {
     // Try to find existing tag
     const existingTag = await db
@@ -54,6 +55,7 @@ export async function findOrCreate(data: TagData): Promise<TaggableTable> {
     if (error instanceof Error) {
       throw new TypeError(`Failed to find or create tag: ${error.message}`)
     }
+
     throw error
   }
 }
@@ -66,6 +68,7 @@ export async function findOrCreate(data: TagData): Promise<TaggableTable> {
  */
 export async function store(data: TagData): Promise<TaggableTable> {
   const db = await getDb()
+
   try {
     if (!data.name || data.name.trim() === '') {
       throw new Error('Tag name is required')

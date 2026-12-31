@@ -22,6 +22,7 @@ interface UpdateTagData {
  */
 export async function update(data: UpdateTagData): Promise<TaggableTable> {
   const db = await getDb()
+
   try {
     const id = data.id
 

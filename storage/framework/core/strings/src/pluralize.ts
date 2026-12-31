@@ -35,10 +35,12 @@ function restoreCase(word: string, token: string): string {
     return token.toLowerCase()
   if (word === word.toUpperCase())
     return token.toUpperCase()
+
   const firstChar = word[0]
   if (firstChar !== undefined && firstChar === firstChar.toUpperCase()) {
     return token.charAt(0).toUpperCase() + token.slice(1).toLowerCase()
   }
+
   return token.toLowerCase()
 }
 
@@ -49,9 +51,11 @@ function interpolate(str: string, ...args: unknown[]): string {
 function replace(word: string, rule: Rule): string {
   return word.replace(rule[0], (...matchArgs) => {
     const result = interpolate(rule[1], ...matchArgs)
+
     if (matchArgs[0] === '') {
       return restoreCase(word[matchArgs[matchArgs.length - 2] - 1] ?? '', result)
     }
+
     return restoreCase(matchArgs[0], result)
   })
 }
@@ -77,6 +81,7 @@ function replaceWord(replaceMap: Record<string, string>, keepMap: Record<string,
       return restoreCase(word, token)
     if (replaceMap[token])
       return restoreCase(word, replaceMap[token])
+
     return sanitizeWord(token, word, rules)
   }
 }
@@ -88,6 +93,7 @@ function checkWord(replaceMap: Record<string, string>, keepMap: Record<string, s
       return true
     if (replaceMap[token])
       return false
+
     return sanitizeWord(token, token, rules) === token
   }
 }
@@ -129,6 +135,7 @@ pluralize.addUncountableRule = (word: string | RegExp): void => {
     uncountables[word.toLowerCase()] = true
     return
   }
+
   pluralize.addPluralRule(word, '$0')
   pluralize.addSingularRule(word, '$0')
 }
@@ -227,6 +234,7 @@ pluralize.addIrregularRule = (single: string, plural: string): void => {
   ['thou', 'you'],
 ].forEach(([rule, replacement]) => {
   if (rule === undefined) return
+
   pluralize.addPluralRule(rule, replacement as string)
 });
 
@@ -260,6 +268,7 @@ pluralize.addIrregularRule = (single: string, plural: string): void => {
   [/men$/i, 'man'],
 ].forEach(([rule, replacement]) => {
   if (rule === undefined) return
+
   pluralize.addSingularRule(rule, replacement as string)
 });
 

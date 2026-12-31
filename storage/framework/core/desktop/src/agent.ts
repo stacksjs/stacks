@@ -102,6 +102,7 @@ function constantTimeEquals(a: string, b: string): boolean {
   const right = Buffer.from(b)
   if (left.length !== right.length)
     return false
+
   return timingSafeEqual(left, right)
 }
 
@@ -109,21 +110,25 @@ function constantTimeEquals(a: string, b: string): boolean {
 export function hasSessionCookie(request: Request, name: string, token: string): boolean {
   const cookies = request.headers.get('cookie')
   if (!cookies) return false
+
   for (const part of cookies.split(';')) {
     const trimmed = part.trim()
     const eq = trimmed.indexOf('=')
     if (eq === -1) continue
+
     const cookieName = trimmed.slice(0, eq).trim()
     const cookieVal = trimmed.slice(eq + 1).trim()
     if (cookieName === name && constantTimeEquals(cookieVal, token))
       return true
   }
+
   return false
 }
 
 /** The port remembered from the last launch, or 0 (any free port) when there is none worth trying. */
 export function rememberedPort(portFile: string | undefined): number {
   if (!portFile) return 0
+
   try {
     const port = Number(readFileSync(portFile, 'utf8').trim())
     return Number.isInteger(port) && port > 1024 && port < 65536 ? port : 0
@@ -147,36 +152,46 @@ export function staticFileResponse(root: string, pathname: string, options?: { a
   try { clean = decodeURIComponent(pathname).replace(/\/+$/, '') || '/index' }
   catch { return null }
   if (clean.includes('\0')) return null
+
   const candidates = clean === '/index' ? ['index.html'] : [`${clean}.html`, `${clean}/index.html`, clean]
+
   for (const candidate of candidates) {
     const file = normalize(join(base, candidate))
     // `..` in a path is resolved before this check.
     if (file !== base && !file.startsWith(`${base}${sep}`)) continue
+
     try {
       const ext = extname(file)
+
       if (existsSync(file) && statSync(file).isFile()) {
         // Verify the canonical target stays inside `realBase` so symlinks cannot escape.
         const realFile = realpathSync(file)
         const rel = relative(realBase, realFile)
         if (rel.startsWith('..') || isAbsolute(rel)) continue
+
         const headers: Record<string, string> = { 'content-type': MIME[extname(realFile)] ?? 'application/octet-stream' }
         if (extname(realFile) === '.html') headers['cache-control'] = 'no-store'
         return new Response(Bun.file(realFile), { headers })
       }
+
       const gzFile = `${file}.gz`
+
       if (existsSync(gzFile) && statSync(gzFile).isFile()) {
         const realGz = realpathSync(gzFile)
         const rel = relative(realBase, realGz)
         if (rel.startsWith('..') || isAbsolute(rel)) continue
+
         const headers: Record<string, string> = {
           'content-type': MIME[ext] ?? 'application/octet-stream',
           'vary': 'Accept-Encoding',
         }
         if (ext === '.html') headers['cache-control'] = 'no-store'
+
         if (options?.acceptGzip) {
           headers['content-encoding'] = 'gzip'
           return new Response(Bun.file(realGz), { headers })
         }
+
         return new Response(gunzipSync(readFileSync(realGz)), { headers })
       }
     }
@@ -184,6 +199,7 @@ export function staticFileResponse(root: string, pathname: string, options?: { a
       continue
     }
   }
+
   return null
 }
 
@@ -215,21 +231,26 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
 
   function consumeLaunchToken(offered: string | null): boolean {
     if (!offered) return false
+
     const now = Date.now()
+
     for (const [key, exp] of pendingLaunchTokens) {
       if (exp < now) pendingLaunchTokens.delete(key)
     }
+
     for (const [key, exp] of pendingLaunchTokens) {
       if (constantTimeEquals(key, offered)) {
         pendingLaunchTokens.delete(key)
         return exp >= now
       }
     }
+
     return false
   }
 
   function serveStatic(pathname: string, hasAuth: boolean): Response | null {
     if (!options.staticDir) return null
+
     const response = staticFileResponse(options.staticDir, pathname)
     // Only refresh the session cookie when the caller is already authenticated
     if (hasAuth && response?.headers.get('content-type')?.startsWith('text/html'))
@@ -254,9 +275,11 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
     if (url.pathname === '/native/session') {
       if (request.method !== 'GET') return json(errorBody({ error: 'Method Not Allowed', message: 'Fetch the session with GET.', status: 405 }), 405)
       if (!isAgentHost(host, port)) return forbidden()
+
       const offered = request.headers.get('x-stacks-launch-token') ?? url.searchParams.get('launch')
       const authorized = hasSessionCookie(request, cookieName, token) || consumeLaunchToken(offered)
       if (!authorized) return forbidden()
+
       const response = json({ name: options.name ?? null, version: options.version ?? null, renderer: 'appkit' })
       response.headers.set('set-cookie', sessionCookie(cookieName, token))
       return response
@@ -266,6 +289,7 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
       if (request.method !== 'GET') return json(errorBody({ error: 'Method Not Allowed', message: 'Fetch the WebSocket token with GET.', status: 405 }), 405)
       if (!isAgentHost(host, port)) return forbidden()
       if (!hasSessionCookie(request, cookieName, token)) return forbidden()
+
       return json({ token })
     }
 
@@ -273,6 +297,7 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
 
     const hasCookie = hasSessionCookie(request, cookieName, token)
     const hasAuth = hasCookie || hasBearerOrQueryToken(request, url)
+
     if (request.method === 'GET' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/ws/')) {
       const file = serveStatic(url.pathname, hasCookie)
       if (file) return file
@@ -308,6 +333,7 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
       }) as unknown as Server<T>
   const wanted = options.port ?? rememberedPort(options.portFile)
   let server: Server<T>
+
   try {
     server = serve(wanted)
   }
@@ -315,8 +341,10 @@ export async function startDesktopAgent<T = unknown>(options: DesktopAgentOption
     // Taken by something else since the last launch: any free port will do,
     // at the cost of the origin changing once.
     if (wanted === 0) throw error
+
     server = serve(0)
   }
+
   port = server.port ?? 0
 
   if (options.portFile) {

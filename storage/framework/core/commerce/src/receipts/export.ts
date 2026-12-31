@@ -52,9 +52,11 @@ const FORMULA_TRIGGER_RE = /^[\s\t\r]*[=+\-@\t\r]/
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
+
   const str = String(value)
   if (str.length > 0 && FORMULA_TRIGGER_RE.test(str))
     return `'${str}`
+
   return str
 }
 
@@ -64,6 +66,7 @@ function escapeCsvField(value: unknown): string {
     : sanitizeCsvCell(value)
   if (/[",\r\n]/.test(safe))
     return `"${safe.replace(/"/g, '""')}"`
+
   return safe
 }
 
@@ -76,6 +79,7 @@ function numberValue(receipt: ReceiptJsonResponse, camel: keyof ReceiptJsonRespo
   const raw = fieldValue(receipt, camel, snake)
   if (typeof raw === 'number')
     return Number.isFinite(raw) ? raw : 0
+
   const parsed = Number(raw)
   return Number.isFinite(parsed) ? parsed : 0
 }
@@ -88,19 +92,23 @@ function stringValue(receipt: ReceiptJsonResponse, camel: keyof ReceiptJsonRespo
 function formatTimestamp(raw: unknown): string {
   if (raw instanceof Date)
     return Number.isNaN(raw.getTime()) ? '' : raw.toISOString()
+
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     const ms = raw <= 2_147_483_647 ? raw * 1000 : raw
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? '' : d.toISOString()
   }
+
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed)
       return ''
     if (/^\d{10}$/.test(trimmed))
       return new Date(Number(trimmed) * 1000).toISOString()
+
     return trimmed
   }
+
   return ''
 }
 

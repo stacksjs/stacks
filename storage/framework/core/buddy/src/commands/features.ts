@@ -129,7 +129,9 @@ export function featurePathsPresent(
     const full = join(root, rel)
     if (!existsSync(full))
       return false
+
     const isDir = statSync(full).isDirectory()
+
     if (isDir) {
       const prefix = rel.endsWith('/') ? rel : `${rel}/`
       const children = filesUnder(full).filter(child => !isProtectedSubpath(feature, `${prefix}${child}`))
@@ -137,10 +139,13 @@ export function featurePathsPresent(
         return false
       if (matchOnly)
         return children.some(child => matchesTemplate(join(full, child), join(source, rel, child)))
+
       return true
     }
+
     if (matchOnly)
       return matchesTemplate(full, join(source, rel))
+
     return true
   })
 }
@@ -148,17 +153,20 @@ export function featurePathsPresent(
 /** Every file under `dir`, as paths relative to it. */
 function filesUnder(dir: string, prefix = ''): string[] {
   const out: string[] = []
+
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name
     if (entry.isDirectory()) out.push(...filesUnder(join(dir, entry.name), rel))
     else out.push(rel)
   }
+
   return out
 }
 
 /** Whether the project's copy is byte-identical to the template it came from. */
 function matchesTemplate(projectFile: string, templateFile: string): boolean {
   if (!existsSync(templateFile)) return false
+
   try {
     return readFileSync(projectFile).equals(readFileSync(templateFile))
   }
@@ -171,14 +179,17 @@ function matchesTemplate(projectFile: string, templateFile: string): boolean {
 /** Drop directories that the deletion emptied, deepest first. */
 function pruneEmptyDirs(root: string, dir: string): void {
   let current = dir
+
   while (current.startsWith(root) && current !== root) {
     try {
       if (readdirSync(current).length > 0) return
+
       rmdirSync(current)
     }
     catch {
       return
     }
+
     current = join(current, '..')
   }
 }
@@ -267,13 +278,17 @@ export async function deleteFeatureFiles(
     // shared subpaths (like `Dashboard/Auth/` from `buddy make:auth`) survive
     // even under `--force`.
     let keptAny = false
+
     for (const child of filesUnder(full)) {
       const childRel = `${prefix}${child}`
+
       if (isProtectedSubpath(feature, childRel)) {
         keptAny = true
         continue
       }
+
       const projectFile = join(full, child)
+
       if (force || matchesTemplate(projectFile, join(template, child))) {
         await remove(projectFile)
         removed.push(childRel)
@@ -286,6 +301,7 @@ export async function deleteFeatureFiles(
 
     if (dryRun)
       continue
+
     pruneEmptyDirs(root, full)
     if (!keptAny && existsSync(full))
       await rm(full, { recursive: true, force: true })
@@ -340,17 +356,21 @@ export async function copyFeatureFiles(
 
   for (const rel of FEATURE_FILES[feature]) {
     const sourceFull = join(source, rel)
+
     if (!existsSync(sourceFull)) {
       // No template in defaults — nothing to stamp.
       skipped.push(rel)
       continue
     }
+
     const targetFull = join(target, rel)
+
     if (existsSync(targetFull) && !force) {
       // Already there; don't overwrite the user's possibly-customised file.
       skipped.push(rel)
       continue
     }
+
     if (options.dryRun !== true)
       await cp(sourceFull, targetFull, { recursive: true, force })
     copied.push(rel)
@@ -598,15 +618,18 @@ function findTopLevelEnabled(src: string): TopLevelEnabled | null {
 
   for (let i = open; i < scan.length; i++) {
     const char = scan[i]
+
     if (char === '{') {
       depth++
       continue
     }
+
     if (char === '}') {
       depth--
       if (depth === 0) return null
       continue
     }
+
     if (depth !== 1 || char !== 'e') continue
 
     const match = /^enabled\s*:\s*(true|false)/.exec(scan.slice(i))
@@ -644,49 +667,61 @@ function findTopLevelProperty(src: string, propName: string): TopLevelProperty |
   const skipString = (index: number): number => {
     const quote = scan[index]
     let i = index + 1
+
     while (i < scan.length) {
       if (scan[i] === '\\') {
         i += 2
         continue
       }
+
       if (scan[i] === quote)
         return i
+
       i++
     }
+
     return scan.length - 1
   }
 
   for (let i = open; i < scan.length; i++) {
     const char = scan[i]!
+
     if (char === '\'' || char === '"' || char === '`') {
       i = skipString(i)
       continue
     }
+
     if (char === '{') {
       depth++
       continue
     }
+
     if (char === '}') {
       depth--
       if (depth === 0) return null
       continue
     }
+
     if (char === '(') {
       parenDepth++
       continue
     }
+
     if (char === ')') {
       parenDepth = Math.max(0, parenDepth - 1)
       continue
     }
+
     if (char === '[') {
       bracketDepth++
       continue
     }
+
     if (char === ']') {
       bracketDepth = Math.max(0, bracketDepth - 1)
       continue
     }
+
     if (depth !== 1 || parenDepth !== 0 || bracketDepth !== 0)
       continue
 
@@ -702,38 +737,48 @@ function findTopLevelProperty(src: string, propName: string): TopLevelProperty |
     let vParen = 0
     let vBracket = 0
     let j = valueStart
+
     for (; j < scan.length; j++) {
       const c = scan[j]!
+
       if (c === '\'' || c === '"' || c === '`') {
         j = skipString(j)
         continue
       }
+
       if (c === '{') {
         vDepth++
         continue
       }
+
       if (c === '}') {
         if (vDepth === 0 && vParen === 0 && vBracket === 0)
           break
+
         vDepth--
         continue
       }
+
       if (c === '(') {
         vParen++
         continue
       }
+
       if (c === ')') {
         vParen = Math.max(0, vParen - 1)
         continue
       }
+
       if (c === '[') {
         vBracket++
         continue
       }
+
       if (c === ']') {
         vBracket = Math.max(0, vBracket - 1)
         continue
       }
+
       if (c === ',' && vDepth === 0 && vParen === 0 && vBracket === 0)
         break
     }
@@ -757,12 +802,15 @@ export function readCmsTablePrefix(root: string = projectPath()): string {
   const path = join(root, 'config/cms.ts')
   if (!existsSync(path))
     return ''
+
   const found = findTopLevelProperty(readFileSync(path, 'utf8'), 'tablePrefix')
   if (!found)
     return ''
+
   const quoted = /^(['"])(.*)\1$/.exec(found.valueText)
   if (!quoted)
     return ''
+
   return normalizeCmsTablePrefix(quoted[2])
 }
 
@@ -784,6 +832,7 @@ export function parseCmsSubsystemFlags(
   const splitList = (raw?: string | string[]): string[] => {
     if (raw === undefined)
       return []
+
     const items = Array.isArray(raw) ? raw : [raw]
     return items
       .flatMap(item => item.split(','))
@@ -797,6 +846,7 @@ export function parseCmsSubsystemFlags(
     throw new Error(`Use either --only or --without with cms:install, not both. Valid subsystems: ${CMS_SUBSYSTEMS.join(', ')}.`)
 
   const valid = new Set<string>(CMS_SUBSYSTEMS)
+
   for (const name of [...onlyList, ...withoutList]) {
     if (!valid.has(name))
       throw new Error(`Unknown CMS subsystem "${name}". Valid subsystems: ${CMS_SUBSYSTEMS.join(', ')}.`)
@@ -812,10 +862,12 @@ export function parseCmsSubsystemFlags(
     const excluded = new Set(withoutList)
     const resolved = Object.fromEntries(CMS_SUBSYSTEMS.map(name => [name, !excluded.has(name)])) as Record<CmsSubsystem, boolean>
     const configPatch: Partial<Record<CmsSubsystem, boolean>> = {}
+
     for (const name of CMS_SUBSYSTEMS) {
       if (excluded.has(name))
         configPatch[name] = false
     }
+
     return { resolved, configPatch }
   }
 
@@ -832,17 +884,21 @@ export interface SetCmsConfigOptions {
 
 function insertIntoDefaultExport(src: string, entry: string, path: string): string {
   const enabledFound = findTopLevelEnabled(src)
+
   if (enabledFound) {
     let cursor = enabledFound.index + enabledFound.length
     while (cursor < src.length && (src[cursor] === ' ' || src[cursor] === '\t'))
       cursor++
     if (src[cursor] === ',')
       return `${src.slice(0, cursor + 1)}\n  ${entry},${src.slice(cursor + 1)}`
+
     return `${src.slice(0, enabledFound.index + enabledFound.length)},\n  ${entry},${src.slice(enabledFound.index + enabledFound.length)}`
   }
+
   const insertRegex = /(export default\s*\{)/
   if (!insertRegex.test(src))
     throw new Error(`Could not locate \`export default {\` in ${path} - please update config/cms.ts manually.`)
+
   return src.replace(insertRegex, `$1\n  ${entry},`)
 }
 
@@ -909,6 +965,7 @@ export function readFeatureFlag(feature: StacksFeature, root: string = projectPa
 
   const found = findTopLevelEnabled(readFileSync(path, 'utf8'))
   if (!found) return 'unset'
+
   return found.value
 }
 
@@ -924,31 +981,39 @@ function migrationOwnerInDir(dir: string, file: string, sqlName: string = file, 
   const byName = migrationFeature(sqlName)
   if (byName !== null)
     return byName
+
   const lowerPrefix = cmsPrefix.toLowerCase()
   const isPrefixedCmsTable = (tbl: string): boolean => {
     if (!lowerPrefix || !tbl.startsWith(lowerPrefix))
       return false
+
     const base = tbl.slice(lowerPrefix.length)
     return FEATURE_TABLES.cms.includes(base) || base === 'post_revisions'
   }
+
   if (lowerPrefix) {
     const table = migrationTable(sqlName)
     if (table && isPrefixedCmsTable(table))
       return 'cms'
   }
+
   const full = join(dir, file)
+
   try {
     if (!statSync(full).isFile())
       return null
+
     const sql = readFileSync(full, 'utf8')
     const bySql = migrationFeature(sqlName, sql)
     if (bySql !== null)
       return bySql
+
     if (lowerPrefix) {
       const touched = migrationSqlTables(sql)
       if (touched.length > 0 && touched.every(isPrefixedCmsTable))
         return 'cms'
     }
+
     return null
   }
   catch {
@@ -979,8 +1044,10 @@ export function featureMigrationCounts(
     for (const file of readdirSync(dir)) {
       const hidden = file.endsWith('.sql.disabled')
       if (!hidden && !file.endsWith('.sql')) continue
+
       const sqlName = hidden ? file.slice(0, -'.disabled'.length) : file
       if (migrationOwnerInDir(dir, file, sqlName, cmsPrefix) !== feature) continue
+
       if (hidden) counts.hidden++
       else counts.active++
     }
@@ -1036,6 +1103,7 @@ export async function copyFeatureMigrations(
     if (options.dryRun !== true) {
       mkdirSync(join(root, 'database/migrations'), { recursive: true })
       const targets: string[] = []
+
       try {
         for (const file of sourceFiles) {
           const target = join(root, 'database/migrations', file)
@@ -1049,6 +1117,7 @@ export async function copyFeatureMigrations(
         throw error
       }
     }
+
     return sourceFiles
   }
 
@@ -1064,6 +1133,7 @@ export async function copyFeatureMigrations(
 
   const migrationsDir = join(root, 'database/migrations')
   const existingNames = new Set<string>()
+
   if (existsSync(migrationsDir)) {
     for (const entry of readdirSync(migrationsDir)) {
       if (entry.endsWith('.sql.disabled'))
@@ -1074,6 +1144,7 @@ export async function copyFeatureMigrations(
   }
 
   const planned: Array<{ filename: string, sql: string }> = []
+
   for (const file of sourceFiles) {
     const rawSql = readFileSync(join(source, file), 'utf8')
     const table = migrationTable(file)
@@ -1089,12 +1160,14 @@ export async function copyFeatureMigrations(
 
     if (existingNames.has(rewritten.filename))
       continue
+
     planned.push(rewritten)
   }
 
   if (options.dryRun !== true && planned.length > 0) {
     mkdirSync(migrationsDir, { recursive: true })
     const targets: string[] = []
+
     try {
       for (const entry of planned) {
         const target = join(migrationsDir, entry.filename)
@@ -1147,6 +1220,7 @@ export async function setFeatureEnabled(
 
   if (!(await file.exists())) {
     if (!options.createIfMissing) return 'missing'
+
     await write(path, STARTER_TEMPLATES[feature])
     return 'created'
   }
@@ -1157,6 +1231,7 @@ export async function setFeatureEnabled(
 
   if (found) {
     if (found.value === enabled) return 'unchanged'
+
     const replaced = src.slice(0, found.index) + `enabled: ${enabled}` + src.slice(found.index + found.length)
     await write(path, replaced)
     return 'flipped'
@@ -1172,6 +1247,7 @@ export async function setFeatureEnabled(
       `Could not locate \`export default {\` in ${path} - please add \`enabled: ${enabled}\` manually.`,
     )
   }
+
   const next = src.replace(insertRegex, `$1\n  enabled: ${enabled},`)
   await write(path, next)
   return 'flipped'
@@ -1203,6 +1279,7 @@ export async function uninstallAllFeatures(
 ): Promise<UninstallAllFeaturesResult[]> {
   const root = options.root ?? projectPath()
   const results: UninstallAllFeaturesResult[] = []
+
   for (const feature of FEATURE_NAMES) {
     const configOutcome = await setFeatureEnabled(feature, false, { createIfMissing: false, root })
     // `force`, unlike the per-feature command. This backs `./buddy new
@@ -1213,6 +1290,7 @@ export async function uninstallAllFeatures(
     const { removed: filesRemoved } = await deleteFeatureFiles(feature, root, { force: true })
     results.push({ feature, configOutcome, filesRemoved })
   }
+
   return results
 }
 
@@ -1251,6 +1329,7 @@ async function offerMigrate(feature: FeatureName): Promise<void> {
   console.log(`  → ${feature} owns ${total} ${plural}; its tables do not exist until they run.`)
 
   const answer = await confirmOrNull({ message: `Run ./buddy migrate now?`, initial: false })
+
   if (answer !== true) {
     console.log(answer === null
       ? `  → Not asking (non-interactive). Run ./buddy migrate when ready.`
@@ -1259,6 +1338,7 @@ async function offerMigrate(feature: FeatureName): Promise<void> {
   }
 
   const result = await runCommand('./buddy migrate', { cwd: projectPath() })
+
   if (resultFailed(result)) {
     // Not fatal to the install: the flag and the files are already in place,
     // and the failure is usually a database that is not reachable yet.
@@ -1280,12 +1360,14 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
     .command(`${feature}:install`, `Activate the ${feature} feature bundle — ${desc.replace(/\.$/, '')}`)
   if (feature === 'dashboard')
     installCmd.alias('admin:install')
+
   if (feature === 'cms') {
     installCmd
       .option('--prefix <prefix>', 'Prefix CMS-managed database tables and indexes (for example `cms_` -> `cms_posts`, `cms_pages`) to avoid collisions with app tables.')
       .option('--only <subsystems>', `Enable only the listed CMS subsystems (comma-separated: ${CMS_SUBSYSTEMS.join(', ')}).`)
       .option('--without <subsystems>', `Disable the listed CMS subsystems (comma-separated: ${CMS_SUBSYSTEMS.join(', ')}).`)
   }
+
   installCmd
     .option('--publish-all', `Also copy every ${feature} file into the project so you can edit it in place. Not needed to run the feature - see \`publish:action\`/\`publish:model\` to take ownership of one file at a time.`)
     .option('--force', `With --publish-all, overwrite existing ${feature} files (default skips existing paths so the copy is idempotent).`)
@@ -1309,6 +1391,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
           cmsConfigPatch = parsed.configPatch ? { ...parsed.configPatch } : undefined
 
           const effectivePrefix = cmsPrefixOpt ?? readCmsTablePrefix(root)
+
           if (!effectivePrefix && cmsSubsystemsResolved.posts && appModelClaimsTable('posts', root)) {
             if (!options.only) {
               cmsSubsystemsResolved.posts = false
@@ -1336,6 +1419,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
               dryRun,
             })
           : false
+
         switch (outcome) {
           case 'created':
             console.log(dryRun ? `${mark} Would create ${configRel} with '${feature}' enabled.` : `${mark} Created ${configRel} with '${feature}' enabled.`)
@@ -1358,6 +1442,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
             ? `${mark} Would update ${configRel} (${details.join('; ')}).`
             : `${mark} Updated ${configRel} (${details.join('; ')}).`)
         }
+
         if (postsCollisionNote)
           console.log(postsCollisionNote)
 
@@ -1378,6 +1463,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
         // See stacksjs/stacks#2920.
         if (options.publishAll === true) {
           const { copied } = await copyFeatureFiles(feature, { force: options.force === true, dryRun })
+
           if (copied.length > 0) {
             console.log(dryRun
               ? `${mark} Would copy ${copied.length} stamped path(s) from framework defaults:`
@@ -1426,6 +1512,7 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
         const dryRun = isDryRun(options)
         const mark = dryRun ? '·' : '✓'
         const outcome = await setFeatureEnabled(feature, false, { createIfMissing: false, dryRun })
+
         switch (outcome) {
           case 'missing':
             console.log(`${mark} '${feature}' is already disabled (${configRel} is absent).`)
@@ -1450,10 +1537,12 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
         }
         else {
           const { removed, preserved } = await deleteFeatureFiles(feature, projectPath(), { force: options.force, dryRun })
+
           if (removed.length > 0) {
             console.log(dryRun ? `${mark} Would remove ${removed.length} stamped path(s):` : `${mark} Removed ${removed.length} stamped path(s):`)
             for (const path of removed) console.log(`    - ${path}`)
           }
+
           if (preserved.length > 0) {
             // Named rather than counted: the whole point is that the developer
             // can see which of their edits survived, and decide.
@@ -1524,6 +1613,7 @@ function registerStatus(buddy: CLI): void {
 
           const total = row.migrations.active + row.migrations.hidden
           const plural = total === 1 ? 'migration' : 'migrations'
+
           if (total > 0) {
             parts.push(row.migrations.hidden > 0
               ? `${total} ${plural} (${row.migrations.hidden} hidden)`
@@ -1554,11 +1644,13 @@ function registerStatus(buddy: CLI): void {
         // nothing, so the install hint above does not apply to them.
         console.log('Config gates  (switched by `enabled` in their config file)')
         console.log('')
+
         for (const [name, description] of Object.entries(CONFIG_GATES) as Array<[keyof typeof CONFIG_GATES, string]>) {
           const declared = readFeatureFlag(name)
           const label = declared === 'absent' ? 'no config' : declared === 'unset' ? 'flag unset' : `enabled: ${declared}`
           console.log(`  ${feature(name) ? '✓' : '·'} ${name.padEnd(11)}  ${label.padEnd(14)}  ${description}`)
         }
+
         console.log('')
         process.exit(ExitCode.Success)
       }

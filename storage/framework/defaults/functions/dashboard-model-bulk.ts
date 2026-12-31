@@ -78,10 +78,12 @@ export async function modelBulkRun(selected: string[], attempt: (id: string) => 
   const ids = [...new Set(selected)]
   const result: ModelBulkResult = { total: ids.length, done: 0, anonymized: 0, failed: [], stopped: '', stoppedAt: '', invalid: {} }
   let attempted = 0
+
   for (const [index, id] of ids.entries()) {
     progress(index, ids.length)
     const outcome = await attempt(id)
     attempted++
+
     if (outcome.ok) {
       result.done += 1
       if (outcome.anonymized)
@@ -94,13 +96,16 @@ export async function modelBulkRun(selected: string[], attempt: (id: string) => 
       result.invalid = outcome.errors
       break
     }
+
     if (stopsTheRun(outcome.status)) {
       result.stopped = outcome.error
       result.stoppedAt = id
       break
     }
+
     result.failed.push({ id, error: outcome.error })
   }
+
   progress(attempted, ids.length)
   return result
 }
@@ -189,6 +194,7 @@ function refusals(result: ModelBulkResult, modelName: string): string {
   const more = result.failed.length - said.length
   if (more > 0)
     said.push(`And ${more} more.`)
+
   if (result.stopped) {
     // The record it stopped at was tried; the ones after it were not.
     const untried = result.total - result.done - result.failed.length - 1
@@ -196,6 +202,7 @@ function refusals(result: ModelBulkResult, modelName: string): string {
     if (untried > 0)
       said.push(`The ${untried === 1 ? 'one' : untried} after it ${untried === 1 ? 'was' : 'were'} not attempted.`)
   }
+
   return said.join(' ')
 }
 
@@ -215,6 +222,7 @@ export function modelBulkNotice(
     const kept = result.anonymized > 0 ? 'Other records still refer to the anonymized accounts, so they were kept with their name and email removed.' : ''
     if (clean)
       return { tone: 'success', title: counted || 'Nothing to delete', detail: kept }
+
     return { tone: result.done > 0 ? 'warning' : 'error', title: result.done > 0 ? `${counted}, ${result.total - result.done} not` : 'Could not delete', detail: [refusals(result, modelName), kept].filter(Boolean).join(' ') }
   }
   if (clean)

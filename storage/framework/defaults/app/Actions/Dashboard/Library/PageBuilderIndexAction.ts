@@ -37,11 +37,13 @@ export default new Action({
       const requestedPath = String(request.get?.('path') ?? request.get?.('viewPath') ?? '').trim()
 
       let activeView = null
+
       if (requestedPath) {
         const loaded = readProjectViewFile(root, requestedPath)
         if ('error' in loaded) {
           return response.json({ message: loaded.error }, loaded.status)
         }
+
         activeView = loaded
       }
 

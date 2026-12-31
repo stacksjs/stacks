@@ -4804,9 +4804,11 @@ const REQUEST_METHODS: Record<string, (...args: never[]) => unknown> & ThisType<
     const files = this.files as Record<string, File | File[]> | undefined
     if (!files || !Object.hasOwn(files, key))
       return false
+
     const entry = files[key]
     if (!entry)
       return false
+
     const hasContent = (file: File) => file.size > 0 || (typeof file.name === 'string' && file.name.length > 0)
     return Array.isArray(entry) ? entry.some(hasContent) : hasContent(entry)
   },

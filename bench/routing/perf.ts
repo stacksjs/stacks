@@ -66,13 +66,16 @@ export function parseArgs(argv: string[]): Options {
     runs: 3,
     allowBusyHost: false,
   }
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
     const next = () => {
       const value = argv[++i]
       if (value == null || value.trim() === '') throw new Error(`${arg} needs a value`)
+
       return value
     }
+
     switch (arg) {
       case '--targets': opts.targets = next().split(','); break
       case '--scenario': opts.scenario = next(); break
@@ -85,17 +88,20 @@ export function parseArgs(argv: string[]): Options {
       default: throw new Error(`Unknown flag ${arg}`)
     }
   }
+
   if (!Number.isSafeInteger(opts.rate) || opts.rate <= 0)
     throw new Error('--rate must be a positive safe integer')
   if (!Number.isFinite(opts.durationSeconds) || opts.durationSeconds <= 0)
     throw new Error('--duration must be a positive finite number')
   if (!Number.isSafeInteger(opts.runs) || opts.runs <= 0)
     throw new Error('--runs must be a positive safe integer')
+
   const unknown = opts.targets.filter(id => !TARGETS.some(target => target.id === id))
   if (unknown.length > 0)
     throw new Error(`Unknown target(s): ${unknown.join(', ')}`)
   if (!SCENARIOS.some(scenario => scenario.id === opts.scenario))
     throw new Error(`Unknown scenario ${opts.scenario}`)
+
   return opts
 }
 
@@ -122,6 +128,7 @@ export async function resolvePerfBinary(candidates: readonly string[] = ['perf']
       // candidate but one.
     }
   }
+
   return null
 }
 
@@ -132,6 +139,7 @@ async function readPerfPermissions(): Promise<Record<string, string>> {
     kptrRestrict: '/proc/sys/kernel/kptr_restrict',
   }
   const permissions: Record<string, string> = {}
+
   for (const [name, path] of Object.entries(paths)) {
     try {
       permissions[name] = (await Bun.file(path).text()).trim()
@@ -140,6 +148,7 @@ async function readPerfPermissions(): Promise<Record<string, string>> {
       permissions[name] = 'unavailable'
     }
   }
+
   return permissions
 }
 
@@ -202,9 +211,11 @@ async function main(): Promise<void> {
   const summary: Array<Record<string, unknown>> = []
 
   for (let repeat = 1; repeat <= opts.runs; repeat++)
+
   for (const target of targets) {
     console.error(`\n[perf] === ${target.id} run ${repeat}`)
     const booted = await boot(target, scenario.requiresDb === true, scenario)
+
     if ('skipped' in booted) {
       console.error(`[perf]   skipped: ${booted.skipped}`)
       summary.push({ targetId: target.id, run: repeat, skipped: booted.skipped })
@@ -282,6 +293,7 @@ async function main(): Promise<void> {
     finally {
       await stop(booted)
     }
+
     await checkHostLoad(opts.allowBusyHost, observed)
   }
 
@@ -316,13 +328,16 @@ function recordWindow(perf: string, pid: number, seconds: number, output: string
  */
 export function parseTaskClockMs(output: string): number | null {
   const withUnit = /^\s*([\d,.]+)\s+msec\s+task-clock/m.exec(output)
+
   if (withUnit) {
     const value = Number(withUnit[1]!.replace(/,/g, ''))
     return Number.isFinite(value) ? value : null
   }
+
   const bare = /^\s*([\d,]+)\s+task-clock/m.exec(output)
   if (!bare)
     return null
+
   const nanoseconds = Number(bare[1]!.replace(/,/g, ''))
   return Number.isFinite(nanoseconds) ? nanoseconds / 1e6 : null
 }

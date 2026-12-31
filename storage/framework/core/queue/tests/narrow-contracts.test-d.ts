@@ -24,6 +24,7 @@ class CustomError extends Error {
     super(message)
   }
 }
+
 const _ctor: ErrorConstructor<CustomError> = CustomError
 void _ctor
 

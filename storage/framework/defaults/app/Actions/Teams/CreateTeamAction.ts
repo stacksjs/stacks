@@ -55,12 +55,14 @@ export default new Action({
       return response.json({ message: 'Unauthenticated.' }, 401)
 
     const name = teamName(request.get('name'))
+
     if (!name) {
       const message = `A team name is 1 to ${TEAM_NAME_MAX_LENGTH} characters on one line.`
       return response.json({ message, errors: { name: [message] } }, 422)
     }
 
     const description = teamDescription(request.get('description'))
+
     if (description === null) {
       const message = `A team description must be at most ${TEAM_DESCRIPTION_MAX_LENGTH} characters.`
       return response.json({ message, errors: { description: [message] } }, 422)
@@ -73,6 +75,7 @@ export default new Action({
     const sql = sqlHelpers(getDatabaseDialect())
 
     let createdTeam: Record<string, unknown> & { id: number }
+
     try {
       createdTeam = await db.transaction(async (trx) => {
         const values: Record<string, unknown> = {

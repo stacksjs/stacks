@@ -8,5 +8,6 @@ export function batchStore(
 ): 'database' | 'redis' {
   if (configured === 'redis' || configured === 'database')
     return configured
+
   return (driver ?? resolveQueueDriver()) === 'redis' ? 'redis' : 'database'
 }

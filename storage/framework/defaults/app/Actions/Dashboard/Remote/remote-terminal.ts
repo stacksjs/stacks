@@ -127,9 +127,11 @@ interface Session {
 function ownerOf(user: GateUser | null): string {
   if (!user)
     throw new RemoteCommandError('Authentication is required.', 401)
+
   const id = (user as { id?: unknown }).id
   if (id === undefined || id === null)
     throw new RemoteCommandError('Authentication is required.', 401)
+
   return String(id)
 }
 
@@ -139,6 +141,7 @@ export function normalizeSize(cols: unknown, rows: unknown): TerminalSize {
   const r = Number(rows)
   if (!Number.isInteger(c) || !Number.isInteger(r) || c < 2 || r < 2 || c > 1000 || r > 500)
     throw new RemoteCommandError('A terminal size is whole columns and rows, 2 to 1000 by 2 to 500.', 422)
+
   return { cols: c, rows: r }
 }
 
@@ -182,6 +185,7 @@ export class TerminalSessions {
     const size = normalizeSize(input.cols, input.rows)
     if (this.sessions.size >= 32)
       throw new RemoteCommandError('Too many active terminal sessions on this server; close one first.', 429)
+
     const held = [...this.sessions.values()].filter(session => session.owner === owner).length
     if (held >= this.options.maxSessionsPerUser)
       throw new RemoteCommandError(`You already have ${held} terminal sessions open; close one first.`, 429)
@@ -207,6 +211,7 @@ export class TerminalSessions {
     } as unknown as Session
 
     let process: TerminalProcess
+
     try {
       process = await this.options.spawn(host, size, bytes => this.output(session, bytes))
     }
@@ -293,6 +298,7 @@ export class TerminalSessions {
       wake?.()
     }
     session.viewers.add(viewer)
+
     if (session.detachTimer) {
       clearTimeout(session.detachTimer)
       session.detachTimer = undefined
@@ -301,6 +307,7 @@ export class TerminalSessions {
     const detach = (): void => {
       if (done)
         return
+
       done = true
       session.viewers.delete(viewer)
       this.armDetach(session)
@@ -312,9 +319,11 @@ export class TerminalSessions {
           while (queue.length === 0) {
             if (done)
               return { value: undefined, done: true }
+
             await new Promise<void>((resolve) => { wake = resolve })
             wake = undefined
           }
+
           const event = queue.shift()!
           if (event.type === 'exit')
             detach()
@@ -335,12 +344,14 @@ export class TerminalSessions {
     const session = typeof id === 'string' ? this.sessions.get(id) : undefined
     if (!session || session.owner !== owner || session.ended)
       throw new RemoteCommandError('No such terminal session.', 404)
+
     return session
   }
 
   private output(session: Session, data: Uint8Array): void {
     if (session.ended)
       return
+
     const seq = ++session.seq
     session.bytesOut += data.byteLength
     session.backlog.push({ seq, data })
@@ -360,6 +371,7 @@ export class TerminalSessions {
   private armDetach(session: Session): void {
     if (session.ended || session.viewers.size > 0 || session.detachTimer)
       return
+
     session.detachTimer = setTimeout(() => void this.end(session, 'detached'), this.options.detachGraceMs)
   }
 
@@ -375,8 +387,10 @@ export class TerminalSessions {
   private async end(session: Session, reason: TerminalCloseReason, exitCode: number | null = null): Promise<void> {
     if (session.ended)
       return
+
     session.ended = true
     this.sessions.delete(session.id)
+
     for (const timer of [session.idleTimer, session.maxTimer, session.detachTimer]) {
       if (timer)
         clearTimeout(timer)

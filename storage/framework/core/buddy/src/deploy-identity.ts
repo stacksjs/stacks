@@ -9,6 +9,7 @@ export interface DeploymentIdentity { privateKeyPath: string, publicKeyPath: str
 export async function withDeploymentIdentity<T>(key: string | undefined, run: (identity?: DeploymentIdentity) => Promise<T>): Promise<T> {
   if (!key) return run()
   if (Buffer.byteLength(key) > 65536) throw new Error('The deployment SSH key exceeds its size limit')
+
   const directory = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'stacks-deploy-identity-'))
   chmodSync(directory, 0o700)
   const privateKeyPath = join(directory, 'identity'), publicKeyPath = `${privateKeyPath}.pub`
@@ -16,6 +17,7 @@ export async function withDeploymentIdentity<T>(key: string | undefined, run: (i
   let disposed = false
   const cleanup = () => {
     if (disposed) return
+
     disposed = true
     if (previous === undefined) delete process.env.TS_CLOUD_SSH_KEY
     else process.env.TS_CLOUD_SSH_KEY = previous
@@ -26,6 +28,7 @@ export async function withDeploymentIdentity<T>(key: string | undefined, run: (i
   process.once('exit', cleanup)
   process.once('SIGINT', interrupt)
   process.once('SIGTERM', terminate)
+
   try {
     if (process.platform === 'win32') {
       // chmod does not remove inherited NTFS access. Restrict the directory
@@ -34,10 +37,12 @@ export async function withDeploymentIdentity<T>(key: string | undefined, run: (i
         const user = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', timeout: 10000 })
         const sid = /"(S-1-\d+(?:-\d+)+)"/.exec(user)?.[1]
         if (!sid) throw new Error('No current user SID')
+
         execFileSync('icacls.exe', [directory, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`], { stdio: 'pipe', timeout: 10000 })
       }
       catch { throw new Error('Cannot restrict the deployment identity directory to the current Windows user') }
     }
+
     writeFileSync(privateKeyPath, key.replaceAll('\r\n', '\n').trimEnd() + '\n', { mode: 0o600, flag: 'wx' })
     let publicKey: string
     try { publicKey = execFileSync('ssh-keygen', ['-y', '-P', '', '-f', privateKeyPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 }).trim() }

@@ -15,6 +15,7 @@ function gitValue(args: string[]): string {
   })
   if (result.exitCode !== 0)
     throw new Error('Git metadata could not be resolved for this deployment.')
+
   return new TextDecoder().decode(result.stdout).trim()
 }
 
@@ -48,14 +49,17 @@ export default new Action({
       return denied
 
     let dryRun: boolean
+
     try {
       dryRun = deploymentDryRun(request.get('dryRun'), request.get('dry_run'))
     }
     catch {
       return response.json({ success: false, message: 'The dry run flag must be a boolean.' }, { status: 422 })
     }
+
     if (dryRun) {
       let previewArgs: string[]
+
       try {
         previewArgs = deploymentPreviewCommandArgs({
           environment: request.get('environment'),
@@ -92,6 +96,7 @@ export default new Action({
     }
 
     let args: string[]
+
     try {
       args = deploymentCommandArgs({
         environment: request.get('environment'),
@@ -116,6 +121,7 @@ export default new Action({
     deploymentStarting = true
     let deployment: Awaited<ReturnType<typeof Deployment.create>>
     const startedAt = Date.now()
+
     try {
       deployment = await Deployment.create({
         commitHash: gitValue(['rev-parse', '--short=12', 'HEAD']),
@@ -135,6 +141,7 @@ export default new Action({
     let timedOut = false
     let killTimer: ReturnType<typeof setTimeout> | null = null
     let forceKillTimer: ReturnType<typeof setTimeout> | null = null
+
     try {
       child = Bun.spawn([join(process.cwd(), 'buddy'), ...args], {
         cwd: process.cwd(),
@@ -162,6 +169,7 @@ export default new Action({
         clearTimeout(killTimer)
       if (forceKillTimer)
         clearTimeout(forceKillTimer)
+
       try {
         await deployment.update({
           status: 'failed',
@@ -172,6 +180,7 @@ export default new Action({
       catch (updateError) {
         dashboardOperationalIssue(updateError, 'Deployment failure status could not be recorded.', 'CreateDeployment.failureRecord')
       }
+
       return dashboardOperationalError(error, 'Deployment process could not be started.', 'CreateDeployment.process', 500)
     }
 

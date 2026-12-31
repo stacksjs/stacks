@@ -28,38 +28,46 @@ function sqliteSha256Sync(filePath: string): string {
   const hash = createHash('sha256')
   const buf = Buffer.allocUnsafe(64 * 1024)
   const fd = openSync(filePath, 'r')
+
   try {
     const header = 'SQLite format 3\0'
     const length = readSync(fd, buf, 0, header.length, null)
     if (length !== header.length || buf.toString('latin1', 0, length) !== header)
       throw new Error('Backup has no valid SQLite header.')
+
     hash.update(buf.subarray(0, length))
+
     while (true) {
       const bytesRead = readSync(fd, buf, 0, buf.length, null)
       if (bytesRead <= 0)
         break
+
       hash.update(buf.subarray(0, bytesRead))
     }
   }
   finally {
     closeSync(fd)
   }
+
   return hash.digest('hex')
 }
 
 export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerificationReceipt {
   const verifiedAt = new Date().toISOString()
+
   if (!existsSync(backupDir)) {
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
   let files: string[]
+
   try {
     files = readdirSync(backupDir).sort()
   }
   catch (error) {
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'unchecked', verifiedAt, error: String(error) }
   }
+
   const managed = files.findLast(name => isBackupFileName(name) && /\.sqlite\.sqlite(?:\.enc)?$/.test(name))
   // Older installations used arbitrary names with a separate checksum.
   const latest = managed ?? files.findLast(name => name.endsWith('.sqlite') && existsSync(join(backupDir, `${name}.sha256`)))
@@ -68,6 +76,7 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
   }
 
   const fullPath = join(backupDir, latest)
+
   if (latest.endsWith('.enc')) {
     return {
       ok: false,
@@ -80,15 +89,18 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
   }
 
   let sha256Match = false
+
   try {
     const manifest = readBackupManifestSync(fullPath)
     if (manifest && (manifest.file !== latest || manifest.engine !== 'sqlite' || manifest.encrypted !== false))
       throw new Error(`The manifest does not identify ${latest} as a plain SQLite backup.`)
+
     const size = statSync(fullPath).size
     if (!size)
       throw new Error('SQLite backup is empty.')
     if (manifest && manifest.bytes !== size)
       throw new Error('Backup size does not match its manifest.')
+
     const expected = manifest?.sha256 ?? readFileSync(`${fullPath}.sha256`, 'utf8').trim().split(/\s+/)[0]
     sha256Match = expected?.toLowerCase() === sqliteSha256Sync(fullPath)
   }
@@ -98,8 +110,10 @@ export function verifyLatestSqliteBackup(backupDir: string): SqliteBackupVerific
 
   let sqliteIntegrity = 'error'
   let foreignKeyViolations = 0
+
   try {
     const db = new Database(fullPath, { readonly: true })
+
     try {
       const row = db.query('PRAGMA integrity_check;').get() as Record<string, string> | null
       sqliteIntegrity = row ? Object.values(row)[0] || 'unknown' : 'unknown'

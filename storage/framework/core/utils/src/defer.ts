@@ -27,20 +27,24 @@ function getGlobalRegistry(): Record<symbol, unknown> {
 function getDeferStorage(): AsyncLocalStorage<DeferredScope> {
   const g = getGlobalRegistry()
   let storage = g[DEFER_STORAGE_KEY] as AsyncLocalStorage<DeferredScope> | undefined
+
   if (!storage) {
     storage = new AsyncLocalStorage<DeferredScope>()
     g[DEFER_STORAGE_KEY] = storage
   }
+
   return storage
 }
 
 function getFallbackScope(): DeferredScope {
   const g = getGlobalRegistry()
   let fallback = g[DEFER_FALLBACK_KEY] as DeferredScope | undefined
+
   if (!fallback) {
     fallback = { callbacks: [], inline: false, pendingInline: [] }
     g[DEFER_FALLBACK_KEY] = fallback
   }
+
   return fallback
 }
 
@@ -57,6 +61,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 function reportDeferredError(callback: DeferredCallback, error: unknown): void {
   const label = callback.getName() ? `deferred callback "${callback.getName()}"` : 'deferred callback'
   const reason = error instanceof Error ? error.stack || error.message : String(error)
+
   try {
     void log.error(`[defer] Error executing ${label}: ${reason}`)
   }
@@ -109,12 +114,15 @@ export class DeferredCallback {
 
 function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback): void {
   const name = entry.getName()
+
   if (name) {
     const existingIdx = scope.callbacks.findIndex(cb => cb !== entry && cb.getName() === name)
+
     if (existingIdx !== -1) {
       scope.callbacks.splice(existingIdx, 1)
     }
   }
+
   if (!scope.callbacks.includes(entry)) {
     scope.callbacks.push(entry)
   }
@@ -128,6 +136,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
   const scope = getActiveScope()
   const entry = new DeferredCallback(callback, name, always, (self, newName) => {
     const idx = scope.callbacks.findIndex(cb => cb !== self && cb.getName() === newName)
+
     if (idx !== -1) {
       scope.callbacks.splice(idx, 1)
     }
@@ -136,6 +145,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
   if (scope.inline) {
     try {
       const result = entry.invoke()
+
       if (isPromiseLike(result)) {
         const tracked = Promise.resolve(result).catch((err) => {
           reportDeferredError(entry, err)
@@ -146,6 +156,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
     catch (err) {
       reportDeferredError(entry, err)
     }
+
     return entry
   }
 
@@ -163,6 +174,7 @@ export async function runDeferredCallbacks(hadError = false): Promise<void> {
     return
 
   const batch = scope.callbacks.splice(0, scope.callbacks.length)
+
   for (const entry of batch) {
     if (hadError && !entry.shouldRunAlways())
       continue
@@ -205,5 +217,6 @@ export function withoutDefer<T>(fn: () => T): T {
       }
     }) as unknown as T
   }
+
   return result
 }

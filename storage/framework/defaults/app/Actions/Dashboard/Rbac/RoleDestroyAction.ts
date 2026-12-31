@@ -28,10 +28,12 @@ export default new Action({
     if (!name) {
       return response.json({ message: '`name` route param is required.', error: '`name` route param is required.' }, 400)
     }
+
     if (PROTECTED_ROLES.has(name.toLowerCase())) {
       const msg = `The protected system role "${name}" cannot be deleted.`
       return response.json({ message: msg, error: msg }, 409)
     }
+
     const guardName = String(request.get('guard', 'web')).trim()
     if (!guardName || guardName.length > 60) {
       return response.json({ message: 'Invalid guard name.', error: 'Invalid guard name.' }, 400)

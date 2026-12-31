@@ -8,9 +8,11 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_PRESENCE_MESSAGE } from '../../password-p
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   const current = getCurrentRequest() as unknown as Request | undefined
   if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
     return current
+
   return new Request('http://localhost/')
 }
 
@@ -46,6 +48,7 @@ export default new Action({
     const decision = await Auth.withVerifiedCredentials({ email, password }, async (authedUser) => {
       const { enabled: twoFactorEnabled } = await getTwoFactorState(authedUser.id as number)
       const policy = resolveBrowserSessionPolicy(remember)
+
       if (twoFactorEnabled) {
         return {
           kind: 'challenge' as const,
@@ -56,6 +59,7 @@ export default new Action({
       // passkey, signs in with the passkey (stacksjs/stacks#3601).
       if (await passkeySignInRequired(authedUser.id as number))
         return { kind: 'passkey' as const }
+
       return {
         kind: 'login' as const,
         result: await Auth.loginUsingId(authedUser.id as number, {

@@ -62,6 +62,7 @@ function clockMinutes(value: string, field: string): number {
   const match = CLOCK.exec(String(value))
   if (!match)
     throw new RangeError(`Quiet hours ${field} must be a time like 21:00`)
+
   return Number(match[1]) * 60 + Number(match[2])
 }
 
@@ -75,10 +76,12 @@ function addDays(ymd: string, days: number): string {
 export function isQuietTime(at: Date, quiet: QuietHours | null | undefined): boolean {
   if (!quiet)
     return false
+
   const start = clockMinutes(quiet.start, 'start')
   const end = clockMinutes(quiet.end, 'end')
   if (start === end)
     return false
+
   const clock = localDateTime(at, quiet.timeZone)
   const now = clockMinutes(clock.time, 'time')
   return start < end ? now >= start && now < end : now >= start || now < end
@@ -92,6 +95,7 @@ export function isQuietTime(at: Date, quiet: QuietHours | null | undefined): boo
 export function nextSendableTime(at: Date, quiet: QuietHours | null | undefined): Date {
   if (!quiet || !isQuietTime(at, quiet))
     return at
+
   const start = clockMinutes(quiet.start, 'start')
   const clock = localDateTime(at, quiet.timeZone)
   const now = clockMinutes(clock.time, 'time')
@@ -107,6 +111,7 @@ export function nextSendableTime(at: Date, quiet: QuietHours | null | undefined)
   const formatter = new Intl.DateTimeFormat('en-US', { timeZone: clock.timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' })
   const end = clockMinutes(quiet.end, 'end')
   const limit = at.getTime() + 48 * 60 * 60_000
+
   for (let time = Math.floor(at.getTime() / 60_000) * 60_000 + 60_000; time <= limit; time += 60_000) {
     const parts = formatter.formatToParts(new Date(time))
     const minutes = Number(parts.find(part => part.type === 'hour')?.value) * 60
@@ -114,6 +119,7 @@ export function nextSendableTime(at: Date, quiet: QuietHours | null | undefined)
     const quietNow = start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end
     if (!quietNow) return new Date(time)
   }
+
   throw new RangeError('Cannot resolve the next non-quiet minute')
 }
 
@@ -121,6 +127,7 @@ function waitMinutes(step: SequenceStepLike): number {
   const minutes = Number(step.minutes ?? 0)
   if (!Number.isFinite(minutes) || minutes < 0)
     throw new RangeError('A wait step needs zero or more minutes')
+
   return minutes
 }
 
@@ -136,20 +143,26 @@ function waitMinutes(step: SequenceStepLike): number {
 export function advanceSequence<S extends SequenceStepLike>(steps: readonly S[], index: number, now: Date, options: AdvanceSequenceOptions<S> = {}): SequenceAdvance<S> {
   if (!Number.isSafeInteger(index) || index < 0)
     throw new RangeError('A sequence position must be a whole number of zero or more')
+
   const respects = options.respectsQuietHours ?? ((step: S) => step.type !== 'wait')
   const run: Array<{ index: number, step: S }> = []
+
   for (let position = index; position < steps.length; position++) {
     const step = steps[position]!
+
     if (step.type === 'wait') {
       const minutes = waitMinutes(step)
       if (minutes > 0)
         return { run, next: { index: position + 1, at: new Date(now.getTime() + minutes * 60_000) } }
       continue
     }
+
     if (respects(step) && isQuietTime(now, options.quietHours))
       return { run, next: { index: position, at: nextSendableTime(now, options.quietHours) } }
+
     run.push({ index: position, step })
   }
+
   return { run, next: null }
 }
 
@@ -170,8 +183,10 @@ export function sequenceTimeline<S extends SequenceStepLike>(steps: readonly S[]
       timeline.push({ ...item, at })
     if (!advance.next)
       break
+
     position = advance.next.index
     at = advance.next.at
   }
+
   return timeline
 }

@@ -113,5 +113,6 @@ export async function resolveAfterCommitDefault(): Promise<boolean | undefined> 
   catch {
     // Config not initialized — treat as unset
   }
+
   return undefined
 }

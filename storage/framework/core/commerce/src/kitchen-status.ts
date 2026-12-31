@@ -51,6 +51,7 @@ export interface UnacknowledgedOrderEscalationResult {
 export function isKitchenPaused(pausedUntilIso: string | null | undefined, now: Date = new Date()): boolean {
   if (!pausedUntilIso)
     return false
+
   const until = Date.parse(pausedUntilIso)
   return Number.isFinite(until) && until > now.getTime()
 }

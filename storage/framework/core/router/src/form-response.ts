@@ -15,40 +15,52 @@ function readHeaderCaseInsensitive(request: unknown, name: string): string {
   } | null | undefined
 
   if (!req) return ''
+
   if (typeof req.header === 'function') {
     const val = req.header(name)
     if (val !== undefined && val !== null) return String(val)
   }
+
   const headers = req.headers
   if (!headers) return ''
+
   if (typeof (headers as Headers).get === 'function') {
     return String((headers as Headers).get(name) ?? '')
   }
+
   const target = name.toLowerCase()
+
   for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
     if (key.toLowerCase() === target && value !== undefined && value !== null) {
       return String(value)
     }
   }
+
   return ''
 }
 
 function acceptQuality(acceptHeader: string, mediaType: string): number {
   const target = mediaType.toLowerCase()
   let best = -1
+
   for (const rawPart of acceptHeader.split(',')) {
     const segments = rawPart.split(';').map(s => s.trim().toLowerCase()).filter(Boolean)
     if (segments.length === 0) continue
     if (segments[0] !== target) continue
+
     let q = 1
+
     for (let i = 1; i < segments.length; i++) {
       const m = /^q=(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/.exec(segments[i]!)
+
       if (m) {
         q = Number(segments[i]!.slice(2))
       }
     }
+
     if (q > best) best = q
   }
+
   return best
 }
 
@@ -65,24 +77,29 @@ export function wantsHtml(request: unknown): boolean {
 
   const jsonQ = acceptQuality(accept, 'application/json')
   if (jsonQ < 0) return true
+
   return htmlQ > jsonQ
 }
 
 function allowedOriginSet(request: unknown, options?: FormLocaleOptions): Set<string> {
   const origins = new Set<string>()
+
   for (const origin of (options?.allowedOrigins ?? [])) {
     try {
       origins.add(new URL(origin).origin.toLowerCase())
     }
     catch {}
   }
+
   const reqUrl = (request as { url?: unknown } | null | undefined)?.url
+
   if (typeof reqUrl === 'string' && /^https?:\/\//i.test(reqUrl)) {
     try {
       origins.add(new URL(reqUrl).origin.toLowerCase())
     }
     catch {}
   }
+
   return origins
 }
 
@@ -101,12 +118,15 @@ export function localePrefixFromRequest(request: unknown, options?: FormLocaleOp
     return ''
 
   const referer = readHeaderCaseInsensitive(request, 'referer').trim()
+
   if (referer) {
     try {
       const parsed = new URL(referer)
       const allowed = allowedOriginSet(request, options)
+
       if (allowed.size > 0 && allowed.has(parsed.origin.toLowerCase())) {
         const pathname = parsed.pathname
+
         for (const locale of nonDefault) {
           if (pathname === `/${locale}` || pathname.startsWith(`/${locale}/`))
             return `/${locale}`
@@ -117,12 +137,15 @@ export function localePrefixFromRequest(request: unknown, options?: FormLocaleOp
   }
 
   const cookie = readHeaderCaseInsensitive(request, 'cookie')
+
   if (cookie) {
     for (const part of cookie.split(';')) {
       const idx = part.indexOf('=')
       if (idx === -1) continue
+
       const key = part.slice(0, idx).trim()
       if (key !== 'locale' && key !== 'stx_locale') continue
+
       const val = part.slice(idx + 1).trim().toLowerCase()
       if (nonDefault.includes(val))
         return `/${val}`
@@ -140,6 +163,7 @@ export function isSafeRelativeRedirectPath(location: string): boolean {
   // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1F\x7F\\]/.test(location))
     return false
+
   return true
 }
 
@@ -165,6 +189,7 @@ export function normalizedAppUrl(raw?: string | null, fallback = 'https://localh
     return fallback
   if (/^https?:\/\//i.test(clean))
     return clean
+
   return `https://${clean}`
 }
 

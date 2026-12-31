@@ -29,6 +29,7 @@ async function lock(path: string, wait?: number): Promise<void> {
 
 function createPrivateFile(path: string, contents: unknown): void {
   const fd = openSync(path, 'wx', 0o600)
+
   try {
     writeFileSync(fd, JSON.stringify(contents))
     fsyncSync(fd)
@@ -42,30 +43,37 @@ function installReviewOsCredentials(source: string, target: string): void {
   const info = lstatSync(source)
   if (!info.isFile() || info.uid !== 0 || (info.mode & 0o077))
     throw new Error('Source must be a private root-owned regular file')
+
   const values = envValues(source)
   const accessKeyId = values.HETZNER_S3_ACCESS_KEY || values.AWS_ACCESS_KEY_ID
   const secretAccessKey = values.HETZNER_S3_SECRET_KEY || values.AWS_SECRET_ACCESS_KEY
   if (!accessKeyId || !secretAccessKey)
     throw new Error('Source has no usable S3 credential pair')
+
   mkdirSync(dirname(target), { mode: 0o700, recursive: true })
   requirePrivateDirectory(dirname(target))
   const current = lstatSync(target, { throwIfNoEntry: false })
+
   if (current) {
     if (!current.isFile() || current.uid !== 0 || (current.mode & 0o077))
       throw new Error('Existing credential file must be a private root-owned regular file')
+
     let previous: { accessKeyId?: string, secretAccessKey?: string }
+
     try {
       previous = readJson(target)
     }
     catch {
       throw new Error('Existing credential file cannot be read')
     }
+
     if (previous.accessKeyId !== accessKeyId || previous.secretAccessKey !== secretAccessKey)
       throw new Error('Existing credential file differs. Explicit rotation is required.')
   }
   else {
     createPrivateFile(target, { accessKeyId, secretAccessKey })
   }
+
   console.log('Protected object storage credential file installed.')
 }
 
@@ -78,8 +86,10 @@ async function main(): Promise<void> {
     console.log(`Usage: stacks-host-ops <command> [options]\nCommands: ${actions}`)
     return
   }
+
   requireRoot()
   process.umask(0o077)
+
   switch (operation) {
     case 'host-backup': {
       const flags = options({
@@ -191,6 +201,7 @@ async function main(): Promise<void> {
           const retained = new Set(current[provider])
           if (ids.some(id => !retained.has(id)))
             throw new Error(`${provider}: original snapshots are missing`)
+
           console.log(`${provider}: all ${ids.length} original snapshots preserved; ${retained.size} present`)
         }
       }

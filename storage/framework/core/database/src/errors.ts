@@ -33,6 +33,7 @@ export class NormalizedDatabaseError extends Error {
 export function normalizeDatabaseError(error: unknown): NormalizedDatabaseError {
   if (error instanceof NormalizedDatabaseError)
     return error
+
   const rec = (error && typeof error === 'object' ? error : {}) as Record<string, unknown>
   const rawCode = String(rec.code ?? rec.errno ?? rec.sqlState ?? '').toUpperCase()
   const message = error instanceof Error ? error.message : String(error ?? 'Database error')
@@ -73,8 +74,10 @@ export async function withDatabaseRetry<T>(work: () => Promise<T>, options: Data
   const maxDelayMs = Math.max(baseDelayMs, Math.floor(options.maxDelayMs ?? 500))
 
   let attempt = 0
+
   for (;;) {
     attempt++
+
     try {
       return await work()
     }
@@ -82,6 +85,7 @@ export async function withDatabaseRetry<T>(work: () => Promise<T>, options: Data
       const normalized = normalizeDatabaseError(error)
       if (!normalized.retryable || attempt >= maxAttempts)
         throw error
+
       const delay = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)))
       const jittered = Math.floor(delay * (0.75 + Math.random() * 0.5))
       await new Promise(resolve => setTimeout(resolve, jittered))
@@ -98,9 +102,11 @@ export async function withDatabaseRetry<T>(work: () => Promise<T>, options: Data
 export function compileSqlPlaceholders(sql: string, dialect: 'sqlite' | 'postgres' | 'mysql'): string {
   if (dialect !== 'postgres')
     return sql
+
   let index = 0
   let out = ''
   let i = 0
+
   while (i < sql.length) {
     const ch = sql[i]!
     const next = sql[i + 1]
@@ -108,10 +114,12 @@ export function compileSqlPlaceholders(sql: string, dialect: 'sqlite' | 'postgre
     if (ch === '\'') {
       out += ch
       i++
+
       while (i < sql.length) {
         const c = sql[i]!
         out += c
         i++
+
         if (c === '\'') {
           if (sql[i] === '\'') {
             out += sql[i]!
@@ -128,10 +136,12 @@ export function compileSqlPlaceholders(sql: string, dialect: 'sqlite' | 'postgre
     if (ch === '"') {
       out += ch
       i++
+
       while (i < sql.length) {
         const c = sql[i]!
         out += c
         i++
+
         if (c === '"') {
           if (sql[i] === '"') {
             out += sql[i]!
@@ -156,12 +166,14 @@ export function compileSqlPlaceholders(sql: string, dialect: 'sqlite' | 'postgre
     if (ch === '/' && next === '*') {
       out += '/*'
       i += 2
+
       while (i < sql.length) {
         if (sql[i] === '*' && sql[i + 1] === '/') {
           out += '*/'
           i += 2
           break
         }
+
         out += sql[i]!
         i++
       }
@@ -173,18 +185,22 @@ export function compileSqlPlaceholders(sql: string, dialect: 'sqlite' | 'postgre
       i += 2
       continue
     }
+
     if (ch === '?' && next === '?') {
       out += '?'
       i += 2
       continue
     }
+
     if (ch === '?') {
       out += `$${++index}`
       i++
       continue
     }
+
     out += ch
     i++
   }
+
   return out
 }

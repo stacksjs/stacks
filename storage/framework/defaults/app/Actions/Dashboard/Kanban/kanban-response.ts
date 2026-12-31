@@ -26,10 +26,12 @@ export const KANBAN_TABLES = [
 /** The Kanban tables the catalog says are missing, in `KANBAN_TABLES` order. */
 export async function missingKanbanTables(isMissing: (table: string) => Promise<boolean> = isUnmigratedTable): Promise<string[]> {
   const missing: string[] = []
+
   for (const table of KANBAN_TABLES) {
     if (await isMissing(table))
       missing.push(table)
   }
+
   return missing
 }
 

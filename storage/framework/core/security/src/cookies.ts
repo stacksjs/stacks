@@ -34,6 +34,7 @@ function resolvePrimaryKey(customKey?: string): string {
   if (!key) {
     throw new Error('APP_KEY is not defined')
   }
+
   return key
 }
 
@@ -46,11 +47,13 @@ function resolveCandidateKeys(options?: CookieCryptoOptions): string[] {
       : getPreviousAppKeys()
 
   const keys = [primary]
+
   for (const prev of previous) {
     if (!keys.includes(prev)) {
       keys.push(prev)
     }
   }
+
   return keys
 }
 
@@ -62,6 +65,7 @@ function fromBase64Url(value: string): Buffer | null {
   if (!/^[A-Za-z0-9_-]*$/.test(value)) {
     return null
   }
+
   try {
     return Buffer.from(value, 'base64url')
   }
@@ -77,6 +81,7 @@ async function extractKeyMaterial(passphrase: string): Promise<Uint8Array> {
       return new Uint8Array(raw)
     }
   }
+
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(passphrase))
   return new Uint8Array(digest)
 }
@@ -120,6 +125,7 @@ export async function signCookie(
   if (!name) {
     throw new Error('signCookie() requires a non-empty cookie name')
   }
+
   const primary = resolvePrimaryKey(options?.key)
   const keyMaterial = await extractKeyMaterial(primary)
   const mac = computeCookieHmac(keyMaterial, name, value)
@@ -233,6 +239,7 @@ export async function decryptCookie(
   if (!payload || payload.length < SALT_BYTES + IV_BYTES + GCM_TAG_BYTES) {
     return null
   }
+
   if (toBase64Url(payload) !== encodedPayload) {
     return null
   }
@@ -265,22 +272,28 @@ export async function decryptCookie(
 
 function parseCookieHeader(header: string): Array<{ name: string, value: string }> {
   const result: Array<{ name: string, value: string }> = []
+
   for (const part of header.split(';')) {
     const trimmed = part.trim()
     if (!trimmed) continue
+
     const eqIdx = trimmed.indexOf('=')
     if (eqIdx <= 0) continue
+
     const name = trimmed.slice(0, eqIdx).trim()
     const value = trimmed.slice(eqIdx + 1).trim()
+
     if (name) {
       result.push({ name, value })
     }
   }
+
   return result
 }
 
 function isCookieDeletion(value: string, attrs: string): boolean {
   if (value !== '') return false
+
   return /(?:^|;\s*)(?:max-age\s*=\s*(?:0|-\d+)|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(attrs)
 }
 
@@ -290,9 +303,11 @@ function splitSetCookie(header: string): { name: string, value: string, attribut
   const attributes = semiIdx === -1 ? '' : header.slice(semiIdx)
   const eqIdx = pair.indexOf('=')
   if (eqIdx <= 0) return null
+
   const name = pair.slice(0, eqIdx).trim()
   const value = pair.slice(eqIdx + 1).trim()
   if (!name) return null
+
   return { name, value, attributes }
 }
 
@@ -348,6 +363,7 @@ export function createEncryptCookiesMiddleware(
       }
 
       const headers = new Headers(request.headers)
+
       if (decryptedPairs.length > 0) {
         headers.set('cookie', decryptedPairs.join('; '))
       }
@@ -370,12 +386,14 @@ export function createEncryptCookiesMiddleware(
 
     for (const rawSetCookie of setCookies) {
       const parsed = splitSetCookie(rawSetCookie)
+
       if (!parsed) {
         newHeaders.append('set-cookie', rawSetCookie)
         continue
       }
 
       const { name, value, attributes } = parsed
+
       if (exceptSet.has(name) || isCookieDeletion(value, attributes)) {
         newHeaders.append('set-cookie', rawSetCookie)
         continue

@@ -138,10 +138,12 @@ const PRECEDENCE: MembershipStatus[] = ['complained', 'unsubscribed', 'bounced',
  */
 export function defaultListMemberships(rows: SubscriberRow[]): DefaultListMembership[] {
   const people = new Map<string, SubscriberRow[]>()
+
   for (const row of [...rows].sort((a, b) => Number(a.id) - Number(b.id))) {
     const address = typeof row.email === 'string' ? row.email.trim().toLowerCase() : ''
     if (!address)
       continue
+
     const person = people.get(address)
     if (person)
       person.push(row)
@@ -203,12 +205,15 @@ export async function migrateNewsletterTables(options: { doubleOptIn?: boolean }
 
   try {
     const missing: string[] = []
+
     for (const table of signupTables) {
       if (!await tableExists(table, db, dialect))
         missing.push(table)
     }
+
     if (missing.length === signupTables.length)
       return result
+
     if (missing.length > 0) {
       result.incomplete = missing
       log.warn(`[newsletter] This database has ${signupTables.filter(table => !missing.includes(table)).join(', ')} but no ${missing.join(', ')}, so POST /api/email/subscribe stays unregistered and a signup form gets a 404. If this app takes newsletter signups, create ${missing.join(', ')} or bring in its model with \`buddy publish model\`.`)
@@ -218,9 +223,11 @@ export async function migrateNewsletterTables(options: { doubleOptIn?: boolean }
     for (const table of newsletterListTables) {
       if (await tableExists(table, db, dialect))
         continue
+
       await db.unsafe(table === 'email_lists' ? emailListsTableSql(sql) : emailListSubscribersTableSql(sql)).execute()
       result.created.push(table)
     }
+
     for (const table of result.created) {
       for (const statement of newsletterListIndexes[table as typeof newsletterListTables[number]])
         await createIndex(statement, driver)
@@ -310,6 +317,7 @@ async function defaultListId(doubleOptIn: boolean): Promise<number> {
   const created = await defaultListRow()
   if (!created)
     throw new Error('The default email list could not be read back after creating it')
+
   return Number(created.id)
 }
 
@@ -333,6 +341,7 @@ async function booleanListColumns(): Promise<string[]> {
     return []
 
   const converted: string[] = []
+
   for (const column of ['is_public', 'double_opt_in']) {
     const rows = await db.unsafe(
       `SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'email_lists' AND column_name = $1`,
@@ -347,6 +356,7 @@ async function booleanListColumns(): Promise<string[]> {
     await db.unsafe(`ALTER TABLE email_lists ALTER COLUMN ${column} SET DEFAULT true`).execute()
     converted.push(`email_lists.${column}`)
   }
+
   return converted
 }
 
@@ -354,6 +364,7 @@ async function booleanListColumns(): Promise<string[]> {
 function timestampValue(value: unknown): string | null {
   if (value instanceof Date) return sqlDateTime(value)
   if (typeof value === 'string') return value
+
   return null
 }
 
@@ -382,6 +393,7 @@ function report(result: NewsletterTablesResult): void {
     const counts = Object.entries(result.joined).map(([status, count]) => `${count} ${status}`).join(', ')
     log.info(`[newsletter] Created ${result.created.join(' and ')}, which newsletter signups need.${counts ? ` Existing subscribers joined the default list as they stood: ${counts}.` : ''}`)
   }
+
   if (result.converted.length > 0)
     log.info(`[newsletter] Converted ${result.converted.join(' and ')} to boolean, the type the newsletter writes.`)
 }

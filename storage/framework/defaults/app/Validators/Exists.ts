@@ -20,10 +20,12 @@ export default defineValidator<string | number, false>({
 
     const column = args[1]?.trim() || field
     const result = await Rule.exists(table, column).validateAsync(value, column)
+
     if (!result.valid) {
       const first = Array.isArray(result.errors) ? result.errors[0]?.message : undefined
       return first || `The selected ${column} does not exist.`
     }
+
     return true
   },
 })

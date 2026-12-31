@@ -98,6 +98,7 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -144,12 +145,14 @@ export function splitSqlStatements(sql: string, options?: { dialect?: string }):
   const isMysql = options?.dialect === 'mysql' || options?.dialect === 'vitess'
 
   const len = sql.length
+
   for (let i = 0; i < len; i++) {
     const ch = sql[i]!
     const next = i + 1 < len ? sql[i + 1] : ''
 
     if (dollarTag) {
       current += ch
+
       if (ch === '$' && sql.startsWith(dollarTag, i)) {
         current += sql.slice(i + 1, i + dollarTag.length)
         i += dollarTag.length - 1
@@ -180,7 +183,9 @@ export function splitSqlStatements(sql: string, options?: { dialect?: string }):
         i++
         continue
       }
+
       current += ch
+
       if (ch === '\'' && next === '\'') {
         current += next
         i++
@@ -194,6 +199,7 @@ export function splitSqlStatements(sql: string, options?: { dialect?: string }):
 
     if (inDoubleQuote) {
       current += ch
+
       if (ch === '"' && next === '"') {
         current += next
         i++
@@ -206,6 +212,7 @@ export function splitSqlStatements(sql: string, options?: { dialect?: string }):
 
     if (inBacktick) {
       current += ch
+
       if (ch === '`' && next === '`') {
         current += next
         i++
@@ -231,6 +238,7 @@ export function splitSqlStatements(sql: string, options?: { dialect?: string }):
     if (ch === '$') {
       ROLLBACK_DOLLAR_TAG_RE.lastIndex = i
       const dollar = ROLLBACK_DOLLAR_TAG_RE.exec(sql)
+
       if (dollar) {
         dollarTag = dollar[0]
         current += dollarTag
@@ -307,6 +315,7 @@ const DOWN_SECTION_MARKER = /^[ \t]*--[ \t]*(?:@?down|migrate:down)\b[^\n]*$/im
 export function extractUpSql(sqlContent: string): string {
   const match = DOWN_SECTION_MARKER.exec(sqlContent)
   if (!match) return sqlContent
+
   return sqlContent.slice(0, match.index).trim()
 }
 
@@ -321,12 +330,15 @@ export function extractCreatedTables(sqlContent: string): string[] {
   const tables: string[] = []
   const pattern = /\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[`"']?[\w]+[`"']?\.)?[`"']?([A-Za-z_][A-Za-z0-9_]*)[`"']?/gi
   let match: RegExpExecArray | null
+
   while ((match = pattern.exec(stripped)) !== null) {
     const tableName = match[1]
+
     if (tableName && !tables.includes(tableName)) {
       tables.push(tableName)
     }
   }
+
   return tables
 }
 
@@ -339,6 +351,7 @@ export function extractCreatedTables(sqlContent: string): string[] {
  */
 export function extractDownStatements(sqlContent: string, dialect: string = getDatabaseDialect()): string[] {
   const match = DOWN_SECTION_MARKER.exec(sqlContent)
+
   if (match) {
     const downSql = sqlContent.slice(match.index + match[0].length).trim()
     return splitSqlStatements(downSql, { dialect })
@@ -403,6 +416,7 @@ function planMigrationDown(sqlContent: string, dialect: string, droppedTables: R
       continue
 
     const index = CREATE_INDEX_RE.exec(sql)
+
     if (index) {
       const [, name, table] = index
       if (!droppedTables.has(table!))
@@ -420,14 +434,17 @@ function planMigrationDown(sqlContent: string, dialect: string, droppedTables: R
       continue
 
     let table: string | undefined
+
     for (const pattern of TABLE_TARGET_RES) {
       table = pattern.exec(sql)?.[1]
       if (table)
         break
     }
+
     const renamedTo = /^ALTER\s+TABLE\b/i.test(sql) ? RENAME_TABLE_RE.exec(sql)?.[1] : undefined
     if (table && droppedTables.has(table) && (!renamedTo || droppedTables.has(renamedTo)))
       continue
+
     irreversible.push({ sql, ...(table ? { table } : {}) })
   }
 
@@ -516,6 +533,7 @@ export async function ensureMigrationBatchColumn(options: { forceAddBatch?: bool
         executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )`, [], dialect)
     }
+
     return
   }
 
@@ -551,10 +569,12 @@ export async function getLastMigrationBatch(): Promise<number> {
   const shape = await inspectMigrationsTable()
   if (!shape.exists)
     return 0
+
   if (!shape.hasBatch) {
     const rows = await runQuery('SELECT COUNT(*) AS cnt FROM migrations')
     return Number(rows[0]?.cnt ?? 0) > 0 ? 1 : 0
   }
+
   const rows = await runQuery('SELECT MAX(batch) AS max_batch FROM migrations')
   return Number(rows[0]?.max_batch ?? 0)
 }
@@ -617,11 +637,13 @@ export async function recordMigrationBatch(migrations: string[], batch?: number)
     else
       await runExec(`INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?)`, [migration, targetBatch], dialect)
   }
+
   return targetBatch
 }
 
 export function findMigrationFilePath(dir: string, migrationName: string): string | null {
   if (!migrationName || migrationName.includes('\0')) return null
+
   const root = resolve(dir)
   const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`
 
@@ -629,17 +651,21 @@ export function findMigrationFilePath(dir: string, migrationName: string): strin
     const candidate = resolve(root, name)
     if (!candidate.startsWith(rootPrefix))
       return null
+
     return existsSync(candidate) ? candidate : null
   }
 
   const direct = tryCandidate(migrationName)
   if (direct) return direct
+
   if (!migrationName.endsWith('.sql') && !migrationName.endsWith('.ts')) {
     const withSql = tryCandidate(`${migrationName}.sql`)
     if (withSql) return withSql
+
     const withTs = tryCandidate(`${migrationName}.ts`)
     if (withTs) return withTs
   }
+
   return null
 }
 
@@ -696,8 +722,10 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     // a migration that cannot be undone stops it with nothing half reverted.
     const sources = new Map<string, string>()
     const droppedTables = new Set<string>()
+
     for (const record of targets) {
       const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
+
       if (!filePath || !existsSync(filePath)) {
         if (!options.allowMissingFiles) {
           throw new Error(
@@ -706,8 +734,10 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
           )
         }
       }
+
       if (!filePath || !existsSync(filePath))
         continue
+
       const sqlSource = isTypeScriptMigrationFile(filePath)
         ? (await compileTypeScriptMigrationSql(filePath, normalizeSchemaDialect(dialect))).join(';\n')
         : readFileSync(filePath, 'utf8')
@@ -718,11 +748,13 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
 
     const plans = new Map<string, string[]>()
     const irreversible: IrreversibleStatement[] = []
+
     for (const [migration, sqlSource] of sources) {
       const plan = planMigrationDown(sqlSource, dialect, droppedTables)
       plans.set(migration, plan.statements)
       irreversible.push(...plan.irreversible.map(statement => ({ migration, ...statement })))
     }
+
     if (irreversible.length > 0 && !pretendMode && !options.allowIrreversible) {
       const files = [...new Set(irreversible.map(statement => statement.migration))]
       const example = irreversible[0]!.sql.replace(/\s+/g, ' ')
@@ -750,6 +782,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
           for (const stmt of downStatements) {
             await runExec(stmt, [], dialect, executor)
           }
+
           await runExec(`DELETE FROM migrations WHERE ${nameCol} = ?`, [record.migration], dialect, executor)
         }
 
@@ -809,7 +842,9 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
 
     for (const file of files) {
       if (stillApplied.has(file)) continue
+
       const fullPath = join(options.migrationsDir, file)
+
       if (isTypeScriptMigrationFile(file)) {
         await executeTypeScriptMigration(fullPath, {
           recordInLedger: true,
@@ -820,11 +855,14 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
       else {
         const content = readFileSync(fullPath, 'utf8')
         const upStatements = splitSqlStatements(extractUpSql(content))
+
         for (const stmt of upStatements) {
           await runExec(stmt)
         }
+
         await recordMigrationBatch([file], nextBatch)
       }
+
       migrated.push(file)
     }
   }
@@ -832,11 +870,13 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
     const { runDatabaseMigration } = await import('./migrations')
     const result = await runDatabaseMigration()
     if (result.isErr) throw result.error
+
     const nowApplied = await getAppliedMigrations()
     migrated.push(...nowApplied.map(m => m.migration))
   }
 
   let seeded = false
+
   if (options.seed) {
     if (typeof options.seeder === 'function') {
       await options.seeder()
@@ -845,6 +885,7 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
       const { seed } = await import('./seeder')
       await seed()
     }
+
     seeded = true
   }
 
@@ -870,54 +911,68 @@ export async function wipeDatabase(options: WipeOptions = {}): Promise<WipeResul
   if (dialect === 'postgres') {
     if (dropViews) {
       const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = current_schema()`, [], dialect)
+
       for (const row of views) {
         const name = String(row.table_name ?? '')
         if (!name) continue
+
         assertSafeIdentifier(name, { context: 'wipe view' })
         await runExec(`DROP VIEW IF EXISTS "${name}" CASCADE`, [], dialect)
         droppedViews.push(name)
       }
     }
+
     const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'`, [], dialect)
+
     for (const row of tables) {
       const name = String(row.table_name ?? '')
       if (!name) continue
+
       assertSafeIdentifier(name, { context: 'wipe table' })
       await runExec(`DROP TABLE IF EXISTS "${name}" CASCADE`, [], dialect)
       droppedTables.push(name)
     }
+
     return { droppedTables, droppedViews }
   }
 
   if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
     const execMysqlOnSingleConn = async (fn: (exec: (q: string) => Promise<Record<string, unknown>[]>) => Promise<void>): Promise<void> => {
       const maybeTx = (db as unknown as { transaction?: (cb: (tx: { unsafe: (q: string) => { execute: () => Promise<unknown> } }) => Promise<void>) => Promise<void> }).transaction
+
       if (typeof maybeTx === 'function') {
         await maybeTx.call(db, async (tx) => {
           await fn(async q => normalizeRows(await tx.unsafe(q).execute()))
         })
         return
       }
+
       await fn(async q => await runQuery(q, [], dialect))
     }
 
     await execMysqlOnSingleConn(async (exec) => {
       await exec('SET FOREIGN_KEY_CHECKS = 0')
+
       try {
         if (dropViews) {
           const views = await exec(`SELECT table_name FROM information_schema.views WHERE table_schema = DATABASE()`)
+
           for (const row of views) {
             const name = String(row.table_name ?? row.TABLE_NAME ?? '')
             if (!name) continue
+
             assertSafeIdentifier(name, { context: 'wipe view' })
             await exec(`DROP VIEW IF EXISTS \`${name}\``)
             droppedViews.push(name)
           }
         }
+
         const tables = await exec(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`)
+
         for (const row of tables) {
           const name = String(row.table_name ?? row.TABLE_NAME ?? '')
           if (!name) continue
+
           assertSafeIdentifier(name, { context: 'wipe table' })
           await exec(`DROP TABLE IF EXISTS \`${name}\``)
           droppedTables.push(name)
@@ -932,21 +987,27 @@ export async function wipeDatabase(options: WipeOptions = {}): Promise<WipeResul
 
   // SQLite
   await runExec('PRAGMA foreign_keys = OFF')
+
   try {
     if (dropViews) {
       const views = await runQuery(`SELECT name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC`)
+
       for (const row of views) {
         const name = String(row.name ?? '')
         if (!name) continue
+
         assertSafeIdentifier(name, { context: 'wipe view' })
         await runExec(`DROP VIEW IF EXISTS "${name}"`)
         droppedViews.push(name)
       }
     }
+
     const tables = await runQuery(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC`)
+
     for (const row of tables) {
       const name = String(row.name ?? '')
       if (!name) continue
+
       assertSafeIdentifier(name, { context: 'wipe table' })
       await runExec(`DROP TABLE IF EXISTS "${name}"`)
       droppedTables.push(name)

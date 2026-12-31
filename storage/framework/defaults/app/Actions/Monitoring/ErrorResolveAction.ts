@@ -13,6 +13,7 @@ export default new Action({
       const group = await writableErrorGroup(request)
       if (group instanceof Response)
         return group
+
       const { type, message } = group
       const success = await errors.resolveGroup(type, message)
 

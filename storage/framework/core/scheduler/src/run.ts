@@ -55,6 +55,7 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
       // entry for `schedule.job('ExampleJob')` unrecognised, so the job ran
       // twice. The declared one is checked too.
       const scheduledAs = [name, declaredName].find(known => typeof known === 'string' && schedule.isScheduled(known))
+
       if (scheduledAs) {
         log.debug(`[scheduler] ${scheduledAs} is declared in app/Scheduler.ts; ignoring its \`rate\` so it is not scheduled twice`)
         continue

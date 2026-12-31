@@ -71,6 +71,7 @@ export function authCookieName(options?: AuthCookieOptions): string {
     return configured
 
   const legacy = config.auth?.defaultTokenName
+
   if (typeof legacy === 'string' && legacy.length > 0 && legacy !== 'auth-token') {
     if (COOKIE_NAME_RE.test(legacy))
       return legacy
@@ -159,10 +160,12 @@ export function authCookie(token: string, options: AuthCookieOptions = {}): stri
   ]
 
   const domain = options.domain ?? configured.domain
+
   if (domain) {
     // eslint-disable-next-line no-control-regex
     if (/[\x00-\x1F\x7F;\s]/.test(domain))
       throw new TypeError('[auth] Invalid auth cookie Domain attribute.')
+
     parts.push(`Domain=${domain}`)
   }
 

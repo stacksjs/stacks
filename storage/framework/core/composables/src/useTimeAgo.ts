@@ -60,6 +60,7 @@ function formatTimeAgo(diff: number): string {
   if (isFuture) {
     return `in ${value} ${unit}${plural}`
   }
+
   return `${value} ${unit}${plural} ago`
 }
 
@@ -83,6 +84,7 @@ export function useTimeAgo(
     const d = toValue(date)
     if (d instanceof Date) return d.getTime()
     if (typeof d === 'number') return d
+
     return new Date(d).getTime()
   }
 

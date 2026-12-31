@@ -16,10 +16,12 @@ async function resolveAuthoritativeCheckoutItem(
     for (const pricing of plan.pricing ?? []) {
       const providerPriceId = (pricing as { providerId?: string, stripePriceId?: string }).providerId
         ?? (pricing as { stripePriceId?: string }).stripePriceId
+
       if (pricing.key === requestedPrice || (providerPriceId && providerPriceId === requestedPrice)) {
         const authoritativeMode: 'payment' | 'subscription' = pricing.interval ? 'subscription' : 'payment'
         if (requestedMode && requestedMode !== authoritativeMode)
           return null
+
         return { price: providerPriceId || pricing.key, mode: authoritativeMode }
       }
     }
@@ -44,6 +46,7 @@ async function resolveAuthoritativeCheckoutItem(
         return null
       if (requestedMode && requestedMode !== 'payment')
         return null
+
       return { price: resolvedPrice, mode: 'payment' }
     }
   }

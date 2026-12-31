@@ -19,6 +19,7 @@ export async function revokeMagicLinks(userId: number): Promise<void> {
       ? error.message : String(error)
     if (/^(?:no such table: (?:main\.)?magic_link_tokens|relation "magic_link_tokens" does not exist|Table '(?:[^'.]+\.)?magic_link_tokens' doesn't exist)$/i.test(message))
       return
+
     throw error
   }
 }

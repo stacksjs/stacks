@@ -17,6 +17,7 @@ const MAX_BPLIST_DEPTH = 64
 export function parseBplist(bytes: Uint8Array): PlistValue {
   if (bytes.length < 40 || new TextDecoder().decode(bytes.subarray(0, 8)) !== 'bplist00')
     throw new Error('Not a binary property list')
+
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const trailer = bytes.length - 32
   const offsetSize = bytes[trailer + 6]!
@@ -29,12 +30,15 @@ export function parseBplist(bytes: Uint8Array): PlistValue {
     throw new Error('Invalid binary property list trailer sizes')
   if (countBig === 0n || countBig > BigInt(MAX_BPLIST_OBJECTS))
     throw new Error('Binary property list object count out of bounds')
+
   const count = Number(countBig)
   if (topBig >= countBig)
     throw new Error('Binary property list top object out of range')
+
   const top = Number(topBig)
   if (tableBig < 8n || tableBig > BigInt(trailer))
     throw new Error('Binary property list offset table out of range')
+
   const table = Number(tableBig)
   if (table + count * offsetSize > trailer)
     throw new Error('Binary property list offset table truncated')
@@ -54,19 +58,24 @@ export function parseBplist(bytes: Uint8Array): PlistValue {
   const uint = (at: number, size: number, limit = bytes.length): number => {
     if (size < 1 || size > 8 || at < 0 || at + size > limit)
       throw new Error('Binary property list integer out of bounds')
+
     let value = 0
     for (let i = 0; i < size; i++)
       value = value * 256 + bytes[at + i]!
     if (!Number.isSafeInteger(value))
       throw new Error('Binary property list integer overflow')
+
     return value
   }
+
   const offsetOf = (ref: number): number => {
     if (ref < 0 || ref >= count)
       throw new Error('Object reference out of range')
+
     const off = uint(table + ref * offsetSize, offsetSize, trailer)
     if (off < 8 || off >= table)
       throw new Error('Object offset out of range')
+
     return off
   }
 
@@ -79,7 +88,9 @@ export function parseBplist(bytes: Uint8Array): PlistValue {
       throw new Error('Binary property list exceeds maximum decoded node budget')
     if (seen.has(ref))
       throw new Error('Cyclic property list')
+
     seen.add(ref)
+
     try {
       return readAt(offsetOf(ref), depth)
     }
@@ -94,13 +105,16 @@ export function parseBplist(bytes: Uint8Array): PlistValue {
     const nibble = bytes[at]! & 0x0F
     if (nibble !== 0x0F)
       return { length: nibble, start: at + 1 }
+
     assertRange(at + 1, 1)
     const intMarker = bytes[at + 1]!
     if ((intMarker >> 4) !== 0x1)
       throw new Error('Invalid extended length marker in binary property list')
+
     const exp = intMarker & 0x0F
     if (exp > 3)
       throw new Error('Binary property list length integer too large')
+
     const size = 1 << exp
     assertRange(at + 2, size)
     return { length: uint(at + 2, size, table), start: at + 2 + size }
@@ -110,6 +124,7 @@ export function parseBplist(bytes: Uint8Array): PlistValue {
     assertRange(at, 1)
     const marker = bytes[at]!
     const type = marker >> 4
+
     switch (type) {
       case 0x0:
         return marker === 0x08 ? false : marker === 0x09 ? true : null

@@ -33,6 +33,7 @@ export const mailCollector: Collector = {
       const sent = message as MailSent
       if (!collection || !sent?.message)
         return
+
       collection.push<MailEntry>('mail', {
         to: addresses(sent.message.to),
         from: addresses(sent.message.from)[0],

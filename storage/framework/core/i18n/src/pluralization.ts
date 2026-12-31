@@ -37,8 +37,10 @@ function baseLanguage(locale: string): string {
  */
 function runtimeRule(name: string): Intl.PluralRules | null {
   const locale = intlLocale(name)
+
   if (!runtimeRules.has(locale)) {
     let rules: Intl.PluralRules | null = null
+
     try {
       if (Intl.PluralRules.supportedLocalesOf([locale]).length)
         rules = new Intl.PluralRules(locale)
@@ -46,13 +48,16 @@ function runtimeRule(name: string): Intl.PluralRules | null {
     catch {
       // Not a well-formed locale tag.
     }
+
     if (runtimeRules.size >= MAX_RUNTIME_RULES) {
       const oldest = runtimeRules.keys().next().value
       if (oldest !== undefined)
         runtimeRules.delete(oldest)
     }
+
     runtimeRules.set(locale, rules)
   }
+
   return runtimeRules.get(locale) ?? null
 }
 
@@ -88,10 +93,12 @@ export function getPluralRule(locale: string): PluralRule {
 function threeFormCategories(locale: string): [PluralCategory, PluralCategory, PluralCategory] | null {
   if (customRules[baseLanguage(locale)])
     return null
+
   const rules = runtimeRule(locale) ?? runtimeRule(baseLanguage(locale))
   const categories = new Set(rules?.resolvedOptions().pluralCategories ?? [])
   if (!categories.has('one') || !categories.has('few') || categories.has('zero') || categories.has('two'))
     return null
+
   return ['one', 'few', categories.has('many') ? 'many' : 'other']
 }
 
@@ -140,6 +147,7 @@ export function parsePluralForms(
   else if (parts.length === 4) {
     // 4-part Slavic / extended format: one | few | many | other
     const categories: PluralCategory[] = ['one', 'few', 'many', 'other']
+
     for (let i = 0; i < categories.length; i++) {
       forms.set(categories[i]!, parts[i] ?? '')
     }
@@ -147,6 +155,7 @@ export function parsePluralForms(
   else if (parts.length === 5) {
     // 5-part extended format: zero | one | few | many | other
     const categories: PluralCategory[] = ['zero', 'one', 'few', 'many', 'other']
+
     for (let i = 0; i < categories.length; i++) {
       forms.set(categories[i]!, parts[i] ?? '')
     }
@@ -154,6 +163,7 @@ export function parsePluralForms(
   else if (parts.length >= 6) {
     // 6-part full CLDR format: zero | one | two | few | many | other
     const categories: PluralCategory[] = ['zero', 'one', 'two', 'few', 'many', 'other']
+
     for (let i = 0; i < categories.length; i++) {
       forms.set(categories[i]!, parts[i] ?? '')
     }
@@ -219,6 +229,7 @@ export function parseExplicitPluralRule(segment: string): ExplicitPluralRule | n
   const trimmed = segment.trim()
 
   const exactMatch = EXPLICIT_EXACT_RE.exec(trimmed)
+
   if (exactMatch) {
     const num = Number(exactMatch[1])
     if (Number.isFinite(num)) {
@@ -227,6 +238,7 @@ export function parseExplicitPluralRule(segment: string): ExplicitPluralRule | n
   }
 
   const rangeMatch = EXPLICIT_RANGE_RE.exec(trimmed)
+
   if (rangeMatch) {
     const rawMin = rangeMatch[1]!
     const rawMax = rangeMatch[2]!
@@ -260,6 +272,7 @@ export function selectPluralMessage(
 
   for (const segment of segments) {
     const rule = parseExplicitPluralRule(segment)
+
     if (rule) {
       explicitRules.push(rule)
     }

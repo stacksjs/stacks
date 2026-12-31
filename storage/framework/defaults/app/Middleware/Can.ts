@@ -117,6 +117,7 @@ export default new Middleware({
       if (error instanceof AuthorizationException) {
         throw new HttpError(error.status || 403, error.message)
       }
+
       throw error
     }
   },

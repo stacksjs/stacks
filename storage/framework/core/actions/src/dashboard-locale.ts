@@ -15,6 +15,7 @@ export async function prepareDashboardLocale(options: DashboardOptions['i18n']):
     return undefined
 
   const locales = new Map<string, string>()
+
   for (const code of options.locales) {
     try {
       const locale = new Intl.Locale(code).baseName
@@ -24,8 +25,10 @@ export async function prepareDashboardLocale(options: DashboardOptions['i18n']):
       console.warn(`[dashboard] Ignoring invalid locale "${code}" in config/dashboard.ts`)
     }
   }
+
   if (!locales.size)
     return undefined
+
   const fallback = locales.get((options.defaultLocale ?? config.app?.locale ?? 'en').toLowerCase())
     ?? locales.values().next().value!
 

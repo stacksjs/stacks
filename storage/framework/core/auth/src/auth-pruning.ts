@@ -53,6 +53,7 @@ async function deleteWhereTimestampLte(
 ): Promise<number> {
   if (!await tableExists(table, db.primary, dialect))
     return 0
+
   const sql = sqlHelpers(dialect)
   const res = await db.unsafe(
     `DELETE FROM ${table} WHERE ${column} IS NOT NULL AND ${timestampLte(column, sql.param(1), dialect)}`,
@@ -69,6 +70,7 @@ async function deleteWhereEpochLte(
 ): Promise<number> {
   if (!await tableExists(table, db.primary, dialect))
     return 0
+
   const sql = sqlHelpers(dialect)
   const res = await db.unsafe(
     `DELETE FROM ${table} WHERE ${column} <= ${sql.param(1)}`,
@@ -116,6 +118,7 @@ export async function pruneExpiredAuthArtifacts(
   const emailVerifications = await deleteWhereTimestampLte('email_verifications', 'expires_at', nowSql, dialect)
 
   let magicLinkTokens = 0
+
   if (await tableExists('magic_link_tokens', db.primary, dialect)) {
     const res = await db.unsafe(`
       DELETE FROM magic_link_tokens

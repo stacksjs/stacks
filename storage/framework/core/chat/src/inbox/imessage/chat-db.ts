@@ -69,6 +69,7 @@ export function messageText(plain: string | null, attributedBody: Uint8Array | n
 function groupPhotoGuid(properties: Uint8Array | null): string | null {
   if (!properties || properties.length === 0)
     return null
+
   try {
     const value = parseBplist(properties)
     const guid = value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Uint8Array) && !(value instanceof Date)
@@ -197,6 +198,7 @@ const isReaction = (type: number): boolean => type >= 2000 && type < 4000
 function expandHome(path: string | null): string | null {
   if (!path)
     return null
+
   return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
 }
 
@@ -208,9 +210,11 @@ function expandHome(path: string | null): string | null {
 export function reactionTarget(raw: string | null): string | null {
   if (!raw)
     return null
+
   const slash = raw.indexOf('/')
   if (slash !== -1)
     return raw.slice(slash + 1)
+
   return raw.replace(/^bp:/, '')
 }
 
@@ -326,6 +330,7 @@ export class MessagesDb {
       SELECT chj.chat_id, h.id FROM chat_handle_join chj JOIN handle h ON h.ROWID = chj.handle_id
     `).all() as Array<{ chat_id: number, id: string }>
     const map = new Map<number, string[]>()
+
     for (const row of rows) {
       const list = map.get(row.chat_id) ?? []
       const handle = normalizeHandle(row.id)
@@ -333,6 +338,7 @@ export class MessagesDb {
         list.push(handle)
       map.set(row.chat_id, list)
     }
+
     return map
   }
 
@@ -344,6 +350,7 @@ export class MessagesDb {
   messages(chatGuids: string[], options: MessageQuery = {}): MessageRow[] {
     if (chatGuids.length === 0)
       return []
+
     const placeholders = chatGuids.map(() => '?').join(', ')
     // Copying walks ROWID upwards so a page boundary can never skip a row;
     // showing a transcript wants the newest messages by date.
@@ -432,6 +439,7 @@ export class MessagesDb {
         FROM message_attachment_join maj JOIN attachment a ON a.ROWID = maj.attachment_id
         WHERE maj.message_id IN (${chunk.map(() => '?').join(', ')})
       `).all(...chunk) as RawAttachment[]
+
       for (const row of rows) {
         const list = map.get(row.message_id) ?? []
         const path = expandHome(row.filename)
@@ -447,6 +455,7 @@ export class MessagesDb {
         map.set(row.message_id, list)
       }
     }
+
     return map
   }
 }

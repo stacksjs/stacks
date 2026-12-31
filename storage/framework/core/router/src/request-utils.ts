@@ -10,8 +10,10 @@ import process from 'node:process'
 export function parseFormattedDate(raw: string, format: string): Date | null {
   const tokens: string[] = []
   let regexStr = '^'
+
   for (let i = 0; i < format.length;) {
     const rest = format.slice(i)
+
     if (rest.startsWith('YYYY')) {
       tokens.push('YYYY')
       regexStr += '(\\d{4})'
@@ -47,6 +49,7 @@ export function parseFormattedDate(raw: string, format: string): Date | null {
       i += 1
     }
   }
+
   regexStr += '$'
   const match = new RegExp(regexStr).exec(raw.trim())
   if (!match)
@@ -61,6 +64,7 @@ export function parseFormattedDate(raw: string, format: string): Date | null {
 
   for (let idx = 0; idx < tokens.length; idx++) {
     const val = Number.parseInt(match[idx + 1]!, 10)
+
     switch (tokens[idx]) {
       case 'YYYY': year = val; break
       case 'MM': month = val; break
@@ -75,6 +79,7 @@ export function parseFormattedDate(raw: string, format: string): Date | null {
     return null
 
   const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+
   if (
     Number.isNaN(date.getTime())
     || date.getUTCFullYear() !== year
@@ -83,12 +88,14 @@ export function parseFormattedDate(raw: string, format: string): Date | null {
   ) {
     return null
   }
+
   return date
 }
 
 export function wildcardMatch(pattern: string, value: string): boolean {
   if (pattern === '*')
     return true
+
   let pIdx = 0
   let vIdx = 0
   let starIdx = -1
@@ -128,6 +135,7 @@ export function normalizeMimeShorthand(type: string): string {
   if (lower === 'html') return 'text/html'
   if (lower === 'xml') return 'application/xml'
   if (lower === 'text' || lower === 'txt') return 'text/plain'
+
   return lower
 }
 
@@ -135,29 +143,36 @@ export function fallbackVerifySignedUrl(urlStr: string, options?: { absolute?: b
   const secret = process.env.APP_KEY || process.env.STACKS_SIGNED_URL_SECRET
   if (!secret || secret.length < 16)
     return false
+
   let parsed: URL
+
   try {
     parsed = new URL(urlStr, process.env.APP_URL || 'https://localhost')
   }
   catch {
     return false
   }
+
   const sigs = parsed.searchParams.getAll('signature')
   if (sigs.length !== 1 || !sigs[0])
     return false
+
   const presented = sigs[0].toLowerCase()
   const expVals = parsed.searchParams.getAll('expires')
   if (expVals.length > 1) return false
+
   if (expVals.length === 1) {
     if (!/^\d+$/.test(expVals[0]!)) return false
     if (Date.now() / 1000 > Number.parseInt(expVals[0]!, 10)) return false
   }
+
   const stripped = new URL(parsed.toString())
   stripped.searchParams.delete('signature')
   stripped.searchParams.sort()
   const checkPayload = (payload: string) => {
     const expected = new Bun.CryptoHasher('sha256', secret).update(payload).digest('hex').toLowerCase()
     if (expected.length !== presented.length) return false
+
     let diff = 0
     for (let i = 0; i < expected.length; i++)
       diff |= expected.charCodeAt(i) ^ presented.charCodeAt(i)
@@ -165,5 +180,6 @@ export function fallbackVerifySignedUrl(urlStr: string, options?: { absolute?: b
   }
   if (options?.absolute === false)
     return checkPayload(`${stripped.pathname}${stripped.search}`)
+
   return checkPayload(stripped.toString())
 }

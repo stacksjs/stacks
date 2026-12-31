@@ -109,6 +109,7 @@ export function useWebSocket(
   function startHeartbeat(ws: WebSocket): void {
     stopHeartbeat()
     if (!heartbeat) return
+
     heartbeatTimer = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(heartbeatMessage)
@@ -143,6 +144,7 @@ export function useWebSocket(
 
     ws.onopen = () => {
       if (wsRef.value !== ws) return
+
       status.value = 'OPEN'
       retryCount = 0
       startHeartbeat(ws)
@@ -153,6 +155,7 @@ export function useWebSocket(
       // Not `wsRef`: `close()` empties it before this event arrives, and the
       // status then stayed CLOSING. Only a newer socket makes this one stale.
       if (latest !== ws) return
+
       status.value = 'CLOSED'
       wsRef.value = null
       stopHeartbeat()
@@ -169,11 +172,13 @@ export function useWebSocket(
 
     ws.onerror = (event: Event) => {
       if (wsRef.value !== ws) return
+
       onError?.(ws, event)
     }
 
     ws.onmessage = (event: MessageEvent) => {
       if (wsRef.value !== ws) return
+
       data.value = typeof event.data === 'string' ? event.data : String(event.data)
       onMessage?.(ws, event)
     }
@@ -193,17 +198,20 @@ export function useWebSocket(
     }
 
     const ws = wsRef.value
+
     if (ws) {
       if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
         status.value = 'CLOSING'
         ws.close(code, reason)
       }
+
       wsRef.value = null
     }
   }
 
   function send(sendData: string | ArrayBuffer | Blob): void {
     const ws = wsRef.value
+
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(sendData)
     }

@@ -52,6 +52,7 @@ export function resolveCreatePolicy(): 'always' | 'never' | 'prompt' {
     return 'always'
   if (value === 'never' || value === 'false' || value === '0')
     return 'never'
+
   return 'prompt'
 }
 
@@ -155,6 +156,7 @@ export async function preflightDatabase(options: DatabasePreflightOptions = {}):
   // Never ask a question whose "yes" is guaranteed to fail. `null` means we
   // could not tell, in which case we still ask and let the attempt speak.
   const permitted = await canCreateDatabases(target)
+
   if (permitted === false) {
     log.syncError(`The database "${target.database}" does not exist on ${where}.`)
     log.syncError(`The user "${target.username}" is not allowed to create databases, so I cannot create it for you.`)

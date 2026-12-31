@@ -44,6 +44,7 @@ export default new Action({
       const total = Number(counted || 0)
       if (!Number.isSafeInteger(total) || total < 0)
         throw new TypeError('Notification delivery count must be a non-negative integer.')
+
       return response.json({
         deliveries: rows.map(serializeNotificationDelivery),
         pagination: {

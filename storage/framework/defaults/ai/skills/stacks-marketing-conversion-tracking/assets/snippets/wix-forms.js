@@ -26,11 +26,13 @@
   // data-hook="submit-button".
   function isNewWixForm(root) {
     if (!root) return false;
+
     try {
       var hook = root.getAttribute ? root.getAttribute('data-hook') : null;
       if (hook && hook.indexOf('form-') === 0 && hook.indexOf('form-field-') !== 0) {
         return true;
       }
+
       if (root.querySelector &&
           (root.querySelector('[data-hook^="form-field-"]') ||
            root.querySelector('[data-hook="submit-button"]'))) {
@@ -39,6 +41,7 @@
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 
@@ -58,16 +61,19 @@
     for (var w = 0; w < activeWatchers.length; w++) {
       if (activeWatchers[w].root === root) return activeWatchers[w];
     }
+
     return null;
   }
 
   function findNewFormRoot(btn) {
     var root = btn.closest ? btn.closest('form') : null;
     if (root && isNewWixForm(root)) return root;
+
     if (btn.closest) {
       var alt = btn.closest('[data-hook="form-root"]') || btn.closest('[data-hook^="form-"]');
       if (alt && isNewWixForm(alt)) return alt;
     }
+
     return null;
   }
 
@@ -75,6 +81,7 @@
   // returns a submission. Generic classes and navigation are not acceptance.
   function classifySuccessNode(node) {
     if (!node || node.nodeType !== 1) return null;
+
     return node.getAttribute &&
       node.getAttribute('data-hook') === 'submit-form-success-message'
       ? 'structural' : null;
@@ -84,7 +91,9 @@
     try {
       if (el.hidden) return true;
       if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
+
       var view = el.ownerDocument && el.ownerDocument.defaultView;
+
       if (view && view.getComputedStyle) {
         var cs = view.getComputedStyle(el);
         if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
@@ -92,6 +101,7 @@
     } catch (e) {
       // fall through
     }
+
     return false;
   }
 
@@ -99,12 +109,15 @@
   function isConcealed(el, stopAt) {
     var node = el;
     var depth = 0;
+
     while (node && node.nodeType === 1 && depth < 12) {
       if (isNodeHidden(node)) return true;
       if (node === stopAt) break;
+
       node = node.parentNode;
       depth++;
     }
+
     return false;
   }
 
@@ -115,6 +128,7 @@
     var fired = false;
     var timer = null;
     var observer = null;
+
     function startTimer() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(function() {
@@ -127,6 +141,7 @@
     // field. Everything reflects the LATEST attempt.
     function refresh(nextFormId) {
       if (fired) return;
+
       formId = nextFormId;
       startTimer();
     }
@@ -141,8 +156,10 @@
 
     function fire() {
       if (fired) return;
+
       fired = true;
       var handled = false;
+
       try {
         if (typeof window.__ctWixMethod2Emit === 'function') {
           handled = window.__ctWixMethod2Emit(formId, root) === true;
@@ -154,23 +171,29 @@
 
     function noteEvidence(node) {
       if (!node || node === scope) return false;
+
       if (classifySuccessNode(node) === 'structural' && !isConcealed(node, scope)) {
         fire();
         return true;
       }
+
       if (node.querySelectorAll) {
         var markers = node.querySelectorAll('[data-hook="submit-form-success-message"]');
+
         for (var i = 0; i < markers.length; i++) {
           if (noteEvidence(markers[i])) return true;
         }
       }
+
       return false;
     }
 
     function onMutations(muts) {
       if (fired) return;
+
       for (var i = 0; i < muts.length; i++) {
         var added = muts[i].addedNodes || [];
+
         for (var j = 0; j < added.length; j++) {
           var node = added[j];
           if (noteEvidence(node)) return;
@@ -180,6 +203,7 @@
 
     // The inline confirmation belongs to this form only.
     var scope = root;
+
     try {
       observer = new MutationObserver(onMutations);
       observer.observe(scope, {
@@ -207,6 +231,7 @@
       var formId = root.getAttribute ? (root.getAttribute('data-hook') || root.id || '') : (root.id || '');
 
       var existing = findWatcher(root);
+
       if (existing) {
         existing.refresh(formId);
         return;

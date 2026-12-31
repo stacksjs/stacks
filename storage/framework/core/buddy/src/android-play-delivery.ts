@@ -252,6 +252,7 @@ const VALID_RELEASE_STATUSES = new Set<PlayReleaseStatus>(['completed', 'draft',
 
 function assertNotAborted(signal?: AbortSignal, context = 'Android Google Play delivery'): void {
   if (!signal?.aborted) return
+
   throw new GooglePlayError({
     code: 'cancelled',
     severity: 'error',
@@ -262,10 +263,12 @@ function assertNotAborted(signal?: AbortSignal, context = 'Android Google Play d
 
 function isAbortError(error: unknown): boolean {
   if (error instanceof GooglePlayError && error.diagnostic.code === 'cancelled') return true
+
   if (error instanceof Error) {
     if (error.name === 'AbortError') return true
     if (/\b(?:aborted|cancelled|canceled)\b/i.test(error.message)) return true
   }
+
   return false
 }
 
@@ -284,6 +287,7 @@ function canonicalJson(value: unknown): string {
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(item => canonicalJson(item)).join(',')}]`
+
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -327,6 +331,7 @@ export function androidSigningCredentials(env: Record<string, string | undefined
       remediation: 'Provide an upload keystore path or base64-encoded keystore alongside its alias and passwords.',
     })
   }
+
   if (!storePassword || !keyAlias) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -363,6 +368,7 @@ export async function withAndroidKeystoreFile<T>(
         remediation: 'Verify CRAFT_ANDROID_KEYSTORE points to an existing .jks or .keystore file.',
       })
     }
+
     return fn(signing.keystorePath)
   }
 
@@ -387,6 +393,7 @@ export async function withAndroidKeystoreFile<T>(
 
   const tempDir = mkdtempSync(join(tmpdir(), 'stacks-android-keystore-'))
   const tempKeystore = join(tempDir, 'upload.keystore')
+
   try {
     writeFileSync(tempKeystore, decoded, { mode: 0o600 })
     return await fn(tempKeystore)
@@ -407,6 +414,7 @@ export function missingForAndroidDelivery(input: {
   hasGradleOrAab: boolean
   hasJarsigner?: boolean
 }): string[] {
+
   const missing: string[] = []
   if (!input.packageName || !PACKAGE_NAME_PATTERN.test(input.packageName.trim()))
     missing.push('android.packageName in config/mobile.ts must be a valid reverse-DNS applicationId (e.g. com.example.app)')
@@ -433,6 +441,7 @@ export function androidReleaseArtifacts(projectDirectory: string, tag: string): 
       remediation: 'Use a release tag such as v1.2.0-build.42 or v1.2.0+42.',
     })
   }
+
   const directory = join(resolve(projectDirectory), 'build', 'release')
   return {
     directory,
@@ -450,6 +459,7 @@ export function androidReleaseArtifacts(projectDirectory: string, tag: string): 
  */
 export async function buildSignedAab(options: BuildSignedAabOptions): Promise<AndroidReleaseArtifacts> {
   assertNotAborted(options.signal, 'Android AAB build')
+
   if (!options.versionName?.trim()) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -458,6 +468,7 @@ export async function buildSignedAab(options: BuildSignedAabOptions): Promise<An
       remediation: 'Pass a semantic version name such as 1.2.0.',
     })
   }
+
   if (!Number.isSafeInteger(options.versionCode) || options.versionCode <= 0 || options.versionCode > ANDROID_MAX_VERSION_CODE) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -504,6 +515,7 @@ export async function buildSignedAab(options: BuildSignedAabOptions): Promise<An
   })
 
   writeFileSync(artifacts.log, result.output)
+
   if (result.code !== 0) {
     const summary = result.output.split('\n').map(l => l.trim()).filter(Boolean).slice(-12).join('\n')
     throw new GooglePlayError({
@@ -523,6 +535,7 @@ export async function buildSignedAab(options: BuildSignedAabOptions): Promise<An
       remediation: 'Verify the Android project outputs app/build/outputs/bundle/release/app-release.aab.',
     })
   }
+
   copyFileSync(builtAab, artifacts.aab)
 
   const builtMapping = join(projectDir, 'app', 'build', 'outputs', 'mapping', 'release', 'mapping.txt')
@@ -539,12 +552,14 @@ function normalizeFingerprint(raw: string): string {
 function parseJarsignerFingerprints(output: string): { sha256: string[], sha1: string[] } {
   const sha256 = new Set<string>()
   const sha1 = new Set<string>()
+
   for (const line of output.split('\n')) {
     const m256 = /SHA-?256(?:\s+digest)?:\s*([A-Fa-f0-9:]{64,95})/i.exec(line)
     if (m256?.[1]) sha256.add(normalizeFingerprint(m256[1]))
     const m1 = /SHA-?1(?:\s+digest)?:\s*([A-Fa-f0-9:]{40,59})/i.exec(line)
     if (m1?.[1]) sha1.add(normalizeFingerprint(m1[1]))
   }
+
   return { sha256: [...sha256], sha1: [...sha1] }
 }
 
@@ -570,6 +585,7 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
   assertNotAborted(options.signal, 'Android AAB signing validation')
   const aabPath = options.aab?.trim()
   const expectedPackageName = options.expectedPackageName?.trim()
+
   if (!aabPath) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -578,6 +594,7 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
       remediation: 'Provide the path to a signed .aab file.',
     })
   }
+
   if (!expectedPackageName || !PACKAGE_NAME_PATTERN.test(expectedPackageName)) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -586,6 +603,7 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
       remediation: 'Use a valid reverse-DNS Android package name (e.g. com.example.app).',
     })
   }
+
   if (options.expectedVersionCode !== undefined && (!Number.isSafeInteger(options.expectedVersionCode) || options.expectedVersionCode <= 0 || options.expectedVersionCode > ANDROID_MAX_VERSION_CODE)) {
     throw new GooglePlayError({
       code: 'invalid-input',
@@ -614,6 +632,7 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
   }
 
   const stat = statSync(aabPath)
+
   if (!stat.isFile() || stat.size <= 0) {
     return {
       valid: false,
@@ -649,6 +668,7 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
 
   if (options.expectedSignerSha256) {
     const expectedNorm = normalizeFingerprint(options.expectedSignerSha256)
+
     if (!signerFingerprints.sha256.includes(expectedNorm)) {
       errors.push(
         signerFingerprints.sha256.length
@@ -659,9 +679,11 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
   }
 
   let manifest: AndroidAabValidationResult['manifest'] = null
+
   if (options.verifyManifest ?? true) {
     assertNotAborted(options.signal, 'Android AAB manifest inspection')
     const dump = await run(['bundletool', 'dump', 'manifest', `--bundle=${aabPath}`])
+
     if (dump.code !== 0 || !dump.output.includes('<manifest')) {
       errors.push(`Could not inspect AAB manifest with bundletool: ${dump.output.trim() || `exit code ${dump.code}`}.`)
     }
@@ -691,7 +713,9 @@ export async function validateSignedAndroidAab(options: ValidateSignedAndroidAab
 
 function validateReleaseNotes(notes?: Record<string, string>): PlayLocalizedText[] | undefined {
   if (!notes || Object.keys(notes).length === 0) return undefined
+
   const result: PlayLocalizedText[] = []
+
   for (const [rawLocale, rawText] of Object.entries(notes)) {
     const language = rawLocale.trim()
     if (!LOCALE_PATTERN.test(language)) {
@@ -702,8 +726,10 @@ function validateReleaseNotes(notes?: Record<string, string>): PlayLocalizedText
         remediation: 'Use BCP-47 locale tags such as en-US or de-DE.',
       })
     }
+
     const text = String(rawText ?? '').trim()
     if (!text) continue
+
     if (text.length > PLAY_RELEASE_NOTES_MAX_CHARS) {
       throw new GooglePlayError({
         code: 'invalid-input',
@@ -712,8 +738,10 @@ function validateReleaseNotes(notes?: Record<string, string>): PlayLocalizedText
         remediation: `Shorten the ${language} release notes to ${PLAY_RELEASE_NOTES_MAX_CHARS} characters or fewer.`,
       })
     }
+
     result.push({ language, text })
   }
+
   return result.length ? result.sort((a, b) => a.language.localeCompare(b.language)) : undefined
 }
 
@@ -722,13 +750,16 @@ function releaseMatches(existing: PlayTrackRelease | undefined, desired: PlayTra
   if (existing.status !== desired.status) return false
   if ((existing.userFraction ?? null) !== (desired.userFraction ?? null)) return false
   if ((existing.name ?? '') !== (desired.name ?? '')) return false
+
   const existingCodes = [...(existing.versionCodes ?? [])].map(String).sort()
   const desiredCodes = [...(desired.versionCodes ?? [])].map(String).sort()
   if (existingCodes.length !== desiredCodes.length || existingCodes.some((c, i) => c !== desiredCodes[i]))
     return false
+
   const existingNotes = [...(existing.releaseNotes ?? [])].sort((a, b) => a.language.localeCompare(b.language))
   const desiredNotes = [...(desired.releaseNotes ?? [])].sort((a, b) => a.language.localeCompare(b.language))
   if (existingNotes.length !== desiredNotes.length) return false
+
   return existingNotes.every((n, i) => n.language === desiredNotes[i]!.language && n.text === desiredNotes[i]!.text)
 }
 
@@ -737,6 +768,7 @@ function isRetryablePlayError(error: unknown): boolean {
     if (error.diagnostic.code === 'edit-expired') return true
     if (error.status !== undefined && (error.status === 429 || error.status >= 500)) return true
   }
+
   return false
 }
 
@@ -772,6 +804,7 @@ export async function syncGooglePlayTrackEdit(
     throw new GooglePlayError({ code: 'invalid-input', severity: 'error', message: `Invalid versionCode: ${String(options.versionCode)}.`, remediation: `Use an integer between 1 and ${ANDROID_MAX_VERSION_CODE}.` })
   if (!VALID_RELEASE_STATUSES.has(releaseStatus))
     throw new GooglePlayError({ code: 'invalid-input', severity: 'error', message: `Invalid release status: ${String(options.status)}.`, remediation: 'Use completed, draft, halted, or inProgress.' })
+
   if (releaseStatus === 'inProgress') {
     if (options.userFraction === undefined || !Number.isFinite(options.userFraction) || options.userFraction <= 0 || options.userFraction >= 1) {
       throw new GooglePlayError({
@@ -790,6 +823,7 @@ export async function syncGooglePlayTrackEdit(
       remediation: 'Omit userFraction or set status to "inProgress".',
     })
   }
+
   if (!Number.isSafeInteger(maxRetries) || maxRetries < 0)
     throw new GooglePlayError({ code: 'invalid-input', severity: 'error', message: 'maxRetries must be a non-negative integer.', remediation: 'Set maxRetries >= 0.' })
 
@@ -852,6 +886,7 @@ export async function syncGooglePlayTrackEdit(
             remediation: `Bump android.versionCode to ${nextSuggestedVersionCode} and rebuild before uploading a different binary.`,
           })
         }
+
         uploadedBundle = existingBundle
         uploadAction = 'reused-existing-bundle'
         step(`Reusing existing Google Play bundle versionCode ${options.versionCode}; skipping duplicate upload`)
@@ -872,6 +907,7 @@ export async function syncGooglePlayTrackEdit(
             remediation: 'Verify the built AAB manifest versionCode matches the release tag.',
           })
         }
+
         uploadedBundle = uploaded
         uploadAction = 'uploaded'
 
@@ -943,11 +979,13 @@ export async function syncGooglePlayTrackEdit(
       if (isAbortError(error)) {
         throw error
       }
+
       if (attempts <= maxRetries && isRetryablePlayError(error)) {
         warnings.push(`Attempt ${attempts} failed with retryable Google Play error (${error instanceof Error ? error.message : String(error)}); retrying with a fresh edit.`)
         await sleep(retryDelayMs)
         continue
       }
+
       throw error
     }
     finally {
@@ -984,10 +1022,12 @@ function finalizeReceipt(body: Omit<AndroidPlayDeliveryReceipt, 'receiptSha256'>
  */
 export function verifyAndroidDeliveryReceipt(receipt: unknown): receipt is AndroidPlayDeliveryReceipt {
   if (!receipt || typeof receipt !== 'object') return false
+
   const candidate = receipt as Partial<AndroidPlayDeliveryReceipt>
   if (candidate.schemaVersion !== '1.0.0') return false
   if (typeof candidate.receiptSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(candidate.receiptSha256)) return false
   if (!candidate.source || !candidate.app || !candidate.upload) return false
+
   return computeAndroidDeliveryReceiptHash(candidate as AndroidPlayDeliveryReceipt) === candidate.receiptSha256
 }
 
@@ -997,6 +1037,7 @@ export function verifyAndroidDeliveryReceipt(receipt: unknown): receipt is Andro
 export function writeAndroidDeliveryReceipt(filePath: string, receipt: AndroidPlayDeliveryReceipt): void {
   mkdirSync(dirname(filePath), { recursive: true })
   const temporary = `${filePath}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(temporary, `${JSON.stringify(receipt, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
     renameSync(temporary, filePath)
@@ -1013,10 +1054,12 @@ export function writeAndroidDeliveryReceipt(filePath: string, receipt: AndroidPl
 export function readAndroidDeliveryReceipt(filePath: string): { receipt: AndroidPlayDeliveryReceipt | null, valid: boolean, error?: string } {
   if (!existsSync(filePath))
     return { receipt: null, valid: false }
+
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
     if (!verifyAndroidDeliveryReceipt(parsed))
       return { receipt: null, valid: false, error: `Android delivery receipt at ${filePath} failed schema or SHA-256 integrity verification.` }
+
     return { receipt: parsed, valid: true }
   }
   catch (error) {
@@ -1140,6 +1183,7 @@ export async function deliverAndroidGooglePlayRelease(options: DeliverAndroidGoo
       aabSha256 = aabValidation.sha256
       aabBytes = aabValidation.bytes
       warnings.push(...aabValidation.warnings)
+
       if (!aabValidation.valid) {
         uploadStatus = 'failed'
         errors.push(...aabValidation.errors)
@@ -1190,6 +1234,7 @@ export async function deliverAndroidGooglePlayRelease(options: DeliverAndroidGoo
       return persist('planned')
     if (options.validateOnly)
       return persist(editResult.validated ? 'validated' : 'failed')
+
     return persist(editResult.committed ? 'committed' : 'blocked')
   }
   catch (error) {
@@ -1198,6 +1243,7 @@ export async function deliverAndroidGooglePlayRelease(options: DeliverAndroidGoo
 
     const diagnostic = diagnoseGooglePlayError(error, packageName)
     bootstrapDiagnostics.push(diagnostic)
+
     if (isAbortError(error) || diagnostic.code === 'cancelled') {
       errors.push(diagnostic.message)
       return persist('cancelled')
@@ -1227,29 +1273,35 @@ export function formatAndroidDeliverySummary(receipt: AndroidPlayDeliveryReceipt
     `  Source: tag=${receipt.source.tag}${receipt.source.commitSha ? ` sha=${receipt.source.commitSha.slice(0, 12)}` : ''}${receipt.source.branch ? ` branch=${receipt.source.branch}` : ''}`,
     `  Upload: ${receipt.upload.status}${receipt.upload.aabSha256 ? ` (sha256=${receipt.upload.aabSha256.slice(0, 16)}...)` : ''}`,
   ]
+
   if (receipt.signing.aabValidation) {
     const a = receipt.signing.aabValidation
     lines.push(`  AAB signing: ${a.valid ? 'valid' : 'invalid'} (jarsigner=${a.jarsignerVerified ? 'ok' : 'failed'})`)
   }
+
   if (receipt.trackEdit) {
     const t = receipt.trackEdit
     lines.push(`  Track edit: ${t.trackAction} (validated=${t.validated}, committed=${t.committed}${t.nextSuggestedVersionCode ? `, nextVersionCode=${t.nextSuggestedVersionCode}` : ''})`)
   }
+
   if (receipt.bootstrapDiagnostics.length) {
     lines.push('  Bootstrap / Play Diagnostics:')
     for (const d of receipt.bootstrapDiagnostics)
       lines.push(`    - [${d.code}] ${d.message} ${d.remediation}`)
   }
+
   if (receipt.warnings.length) {
     lines.push('  Warnings:')
     for (const warning of receipt.warnings)
       lines.push(`    - ${warning}`)
   }
+
   if (receipt.errors.length) {
     lines.push('  Errors:')
     for (const error of receipt.errors)
       lines.push(`    - ${error}`)
   }
+
   lines.push(`  Receipt SHA-256: ${receipt.receiptSha256}`)
   return lines.join('\n')
 }

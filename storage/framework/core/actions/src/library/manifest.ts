@@ -108,6 +108,7 @@ export function libraryManifest(
   if (pkg.kind !== 'functions') {
     delete manifest.exports['./*']
     const files = new Set(emittedFiles)
+
     for (const file of [...files].sort()) {
       if (file.endsWith('.js') && files.has(`${file.slice(0, -3)}.d.ts`)) {
         const entry = { types: `./dist/${file.slice(0, -3)}.d.ts`, import: `./dist/${file}`, default: `./dist/${file}` }
@@ -122,6 +123,7 @@ export function libraryManifest(
       manifest.exports['./bundle'] = entry
       manifest.exports['./bundle.js'] = entry
     }
+
     if (files.has('bundle.css')) manifest.exports['./style.css'] = './dist/bundle.css'
     if (files.has('custom-elements.json')) manifest.exports['./custom-elements.json'] = './dist/custom-elements.json'
   }
@@ -132,12 +134,14 @@ export function libraryManifest(
   // shadow a module of the same name (`<name>/webkit` → `dist/webkit.js`).
   const assets = pkg.assets ?? []
   const exports = manifest.exports as Record<string, unknown>
+
   for (const { dest } of assets) {
     if (/\.[^/]+$/.test(dest))
       exports[`./${dest}`] = `./dist/${dest}`
     else
       exports[`./${dest}/*`] = `./dist/${dest}/*`
   }
+
   if (assets.length)
     manifest.stacks.assets = assets.map(asset => asset.dest)
 

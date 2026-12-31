@@ -18,6 +18,7 @@ import { inspectVideo } from './inspect'
 export function isFaststart(bytes: Uint8Array): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let offset = 0
+
   while (offset + 8 <= bytes.byteLength) {
     let size = view.getUint32(offset)
     const type = String.fromCharCode(bytes[offset + 4]!, bytes[offset + 5]!, bytes[offset + 6]!, bytes[offset + 7]!)
@@ -25,18 +26,23 @@ export function isFaststart(bytes: Uint8Array): boolean {
       return true
     if (type === 'mdat')
       return false
+
     let headerSize = 8
+
     if (size === 1) {
       if (offset + 16 > bytes.byteLength)
         return false
+
       size = Number(view.getBigUint64(offset + 8))
       headerSize = 16
     }
     // Size 0 runs to the end of the file, and anything smaller than its header is not a box.
     if (!Number.isSafeInteger(size) || size < headerSize)
       return false
+
     offset += size
   }
+
   return false
 }
 
@@ -98,18 +104,23 @@ function boxTypeAt(bytes: Uint8Array, offset: number): string {
 function readBoxHeader(bytes: Uint8Array, offset: number): { type: string, size: number, headerSize: number } | null {
   if (offset < 0 || offset + 8 > bytes.byteLength)
     return null
+
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let size = view.getUint32(offset)
   const type = boxTypeAt(bytes, offset + 4)
   let headerSize = 8
+
   if (size === 1) {
     if (offset + 16 > bytes.byteLength)
       return null
+
     size = Number(view.getBigUint64(offset + 8))
     headerSize = 16
   }
+
   if (!Number.isSafeInteger(size) || size < headerSize)
     return null
+
   return { type, size, headerSize }
 }
 
@@ -118,6 +129,7 @@ function extractFtypBox(head: Uint8Array): Uint8Array | null {
   const first = readBoxHeader(head, 0)
   if (!first || first.type !== 'ftyp' || first.size > head.byteLength)
     return null
+
   return head.subarray(0, first.size)
 }
 
@@ -127,12 +139,15 @@ const VALID_MOOV_CHILDREN = new Set(['mvhd', 'trak', 'mvex', 'udta', 'meta', 'io
 function looksLikeMoovAtom(bytes: Uint8Array, offset: number, size: number, headerSize: number): boolean {
   if (offset + size > bytes.byteLength)
     return false
+
   const childOffset = offset + headerSize
   if (childOffset + 8 > offset + size)
     return false
+
   const child = readBoxHeader(bytes, childOffset)
   if (!child || childOffset + child.size > offset + size)
     return false
+
   return VALID_MOOV_CHILDREN.has(child.type)
 }
 
@@ -153,11 +168,13 @@ function findTrailingMoovAtom(tail: Uint8Array): Uint8Array | null {
       const header = readBoxHeader(tail, boxStart)
       if (!header || header.type !== 'moov')
         continue
+
       const boxEnd = boxStart + header.size
       if (boxEnd <= tail.byteLength && looksLikeMoovAtom(tail, boxStart, header.size, header.headerSize))
         return tail.subarray(boxStart, boxEnd)
     }
   }
+
   return null
 }
 
@@ -168,21 +185,27 @@ function findTrailingMoovAtom(tail: Uint8Array): Uint8Array | null {
 async function locateMoovByBoxWalk(file: ReturnType<typeof Bun.file>, maxMoovBytes: number): Promise<Uint8Array | null> {
   let offset = 0
   let hops = 0
+
   while (offset + 8 <= file.size && hops < 64) {
     hops++
     const headerBytes = new Uint8Array(await file.slice(offset, Math.min(offset + 16, file.size)).arrayBuffer())
     const header = readBoxHeader(headerBytes, 0)
     if (!header)
       return null
+
     if (header.type === 'moov') {
       if (header.size > maxMoovBytes || offset + header.size > file.size)
         return null
+
       return new Uint8Array(await file.slice(offset, offset + header.size).arrayBuffer())
     }
+
     if (header.size === 0)
       return null
+
     offset += header.size
   }
+
   return null
 }
 
@@ -207,6 +230,7 @@ export async function inspectVideoFile(path: string, options: InspectVideoFileOp
 
   if (!inspection && !whole) {
     const ftyp = extractFtypBox(head)
+
     if (ftyp) {
       // Read the trailing tail chunk (last 4 MiB by default) to inspect a trailing `moov` atom.
       const tailStart = Math.max(0, file.size - tailBytes)
@@ -214,6 +238,7 @@ export async function inspectVideoFile(path: string, options: InspectVideoFileOp
       let moov = findTrailingMoovAtom(tail)
       if (!moov)
         moov = await locateMoovByBoxWalk(file, tailBytes)
+
       if (moov) {
         const synthetic = new Uint8Array(ftyp.byteLength + moov.byteLength)
         synthetic.set(ftyp, 0)
@@ -228,6 +253,7 @@ export async function inspectVideoFile(path: string, options: InspectVideoFileOp
 
   if (!inspection)
     return null
+
   const boxes = inspection.format === 'mp4' || inspection.format === 'mov'
   return { ...inspection, bytes: file.size, faststart: boxes ? isFaststart(head) : false }
 }

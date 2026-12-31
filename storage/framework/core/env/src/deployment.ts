@@ -23,6 +23,7 @@ export function isLoopbackUrl(value: string): boolean {
   const text = value.trim()
   if (!text)
     return false
+
   try {
     return isLoopbackHost(new URL(text.includes('://') ? text : `https://${text}`).hostname)
   }

@@ -14,6 +14,7 @@ export function onStartTyping(callback: (event: KeyboardEvent) => void): () => v
   const handler = (e: KeyboardEvent): void => {
     // Ignore if already focused on an input/textarea/contentEditable
     const active = document.activeElement
+
     if (active) {
       const tag = active.tagName.toLowerCase()
       if (tag === 'input' || tag === 'textarea' || (active as HTMLElement).isContentEditable)

@@ -13,11 +13,13 @@ export function invalid(message: string): never {
 export function phone(value: string): string {
   if (typeof value !== 'string')
     invalid('Expected a valid E.164 phone number.')
+
   if (value.startsWith('+1')) {
     if (!/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(value))
       invalid('Expected a valid North American E.164 phone number.')
     return value
   }
+
   if (!/^\+[2-9]\d{6,14}$/.test(value))
     invalid('Expected a valid international E.164 phone number.')
   return value
@@ -33,15 +35,20 @@ function parseIpv4Octets(host: string): [number, number, number, number] | null 
   const parts = host.split('.')
   if (parts.length !== 4)
     return null
+
   const out: number[] = []
+
   for (const part of parts) {
     if (!/^\d{1,3}$/.test(part))
       return null
+
     const n = Number(part)
     if (n < 0 || n > 255)
       return null
+
     out.push(n)
   }
+
   return [out[0]!, out[1]!, out[2]!, out[3]!]
 }
 
@@ -66,25 +73,32 @@ function parseIpv6Groups(raw: string): number[] | null {
   const parts = value.split('::')
   if (parts.length > 2)
     return null
+
   const parseList = (str: string): number[] | null => {
     if (!str)
       return []
+
     const tokens = str.split(':')
     const groups: number[] = []
+
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i]!
+
       if (i === tokens.length - 1 && token.includes('.')) {
         const octets = parseIpv4Octets(token)
         if (!octets)
           return null
+
         groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
       }
       else {
         if (!/^[0-9a-f]{1,4}$/.test(token))
           return null
+
         groups.push(Number.parseInt(token, 16))
       }
     }
+
     return groups
   }
 
@@ -92,13 +106,16 @@ function parseIpv6Groups(raw: string): number[] | null {
     const groups = parseList(parts[0]!)
     return groups && groups.length === 8 ? groups : null
   }
+
   const left = parseList(parts[0]!)
   const right = parseList(parts[1]!)
   if (!left || !right)
     return null
+
   const missing = 8 - (left.length + right.length)
   if (missing < 1)
     return null
+
   return [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
 }
 
@@ -145,6 +162,7 @@ function isDisallowedHostname(rawHost: string): boolean {
       return true
     if (groups[0] === 0x0100) // 0100::/64 discard-only
       return true
+
     return false
   }
 
@@ -152,6 +170,7 @@ function isDisallowedHostname(rawHost: string): boolean {
   // and local/internal DNS suffixes.
   if (!host.includes('.'))
     return true
+
   if (
     host === 'localhost'
     || host.endsWith('.localhost')
@@ -172,6 +191,7 @@ export function secureUrl(value: string, protocol: 'https:' | 'wss:' = 'https:')
   // eslint-disable-next-line no-control-regex
   if (typeof value !== 'string' || !value || value !== value.trim() || /[\u0000-\u001F\u007F#]/.test(value))
     invalid('Expected a secure public callback URL without credentials or fragment.')
+
   try {
     const url = new URL(value)
     if (url.protocol !== protocol || url.username || url.password || url.hash)
@@ -183,6 +203,7 @@ export function secureUrl(value: string, protocol: 'https:' | 'wss:' = 'https:')
   catch (err) {
     if (err instanceof TelephonyError)
       throw err
+
     return invalid('Expected a secure public callback URL without credentials or fragment.')
   }
 }
@@ -203,6 +224,7 @@ export function instructions(input: CallInstructions): URLSearchParams {
     return new URLSearchParams({ Twiml: input.twiml })
   if (typeof input.url === 'string' && input.twiml === undefined)
     return new URLSearchParams({ Url: secureUrl(input.url), Method: 'POST' })
+
   return invalid('Supply exactly one callback URL or 1 to 4000 characters of trusted TwiML.')
 }
 

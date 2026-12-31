@@ -84,11 +84,13 @@ export function customerFilter(query: Pick<CustomerListQuery, 'search' | 'status
   if (query.status)
     // A text comparison: PostgreSQL keeps the status as an enum.
     clauses.push(`${asText('status', dialect)} = ${bind(query.status)}`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = ['name', 'email', `COALESCE(phone, '')`]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -157,6 +159,7 @@ export async function readCustomersForExport(
 ): Promise<CommerceCustomerRecord[]> {
   const { where, values } = customerFilter(query, dialect)
   const records: CommerceCustomerRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -167,6 +170,7 @@ export async function readCustomersForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }
 

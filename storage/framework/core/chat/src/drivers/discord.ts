@@ -99,6 +99,7 @@ function discordRequest(message: DiscordMessage, attachments: ChatMessage['attac
   payload.attachments = attachments.map((attachment, id) => {
     if (!attachment.filename.trim())
       throw new Error('Discord attachments require a filename')
+
     const content = typeof attachment.content === 'string' ? attachment.content : new Uint8Array(attachment.content)
     const file = new Blob([content], { type: attachment.contentType })
     form.append(`files[${id}]`, file, attachment.filename)
@@ -120,21 +121,26 @@ const DISCORD_WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com', 'ptb.dis
 /** Refuse a webhook URL that would leak its token or send somewhere that is not a Discord webhook endpoint. */
 function assertWebhookUrl(webhookUrl: string): void {
   let parsed: URL
+
   try {
     parsed = new URL(webhookUrl)
   }
   catch {
     throw new Error(`[chat/discord] webhookUrl is not a valid URL: ${webhookUrl}`)
   }
+
   if (parsed.protocol !== 'https:') {
     throw new Error('[chat/discord] webhookUrl must use https://')
   }
+
   if (parsed.username || parsed.password) {
     throw new Error('[chat/discord] webhookUrl must not include embedded credentials.')
   }
+
   if (!DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase())) {
     throw new Error(`[chat/discord] webhookUrl host "${parsed.hostname}" is not a Discord-owned webhook domain.`)
   }
+
   if (!/^\/api(?:\/v\d+)?\/webhooks\/[^/]+\/[^/]+/.test(parsed.pathname)) {
     throw new Error('[chat/discord] webhookUrl must be an https://discord.com/api/webhooks/... URL')
   }
@@ -154,6 +160,7 @@ export function configure(options: DiscordConfig): void {
  */
 export async function resolveConfig(): Promise<DiscordConfig> {
   let fromApp: Record<string, unknown> = {}
+
   try {
     fromApp = ((await appServices()).discord ?? {}) as Record<string, unknown>
   }
@@ -234,12 +241,14 @@ export class DiscordDriver extends BaseChatDriver {
     try {
       const response = await this.sendMessage(message, settings, options)
       let result: ChatResult
+
       try {
         result = await this.handleSuccess(message, response.id)
       }
       catch {
         result = { success: false, provider: this.name, message: 'Message accepted; completion callback failed' }
       }
+
       return { ...result, messageId: response.id, data: { ...result.data, outcome: 'accepted' } }
     }
     catch (error) {
@@ -248,6 +257,7 @@ export class DiscordDriver extends BaseChatDriver {
         await new Promise(resolve => setTimeout(resolve, error.retryAfterMs ?? retryPolicy.retryTimeout))
         return this.sendWithRetry(message, settings, retryPolicy, options, attempt + 1)
       }
+
       throw error
     }
   }
@@ -272,6 +282,7 @@ export class DiscordDriver extends BaseChatDriver {
     const embedded = Boolean(message.subject || message.template)
     if ((message.content?.length ?? 0) > (embedded ? 4096 : 2000) || (message.subject?.length ?? 0) > 256)
       throw new Error('Discord message exceeds provider text limits')
+
     return {
       ...(embedded ? { embeds: [this.buildEmbed(message)] } : { content: message.content }),
       // `from` is an object - `{ id?, name?, avatar? }` - and `username` is a

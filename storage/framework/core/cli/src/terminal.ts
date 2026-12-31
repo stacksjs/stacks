@@ -137,10 +137,12 @@ function alignCell(text: string, width: number, alignment: 'left' | 'right' | 'c
   const spare = Math.max(0, width - visibleLength)
   if (alignment === 'right')
     return `${' '.repeat(spare)}${text}`
+
   if (alignment === 'center') {
     const left = Math.floor(spare / 2)
     return `${' '.repeat(left)}${text}${' '.repeat(spare - left)}`
   }
+
   return `${text}${' '.repeat(spare)}`
 }
 
@@ -166,6 +168,7 @@ export function formatTable(
       const value = row[i]
       if (value === undefined || value === null)
         return ''
+
       return String(value).replace(/\r?\n/g, ' ')
     }),
   )
@@ -189,11 +192,13 @@ export function formatTable(
 
   if (border === 'none' || border === 'minimal') {
     const lines: string[] = []
+
     if (headers.length > 0) {
       lines.push(normalizedHeaders.map((h, i) => alignCell(h, widths[i]!, alignments[i])).join('  ').trimEnd())
       if (border === 'minimal')
         lines.push(widths.map(w => '─'.repeat(w)).join('  '))
     }
+
     for (const row of normalizedRows)
       lines.push(row.map((cell, i) => alignCell(cell, widths[i]!, alignments[i])).join('  ').trimEnd())
     return lines.join('\n')
@@ -208,11 +213,13 @@ export function formatTable(
     `${chars.vert}${cells.map((cell, i) => `${padStr}${alignCell(cell, widths[i]!, alignments[i])}${padStr}`).join(chars.vert)}${chars.vert}`
 
   const lines: string[] = [topBorder]
+
   if (headers.length > 0) {
     lines.push(renderRow(normalizedHeaders))
     if (normalizedRows.length > 0)
       lines.push(midBorder)
   }
+
   for (const row of normalizedRows)
     lines.push(renderRow(row))
   lines.push(botBorder)
@@ -266,10 +273,12 @@ export function table(
   }
 
   const lines: string[] = []
+
   if (options.header !== false) {
     lines.push(columns.map((column, i) => pad(column.header ?? column.key, widths[i]!, column.align)).join('  ').trimEnd())
     lines.push(columns.map((_, i) => '-'.repeat(widths[i]!)).join('  '))
   }
+
   for (const row of rows)
     lines.push(columns.map((column, i) => pad(cell(row, column), widths[i]!, column.align)).join('  ').trimEnd())
 
@@ -372,6 +381,7 @@ export function progress(options: ProgressOptions): ProgressBar {
 
     // Ten lines in a CI log, not one per update.
     const decile = Math.floor(ratio * 10)
+
     if (force || decile > lastDecile) {
       lastDecile = Math.max(lastDecile, decile)
       console.log(line)
@@ -394,6 +404,7 @@ export function progress(options: ProgressOptions): ProgressBar {
     finish(message) {
       current = total
       renderLine({}, true)
+
       if (interactive) {
         if (message) {
           process.stdout.write(`${CLEAR_LINE}${message}\n`)
@@ -409,6 +420,7 @@ export function progress(options: ProgressOptions): ProgressBar {
     update(value, tokens = {}) {
       if (Number.isNaN(value))
         return
+
       current = Math.max(0, Math.min(total, value))
       renderLine(tokens)
     },

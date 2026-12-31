@@ -343,10 +343,12 @@ export function publishStubs(options: PublishStubsOptions = {}): PublishStubsRes
 
   for (const name of STUB_NAMES) {
     const filePath = join(outputDir, `${name}.stub`)
+
     if (existsSync(filePath) && !options.force) {
       skipped.push(filePath)
       continue
     }
+
     writeFileSync(filePath, DEFAULT_STUBS[name], 'utf8')
     published.push(filePath)
   }

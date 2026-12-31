@@ -28,6 +28,7 @@ export function bunPackageMetadata(cwd: string): PackageMetadata {
     })
     const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
     if (code !== 0) return null
+
     try { return JSON.parse(output) as T }
     catch { return null }
   }
@@ -48,6 +49,7 @@ export function bunPackageMetadata(cwd: string): PackageMetadata {
         info<Record<string, string>>(name, 'dist-tags'),
       ])
       if (!Array.isArray(versions)) throw new TypeError(`Could not list the published releases of ${name} through Bun.`)
+
       return { versions: new Set(versions), latest: tags?.latest }
     },
   }
@@ -64,6 +66,7 @@ export function frameworkPackageMetadata(read: typeof fetch = frameworkRegistryF
     async releases(name) {
       const response = await read(url(name), { headers: { accept: 'application/vnd.npm.install-v1+json' } })
       if (!response.ok) throw new Error(`Could not list the published releases of ${name}.`)
+
       const metadata = await response.json() as { 'versions'?: Record<string, unknown>, 'dist-tags'?: Record<string, string> }
       return { versions: new Set(Object.keys(metadata.versions ?? {})), latest: metadata['dist-tags']?.latest }
     },

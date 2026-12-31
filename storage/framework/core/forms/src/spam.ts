@@ -64,6 +64,7 @@ function isHoneypotFilled(value: unknown): boolean {
     return value.trim() !== ''
   if (Array.isArray(value))
     return value.some(isHoneypotFilled)
+
   return true
 }
 
@@ -88,9 +89,11 @@ export function checkSubmissionSpam(signals: SpamSignals, policy: SpamPolicy = {
     return 'honeypot'
   if ((policy.rejectLinksInNames ?? true) && (signals.names ?? []).some(nameContainsLink))
     return 'link_in_name'
+
   const minSeconds = policy.minSubmitSeconds ?? 3
   if (minSeconds > 0 && elapsed !== undefined && Number.isFinite(elapsed) && elapsed < minSeconds * 1000)
     return 'too_fast'
+
   return null
 }
 
@@ -104,6 +107,7 @@ export function resolveFormSigningSecret(secret?: string): string {
     ?? process.env.APP_KEY
   if (!configured || typeof configured !== 'string' || configured.trim() === '')
     throw new Error('[forms] Signing secret is required (pass secret or configure APP_KEY)')
+
   return configured
 }
 
@@ -116,6 +120,7 @@ function constantTimeEquals(a: string, b: string): boolean {
   const bufB = Buffer.from(b)
   if (bufA.length !== bufB.length)
     return false
+
   return timingSafeEqual(bufA, bufB)
 }
 
@@ -144,6 +149,7 @@ export function signFormRenderTimestamp(
 ): FormRenderToken {
   if (!Number.isSafeInteger(renderedAtMs) || renderedAtMs < 0)
     throw new RangeError('[forms] renderedAtMs must be a non-negative safe integer')
+
   const secret = typeof secretOrOptions === 'string' ? secretOrOptions : secretOrOptions?.secret
   const formUuid = typeof secretOrOptions === 'string' ? options?.formUuid : secretOrOptions?.formUuid
   const key = resolveFormSigningSecret(secret)
@@ -195,6 +201,7 @@ export function verifyFormRenderTimestamp(
     return { ok: false, reason: 'invalid' }
 
   let key: string
+
   try {
     key = resolveFormSigningSecret(options.secret)
   }
@@ -208,6 +215,7 @@ export function verifyFormRenderTimestamp(
     return { ok: false, reason: 'invalid' }
 
   let tokenFormUuid: string | undefined
+
   if (encodedFormUuid !== undefined) {
     try {
       tokenFormUuid = Buffer.from(encodedFormUuid, 'base64url').toString('utf8')

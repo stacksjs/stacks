@@ -4,6 +4,7 @@ export function normalizeTokenExpiry(value: unknown, fallback = 60): number | nu
   const minutes = Number(value ?? fallback)
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 525600)
     return null
+
   return minutes
 }
 
@@ -39,6 +40,7 @@ export function wantsRefreshToken(value: unknown): boolean {
 export function scopesBeyond(held: readonly string[] | null | undefined, requested: readonly string[]): string[] {
   if (!held || held.includes('*'))
     return []
+
   return requested.filter(scope => scope === '*' || !held.includes(scope))
 }
 
@@ -56,6 +58,7 @@ export async function hasFullAccountAccess(request?: unknown): Promise<boolean> 
   const token = reqToken ?? await currentAccessToken()
   if (!token)
     return true
+
   const scopes = Array.isArray((token as { scopes?: unknown }).scopes)
     ? (token as { scopes: unknown[] }).scopes
     : []

@@ -29,6 +29,7 @@ const flatInterface = flattenObject(typedUser)
 
 // objectEntries produces a discriminated union of [key, value] tuples
 const mixed = { id: 1, name: 'Ada', active: true }
+
 for (const [k, v] of objectEntries(mixed)) {
   if (k === 'id') {
     const _id: number = v

@@ -203,6 +203,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     openCreate(): void {
       if (saving())
         return
+
       editing.set(null)
       editorMode.set('create')
       editorError.set('')
@@ -212,6 +213,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     openEdit(record: T): void {
       if (saving())
         return
+
       editing.set(record)
       editorMode.set('edit')
       editorError.set('')
@@ -221,6 +223,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     closeEditor(): void {
       if (saving())
         return
+
       editorOpen.set(false)
       editing.set(null)
       editorError.set('')
@@ -229,6 +232,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     requestDelete(record: T): void {
       if (deleteBusy())
         return
+
       deleting.set(record)
       deleteError.set('')
     },
@@ -236,6 +240,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
     closeDelete(): void {
       if (deleteBusy())
         return
+
       deleting.set(null)
       deleteError.set('')
     },
@@ -246,6 +251,7 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
         clampPage()
         return
       }
+
       const next = [...records(), record]
       records.set(next)
       // Land on the last visible page of the current filtered set so a create
@@ -272,9 +278,11 @@ export interface ServerListPage<T> {
 function pageTotal(value: unknown): number | undefined {
   if (value === undefined)
     return undefined
+
   const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)
     throw new TypeError('Server returned a page with an invalid total')
+
   return count
 }
 
@@ -385,6 +393,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
   function syncUrl(): void {
     if (!options.querySync || typeof window === 'undefined')
       return
+
     const url = new URL(window.location.href)
     if (appliedSearch())
       url.searchParams.set(searchKey, appliedSearch())
@@ -399,6 +408,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
     else
       url.searchParams.delete('per_page')
     const activeHeaderSort = headerSort()
+
     if (activeHeaderSort) {
       url.searchParams.set('sort', activeHeaderSort.sort)
       url.searchParams.set('direction', activeHeaderSort.direction)
@@ -407,12 +417,14 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       url.searchParams.delete('sort')
       url.searchParams.delete('direction')
     }
+
     for (const [name, value] of Object.entries(options.filters?.() ?? {})) {
       if (value !== '' && value !== 'all')
         url.searchParams.set(name, value)
       else
         url.searchParams.delete(name)
     }
+
     const next = `${url.pathname}${url.search}${url.hash}`
     if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
       window.history.replaceState(window.history.state, '', next)
@@ -421,22 +433,27 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
   const params = (): URLSearchParams => {
     const query = new URLSearchParams()
     const order = headerSort() ?? defaultOrder()
+
     if (order) {
       query.set('sort', order.sort)
       query.set('direction', order.direction)
     }
+
     if (appliedSearch())
       query.set(searchKey, appliedSearch())
+
     for (const [name, value] of Object.entries(options.filters?.() ?? {})) {
       if (value !== '' && value !== 'all')
         query.set(name, value)
     }
+
     return query
   }
 
   const load = async (): Promise<void> => {
     if (disposed)
       return
+
     const current = ++request
     activeController?.abort()
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -444,6 +461,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
     loading.set(true)
     loadError.set('')
     syncUrl()
+
     try {
       const query = params()
       const requestedPage = page()
@@ -454,20 +472,24 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
         return
       if (!Array.isArray(result?.records))
         throw new TypeError('Server returned a page without records')
+
       const count = pageTotal(result.total)
       records.set(result.records)
       total.set(count ?? 0)
       const reportedPage = Number(result.page)
       const serverPage = Number.isSafeInteger(reportedPage) && reportedPage > 0 ? reportedPage : requestedPage
+
       if (serverPage !== page()) {
         page.set(serverPage)
         syncUrl()
       }
+
       options.onLoad?.(result)
     }
     catch (error) {
       if (disposed || current !== request || (error instanceof Error && error.name === 'AbortError'))
         return
+
       loadError.set(error instanceof Error ? error.message : String(error))
       options.onError?.(error)
     }
@@ -483,6 +505,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       const filters = JSON.stringify(options.filters!())
       if (filters === shown)
         return
+
       shown = filters
       page.set(1)
       void load()
@@ -495,6 +518,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       const order = JSON.stringify(defaultOrder())
       if (order === shownOrder)
         return
+
       shownOrder = order
       headerSort.set(null)
       page.set(1)
@@ -507,6 +531,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
     const term = search().trim()
     if (term === shownSearch)
       return
+
     shownSearch = term
     if (timer)
       clearTimeout(timer)
@@ -514,6 +539,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       timer = null
       if (disposed)
         return
+
       appliedSearch.set(term)
       page.set(1)
       void load()
@@ -523,10 +549,12 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
   const handlePopState = (): void => {
     if (disposed || typeof window === 'undefined')
       return
+
     if (timer) {
       clearTimeout(timer)
       timer = null
     }
+
     const query = new URLSearchParams(window.location.search)
     const nextSearch = query.get(searchKey)?.trim() ?? ''
     const nextPage = Math.max(1, Math.trunc(Number(query.get('page'))) || 1)
@@ -556,10 +584,12 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       disposed = true
       if (options.querySync && typeof window !== 'undefined' && typeof window.removeEventListener === 'function')
         window.removeEventListener('popstate', handlePopState)
+
       if (timer) {
         clearTimeout(timer)
         timer = null
       }
+
       activeController?.abort()
       activeController = null
     })
@@ -608,16 +638,19 @@ export async function readEveryPage<T>(
 ): Promise<T[]> {
   const maxPages = Math.max(1, Math.trunc(options.maxPages ?? 200))
   const all: T[] = []
+
   for (let page = 1; page <= maxPages; page++) {
     options.signal?.throwIfAborted()
     const data = await get(page, LARGEST_PAGE)
     options.signal?.throwIfAborted()
     if (!Array.isArray(data?.records))
       throw new TypeError('Server returned a page without records')
+
     const count = pageTotal(data.total)
     all.push(...data.records)
     if (data.records.length < LARGEST_PAGE || (count !== undefined && all.length >= count))
       return all
   }
+
   return all
 }

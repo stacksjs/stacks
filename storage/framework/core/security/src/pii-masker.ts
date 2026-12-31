@@ -10,6 +10,7 @@ export function maskEmailAddress(email: string): string {
   const at = clean.indexOf('@')
   if (at <= 0)
     return '***'
+
   const local = clean.slice(0, at)
   const domain = clean.slice(at + 1)
   const visible = local.length <= 2 ? local[0] ?? '*' : `${local[0]}***${local[local.length - 1]}`
@@ -20,6 +21,7 @@ export function maskIban(iban: string): string {
   const compact = iban.replace(/\s+/g, '').toUpperCase()
   if (compact.length < 8)
     return '****'
+
   return `${compact.slice(0, 4)}****${compact.slice(-4)}`
 }
 
@@ -27,6 +29,7 @@ export function maskPhoneNumber(phone: string): string {
   const digits = phone.replace(/[^\d+]/g, '')
   if (digits.length < 6)
     return '***'
+
   return `${digits.slice(0, 3)}****${digits.slice(-2)}`
 }
 

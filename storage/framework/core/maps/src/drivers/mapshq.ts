@@ -30,6 +30,7 @@ export function mapshqDriver(options: MapsHqDriverOptions = {}): GeocodingDriver
   const key = options.key
   if (!key)
     throw new GeocodingConfigError('The mapshq geocoding driver needs a key: run `buddy hq:connect mapshq`, or set MAPSHQ_KEY.')
+
   const base = (options.url ?? MAPSHQ_API_URL).replace(/\/+$/, '')
   const headers = { 'X-MapsHQ-Key': key }
   const request = <T>(path: string, params: URLSearchParams, opts: GeocodeOptions, init: { method?: string, body?: string } = {}) => {
@@ -41,6 +42,7 @@ export function mapshqDriver(options: MapsHqDriverOptions = {}): GeocodingDriver
     if (opts.proximity)
       assertValidLatLng(opts.proximity)
     const p = new URLSearchParams()
+
     for (const [name, value] of Object.entries({
       limit: opts.limit !== undefined ? String(opts.limit) : undefined,
       language: opts.language,
@@ -55,23 +57,27 @@ export function mapshqDriver(options: MapsHqDriverOptions = {}): GeocodingDriver
     }
     return p
   }
+
   return {
     name: 'mapshq',
     attribution: '© MapsHQ, © OpenStreetMap contributors',
     async search(query, opts) {
       if (!query.trim())
         return []
+
       return (await request<{ results?: GeocodingResult[] }>('search', params(opts, { q: query }), opts)).results ?? []
     },
     async suggest(query, opts): Promise<GeocodingSuggestion[]> {
       if (!query.trim())
         return []
+
       const body = await request<{ results?: Array<GeocodingResult & { id?: string, secondaryText?: string }> }>('suggest', params(opts, { q: query, session_token: opts.sessionToken }), opts)
       return (body.results ?? []).filter(r => r.id).map(r => ({ id: r.id!, text: r.text, ...(r.secondaryText ? { secondaryText: r.secondaryText } : {}), placeType: r.placeType, center: r.center, properties: r.properties }))
     },
     async retrieve(id, opts) {
       if (!id.trim())
         return null
+
       const body = await request<{ result?: GeocodingResult, results?: GeocodingResult[] }>(`retrieve/${encodeURIComponent(id)}`, params({ language: opts.language }, { session_token: opts.sessionToken }), opts)
       return body.result ?? body.results?.[0] ?? null
     },

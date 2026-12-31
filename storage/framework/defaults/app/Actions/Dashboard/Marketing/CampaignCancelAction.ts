@@ -17,12 +17,14 @@ export default new Action({
       return response.json({ message: 'A valid campaign id is required.' }, 400)
 
     let campaign
+
     try {
       campaign = await Campaign.find(id)
     }
     catch (error) {
       return dashboardOperationalError(error, 'Campaign could not be loaded.', 'CampaignCancelAction.read')
     }
+
     if (!campaign)
       return response.json({ message: 'Campaign not found.' }, 404)
 
@@ -37,6 +39,7 @@ export default new Action({
     catch (error) {
       if (error instanceof CampaignStateConflictError)
         return response.json({ message: 'Campaign delivery state changed. Refresh and try again.' }, 409)
+
       return dashboardOperationalError(error, 'Campaign could not be cancelled.', 'CampaignCancelAction.cancel', 500)
     }
   },

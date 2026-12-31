@@ -73,9 +73,11 @@ export interface InboxStats {
 function inboxString(value: unknown, field: string, index: number): string {
   if (typeof value !== 'string')
     throw new TypeError(`Inbox entry ${index} has an invalid ${field}.`)
+
   const normalized = value.trim()
   if (!normalized || /[\u0000-\u001F\u007F]/.test(normalized))
     throw new TypeError(`Inbox entry ${index} has an invalid ${field}.`)
+
   return normalized
 }
 
@@ -248,12 +250,14 @@ export class EmailSDK {
       const parsed = JSON.parse(result) as unknown
       if (!Array.isArray(parsed))
         throw new TypeError('Inbox index must be a JSON array.')
+
       return parsed.map((entry, index) => normalizeInboxEntry(entry, index, mailboxPath))
     }
     catch (error: unknown) {
       if (getErrorMessage(error).includes('NoSuchKey') || getErrorMessage(error).includes('404')) {
         return []
       }
+
       throw error
     }
   }
@@ -317,6 +321,7 @@ export class EmailSDK {
       // Get metadata
       const metaResult = await s3.getObject(this.bucket, `${basePath}/metadata.json`)
       let metadata: Record<string, unknown> = {}
+
       if (metaResult) {
         try {
           metadata = JSON.parse(metaResult) as Record<string, unknown>
@@ -328,6 +333,7 @@ export class EmailSDK {
 
       // Try to get HTML body
       let html: string | undefined
+
       try {
         const htmlResult = await s3.getObject(this.bucket, `${basePath}/body.html`)
         html = htmlResult ? normalizeEmailHtmlBody(htmlResult) : undefined
@@ -341,6 +347,7 @@ export class EmailSDK {
 
       // Try to get text body
       let text: string | undefined
+
       try {
         const textResult = await s3.getObject(this.bucket, `${basePath}/body.txt`)
         text = textResult ? normalizeEmailTextBody(textResult) : undefined
@@ -360,6 +367,7 @@ export class EmailSDK {
       if (getErrorMessage(error).includes('NoSuchKey') || getErrorMessage(error).includes('404')) {
         return null
       }
+
       throw error
     }
   }
@@ -405,16 +413,19 @@ export class EmailSDK {
     let metadata: Record<string, unknown> | null = null
     try {
       const raw = await s3.getObject(this.bucket, `${email.path}/metadata.json`)
+
       if (raw) {
         const parsed = JSON.parse(raw) as unknown
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
           throw new InboxAttachmentRefusedError('Attachment safety metadata is invalid.')
+
         metadata = parsed as Record<string, unknown>
       }
     }
     catch (error: unknown) {
       if (error instanceof InboxAttachmentRefusedError)
         throw error
+
       const msg = getErrorMessage(error)
       if (!msg.includes('NoSuchKey') && !msg.includes('404'))
         throw new InboxAttachmentRefusedError('Attachment safety metadata could not be verified.')
@@ -598,8 +609,10 @@ export class EmailSDK {
       if (match) {
         return { name: match[1]!.trim(), address: match[2]!.trim() }
       }
+
       return { address: addr }
     }
+
     return addr
   }
 
@@ -607,6 +620,7 @@ export class EmailSDK {
     const arr = Array.isArray(addrs) ? addrs : [addrs]
     return arr.map(a => {
       if (typeof a === 'string') return a
+
       return a.name ? `${a.name} <${a.address}>` : a.address
     })
   }
@@ -620,12 +634,14 @@ export class EmailSDK {
       .replace(/'/g, '&#39;')
 
     let result = template
+
     for (const [key, value] of Object.entries(data)) {
       // Escape special regex characters in the key to prevent regex injection
       const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const safeValue = escapeHtml(String(value ?? ''))
       result = result.replace(new RegExp(`{{\\s*${escapedKey}\\s*}}`, 'g'), () => safeValue)
     }
+
     return result
   }
 }

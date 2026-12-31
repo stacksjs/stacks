@@ -44,6 +44,7 @@ export async function ensureBillingMeter(options: BillingMeterOptions): Promise<
   const existing = (await listBillingMeters()).find(meter => meter.event_name === options.eventName && meter.status === 'active')
   if (existing)
     return existing
+
   return await stripe.billing.meters.create({
     display_name: options.displayName ?? options.eventName,
     event_name: options.eventName,
@@ -60,6 +61,7 @@ function customerId(customer: UsageCustomer): string {
   const id = typeof customer === 'string' ? customer : customer.stripe_id
   if (!id)
     throw new Error('[payments] Usage can only be reported for a billable with a Stripe customer (stripe_id).')
+
   return id
 }
 
@@ -83,6 +85,7 @@ export async function reportUsage(customer: UsageCustomer, meter: string, quanti
   assertStripeDriver('usage-based billing')
   if (!Number.isFinite(quantity) || quantity < 0)
     throw new RangeError(`[payments] Usage must be a non-negative number, got ${String(quantity)}.`)
+
   const id = customerId(customer)
   const timestamp = options.timestamp ?? new Date()
   const identifier = options.idempotencyKey ?? stacksIdempotencyKey('usage', id, meter, quantity, timestamp.getTime())
@@ -147,11 +150,13 @@ export function databaseUsageReportLedger(): UsageReportLedger {
     ready = undefined
     throw error
   })
+
   async function readQuantity(id: string): Promise<number | undefined> {
     const primaryDb = db.primary as unknown as UsageLedgerDbLike
     const row = await primaryDb.selectFrom(LEDGER_TABLE).where('id', '=', id).select(['quantity']).executeTakeFirst()
     return row ? Number(row.quantity) : undefined
   }
+
   async function insert(id: string, quantity: number): Promise<number> {
     try {
       const ledgerDb = db as unknown as UsageLedgerDbLike
@@ -162,9 +167,11 @@ export function databaseUsageReportLedger(): UsageReportLedger {
       const existing = await readQuantity(id)
       if (existing === undefined)
         throw error
+
       return existing
     }
   }
+
   return {
     async has(id) {
       await ensure()
@@ -179,12 +186,14 @@ export function databaseUsageReportLedger(): UsageReportLedger {
         return false
       if (existing !== marker)
         throw pathConflict(existing === PENDING_METER ? 'meter' : 'invoice')
+
       return true
     },
     async add(id, quantity) {
       await ensure()
       if (!Number.isSafeInteger(quantity) || quantity < 0)
         throw new RangeError('[payments] Reported usage must be a non-negative safe integer.')
+
       const ledgerDb = db as unknown as UsageLedgerDbLike
       const changed = await ledgerDb.updateTable(LEDGER_TABLE).set({ quantity, reported_at: new Date().toISOString() })
         .where('id', '=', id).where('quantity', '<', 0).execute()
@@ -221,6 +230,7 @@ export function overageWithin(limit: number | null, usedBefore: number, usedThro
     return 0
   if (!Number.isSafeInteger(limit) || limit < 0)
     throw new RangeError('[payments] Usage limit must be null or a non-negative safe integer.')
+
   return Math.max(0, usedThrough - limit) - Math.max(0, usedBefore - limit)
 }
 
@@ -264,10 +274,12 @@ function pathConflict(pending: BillingPath): Error {
 async function claimPath(ledger: UsageReportLedger, id: string, path: BillingPath): Promise<boolean> {
   if (ledger.claimPath)
     return ledger.claimPath(id, path)
+
   const paths = pendingPaths.get(ledger) ?? new Map<string, BillingPath>()
   const pending = paths.get(id)
   if (pending && pending !== path)
     throw pathConflict(pending)
+
   paths.set(id, path)
   pendingPaths.set(ledger, paths)
   return true
@@ -276,6 +288,7 @@ async function claimPath(ledger: UsageReportLedger, id: string, path: BillingPat
 async function isReported(ledger: UsageReportLedger, id: string): Promise<boolean> {
   if (!await ledger.has(id))
     return false
+
   pendingPaths.get(ledger)?.delete(id)
   return true
 }
@@ -290,9 +303,11 @@ export async function reportOverageSlice(slice: OverageSlice, ledger: UsageRepor
   return serializeSlice(id, async () => {
     if (await isReported(ledger, id))
       return { reported: 0, skipped: true }
+
     const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
     if (!await claimPath(ledger, id, 'meter'))
       return { reported: 0, skipped: true }
+
     if (quantity > 0)
       await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
     await completeSlice(ledger, id, quantity)
@@ -317,29 +332,37 @@ export function meteredLines(price: Stripe.Price, before: number, quantity: numb
     return []
   if (price.transform_quantity)
     throw new Error(`[payments] Price ${price.id} bills packages of units (transform_quantity), which cannot be invoiced a slice at a time.`)
+
   const amount = (whole: number | null | undefined, decimal: unknown): string | null => {
     if (decimal !== undefined && decimal !== null)
       return String(decimal)
+
     return typeof whole === 'number' ? String(whole) : null
   }
+
   if (price.billing_scheme !== 'tiered') {
     const unit = amount(price.unit_amount, price.unit_amount_decimal)
     if (unit === null)
       throw new Error(`[payments] Price ${price.id} has no unit amount.`)
+
     return [{ quantity, unitAmount: unit }]
   }
+
   if (price.tiers_mode !== 'graduated')
     throw new Error(`[payments] Price ${price.id} uses volume tiers, which price every unit of the period by its total and cannot be invoiced a slice at a time.`)
   if (!price.tiers?.length)
     throw new Error(`[payments] Price ${price.id} is tiered but its tiers were not loaded (expand \`tiers\`).`)
+
   const lines: Array<{ quantity: number, unitAmount: string, description?: string }> = []
   const first = before + 1
   const last = before + quantity
   let floor = 0
+
   for (const tier of price.tiers) {
     const ceiling = tier.up_to ?? Number.POSITIVE_INFINITY
     const from = Math.max(first, floor + 1)
     const to = Math.min(last, ceiling)
+
     if (from <= to) {
       const unit = amount(tier.unit_amount, tier.unit_amount_decimal)
       if (unit !== null && Number(unit) !== 0)
@@ -349,10 +372,13 @@ export function meteredLines(price: Stripe.Price, before: number, quantity: numb
       if (from === floor + 1 && flat !== null && Number(flat) !== 0)
         lines.push({ quantity: 1, unitAmount: flat, description: 'flat' })
     }
+
     if (ceiling >= last)
       break
+
     floor = ceiling
   }
+
   return lines
 }
 
@@ -362,9 +388,11 @@ async function meteredPrice(price: Stripe.Price | string): Promise<Stripe.Price>
     return price
   if (price.startsWith('price_'))
     return await stripe.prices.retrieve(price, { expand: ['tiers'] })
+
   const found = (await stripe.prices.list({ lookup_keys: [price], expand: ['data.tiers'] })).data[0]
   if (!found)
     throw new Error(`[payments] Stripe has no price with lookup key "${price}"; run \`buddy stripe:setup\`.`)
+
   return found
 }
 
@@ -403,8 +431,10 @@ async function createOverageItems(id: string, slice: OverageSlice, options: Invo
   const customer = customerId(slice.customer)
   if (await isReported(ledger, id))
     return { reported: 0, skipped: true, items: [] }
+
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
   const items: string[] = []
+
   if (quantity > 0) {
     const price = await meteredPrice(options.price)
     const product = typeof price.product === 'string' ? price.product : price.product.id
@@ -415,6 +445,7 @@ async function createOverageItems(id: string, slice: OverageSlice, options: Invo
     const lines = meteredLines(price, before, quantity)
     if (!await claimPath(ledger, id, 'invoice'))
       return { reported: 0, skipped: true, items: [] }
+
     for (const [index, line] of lines.entries()) {
       const item = await stripe.invoiceItems.create({
         customer,
@@ -436,6 +467,7 @@ async function createOverageItems(id: string, slice: OverageSlice, options: Invo
   else if (!await claimPath(ledger, id, 'invoice')) {
     return { reported: 0, skipped: true, items: [] }
   }
+
   await completeSlice(ledger, id, quantity)
   return { reported: quantity, skipped: false, items }
 }
@@ -459,18 +491,21 @@ export async function invoicePendingOverage(customer: UsageCustomer, options: In
   const id = customerId(customer)
   const pending: string[] = []
   let unrelated = false
+
   for await (const item of stripe.invoiceItems.list({ customer: id, pending: true, limit: 100 })) {
     if (item.metadata?.[OVERAGE_ITEM_KEY])
       pending.push(item.id)
     else
       unrelated = true
   }
+
   if (pending.length === 0)
     return null
   // "include" collects every pending item for the customer, even those
   // omitted from the key. Do not auto-collect another workflow's items.
   if (unrelated)
     throw new Error('[payments] Cannot invoice overage while unrelated invoice items are pending.')
+
   return await stripe.invoices.create({
     customer: id,
     collection_method: 'charge_automatically',
@@ -502,6 +537,7 @@ export async function upcomingUsageCharges(customer: UsageCustomer, options: { s
   assertStripeDriver('usage-based billing')
   const invoice = await stripe.invoices.createPreview({ customer: customerId(customer), ...(options.subscription ? { subscription: options.subscription } : {}) })
   const lines: UpcomingUsageLine[] = []
+
   for (const line of invoice.lines?.data ?? []) {
     const shaped = line as unknown as { pricing?: { price_details?: { price?: string } }, price?: { id?: string, recurring?: { usage_type?: string } } }
     const priceId = shaped.pricing?.price_details?.price ?? shaped.price?.id ?? null
@@ -511,7 +547,9 @@ export async function upcomingUsageCharges(customer: UsageCustomer, options: { s
     const metered = shaped.price?.recurring?.usage_type === 'metered' || (priceId !== null && Boolean(options.meteredPriceIds?.includes(priceId)))
     if (!metered)
       continue
+
     lines.push({ description: line.description ?? null, priceId, quantity: Number(line.quantity ?? 0), amount: Number(line.amount ?? 0), currency: line.currency })
   }
+
   return { total: Number(invoice.total ?? 0), currency: invoice.currency, lines }
 }

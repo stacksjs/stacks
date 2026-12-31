@@ -66,12 +66,14 @@ export function socials(buddy: CLI): void {
       // default is set to something that is not an identity, say so here
       // rather than at the first post.
       let fallback = ''
+
       try {
         fallback = pickIdentity(config)
       }
       catch { /* reported per identity below; a listing must still list. */ }
 
       const out: string[] = ['']
+
       for (const name of names) {
         const declared = config.identities?.[name] ?? {}
         const platforms = declared.platforms ?? []
@@ -139,6 +141,7 @@ export function socials(buddy: CLI): void {
 
       let name: string
       let redirectUrl: string
+
       try {
         name = await resolveIdentityName(identity)
         redirectUrl = callbackUri(port)
@@ -226,6 +229,7 @@ export function socials(buddy: CLI): void {
         return fail(outcome.message, `Run it again when you are ready; nothing was changed.`)
 
       let authorized: Awaited<ReturnType<typeof completeTwitterAuthorization>>
+
       try {
         authorized = await completeTwitterAuthorization({
           clientId: credentials.clientId,

@@ -68,11 +68,13 @@ function activeQuery(query: JobListQuery) {
   const applySearch = <T extends typeof base>(target: T): T => {
     if (!term)
       return target
+
     const states = statesNamed(term)
     // Every waiting job's reference is `job-<id>`, so a search inside that
     // word names them all, as it did when the reference itself was searched.
     if ((states.has('queued') && states.has('processing')) || 'job-'.includes(term))
       return target
+
     const id = idNamed(term, 'job')
     const pattern = containsPattern(term)
     const dialect = getDatabaseDialect()
@@ -94,6 +96,7 @@ function activeQuery(query: JobListQuery) {
     return applySearch(base).whereNotNull('reserved_at').where('reserved_at', '!=', 0)
   if (query.status === 'queued')
     return applySearch(base.whereGroup(group => group.whereNull('reserved_at').orWhere('reserved_at', '=', 0)))
+
   return applySearch(base)
 }
 
@@ -106,6 +109,7 @@ function failedQuery(query: JobListQuery) {
     chain = chain.where('queue', '=', query.queue)
 
   const term = query.search.toLowerCase()
+
   if (term && !statesNamed(term).has('failed') && !'failed-'.includes(term)) {
     const id = idNamed(term, 'failed')
     const pattern = containsPattern(term)
@@ -121,6 +125,7 @@ function failedQuery(query: JobListQuery) {
       return match
     })
   }
+
   return chain
 }
 
@@ -134,6 +139,7 @@ type JobQueryChain = NonNullable<ReturnType<typeof activeQuery>> | NonNullable<R
 async function countOf(chain: JobQueryChain | null): Promise<number> {
   if (!chain)
     return 0
+
   const row = await chain.select(db.fn.count('id').as('count')).executeTakeFirst() as { count?: unknown } | undefined
   return Number(row?.count ?? 0) || 0
 }
@@ -141,6 +147,7 @@ async function countOf(chain: JobQueryChain | null): Promise<number> {
 async function newestRows(chain: JobQueryChain | null, limit: number): Promise<Record<string, unknown>[]> {
   if (!chain)
     return []
+
   return await chain.selectAll().orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute() as unknown as Record<string, unknown>[]
 }
 
@@ -151,6 +158,7 @@ function newestFirst(a: NormalizedJob, b: NormalizedJob): number {
     return byTime
   if (a.source !== b.source)
     return a.source === 'job' ? -1 : 1
+
   return Number(b.recordId) - Number(a.recordId)
 }
 

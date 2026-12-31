@@ -109,6 +109,7 @@ export interface ShopwareMapContext {
 function translated(entity: object | null | undefined, field: string): string | null {
   if (!entity)
     return null
+
   const record = entity as Record<string, unknown>
   const bag = record.translated
   const own = bag && typeof bag === 'object' && !Array.isArray(bag) ? optionalString((bag as Record<string, unknown>)[field]) : null
@@ -138,6 +139,7 @@ interface Prices {
 function pricesOf(raw: ShopwareProductPayload, label: string, externalId: string, context: ShopwareMapContext, warnings: CatalogWarning[]): Prices {
   const exponent = currencyExponent(context.currency)
   const unit = raw.calculatedPrice?.unitPrice
+
   if (unit === null || unit === undefined || unit === '') {
     warnings.push({ externalId, message: `${label} has no price in ${context.currency ?? 'the sales channel currency'}; left unpriced` })
     return { priceMinor: null, compareAtMinor: null }
@@ -154,6 +156,7 @@ function pricesOf(raw: ShopwareProductPayload, label: string, externalId: string
   catch (error) {
     if (!(error instanceof PriceFormatError))
       throw error
+
     warnings.push({ externalId, message: `${label}: ${error.message}; left unpriced` })
     return { priceMinor: null, compareAtMinor: null }
   }
@@ -166,14 +169,17 @@ function imagesOf(raw: ShopwareProductPayload): CatalogImage[] {
 
   const seen = new Set<string>()
   const images: CatalogImage[] = []
+
   for (const entry of entries) {
     const src = optionalString(entry?.media?.url)
     if (!src || seen.has(src))
       continue
+
     seen.add(src)
     const media = entry!.media
     images.push({ src, alt: translated(media, 'alt') ?? translated(media, 'title') })
   }
+
   return images
 }
 
@@ -186,9 +192,11 @@ function categoriesOf(raw: ShopwareProductPayload): CatalogCategory[] {
     const key = name ? slugify(name) : ''
     if (!name || !key || seen.has(key))
       continue
+
     seen.add(key)
     categories.push({ name, slug: key })
   }
+
   return categories
 }
 
@@ -202,15 +210,18 @@ interface OptionAxis {
 /** The option groups the children vary on, in the shop's group order. */
 function optionAxes(children: ShopwareProductPayload[]): OptionAxis[] {
   const axes = new Map<string, OptionAxis>()
+
   for (const child of children) {
     for (const option of child.options ?? []) {
       const name = nameOf(option.group)
       const key = optionalString(option.groupId) ?? optionalString(option.group?.id) ?? name
       if (!key || !name || axes.has(key))
         continue
+
       axes.set(key, { key, name, position: option.group?.position ?? 0, order: axes.size })
     }
   }
+
   return [...axes.values()].sort((a, b) => a.position - b.position || a.order - b.order)
 }
 
@@ -266,6 +277,7 @@ export function mapShopwareProduct(raw: ShopwareProductPayload, context: Shopwar
         if (delta !== 0)
           return delta
       }
+
       return a.productNumber.localeCompare(b.productNumber)
     })
     variants = rows.map(row => row.variant)
@@ -330,6 +342,7 @@ export function missingAccessKeyMessage(): string {
 function shopwareErrorDetail(body: string | undefined): string | null {
   if (!body)
     return null
+
   try {
     const parsed = JSON.parse(body) as { errors?: Array<{ detail?: unknown, title?: unknown }> }
     const first = parsed?.errors?.[0]
@@ -360,6 +373,7 @@ async function storeApi<T>(url: string, accessKey: string, fetcher: FetchLike, j
   catch (error) {
     if (!(error instanceof CatalogFetchError))
       throw error
+
     throw explain(error)
   }
 }
@@ -379,6 +393,7 @@ export async function detectShopwareCurrency(base: string, accessKey: string, fe
     // A wrong key fails every request; say so now rather than after a warning.
     if (isKeyError(error))
       throw error
+
     return null
   }
 }
@@ -441,6 +456,7 @@ interface ProductList {
 function isLastPage(data: ProductList, page: number, pageSize: number, received: number): boolean {
   if (received < pageSize)
     return true
+
   const total = typeof data.total === 'number' ? data.total : Number.NaN
   return Number.isInteger(total) && page * pageSize >= total
 }
@@ -452,16 +468,19 @@ async function fetchChildren(base: string, accessKey: string, parentIds: string[
     return found
 
   const url = `${base}${API_PREFIX}/product`
+
   for (let page = 1; page <= MAX_PAGES; page++) {
     const data = await storeApi<ProductList>(url, accessKey, fetcher, shopwareVariantCriteria(parentIds, page))
     if (!Array.isArray(data?.elements))
       throw new CatalogFetchError(url, `${url} did not return a product list for the variants. ${HINT}`)
 
     const elements = data.elements as ShopwareProductPayload[]
+
     for (const child of elements) {
       const parent = optionalString(child?.parentId)
       if (!parent)
         continue
+
       const list = found.get(parent) ?? []
       list.push(child)
       found.set(parent, list)
@@ -502,12 +521,14 @@ async function* shopwarePages(storeUrl: string, options: CatalogFetchOptions = {
   for (let page = 1; page <= MAX_PAGES; page++) {
     const label = `${url} (page ${page})`
     let data: ProductList
+
     try {
       data = await storeApi<ProductList>(url, accessKey, fetcher, shopwareProductCriteria(page, pageSize))
     }
     catch (error) {
       if (error instanceof CatalogFetchError)
         throw new CatalogFetchError(error.url, error.message.replace(error.url, label), error.status, error.body)
+
       throw error
     }
 
@@ -522,6 +543,7 @@ async function* shopwarePages(storeUrl: string, options: CatalogFetchOptions = {
     const ids = elements.map(element => String(element?.id))
     if (page > 1 && ids.every(id => seen.has(id)))
       throw new CatalogFetchError(url, `${label} repeated products from an earlier page; the store is not paginating. Use --limit to import the first page only.`)
+
     ids.forEach(id => seen.add(id))
 
     const take = limit ? elements.slice(0, Math.max(0, limit - emitted)) : elements
@@ -531,6 +553,7 @@ async function* shopwarePages(storeUrl: string, options: CatalogFetchOptions = {
     const children = await fetchChildren(base, accessKey, parents, fetcher)
 
     const products: CatalogProduct[] = []
+
     for (const entry of take) {
       try {
         const mapped = mapShopwareProduct(entry, { storeUrl: base, currency, children: children.get(String(entry?.id)) })

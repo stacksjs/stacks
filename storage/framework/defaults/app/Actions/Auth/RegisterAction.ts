@@ -10,9 +10,11 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE } fro
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
     return req as Request
+
   const current = getCurrentRequest() as unknown as Request | undefined
   if (current && typeof current.url === 'string' && typeof current.headers?.get === 'function')
     return current
+
   return new Request('http://localhost/')
 }
 
@@ -67,12 +69,15 @@ export default new Action({
     // the version changed showed different terms, so it is sent back.
     const terms = config.auth?.registration?.terms
     let termsAcceptedAt: string | undefined
+
     if (terms) {
       if (!isTicked(request.get('terms_accepted')))
         return response.json({ error: 'Agree to the terms of service to create an account.' }, { status: 422 })
+
       const shown = request.get('terms_version')
       if (shown !== undefined && shown !== null && shown !== '' && String(shown) !== terms.version)
         return response.json({ error: 'The terms of service have changed since this page was opened. Reload it and agree to the current terms.' }, { status: 422 })
+
       termsAcceptedAt = new Date().toISOString()
     }
 
@@ -140,6 +145,7 @@ export default new Action({
           'Pragma': 'no-cache',
         },
       })
+
       res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
       return res
     }

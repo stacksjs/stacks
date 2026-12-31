@@ -1,5 +1,6 @@
 import type { ReadableRecord } from '@stacksjs/orm'
 import { analyticsTime } from './analytics-record'
+
 export type AnalyticsRange = 'day' | 'week' | 'month' | 'year'
 export type AnalyticsScope = 'all' | 'blog' | 'commerce'
 
@@ -43,6 +44,7 @@ export function normalizeAnalyticsRange(value: unknown): AnalyticsRange {
   const range = value.trim().toLowerCase()
   if (!['day', 'week', 'month', 'year'].includes(range))
     throw new RangeError('Analytics range must be day, week, month, or year.')
+
   return range as AnalyticsRange
 }
 
@@ -55,6 +57,7 @@ export function normalizeAnalyticsScope(value: unknown): AnalyticsScope {
   const scope = value.trim().toLowerCase()
   if (!['all', 'blog', 'commerce'].includes(scope))
     throw new RangeError('Analytics scope must be all, blog, or commerce.')
+
   return scope as AnalyticsScope
 }
 
@@ -62,6 +65,7 @@ function requiredRecordString(record: AnalyticsModelRecord, key: string): string
   const value = record.get(key)
   if (typeof value !== 'string' || !value.trim())
     throw new TypeError(`Request.${key} must be a non-empty string.`)
+
   return value
 }
 
@@ -71,6 +75,7 @@ function optionalRecordString(record: AnalyticsModelRecord, key: string): string
     return ''
   if (typeof value !== 'string')
     throw new TypeError(`Request.${key} must be a string or null.`)
+
   return value
 }
 
@@ -81,6 +86,7 @@ function recordNumber(record: AnalyticsModelRecord, key: string): number {
     : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
   if (!Number.isFinite(parsed))
     throw new TypeError(`Request.${key} must be a finite number.`)
+
   return parsed
 }
 
@@ -138,6 +144,7 @@ function isPageRequest(row: RequestAnalyticsRow): boolean {
 function matchesScope(row: RequestAnalyticsRow, scope: AnalyticsScope): boolean {
   if (scope === 'all')
     return true
+
   const path = pagePath(row.path)
   return SCOPE_PREFIXES[scope].some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
@@ -147,12 +154,14 @@ function browserName(userAgent: string): string {
   if (/Firefox\//i.test(userAgent)) return 'Firefox'
   if (/Chrome\//i.test(userAgent)) return 'Chrome'
   if (/Safari\//i.test(userAgent)) return 'Safari'
+
   return userAgent ? 'Other' : 'Unknown'
 }
 
 function deviceName(userAgent: string): string {
   if (/iPad|Tablet/i.test(userAgent)) return 'Tablet'
   if (/Mobile|Android|iPhone/i.test(userAgent)) return 'Phone'
+
   return userAgent ? 'Desktop' : 'Unknown'
 }
 
@@ -166,11 +175,13 @@ export function analyticsDateKey(time: number, range: AnalyticsRange): string {
     return `${date.toISOString().slice(0, 13)}:00Z`
   if (range === 'year')
     return date.toISOString().slice(0, 7)
+
   return date.toISOString().slice(0, 10)
 }
 
 function trafficSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange): TrafficBucket[] {
   const buckets = new Map<string, { pageViews: number, visitors: Set<string> }>()
+
   for (const row of rows) {
     const key = analyticsDateKey(analyticsTime(row.createdAt), range)
     const bucket = buckets.get(key) || { pageViews: 0, visitors: new Set<string>() }
@@ -197,12 +208,14 @@ function metricSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange, start:
   const bucketStart = (time: number) => {
     if (range !== 'year')
       return Math.floor(time / interval) * interval
+
     const date = new Date(time)
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
   }
   const nextBucket = (time: number) => {
     if (range !== 'year')
       return time + interval
+
     const date = new Date(time)
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
   }
@@ -215,6 +228,7 @@ function metricSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange, start:
     pageViews: number
     visitors: Set<string>
   }>()
+
   for (const row of rows) {
     const key = bucketStart(analyticsTime(row.createdAt))
     const bucket = buckets.get(key) ?? {
@@ -226,19 +240,23 @@ function metricSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange, start:
       bucket.errors++
     else if (row.statusCode > 0)
       bucket.successfulRequests++
+
     if (row.durationMs > 0) {
       bucket.durationTotal += row.durationMs
       bucket.durationCount++
     }
+
     if (isPageRequest(row)) {
       bucket.pageViews++
       if (row.ipAddress)
         bucket.visitors.add(row.ipAddress)
     }
+
     buckets.set(key, bucket)
   }
 
   const series = []
+
   for (let time = bucketStart(start.getTime()); time <= end.getTime(); time = nextBucket(time)) {
     const bucket = buckets.get(time)
     series.push({
@@ -250,6 +268,7 @@ function metricSeries(rows: RequestAnalyticsRow[], range: AnalyticsRange, start:
       errorRate: bucket ? percentage(bucket.errors, bucket.requests) : null,
     })
   }
+
   return series
 }
 
@@ -298,6 +317,7 @@ export function buildWebAnalytics(
     : 0
 
   const pageGroups = new Map<string, { views: number, visitors: Set<string> }>()
+
   for (const row of pages) {
     const path = pagePath(row.path)
     const page = pageGroups.get(path) || { views: 0, visitors: new Set<string>() }

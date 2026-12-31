@@ -21,9 +21,11 @@ export default new Action({
       const resolveActorName = (actorId: string | null | undefined): string => {
         if (!actorId)
           return 'System'
+
         const cached = actorNames.get(actorId)
         if (cached !== undefined)
           return cached
+
         const name = controlPlane.store.getActor(actorId)?.displayName || 'Unknown operator'
         actorNames.set(actorId, name)
         return name

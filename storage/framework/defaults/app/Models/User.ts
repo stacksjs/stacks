@@ -115,6 +115,7 @@ const definition = {
         const words = String(name ?? '').split(/\s+/).filter(word => word && !word.endsWith('.') && !/^(?:jr|sr|ii|iii|iv|md|phd|dds)$/i.test(word))
         if (words.length === 0)
           return faker.internet.email()
+
         return faker.internet.email({ firstName: words[0], lastName: words.at(-1) }).toLowerCase()
       },
     },

@@ -16,6 +16,7 @@ export default new Action({
       return denied
 
     let args: string[]
+
     try {
       args = deploymentPreviewCommandArgs({
         environment: request.get('environment'),

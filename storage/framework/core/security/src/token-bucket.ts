@@ -37,12 +37,14 @@ export function createPersistentTokenBucket(
 
       const prev = kv.get<BucketState>(namespace, cleanKey, nowMs)
       let tokens = cap
+
       if (prev) {
         const elapsedSec = Math.max(0, (nowMs - prev.lastRefillMs) / 1000)
         tokens = Math.min(cap, prev.tokens + elapsedSec * rate)
       }
 
       const ttlSeconds = Math.max(60, Math.ceil(cap / rate) + 60)
+
       if (tokens >= cost) {
         tokens -= cost
         kv.set(namespace, cleanKey, { tokens, lastRefillMs: nowMs } satisfies BucketState, ttlSeconds, nowMs)

@@ -35,17 +35,20 @@ function formatHandler(handler: unknown, action?: { name?: string }): string {
     return action.name.trim()
   if (typeof handler === 'function')
     return handler.name ? `[fn ${handler.name}]` : '[fn]'
+
   return '[fn]'
 }
 
 function formatRateLimit(rateLimit?: { max?: number, windowMs?: number }): string | null {
   if (!rateLimit || typeof rateLimit.max !== 'number')
     return null
+
   const ms = typeof rateLimit.windowMs === 'number' ? rateLimit.windowMs : 60_000
   if (ms % 3_600_000 === 0)
     return `throttle:${rateLimit.max}/${ms / 3_600_000}h`
   if (ms % 60_000 === 0)
     return `throttle:${rateLimit.max}/${ms / 60_000}m`
+
   return `throttle:${rateLimit.max}/${Math.round(ms / 1000)}s`
 }
 
@@ -53,6 +56,7 @@ function colorMethod(method: string): string {
   if (method === 'GET' || method === 'HEAD') return green(method)
   if (method === 'POST') return cyan(method)
   if (method === 'PUT' || method === 'PATCH') return yellow(method)
+
   return bold(method)
 }
 
@@ -64,6 +68,7 @@ function readFlag(args: string[], flag: string): string | undefined {
     if (arg.startsWith(`${flag}=`))
       return arg.slice(flag.length + 1)
   }
+
   return undefined
 }
 
@@ -101,6 +106,7 @@ export function collectRouteRows(filters: RouteListFilters = {}): RouteRow[] {
     const key = `${method}:${uri}`
     if (byKey.has(key))
       continue
+
     byKey.set(key, {
       method,
       uri,
@@ -116,10 +122,12 @@ export function collectRouteRows(filters: RouteListFilters = {}): RouteRow[] {
     const wanted = filters.method.trim().toUpperCase()
     rows = rows.filter(r => r.method === wanted)
   }
+
   if (filters.path) {
     const needle = filters.path.trim().toLowerCase()
     rows = rows.filter(r => r.uri.toLowerCase().includes(needle))
   }
+
   if (filters.name) {
     const needle = filters.name.trim().toLowerCase()
     rows = rows.filter(r => r.name.toLowerCase().includes(needle))
@@ -129,6 +137,7 @@ export function collectRouteRows(filters: RouteListFilters = {}): RouteRow[] {
     const ai = METHOD_ORDER.indexOf(a.method)
     const bi = METHOD_ORDER.indexOf(b.method)
     if (ai !== bi) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)
+
     return a.uri.localeCompare(b.uri)
   })
 

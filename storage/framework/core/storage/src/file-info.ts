@@ -93,6 +93,7 @@ export function fileKind(mime: string): FileKind {
     if (pattern.test(mime))
       return kind
   }
+
   return 'other'
 }
 
@@ -111,6 +112,7 @@ export function fileKind(mime: string): FileKind {
 export function isPreviewable(mime: string): boolean {
   if (mime === 'image/svg+xml')
     return false
+
   return fileKind(mime) === 'image' || fileKind(mime) === 'text'
 }
 

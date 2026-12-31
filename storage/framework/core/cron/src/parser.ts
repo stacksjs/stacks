@@ -88,6 +88,7 @@ function resolveNames(value: string, names: Record<string, number>, isDow = fals
       const resolvedStart = rawStart.replace(/^[a-z]+$/i, (match) => {
         const num = names[match.toLowerCase()]
         if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
+
         return String(num)
       })
       const resolvedEnd = rawEnd.replace(/^[a-z]+$/i, (match) => {
@@ -96,6 +97,7 @@ function resolveNames(value: string, names: Record<string, number>, isDow = fals
         if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
         if (isDow && num === 0 && /^\d+$/.test(resolvedStart) && Number(resolvedStart) > 0)
           return '7'
+
         return String(num)
       })
       return `${resolvedStart}-${resolvedEnd}${stepSuffix}`
@@ -104,8 +106,10 @@ function resolveNames(value: string, names: Record<string, number>, isDow = fals
     const resolvedSingle = rangePart.replace(/^[a-z]+$/i, (match) => {
       const num = names[match.toLowerCase()]
       if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
+
       return String(num)
     })
+
     return `${resolvedSingle}${stepSuffix}`
   }).join(',')
 }
@@ -125,6 +129,7 @@ function parseField(field: string, min: number, max: number, names?: Record<stri
     const match = PART.exec(part)
     if (!match)
       throw new Error(`Invalid cron value: ${part}`)
+
     const [, range = '', stepText] = match
     const step = stepText === undefined ? 1 : Number(stepText)
     if (!Number.isSafeInteger(step) || step <= 0) throw new Error(`Invalid step: ${step}`)
@@ -138,6 +143,7 @@ function parseField(field: string, min: number, max: number, names?: Record<stri
       // A range that runs backwards selects nothing, and a schedule that
       // matches nothing never runs: `0 22-2 * * *` returned null forever.
       if (start > end) throw new Error(`Range must be ascending: ${range} (list both ends, e.g. '${start}-${max},${min}-${end}')`)
+
       for (let i = start; i <= end; i += step) values.add(i)
     }
     else {
@@ -163,16 +169,19 @@ const MAX_DAYS_PER_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 function daysInCalendarMonth(year: number, month: number): number {
   if (month === 2)
     return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+
   return MAX_DAYS_PER_MONTH[month] ?? 31
 }
 
 function hasPossibleMonthDay(months: Set<number>, daysOfMonth: Set<number>): boolean {
   for (const m of months) {
     const maxDay = MAX_DAYS_PER_MONTH[m] ?? 31
+
     for (const day of daysOfMonth) {
       if (day <= maxDay) return true
     }
   }
+
   return false
 }
 
@@ -208,6 +217,7 @@ export interface ParseCronOptions {
 export function parseCron(expression: CronExpression, relativeDate?: Date | number, options: ParseCronOptions = {}): Date | null {
   if (typeof expression !== 'string')
     throw new TypeError('Invalid cron expression: expected a string')
+
   const trimmed = expression.trim()
   const normalized = trimmed.startsWith('@')
     ? (NICKNAMES as Record<string, string>)[trimmed.toLowerCase()] ?? trimmed
@@ -224,6 +234,7 @@ export function parseCron(expression: CronExpression, relativeDate?: Date | numb
   if (fields.length === 6) {
     if (fields[0] !== '0')
       throw new Error(`Invalid cron expression: '${expression}' runs on seconds ('${fields[0]}'), and this parser has minute resolution. Use a seconds field of 0, or the scheduler's .everySecond() / .cron('*/N * * * * *')`)
+
     fields = fields.slice(1)
   }
 
@@ -301,20 +312,26 @@ export function parseCron(expression: CronExpression, relativeDate?: Date | numb
   // until we can safely advance, always by at least one minute.
   function advance(minutes: number, parts: ReturnType<typeof getParts>): void {
     const start = d.getTime()
+
     if (!tz) {
       d.setTime(start + minutes * 60_000)
       return
     }
+
     const minuteOfWeek = (parts.dow * 24 + parts.hour) * 60 + parts.minute
+
     while (minutes > 1) {
       d.setTime(start + minutes * 60_000)
+
       if (Number.isFinite(d.getTime())) {
         const next = getParts(d)
         if ((next.dow * 24 + next.hour) * 60 + next.minute === (minuteOfWeek + minutes) % (7 * 24 * 60))
           return
       }
+
       minutes = Math.floor(minutes / 2)
     }
+
     d.setTime(start + 60_000)
   }
 
@@ -373,6 +390,7 @@ const DOW_MAP: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4
 
 function getCachedTzFormatter(tz: string): Intl.DateTimeFormat {
   let fmt = TZ_PARTS_FORMATTER_CACHE.get(tz)
+
   if (!fmt) {
     if (TZ_PARTS_FORMATTER_CACHE.size >= MAX_TZ_FORMATTERS)
       TZ_PARTS_FORMATTER_CACHE.clear()
@@ -388,6 +406,7 @@ function getCachedTzFormatter(tz: string): Intl.DateTimeFormat {
     })
     TZ_PARTS_FORMATTER_CACHE.set(tz, fmt)
   }
+
   return fmt
 }
 
@@ -401,6 +420,7 @@ function makeTzPartsExtractor(tz: string): (d: Date) => { year: number, month: n
     let hour = 0
     let minute = 0
     let dow = 0
+
     for (const p of parts) {
       if (p.type === 'year') year = Number.parseInt(p.value, 10)
       else if (p.type === 'month') month = Number.parseInt(p.value, 10)
@@ -409,6 +429,7 @@ function makeTzPartsExtractor(tz: string): (d: Date) => { year: number, month: n
       else if (p.type === 'minute') minute = Number.parseInt(p.value, 10)
       else if (p.type === 'weekday') dow = DOW_MAP[p.value] ?? 0
     }
+
     return { year, month, day, hour, minute, dow }
   }
 }

@@ -63,12 +63,15 @@ export function applyOperationDeprecation(
 ): OpenApiOperationObject {
   if (!deprecation)
     return op
+
   if (deprecation === true) {
     op.deprecated = true
     return op
   }
+
   if (deprecation.deprecated === false)
     return op
+
   op.deprecated = true
   const sunset = deprecation.sunsetHttpDate ?? deprecation.sunset
   if (sunset)
@@ -137,18 +140,22 @@ function stripRegexDelimiters(raw: unknown): string | undefined {
 /** Whether a validation rule represents a file / binary upload. */
 export function isFileRule(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false
+
   const r = rule as Record<string, unknown>
   const ctorName = (r.constructor as { name?: string } | undefined)?.name
   if (ctorName === 'FileValidator') return true
   if (typeof r.mimeTypes === 'function' && typeof r.maxBytes === 'function') return true
+
   const rawType = (r.name as string | undefined) ?? (r._type as string | undefined)
   if (rawType === 'file' || rawType === 'binary' || rawType === 'blob') return true
+
   const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : []
   if (rules.some(entry => entry.name === 'file' || entry.name === 'image' || entry.name === 'mimes' || entry.name === 'mimeTypes'))
     return true
   // Also recognize array-of-files (`schema.array().each(schema.file())`)
   const itemRule = getArrayElementRule(r, rules)
   if (itemRule && isFileRule(itemRule)) return true
+
   return false
 }
 
@@ -159,9 +166,11 @@ function getArrayElementRule(r: Record<string, unknown>, rules: Array<Record<str
   if (r.itemRule && typeof r.itemRule === 'object') return r.itemRule
   if (r.items && typeof r.items === 'object') return r.items
   if (r._items && typeof r._items === 'object') return r._items
+
   const eachRule = rules.find(entry => entry.name === 'each')
   const paramRule = (eachRule?.params as Record<string, unknown> | undefined)?.rule
   if (paramRule && typeof paramRule === 'object') return paramRule
+
   return undefined
 }
 
@@ -171,8 +180,10 @@ function getArrayElementRule(r: Record<string, unknown>, rules: Array<Record<str
  */
 export function normalizeNullableSchema(schema: SchemaObject): SchemaObject {
   const out: SchemaObject = { ...schema }
+
   if (out.nullable === true) {
     delete out.nullable
+
     if (typeof out.type === 'string' && out.type !== 'null') {
       out.type = [out.type, 'null']
     }
@@ -183,15 +194,18 @@ export function normalizeNullableSchema(schema: SchemaObject): SchemaObject {
   else if (out.nullable === false) {
     delete out.nullable
   }
+
   if (out.properties && typeof out.properties === 'object') {
     const props: Record<string, SchemaObject> = {}
     for (const [key, value] of Object.entries(out.properties))
       props[key] = normalizeNullableSchema(value)
     out.properties = props
   }
+
   if (out.items && typeof out.items === 'object') {
     out.items = normalizeNullableSchema(out.items)
   }
+
   return out
 }
 
@@ -208,6 +222,7 @@ export function normalizeNullableSchema(schema: SchemaObject): SchemaObject {
  */
 export function ruleToSchema(rule: unknown): Record<string, unknown> {
   if (!rule || typeof rule !== 'object') return { type: 'string' }
+
   const r = rule as Record<string, unknown>
 
   const rules = Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : []
@@ -221,6 +236,7 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
     if (isNullable && typeof out.type === 'string') {
       out.type = [out.type, 'null']
     }
+
     return out
   }
 
@@ -233,18 +249,23 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
 
   // Nested object shape (`schema.object({ ... })`)
   const objectShape = (r.schema ?? r.shape ?? r.properties ?? r._shape) as Record<string, unknown> | undefined
+
   if (rawType === 'object' || (objectShape && typeof objectShape === 'object' && !Array.isArray(objectShape))) {
     const out: Record<string, unknown> = { type: 'object' }
+
     if (objectShape && typeof objectShape === 'object' && !Array.isArray(objectShape)) {
       const properties: Record<string, unknown> = {}
       const required: string[] = []
+
       for (const [key, childRule] of Object.entries(objectShape)) {
         properties[key] = ruleToSchema(childRule)
         if (ruleIsRequired(childRule)) required.push(key)
       }
+
       out.properties = properties
       if (required.length > 0) out.required = required
     }
+
     return applyNullable(out)
   }
 
@@ -252,9 +273,11 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
   if (rawType === 'array') {
     const out: Record<string, unknown> = { type: 'array' }
     const itemRule = getArrayElementRule(r, rules)
+
     if (itemRule) {
       out.items = ruleToSchema(itemRule)
     }
+
     const minItems = parameter('min', 'length') ?? parameter('min', 'min') ?? parameter('length', 'length') ?? (typeof r._min === 'number' ? r._min : undefined)
     const maxItems = parameter('max', 'length') ?? parameter('max', 'max') ?? parameter('length', 'length') ?? (typeof r._max === 'number' ? r._max : undefined)
     if (minItems !== undefined) out.minItems = minItems
@@ -266,12 +289,14 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
   if (rawType === 'date' || rawType === 'datetime' || rawType === 'timestamp' || rawType === 'timestampTz') {
     return applyNullable({ type: 'string', format: 'date-time' })
   }
+
   if (rawType === 'time') {
     return applyNullable({ type: 'string', format: 'time' })
   }
 
   // Resolve JSON Schema primitive type
   let jsonType = rawType
+
   if (rawType === 'enum') {
     const allowed = Array.isArray(r.allowedValues) ? r.allowedValues : Array.isArray(r._enum) ? r._enum : null
     jsonType = allowed && allowed.length > 0 && allowed.every(v => typeof v === 'number') ? 'number' : 'string'
@@ -324,6 +349,7 @@ export function ruleToSchema(rule: unknown): Record<string, unknown> {
 /** Whether a rule says the field must be present. */
 export function ruleIsRequired(rule: unknown): boolean {
   if (!rule || typeof rule !== 'object') return false
+
   const r = rule as Record<string, unknown>
 
   return Boolean(r.isRequired ?? r._required)
@@ -367,6 +393,7 @@ export function modelDefinitionToSchema(model: OpenApiModelDefinition): SchemaOb
 
   for (const [name, attribute] of Object.entries(model.attributes ?? {})) {
     if (attribute.hidden === true) continue
+
     const key = snakeCase(name)
     properties[key] = ruleToSchema(attribute.validation?.rule) as SchemaObject
     if (attribute.required === true) required.push(key)
@@ -374,6 +401,7 @@ export function modelDefinitionToSchema(model: OpenApiModelDefinition): SchemaOb
 
   for (const relation of model.belongsTo ?? []) {
     if (typeof relation !== 'string' || !relation.trim()) continue
+
     const key = `${snakeCase(relation.trim())}_id`
     properties[key] ??= { type: 'integer' }
   }
@@ -382,6 +410,7 @@ export function modelDefinitionToSchema(model: OpenApiModelDefinition): SchemaOb
     properties.created_at = { type: 'string', format: 'date-time' }
     properties.updated_at = { type: 'string', format: 'date-time' }
   }
+
   if (model.traits?.useSoftDeletes)
     properties.deleted_at = { type: ['string', 'null'], format: 'date-time' }
 
@@ -441,16 +470,19 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
 
   if (primaryType === 'null') return null
   if (primaryType === 'boolean') return true
+
   if (primaryType === 'integer') {
     const min = typeof schema.minimum === 'number' ? Math.ceil(schema.minimum) : 1
     const max = typeof schema.maximum === 'number' ? Math.floor(schema.maximum) : undefined
     return max !== undefined ? Math.min(min, max) : min
   }
+
   if (primaryType === 'number') {
     const min = typeof schema.minimum === 'number' ? schema.minimum : 1
     const max = typeof schema.maximum === 'number' ? schema.maximum : undefined
     return max !== undefined ? Math.min(min, max) : min
   }
+
   if (primaryType === 'string') {
     if (schema.format === 'binary') return undefined
     if (schema.format === 'email') return 'user@example.com'
@@ -460,6 +492,7 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
     if (schema.format === 'date') return '2025-01-15'
     if (schema.format === 'time') return '12:00:00'
     if (schema.format === 'password') return '********'
+
     let value = 'example'
     if (typeof schema.minLength === 'number' && value.length < schema.minLength)
       value = value.padEnd(schema.minLength, 'x')
@@ -467,20 +500,27 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
       value = value.slice(0, schema.maxLength)
     return value
   }
+
   if (primaryType === 'array') {
     if (!schema.items) return []
+
     const itemExample = generateSchemaExample(schema.items, depth + 1)
     return itemExample === undefined ? [] : [itemExample]
   }
+
   if (primaryType === 'object' || schema.properties) {
     if (!schema.properties) return undefined
+
     const obj: Record<string, unknown> = {}
+
     for (const [key, propSchema] of Object.entries(schema.properties)) {
       const propExample = generateSchemaExample(propSchema, depth + 1)
       if (propExample !== undefined) obj[key] = propExample
     }
+
     return obj
   }
+
   return undefined
 }
 
@@ -503,12 +543,14 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
 function isCustomValidatorRefLike(value: unknown): boolean {
   if (typeof value === 'string' || Array.isArray(value))
     return true
+
   return Boolean(value && typeof value === 'object' && (value as { __isStacksValidator?: unknown }).__isStacksValidator === true)
 }
 
 function extractInlineValidatorEntry(def: unknown): { rule?: unknown, description?: unknown, example?: unknown } {
   if (!def || typeof def !== 'object')
     return {}
+
   if ((def as { __isStacksValidator?: unknown }).__isStacksValidator === true) {
     const validator = def as { rule?: unknown, description?: unknown, example?: unknown }
     return {
@@ -517,12 +559,15 @@ function extractInlineValidatorEntry(def: unknown): { rule?: unknown, descriptio
       example: validator.example,
     }
   }
+
   const entry = def as { rule?: unknown, validator?: unknown, validators?: unknown[], description?: unknown, example?: unknown }
   if (entry.rule !== undefined && !isCustomValidatorRefLike(entry.rule))
     return entry
+
   const candidate = isCustomValidatorRefLike(entry.rule)
     ? entry.rule
     : (entry.validator ?? (Array.isArray(entry.validators) ? entry.validators[0] : undefined))
+
   if (candidate && typeof candidate === 'object' && (candidate as { __isStacksValidator?: unknown }).__isStacksValidator === true) {
     const validator = candidate as { rule?: unknown, description?: unknown, example?: unknown }
     return {
@@ -531,12 +576,14 @@ function extractInlineValidatorEntry(def: unknown): { rule?: unknown, descriptio
       example: entry.example ?? validator.example,
     }
   }
+
   return entry
 }
 
 function resolveInlineSyncRule(rule: unknown): unknown {
   if (typeof rule !== 'function')
     return rule
+
   try {
     // eslint-disable-next-line ts/no-require-imports
     const { schema } = require('@stacksjs/validation/schema') as { schema: unknown }
@@ -559,6 +606,7 @@ export async function resolveValidationsForOpenApi(
   const needsResolution = entries.some(([, def]) => {
     if (isCustomValidatorRefLike(def))
       return true
+
     if (def && typeof def === 'object') {
       const obj = def as { __isStacksValidator?: unknown, rule?: unknown, validator?: unknown, validators?: unknown }
       if (isCustomValidatorRefLike(obj.rule))
@@ -566,6 +614,7 @@ export async function resolveValidationsForOpenApi(
       if (obj.rule === undefined && (obj.validator !== undefined || Array.isArray(obj.validators)))
         return true
     }
+
     return false
   })
   if (!needsResolution)
@@ -577,14 +626,17 @@ export async function resolveValidationsForOpenApi(
   ])
 
   const resolved: Record<string, unknown> = {}
+
   for (const [field, def] of entries) {
     if (def && typeof def === 'object' && !Array.isArray(def) && (def as { __isStacksValidator?: unknown }).__isStacksValidator !== true) {
       const ruleProp = (def as { rule?: unknown }).rule
+
       if (ruleProp !== undefined && !isCustomValidatorRefLike(ruleProp)) {
         resolved[field] = def
         continue
       }
     }
+
     try {
       const calls = await resolveFieldCustomValidators(def as never, resolverOptions)
       const firstWithRule = calls.find(c => resolveValidatorSyncRule(c.validator) !== undefined) ?? calls[0]
@@ -611,6 +663,7 @@ export async function resolveValidationsForOpenApi(
       resolved[field] = def
     }
   }
+
   return resolved
 }
 
@@ -632,8 +685,10 @@ export function validationFieldSchema(def: unknown): SchemaObject {
 export function validationQueryParameters(validations: Record<string, unknown>, taken: Iterable<string> = []): NonNullable<OpenApiOperationObject['parameters']> {
   const skip = new Set(taken)
   const parameters: NonNullable<OpenApiOperationObject['parameters']> = []
+
   for (const [field, def] of Object.entries(validations)) {
     if (skip.has(field)) continue
+
     const rule = extractInlineValidatorEntry(def).rule
     const { description, example, ...schema } = validationFieldSchema(def)
     parameters.push({
@@ -645,6 +700,7 @@ export function validationQueryParameters(validations: Record<string, unknown>, 
       ...(example !== undefined ? { example } : {}),
     })
   }
+
   return parameters
 }
 
@@ -662,15 +718,18 @@ export function buildRequestBody(validations: Record<string, unknown>): NonNulla
   const schema: SchemaObject = { type: 'object', properties: {}, required: [] }
   const props = schema.properties!
   const required = schema.required!
+
   for (const field of fields) {
     props[field.field] = field.schema
     if (field.required) required.push(field.field)
   }
+
   if (required.length === 0) delete schema.required
 
   const isMultipart = fields.some(field => field.isFile || field.schema.format === 'binary')
   const mediaType = isMultipart ? 'multipart/form-data' : 'application/json'
   const media: OpenApiMediaObject = { schema }
+
   if (!isMultipart) {
     const example = generateSchemaExample(schema)
     if (example !== undefined) media.example = example
@@ -685,6 +744,7 @@ export function buildRequestBody(validations: Record<string, unknown>): NonNulla
 function modelApiPath(model: OpenApiModelDefinition): string | null {
   const api = model.traits?.useApi
   if (!api || typeof api !== 'object' || !api.uri) return null
+
   const prefix = String(api.prefix || '').replace(/^\/+|\/+$/g, '')
   const uri = String(api.uri).replace(/^\/+|\/+$/g, '')
   return `/api/${prefix ? `${prefix}/` : ''}${uri}`
@@ -805,16 +865,19 @@ async function loadAction(handlerPath: string): Promise<Record<string, unknown> 
    * handler string is data from a route file and this ends in an `import`.
    */
   if (typeof handlerPath !== 'string' || !handlerPath || handlerPath.includes('..')) return null
+
   try {
     const { path: p } = await import('@stacksjs/path')
     const candidates = [
       p.appPath(`${handlerPath}.ts`),
       p.defaultsPath(`app/${handlerPath}.ts`),
     ]
+
     for (const candidate of candidates) {
       try {
         const file = Bun.file(candidate)
         if (!(await file.exists())) continue
+
         const mod = await import(candidate)
         const action = (mod as { default?: unknown }).default
 
@@ -897,8 +960,10 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
       // deleted" in review. Refuse when the document is meant to be canonical.
       if (portable)
         throw new Error(`[generateOpenApi] Refusing to emit a partial spec: failed to load routes/api.ts + framework routes: ${message}`)
+
       console.warn(`[generateOpenApi] Failed to load routes/api.ts + framework routes: ${message}`)
     }
+
     try {
       // Package first, relative second. Each resolves in exactly one layout: the
       // specifier is the only form an installed app can follow (a spec generated
@@ -912,6 +977,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
       // spec missing far more than the ORM routes. Through a variable it is a
       // runtime resolution, and a runtime failure is catchable.
       const ormRoutesPackage = '@stacksjs/orm/routes'
+
       try {
         await import(ormRoutesPackage)
       }
@@ -923,6 +989,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
       const message = error instanceof Error ? error.message : String(error)
       if (portable)
         throw new Error(`[generateOpenApi] Refusing to emit a partial spec: failed to load useApi-generated ORM routes: ${message}`)
+
       console.warn(`[generateOpenApi] Failed to load useApi-generated ORM routes: ${message}`)
     }
   }
@@ -940,20 +1007,24 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
   // schema for a model whose routes the app switched off. stacksjs/stacks#2866.
   let modelRegistry: Record<string, OpenApiModelDefinition> = {}
   let openapiSecurity: OpenApiSecurityConfig = {}
+
   try {
     const registryPackage = '@stacksjs/orm/model-registry'
     let registryModule: typeof import('../../orm/src/model-registry')
+
     try {
       registryModule = await import(registryPackage) as typeof registryModule
     }
     catch {
       registryModule = await import('../../orm/src/model-registry')
     }
+
     const registry = await registryModule.loadModelRegistryWithOrigins({
       defaultsRoot: path.defaultsPath('app/Models'),
       userRoot: path.projectPath('app/Models'),
     })
     let securityApi: { models?: unknown } | undefined
+
     try {
       securityApi = (await import(path.projectPath('config/security.ts'))).default?.api
       openapiSecurity = (securityApi as { openapi?: OpenApiSecurityConfig } | undefined)?.openapi ?? {}
@@ -961,6 +1032,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     catch {
       // No config/security.ts: the default selection, as orm/routes does.
     }
+
     const selection = registryModule.resolveModelApiSelection(securityApi?.models, process.env.STACKS_MODEL_APIS)
     modelRegistry = registryModule.selectApiModels(registry, selection).models
   }
@@ -968,6 +1040,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     const message = error instanceof Error ? error.message : String(error)
     if (portable)
       throw new Error(`[generateOpenApi] Refusing to emit model-free schemas: ${message}`)
+
     console.warn(`[generateOpenApi] Failed to load model schemas: ${message}`)
   }
 
@@ -990,6 +1063,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     .map(route => ({ route, oasPath: toOasPath(route.path), method: route.method.toLowerCase() }))
     .sort((a, b) => {
       if (a.oasPath !== b.oasPath) return a.oasPath < b.oasPath ? -1 : 1
+
       return a.method < b.method ? -1 : a.method > b.method ? 1 : 0
     })
 
@@ -1009,10 +1083,12 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
   // and every other contributor's check would then disagree.
   let appName = 'Stacks API'
   let appUrl: string | undefined
+
   if (!portable) {
     try {
       const { config } = await import('@stacksjs/config')
       if (config.app?.name) appName = `${config.app.name} API`
+
       if (typeof config.app?.url === 'string' && config.app.url.trim()) {
         const rawUrl = config.app.url.trim()
         appUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
@@ -1027,6 +1103,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
   // it is the same on every machine.
   let cookieName = 'auth-token'
   let apiKeyHeader = 'X-Api-Key'
+
   try {
     const { config } = await import('@stacksjs/config')
     const authConfig = config.auth as { cookie?: { name?: unknown }, apiKeys?: { header?: unknown } } | undefined
@@ -1057,13 +1134,16 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
   for (const model of modelApis) spec.components.schemas[model.name] = model.schema
 
   const operationIds = new Set<string>()
+
   for (const { route: r, oasPath, method } of routes) {
     if (!spec.paths[oasPath]) spec.paths[oasPath] = {}
 
     const paramNames: string[] = []
+
     for (const m of r.path.matchAll(/\{(\w+)\}/g)) {
       if (m[1]) paramNames.push(m[1])
     }
+
     for (const m of r.path.matchAll(/(?:^|\/):(\w+)(?=$|\/)/g)) {
       if (m[1]) paramNames.push(m[1])
     }
@@ -1074,11 +1154,13 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     // this for non-GET requests, since GET typically has no body.
     const preferredOperationId = r.name ?? `${method}_${oasPath.replace(/[^a-z0-9]/gi, '_')}`
     let operationId = preferredOperationId
+
     if (operationIds.has(operationId)) {
       operationId = `${preferredOperationId}_${method}`
       let suffix = 2
       while (operationIds.has(operationId)) operationId = `${preferredOperationId}_${method}_${suffix++}`
     }
+
     operationIds.add(operationId)
     const op: OpenApiPathItem[string] = {
       summary: r.name ?? r.path,
@@ -1100,6 +1182,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     }
 
     const modelApi = modelApis.find(model => oasPath === model.path || oasPath === `${model.path}/{id}`)
+
     if (modelApi) {
       const dataSchema: SchemaObject = oasPath === modelApi.path && method === 'get'
         ? { type: 'array', items: modelApi.schema }
@@ -1112,6 +1195,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
           ...(responseExample !== undefined ? { example: responseExample } : {}),
         },
       }
+
       if (method === 'post' && oasPath === modelApi.path) {
         op.responses[201] = { ...op.responses[200]!, description: 'Created' }
         delete op.responses[200]
@@ -1164,10 +1248,13 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     // client knows to send nothing rather than guessing.
     const security = operationSecurity(r.middleware, openapiSecurity)
     op.security = security.security
+
     for (const requirement of security.security) {
       for (const scheme of Object.keys(requirement)) usedSchemes.add(scheme)
     }
+
     if (security.scopes.length > 0) op['x-required-scopes'] = security.scopes
+
     for (const [status, response] of Object.entries(securityResponses(security))) {
       if (!op.responses[status]) op.responses[status] = response
     }
@@ -1203,6 +1290,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     if (validations && Object.keys(validations).length > 0) {
       const resolvedValidations = await resolveValidationsForOpenApi(validations)
       const documentDeleteBody = (action as { documentDeleteBody?: boolean })?.documentDeleteBody === true
+
       if (method === 'get' || method === 'head' || (method === 'delete' && !documentDeleteBody)) {
         /*
          * Query parameters, not a body.
@@ -1234,6 +1322,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     const scheme = availableSchemes[name]
     if (!scheme)
       throw new Error(`[generateOpenApi] Middleware is mapped to the security scheme "${name}", which config/security.ts api.openapi.securitySchemes does not define.`)
+
     return [name, scheme]
   }))
   if (Object.keys(securitySchemes).length > 0) spec.components.securitySchemes = securitySchemes
@@ -1326,21 +1415,26 @@ export async function renderOpenApiArtifacts(spec: OpenApiSpec): Promise<OpenApi
 export function lintOpenApi(spec: Pick<OpenApiSpec, 'paths'>): string[] {
   const problems: string[] = []
   const ids = new Map<string, string>()
+
   for (const [route, item] of Object.entries(spec.paths ?? {})) {
     for (const [method, operation] of Object.entries(item)) {
       if (!operation || typeof operation !== 'object') continue
+
       const where = `${method.toUpperCase()} ${route}`
       if (!operation.operationId) problems.push(`${where}: no operationId`)
       else if (ids.has(operation.operationId)) problems.push(`${where}: operationId ${operation.operationId} is also used by ${ids.get(operation.operationId)}`)
       else ids.set(operation.operationId, where)
       if (!operation.summary) problems.push(`${where}: no summary`)
+
       for (const parameter of operation.parameters ?? []) {
         if (parameter.in === 'path' && !parameter.required) problems.push(`${where}: path parameter ${parameter.name} is not required`)
       }
+
       if (!Object.keys(operation.responses ?? {}).some(status => /^[45]\d\d$/.test(status)))
         problems.push(`${where}: no error response`)
     }
   }
+
   return problems
 }
 
@@ -1360,10 +1454,12 @@ export interface OpenApiCheck {
 export async function checkOpenApi(options: Omit<GenerateOpenApiOptions, 'write'> = {}): Promise<OpenApiCheck> {
   const spec = await generateOpenApi({ ...options, write: false })
   const stale: string[] = []
+
   for (const artifact of await renderOpenApiArtifacts(spec)) {
     const file = Bun.file(path.frameworkPath(artifact.path))
     const committed = await file.exists() ? await file.text() : null
     if (committed !== artifact.content) stale.push(artifact.path)
   }
+
   return { stale, problems: lintOpenApi(spec) }
 }

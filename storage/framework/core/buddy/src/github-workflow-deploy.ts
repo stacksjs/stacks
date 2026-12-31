@@ -9,6 +9,7 @@ async function findStack(client: CloudFormation, stackName: string) {
   return client.describeStacks({ stackName }).then(result => result.Stacks?.[0], (error) => {
     if (error instanceof Error && error.message.includes('does not exist'))
       return undefined
+
     throw error
   })
 }
@@ -21,6 +22,7 @@ async function updateStack(client: CloudFormation, input: Parameters<CloudFormat
   catch (error) {
     if (error instanceof Error && error.message.includes('No updates are to be performed'))
       return false
+
     throw error
   }
 }
@@ -37,6 +39,7 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
   const initialTemplate = workflowScheduleTemplate(schedule)
   if (token && !/^github_pat_[a-z0-9_]+$/i.test(token))
     throw new Error('Pipe a GitHub fine-grained token into this command with --token-stdin')
+
   if (tokenExpiresOn !== undefined)
     validateWorkflowTokenExpiry(tokenExpiresOn)
 
@@ -54,9 +57,11 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
   const alerts = token || repair ? await findStack(client, alertName) : undefined
   if (repair && !alerts)
     throw new Error('Deploy schedule:github alerts before rearming expiry reminders')
+
   if (alerts) {
     if (!tokenExpiresOn)
       throw new Error('Use --expires-on YYYY-MM-DD to rearm the existing expiry reminders with this rotation')
+
     const existing = await client.getTemplate(alertName)
     rearmWorkflowAlertsTemplate(existing.TemplateBody, name, tokenExpiresOn)
   }
@@ -68,6 +73,7 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
     parameters: [{ ParameterKey: 'GitHubToken', ParameterValue: token, UsePreviousValue: !token }],
   }
   let changed = false
+
   if (!repair) {
     if (current)
       changed = await updateStack(client, settings)
@@ -84,12 +90,15 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
     await waitForUpdate(client, stackName)
   const currentExpiry = async () => {
     let active = await findStack(client, stackName)
+
     if (active?.StackStatus.endsWith('_IN_PROGRESS')) {
       await waitForUpdate(client, stackName)
       active = await findStack(client, stackName)
     }
+
     return active?.Outputs?.find(output => output.OutputKey === 'TokenExpiresOn')?.OutputValue
   }
+
   try {
     if (recordedExpiry !== tokenExpiresOn && await currentExpiry() === recordedExpiry)
       throw new Error('CloudFormation has not confirmed the new credential expiry')
@@ -99,21 +108,26 @@ export async function deployWorkflowSchedule(client: CloudFormation, schedule: G
       const expiresOn = await currentExpiry()
       if (!expiresOn)
         throw new Error('CloudFormation has not confirmed the expiry date for the active credential')
+
       const { TemplateBody } = await client.getTemplate(alertName)
       const templateBody = rearmWorkflowAlertsTemplate(TemplateBody, name, expiresOn)
+
       if (templateBody !== TemplateBody) {
         const updated = await updateStack(client, { stackName: alertName, templateBody, capabilities: ['CAPABILITY_IAM'] }).catch((error) => {
           if (error instanceof Error && /UPDATE_(?:COMPLETE_CLEANUP_)?IN_PROGRESS/.test(error.message))
             return true
+
           throw error
         })
         if (updated)
           await waitForUpdate(client, alertName)
       }
+
       const live = await findStack(client, alertName)
       if (live?.Outputs?.some(output => output.OutputKey === 'ExpiresOn' && output.OutputValue === expiresOn) && await currentExpiry() === expiresOn)
         return repair ? `GitHub token expiry reminders are armed for ${expiresOn}.` : `GitHub token deployed and expiry reminders armed for ${expiresOn}.`
     }
+
     throw new Error('The active credential or alert stack changed during rearming')
   }
   catch (error) {

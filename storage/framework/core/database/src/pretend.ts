@@ -32,6 +32,7 @@ export function isPretending(): boolean {
 export function recordPretendedQuery(sql: string, bindings: unknown[] = []): void {
   const store = getPretendStorage().getStore()
   if (!store) return
+
   store.push({
     sql: String(sql),
     bindings: Array.isArray(bindings) ? [...bindings] : [],
@@ -80,6 +81,7 @@ export function extractBuilderSql(builder: unknown, fallbackBindings: unknown[] 
     if (typeof rawSql === 'string') {
       return { sql: rawSql, bindings: [...resolvedFallback] }
     }
+
     if (rawSql && typeof rawSql === 'object') {
       const record = rawSql as { sql?: unknown, params?: unknown[], bindings?: unknown[] }
       const bindings = Array.isArray(record.bindings)
@@ -99,6 +101,7 @@ export function extractBuilderSql(builder: unknown, fallbackBindings: unknown[] 
     if (typeof raw === 'string') {
       return { sql: raw, bindings: [...resolvedFallback] }
     }
+
     if (raw && typeof raw === 'object') {
       const record = raw as { sql?: unknown, params?: unknown[], bindings?: unknown[] }
       const bindings = Array.isArray(record.bindings)

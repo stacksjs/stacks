@@ -80,6 +80,7 @@ export function reversalUrgency(
 ): DisputeUrgency {
   if (row.kind !== 'dispute' || (row.status && INACTIVE_EVIDENCE_STATUSES.has(row.status)))
     return 'none'
+
   return disputeUrgency(row.evidenceDueAt, nowSeconds)
 }
 

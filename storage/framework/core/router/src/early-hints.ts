@@ -54,6 +54,7 @@ const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
 function assertSafeValue(value: string, field: string): string {
   if (!value || UNSAFE_HEADER_CHARS.test(value))
     throw new TypeError(`Early hint "${field}" must be a non-empty string without control characters.`)
+
   return value
 }
 
@@ -61,6 +62,7 @@ function assertSafeHref(href: string): string {
   const safe = assertSafeValue(href.trim(), 'href')
   if (safe.includes('>') || safe.includes('<'))
     throw new TypeError('Early hint "href" must not contain angle brackets (< or >).')
+
   return safe
 }
 
@@ -68,6 +70,7 @@ function formatTokenOrQuoted(value: string, field: string): string {
   const safe = assertSafeValue(value, field)
   if (TOKEN_PATTERN.test(safe))
     return safe
+
   return `"${safe.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 

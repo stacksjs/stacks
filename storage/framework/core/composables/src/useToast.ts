@@ -24,6 +24,7 @@ export function dispatchToast(message: string, tone: ToastTone = 'default', dura
   const clean = String(message ?? '').trim()
   if (!clean || typeof globalThis.dispatchEvent !== 'function')
     return
+
   globalThis.dispatchEvent(new CustomEvent<ToastItem>(DEFAULT_TOAST_EVENT, {
     detail: { id: nextId++, message: clean, tone, durationMs },
   }))
@@ -40,6 +41,7 @@ export function useToast(maxVisible = 3): UseToastReturn {
 
   function clearToastTimer(id: number): void {
     const timer = timers.get(id)
+
     if (timer !== undefined) {
       clearTimeout(timer)
       timers.delete(id)
@@ -54,15 +56,18 @@ export function useToast(maxVisible = 3): UseToastReturn {
   function push(item: ToastItem): void {
     if (disposed)
       return
+
     const kept = cap <= 1 ? [] : toasts.value.slice(-(cap - 1))
     // Clear timers for evicted toasts
     const keptIds = new Set(kept.map(t => t.id))
+
     for (const existing of toasts.value) {
       if (!keptIds.has(existing.id))
         clearToastTimer(existing.id)
     }
 
     toasts.value = [...kept, item]
+
     if (item.durationMs > 0) {
       const timer = setTimeout(() => {
         timers.delete(item.id)
@@ -83,6 +88,7 @@ export function useToast(maxVisible = 3): UseToastReturn {
   function dispose(): void {
     if (disposed)
       return
+
     disposed = true
     if (typeof globalThis.removeEventListener === 'function')
       globalThis.removeEventListener(DEFAULT_TOAST_EVENT, listener)

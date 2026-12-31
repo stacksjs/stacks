@@ -74,12 +74,14 @@ interface DisplayFacts { name: string, resolution: string, refreshHz: number | n
 export function mainDisplayFromProfiler(json: string | null): DisplayFacts | null {
   if (!json)
     return null
+
   try {
     const parsed = JSON.parse(json) as { SPDisplaysDataType?: Array<{ spdisplays_ndrvs?: Array<Record<string, string>> }> }
     const displays = (parsed.SPDisplaysDataType ?? []).flatMap(gpu => gpu.spdisplays_ndrvs ?? [])
     const main = displays.find(display => display.spdisplays_main === 'spdisplays_yes') ?? displays[0]
     if (!main)
       return null
+
     const resolution = main._spdisplays_resolution ?? 'unknown'
     return { name: main._name ?? 'unknown', resolution, refreshHz: parseRefreshHz(resolution) }
   }
@@ -129,9 +131,11 @@ async function bundlePageScript(): Promise<string> {
   const entry = [join(here, 'page.ts'), join(here, 'page.js')].find(existsSync)
   if (!entry)
     throw new Error('The probe page script is missing; reinstall @stacksjs/desktop-build.')
+
   const result = await Bun.build({ entrypoints: [entry], target: 'browser', format: 'esm', minify: true })
   if (!result.success)
     throw new Error(`Bundling the probe page failed:\n${result.logs.map(String).join('\n')}`)
+
   return await result.outputs[0]!.text()
 }
 
@@ -142,6 +146,7 @@ function openCommand(url: string, app: boolean | string): string[] | null {
     return typeof app === 'string' ? ['open', '-a', app, url] : ['open', url]
   if (process.platform === 'win32')
     return ['cmd', '/c', 'start', '', url]
+
   return ['xdg-open', url]
 }
 
@@ -154,6 +159,7 @@ export async function runProbe(options: ProbeRunOptions): Promise<InteractivePro
 
   let craftBin: string | null = null
   let craftVersion: string | null = null
+
   if (options.mode === 'craft') {
     const { resolveCraftExecutable } = await import('../index')
     craftBin = resolveCraftExecutable(options.craftBin)
@@ -175,20 +181,25 @@ export async function runProbe(options: ProbeRunOptions): Promise<InteractivePro
     port: options.port ?? 0,
     async fetch(request) {
       const { pathname } = new URL(request.url)
+
       if (request.method === 'POST' && pathname === '/results') {
         settle(await request.json() as ProbePagePayload)
         return new Response('ok')
       }
+
       if (request.method === 'POST' && pathname === '/progress') {
         log(`  page: ${await request.text()}`)
         return new Response('ok')
       }
+
       if (request.method === 'POST' && pathname === '/failed') {
         fail(new Error(`The probe page failed: ${await request.text()}`))
         return new Response('ok')
       }
+
       if (pathname === '/')
         return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+
       return new Response('not found', { status: 404 })
     },
   })
@@ -241,25 +252,31 @@ export async function runProbe(options: ProbeRunOptions): Promise<InteractivePro
 export function summarize(record: InteractiveProbeRecord): string {
   const width = Math.max(...PROBE_NAMES.map(([, label]) => label.length))
   const lines = [`${record.host.kind === 'craft' ? `Craft ${record.host.version}` : `${record.host.name} ${record.host.version}`} on ${record.os.name} ${record.os.version} (${record.machine.model}, ${record.machine.cpu}), display ${record.machine.display.refreshHz ?? 'unknown'} Hz`]
+
   for (const [name, label] of PROBE_NAMES) {
     const probe = record.probes[name]
     const figure = headline(name, probe)
     lines.push(`  ${label.padEnd(width)}  ${probe.status}${figure ? ` - ${figure}` : ''}`)
   }
+
   return lines.join('\n')
 }
 
 function flag(name: string): string | boolean | undefined {
   const prefix = `--${name}=`
+
   for (let i = 0; i < process.argv.length; i++) {
     const arg = process.argv[i]!
+
     if (arg === `--${name}`) {
       const next = process.argv[i + 1]
       return next && !next.startsWith('--') ? next : true
     }
+
     if (arg.startsWith(prefix))
       return arg.slice(prefix.length)
   }
+
   return undefined
 }
 
@@ -267,9 +284,11 @@ function seconds(name: string): number | undefined {
   const value = flag(name)
   if (value === undefined || value === true)
     return undefined
+
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < 0)
     throw new Error(`--${name} must be a non-negative number of seconds`)
+
   return parsed * 1000
 }
 
@@ -330,10 +349,12 @@ export async function run(): Promise<void> {
     writeFileSync(path, json)
     console.log(`Recorded ${relative(process.cwd(), path)}. Run \`buddy docs:capabilities\` to publish it.`)
   }
+
   if (typeof out === 'string') {
     writeFileSync(out, json)
     console.log(`Wrote ${out}`)
   }
+
   if (!record && typeof out !== 'string')
     console.log(json)
 }

@@ -1,4 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
+
 type AuthorJsonResponse = RowOf<'authors'>
 type NewAuthor = Partial<AuthorJsonResponse>
 import { HttpError } from '@stacksjs/error-handling/http-error'
@@ -18,6 +19,7 @@ import { fetchById } from './fetch'
  */
 export async function update(id: number, data: Partial<NewAuthor>): Promise<AuthorJsonResponse | undefined> {
   const db = await getDb()
+
   try {
     const updateData = {
       ...data,

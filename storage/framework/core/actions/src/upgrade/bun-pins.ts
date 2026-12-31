@@ -75,6 +75,7 @@ const DEFAULT_BUN_RELEASE_ENDPOINT = 'https://api.github.com/repos/oven-sh/bun/r
 export function parseExactBunVersion(raw: string | undefined): string | null {
   if (!raw)
     return null
+
   const match = STRICT_SEMVER_RE.exec(raw.trim())
   return match?.[1] ?? null
 }
@@ -100,6 +101,7 @@ export async function resolveLatestStableBunVersion(
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000)
+
   try {
     const response = await fetchImpl(endpoint, { headers, signal: controller.signal })
     if (!response.ok)
@@ -116,6 +118,7 @@ export async function resolveLatestStableBunVersion(
     const exact = parseExactBunVersion(bunTagMatch?.[1] ?? tag)
     if (!exact)
       throw new Error(`Unexpected Bun release tag "${tag}"`)
+
     return exact
   }
   finally {
@@ -171,8 +174,10 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
 
   // 1. .bun-version
   const bunVersionPath = join(projectRoot, '.bun-version')
+
   if (existsSync(bunVersionPath)) {
     const current = readFileSync(bunVersionPath, 'utf-8').trim()
+
     if (current !== exact) {
       changes.push({
         kind: 'bun-version',
@@ -185,13 +190,16 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
 
   // 2. package.json engines.bun
   const pkgPath = join(projectRoot, 'package.json')
+
   if (existsSync(pkgPath)) {
     try {
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { engines?: Record<string, unknown> }
       const current = typeof pkg.engines?.bun === 'string' ? pkg.engines.bun.trim() : undefined
       const pin = current?.match(/^((?:>=|=|\^|~)?\s*v?)\d+\.\d+\.\d+$/)
+
       if (pin && current !== undefined) {
         const nextSpec = `${pin[1]}${exact}`
+
         if (current !== nextSpec) {
           changes.push({
             kind: 'package-json-engine',
@@ -209,8 +217,10 @@ export function planBunPinChanges(projectRoot: string, targetVersion: string): r
 
   // 3. cloud/Dockerfile ARG BUN_VERSION=...
   const dockerfilePath = join(projectRoot, 'cloud/Dockerfile')
+
   if (existsSync(dockerfilePath)) {
     const content = readFileSync(dockerfilePath, 'utf-8')
+
     for (const match of content.matchAll(DOCKER_BUN_ARG)) {
       const from = match[3]!
       if (from !== exact)
@@ -234,14 +244,17 @@ export function applyBunPinChanges(
     return changes
 
   const written = new Map<string, { original: string, updated: string }>()
+
   try {
     for (const change of changes) {
       const path = join(projectRoot, change.file)
       // A multi-stage Dockerfile can have several pins in one file.
       if (written.has(path))
         continue
+
       const original = readFileSync(path, 'utf8')
       let updated = `${change.to}\n`
+
       if (change.kind === 'package-json-engine') {
         const pkg = JSON.parse(original) as { engines: Record<string, string> }
         pkg.engines.bun = change.to
@@ -250,6 +263,7 @@ export function applyBunPinChanges(
       else if (change.kind === 'dockerfile-arg') {
         updated = original.replace(DOCKER_BUN_ARG, match => match.replace(/\d+\.\d+\.\d+/, change.to))
       }
+
       writeFileSync(path, updated)
       written.set(path, { original, updated })
     }
@@ -266,8 +280,10 @@ export function applyBunPinChanges(
       if (existsSync(path) && readFileSync(path, 'utf8') === updated)
         writeFileSync(path, original)
     }
+
     throw error
   }
+
   return changes
 }
 
@@ -306,6 +322,7 @@ export function resolveDependencyUpgradePlan(
 
   if (installer === 'pantry') {
     let executable: string
+
     if (options.pantryExecutable) {
       executable = options.pantryExecutable
     }
@@ -369,6 +386,7 @@ export function runDependencyUpgrade(
   }
 
   const spawn = options.spawn ?? ((cmd, spawnOptions) => Bun.spawnSync(cmd, spawnOptions))
+
   try {
     const proc = spawn([...plan.command], {
       cwd: projectRoot,

@@ -27,6 +27,7 @@ function onlySafeInterpolation(line: string): boolean {
 function assignsData(line: string): boolean {
   const right = line.split(/\.(?:innerHTML|outerHTML)\s*\+?=(?!=)/)[1]
   if (right === undefined) return true
+
   return !/^\s*(['"`])(?:(?!\$\{)[^'"`\\])*\1\s*;?\s*(?:\/\/.*)?$/.test(right)
 }
 
@@ -59,13 +60,16 @@ export interface InlineIgnore { rule: string | null, reason: string }
 export function inlineIgnore(lines: readonly string[], index: number): InlineIgnore | null {
   for (const candidate of [lines[index], lines[index - 1]]) {
     if (candidate === undefined) continue
+
     const match = IGNORE.exec(candidate)
+
     if (match) {
       const rule = match[1]?.includes('/') ? match[1] : null
       const reason = (rule ? (match[2] ?? '') : `${match[1] ?? ''} ${match[2] ?? ''}`).replace(/\s*(?:-->|\*\/)\s*$/, '').trim()
       return { rule, reason }
     }
   }
+
   return null
 }
 
@@ -79,14 +83,19 @@ export function scanCode(path: string, text: string): Finding[] {
   const test = isTestPath(path)
   const rules = CODE_RULES.filter(rule => (!rule.skipTests || !test) && (!rule.ext || rule.ext.test(path)))
   if (!rules.length) return findings
+
   const lines = text.split('\n')
+
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!
     if (line.length > 2000 || isCommentOnly(line)) continue
+
     for (const rule of rules) {
       if (!rule.pattern.test(line) || (rule.accept && !rule.accept(line))) continue
+
       findings.push({ rule: rule.rule, check: 'code', severity: rule.severity, title: rule.title, file: path, line: index + 1, detail: line.trim().slice(0, 160), fix: rule.fix })
     }
   }
+
   return findings
 }

@@ -178,6 +178,7 @@ export function registerPulseQueryBridge(recorder: PulseQueryRecorder | null): (
 function invokeNonBlocking(fn: () => unknown): void {
   try {
     const out = fn()
+
     if (out && typeof (out as PromiseLike<unknown>).then === 'function') {
       void Promise.resolve(out).catch(() => {})
     }
@@ -198,6 +199,7 @@ export function recordQueryExecution(input: {
   bindings?: unknown[]
   slowThresholdMs?: number
 }): void {
+
   const sql = typeof input.sql === 'string' ? input.sql : ''
   if (!sql) return
 
@@ -208,9 +210,11 @@ export function recordQueryExecution(input: {
   const bindings = Array.isArray(input.bindings) ? input.bindings : undefined
 
   const budget = getBudgetStorage().getStore()
+
   if (budget) {
     budget.totalDurationMs += durationMs
   }
+
   const cumulativeDurationMs = budget ? budget.totalDurationMs : durationMs
 
   const reg = getRegistry()
@@ -225,9 +229,11 @@ export function recordQueryExecution(input: {
 
     if (perQueryTriggered) {
       exceededAnyThreshold = true
+
       if (budget && cumulativeTriggered) {
         budget.triggered.add(listener)
       }
+
       invokeNonBlocking(() => listener.callback({
         sql,
         durationMs,
@@ -255,6 +261,7 @@ export function recordQueryExecution(input: {
 
   const host = globalThis as unknown as Record<symbol, unknown>
   const pulseRecorder = reg.pulseRecorder ?? (typeof host[PULSE_BRIDGE_KEY] === 'function' ? host[PULSE_BRIDGE_KEY] as PulseQueryRecorder : null)
+
   if (pulseRecorder) {
     invokeNonBlocking(() => pulseRecorder({
       sql,

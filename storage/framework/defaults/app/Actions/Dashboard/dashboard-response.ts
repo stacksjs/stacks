@@ -37,6 +37,7 @@ export async function requireDashboardAdmin(request: Pick<RequestInstance, 'user
 function disabledFeature(error: unknown): string | undefined {
   if (!(error instanceof Error) || error.name !== 'ModelUnavailableError')
     return undefined
+
   const feature = (error as Error & { feature?: unknown }).feature
   return typeof feature === 'string' && feature ? feature : undefined
 }
@@ -50,12 +51,14 @@ export function dashboardOperationalError(
   // A page whose feature is off is not an outage, and saying "could not be
   // read" sent people looking at their database (stacksjs/stacks#3184).
   const feature = disabledFeature(error)
+
   if (feature) {
     console.warn(`[dashboard/api] ${action}: the '${feature}' feature is off`)
     return response.json({
       message: `${feature.charAt(0).toUpperCase()}${feature.slice(1)} is turned off for this app, so this page has no data. Set \`enabled: true\` in config/${feature}.ts to use it.`,
     }, 404)
   }
+
   console.error(`[dashboard/api] ${action} failed:`, error)
   return response.json({ message }, status)
 }

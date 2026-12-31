@@ -99,6 +99,7 @@ export function destinationFeeCents(amount: number, options: Pick<DestinationOpt
   }
 
   if (options.feePercent == null) return 0
+
   checkPercent(options.feePercent)
   const exact = (amount * options.feePercent) / 100
   // Snap float noise first: 18.4% of 375 computes as 68.99999999999999, which would floor to 68.
@@ -118,6 +119,7 @@ export function destinationFeePercent(options: Pick<DestinationOptions, 'feePerc
   if (options.feeCents != null)
     fail('a subscription takes its fee as feePercent (Stripe applies it to every invoice), not feeCents')
   if (options.feePercent == null) return undefined
+
   checkPercent(options.feePercent)
   const hundredths = options.feePercent * 100
   if (Math.abs(hundredths - Math.round(hundredths)) > 1e-6)
@@ -225,6 +227,7 @@ export function destinationSubscriptionParams(options: DestinationOptions): Dest
  */
 export function checkoutLineItemsTotal(lineItems: readonly Stripe.Checkout.SessionCreateParams.LineItem[]): number {
   let total = 0
+
   for (const item of lineItems) {
     const unit = item.price_data?.unit_amount
     if (unit == null) fail('checkoutLineItemsTotal counts price_data lines only; a catalog price has no amount here')
@@ -233,6 +236,7 @@ export function checkoutLineItemsTotal(lineItems: readonly Stripe.Checkout.Sessi
       fail('a line item needs a whole unit_amount and quantity')
     total += unit * quantity
   }
+
   if (!Number.isSafeInteger(total)) fail('line items total more than a safe integer')
   return total
 }
@@ -257,10 +261,12 @@ export function splitFee<K extends string>(amount: number, weights: Readonly<Rec
   if (!Number.isSafeInteger(amount)) fail(`splitFee expects a whole number of minor units, got ${amount}`)
   const keys = Object.keys(weights) as K[]
   if (!keys.length) fail('splitFee needs at least one share')
+
   for (const key of keys) {
     const weight = weights[key]
     if (!Number.isFinite(weight) || weight < 0) fail(`share "${key}" needs a non-negative weight, got ${weight}`)
   }
+
   if (fallback != null && !keys.includes(fallback)) fail(`fallback "${fallback}" is not one of the shares`)
 
   const result = Object.fromEntries(keys.map(key => [key, 0])) as Record<K, number>
@@ -268,6 +274,7 @@ export function splitFee<K extends string>(amount: number, weights: Readonly<Rec
   const whole = Math.abs(amount)
   const totalWeight = keys.reduce((sum, key) => sum + weights[key], 0)
   if (!Number.isFinite(totalWeight)) fail('share weights sum overflows finite precision')
+
   if (totalWeight === 0) {
     result[fallback ?? keys[0]!] = amount
     return result
@@ -277,16 +284,21 @@ export function splitFee<K extends string>(amount: number, weights: Readonly<Rec
     const product = whole * weights[key]
     return Number.isFinite(product) ? product / totalWeight : whole * (weights[key] / totalWeight)
   })
+
   const floors = exact.map(value => Math.floor(value + 1e-9))
   let left = whole - floors.reduce((sum, value) => sum + value, 0)
   const order = keys.map((_, index) => index).sort((a, b) => (exact[b]! - floors[b]!) - (exact[a]! - floors[a]!) || a - b)
+
   for (const index of order) {
     if (left <= 0) break
+
     floors[index]! += 1
     left--
   }
+
   keys.forEach((key, index) => {
     result[key] = sign * floors[index]! || 0
   })
+
   return result
 }

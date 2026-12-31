@@ -70,6 +70,7 @@ export function createPasskeyChallengeManager(
         return { valid: false, reason: 'ceremony_mismatch' }
       if (input.expectedUserId !== undefined && rec.userId !== String(input.expectedUserId))
         return { valid: false, reason: 'user_id_mismatch' }
+
       const normOrigin = input.origin.trim().replace(/\/+$/, '').toLowerCase()
       if (normOrigin !== rec.expectedOrigin)
         return { valid: false, reason: 'origin_mismatch' }

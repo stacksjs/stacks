@@ -145,6 +145,7 @@ export async function ensureConfiguredBuckets(options: ProvisionOptions = {}): P
 
   if (filesystems?.s3)
     add(filesystems.s3)
+
   for (const disk of Object.values(filesystems?.disks ?? {})) {
     if (disk?.driver === 's3')
       add(disk)

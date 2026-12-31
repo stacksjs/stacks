@@ -51,8 +51,10 @@ const RESERVED_FIELDS = new Set(['id', 'created_at', 'updated_at'])
  */
 export function parseFields(input: string | undefined): CrudField[] {
   if (!input) return []
+
   const out: CrudField[] = []
   const problems: string[] = []
+
   for (const part of input.split(',').map(p => p.trim()).filter(Boolean)) {
     const [rawName = '', rawType = 'string', ...extra] = part.split(':').map(p => p.trim())
     const type = TYPE_ALIASES[rawType.toLowerCase()]
@@ -67,8 +69,10 @@ export function parseFields(input: string | undefined): CrudField[] {
     else
       out.push({ name: rawName, type })
   }
+
   if (problems.length > 0)
     throw new Error(`Invalid --fields: ${problems.join('; ')}.`)
+
   return out
 }
 
@@ -91,6 +95,7 @@ function attributeBlock(fields: CrudField[]): string {
   if (fields.length === 0) {
     return `    title: { type: 'string', fillable: true, validation: { rule: schema.string().required() } },`
   }
+
   return fields
     .map((f) => {
       const t = f.type
@@ -119,6 +124,7 @@ function resolveSqlDialect(driver?: string): CrudSqlDialect {
     return 'postgres'
   if (normalized === 'mysql' || normalized === 'singlestore' || normalized === 'mariadb')
     return 'mysql'
+
   return 'sqlite'
 }
 
@@ -128,6 +134,7 @@ function quoteIdent(name: string, dialect: CrudSqlDialect): string {
 
 function sqlColumnDef(field: CrudField, dialect: CrudSqlDialect): string {
   const col = quoteIdent(field.name, dialect)
+
   switch (field.type) {
     case 'number':
       return `  ${col} INTEGER`
@@ -199,6 +206,7 @@ export function buildCrudMigrationTs(name: string, fields: CrudField[]): string 
 
   for (const field of effectiveFields) {
     const isDefaultRequiredTitle = fields.length === 0 && field.name === 'title'
+
     switch (field.type) {
       case 'number':
         lines.push(`    table.integer('${field.name}').nullable()`)
@@ -238,6 +246,7 @@ ${lines.join('\n')}
 
 function actionStub(name: string, kind: 'Index' | 'Show' | 'Store' | 'Update' | 'Destroy', fields: CrudField[]): string {
   const Model = pascalCase(name)
+
   switch (kind) {
     case 'Index':
       return `import { Action } from '@stacksjs/actions'
@@ -358,6 +367,7 @@ export async function scaffoldCrud(name: string, options: MakeOptions & { fields
   if (!Model) {
     throw new Error('scaffold:crud requires a non-empty resource name')
   }
+
   const fields = parseFields(options.fields)
   log.info(`Scaffolding CRUD for ${italic(Model)} (${fields.length || 'no'} fields)`)
 
@@ -386,6 +396,7 @@ export async function scaffoldCrud(name: string, options: MakeOptions & { fields
 
   if (isDryRunActive())
     return
+
   log.success(`CRUD scaffold complete: model + migration + 5 actions for ${Model}`)
   // `generate:types` first: the five actions above are brand new, and
   // `route.resource()` checks its base against the actions this app has. Until

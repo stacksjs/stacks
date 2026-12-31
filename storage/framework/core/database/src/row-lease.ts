@@ -24,6 +24,7 @@ export interface RowLease {
 export async function claimRowLease(table: string, scope: Record<string, string | number>, columns: RowLeaseColumns, ttlMs: number): Promise<RowLease | null> {
   for (const name of [table, ...Object.keys(scope), columns.token, columns.heartbeat]) assertSqlIdentifier(name)
   if (!Object.keys(scope).length || !Number.isSafeInteger(ttlMs) || ttlMs < 1) throw new RangeError('A row lease requires an owner scope and a positive TTL')
+
   const token = crypto.randomUUID()
   const scoped = <Q extends { where(_col: string, _op: string, _val: unknown): Q }>(query: Q): Q => {
     let next = query
@@ -36,13 +37,16 @@ export async function claimRowLease(table: string, scope: Record<string, string 
     // Validate uniqueness before changing any row. The count check also fences
     // a matching row inserted concurrently when the scope has no unique index.
     if (!await lockRow(connection, table, scope)) return false
+
     const result = await scoped(connection.updateTable(table).set({ [columns.token]: token, [columns.heartbeat]: sqlDateTime(new Date()) }))
       .where(db.raw(`(${column(columns.token)} IS NULL OR ${column(columns.heartbeat)} IS NULL OR ${column(columns.heartbeat)} <= ?)`, [sqlDateTime(new Date(Date.now() - ttlMs))])).execute()
     const count = mutationCount(result)
     if (count > 1) throw new Error('A row lease requires a unique scope')
+
     return count === 1
   }, readCommittedTransactionOptions())
   if (!claimed) return null
+
   const owned = () => scoped(db.primary.selectFrom(table).select(columns.token)).where(columns.token, '=', token)
   return {
     token,
@@ -52,6 +56,7 @@ export async function claimRowLease(table: string, scope: Record<string, string 
     async commit(work) {
       return db.transaction(async (connection) => {
         if (!await lockRow(connection, table, { ...scope, [columns.token]: token })) throw new Error('Row lease ownership was lost')
+
         return work(connection)
       })
     },

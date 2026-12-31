@@ -31,6 +31,7 @@ function createCtrHmacByteStream(secretKey: string | Buffer, domain: string, val
       blockCounter += 1
       offset = 0
     }
+
     const b = block[offset]!
     offset += 1
     return b
@@ -41,9 +42,11 @@ function sampleUnbiasedChar(nextByte: () => number, alphabet: string): string {
   const n = alphabet.length
   const limit = 256 - (256 % n)
   let b = nextByte()
+
   while (b >= limit) {
     b = nextByte()
   }
+
   return alphabet[b % n]!
 }
 
@@ -55,6 +58,7 @@ export function createFormatPreservingToken(
   if ((typeof secretKey === 'string' && secretKey.trim().length === 0) || (Buffer.isBuffer(secretKey) && secretKey.length === 0)) {
     throw new RangeError('Format-preserving token secretKey must not be empty')
   }
+
   const rawPrefix = options?.preservePrefixLength ?? 0
   const preservePrefix = Number.isFinite(rawPrefix) ? Math.max(0, Math.floor(rawPrefix)) : 0
   const domain = options?.domain ?? 'stacks:fpe:v1'
@@ -67,6 +71,7 @@ export function createFormatPreservingToken(
 
   for (let i = 0; i < body.length; i++) {
     const ch = body[i]!
+
     if (ch >= '0' && ch <= '9') {
       out += sampleUnbiasedChar(nextByte, DIGITS)
     }
@@ -94,5 +99,6 @@ export function verifyFormatPreservingToken(
   const a = Buffer.from(expected, 'utf8')
   const b = Buffer.from(candidateToken, 'utf8')
   if (a.length !== b.length) return false
+
   return timingSafeEqual(a, b)
 }

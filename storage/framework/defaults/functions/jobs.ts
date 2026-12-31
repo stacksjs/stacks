@@ -82,9 +82,11 @@ export async function fetchJobs(filters: JobListFilters | URLSearchParams = {}, 
   const query = filters instanceof URLSearchParams ? filters : jobListQuery(filters)
   const suffix = query.size > 0 ? `?${query.toString()}` : ''
   const result = await dashboardApi<JobListResponse>(`/api/dashboard/jobs${suffix}`, { signal })
+
   if (!Array.isArray(result?.data) || !result.data.every(validJobReference)
     || !Number.isSafeInteger(result.total) || result.total < 0)
     throw new Error('Invalid job history response.')
+
   return result
 }
 
@@ -97,6 +99,7 @@ export async function fetchJob(id: string): Promise<JobShowResponse> {
   const job = result?.job
   if (job !== null && (!validJobReference(job) || (id !== job.id && id !== job.recordId)))
     throw new Error('Invalid job detail response.')
+
   return result
 }
 
@@ -131,10 +134,12 @@ export function useJobs() {
     pending = request
     isLoading.value = true
     error.value = null
+
     try {
       const result = await fetchJobs(filters, request.signal)
       if (request.signal.aborted)
         return
+
       jobs.value = result.data
       totalJobs.value = result.total
     }
@@ -155,6 +160,7 @@ export function useJobs() {
       const result = await retryJob(id)
       if (result?.success !== true)
         throw new Error(result?.message)
+
       await loadJobs(activeFilters)
     }
     catch {
@@ -167,6 +173,7 @@ export function useJobs() {
       const result = await retryFailedJobs()
       if (result?.success !== true)
         throw new Error(result?.message)
+
       await loadJobs(activeFilters)
     }
     catch {

@@ -14,6 +14,7 @@ import type { CloudConfig } from '@stacksjs/ts-cloud'
 async function loadCloudConfig(projectRoot = process.cwd()): Promise<CloudConfig> {
   // Prefer the project's config/cloud.ts when present, then fall back to @stacksjs/config.
   const localCloudPath = join(projectRoot, 'config', 'cloud.ts')
+
   if (existsSync(localCloudPath)) {
     const mod = await import(localCloudPath) as { tsCloud?: CloudConfig, default?: CloudConfig }
     if (mod.tsCloud)
@@ -67,6 +68,7 @@ export function parseCommandArgs(command: string): string[] {
       }
       else if (ch === '\\' && i + 1 < command.length) {
         const next = command[i + 1]!
+
         if (next === '"' || next === '\\' || next === '$' || next === '`') {
           current += next
           i++
@@ -171,6 +173,7 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
 
   // Check if bucket exists
   const bucketExists = await s3.bucketExists(fullBucketName)
+
   if (!bucketExists) {
     console.log(`   ⚠️  Bucket does not exist. You may need to deploy infrastructure first.`)
     throw new Error(`Bucket ${fullBucketName} does not exist`)
@@ -220,6 +223,7 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
 
   // Show deployment URL
   const cdnConfig = cloudConfig.infrastructure?.cdn ? Object.values(cloudConfig.infrastructure.cdn)[0] : null
+
   if (cdnConfig) {
     console.log(`   URL: https://${cdnConfig.customDomain || fullBucketName}`)
   } else {
@@ -232,6 +236,7 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
  */
 export function matchesBucketOriginDomain(domainName: string | undefined, bucketName: string): boolean {
   if (!domainName) return false
+
   const lower = domainName.toLowerCase()
   const target = bucketName.toLowerCase()
   return lower === `${target}.s3.amazonaws.com`

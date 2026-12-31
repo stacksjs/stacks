@@ -98,11 +98,14 @@ function getRequestGuardMap(): Map<string, GuardScopedState<unknown>> | null {
   const req = getCurrentRequest() as (EnhancedRequest & { [k: symbol]: unknown }) | undefined
   if (!req)
     return null
+
   let map = req[GUARD_REQUEST_STATE_KEY] as Map<string, GuardScopedState<unknown>> | undefined
+
   if (!map) {
     map = new Map()
     ;(req as Record<symbol, unknown>)[GUARD_REQUEST_STATE_KEY] = map
   }
+
   return map
 }
 
@@ -140,11 +143,14 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     const map = getRequestGuardMap()
     if (!map)
       return this.fallbackState
+
     let state = map.get(this.name) as GuardScopedState<TUser> | undefined
+
     if (!state) {
       state = { viaRemember: false, loggedOut: false }
       map.set(this.name, state)
     }
+
     return state
   }
 
@@ -153,6 +159,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
       return undefined
     if (this.options.getUserId)
       return this.options.getUserId(user)
+
     return (user as { id?: number | string }).id
   }
 
@@ -173,6 +180,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
 
     if (this.options.resolveRequestUser) {
       const resolved = await this.options.resolveRequestUser(req)
+
       if (resolved !== undefined) {
         state.user = resolved
         state.viaRemember = false
@@ -183,10 +191,13 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     // Attempt remember-me cookie authentication if present on the request.
     const cookieName = this.options.rememberCookieName ?? REMEMBER_COOKIE_NAME
     const rememberCookie = extractRememberCookie(req, cookieName)
+
     if (rememberCookie) {
       const result = await verifyRememberCookie(rememberCookie, this.rememberStore(), { cookieName, graceSeconds: REMEMBER_ROTATION_GRACE_SECONDS, ownerType: this.options.ownerType })
+
       if (result.valid && result.userId !== undefined) {
         const rememberedUser = await this.options.provider.retrieveById(result.userId)
+
         if (rememberedUser) {
           state.user = rememberedUser
           state.viaRemember = true
@@ -256,6 +267,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     let rememberCookie: string | undefined
     if (options?.remember && rememberMeAllowed()) {
       const uid = this.extractId(user)
+
       if (uid !== undefined) {
         const created = await createRememberToken(uid, {
           store: this.rememberStore(),
@@ -280,6 +292,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     const user = await this.authenticateCredentials(credentials)
     if (!user)
       return false
+
     await this.establishSession(user, options)
     return true
   }
@@ -321,6 +334,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     const user = await this.authenticateCredentials(credentials)
     if (!user)
       return false
+
     const state = this.getState()
     state.user = user
     state.viaRemember = false
@@ -332,6 +346,7 @@ export class StatefulAuthGuard<TUser = AuthenticatedUser>
     const user = await this.options.provider.retrieveById(id)
     if (!user)
       return false
+
     const state = this.getState()
     state.user = user
     state.viaRemember = false

@@ -62,7 +62,9 @@ let cleanupHookRegistered = false
 function ensureCleanupHook(): void {
   if (cleanupHookRegistered)
     return
+
   cleanupHookRegistered = true
+
   try {
     afterEach(() => {
       restoreEvents()
@@ -81,6 +83,7 @@ function shouldFakeEvent(type: string): boolean {
     return true
   if (activeFilter.kind === 'only')
     return activeFilter.types.has(type)
+
   return !activeFilter.types.has(type)
 }
 
@@ -97,9 +100,11 @@ function normalizeEventList(list: string | readonly string[]): Set<string> {
 
 function cloneHandlerMap(): Array<[unknown, unknown]> {
   const snapshot: Array<[unknown, unknown]> = []
+
   for (const [key, handlers] of events.all.entries()) {
     snapshot.push([key, Array.isArray(handlers) ? [...handlers] : handlers])
   }
+
   return snapshot
 }
 
@@ -124,7 +129,9 @@ function installFake(filter: FilterMode, resetIfActive: boolean): void {
     for (const [key, handlers] of displaced) {
       if (key === '*')
         continue
+
       const eventName = String(key)
+
       if (!shouldFakeEvent(eventName)) {
         events.all.set(key as never, (Array.isArray(handlers) ? [...handlers] : handlers) as never)
       }
@@ -147,10 +154,12 @@ function installFake(filter: FilterMode, resetIfActive: boolean): void {
  */
 export function eventFake(eventsToFake?: FakeableEventName | readonly FakeableEventName[]): void {
   ensureCleanupHook()
+
   if (eventsToFake === undefined) {
     installFake({ kind: 'all' }, true)
     return
   }
+
   installFake({ kind: 'only', types: normalizeEventList(eventsToFake) }, true)
 }
 
@@ -190,9 +199,11 @@ export function eventFakeFor<T>(fn: () => T, eventsToFake?: FakeableEventName | 
   const restorePrevious = (): void => {
     events.off('*', record)
     events.all.clear()
+
     for (const [key, handlers] of previous.liveMapSnapshot) {
       events.all.set(key as never, (Array.isArray(handlers) ? [...handlers] : handlers) as never)
     }
+
     displaced = previous.displaced
     recorded = previous.recorded
     activeFilter = previous.filter
@@ -203,6 +214,7 @@ export function eventFakeFor<T>(fn: () => T, eventsToFake?: FakeableEventName | 
     if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
       return Promise.resolve(result).finally(restorePrevious) as unknown as T
     }
+
     restorePrevious()
     return result
   }
@@ -225,6 +237,7 @@ export function eventsAreFaked(): boolean {
  */
 export function getDispatchedEvents(): DispatchedEvent[]
 export function getDispatchedEvents<K extends FakeableEventName>(type: K): DispatchedEvent<EventPayloadFor<K>, K>[]
+
 export function getDispatchedEvents(type?: FakeableEventName): DispatchedEvent[] {
   if (!displaced) {
     throw new Error(
@@ -232,6 +245,7 @@ export function getDispatchedEvents(type?: FakeableEventName): DispatchedEvent[]
       + 'Nothing is recording, so an empty result would look like "the event did not fire".',
     )
   }
+
   return type === undefined ? [...recorded] : recorded.filter(event => event.type === type)
 }
 
@@ -254,11 +268,13 @@ export function assertEventDispatched<K extends FakeableEventName>(
   if (typeof predicateOrTimes === 'number') {
     if (!Number.isInteger(predicateOrTimes) || predicateOrTimes < 0)
       throw new TypeError(`assertEventDispatched expects a non-negative integer count, got ${predicateOrTimes}`)
+
     if (matches.length !== predicateOrTimes) {
       throw new Error(
         `Expected event "${event}" to be dispatched ${predicateOrTimes} time(s), but it was dispatched ${matches.length} time(s).`,
       )
     }
+
     return
   }
 
@@ -268,6 +284,7 @@ export function assertEventDispatched<K extends FakeableEventName>(
         `Expected event "${event}" to be dispatched matching predicate, but none of ${matches.length} dispatch(es) matched.`,
       )
     }
+
     return
   }
 
@@ -300,6 +317,7 @@ export function assertEventNotDispatched<K extends FakeableEventName>(
  */
 export function assertNothingDispatched(): void {
   const all = getDispatchedEvents()
+
   if (all.length > 0) {
     const types = [...new Set(all.map(e => e.type))].join(', ')
     throw new Error(`Expected no events to be dispatched, but ${all.length} event(s) were dispatched: ${types}.`)
@@ -330,6 +348,7 @@ export function assertEventListening(
   if (listener === undefined) {
     if (handlers.length === 0)
       throw new Error(`Expected at least one listener to be registered for event "${event}", but none were found.`)
+
     return
   }
 
@@ -339,6 +358,7 @@ export function assertEventListening(
         `Expected listener "${listener.name || '(anonymous)'}" to be registered for event "${event}", but it was not.`,
       )
     }
+
     return
   }
 

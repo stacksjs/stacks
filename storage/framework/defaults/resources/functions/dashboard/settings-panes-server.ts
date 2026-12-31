@@ -7,6 +7,7 @@ function translateSettingsLabel(fallback: string, key: string): string {
   const locale = scopedRequestSnapshot()?.locale
   if (!locale)
     return fallback
+
   try {
     const label = t(key, undefined, locale)
     return label && label !== key ? label : fallback
@@ -26,6 +27,7 @@ export function resolveSettingsPaneLabels(): Record<string, string> {
   for (const pane of settingsPanes) {
     if (pane.href === '/settings/environment')
       continue
+
     labels[pane.href] = translateSettingsLabel(pane.label, `dashboard.settings.${pane.id}`)
   }
 
@@ -33,6 +35,7 @@ export function resolveSettingsPaneLabels(): Record<string, string> {
     const href = projectConfigHref(section.id)
     if (href === '/settings')
       continue
+
     labels[href] = translateSettingsLabel(section.label, `dashboard.settings.config.${section.id}`)
   }
 

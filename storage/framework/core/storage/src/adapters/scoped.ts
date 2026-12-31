@@ -122,10 +122,12 @@ export class ScopedStorageAdapter implements StorageAdapter {
     if (path.includes('\0')) throw new Error('[storage/scoped] path contains a null byte')
     if (path.startsWith('/') || path.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(path))
       throw new Error(`[storage/scoped] path '${path}' is absolute - refusing to escape scope`)
+
     const slashed = path.replace(/\\/g, '/')
     const segments = slashed.split('/')
     if (segments.some(s => s === '..'))
       throw new Error(`[storage/scoped] path '${path}' contains a '..' segment - refusing to escape scope`)
+
     return `${this.scope}/${slashed.replace(/^\/+/, '').replace(/\/+/g, '/')}`
   }
 
@@ -138,6 +140,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
   private unscopePath(path: string): string {
     if (path === this.scope) return ''
     if (path.startsWith(this.scopeWithSlash)) return path.slice(this.scopeWithSlash.length)
+
     return path
   }
 
@@ -161,6 +164,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
     if (scoped === this.scope || scoped === this.scopeWithSlash || normalizedRel.length === 0) {
       throw new Error(`[storage/scoped] refusing to ${operation} the scope root directly`)
     }
+
     return scoped
   }
 
@@ -194,6 +198,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
   async listPage(path: string, options?: DirectoryPageOptions): Promise<DirectoryPage> {
     if (typeof this.inner.listPage !== 'function')
       throw new Error('[storage/scoped] wrapped adapter does not support listPage')
+
     const page = await this.inner.listPage(this.scopePath(path), options)
     return {
       ...page,
@@ -227,6 +232,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
   async signedUrl(path: string, options: SignedUrlOptions): Promise<string> {
     if (typeof this.inner.signedUrl !== 'function')
       throw new Error('[storage/scoped] wrapped adapter does not support signedUrl')
+
     return this.inner.signedUrl(this.scopePath(path), options)
   }
 
@@ -265,12 +271,14 @@ export class ScopedStorageAdapter implements StorageAdapter {
   async getStream(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
     if (typeof this.inner.getStream !== 'function')
       throw new Error('[storage/scoped] wrapped adapter does not support getStream')
+
     return this.inner.getStream(this.scopePath(path), options)
   }
 
   async getRange(path: string, start: number, end?: number, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
     if (this.inner.getRange)
       return this.inner.getRange(this.scopePath(path), start, end, options)
+
     assertByteRange(path, start, end)
     return bytesInRange(await this.readToUint8Array(path), start, end)
   }
@@ -278,6 +286,7 @@ export class ScopedStorageAdapter implements StorageAdapter {
   async putStream(path: string, stream: ReadableStream<Uint8Array>, options?: PutStreamOptions): Promise<PutResult> {
     if (typeof this.inner.putStream !== 'function')
       throw new Error('[storage/scoped] wrapped adapter does not support putStream')
+
     const result = await this.inner.putStream(this.scopePath(path), stream, options)
     return { ...result, path: this.unscopePath(result.path) }
   }

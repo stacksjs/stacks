@@ -43,10 +43,12 @@ function readHeaderValue(source: OhDearHeaderSource, headerName: string): string
   }
 
   const target = headerName.toLowerCase()
+
   for (const [key, value] of Object.entries(headers as Record<string, string | string[] | undefined>)) {
     if (key.toLowerCase() === target) {
       if (Array.isArray(value))
         return value[0] ?? null
+
       return typeof value === 'string' ? value : null
     }
   }

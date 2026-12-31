@@ -51,6 +51,7 @@ export function secondFactorWords(status: MfaStatus): string {
     return SECOND_FACTOR_WORDS.app
   if (status.passkeys > 0)
     return SECOND_FACTOR_WORDS.passkey
+
   return status.required ? SECOND_FACTOR_WORDS.missing : SECOND_FACTOR_WORDS.none
 }
 
@@ -78,11 +79,13 @@ export function addSecondFactorColumn(
 ): string[] {
   if (columns.includes(SECOND_FACTOR_COLUMN))
     return columns
+
   for (const row of rows) {
     const id = String(row[primaryKey] ?? '')
     const status = skip.has(id) ? undefined : statuses.get(id)
     row[SECOND_FACTOR_COLUMN] = status ? secondFactorWords(status) : null
   }
+
   const after = columns.indexOf('two_factor_enabled')
   return after === -1
     ? [...columns, SECOND_FACTOR_COLUMN]

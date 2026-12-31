@@ -70,6 +70,7 @@ export default new Action({
         const updated = await findPost(id, trx)
         if (!updated)
           throw new Error('Updated post could not be read back.')
+
         return { kind: 'updated', post: updated } as const
       })
 

@@ -5,9 +5,11 @@
  */
 export async function applyTestSchema(statements: readonly string[]): Promise<void> {
   if (!statements.length) return
+
   const { db, getDatabaseDialect } = await import('@stacksjs/database/runtime')
   const dialect = getDatabaseDialect()
   if (dialect !== 'sqlite' && dialect !== 'postgres') throw new Error('Atomic test schema setup requires SQLite or PostgreSQL')
+
   await db.transaction(async tx => {
     if (dialect === 'postgres') {
       // A single protocol batch avoids one round trip per generated statement.

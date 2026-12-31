@@ -80,10 +80,12 @@ export function readableRules(discounts: readonly DiscountRow[], coupons: readon
   }
   for (const row of discounts)
     keep(() => ruleFromDiscount(row))
+
   for (const row of coupons) {
     if (row.code && !rules.some(rule => rule.code?.toUpperCase() === row.code.toUpperCase()))
       keep(() => ruleFromCoupon(row))
   }
+
   return rules
 }
 
@@ -168,6 +170,7 @@ export function ruleFromCoupon(row: CouponRow): DiscountRule {
       effect: { type: 'buy_x_get_y', buyQuantity: 1, getQuantity: 1, getTarget: { productIds: [freeProductId] }, getPercent: 100, maxApplications: 1 },
     }
   }
+
   return row.discount_type === 'fixed_amount'
     ? { ...base, effect: { type: 'fixed_amount', amount: Math.round(value) } }
     : { ...base, effect: { type: 'percentage', percent: value } }
@@ -176,6 +179,7 @@ export function ruleFromCoupon(row: CouponRow): DiscountRule {
 function parseJson<T>(raw: string | null | undefined): T | null {
   if (raw == null || raw === '')
     return null
+
   try {
     return JSON.parse(raw) as T
   }
@@ -188,14 +192,17 @@ function parseTarget(row: DiscountRow, column: 'target' | 'buy_target' | 'get_ta
   const raw = row[column]
   if (raw == null || raw === '')
     return null
+
   const parsed = parseJson<DiscountTarget | null>(raw)
   // No target means every product, so a target that cannot be read must not
   // become one: a discount on one product would cover the whole store.
   if (!parsed || typeof parsed !== 'object') {
     if (String(raw).trim() === 'null')
       return null
+
     throw new TypeError(`Discount ${row.id} has an unreadable ${column}.`)
   }
+
   const ids = (list: unknown) => Array.isArray(list) ? list.map(Number).filter(Number.isSafeInteger) : []
   return { productIds: ids(parsed.productIds), variantIds: ids(parsed.variantIds), categoryIds: ids(parsed.categoryIds) }
 }
@@ -204,6 +211,7 @@ function parseTiers(raw: string | null | undefined): VolumeTier[] {
   const parsed = parseJson<unknown>(raw)
   if (!Array.isArray(parsed))
     return []
+
   return parsed
     .map(t => ({ minQuantity: Number((t as VolumeTier).minQuantity), percent: Number((t as VolumeTier).percent) }))
     .filter(t => Number.isFinite(t.minQuantity) && Number.isFinite(t.percent))
@@ -212,6 +220,7 @@ function parseTiers(raw: string | null | undefined): VolumeTier[] {
 function numberOrNull(value: unknown): number | null {
   if (value == null || value === '')
     return null
+
   const n = Number(value)
   return Number.isFinite(n) ? n : null
 }

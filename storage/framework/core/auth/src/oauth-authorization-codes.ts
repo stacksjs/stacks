@@ -97,11 +97,13 @@ export async function issueAuthorizationCode(input: IssueAuthorizationCodeInput)
     throw new TypeError('OAuth authorization code requires a valid S256 challenge.')
   if (!Number.isSafeInteger(input.lifetimeMs) || input.lifetimeMs <= 0)
     throw new TypeError('OAuth authorization code lifetime must be a positive safe integer of milliseconds.')
+
   const plainTextCode = randomBytes(32).toString('base64url')
   const createdAt = new Date()
   const expiresAt = new Date(createdAt.getTime() + input.lifetimeMs)
   if (!Number.isFinite(expiresAt.getTime()))
     throw new TypeError('OAuth authorization code lifetime is outside the supported date range.')
+
   const sql = sqlHelpers(getDatabaseDialect())
 
   await db.transaction(async (rawTrx) => {
@@ -176,6 +178,7 @@ export async function withAuthorizationCode<T>(
       LIMIT 1${lock}
     `, [hash]) as AuthorizationCodeRow[]
     const row = rows[0]
+
     if (!row || (expected.audiences && (!expected.audiences.length || new Set(expected.audiences).size !== expected.audiences.length || expected.audiences.length !== storedValues(row.audiences)?.length || expected.audiences.some(audience => !storedValues(row.audiences)?.includes(audience))))
       || row.consumed_at != null
       || String(row.client_id) !== String(expected.clientId)
@@ -193,6 +196,7 @@ export async function withAuthorizationCode<T>(
     const grantAudiences = storedValues(row.grant_audiences)
     const clientId = Number(row.client_id)
     const subjectId = Number(row.subject_id)
+
     if (!row.grant_id || !scopes || !resources || !audiences
       || !grantScopes || !grantResources || !grantAudiences
       || !validIdentifier(clientId) || !validIdentifier(subjectId)

@@ -269,10 +269,12 @@ function loadSecurityOutbound(): Promise<SecurityOutboundModule | null> {
         ) {
           return mod as unknown as SecurityOutboundModule
         }
+
         return null
       })
       .catch(() => null)
   }
+
   return cachedSecurityOutboundPromise
 }
 
@@ -296,10 +298,12 @@ const REDIRECT_BODY_HEADERS = new Set([
 
 function stripHeaders(headers: Record<string, string>, namesToDrop: ReadonlySet<string>): Record<string, string> {
   const next: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(headers)) {
     if (!namesToDrop.has(key.toLowerCase()))
       next[key] = value
   }
+
   return next
 }
 
@@ -310,10 +314,12 @@ function loadCircuitUtils(): Promise<UtilsCircuitBreakerModule | null> {
       .then((mod: Record<string, unknown>) => {
         if (mod && typeof mod.createCircuitBreaker === 'function' && mod.CircuitBreaker)
           return mod as unknown as UtilsCircuitBreakerModule
+
         return null
       })
       .catch(() => null)
   }
+
   return cachedCircuitUtilsPromise
 }
 
@@ -442,15 +448,19 @@ export function matchUrlPattern(pattern: string, url: string): boolean {
 function getByDotPath(obj: unknown, path: string): unknown {
   if (obj === null || obj === undefined || typeof obj !== 'object')
     return undefined
+
   const parts = path.split('.')
   let current: unknown = obj
+
   for (const part of parts) {
     if (current === null || current === undefined || typeof current !== 'object')
       return undefined
     if (!Object.prototype.hasOwnProperty.call(current, part))
       return undefined
+
     current = (current as Record<string, unknown>)[part]
   }
+
   return current
 }
 
@@ -476,12 +486,14 @@ function appendQueryParams(url: string, params: Record<string, unknown>): string
 
   if (hasScheme)
     return parsed.toString()
+
   return `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
 function joinBaseUrl(baseUrl: string | undefined, url: string): string {
   if (!baseUrl || /^[a-z][a-z\d+\-.]*:\/\//i.test(url))
     return url
+
   const trimmedBase = baseUrl.replace(/\/+$/, '')
   const trimmedPath = url.replace(/^\/+/, '')
   return trimmedPath ? `${trimmedBase}/${trimmedPath}` : trimmedBase
@@ -505,6 +517,7 @@ interface ActiveTraceContext {
 function injectActiveTraceHeaders(headers: Record<string, string>): void {
   if ('traceparent' in headers)
     return
+
   try {
     const storage = (globalThis as Record<symbol, unknown>)[TRACE_CONTEXT_STORAGE_KEY] as
       | { getStore?: () => ActiveTraceContext | undefined }
@@ -512,6 +525,7 @@ function injectActiveTraceHeaders(headers: Record<string, string>): void {
     const active = storage?.getStore?.()
     if (!active?.traceId || !active.spanId)
       return
+
     const flags = typeof active.traceFlags === 'string' && /^[0-9a-f]{2}$/.test(active.traceFlags)
       ? active.traceFlags
       : active.sampled === false
@@ -528,6 +542,7 @@ function injectActiveTraceHeaders(headers: Record<string, string>): void {
 
 function normalizeHeaders(headers: Headers | HttpRequestHeadersInit | HttpResponseHeadersInit): Record<string, string> {
   const out: Record<string, string> = {}
+
   if (headers instanceof Headers) {
     headers.forEach((value, key) => {
       out[key.toLowerCase()] = value
@@ -539,19 +554,23 @@ function normalizeHeaders(headers: Headers | HttpRequestHeadersInit | HttpRespon
         out[key.toLowerCase()] = value
     }
   }
+
   return out
 }
 
 function toHeaders(headers?: Headers | HttpResponseHeadersInit): Headers {
   if (headers instanceof Headers)
     return new Headers(headers)
+
   const out = new Headers()
+
   if (headers) {
     for (const [key, value] of Object.entries(headers)) {
       if (value !== undefined)
         out.set(key, value)
     }
   }
+
   return out
 }
 
@@ -647,6 +666,7 @@ export class HttpRequest {
     const actual = this._headers[name.toLowerCase()]
     if (actual === undefined)
       return false
+
     return value === undefined ? true : actual === value
   }
 
@@ -674,6 +694,7 @@ export class HttpRequest {
   isMultipart(): boolean {
     if (this._attachments.length > 0 || this._body instanceof FormData)
       return true
+
     const ct = this.header('content-type') ?? ''
     return ct.toLowerCase().includes('multipart/form-data')
   }
@@ -694,6 +715,7 @@ export class HttpRequest {
         return attachment.contents === contents
       if (attachment.contents instanceof Uint8Array)
         return new TextDecoder().decode(attachment.contents) === contents
+
       return false
     })
   }
@@ -749,6 +771,7 @@ export class HttpResponse {
         sinkPath,
       })
     }
+
     const buffer = await response.arrayBuffer()
     return new HttpResponse({
       status: response.status,
@@ -884,6 +907,7 @@ export class HttpResponse {
   private ensureSinkBytes(): Uint8Array {
     if (this._sinkPath && !this._sinkLoaded) {
       this._sinkLoaded = true
+
       try {
         const buf = readFileSync(this._sinkPath)
         this._bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
@@ -892,6 +916,7 @@ export class HttpResponse {
         this._bytes = new Uint8Array()
       }
     }
+
     return this._bytes
   }
 
@@ -911,6 +936,7 @@ export class HttpResponse {
   json<T = any>(key?: string, defaultValue?: T): T {
     if (!this._jsonCache) {
       const text = this.body()
+
       if (text.trim() === '') {
         this._jsonCache = { parsed: true, value: null }
       }
@@ -933,6 +959,7 @@ export class HttpResponse {
       return value as T[]
     if (value !== null && typeof value === 'object')
       return Object.values(value) as T[]
+
     return []
   }
 
@@ -952,6 +979,7 @@ export class HttpResponse {
     const shouldThrow = typeof condition === 'function' ? condition(this) : condition
     if (shouldThrow)
       return this.throw(callback)
+
     return this
   }
 
@@ -962,6 +990,7 @@ export class HttpResponse {
     const keepGoing = typeof condition === 'function' ? condition(this) : condition
     if (!keepGoing)
       return this.throw(callback)
+
     return this
   }
 
@@ -979,6 +1008,7 @@ export class HttpResponse {
     // Status codes 204, 205, 304 cannot have a response body in Fetch API
     if (this._status === 204 || this._status === 205 || this._status === 304)
       return new globalThis.Response(null, init)
+
     return new globalThis.Response(new Uint8Array(this.ensureSinkBytes()), init)
   }
 }
@@ -1039,13 +1069,17 @@ export class ResponseSequence {
 
   async next(): Promise<HttpResponse> {
     const item = this.items.shift()
+
     if (!item) {
       if (this.emptyHandler)
         return await this.emptyHandler()
+
       throw new Error('No more responses in fake sequence.')
     }
+
     if (item.kind === 'error')
       throw item.error
+
     return item.response
   }
 }
@@ -1073,6 +1107,7 @@ const fakeState: FakeState = {
 function toHttpResponse(value: unknown): HttpResponse {
   if (value instanceof HttpResponse)
     return value
+
   return HttpResponse.create(value, 200)
 }
 
@@ -1085,12 +1120,14 @@ async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse |
 
     if (stub instanceof ResponseSequence)
       return await stub.next()
+
     if (typeof stub === 'function') {
       const result = await stub(request)
       if (result !== undefined)
         return toHttpResponse(result)
       continue
     }
+
     return toHttpResponse(stub)
   }
 
@@ -1110,6 +1147,7 @@ async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse |
 function isStrayAllowed(url: string): boolean {
   if (!fakeState.preventStray)
     return true
+
   return fakeState.allowedStrayPatterns.some(pattern => matchUrlPattern(pattern, url))
 }
 
@@ -1133,6 +1171,7 @@ function registerGlobalInterceptor(): void {
 
       if (fakeState.active) {
         const fakeRes = await resolveFakeResponse(httpReq)
+
         if (fakeRes) {
           fakeState.recorded.push([httpReq, fakeRes])
           return fakeRes.toFetchResponse()
@@ -1171,6 +1210,7 @@ interface RetryConfig {
 function sleep(ms: number): Promise<void> {
   if (!Number.isFinite(ms) || ms <= 0)
     return Promise.resolve()
+
   return new Promise(resolve => setTimeout(resolve, Math.min(ms, 2_147_483_647)))
 }
 
@@ -1179,6 +1219,7 @@ async function writeSink(filePath: string, bytes: Uint8Array): Promise<void> {
     await Bun.write(filePath, bytes)
     return
   }
+
   const { writeFile } = await import('node:fs/promises')
   await writeFile(filePath, bytes)
 }
@@ -1188,17 +1229,21 @@ async function streamFetchResponseToSink(filePath: string, response: globalThis.
     await writeSink(filePath, new Uint8Array(0))
     return
   }
+
   if (typeof Bun !== 'undefined' && typeof Bun.file === 'function') {
     const writer = Bun.file(filePath).writer()
     const reader = response.body.getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done)
           break
+
         if (value && value.byteLength > 0)
           writer.write(value)
       }
+
       await writer.end()
     }
     catch (err) {
@@ -1212,8 +1257,10 @@ async function streamFetchResponseToSink(filePath: string, response: globalThis.
       try { reader.releaseLock() }
       catch {}
     }
+
     return
   }
+
   await writeSink(filePath, new Uint8Array(await response.arrayBuffer()))
 }
 
@@ -1254,6 +1301,7 @@ export class PendingRequest {
   maxRetryAfter(ms: number): this {
     if (!Number.isFinite(ms) || ms < 0)
       throw new RangeError('maxRetryAfter must be a non-negative finite number of milliseconds')
+
     this._maxRetryAfterMs = Math.floor(ms)
     return this
   }
@@ -1261,6 +1309,7 @@ export class PendingRequest {
   timeout(seconds: number): this {
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds * 1000 > 2_147_483_647)
       throw new RangeError('timeout must be a positive finite number of seconds within timer bounds')
+
     this._timeoutSeconds = seconds
     return this
   }
@@ -1268,6 +1317,7 @@ export class PendingRequest {
   connectTimeout(seconds: number): this {
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds * 1000 > 2_147_483_647)
       throw new RangeError('connectTimeout must be a positive finite number of seconds within timer bounds')
+
     this._connectTimeoutSeconds = seconds
     return this
   }
@@ -1277,6 +1327,7 @@ export class PendingRequest {
       if (value !== undefined)
         this._headers[key.toLowerCase()] = value
     }
+
     return this
   }
 
@@ -1345,6 +1396,7 @@ export class PendingRequest {
   maxRedirects(max: number): this {
     if (!Number.isInteger(max) || max < 0)
       throw new RangeError('maxRedirects must be a non-negative integer')
+
     this._maxRedirects = max
     return this
   }
@@ -1381,6 +1433,7 @@ export class PendingRequest {
       throw new RangeError('retry times must be a positive safe integer')
     if (typeof sleepMsOrFn === 'number' && (!Number.isFinite(sleepMsOrFn) || sleepMsOrFn < 0))
       throw new RangeError('retry sleep delay must be a non-negative finite number of milliseconds')
+
     this._retry = { times, sleepMsOrFn, whenFn, throwOnFail }
     return this
   }
@@ -1411,12 +1464,14 @@ export class PendingRequest {
       }
       return this
     }
+
     if (typeof nameOrOptions === 'string') {
       this._circuitBreaker = {
         options: { ...options, name: nameOrOptions },
       }
       return this
     }
+
     this._circuitBreaker = {
       options: { ...nameOrOptions },
     }
@@ -1467,6 +1522,7 @@ export class PendingRequest {
 
     if (body instanceof FormData || (this._bodyFormat === 'multipart' && (this._attachments.length > 0 || body !== undefined))) {
       const formData = new FormData()
+
       if (body instanceof FormData || body instanceof URLSearchParams) {
         body.forEach((value, key) => {
           formData.append(key, value)
@@ -1482,11 +1538,13 @@ export class PendingRequest {
           }
         }
       }
+
       for (const att of this._attachments) {
         const attContentType = att.headers
           ? Object.entries(att.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
           : undefined
         let blob: Blob
+
         if (att.contents instanceof Blob) {
           blob = attContentType
             ? new Blob([att.contents], { type: attContentType })
@@ -1498,9 +1556,11 @@ export class PendingRequest {
         else {
           blob = new Blob([att.contents], { type: attContentType ?? 'text/plain' })
         }
+
         const filename = att.filename ?? (att.contents instanceof File ? att.contents.name : undefined)
         formData.append(att.name, blob, filename)
       }
+
       delete headers['content-type']
       return { serialized: formData, data }
     }
@@ -1517,6 +1577,7 @@ export class PendingRequest {
 
     if (this._bodyFormat === 'form' || body instanceof URLSearchParams) {
       const params = new URLSearchParams()
+
       if (body instanceof URLSearchParams) {
         body.forEach((value, key) => {
           params.append(key, value)
@@ -1531,6 +1592,7 @@ export class PendingRequest {
           }
         }
       }
+
       headers['content-type'] = headers['content-type'] ?? 'application/x-www-form-urlencoded'
       return { serialized: params.toString(), data }
     }
@@ -1548,8 +1610,10 @@ export class PendingRequest {
   ): Promise<HttpResponse> {
     if (fakeState.active) {
       const fakeRes = await resolveFakeResponse(httpRequest)
+
       if (fakeRes) {
         fakeState.recorded.push([httpRequest, fakeRes])
+
         if (this._sinkPath) {
           try {
             await writeSink(this._sinkPath, fakeRes.bytes())
@@ -1558,6 +1622,7 @@ export class PendingRequest {
             throw new ResponseProcessingError('Failed to save response', { cause })
           }
         }
+
         return fakeRes
       }
     }
@@ -1615,6 +1680,7 @@ export class PendingRequest {
           : totalController.signal
 
         let fetchRes: globalThis.Response
+
         try {
           fetchRes = await security.fetchPublicUrl(
             httpRequest.url(),
@@ -1640,6 +1706,7 @@ export class PendingRequest {
           if (connectTimer)
             clearTimeout(connectTimer)
         }
+
         return await readResponse(fetchRes)
       }
 
@@ -1664,6 +1731,7 @@ export class PendingRequest {
           : totalController.signal
 
         let fetchRes: globalThis.Response
+
         try {
           fetchRes = await fetch(currentUrl, {
             method: currentMethod,
@@ -1692,6 +1760,7 @@ export class PendingRequest {
           }
 
           let nextParsed: URL
+
           try {
             nextParsed = new URL(location, currentUrl)
           }
@@ -1699,10 +1768,12 @@ export class PendingRequest {
             await fetchRes.body?.cancel()
             throw urlErr
           }
+
           if (nextParsed.protocol !== 'http:' && nextParsed.protocol !== 'https:') {
             await fetchRes.body?.cancel()
             throw new Error(`Refusing redirect to unsupported scheme: ${nextParsed.protocol}`)
           }
+
           const nextUrl = nextParsed.toString()
           const prevOrigin = new URL(currentUrl).origin
           const nextOrigin = nextParsed.origin
@@ -1710,9 +1781,11 @@ export class PendingRequest {
 
           redirects++
           currentUrl = nextUrl
+
           if (nextOrigin !== prevOrigin) {
             currentHeaders = stripHeaders(currentHeaders, CROSS_ORIGIN_SENSITIVE_HEADERS)
           }
+
           if (
             (fetchRes.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD')
             || ((fetchRes.status === 301 || fetchRes.status === 302) && currentMethod === 'POST')
@@ -1746,6 +1819,7 @@ export class PendingRequest {
       if (updated)
         ctx = updated
     }
+
     ctx.headers = normalizeHeaders(ctx.headers)
     injectActiveTraceHeaders(ctx.headers)
 
@@ -1767,11 +1841,13 @@ export class PendingRequest {
     const runAttempts = async (): Promise<HttpResponse> => {
       const startedAt = performance.now()
       const retry = this._retry
+
       for (let attempt = 1; ; attempt++) {
         for (const hook of this._beforeSending)
           await hook(httpRequest)
 
         let response: HttpResponse
+
         try {
           response = await this.performSingleAttempt(httpRequest, serialized)
         }
@@ -1802,6 +1878,7 @@ export class PendingRequest {
           const shouldRetry = retry.whenFn
             ? await retry.whenFn(undefined, response, attempt)
             : response.serverError() || response.tooManyRequests()
+
           if (shouldRetry) {
             await sleep(this.computeRetryDelay(attempt, undefined, response))
             continue
@@ -1830,6 +1907,7 @@ export class PendingRequest {
     const isFailureResponse = opts.isFailureResponse ?? ((res: HttpResponse) => res.serverError())
 
     let breaker = cfg.instance
+
     if (!breaker) {
       const utils = await loadCircuitUtils()
       if (!utils)
@@ -1880,12 +1958,14 @@ export class PendingRequest {
         const response = await runAttempts()
         if (isFailureResponse(response))
           throw new CircuitResponseFailure(response)
+
         return response
       }, fallback)
     }
     catch (error) {
       if (error instanceof CircuitResponseFailure)
         return error.response
+
       throw error
     }
   }
@@ -1957,10 +2037,12 @@ export class Pool {
       return values
 
     const keyed: Record<string, HttpResponse | Error> = {}
+
     for (let i = 0; i < promises.length; i++) {
       const alias = this.aliases.get(promises[i]!) ?? String(i)
       keyed[alias] = values[i]!
     }
+
     return keyed
   }
 }
@@ -2033,14 +2115,17 @@ export class Http {
   // --- Faking & Recording ---
   static fake(stubs?: FakeStubs): typeof Http {
     fakeState.active = true
+
     if (stubs === undefined) {
       fakeState.fallbackDefault = true
       return Http
     }
+
     if (typeof stubs === 'function') {
       fakeState.globalCallbacks.push(stubs)
       return Http
     }
+
     for (const [pattern, stub] of Object.entries(stubs))
       fakeState.urlStubs.push({ pattern, stub })
     return Http
@@ -2069,12 +2154,14 @@ export class Http {
       fakeState.preventStray = true
       fakeState.allowedStrayPatterns.push(...patterns)
     }
+
     return Http
   }
 
   static recorded(predicate?: RecordedPredicate): Array<[HttpRequest, HttpResponse]> {
     if (!predicate)
       return [...fakeState.recorded]
+
     return fakeState.recorded.filter(([req, res]) => predicate(req, res))
   }
 
@@ -2105,6 +2192,7 @@ export class Http {
 
   static assertSentInOrder(predicates: readonly RecordedPredicate[]): void {
     Http.assertSentCount(predicates.length)
+
     for (let i = 0; i < predicates.length; i++) {
       const [req, res] = fakeState.recorded[i]!
       if (!predicates[i]!(req, res))
@@ -2138,14 +2226,17 @@ export const http: typeof Http = Http
 function appendFormValue(params: URLSearchParams, key: string, value: unknown): void {
   if (value === undefined || value === null)
     return
+
   if (Array.isArray(value)) {
     value.forEach((item, index) => appendFormValue(params, `${key}[${index}]`, item))
     return
   }
+
   if (typeof value === 'object' && !(value instanceof Date)) {
     for (const [k, v] of Object.entries(value as Record<string, unknown>))
       appendFormValue(params, `${key}[${k}]`, v)
     return
   }
+
   params.append(key, value instanceof Date ? value.toISOString() : String(value))
 }

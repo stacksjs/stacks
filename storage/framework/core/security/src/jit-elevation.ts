@@ -51,6 +51,7 @@ export function createJitElevationManager(options: JitElevationOptions = {}): Ji
     if ((grant.status === 'active' || grant.status === 'pending_approval') && nowMs >= Date.parse(grant.expiresAt)) {
       grant.status = 'expired'
     }
+
     return grant
   }
 
@@ -58,6 +59,7 @@ export function createJitElevationManager(options: JitElevationOptions = {}): Ji
     if (!input.reason || input.reason.trim().length < 6) {
       throw new Error('Break-glass elevation requires a descriptive reason (min 6 characters)')
     }
+
     const nowMs = input.nowMs ?? Date.now()
     const ttl = Math.max(60, Math.min(maxTtlSeconds, input.ttlSeconds ?? defaultTtlSeconds))
     const requireDualApproval = input.requireDualApproval ?? true
@@ -83,13 +85,17 @@ export function createJitElevationManager(options: JitElevationOptions = {}): Ji
   function approveElevation(grantId: string, approverId: string, nowMs = Date.now()): JitElevationGrant {
     const grant = grants.get(grantId)
     if (!grant) throw new Error(`Unknown JIT grant: ${grantId}`)
+
     refreshStatus(grant, nowMs)
+
     if (grant.status !== 'pending_approval') {
       throw new Error(`Cannot approve JIT grant in status ${grant.status}`)
     }
+
     if (approverId.trim().toLowerCase() === grant.actorId.trim().toLowerCase()) {
       throw new Error('Dual-approval elevation cannot be self-approved')
     }
+
     grant.approvedBy = approverId.trim()
     grant.status = 'active'
     return { ...grant }
@@ -98,6 +104,7 @@ export function createJitElevationManager(options: JitElevationOptions = {}): Ji
   function revokeElevation(grantId: string, revokedBy: string, reason = 'manual_revocation', nowMs = Date.now()): JitElevationGrant {
     const grant = grants.get(grantId)
     if (!grant) throw new Error(`Unknown JIT grant: ${grantId}`)
+
     grant.status = 'revoked'
     grant.revokedAt = new Date(nowMs).toISOString()
     grant.revokedBy = revokedBy.trim()
@@ -108,19 +115,23 @@ export function createJitElevationManager(options: JitElevationOptions = {}): Ji
   function isElevated(actorId: string, scope: string, nowMs = Date.now()): boolean {
     for (const grant of grants.values()) {
       refreshStatus(grant, nowMs)
+
       if (grant.status === 'active' && grant.actorId === actorId && (grant.scope === scope || grant.scope === '*')) {
         return true
       }
     }
+
     return false
   }
 
   function listActive(nowMs = Date.now()): JitElevationGrant[] {
     const out: JitElevationGrant[] = []
+
     for (const grant of grants.values()) {
       refreshStatus(grant, nowMs)
       if (grant.status === 'active') out.push({ ...grant })
     }
+
     return out
   }
 

@@ -58,12 +58,14 @@ function blobOf(file: FileLike): Blob | undefined {
   const inner = (file as { file?: unknown }).file
   if (inner instanceof Blob) return inner
   if (file instanceof Blob) return file
+
   return undefined
 }
 
 async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array | undefined> {
   const blob = blobOf(file)
   if (blob) return new Uint8Array(await blob.slice(0, count).arrayBuffer())
+
   const shaped = file as {
     slice?: (start?: number, end?: number) => { arrayBuffer?: () => Promise<ArrayBuffer>, bytes?: () => Promise<Uint8Array> }
     stream?: () => ReadableStream<Uint8Array>
@@ -71,6 +73,7 @@ async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array |
     arrayBuffer?: () => Promise<ArrayBuffer>
     buffer?: ArrayBuffer | Uint8Array
   }
+
   if (typeof shaped.slice === 'function') {
     const sliced = shaped.slice(0, count)
     if (sliced && typeof sliced.bytes === 'function')
@@ -78,14 +81,17 @@ async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array |
     if (sliced && typeof sliced.arrayBuffer === 'function')
       return new Uint8Array(await sliced.arrayBuffer()).slice(0, count)
   }
+
   if (typeof shaped.stream === 'function') {
     const reader = shaped.stream().getReader()
     const chunks: Uint8Array[] = []
     let collected = 0
+
     try {
       while (collected < count) {
         const { done, value } = await reader.read()
         if (done || !value) break
+
         const needed = count - collected
         chunks.push(value.byteLength > needed ? value.subarray(0, needed) : value)
         collected += Math.min(value.byteLength, needed)
@@ -94,31 +100,39 @@ async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array |
     finally {
       void reader.cancel().catch(() => {})
     }
+
     const out = new Uint8Array(collected)
     let offset = 0
+
     for (const chunk of chunks) {
       out.set(chunk, offset)
       offset += chunk.byteLength
     }
+
     return out
   }
+
   if (shaped.buffer) {
     return shaped.buffer instanceof ArrayBuffer
       ? new Uint8Array(shaped.buffer, 0, Math.min(shaped.buffer.byteLength, count))
       : new Uint8Array(shaped.buffer.buffer, shaped.buffer.byteOffset, Math.min(shaped.buffer.byteLength, count))
   }
+
   if (typeof shaped.bytes === 'function') return (await shaped.bytes()).slice(0, count)
   if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer()).slice(0, count)
+
   return undefined
 }
 
 async function scanInputOf(file: FileLike): Promise<Blob | Uint8Array | undefined> {
   const blob = blobOf(file)
   if (blob) return blob
+
   const shaped = file as { bytes?: () => Promise<Uint8Array>, arrayBuffer?: () => Promise<ArrayBuffer>, buffer?: ArrayBuffer | Uint8Array }
   if (typeof shaped.bytes === 'function') return await shaped.bytes()
   if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer())
   if (shaped.buffer) return shaped.buffer instanceof ArrayBuffer ? new Uint8Array(shaped.buffer) : shaped.buffer
+
   return undefined
 }
 
@@ -148,6 +162,7 @@ function sameMime(detected: string, allowed: string): boolean {
   if (detected === 'video/mp4') return ['video/quicktime', 'audio/mp4', 'audio/x-m4a', 'video/x-m4v', 'video/3gpp'].includes(allowed)
   if (detected === 'video/webm') return allowed === 'audio/webm'
   if (detected === 'audio/wav') return allowed === 'audio/x-wav' || allowed === 'audio/wave'
+
   return false
 }
 
@@ -176,6 +191,7 @@ const SNIFFABLE = new Set([
 function isSniffableMime(mime: string): boolean {
   const lower = mime.toLowerCase()
   if (SNIFFABLE.has(lower)) return true
+
   return sameMime('application/zip', lower)
     || sameMime('video/mp4', lower)
     || sameMime('video/webm', lower)
@@ -218,10 +234,13 @@ function originalNameOf(file: FileLike): string | undefined {
 function extensionOf(file: FileLike): string | null {
   const name = originalNameOf(file)
   if (!name) return null
+
   const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
   if (!base) return null
+
   const idx = base.lastIndexOf('.')
   if (idx <= 0 || idx === base.length - 1) return null
+
   const ext = base.slice(idx + 1).toLowerCase()
   return /^[a-z0-9]+$/.test(ext) ? ext : null
 }
@@ -257,10 +276,12 @@ export class FileValidator {
     this.validateAsync ??= async (value: unknown): Promise<ValidationResult> => {
       const sync = this.validate(value)
       if (!sync.valid || value === null || value === undefined) return sync
+
       for (const asyncRule of this._asyncRules) {
         const message = await asyncRule(value as FileLike)
         if (message) return { valid: false, errors: [{ message }] }
       }
+
       return { valid: true }
     }
   }
@@ -280,6 +301,7 @@ export class FileValidator {
       const mime = mimetypeOf(file)
       if (!mime || !IMAGE_MIMETYPES.has(mimeEssence(mime)))
         return `must be an image (got ${mime || 'no mimetype'})`
+
       return null
     })
     return this
@@ -292,6 +314,7 @@ export class FileValidator {
       const mime = mimetypeOf(file)
       if (!mime || !normalized.has(mimeEssence(mime)))
         return `must be one of: ${allowed.join(', ')} (got ${mime || 'no mimetype'})`
+
       return null
     })
     return this
@@ -310,8 +333,10 @@ export class FileValidator {
     this.addAsync(async (file) => {
       const bytes = await leadingBytes(file, 32)
       if (!bytes) return 'could not be read to check its type'
+
       const { detectMimeFromMagicBytes } = await loadModule<typeof import('@stacksjs/storage/mime-verify')>(MIME_VERIFY_MODULE)
       const detected = detectMimeFromMagicBytes(bytes)
+
       if (detected === null) {
         // Nothing recognisable. Refuse if the file's claimed MIME is one the
         // sniffer recognises (including ZIP/ISO-media Office & container formats
@@ -320,8 +345,10 @@ export class FileValidator {
         const claimed = claimedType ? mimeEssence(claimedType) : undefined
         if ((claimed && isSniffableMime(claimed)) || normalized.every(m => isSniffableMime(m)))
           return `does not look like ${claimed && isSniffableMime(claimed) ? claimed : allowed.join(' or ')}`
+
         return null
       }
+
       return normalized.some(m => sameMime(detected, m)) ? null : `is ${detected}, not ${allowed.join(' or ')}`
     }, 'mime')
     return this
@@ -338,7 +365,9 @@ export class FileValidator {
     this.addAsync(async (file) => {
       const input = await scanInputOf(file)
       if (!input) return 'could not be read to check it for malware'
+
       const { assertClean } = await loadModule<typeof import('@stacksjs/malware')>(MALWARE_MODULE)
+
       try {
         await assertClean(input, { surface: 'validation', file: file as object, originalName: originalNameOf(file) })
         return null
@@ -347,6 +376,7 @@ export class FileValidator {
         const code = (error as { code?: string }).code
         if (code === 'MALWARE_DETECTED') return 'was rejected by the malware scanner'
         if (code === 'MALWARE_SCAN_FAILED') return 'could not be checked for malware, try again shortly'
+
         throw error
       }
     }, 'clean')
@@ -356,26 +386,32 @@ export class FileValidator {
   /** Maximum size in bytes. */
   maxBytes(max: number): this {
     if (!Number.isSafeInteger(max) || max < 0) throw new RangeError('maxBytes must be a non-negative safe integer')
+
     this._rules.push((file) => {
       if (typeof file.size !== 'number')
         return 'has no size - cannot enforce maxBytes'
       if (file.size > max)
         return `is too large: ${file.size} bytes exceeds the ${max}-byte cap`
+
       return null
     })
+
     return this
   }
 
   /** Minimum size in bytes. Useful to reject empty uploads. */
   minBytes(min: number): this {
     if (!Number.isSafeInteger(min) || min < 0) throw new RangeError('minBytes must be a non-negative safe integer')
+
     this._rules.push((file) => {
       if (typeof file.size !== 'number')
         return 'has no size - cannot enforce minBytes'
       if (file.size < min)
         return `is too small: ${file.size} bytes is below the ${min}-byte minimum`
+
       return null
     })
+
     return this
   }
 
@@ -391,6 +427,7 @@ export class FileValidator {
       const ext = extensionOf(file)
       if (!ext || !normalized.has(ext))
         return `must have one of these extensions: ${allowed.join(', ')} (got ${ext ? `.${ext}` : 'no extension'})`
+
       return null
     })
     return this
@@ -426,6 +463,7 @@ export class FileValidator {
     if (value === null || value === undefined) {
       if (this._required)
         return { valid: false, errors: [{ message: 'is required' }] }
+
       return { valid: true }
     }
 
@@ -439,16 +477,20 @@ export class FileValidator {
     }
 
     const file = value as FileLike
+
     for (const field of ['mimetype', 'mimeType', 'originalName', 'name'] as const) {
       const metadata = file[field]
       if (metadata !== undefined && typeof metadata !== 'string')
         return { valid: false, errors: [{ message: `has invalid ${field} metadata` }] }
     }
+
     const errors: ValidationError[] = []
+
     for (const rule of this._rules) {
       const msg = rule(file)
       if (msg) errors.push({ message: msg })
     }
+
     return errors.length === 0 ? { valid: true } : { valid: false, errors }
   }
 }

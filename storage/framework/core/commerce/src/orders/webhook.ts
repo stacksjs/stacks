@@ -90,14 +90,17 @@ async function recordEventOrSkip(event: PaymentEvent, trx: CommerceDb): Promise<
     // Unique constraint hit = already processed = skip.
     if (isUniqueViolation(err))
       return false
+
     if (isMissingTableError(err)) {
       if (!warnedAboutMissingDedupTable) {
         warnedAboutMissingDedupTable = true
         // eslint-disable-next-line no-console
         console.warn('[commerce/webhook] payment_webhook_events table missing - provider retries will be applied again. Run `buddy migrate` to enable dedup.')
       }
+
       return true
     }
+
     throw err
   }
 }
@@ -119,14 +122,17 @@ function isUniqueViolation(err: unknown): boolean {
 async function withPayment(event: PaymentEvent, apply: (trx: CommerceDb, payment: PaymentRow, now: string) => Promise<void>): Promise<boolean> {
   if (!event.reference)
     return false
+
   let found = false
   await db.transaction(async (trx) => {
     const row = await trx.selectFrom('payments').where('transaction_id', '=', event.reference).select(['id']).executeTakeFirst()
     if (!row)
       return
+
     found = true
     if (!await recordEventOrSkip(event, trx))
       return // already processed
+
     await lockRow(trx, 'payments', { id: Number(row.id) })
     const payment = await trx.selectFrom('payments').where('id', '=', row.id).selectAll().executeTakeFirst() as unknown as PaymentRow
     await apply(trx, payment, formatDate(new Date()))
@@ -164,19 +170,24 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
     // Orders past PENDING advanced some other way and are not moved back.
     if (!order || (order.status !== 'PENDING' && order.status !== 'CANCELLED'))
       return
+
     if (order.status === 'CANCELLED') {
       if (TAKEN.has(String(payment.status)))
         return // paid before it was cancelled: that cancellation knew
+
       if (payment.status !== 'failed') {
         needsRefund = { orderId: order.id, why: 'the order was cancelled before the payment went through' }
         return
       }
+
       const retaken = await retakeOrderInventory(trx, Number(order.id), now, support)
+
       if (!retaken.ok) {
         needsRefund = { orderId: order.id, why: `product ${retaken.productId} sold out after the first attempt failed` }
         return
       }
     }
+
     await trx.updateTable('orders').set({ status: 'PROCESSING', updated_at: now }).where('id', '=', order.id).execute()
     paidOrder = order.id
   })
@@ -187,6 +198,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
     if (order)
       await emitOrderPaid(order)
   }
+
   if (needsRefund) {
     const { orderId, why } = needsRefund as { orderId: unknown, why: string }
     // eslint-disable-next-line no-console
@@ -195,6 +207,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<boolean> {
     if (order)
       await emitOrderPaymentNeedsRefund(order, why)
   }
+
   return found
 }
 
@@ -213,6 +226,7 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<boolean> {
   const found = await withPayment(event, async (trx, payment, now) => {
     if (TAKEN.has(String(payment.status)))
       return
+
     await trx
       .updateTable('payments')
       .set({ status: 'failed', failure_reason: reason.slice(0, 1000), updated_at: now })
@@ -221,6 +235,7 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<boolean> {
 
     await lockRow(trx, 'orders', { id: Number(payment.order_id) })
     const order = await trx.selectFrom('orders').where('id', '=', Number(payment.order_id)).selectAll().executeTakeFirst()
+
     if (order && order.status === 'PENDING') {
       await trx.updateTable('orders').set({ status: 'CANCELLED', updated_at: now }).where('id', '=', order.id).execute()
       await restoreOrderInventory(trx, Number(order.id), now, support)
@@ -233,6 +248,7 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<boolean> {
     if (order)
       await emitOrderCancelled(order, reason)
   }
+
   return found
 }
 
@@ -292,29 +308,35 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
         // Its id, so the next refund of this size is not taken for this one.
         await confirmRefundRow(trx, own, event.refundId ?? null, now)
       }
+
       return
     }
+
     if (!hasAmount)
       return
 
     const already = Number(payment.refund_amount ?? 0)
     const refundAmount = statedTotal === undefined ? given : statedTotal - already
+
     if (statedTotal !== undefined && refundAmount <= 0) {
       // The total covers every refund asked for here, so none is outstanding.
       const outstanding = refundAmount === 0 ? rows.filter(row => row.status === 'pending') : []
       if (outstanding.length === 0)
         return
+
       for (const row of outstanding) {
         await confirmRefundRow(trx, row, null, now)
         if (support === 'full')
           await carryOutPlannedRestock(trx, row.id, now)
       }
+
       const settled = await settleOrderRefunds(trx, orderId, now, { support, markPartial: true })
       emit = { orderId, amount: outstanding.reduce((sum, row) => sum + Number(row.amount), 0), full: settled.orderStatus === 'REFUNDED' }
       return
     }
 
     const total = already + refundAmount
+
     if (total > Number(payment.amount)) {
       // eslint-disable-next-line no-console
       console.warn(`[commerce/webhook] ${event.provider} refunded ${refundAmount} of payment ${payment.id}, which has ${Number(payment.amount) - already} left to refund; not recorded.`)
@@ -338,6 +360,7 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<boolean> {
     if (order)
       await (full ? emitOrderRefunded(order, amount) : emitOrderPartiallyRefunded(order, amount))
   }
+
   return found
 }
 
@@ -363,11 +386,13 @@ async function handleRefundFailed(event: PaymentEvent): Promise<boolean> {
       ?? byAmount('pending')
       // Counted from a stated total, which does not name the refund.
       ?? byAmount('succeeded')
+
     if (!own || own.status === 'failed') {
       if (!own) {
         // eslint-disable-next-line no-console
         console.warn(`[commerce/webhook] ${event.provider} reports a failed refund (${event.refundId ?? event.id}) of payment ${payment.id} that is not recorded here; nothing to undo.`)
       }
+
       return
     }
 
@@ -394,6 +419,7 @@ async function handleRefundFailed(event: PaymentEvent): Promise<boolean> {
     if (order)
       await emitOrderRefundFailed(order, amount, reason)
   }
+
   return found
 }
 
@@ -404,18 +430,21 @@ export type PaymentEventOutcome = 'applied' | 'unmatched' | 'ignored'
 export async function applyPaymentEvent(event: PaymentEvent): Promise<PaymentEventOutcome> {
   const matched = (found: boolean): PaymentEventOutcome => found ? 'applied' : 'unmatched'
   const reference = event.reference
+
   switch (event.type) {
     case 'payment.succeeded':
       // A post-purchase offer whose payment needed the shopper (3-D Secure)
       // waits as a pending acceptance; this is what finishes it.
       if (reference && await completeUpsellPayment(reference, { succeeded: true, provider: event.provider, merchantReference: event.merchantReference, amount: event.amount?.amount }))
         return 'applied'
+
       return matched(await handlePaymentSucceeded(event))
     case 'payment.failed':
       // A failed upsell payment releases its stock and leaves the order alone:
       // the order was paid for already, so it must not be cancelled.
       if (reference && await completeUpsellPayment(reference, { succeeded: false, reason: event.reason, provider: event.provider, merchantReference: event.merchantReference }))
         return 'applied'
+
       return matched(await handlePaymentFailed(event))
     case 'refund.succeeded':
       return matched(await handleRefundSucceeded(event))
@@ -462,6 +491,7 @@ export async function receivePaymentWebhook(request: Request, driver?: PaymentDr
   const payments = driver ?? paymentDriver()
 
   let events: PaymentEvent[]
+
   try {
     events = await payments.verifyWebhook({ payload: await request.text(), headers: request.headers })
   }
@@ -470,6 +500,7 @@ export async function receivePaymentWebhook(request: Request, driver?: PaymentDr
       return Response.json({ ok: false, reason: 'missing-config' }, { status: 401 })
     if (error instanceof WebhookSignatureError)
       return Response.json({ ok: false, reason: 'invalid-signature' }, { status: 400 })
+
     throw error
   }
 
@@ -490,6 +521,7 @@ export async function receivePaymentWebhook(request: Request, driver?: PaymentDr
         throw new Error(`[payments/webhook] ${billing.eventType} failed: ${billing.errors.join('; ')}`)
     }
   }
+
   return payments.acknowledgeWebhook()
 }
 

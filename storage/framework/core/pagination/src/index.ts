@@ -132,23 +132,28 @@ function pageLinks(value: Record<string, unknown>): boolean {
 
 function clampPositiveSafeInt(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback
+
   const floored = Math.floor(value)
   if (floored < 1) return 1
   if (floored > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER
+
   return floored
 }
 
 function clampNonNegativeSafeInt(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback
+
   const floored = Math.floor(value)
   if (floored <= 0) return 0
   if (floored > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER
+
   return floored
 }
 
 /** Validate all required full-paginator metadata before narrowing. */
 export function isPaginator<T = unknown>(value: unknown): value is Paginator<T> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+
   const v = value as Record<string, unknown>
   return Array.isArray(v.data)
     && positiveInteger(v.current_page) && positiveInteger(v.per_page) && positiveInteger(v.last_page)
@@ -165,6 +170,7 @@ export function isPaginator<T = unknown>(value: unknown): value is Paginator<T> 
 /** Validate the simple paginator without claiming knowledge of a total. */
 export function isSimplePaginator<T = unknown>(value: unknown): value is SimplePaginator<T> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+
   const v = value as Record<string, unknown>
   return Array.isArray(v.data) && positiveInteger(v.current_page) && positiveInteger(v.per_page)
     && typeof v.has_more_pages === 'boolean' && !('total' in v) && pageLinks(v)
@@ -173,6 +179,7 @@ export function isSimplePaginator<T = unknown>(value: unknown): value is SimpleP
 /** Validate both cursor directions and the page-size metadata. */
 export function isCursorPaginator<T = unknown>(value: unknown): value is CursorPaginator<T> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+
   const v = value as Record<string, unknown>
   return Array.isArray(v.data) && positiveInteger(v.per_page) && typeof v.has_more_pages === 'boolean'
     && [v.next_cursor, v.prev_cursor].every(cursor => cursor === null || typeof cursor === 'string')
@@ -253,6 +260,7 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
 function base64UrlEncode(input: string): string {
   if (typeof Buffer !== 'undefined')
     return Buffer.from(input, 'utf8').toString('base64url')
+
   const bytes = new TextEncoder().encode(input)
   let binary = ''
   for (const b of bytes) binary += String.fromCharCode(b)
@@ -262,9 +270,11 @@ function base64UrlEncode(input: string): string {
 function base64UrlDecode(input: string): string | null {
   if (!input || !BASE64URL_RE.test(input))
     return null
+
   try {
     if (typeof Buffer !== 'undefined')
       return Buffer.from(input, 'base64url').toString('utf8')
+
     const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
     const binary = atob(padded)
     const bytes = new Uint8Array(binary.length)
@@ -279,60 +289,81 @@ function base64UrlDecode(input: string): string | null {
 function encodeCursorValue(value: unknown, seen: WeakSet<object>): unknown {
   if (value === null) return null
   if (typeof value === 'string' || typeof value === 'boolean') return value
+
   if (typeof value === 'number') {
     if (!Number.isFinite(value))
       throw new TypeError('Cursor numbers must be finite')
+
     return Object.is(value, -0) ? 0 : value
   }
+
   if (typeof value === 'bigint') {
     return { $t: 'bi', v: value.toString() }
   }
+
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime()))
       throw new TypeError('Cursor dates must be valid')
+
     return { $t: 'dt', v: value.toISOString() }
   }
+
   if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol') {
     throw new TypeError('Cursor must be JSON serializable')
   }
+
   if (typeof value === 'object') {
     if (seen.has(value))
       throw new TypeError('Cursor must not contain circular references')
+
     seen.add(value)
+
     try {
       if (Array.isArray(value)) {
         const out: unknown[] = []
+
         for (let i = 0; i < value.length; i++) {
           if (!(i in value) || value[i] === undefined)
             throw new TypeError('Cursor tuples must not contain undefined values')
+
           out.push(encodeCursorValue(value[i], seen))
         }
+
         return out
       }
+
       const prototype = Object.getPrototypeOf(value)
       if (prototype !== null && prototype !== Object.prototype)
         throw new TypeError('Cursor objects must be plain objects, arrays or dates')
+
       const keys = Object.keys(value)
       const needsEscape = keys.includes('$t') || keys.includes('__proto__')
+
       if (needsEscape) {
         const entries: Array<[string, unknown]> = []
+
         for (const key of keys) {
           const propVal = (value as Record<string, unknown>)[key]
           entries.push([key, encodeCursorValue(propVal, seen)])
         }
+
         return { $t: 'obj', v: entries }
       }
+
       const out: Record<string, unknown> = {}
+
       for (const key of keys) {
         const propVal = (value as Record<string, unknown>)[key]
         out[key] = encodeCursorValue(propVal, seen)
       }
+
       return out
     }
     finally {
       seen.delete(value)
     }
   }
+
   throw new TypeError('Cursor must be JSON serializable')
 }
 
@@ -343,21 +374,26 @@ function decodeCursorValue(value: unknown): unknown {
     return value.map(item => decodeCursorValue(item))
 
   const rec = value as Record<string, unknown>
+
   if (Object.hasOwn(rec, '$t')) {
     if (Object.keys(rec).length !== 2 || !Object.hasOwn(rec, 'v'))
       throw new TypeError('Invalid cursor tag')
     if (rec.$t === 'bi' && typeof rec.v === 'string' && /^-?\d+$/.test(rec.v))
       return BigInt(rec.v)
+
     if (rec.$t === 'dt' && typeof rec.v === 'string') {
       const parsed = new Date(rec.v)
       if (!Number.isNaN(parsed.getTime()) && parsed.toISOString() === rec.v)
         return parsed
     }
+
     if (rec.$t === 'obj' && Array.isArray(rec.v)) {
       const out: Record<string, unknown> = {}
+
       for (const entry of rec.v) {
         if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || Object.hasOwn(out, entry[0]))
           throw new TypeError('Invalid cursor object entry')
+
         Object.defineProperty(out, entry[0], {
           value: decodeCursorValue(entry[1]),
           writable: true,
@@ -365,12 +401,15 @@ function decodeCursorValue(value: unknown): unknown {
           configurable: true,
         })
       }
+
       return out
     }
+
     throw new TypeError('Invalid cursor tag')
   }
 
   const out: Record<string, unknown> = {}
+
   for (const key of Object.keys(rec)) {
     Object.defineProperty(out, key, {
       value: decodeCursorValue(rec[key]),
@@ -379,6 +418,7 @@ function decodeCursorValue(value: unknown): unknown {
       configurable: true,
     })
   }
+
   return out
 }
 
@@ -390,8 +430,10 @@ function decodeCursorValue(value: unknown): unknown {
 export function serializeCursor(cursor: null | undefined): null
 export function serializeCursor(cursor: CursorValue): string
 export function serializeCursor(cursor: unknown): string | null
+
 export function serializeCursor(cursor: unknown): string | null {
   if (cursor === null || cursor === undefined) return null
+
   const encodedValue = encodeCursorValue(cursor, new WeakSet<object>())
   const envelope = JSON.stringify({ v: CURSOR_ENVELOPE_VERSION, c: encodedValue })
   return base64UrlEncode(envelope)
@@ -404,14 +446,17 @@ export function serializeCursor(cursor: unknown): string | null {
  */
 export function deserializeCursor(raw: null | undefined): null
 export function deserializeCursor(raw: unknown): unknown
+
 export function deserializeCursor(raw: unknown): unknown {
   if (raw === null || raw === undefined) return null
   if (typeof raw !== 'string') return raw
 
   const decoded = base64UrlDecode(raw)
+
   if (decoded !== null && decoded.startsWith('{') && decoded.endsWith('}')) {
     try {
       const parsed: unknown = JSON.parse(decoded)
+
       if (
         parsed !== null
         && typeof parsed === 'object'
@@ -455,6 +500,7 @@ export interface PaginationLinks {
 
 function parseBaseUrl(rawBase: string): { origin: string | null, pathname: string, hash: string, searchParams: URLSearchParams } {
   const hasOrigin = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawBase)
+
   if (hasOrigin) {
     const parsed = new URL(rawBase)
     return {
@@ -464,6 +510,7 @@ function parseBaseUrl(rawBase: string): { origin: string | null, pathname: strin
       searchParams: new URLSearchParams(parsed.search),
     }
   }
+
   const normalized = rawBase.startsWith('/') ? rawBase.replace(/^\/{2,}/, '/') : `/${rawBase}`
   const parsed = new URL(normalized, 'http://stacks.local')
   return {
@@ -483,6 +530,7 @@ function formatLink(
   paramValue: string | number,
 ): string {
   const params = new URLSearchParams(baseParams.toString())
+
   if (extraQuery) {
     for (const [k, v] of Object.entries(extraQuery)) {
       if (v === undefined || v === null)
@@ -491,6 +539,7 @@ function formatLink(
         params.set(k, String(v))
     }
   }
+
   params.set(paramName, String(paramValue))
   return `${path}?${params.toString()}${hash}`
 }

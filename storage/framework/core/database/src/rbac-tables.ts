@@ -97,6 +97,7 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown[] }).rows))
     return (raw as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -172,10 +173,12 @@ export async function ensureUserRolesScopeKey(sql?: SqlHelpers): Promise<{ upgra
     }
 
     const constraintName = pkRows[0]?.constraint_name ? String(pkRows[0].constraint_name) : null
+
     if (constraintName) {
       assertSafeIdentifier(constraintName, { context: 'user_roles primary key constraint' })
       await db.unsafe(`ALTER TABLE user_roles DROP CONSTRAINT "${constraintName}"`).execute()
     }
+
     await db.unsafe('ALTER TABLE user_roles ADD PRIMARY KEY (user_id, role_id, scope_key)').execute()
     return { upgraded: true }
   }
@@ -207,6 +210,7 @@ export async function ensureUserRolesScopeKey(sql?: SqlHelpers): Promise<{ upgra
   else {
     await db.unsafe('ALTER TABLE user_roles ADD PRIMARY KEY (user_id, role_id, scope_key)').execute()
   }
+
   return { upgraded: true }
 }
 

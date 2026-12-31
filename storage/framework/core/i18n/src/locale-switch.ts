@@ -17,13 +17,17 @@ function normalizedTag(tag: string): string {
 export function matchLocale(code: string, locales: string[]): string | null {
   const tag = normalizedTag(code.trim())
   if (!tag) return null
+
   let best: string | null = null
+
   for (const locale of locales) {
     const candidate = normalizedTag(locale)
     if (candidate === tag) return locale
+
     if (tag.startsWith(`${candidate}-`) && candidate.length > (best?.length ?? 0))
       best = locale
   }
+
   return best
 }
 
@@ -34,6 +38,7 @@ export function stripLocalePrefix(path: string, locales: string[]): { locale: st
     if (locale)
       return { locale, path: path.slice(segment.length + 1) || '/' }
   }
+
   return { locale: null, path }
 }
 
@@ -44,6 +49,7 @@ export function localizePath(path: string, locale: string, defaultLocale: string
     return `/${locale}/`
   if (path === '/404.html')
     return `/${locale}/404.html`
+
   return `/${locale}${path}`
 }
 
@@ -90,6 +96,7 @@ export function createLocaleSwitchResponse(
   if (referer) {
     try {
       const ref = new URL(referer)
+
       if (hosts.has(ref.host) && !ref.pathname.startsWith('/locale/')) {
         const stripped = stripLocalePrefix(ref.pathname, config.locales)
         const candidate = stripped.path || '/'

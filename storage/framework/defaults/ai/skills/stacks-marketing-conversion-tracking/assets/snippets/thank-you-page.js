@@ -33,11 +33,14 @@
     try {
       var perf = window.performance;
       if (!perf) return false;
+
       var entries = typeof perf.getEntriesByType === 'function' ?
         perf.getEntriesByType('navigation') : null;
+
       if (entries && entries.length && entries[0].type) {
         return entries[0].type === 'reload' || entries[0].type === 'back_forward';
       }
+
       if (perf.navigation) {
         return perf.navigation.type === 1 || perf.navigation.type === 2;
       }
@@ -47,10 +50,12 @@
 
   function matches(path) {
     var p = String(path || '').toLowerCase();
+
     for (var i = 0; i < THANK_YOU_PATHS.length; i++) {
       var want = String(THANK_YOU_PATHS[i] || '').toLowerCase();
       if (want && p.indexOf(want) === 0) return want;
     }
+
     return null;
   }
 
@@ -67,6 +72,7 @@
       // a second conversion for the same lead; the browser's navigation type
       // tells those apart from a new arrival.
       if (!COUNT_EVERY_VIEW && fired[path]) return;
+
       fired[path] = true;
       if (!COUNT_EVERY_VIEW && pageLoad === true && isRepeatPageLoad()) return;
 
@@ -87,6 +93,7 @@
   function wrapHistory(method) {
     var original = window.history[method];
     if (typeof original !== 'function') return;
+
     window.history[method] = function () {
       var result = original.apply(this, arguments);
       try { setTimeout(check, 0); } catch (e) { /* ignore */ }
@@ -100,6 +107,7 @@
   // without pageLoad and count the repeat visit.
   try {
     var initialPath = window.location.pathname;
+
     if (!COUNT_EVERY_VIEW && matches(initialPath) && isRepeatPageLoad()) {
       fired[initialPath] = true;
     }

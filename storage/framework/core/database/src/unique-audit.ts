@@ -61,6 +61,7 @@ export async function getDeclaredUniques(): Promise<DeclaredUnique[]> {
   const collect = async (files: string[], isDefault: boolean): Promise<void> => {
     for (const modelFile of files) {
       let model: Model
+
       try {
         model = (await import(modelFile)).default as Model
       }
@@ -69,18 +70,21 @@ export async function getDeclaredUniques(): Promise<DeclaredUnique[]> {
         // crash the whole audit — skip and move on, same as fk-audit.
         continue
       }
+
       if (!model || typeof model !== 'object') continue
 
       const table = (model.table as string) || plural(snakeCase((model.name as string) || ''))
       const tableLower = table.toLowerCase()
       if (isDefault && (userOwnedTables.has(tableLower) || disabledTables.has(tableLower)))
         continue
+
       if (!isDefault)
         userOwnedTables.add(tableLower)
 
       const modelName = (model.name as string) || ''
 
       const attributes = (model as { attributes?: Record<string, { unique?: boolean }> }).attributes
+
       if (attributes && typeof attributes === 'object') {
         for (const [field, attr] of Object.entries(attributes)) {
           if (attr && typeof attr === 'object' && attr.unique === true) {
@@ -95,6 +99,7 @@ export async function getDeclaredUniques(): Promise<DeclaredUnique[]> {
       }
 
       const indexes = (model as { indexes?: Array<{ name?: string, columns?: string[], unique?: boolean }> }).indexes
+
       if (Array.isArray(indexes)) {
         for (const index of indexes) {
           if (index && index.unique === true && Array.isArray(index.columns) && index.columns.length > 0) {
@@ -162,6 +167,7 @@ export async function auditUniqueIndexes(dialect?: Dialect): Promise<UniqueAudit
   // Per-table set of live unique column-sets (each as a sorted,
   // lower-cased, comma-joined key) for O(1) membership testing.
   const liveByTable = new Map<string, Set<string>>()
+
   for (const idx of live) {
     const t = idx.table.toLowerCase()
     const key = columnSetKey(idx.columns)
@@ -174,10 +180,12 @@ export async function auditUniqueIndexes(dialect?: Dialect): Promise<UniqueAudit
 
   for (const decl of declared) {
     const t = decl.table.toLowerCase()
+
     if (!liveTables.has(t)) {
       skippedTables.add(decl.table)
       continue
     }
+
     const key = columnSetKey(decl.columns)
     if (!(liveByTable.get(t)?.has(key) ?? false))
       missing.push(decl)
@@ -198,6 +206,7 @@ interface UnsafeExecutableDb {
 async function getLiveTables(dialect: Dialect): Promise<Set<string>> {
   const { db } = await import('./utils')
   let rows: unknown[] = []
+
   if (dialect === 'sqlite') {
     const r = await db.unsafe(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).execute()
     rows = (Array.isArray(r) ? r : []).map((x: Record<string, unknown>) => x.name)
@@ -210,6 +219,7 @@ async function getLiveTables(dialect: Dialect): Promise<Set<string>> {
     const r = await db.unsafe(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'`).execute()
     rows = (Array.isArray(r) ? r : []).map((x: Record<string, unknown>) => x.name ?? x.tablename)
   }
+
   return new Set(rows.filter((n): n is string => typeof n === 'string' && n.length > 0).map(n => n.toLowerCase()))
 }
 
@@ -232,15 +242,19 @@ async function getSqliteLiveUniques(db: UnsafeExecutableDb): Promise<LiveUniqueI
   const tables = await db.unsafe(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).execute()
   const rows = Array.isArray(tables) ? tables : []
   const out: LiveUniqueIndex[] = []
+
   for (const row of rows) {
     const table = (row as { name?: string }).name
     if (!table) continue
     // Identifier injection guard — only allow alphanumerics + underscore.
     if (!/^[a-z_]\w*$/i.test(table)) continue
+
     const indexRows = await db.unsafe('SELECT name, "unique" FROM pragma_index_list(?)', [table]).execute()
+
     for (const idx of (Array.isArray(indexRows) ? indexRows : [])) {
       const r = idx as { name?: string, unique?: number }
       if (Number(r.unique) !== 1 || !r.name) continue
+
       const colRows = await db.unsafe('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [r.name]).execute()
       const columns = (Array.isArray(colRows) ? colRows : [])
         .map((c: Record<string, unknown>) => String(c.name ?? ''))
@@ -249,6 +263,7 @@ async function getSqliteLiveUniques(db: UnsafeExecutableDb): Promise<LiveUniqueI
         out.push({ table, name: r.name, columns })
     }
   }
+
   return out
 }
 
@@ -304,13 +319,16 @@ function groupIndexRows(
   pick: (row: Record<string, unknown>) => { table: string, name: string, column: string },
 ): LiveUniqueIndex[] {
   const map = new Map<string, LiveUniqueIndex>()
+
   for (const row of rows) {
     const { table, name, column } = pick(row)
     if (!table || !name || !column) continue
+
     const key = `${table} ${name}`
     const existing = map.get(key)
     if (existing) existing.columns.push(column)
     else map.set(key, { table, name, columns: [column] })
   }
+
   return [...map.values()]
 }

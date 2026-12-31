@@ -128,6 +128,7 @@ export class StacksMailDriver extends BaseEmailDriver {
           const res = await smtp.send(message, options)
           return { ...res, provider: this.name }
         }
+
         return this.handleError(new Error('STACKS_MAIL_API_URL is not configured for stacks-mail driver.'), message)
       }
 
@@ -140,6 +141,7 @@ export class StacksMailDriver extends BaseEmailDriver {
 
       let html = message.html
       let text = message.text
+
       if (message.template && (!html || !text)) {
         const rendered = await templateByName(message.template, options)
         if (!html) html = rendered.html
@@ -149,6 +151,7 @@ export class StacksMailDriver extends BaseEmailDriver {
       const body = this.payload(message, html, text)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
+
       try {
         const fetcher = this.options.fetch ?? fetch
         const headers: Record<string, string> = {

@@ -19,16 +19,20 @@ export interface EventListenerEntry {
 function collectFiles(dir: string, extensions: readonly string[]): string[] {
   if (!existsSync(dir))
     return []
+
   const out: string[] = []
+
   for (const name of readdirSync(dir)) {
     const full = join(dir, name)
     let st
+
     try {
       st = statSync(full)
     }
     catch {
       continue
     }
+
     if (st.isDirectory()) {
       out.push(...collectFiles(full, extensions))
     }
@@ -36,6 +40,7 @@ function collectFiles(dir: string, extensions: readonly string[]): string[] {
       out.push(full)
     }
   }
+
   return out
 }
 
@@ -45,22 +50,26 @@ function findNamedListenerFile(base: string, name: string): string | null {
     join(base, 'app', 'Listeners'),
     join(base, 'app', 'Actions'),
   ]
+
   for (const root of roots) {
     for (const ext of ['.ts', '.js']) {
       const direct = join(root, `${clean}${ext}`)
       if (existsSync(direct))
         return direct
     }
+
     const nested = collectFiles(root, ['.ts', '.js']).find(file => basename(file, extname(file)) === clean)
     if (nested)
       return nested
   }
+
   return null
 }
 
 function extractQueueMetadata(exported: unknown): { shouldQueue: boolean, queue?: string, delay?: number, tries?: number } {
   if (!exported || typeof exported !== 'object')
     return { shouldQueue: false }
+
   const obj = exported as Record<string, unknown>
   return {
     shouldQueue: obj.shouldQueue === true,
@@ -87,15 +96,19 @@ export async function inspectAppEvents(options: { base?: string, event?: string 
     try {
       const mod = await import(`${eventsFile}?t=${Date.now()}`)
       const map = (mod?.default ?? mod) as Record<string, unknown>
+
       if (map && typeof map === 'object') {
         for (const [eventName, rawListeners] of Object.entries(map)) {
           const list = Array.isArray(rawListeners) ? rawListeners : [rawListeners]
+
           for (const rawName of list) {
             if (typeof rawName !== 'string' || !rawName.trim())
               continue
+
             const listenerName = rawName.trim()
             const resolvedPath = findNamedListenerFile(base, listenerName)
             let queueMeta: { shouldQueue: boolean, queue?: string, delay?: number, tries?: number } = { shouldQueue: false }
+
             if (resolvedPath) {
               try {
                 const lmod = await import(`${resolvedPath}?t=${Date.now()}`)
@@ -105,6 +118,7 @@ export async function inspectAppEvents(options: { base?: string, event?: string 
                 // Keep defaults when listener cannot be imported cleanly
               }
             }
+
             const relFile = resolvedPath ? relative(base, resolvedPath) : relative(base, eventsFile)
             const key = `${eventName}\0${resolvedPath ?? listenerName}`
             byKey.set(key, {
@@ -125,12 +139,14 @@ export async function inspectAppEvents(options: { base?: string, event?: string 
 
   // 2. Inspect `app/Listeners/**` for `defineListener` / `{ listensTo, handle }` modules
   const listenersDir = join(base, 'app', 'Listeners')
+
   for (const filepath of collectFiles(listenersDir, ['.ts', '.js'])) {
     try {
       const mod = await import(`${filepath}?t=${Date.now()}`)
       const exported = mod?.default ?? mod
       if (!exported || typeof exported !== 'object' || typeof exported === 'function')
         continue
+
       const obj = exported as Record<string, unknown>
       if ((typeof obj.listensTo !== 'string' && !Array.isArray(obj.listensTo)) || typeof obj.handle !== 'function')
         continue
@@ -147,6 +163,7 @@ export async function inspectAppEvents(options: { base?: string, event?: string 
       for (const eventName of eventNames) {
         const key = `${eventName}\0${filepath}`
         const existing = byKey.get(key)
+
         if (existing) {
           existing.source = 'Events.ts + Listeners/'
           existing.shouldQueue = existing.shouldQueue || queueMeta.shouldQueue
@@ -173,6 +190,7 @@ export async function inspectAppEvents(options: { base?: string, event?: string 
   let entries = [...byKey.values()]
 
   const filterEvent = options.event?.trim().toLowerCase()
+
   if (filterEvent) {
     entries = entries.filter(e => e.event.toLowerCase().includes(filterEvent))
   }

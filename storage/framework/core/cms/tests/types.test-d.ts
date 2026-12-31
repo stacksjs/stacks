@@ -22,6 +22,7 @@ type _PreviewReason = Expect<Equal<PreviewTokenFailureReason, 'missing-secret' |
 
 // Discriminated PreviewTokenVerificationResult
 declare const previewRes: PreviewTokenVerificationResult
+
 if (previewRes.valid) {
   const _id: number = previewRes.payload.id
   const _noReason: undefined = previewRes.reason
@@ -35,6 +36,7 @@ else {
 
 // Discriminated ValidateBlocksResult and generic PageBlock<TType, TProps>
 declare const blocksRes: ValidateBlocksResult
+
 if (blocksRes.ok) {
   const _blocks: PageBlock[] = blocksRes.blocks
   const _noErrs: undefined = blocksRes.errors

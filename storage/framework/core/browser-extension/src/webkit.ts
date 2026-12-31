@@ -260,8 +260,10 @@ export function urlFilterToWebKitRegex(filter: string): string {
     return `${prefix}${escapeRegex(pattern.slice(0, -1))}[:/]`
 
   let body = ''
+
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index] as string
+
     if (char === '*') {
       body += '.*'
     }
@@ -294,10 +296,13 @@ export function isWebKitRegex(pattern: string): boolean {
   // eslint-disable-next-line no-control-regex
   if (/[^\x00-\x7F]/.test(pattern))
     return false
+
   let inClass = false
   let parenDepth = 0
+
   for (let index = 0; index < pattern.length; index++) {
     const char = pattern[index]
+
     if (char === '\\') {
       const next = pattern[index + 1]
       if (!next)
@@ -305,23 +310,29 @@ export function isWebKitRegex(pattern: string): boolean {
       // Only escaped literals: no \d, \w, \b, back-references and the like.
       if (/[0-9a-zA-Z]/.test(next))
         return false
+
       index++
       continue
     }
+
     if (inClass) {
       if (char === ']')
         inClass = false
       continue
     }
+
     if (char === '[') {
       inClass = true
       continue
     }
+
     if (char === '|' || char === '{' || char === '}')
       return false
+
     if (char === '(') {
       if (pattern[index + 1] === '?')
         return false
+
       parenDepth++
     }
     else if (char === ')') {
@@ -330,6 +341,7 @@ export function isWebKitRegex(pattern: string): boolean {
         return false
     }
   }
+
   return !inClass && parenDepth === 0
 }
 
@@ -350,32 +362,39 @@ function peek(cursor: RegexCursor): string | undefined {
 
 function product(left: string[], right: string[]): string[] {
   const out: string[] = []
+
   for (const a of left) {
     for (const b of right)
       out.push(a + b)
   }
+
   if (out.length > MAX_EXPANSIONS)
     throw new WebKitUnsupportedError(`regexFilter expands to more than ${MAX_EXPANSIONS} alternatives`)
+
   return out
 }
 
 function parseAlternation(cursor: RegexCursor): string[] {
   const options = [...parseSequence(cursor)]
+
   while (peek(cursor) === '|') {
     cursor.index++
     options.push(...parseSequence(cursor))
     if (options.length > MAX_EXPANSIONS)
       throw new WebKitUnsupportedError(`regexFilter expands to more than ${MAX_EXPANSIONS} alternatives`)
   }
+
   return options
 }
 
 function parseSequence(cursor: RegexCursor): string[] {
   let options = ['']
+
   while (cursor.index < cursor.source.length && peek(cursor) !== '|' && peek(cursor) !== ')') {
     const atom = parseAtom(cursor)
     options = product(options, applyQuantifier(cursor, atom))
   }
+
   return options
 }
 
@@ -389,16 +408,20 @@ function parseClass(cursor: RegexCursor): string {
   // cursor sits on `[`
   let out = '['
   cursor.index++
+
   if (peek(cursor) === '^') {
     out += '^'
     cursor.index++
   }
+
   if (peek(cursor) === ']') {
     out += '\\]'
     cursor.index++
   }
+
   while (cursor.index < cursor.source.length && peek(cursor) !== ']') {
     const char = peek(cursor) as string
+
     if (char === '\\') {
       const next = cursor.source[cursor.index + 1] ?? ''
       cursor.index += 2
@@ -412,13 +435,17 @@ function parseClass(cursor: RegexCursor): string {
         out += `\\${next}`
       continue
     }
+
     if (char === '[' && cursor.source[cursor.index + 1] === ':')
       throw new WebKitUnsupportedError('regexFilter uses a POSIX character class')
+
     out += char
     cursor.index++
   }
+
   if (peek(cursor) !== ']')
     throw new WebKitUnsupportedError('regexFilter has an unterminated character class')
+
   cursor.index++
   return `${out}]`
 }
@@ -428,15 +455,18 @@ function parseAtom(cursor: RegexCursor): Atom {
 
   if (char === '(') {
     cursor.index++
+
     if (peek(cursor) === '?') {
       if (cursor.source[cursor.index + 1] === ':')
         cursor.index += 2
       else
         throw new WebKitUnsupportedError('regexFilter uses a lookaround, named group or inline flag')
     }
+
     const inner = parseAlternation(cursor)
     if (peek(cursor) !== ')')
       throw new WebKitUnsupportedError('regexFilter has an unbalanced group')
+
     cursor.index++
     return { options: inner.map(option => `(${option})`), quantifiable: true }
   }
@@ -448,6 +478,7 @@ function parseAtom(cursor: RegexCursor): Atom {
     const next = cursor.source[cursor.index + 1]
     if (!next)
       throw new WebKitUnsupportedError('regexFilter has a trailing backslash')
+
     cursor.index += 2
     if (next === 'd')
       return { options: ['[0-9]'], quantifiable: true }
@@ -457,6 +488,7 @@ function parseAtom(cursor: RegexCursor): Atom {
       return { options: ['/'], quantifiable: true }
     if (/[a-zA-Z0-9]/.test(next))
       throw new WebKitUnsupportedError(`regexFilter uses \\${next}, which WebKit does not support`)
+
     return { options: [`\\${next}`], quantifiable: true }
   }
 
@@ -479,10 +511,12 @@ function applyQuantifier(cursor: RegexCursor, atom: Atom): string[] {
 
   let min: number
   let max: number | undefined
+
   if (char === '{') {
     const match = /^\{(\d+)(,(\d*))?\}/.exec(cursor.source.slice(cursor.index))
     if (!match)
       throw new WebKitUnsupportedError('regexFilter has a malformed {n,m} repetition')
+
     cursor.index += match[0].length
     min = Number(match[1])
     max = match[2] === undefined ? min : match[3] ? Number(match[3]) : undefined
@@ -503,16 +537,20 @@ function applyQuantifier(cursor: RegexCursor, atom: Atom): string[] {
     const unit = atom.options[0] as string
     if (char !== '{')
       return [`${unit}${char}`]
+
     const required = unit.repeat(min)
     if (max === undefined)
       return [`${required}${unit}*`]
+
     return [`${required}${`${unit}?`.repeat(max - min)}`]
   }
 
   // Alternatives cannot carry * or + without alternation; finite counts expand.
   if (max === undefined)
     throw new WebKitUnsupportedError('regexFilter repeats an alternation without bound')
+
   let options: string[] = []
+
   for (let count = min; count <= max; count++) {
     let repeated = ['']
     for (let n = 0; n < count; n++)
@@ -521,6 +559,7 @@ function applyQuantifier(cursor: RegexCursor, atom: Atom): string[] {
     if (options.length > MAX_EXPANSIONS)
       throw new WebKitUnsupportedError(`regexFilter expands to more than ${MAX_EXPANSIONS} alternatives`)
   }
+
   options = [...new Set(options)]
   return options
 }
@@ -536,11 +575,14 @@ export function regexFilterToWebKit(regex: string): string[] {
   const options = parseAlternation(cursor)
   if (cursor.index !== regex.length)
     throw new WebKitUnsupportedError('regexFilter has an unbalanced group')
+
   const patterns = [...new Set(options.map(option => option || '.*'))]
+
   for (const pattern of patterns) {
     if (!isWebKitRegex(pattern))
       throw new WebKitUnsupportedError('regexFilter cannot be expressed in WebKit\'s regex subset')
   }
+
   return patterns
 }
 
@@ -550,6 +592,7 @@ function normalizeDomain(domain: string): string {
   // eslint-disable-next-line no-control-regex
   if (!/[^\x00-\x7F]/.test(bare))
     return bare
+
   try {
     return new URL(`http://${bare}/`).hostname
   }
@@ -577,12 +620,15 @@ function domainCondition(included: string[], excluded: string[], what: string): 
       return null
     if (exclude.some(ex => include.some(domain => isUnder(ex, domain))))
       throw new WebKitUnsupportedError(`${what} excluded under an included domain`)
+
     return { 'if-domain': include.map(domain => `*${domain}`) }
   }
+
   if (include.length)
     return { 'if-domain': include.map(domain => `*${domain}`) }
   if (exclude.length)
     return { 'unless-domain': exclude.map(domain => `*${domain}`) }
+
   return {}
 }
 
@@ -617,15 +663,19 @@ function resourceVariants(condition: DnrCondition, approximate: (reason: string)
   if (main && frame) {
     if (ALL_WEBKIT_SUBRESOURCE_TYPES.every(type => sub.includes(type)))
       return [{}]
+
     sub.push('document', 'svg-document', 'popup')
   }
+
   if (sub.length)
     variants.push({ types: sub })
+
   if (main && !frame) {
     variants.push({ types: ['document', 'svg-document'], loadContext: ['top-frame'] })
     // A window.open or target=_blank load is a `popup` to WebKit, a main_frame to DNR.
     variants.push({ types: ['popup'] })
   }
+
   if (frame && !main)
     variants.push({ types: ['document', 'svg-document'], loadContext: ['child-frame'] })
   return variants
@@ -650,6 +700,7 @@ function urlPatterns(condition: DnrCondition, approximate: (reason: string) => v
   if (condition.regexFilter !== undefined) {
     if (requestDomains.length)
       throw new WebKitUnsupportedError('regexFilter combined with requestDomains')
+
     return regexFilterToWebKit(condition.regexFilter)
   }
 
@@ -660,12 +711,15 @@ function urlPatterns(condition: DnrCondition, approximate: (reason: string) => v
       return [pattern]
 
     const leading = leadingHostOfFilter(filter)
+
     if (leading) {
       // `||ads.example.com/x` with requestDomains [example.com]: the filter already implies it.
       if (requestDomains.some(domain => isUnder(leading, domain)))
         return [pattern]
+
       throw new WebKitUnsupportedError('a ||host urlFilter outside its requestDomains')
     }
+
     if (filter.startsWith('|'))
       throw new WebKitUnsupportedError('a |-anchored urlFilter combined with requestDomains')
     // An unanchored filter must match after the host here, never inside it.
@@ -675,6 +729,7 @@ function urlPatterns(condition: DnrCondition, approximate: (reason: string) => v
 
   if (requestDomains.length)
     return requestDomains.map(hostToWebKitRegex)
+
   return ['.*']
 }
 
@@ -704,12 +759,15 @@ function convertAllowAllRequests(rule: DnrRule, approximated: string[]): RankedW
     throw new WebKitUnsupportedError('allowAllRequests with a regexFilter')
 
   const pages = (condition.requestDomains ?? []).map(normalizeDomain)
+
   if (condition.urlFilter) {
     const host = hostOfFilter(condition.urlFilter)
     if (!host)
       throw new WebKitUnsupportedError('allowAllRequests with a urlFilter that is not a bare ||host')
+
     pages.push(host)
   }
+
   const initiators = [...(condition.initiatorDomains ?? []), ...(condition.domains ?? [])]
   const domains = domainCondition(
     [...pages, ...initiators],
@@ -756,6 +814,7 @@ export function convertDnrRule(rule: DnrRule): DnrRuleConversion {
 
   let action: WebKitAction
   let rank: number
+
   if (type === 'block') {
     action = { type: 'block' }
     rank = 1
@@ -796,6 +855,7 @@ export function convertDnrRule(rule: DnrRule): DnrRuleConversion {
   const caseSensitive = condition.isUrlFilterCaseSensitive ? { 'url-filter-is-case-sensitive': true } : {}
 
   const rules: RankedWebKitRule[] = []
+
   for (const pattern of patterns) {
     for (const variant of variants) {
       const trigger: WebKitTrigger = {
@@ -809,6 +869,7 @@ export function convertDnrRule(rule: DnrRule): DnrRuleConversion {
       rules.push({ rule: { trigger, action }, priority: rule.priority ?? 1, rank, exception: action.type === 'ignore-previous-rules' })
     }
   }
+
   return { rules, approximated }
 }
 
@@ -824,23 +885,29 @@ export function cosmeticSelectorProblem(selector: string): string | null {
     return 'a selector containing CSS declarations'
   if (PROCEDURAL_PSEUDO.test(text))
     return 'a procedural (adblock-only) pseudo-class'
+
   const stack: string[] = []
   let quote = ''
+
   for (let index = 0; index < text.length; index++) {
     const char = text[index] as string
+
     if (quote) {
       if (char === '\\') {
         index++
         continue
       }
+
       if (char === quote)
         quote = ''
       continue
     }
+
     if (char === '\\') {
       index++
       continue
     }
+
     if (char === '"' || char === '\'') {
       quote = char
     }
@@ -852,8 +919,10 @@ export function cosmeticSelectorProblem(selector: string): string | null {
         return 'a selector with unbalanced brackets'
     }
   }
+
   if (stack.length !== 0 || quote)
     return 'a selector with unbalanced brackets or quotes'
+
   return null
 }
 
@@ -881,6 +950,7 @@ export function webkitListVersion(rules: WebKitRule[]): string {
 function safeId(id: string): string {
   if (!/^[\w.-]+$/.test(id))
     throw new Error(`[browser-extension] WebKit list id "${id}" may only contain letters, digits, '.', '_' and '-'`)
+
   return id
 }
 
@@ -915,6 +985,7 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
   const max = options.maxRulesPerList ?? 50_000
   if (!Number.isInteger(max) || max < 1 || max > WEBKIT_MAX_RULES_PER_LIST)
     throw new Error(`[browser-extension] maxRulesPerList must be an integer from 1 to ${WEBKIT_MAX_RULES_PER_LIST}`)
+
   const perRule = options.selectorsPerRule ?? 100
   if (!Number.isInteger(perRule) || perRule < 1)
     throw new Error('[browser-extension] selectorsPerRule must be a positive integer')
@@ -930,11 +1001,14 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
     const id = safeId(group.id)
     if (seen.has(id))
       throw new Error(`[browser-extension] two WebKit rule groups are both named "${id}"`)
+
     seen.add(id)
 
     const network: OrderedRule[] = []
+
     for (const rule of group.dnr ?? []) {
       input++
+
       try {
         const result = convertDnrRule(rule)
         for (const reason of result.approximated)
@@ -946,11 +1020,13 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
       catch (error) {
         if (!(error instanceof WebKitUnsupportedError))
           throw error
+
         unsupported.add(error.message, rule.id)
       }
     }
 
     const cosmetic: OrderedRule[] = []
+
     for (const [index, entry] of (group.cosmetic ?? []).entries()) {
       input++
       const example = `${id}#${index}`
@@ -962,20 +1038,25 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
       })
       if (!selectors.length)
         continue
+
       let domains: ReturnType<typeof domainCondition>
+
       try {
         domains = domainCondition(entry.domains ?? [], entry.excludedDomains ?? [], 'cosmetic page')
       }
       catch (error) {
         if (!(error instanceof WebKitUnsupportedError))
           throw error
+
         unsupported.add(`cosmetic: ${error.message}`, example)
         continue
       }
+
       if (domains === null) {
         unsupported.add('cosmetic: every included domain is also excluded', example)
         continue
       }
+
       for (const part of chunk(selectors, perRule)) {
         cosmetic.push({
           rule: { trigger: { 'url-filter': '.*', ...domains }, action: { type: 'css-display-none', selector: part.join(', ') } },
@@ -999,9 +1080,11 @@ export function buildWebKitLists(groups: WebKitRuleGroup[], options: WebKitListO
   const emit = (id: string, kind: WebKitRuleList['kind'], enabled: boolean, ordinary: OrderedRule[], exceptions: OrderedRule[]): void => {
     if (!ordinary.length)
       return
+
     const room = max - exceptions.length
     if (room < 1)
       throw new Error(`[browser-extension] group "${id}" needs ${exceptions.length} exception rules in every list, which leaves no room under maxRulesPerList (${max})`)
+
     chunk(ordinary, room).forEach((part, index) => {
       const rules = [...part, ...exceptions].sort(byPrecedence).map(entry => entry.rule)
       lists.push({ id: index ? `${id}-${index + 1}` : id, version: webkitListVersion(rules), group: id, kind, enabled, rules })

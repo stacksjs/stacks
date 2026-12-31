@@ -41,9 +41,11 @@ export function useStorage<T>(
 
   // Read initial value from storage
   let initialValue = defaultValue
+
   if (store) {
     try {
       const raw = store.getItem(key)
+
       if (raw !== null) {
         initialValue = serializer.read(raw)
       }
@@ -58,6 +60,7 @@ export function useStorage<T>(
   // Persist changes to storage
   watch(data, (val) => {
     if (!store) return
+
     try {
       if (val === null || val === undefined) {
         store.removeItem(key)
@@ -75,6 +78,7 @@ export function useStorage<T>(
       // silently and leave the ref in inconsistent state.
       const name = (err as { name?: string })?.name ?? ''
       const msg = (err as { message?: string })?.message ?? String(err)
+
       if (name === 'QuotaExceededError' || /quota/i.test(msg)) {
         // eslint-disable-next-line no-console
         console.warn(`[useStorage] ${key}: storage quota exceeded - value not persisted.`)
@@ -90,6 +94,7 @@ export function useStorage<T>(
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const onStorageChange = (e: StorageEvent) => {
       if (e.key !== key || e.storageArea !== store) return
+
       if (e.newValue === null) {
         data.value = defaultValue
       }
@@ -104,6 +109,7 @@ export function useStorage<T>(
     }
 
     window.addEventListener('storage', onStorageChange)
+
     try {
       onUnmounted(() => window.removeEventListener('storage', onStorageChange))
     }

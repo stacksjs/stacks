@@ -31,7 +31,9 @@ function isBlockedImageHost(hostname: string): boolean {
   if (!host) return true
   if (host === 'localhost' || host === '::1' || host === '::' || host === 'metadata.google.internal' || host === 'metadata' || host.endsWith('.internal'))
     return true
+
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+
   if (ipv4) {
     const a = Number(ipv4[1])
     const b = Number(ipv4[2])
@@ -40,36 +42,46 @@ function isBlockedImageHost(hostname: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true
     if (a === 192 && b === 168) return true
     if (a === 100 && b >= 64 && b <= 127) return true
+
     return false
   }
+
   if (host.includes(':')) {
     if (host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') || host.startsWith('feb')
       || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('::ffff:') || host.startsWith('64:ff9b:'))
       return true
   }
+
   return false
 }
 
 export function validateImageUrl(url: string): string {
   const trimmed = url.trim()
+
   if (trimmed.startsWith('data:')) {
     if (!IMAGE_DATA_URI_RE.test(trimmed))
       throw new Error('Invalid image data URI: expected data:image/<type>;base64,<data>')
+
     return trimmed
   }
+
   let parsed: URL
+
   try {
     parsed = new URL(trimmed)
   }
   catch {
     throw new Error(`Invalid image URL: ${trimmed}`)
   }
+
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new Error(`Unsupported image URL protocol "${parsed.protocol}": only https:, http:, and data:image/* URIs are allowed`)
   }
+
   if (isBlockedImageHost(parsed.hostname)) {
     throw new Error(`Blocked image URL targeting private or metadata address: ${parsed.hostname}`)
   }
+
   return trimmed
 }
 
@@ -81,18 +93,22 @@ export function validateImageUrl(url: string): string {
  */
 function toOpenAIContent(block: AIMessageContent): unknown {
   if (block.type === 'text') return { type: 'text', text: block.text ?? '' }
+
   if (block.type === 'image_url' && block.image_url) {
     return {
       type: 'image_url',
       image_url: { ...block.image_url, url: validateImageUrl(block.image_url.url) },
     }
   }
+
   if (block.type === 'image' && block.source) {
     const source = block.source as { type: string, media_type?: string, data?: string, url?: string }
+
     if (source.type === 'base64' && source.media_type && source.data) {
       const dataUri = `data:${source.media_type};base64,${source.data}`
       return { type: 'image_url', image_url: { url: validateImageUrl(dataUri) } }
     }
+
     if (source.type === 'url' && typeof source.url === 'string') {
       const safeUrl = validateImageUrl(source.url)
       return { type: 'image_url', image_url: { url: safeUrl } }
@@ -111,6 +127,7 @@ function toAnthropicContent(block: AIMessageContent): unknown {
   if (block.type === 'text') return { type: 'text', text: block.text ?? '' }
   if (block.type === 'tool_call' && block.toolCall)
     return { type: 'tool_use', id: block.toolCall.id, name: block.toolCall.name, input: block.toolCall.arguments }
+
   if (block.type === 'tool_result' && block.toolResult) {
     return {
       type: 'tool_result',
@@ -119,6 +136,7 @@ function toAnthropicContent(block: AIMessageContent): unknown {
       ...(block.toolResult.isError ? { is_error: true } : {}),
     }
   }
+
   if (block.type === 'image' && block.source) {
     const source = block.source as { type: string, url?: string }
     if (source.type === 'url' && typeof source.url === 'string') {
@@ -127,8 +145,10 @@ function toAnthropicContent(block: AIMessageContent): unknown {
         source: { ...source, url: validateImageUrl(source.url) },
       }
     }
+
     return { type: 'image', source: block.source }
   }
+
   if (block.type === 'image_url' && block.image_url) {
     const url = validateImageUrl(block.image_url.url)
     // data: URIs unwrap to Anthropic's base64 source shape.
@@ -142,6 +162,7 @@ function toAnthropicContent(block: AIMessageContent): unknown {
     // Non-data URL — pass through as the url source variant (Claude 3.5+).
     return { type: 'image', source: { type: 'url', url } }
   }
+
   return block
 }
 
@@ -156,6 +177,7 @@ export function normalizeMessagesForProvider(
 ): AIMessage[] {
   return messages.map((msg) => {
     if (typeof msg.content === 'string') return msg
+
     const mapper = provider === 'openai' ? toOpenAIContent : toAnthropicContent
     return {
       role: msg.role,
@@ -183,6 +205,7 @@ export function buildMessageWithImages(
   images: Array<{ url?: string, dataBase64?: string, mediaType?: string, detail?: 'auto' | 'low' | 'high' }>,
 ): AIMessageContent[] {
   const blocks: AIMessageContent[] = []
+
   for (const img of images) {
     if (img.dataBase64 && img.mediaType) {
       blocks.push({
@@ -197,6 +220,7 @@ export function buildMessageWithImages(
       })
     }
   }
+
   blocks.push({ type: 'text', text: command })
   return blocks
 }

@@ -98,11 +98,13 @@ export function resolveCanonicalAppIcon(
     const raw = candidate.value?.trim()
     if (!raw)
       continue
+
     const resolved = projectFile(raw, root)
     if (!existsSync(resolved))
       continue
     if (!isWebDerivableIcon(resolved))
       continue
+
     return {
       path: resolved,
       relativePath: normalizedRelative(root, resolved),
@@ -150,6 +152,7 @@ async function withRasterIconSource<T>(sourcePath: string, fn: (rasterPath: stri
     return await fn(sourcePath)
 
   const scratch = mkdtempSync(join(tmpdir(), 'stacks-svg-icon-'))
+
   try {
     const svg = parseSVG(readFileSync(sourcePath, 'utf8'))
     const frame = rasterize(svg, { width: 1024, height: 1024 })
@@ -196,6 +199,7 @@ export async function syncWebFavicons(
 ): Promise<SyncWebFaviconsResult> {
   const explicit = options.source ?? options.images?.appIcons?.source
   let resolved: ResolvedCanonicalAppIcon | null
+
   if (explicit) {
     const path = requireProjectFile(explicit, root, 'App icon source')
     resolved = { path, relativePath: normalizedRelative(root, path), origin: 'appIcons' }
@@ -207,6 +211,7 @@ export async function syncWebFavicons(
   if (!resolved) {
     if (options.allowMissing)
       return { source: null, favicons: [] }
+
     throw new Error(
       '[image] No canonical app icon found to derive web favicons. Set `images.appIcons.source`, `desktop.macos.icon`, `desktop.webview.icon`, `mobile.ios.appIcon`, or add `resources/desktop/icon.png`.',
     )
@@ -231,6 +236,7 @@ export async function syncWebFavicons(
 
   let svgPath: string | undefined
   const writeSvg = options.svg ?? options.images?.appIcons?.svg ?? true
+
   if (writeSvg) {
     svgPath = join(outDir, 'favicon.svg')
     writeFileSync(svgPath, await renderFaviconSvg(resolved.path, { trim }))
@@ -275,6 +281,7 @@ export async function validateWebFavicons(
 ): Promise<ValidateWebFaviconsResult> {
   const explicit = options.source ?? options.images?.appIcons?.source
   let source: ResolvedCanonicalAppIcon | null = null
+
   if (explicit) {
     const resolved = projectFile(explicit, root)
     if (existsSync(resolved) && isWebDerivableIcon(resolved))
@@ -310,6 +317,7 @@ export async function validateWebFavicons(
 
   const hasIco = existsSync(icoPath)
   const hasTouch = existsSync(touchPath)
+
   if (!hasIco) {
     issues.push({
       file: normalizedRelative(root, icoPath),
@@ -317,6 +325,7 @@ export async function validateWebFavicons(
       message: `Missing favicon.ico in ${normalizedRelative(root, outDir)} (expected from ${source.relativePath}).`,
     })
   }
+
   if (checkTouch && !hasTouch) {
     issues.push({
       file: normalizedRelative(root, touchPath),
@@ -327,6 +336,7 @@ export async function validateWebFavicons(
 
   if (hasIco || (checkTouch && hasTouch)) {
     const scratch = mkdtempSync(join(tmpdir(), 'stacks-favicon-verify-'))
+
     try {
       await withRasterIconSource(source.path, rasterPath =>
         generateFavicons(rasterPath, scratch, {
@@ -342,6 +352,7 @@ export async function validateWebFavicons(
           message: `${normalizedRelative(root, icoPath)} does not match canonical icon ${source.relativePath}. Regenerate with \`buddy generate:app-icons\`.`,
         })
       }
+
       if (checkTouch && hasTouch && fileSha256(touchPath) !== fileSha256(join(scratch, 'apple-touch-icon.png'))) {
         issues.push({
           file: normalizedRelative(root, touchPath),
@@ -366,6 +377,7 @@ export async function validateWebFavicons(
     else if (extname(source.path).toLowerCase() === '.svg') {
       const actual = readFileSync(svgPath, 'utf8').trim()
       const expected = readFileSync(source.path, 'utf8').trim()
+
       if (actual !== expected) {
         issues.push({
           file: normalizedRelative(root, svgPath),
@@ -378,6 +390,7 @@ export async function validateWebFavicons(
       const actualSvg = readFileSync(svgPath, 'utf8')
       const match = SVG_SOURCE_SHA_ATTR.exec(actualSvg)
       const expectedSha = fileSha256(source.path)
+
       if (!match) {
         issues.push({
           file: normalizedRelative(root, svgPath),
@@ -436,6 +449,7 @@ export async function generateAppIconSet(
 
   let favicons: FaviconResult[] = []
   let svgPath: string | undefined
+
   if (appIcons.favicon) {
     const faviconDir = projectFile(appIcons.faviconDir ?? 'public', root)
     favicons = await withRasterIconSource(resolvedSource, rasterPath =>

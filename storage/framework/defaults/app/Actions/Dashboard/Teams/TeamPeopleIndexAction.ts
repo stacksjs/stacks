@@ -16,6 +16,7 @@ export default new Action({
       return response.json({ message: 'Invalid team id.' }, 400)
 
     let team
+
     try {
       team = await db
         .selectFrom('teams')
@@ -26,6 +27,7 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'Team could not be loaded.', 'TeamPeopleIndexAction.team')
     }
+
     if (!team)
       return response.json({ message: 'Team not found.' }, 404)
 
@@ -33,6 +35,7 @@ export default new Action({
     // from `buddy migrate`; an app that has not migrated since upgrading still
     // lists its people, without it.
     let hasLastLogin = false
+
     try {
       hasLastLogin = await tableHasColumn('users', 'last_login_at')
     }

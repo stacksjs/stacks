@@ -93,6 +93,7 @@ function normalizeDurationMs(value: number | undefined, fallback: number): numbe
     return fallback
   if (!Number.isFinite(value) || value < 0)
     return fallback
+
   return value
 }
 
@@ -126,6 +127,7 @@ export function isFileBackedSqliteDatabase(database: Pick<SqliteDatabaseHandle, 
     return false
   if (/[?&]mode=memory(?:&|$)/i.test(filename))
     return false
+
   return true
 }
 
@@ -135,6 +137,7 @@ export function inspectSqliteDatabase(instance: unknown): SqliteDatabaseHandle |
   const database = sql?._wrapper?.database as Partial<SqliteDatabaseHandle> | undefined
   if (!database || typeof database.run !== 'function' || typeof database.inTransaction !== 'boolean')
     return undefined
+
   return database as SqliteDatabaseHandle
 }
 
@@ -143,6 +146,7 @@ function emitGuardEvent(event: SqliteTransactionGuardEvent): void {
     // eslint-disable-next-line no-console
     console.warn(event.message)
   }
+
   if (guardOptions.onEvent) {
     try {
       guardOptions.onEvent(event)
@@ -172,10 +176,12 @@ export function recoverLeakedSqliteTransaction(params: {
   durationMs?: number
   resetAfterRollback?: boolean
 }): boolean {
+
   clearStraySqliteTransaction()
 
   let rollbackError: unknown
   let rollbackSucceeded = false
+
   try {
     params.database.run('ROLLBACK')
     rollbackSucceeded = !params.database.inTransaction
@@ -232,6 +238,7 @@ export function recoverFailedSqliteCommit(params: {
   database: SqliteDatabaseHandle
   resetConnection: () => void
 }): boolean {
+
   if (params.database.inTransaction) {
     return recoverLeakedSqliteTransaction({
       kind: 'leaked-after-transaction',
@@ -292,6 +299,7 @@ export function checkStraySqliteTransaction(
     return false
 
   const now = Date.now()
+
   if (!strayTracker || strayTracker.instance !== instance || strayTracker.database !== database) {
     clearStraySqliteTransaction()
     const tracker: StrayTransactionTracker = { instance, database, since: now }
@@ -299,11 +307,13 @@ export function checkStraySqliteTransaction(
     const timer = setTimeout(() => {
       if (strayTracker !== tracker)
         return
+
       strayTracker = undefined
       if (!deps.isCurrentInstance(instance) || deps.isTransactionActive())
         return
       if (!database.inTransaction)
         return
+
       recoverLeakedSqliteTransaction({
         kind: 'stray-transaction-recovered',
         database,
@@ -338,6 +348,7 @@ export function startLongSqliteTransactionWatchdog(getQueuedCount: () => number)
   const warnMs = guardOptions.longTransactionWarnMs
   if (warnMs <= 0)
     return () => {}
+
   const startedAt = Date.now()
   const timer = setTimeout(() => {
     const durationMs = Date.now() - startedAt

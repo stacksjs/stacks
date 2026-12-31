@@ -14,5 +14,6 @@ import { DashboardFileError } from './file-manager'
 export function dashboardFileFailure(error: unknown, message: string, action: string): Response {
   if (error instanceof DashboardFileError)
     return response.json({ message: error.message, fields: error.fields }, error.status)
+
   return dashboardOperationalError(error, message, action)
 }

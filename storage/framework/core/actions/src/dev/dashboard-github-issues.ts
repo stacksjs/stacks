@@ -55,11 +55,13 @@ async function projectRepository(root: string): Promise<string | null> {
   let output: string
   let timeoutHandle: ReturnType<typeof setTimeout> | undefined
   let git: ReturnType<typeof Bun.spawn> | undefined
+
   try {
     git = Bun.spawn(['git', 'remote', '-v'], { cwd: root, stdout: 'pipe', stderr: 'ignore' })
     let timedOut = false
     timeoutHandle = setTimeout(() => {
       timedOut = true
+
       try {
         git?.kill('SIGKILL')
       }
@@ -69,6 +71,7 @@ async function projectRepository(root: string): Promise<string | null> {
     const [code, stdout] = await Promise.all([git.exited, new Response(git.stdout as ReadableStream).text()])
     if (timedOut || code !== 0)
       return null
+
     output = stdout
   }
   catch {
@@ -78,15 +81,19 @@ async function projectRepository(root: string): Promise<string | null> {
     if (timeoutHandle)
       clearTimeout(timeoutHandle)
   }
+
   const repositories = new Map<string, string>()
+
   for (const line of output.split('\n')) {
     const match = /^(\S+)\s+(\S+)\s+\(fetch\)$/.exec(line)
     if (!match)
       continue
+
     const repository = parseGitHubRemote(match[2])
     if (repository && ![repository.owner, repository.repo].some(part => part === '.' || part === '..'))
       repositories.set(match[1]!, `${repository.owner}/${repository.repo}`.toLowerCase())
   }
+
   return repositories.get('origin') ?? repositories.get('upstream') ?? repositories.values().next().value ?? null
 }
 
@@ -109,11 +116,13 @@ function issueError(response: Response, authenticated: boolean): string {
     return 'GitHub could not open this repository. Check that your account has access to its issues.'
   if (response.status === 410)
     return 'Issues are disabled for this repository.'
+
   return `GitHub returned HTTP ${response.status}.`
 }
 
 async function loadRepositoryIssues(repository: string, token: string | null, snapshot: IssuesSnapshot, fetcher?: typeof fetch, maxPages = DEFAULT_MAX_ISSUE_PAGES): Promise<void> {
   const seen = new Set<number>()
+
   try {
     for (let page = 1; page <= maxPages; page++) {
       const response = await githubRequest(
@@ -121,15 +130,19 @@ async function loadRepositoryIssues(repository: string, token: string | null, sn
         {},
         { token: token ?? undefined, anonymous: !token, retry: false, signal: AbortSignal.timeout(12_000), fetch: fetcher },
       )
+
       if (!response.ok) {
         await response.body?.cancel()
         snapshot.failures.push({ repository, message: issueError(response, Boolean(token)) })
         return
       }
+
       const pageIssues = await response.json() as GitHubIssue[]
+
       for (const issue of pageIssues) {
         if (issue.pull_request || seen.has(issue.number) || !Number.isSafeInteger(issue.number) || (issue.state !== 'open' && issue.state !== 'closed'))
           continue
+
         seen.add(issue.number)
         snapshot.issues.push({
           repository,
@@ -143,8 +156,10 @@ async function loadRepositoryIssues(repository: string, token: string | null, sn
           url: `https://github.com/${repository}/issues/${issue.number}`,
         })
       }
+
       if (!/;\s*rel="next"/.test(response.headers.get('link') ?? ''))
         return
+
       if (page === maxPages)
         snapshot.truncated = true
     }
@@ -189,11 +204,13 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
     '/__buddy/github-issues': async (request: Request): Promise<Response> => {
       if (request.method !== 'GET')
         return reply({ message: 'Method not allowed.' }, 405)
+
       const url = new URL(request.url)
       const origins = options.allowedOrigins
         ? [...options.allowedOrigins()]
         : [...trayOrigins(options.port, null), new URL(options.url()).origin]
       const site = request.headers.get('sec-fetch-site')
+
       if (!isAllowedDashboardHost(request, origins)
         || (site && site !== 'same-origin')
         || !isTrustedTrayRequest(request, origins))

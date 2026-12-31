@@ -69,16 +69,19 @@ export function disposablePostgresUrl(options: Pick<DisposableDatabaseOptions, '
 /** Throws unless `url` is a Postgres URL for a server on this machine. */
 export function assertLocalPostgres(url: string): URL {
   let parsed: URL
+
   try {
     parsed = new URL(url)
   }
   catch {
     throw new Error('A disposable Postgres database needs a postgres:// URL')
   }
+
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol))
     throw new Error(`A disposable Postgres database needs a postgres:// URL, got ${parsed.protocol}`)
   if (!LOCAL_HOSTS.has(parsed.hostname))
     throw new Error(`Disposable databases are only created on a local PostgreSQL server (localhost, 127.0.0.1, ::1), not "${parsed.hostname}"`)
+
   return parsed
 }
 
@@ -96,6 +99,7 @@ function uniqueName(prefix: string): string {
 export async function createDisposableDatabase(dialect: DisposableDialect, options: DisposableDatabaseOptions = {}): Promise<CreatedDisposableDatabase> {
   if (dialect !== 'sqlite' && dialect !== 'postgres')
     throw new Error(`Disposable databases are sqlite or postgres, not "${String(dialect)}"`)
+
   const name = uniqueName(options.prefix ?? 'stacks_test')
   const directory = mkdtempSync(join(tmpdir(), `${name.slice(0, 20)}-`))
   let dropped = false
@@ -104,6 +108,7 @@ export async function createDisposableDatabase(dialect: DisposableDialect, optio
     const path = join(directory, `${name}.sqlite`)
     const drop = async () => {
       if (dropped) return
+
       dropped = true
       rmSync(directory, { recursive: true, force: true })
     }
@@ -121,9 +126,11 @@ export async function createDisposableDatabase(dialect: DisposableDialect, optio
   try {
     const server = disposablePostgresUrl(options)
     if (!server) throw new Error('A disposable Postgres database needs a server: pass options.url or set STACKS_TEST_POSTGRES_URL')
+
     const admin = assertLocalPostgres(server)
     const adminOptions: SQL.Options = { url: admin.href, database: decodeURIComponent(admin.pathname.slice(1)) || undefined }
     const sql = new SQL(adminOptions)
+
     try {
       await sql.unsafe(`CREATE DATABASE "${name}"`)
     }
@@ -135,8 +142,10 @@ export async function createDisposableDatabase(dialect: DisposableDialect, optio
     target.pathname = `/${name}`
     const drop = async () => {
       if (dropped) return
+
       dropped = true
       const cleanup = new SQL(adminOptions)
+
       try {
         await cleanup.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
       }
@@ -198,6 +207,7 @@ export async function withDisposableDatabase<T>(
 ): Promise<T> {
   const database = await createDisposableDatabase(dialect, options)
   let result: T
+
   try {
     result = await fn(database)
   }
@@ -205,6 +215,7 @@ export async function withDisposableDatabase<T>(
     await database.drop().catch(() => {})
     throw error
   }
+
   await database.drop()
   return result
 }

@@ -64,6 +64,7 @@ export async function installScaffoldDependencies(run: ScaffoldDependencyRunners
 export function bunExecutable(onPath: string | null, execPath: string, compiled: boolean): string | null {
   if (onPath)
     return onPath
+
   return compiled ? null : execPath
 }
 
@@ -71,5 +72,6 @@ export function bunExecutable(onPath: string | null, execPath: string, compiled:
 export function failureReason(error: unknown): string {
   if (error instanceof Error)
     return error.message
+
   return String(error)
 }

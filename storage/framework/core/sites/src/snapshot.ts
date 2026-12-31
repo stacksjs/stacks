@@ -20,6 +20,7 @@ export function toSiteSnapshot(site: SiteContext): SiteSnapshotShape
 export function toSiteSnapshot(site: null | undefined): null
 // eslint-disable-next-line pickier/no-unused-vars
 export function toSiteSnapshot(site: SiteContext | null | undefined): SiteSnapshotShape | null
+
 export function toSiteSnapshot(site: SiteContext | null | undefined): SiteSnapshotShape | null {
   if (!site)
     return null

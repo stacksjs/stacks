@@ -33,6 +33,7 @@ export default new Action({
       const deleted = await transaction(async (trx) => {
         if (!await rowExists(source, id, trx))
           return false
+
         await trx.deleteFrom(source).where('id', '=', id).execute()
         return true
       })

@@ -35,6 +35,7 @@ function parseValue(value: string, coerceValues = true): string | boolean | numb
     return false
 
   const trimmed = value.trim()
+
   if (NUMERIC_TOKEN.test(trimmed)) {
     const numberValue = Number(trimmed)
     if (Number.isFinite(numberValue))
@@ -53,11 +54,14 @@ function parseLongOption(
 ): number {
   const [key, ...parts] = arg.slice(2).split('=')
   const value = parts.length ? parts.join('=') : undefined
+
   if (!key || FORBIDDEN_OPTION_KEYS.has(key)) {
     if (value === undefined && isOptionValue(argv[index + 1]))
       return index + 1
+
     return index
   }
+
   if (value !== undefined) {
     options[key] = parseValue(value, coerceValues)
   }
@@ -68,6 +72,7 @@ function parseLongOption(
   else {
     options[key] = true
   }
+
   return index
 }
 
@@ -115,10 +120,12 @@ export function parseArgv(argv?: string[], config: { coerceValues?: boolean } = 
     const arg = argv[i]
     if (!arg)
       continue
+
     if (arg === '--') {
       args.push(...argv.slice(i + 1))
       break
     }
+
     if (isLongOption(arg))
       i = parseLongOption(arg, argv, i, options, config.coerceValues !== false)
     else if (isShortOption(arg))
@@ -152,6 +159,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
     const arg = args[i]
     if (arg === '--')
       break
+
     if (arg?.startsWith('--')) {
       const raw = arg.substring(2) // remove the --
       const eqIdx = raw.indexOf('=')
@@ -161,6 +169,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
         /-([a-z])/gi,
         g => (g[1] ? g[1].toUpperCase() : ''), // convert kebab-case to camelCase
       )
+
       if (!camelCaseKey || FORBIDDEN_OPTION_KEYS.has(camelCaseKey) || FORBIDDEN_OPTION_KEYS.has(key)) {
         if (inlineValue === undefined && isOptionValue(args[i + 1]))
           i++
@@ -222,6 +231,7 @@ export function parseOptions(options?: CliOptions): CliOptions {
  */
 export function buddyOptionArgs(options: Record<string, unknown>): string[] {
   const args: string[] = []
+
   for (const [key, value] of Object.entries(options)) {
     // cac reserves `--` for arguments after the option separator and some
     // callers use `_` for positional arguments. Neither is a CLI option.
@@ -243,6 +253,7 @@ export function buddyOptionArgs(options: Record<string, unknown>): string[] {
         args.push(`--${key}`, token)
     }
   }
+
   return args
 }
 
@@ -263,15 +274,19 @@ export interface NumericOptionBounds {
  */
 export function parseIntOption(value: unknown, options: NumericOptionBounds): number {
   const { name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER, fallback } = options
+
   if (value === undefined) {
     if (fallback !== undefined)
       return fallback
+
     throw new RangeError(`Missing required integer option "${name}"`)
   }
+
   if (typeof value === 'boolean' || value === null)
     throw new RangeError(`Option "${name}" must be an integer`)
 
   let parsed: number
+
   if (typeof value === 'number') {
     parsed = value
   }
@@ -279,6 +294,7 @@ export function parseIntOption(value: unknown, options: NumericOptionBounds): nu
     const trimmed = value.trim()
     if (!/^-?\d+$/.test(trimmed))
       throw new RangeError(`Option "${name}" must be a base-10 integer`)
+
     parsed = Number(trimmed)
   }
   else {
@@ -287,6 +303,7 @@ export function parseIntOption(value: unknown, options: NumericOptionBounds): nu
 
   if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max)
     throw new RangeError(`Option "${name}" is out of range`)
+
   return parsed
 }
 
@@ -296,15 +313,19 @@ export function parseIntOption(value: unknown, options: NumericOptionBounds): nu
  */
 export function parseNumberOption(value: unknown, options: NumericOptionBounds): number {
   const { name, min = -Infinity, max = Infinity, fallback } = options
+
   if (value === undefined) {
     if (fallback !== undefined)
       return fallback
+
     throw new RangeError(`Missing required numeric option "${name}"`)
   }
+
   if (typeof value === 'boolean' || value === null)
     throw new RangeError(`Option "${name}" must be a finite number`)
 
   let parsed: number
+
   if (typeof value === 'number') {
     parsed = value
   }
@@ -312,6 +333,7 @@ export function parseNumberOption(value: unknown, options: NumericOptionBounds):
     const trimmed = value.trim()
     if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed))
       throw new RangeError(`Option "${name}" must be a finite decimal number`)
+
     parsed = Number(trimmed)
   }
   else {
@@ -320,6 +342,7 @@ export function parseNumberOption(value: unknown, options: NumericOptionBounds):
 
   if (!Number.isFinite(parsed) || parsed < min || parsed > max)
     throw new RangeError(`Option "${name}" is out of range`)
+
   return parsed
 }
 
@@ -329,6 +352,7 @@ export function parseNumberOption(value: unknown, options: NumericOptionBounds):
 export function parseOptionalIntOption(value: unknown, options: Omit<NumericOptionBounds, 'fallback'>): number | undefined {
   if (value === undefined)
     return undefined
+
   return parseIntOption(value, options)
 }
 
@@ -338,6 +362,7 @@ export function parseOptionalIntOption(value: unknown, options: Omit<NumericOpti
 export function parseOptionalNumberOption(value: unknown, options: Omit<NumericOptionBounds, 'fallback'>): number | undefined {
   if (value === undefined)
     return undefined
+
   return parseNumberOption(value, options)
 }
 
@@ -357,13 +382,17 @@ export function parseEnumOption<T extends string>(
   options: EnumOptionConfig<T>,
 ): T {
   const { name, fallback } = options
+
   if (value === undefined) {
     if (fallback !== undefined)
       return fallback
+
     throw new RangeError(`Missing required option "${name}" (expected one of: ${allowed.join(', ')})`)
   }
+
   if (typeof value !== 'string' || !allowed.includes(value as T))
     throw new RangeError(`Invalid option "${name}" (expected one of: ${allowed.join(', ')})`)
+
   return value as T
 }
 

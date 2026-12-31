@@ -13,9 +13,11 @@ export async function bundleScript(entry: string, cwd: string, minify: boolean):
   })
   if (!result.success)
     throw new Error(`[browser-extension] failed to build ${entry}: ${result.logs.join('\n')}`)
+
   const output = result.outputs[0]
   if (!output)
     throw new Error(`[browser-extension] build produced no output for ${entry}`)
+
   return output.text()
 }
 
@@ -29,6 +31,7 @@ export async function loadModuleValue<T = unknown>(cwd: string, source: string):
   const mod = await import(resolve(cwd, path))
   if (name !== undefined && !(name in mod))
     throw new Error(`[browser-extension] ${path} has no export named "${name}"`)
+
   const build = name !== undefined
     ? mod[name]
     : mod.default ?? mod.buildRules ?? mod.rules

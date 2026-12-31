@@ -112,6 +112,7 @@ export function giftCardFilter(query: Pick<GiftCardListQuery, 'search' | 'status
     clauses.push(isTrue('is_digital', dialect))
   if (query.delivery === 'physical')
     clauses.push(`NOT (${isTrue('is_digital', dialect)})`)
+
   if (query.search) {
     const pattern = containsPattern(query.search)
     const columns = [
@@ -123,6 +124,7 @@ export function giftCardFilter(query: Pick<GiftCardListQuery, 'search' | 'status
     ]
     clauses.push(`(${columns.map(column => `LOWER(${column}) LIKE ${bind(pattern)} ESCAPE '!'`).join(' OR ')})`)
   }
+
   return { where: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '', values }
 }
 
@@ -142,6 +144,7 @@ function orderBy(query: Pick<GiftCardListQuery, 'sort' | 'direction'>, dialect: 
 async function recordsFor(cards: Array<Record<string, unknown>>, run: CommerceSqlRunner, dialect: QueryBuilderDialect): Promise<GiftCardRecord[]> {
   if (cards.length === 0)
     return []
+
   const customerIds = referencedIds(cards, 'customer_id')
   const customers = customerIds.length > 0
     ? await run.unsafe(`SELECT id FROM customers WHERE id IN (${idPlaceholders(customerIds, dialect)})`, customerIds).execute()
@@ -162,6 +165,7 @@ async function summarize(run: CommerceSqlRunner, dialect: QueryBuilderDialect): 
   const row = sqlRows(totals)[0] ?? {}
 
   const statuses: Record<GiftCardStatus, number> = { ACTIVE: 0, USED: 0, EXPIRED: 0, DEACTIVATED: 0 }
+
   for (const entry of sqlRows(byStatus)) {
     const key = String(entry.value ?? '') as GiftCardStatus
     if (key in statuses)
@@ -169,6 +173,7 @@ async function summarize(run: CommerceSqlRunner, dialect: QueryBuilderDialect): 
   }
 
   const currencies = new Map<string, GiftCardCurrencySummary>()
+
   for (const entry of sqlRows(byCurrency)) {
     // Normalized as the records are, so "usd" and "USD" are one currency.
     const currency = commerceCurrency(entry.currency, 'Gift card summary')
@@ -227,6 +232,7 @@ export async function readGiftCardsForExport(
 ): Promise<GiftCardRecord[]> {
   const { where, values } = giftCardFilter(query, dialect)
   const records: GiftCardRecord[] = []
+
   for (let offset = 0; records.length < maxRows; offset += batchSize) {
     const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
@@ -237,6 +243,7 @@ export async function readGiftCardsForExport(
     if (batch.length < take)
       return records
   }
+
   return records
 }
 

@@ -17,10 +17,12 @@ export default new Action({
 
     const rawDays = dashboardRequestValue(request, 'olderThanDays') || dashboardRequestValue(request, 'older_than_days')
     let olderThanDays = 30
+
     if (rawDays.trim()) {
       const parsed = Number(rawDays)
       if (!Number.isFinite(parsed) || parsed < 0)
         return response.json({ success: false, message: 'olderThanDays must be a non-negative number.' }, { status: 422 })
+
       olderThanDays = parsed
     }
 

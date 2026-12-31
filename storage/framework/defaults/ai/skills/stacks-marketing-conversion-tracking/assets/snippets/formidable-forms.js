@@ -27,6 +27,7 @@
   // field value, response property, label, HTML, or rendered text is inspected.
   function formId(form) {
     if (!form || typeof form.querySelector !== 'function') return '';
+
     try {
       var input = form.querySelector('input[name="form_id"]');
       return input && input.getAttribute ? safeId(input.getAttribute('value')) : '';
@@ -37,11 +38,13 @@
 
   function wrapperFor(id) {
     if (!id) return null;
+
     try { return document.getElementById('frm_form_' + id + '_container'); } catch (e) { return null; }
   }
 
   function hasNode(scope, selector) {
     if (!scope || typeof scope.querySelector !== 'function') return false;
+
     try { return !!scope.querySelector(selector); } catch (e) { return false; }
   }
 
@@ -55,14 +58,18 @@
 
   function responseWasHandled(response) {
     if (!response || (typeof response !== 'object' && typeof response !== 'function')) return true;
+
     if (typeof WeakSet === 'function' && handledResponses instanceof WeakSet) {
       if (handledResponses.has(response)) return true;
+
       handledResponses.add(response);
       return false;
     }
+
     for (var i = 0; i < handledResponses.length; i++) {
       if (handledResponses[i] === response) return true;
     }
+
     handledResponses.push(response);
     if (handledResponses.length > 100) handledResponses.shift();
     return false;
@@ -70,6 +77,7 @@
 
   function push(id) {
     if (!id) return;
+
     window.dataLayer.push({ event: 'formidable_forms_submitted', form_id: id });
   }
 
@@ -78,6 +86,7 @@
   // never receives or inspects an adapter payload.
   function emitAccepted(id, form, source) {
     var handled = false;
+
     try {
       if (typeof window.__ctFormidableMethod2Emit === 'function') {
         handled = window.__ctFormidableMethod2Emit(id, form, source) === true;
@@ -93,14 +102,17 @@
   function onAjaxSuccess(_event, form, response) {
     var id = formId(form);
     if (!id || !response || responseWasHandled(response)) return;
+
     emitAccepted(id, form, 'ajax');
     disarmAttempt(form);
   }
 
   function hookJquery() {
     if (jqueryHooked) return true;
+
     var jq = window.jQuery || window.$;
     if (typeof jq !== 'function') return false;
+
     jq(document).on(
       'frmFormComplete.ctRecipe frmBeforeFormRedirect.ctRecipe',
       onAjaxSuccess
@@ -113,11 +125,13 @@
     try {
       var raw = window.sessionStorage.getItem(MARKER_KEY);
       if (!raw) return null;
+
       window.sessionStorage.removeItem(MARKER_KEY);
       var marker = JSON.parse(raw);
       if (!marker || typeof marker !== 'object') return null;
       if (typeof marker.t !== 'number' || Date.now() < marker.t || Date.now() - marker.t > MARKER_TTL_MS) return null;
       if (marker.hadSuccessAtSubmit === true) return null;
+
       return { id: safeId(marker.id), origin: marker.origin, path: marker.path };
     } catch (e) {
       try { window.sessionStorage.removeItem(MARKER_KEY); } catch (e2) {}
@@ -131,9 +145,11 @@
   function processNativeMessage() {
     var marker = readMarker();
     if (!marker || !marker.id || hasRejectionMarker(marker.id)) return;
+
     var redirected = marker.origin === window.location.origin &&
       typeof marker.path === 'string' && marker.path !== window.location.pathname &&
       !wrapperFor(marker.id) && !hasNode(document, '.frm_error, .frm_error_style');
+
     if (hasSuccessMarker(marker.id) || redirected) {
       var wrapper = wrapperFor(marker.id);
       var form = null;
@@ -146,12 +162,14 @@
     for (var i = 0; i < activeAttempts.length; i++) {
       if (activeAttempts[i].form === form) return activeAttempts[i];
     }
+
     return null;
   }
 
   function disarmAttempt(form) {
     var attempt = getAttempt(form);
     if (!attempt) return;
+
     try { window.removeEventListener('pagehide', attempt.onPageHide, true); } catch (e) {}
     var index = activeAttempts.indexOf(attempt);
     if (index !== -1) activeAttempts.splice(index, 1);
@@ -160,11 +178,14 @@
   function armNativeMessageAttempt(event) {
     var form = event && event.target;
     if (!form || String(form.tagName || '').toLowerCase() !== 'form') return;
+
     var isFormidable = false;
     try { isFormidable = !!(form.closest && form.closest('.frm_forms')); } catch (e) {}
     if (!isFormidable) return;
+
     var id = formId(form);
     if (!id) return;
+
     var wrapper = wrapperFor(id);
     var hadSuccessAtSubmit = hasNode(wrapper, '.frm_message');
     var prior = getAttempt(form);

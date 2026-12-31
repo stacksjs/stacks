@@ -39,6 +39,7 @@ export function watchDebounced<T>(
     if (timeoutId !== null) {
       clearTimeout(timeoutId)
     }
+
     timeoutId = setTimeout(() => {
       timeoutId = null
       callback(newValue)
@@ -50,6 +51,7 @@ export function watchDebounced<T>(
       clearTimeout(timeoutId)
       timeoutId = null
     }
+
     unwatch()
   }
 }

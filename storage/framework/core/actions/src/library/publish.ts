@@ -93,11 +93,14 @@ export async function planLibraryPublish(config?: LibraryConfig, options: { allo
 export function publishCommand(registry: 'pantry' | 'npm' = 'pantry', which: (bin: string) => string | null = Bun.which, tag?: string, publisher?: LibraryPublisher): string[] {
   if (tag !== undefined && (!/^[a-z][a-z0-9_-]{0,63}$/.test(tag) || /^v\d/.test(tag)))
     throw new LibraryConfigError('Use a lower-case distribution tag such as alpha, next or latest, not a version or range.')
+
   const tagged = (command: string[]) => tag === undefined ? command : [...command, '--tag', tag]
+
   if (publisher !== undefined) {
     if (!['pantry', 'bun', 'npm'].includes(publisher)) throw new LibraryConfigError('Choose publisher pantry, bun or npm.')
     if (registry === 'pantry' && publisher !== 'pantry') throw new LibraryConfigError('Only pantry can publish to the Pantry registry.')
     if (!which(publisher)) throw new LibraryConfigError(`Requested publisher ${publisher} is not available on PATH.`)
+
     return tagged(publisher === 'pantry' && registry === 'npm' ? ['pantry', 'publish', '--npm'] : [publisher, 'publish'])
   }
 

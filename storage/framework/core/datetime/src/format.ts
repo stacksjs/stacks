@@ -29,10 +29,13 @@ export type DateFormatPreset =
 function toDate(input: DateInput): Date {
   if (input instanceof Date) {
     if (Number.isNaN(input.getTime())) throw new Error('Invalid date')
+
     return input
   }
+
   const date = new Date(input)
   if (Number.isNaN(date.getTime())) throw new Error(`Invalid date: ${input}`)
+
   return /^\d{4}-\d{2}-\d{2}$/.test(input) ? parse(input) : date
 }
 
@@ -99,6 +102,7 @@ type NameOptions = Pick<Intl.DateTimeFormatOptions, 'month' | 'weekday'>
  */
 function tokenValue(token: string, p: ClockParts, name: (options: NameOptions) => string, offset: () => string): string {
   const hours12 = p.hour % 12 || 12
+
   switch (token) {
     case 'YYYY': return pad(p.year, 4)
     case 'YY': return pad(p.year % 100)

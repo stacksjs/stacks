@@ -96,10 +96,12 @@ export function isolatedCommand(file: string, options: Pick<RunIsolatedOptions, 
 
 function childEnv(options: RunIsolatedOptions): Record<string, string> {
   const env: Record<string, string | undefined> = options.inheritEnv === false ? {} : { ...process.env }
+
   for (const [key, value] of Object.entries(options.env ?? {})) {
     if (value === undefined) delete env[key]
     else env[key] = value
   }
+
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined))
 }
 
@@ -115,17 +117,22 @@ function childEnv(options: RunIsolatedOptions): Record<string, string> {
  */
 export async function runIsolated(file: string, options: RunIsolatedOptions = {}): Promise<IsolatedResult> {
   if (!file || typeof file !== 'string') throw new TypeError('runIsolated needs a file to run')
+
   const timeoutMs = options.timeoutMs ?? 60_000
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('timeoutMs must be a positive number of milliseconds')
 
   if (options.bunfig != null && options.preload) throw new TypeError('runIsolated takes bunfig or preload, not both: list the preloads in that bunfig')
+
   let configDir: string | null = null
   let config: string | undefined
+
   if (options.bunfig != null) {
     if (!options.bunfig) throw new TypeError('bunfig must be a path to a bunfig.toml')
+
     config = resolve(options.cwd ?? process.cwd(), options.bunfig)
     if (!existsSync(config)) throw new Error(`runIsolated: no bunfig at ${config}`)
   }
+
   if (options.preload) {
     configDir = mkdtempSync(join(tmpdir(), 'stacks-isolated-'))
     // A config with no preload at all falls back to Bun's defaults, so an
@@ -140,6 +147,7 @@ export async function runIsolated(file: string, options: RunIsolatedOptions = {}
   const command = isolatedCommand(file, { ...options, config })
   const started = Date.now()
   let timedOut = false
+
   try {
     const child = spawnOwnedProcess(command, {
       cwd: options.cwd,
@@ -150,6 +158,7 @@ export async function runIsolated(file: string, options: RunIsolatedOptions = {}
       timedOut = true
       void child.stop()
     }, timeoutMs)
+
     try {
       const [exit, stdout, stderr] = await Promise.all([
         child.exited,
@@ -191,5 +200,6 @@ export function assertIsolatedOk(result: IsolatedResult, expect?: string | RegEx
     throw new Error(`${result.command.slice(1).join(' ')} exited ${result.code ?? result.signal}${printed}`)
   if (expect != null && !(typeof expect === 'string' ? result.stdout.includes(expect) : expect.test(result.stdout)))
     throw new Error(`${result.command.slice(1).join(' ')} did not print ${String(expect)}${printed}`)
+
   return result
 }

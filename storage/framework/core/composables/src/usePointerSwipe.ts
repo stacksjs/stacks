@@ -52,6 +52,7 @@ export function usePointerSwipe(
     const onPointerMove = (e: PointerEvent): void => {
       if (!isSwiping.value)
         return
+
       posEnd.value = { x: e.clientX, y: e.clientY }
       distanceX.value = posEnd.value.x - posStart.value.x
       distanceY.value = posEnd.value.y - posStart.value.y
@@ -68,9 +69,11 @@ export function usePointerSwipe(
     const onPointerUp = (e: PointerEvent): void => {
       if (!isSwiping.value)
         return
+
       isSwiping.value = false
 
       const maxDist = Math.max(Math.abs(distanceX.value), Math.abs(distanceY.value))
+
       if (maxDist >= threshold) {
         onSwipe?.(direction.value)
         onSwipeEnd?.(e, direction.value)

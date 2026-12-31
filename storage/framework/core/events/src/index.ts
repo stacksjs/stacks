@@ -183,6 +183,7 @@ function frameMatches(frame: DeferFrame, target: DeferrableEmitter, type: EventT
     return false
   if (frame.filter === null)
     return true
+
   return frame.filter.has(type)
 }
 
@@ -193,11 +194,13 @@ function findMatchingDeferFrame(
 ): DeferFrame | undefined {
   if (!frames || frames.length === 0)
     return undefined
+
   for (let i = frames.length - 1; i >= 0; i--) {
     const frame = frames[i]!
     if (frameMatches(frame, target, type))
       return frame
   }
+
   return undefined
 }
 
@@ -221,6 +224,7 @@ function tryDeferDispatch(
   // under a wildcard `Event.defer(...)` — only defer them if explicitly named in `eventsToDefer`.
   if (mode === 'emitAndCollectInPlace' && frame.filter === null && isSynchronousVetoEvent(type))
     return false
+
   const order = frame.order ??= { next: 0 }
   frame.queue.push({ sequence: order.next++, emitter: target, type, event, mode })
   return true
@@ -242,6 +246,7 @@ async function runDeferredScope<T>(
 
   const queue = frame.queue
   let result: T
+
   try {
     result = await storage.run([...parentFrames, frame], callback)
   }
@@ -259,12 +264,15 @@ async function runDeferredScope<T>(
     // Selective or concurrent child scopes can promote an earlier event
     // after a later one has already been buffered directly in this frame.
     queue.sort((a, b) => a.sequence - b.sequence)
+
     for (const item of queue) {
       const parentMatch = findMatchingDeferFrame(parentFrames, item.emitter, item.type)
+
       if (parentMatch) {
         parentMatch.queue.push(item)
         continue
       }
+
       if (item.mode === 'emitAsync') {
         await item.emitter.emitAsync(item.type as never, item.event as never)
       }
@@ -330,6 +338,7 @@ function sortByPriority<T>(priorities: Priorities, bucket: T[]): T[] {
     .map((h, i) => {
       const values = given.get(h)
       if (!values) return { h, i, p: 0 }
+
       const index = occurrences.get(h) ?? 0
       occurrences.set(h, index + 1)
       return { h, i, p: values[index] ?? 0 }
@@ -357,6 +366,7 @@ export function matchGlobPattern(pattern: string, value: string): boolean {
     if (p < pLen && pattern[p] === '*') {
       while (p < pLen && pattern[p] === '*') p++
       if (p === pLen) return true
+
       starIdx = p - 1
       matchIdx = v
     }
@@ -421,10 +431,12 @@ export function createEmitter<Events extends EventMap>(
   // Wrap map.set/delete/clear so direct mutations via `emitter.all` stay in sync.
   const patternKeys = new Set<string>()
   const isPatternKey = (key: unknown): key is string => typeof key === 'string' && key !== '*' && key.includes('*')
+
   for (const key of map.keys()) {
     if (isPatternKey(key))
       patternKeys.add(key)
   }
+
   const origSet = map.set.bind(map)
   const origDelete = map.delete.bind(map)
   const origClear = map.clear.bind(map)
@@ -460,13 +472,16 @@ export function createEmitter<Events extends EventMap>(
     else rawMap.set(type, list = [handler])
     if (typeof type === 'string' && type !== '*' && type.includes('*'))
       patternKeys.add(type)
+
     if (maxListeners > 0 && list.length > maxListeners && !warnedBuckets.has(type)) {
       warnedBuckets.add(type)
       // eslint-disable-next-line no-console
       console.warn(`[Events] Possible listener leak detected: ${list.length} listeners registered for '${String(type)}' (limit ${maxListeners}). Use emitter.setMaxListeners(n) to raise or disable this warning.`)
     }
+
     let given = priorities.get(list)
     const priority = options?.priority
+
     if (!given && priority !== undefined && Number.isFinite(priority)) {
       priorities.set(list, given = new Map())
       // Backfill default registrations once, when priority sorting starts.
@@ -476,6 +491,7 @@ export function createEmitter<Events extends EventMap>(
         given.get(entry)!.push(0)
       }
     }
+
     if (given) {
       if (!given.has(handler)) given.set(handler, [])
       given.get(handler)!.push(priority !== undefined && Number.isFinite(priority) ? priority : 0)
@@ -488,6 +504,7 @@ export function createEmitter<Events extends EventMap>(
     let consumed = false
     const wrapped: TaggedHandler = (...args: unknown[]) => {
       if (consumed) return ONCE_CONSUMED
+
       consumed = true
       off(type, wrapped)
       return handler(...args)
@@ -501,20 +518,25 @@ export function createEmitter<Events extends EventMap>(
   function off(type: EventType, handler?: TaggedHandler) {
     const list = rawMap.get(type)
     if (!list) return
+
     if (!handler) {
       rawMap.delete(type)
       if (typeof type === 'string') patternKeys.delete(type)
       warnedBuckets.delete(type)
       return
     }
+
     const given = priorities.get(list)
+
     for (let i = list.length - 1; i >= 0; i--) {
       const h = list[i]
+
       if (h === handler || h?.[ASYNC_HANDLER_TAG] === handler) {
         list.splice(i, 1)
         if (!list.includes(h)) given?.delete(h)
       }
     }
+
     if (list.length === 0) {
       rawMap.delete(type)
       if (typeof type === 'string') patternKeys.delete(type)
@@ -538,6 +560,7 @@ export function createEmitter<Events extends EventMap>(
   function setMaxListeners(n: number): void {
     if (typeof n !== 'number' || !Number.isFinite(n) || n < 0)
       throw new RangeError('[Events] maxListeners must be a finite non-negative number')
+
     maxListeners = Math.floor(n)
     warnedBuckets.clear()
   }
@@ -554,6 +577,7 @@ export function createEmitter<Events extends EventMap>(
     // Glob and wildcard registrations always receive (name, payload), even
     // when the event name itself happens to be the subscription key.
     if (type === '*' || isPatternKey(type)) return undefined
+
     return rawMap.get(type) as InternalExactHandler[] | undefined
   }
 
@@ -570,10 +594,12 @@ export function createEmitter<Events extends EventMap>(
     const exactHandlers = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardHandlers = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternBuckets: Array<{ keyStr: string, handlers: InternalWildcardHandler[] }> = []
+
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         const patternHandlers = rawMap.get(key) as InternalWildcardHandler[] | undefined
         if (!patternHandlers || patternHandlers.length === 0) continue
+
         if (matchPattern(key, type)) {
           patternBuckets.push({
             keyStr: key,
@@ -639,10 +665,12 @@ export function createEmitter<Events extends EventMap>(
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: InternalWildcardHandler[][] = []
+
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         const patternHandlers = rawMap.get(key) as InternalWildcardHandler[] | undefined
         if (!patternHandlers || patternHandlers.length === 0) continue
+
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers))
       }
@@ -650,10 +678,12 @@ export function createEmitter<Events extends EventMap>(
 
     const runAll = async (handlers: InternalExactHandler[] | InternalWildcardHandler[] | undefined, isWildcard: boolean) => {
       if (!handlers) return
+
       for (const handler of handlers) {
         try {
           const result: unknown = isWildcard ? (handler as InternalWildcardHandler)(type, evt) : (handler as InternalExactHandler)(evt)
           if (result === ONCE_CONSUMED) continue
+
           results.push(isPromiseLike(result) ? await result : result)
         }
         catch (err) {
@@ -697,10 +727,12 @@ export function createEmitter<Events extends EventMap>(
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: InternalWildcardHandler[][] = []
+
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         const patternHandlers = rawMap.get(key) as InternalWildcardHandler[] | undefined
         if (!patternHandlers || patternHandlers.length === 0) continue
+
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers))
       }
@@ -708,10 +740,12 @@ export function createEmitter<Events extends EventMap>(
 
     const runAll = async (handlers: InternalExactHandler[] | InternalWildcardHandler[] | undefined, isWildcard: boolean) => {
       if (!handlers) return
+
       for (const handler of handlers) {
         try {
           const result: unknown = isWildcard ? (handler as InternalWildcardHandler)(type, evt) : (handler as InternalExactHandler)(evt)
           if (result === ONCE_CONSUMED) continue
+
           const value = isPromiseLike(result) ? await result : result
           results.push({ ok: true, value })
         }
@@ -737,17 +771,21 @@ export function createEmitter<Events extends EventMap>(
     const calls: Array<() => unknown> = []
     const queue = (handlers: InternalExactHandler[] | InternalWildcardHandler[] | undefined, isWildcard: boolean): void => {
       if (!handlers) return
+
       for (const handler of sortByPriority(priorities, handlers))
         calls.push(isWildcard ? () => (handler as InternalWildcardHandler)(type, evt) : () => (handler as InternalExactHandler)(evt))
     }
     queue(exactBucket(type), false)
+
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         const patternHandlers = rawMap.get(key) as InternalWildcardHandler[] | undefined
         if (!patternHandlers || patternHandlers.length === 0) continue
+
         if (matchPattern(key, type)) queue(patternHandlers, true)
       }
     }
+
     queue(rawMap.get('*') as InternalWildcardHandler[] | undefined, true)
 
     const outcomes: HandlerOutcome[] = []
@@ -761,16 +799,19 @@ export function createEmitter<Events extends EventMap>(
       catch (err) {
         outcomes.push(failed(err))
       }
+
       for (let index = from + 1; index < calls.length; index++) {
         try {
           const result = calls[index]!()
           if (result === ONCE_CONSUMED) continue
+
           outcomes.push({ ok: true, value: isPromiseLike(result) ? await result : result })
         }
         catch (err) {
           outcomes.push(failed(err))
         }
       }
+
       return outcomes
     }
 
@@ -780,12 +821,14 @@ export function createEmitter<Events extends EventMap>(
         if (result === ONCE_CONSUMED) continue
         if (isPromiseLike(result))
           return later(index, result)
+
         outcomes.push({ ok: true, value: result })
       }
       catch (err) {
         outcomes.push(failed(err))
       }
     }
+
     return outcomes
   }
 
@@ -1378,10 +1421,12 @@ const dispatch: Dispatch = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
   return (emitter.emit as (t: keyof StacksEvents, e?: unknown) => void)(type, event)
 }) as Dispatch
+
 const dispatchAsync: DispatchAsync = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
   return (emitter.emitAsync as (t: keyof StacksEvents, e?: unknown) => Promise<unknown[]>)(type, event)
 }) as DispatchAsync
+
 const dispatchAndCollect: DispatchAndCollect = ((type: keyof StacksEvents, event?: unknown) => {
   observe(type)
   return (emitter.emitAndCollect as (t: keyof StacksEvents, e?: unknown) => Promise<HandlerOutcome[]>)(type, event)
@@ -1391,6 +1436,7 @@ const dispatchAndCollectInPlace: DispatchAndCollectInPlace = ((type: keyof Stack
   observe(type)
   return (emitter.emitAndCollectInPlace as (t: keyof StacksEvents, e?: unknown) => HandlerOutcome[] | Promise<HandlerOutcome[]>)(type, event)
 }) as DispatchAndCollectInPlace
+
 const useEvent: Dispatch = dispatch
 const all: EventHandlerMap<StacksEvents> = emitter.all
 const listen: Listen = emitter.on

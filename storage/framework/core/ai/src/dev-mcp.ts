@@ -255,25 +255,31 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
         hasUnclosedLiteralOrComment = true
         break
       }
+
       i += 2
       let depth = 1
+
       while (i < len && depth > 0) {
         if (sql[i] === '/' && sql[i + 1] === '*') {
           if (sql[i + 2] === '!' || sql[i + 2] === '+') {
             hasUnclosedLiteralOrComment = true
             break
           }
+
           depth++
           i += 2
           continue
         }
+
         if (sql[i] === '*' && sql[i + 1] === '/') {
           depth--
           i += 2
           continue
         }
+
         i++
       }
+
       if (depth > 0)
         hasUnclosedLiteralOrComment = true
       out += ' '
@@ -283,23 +289,28 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     if ((ch === 'E' || ch === 'e') && next === '\'' && (i === 0 || !/[A-Za-z0-9_$]/.test(sql[i - 1]!))) {
       i += 2
       let closed = false
+
       while (i < len) {
         if (sql[i] === '\\') {
           hasBackslashEscapeInLiteral = true
           i += i + 1 < len ? 2 : 1
           continue
         }
+
         if (sql[i] === '\'' && sql[i + 1] === '\'') {
           i += 2
           continue
         }
+
         if (sql[i] === '\'') {
           i++
           closed = true
           break
         }
+
         i++
       }
+
       if (!closed)
         hasUnclosedLiteralOrComment = true
       out += ' \'\' '
@@ -309,23 +320,28 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     if (ch === '\'') {
       i++
       let closed = false
+
       while (i < len) {
         if (sql[i] === '\\') {
           hasBackslashEscapeInLiteral = true
           i += i + 1 < len ? 2 : 1
           continue
         }
+
         if (sql[i] === '\'' && sql[i + 1] === '\'') {
           i += 2
           continue
         }
+
         if (sql[i] === '\'') {
           i++
           closed = true
           break
         }
+
         i++
       }
+
       if (!closed)
         hasUnclosedLiteralOrComment = true
       out += ' \'\' '
@@ -334,10 +350,12 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     // PostgreSQL dollar-quoted literal $$...$$ or $tag$...$tag$
     if (ch === '$') {
       const tagMatch = DOLLAR_QUOTE_TAG_RE.exec(sql.slice(i))
+
       if (tagMatch) {
         const tag = tagMatch[0]
         i += tag.length
         const closeIdx = sql.indexOf(tag, i)
+
         if (closeIdx === -1) {
           hasUnclosedLiteralOrComment = true
           i = len
@@ -345,6 +363,7 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
         else {
           i = closeIdx + tag.length
         }
+
         out += ' \'\' '
         continue
       }
@@ -353,23 +372,28 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     if (ch === '"') {
       i++
       let closed = false
+
       while (i < len) {
         if (sql[i] === '\\') {
           hasBackslashEscapeInLiteral = true
           i += i + 1 < len ? 2 : 1
           continue
         }
+
         if (sql[i] === '"' && sql[i + 1] === '"') {
           i += 2
           continue
         }
+
         if (sql[i] === '"') {
           i++
           closed = true
           break
         }
+
         i++
       }
+
       if (!closed)
         hasUnclosedLiteralOrComment = true
       out += ' "" '
@@ -379,18 +403,22 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     if (ch === '`') {
       i++
       let closed = false
+
       while (i < len) {
         if (sql[i] === '`' && sql[i + 1] === '`') {
           i += 2
           continue
         }
+
         if (sql[i] === '`') {
           i++
           closed = true
           break
         }
+
         i++
       }
+
       if (!closed)
         hasUnclosedLiteralOrComment = true
       out += ' `` '
@@ -454,6 +482,7 @@ export function validateReadOnlySql(sql: string): ReadOnlySqlValidation {
   if (first === 'PRAGMA') {
     if (withoutTrailingSemi.includes('='))
       return { ok: false, reason: 'Mutating PRAGMA assignments are not allowed.' }
+
     const pragmaMatch = /^PRAGMA\s+(?:[A-Z0-9_]+\.)?([A-Z0-9_]+)/i.exec(withoutTrailingSemi)
     const pragmaName = pragmaMatch?.[1]?.toLowerCase()
     if (!pragmaName || !ALLOWED_READONLY_PRAGMAS.has(pragmaName))
@@ -485,6 +514,7 @@ async function runSerializedForRunner<T>(runner: object, fn: () => Promise<T>): 
   const next = prev.then(fn, fn)
   const tail = next.then(() => undefined, () => undefined)
   sqliteReadOnlyLocks.set(runner, tail)
+
   try {
     return await next
   }
@@ -506,6 +536,7 @@ async function executeReadOnlyQuery(
   if (driver === 'sqlite' || driver === 'sqlite3') {
     return await runSerializedForRunner(runner, async () => {
       let priorQueryOnly: number | null = null
+
       try {
         const priorRows = await runner.query('PRAGMA query_only')
         const rawVal = priorRows[0] ? Object.values(priorRows[0])[0] : undefined
@@ -517,6 +548,7 @@ async function executeReadOnlyQuery(
       }
 
       let enabledQueryOnly = false
+
       try {
         await runner.query('PRAGMA query_only = ON')
         enabledQueryOnly = true
@@ -545,6 +577,7 @@ async function executeReadOnlyQuery(
 
   if (driver === 'postgres' || driver === 'postgresql') {
     await runner.query('BEGIN READ ONLY')
+
     try {
       const rows = await runner.query(sql)
       await runner.query('COMMIT').catch(() => {})
@@ -558,6 +591,7 @@ async function executeReadOnlyQuery(
 
   if (driver === 'mysql' || driver === 'mariadb') {
     await runner.query('START TRANSACTION READ ONLY')
+
     try {
       const rows = await runner.query(sql)
       await runner.query('COMMIT').catch(() => {})
@@ -609,6 +643,7 @@ export function isSecretConfigKey(name: string): boolean {
     .filter(Boolean)
   if (words.some(word => SECRET_WORDS.has(word)))
     return true
+
   return /password|secret|token|apikey|credential|private/i.test(name)
 }
 
@@ -619,6 +654,7 @@ function redactInlineStringSecret(value: string): string {
     return CONFIG_REDACTED
   if (/^(?:sk|pk|rk|whsec|ghp|gho|xox[abp]|AKIA)[-_]?[\w-]{12,}$/.test(maskedUrl))
     return CONFIG_REDACTED
+
   return maskedUrl
 }
 
@@ -647,11 +683,13 @@ export function redactConfigSecrets(value: unknown, depth = 0, seen: WeakSet<obj
     return value.toString()
 
   seen.add(value)
+
   try {
     if (Array.isArray(value))
       return value.slice(0, 100).map(item => redactConfigSecrets(item, depth + 1, seen))
 
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (isSecretConfigKey(k)) {
         out[k] = CONFIG_REDACTED
@@ -660,6 +698,7 @@ export function redactConfigSecrets(value: unknown, depth = 0, seen: WeakSet<obj
         out[k] = redactConfigSecrets(v, depth + 1, seen)
       }
     }
+
     return out
   }
   finally {
@@ -700,6 +739,7 @@ function safeSerialize(value: unknown, depth = 0, seen = new WeakSet<object>()):
     return obj.toString()
 
   seen.add(obj)
+
   try {
     if (Array.isArray(obj))
       return obj.slice(0, 100).map(item => safeSerialize(item, depth + 1, seen))
@@ -710,13 +750,16 @@ function safeSerialize(value: unknown, depth = 0, seen = new WeakSet<object>()):
 
     const out: Record<string, unknown> = {}
     let count = 0
+
     for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
       if (count++ >= 100) {
         out['...'] = 'truncated'
         break
       }
+
       out[k] = safeSerialize(v, depth + 1, seen)
     }
+
     return out
   }
   finally {
@@ -727,6 +770,7 @@ function safeSerialize(value: unknown, depth = 0, seen = new WeakSet<object>()):
 function formatLogArg(arg: unknown): string {
   if (typeof arg === 'string')
     return arg
+
   try {
     return JSON.stringify(safeSerialize(arg))
   }
@@ -756,6 +800,7 @@ async function defaultEvaluate(
   const paramValues: unknown[] = [capturedConsole, ...contextEntries.map(([, v]) => v)]
 
   let fn: (...values: unknown[]) => Promise<unknown>
+
   try {
     fn = new AsyncFunction(...paramNames, `'use strict';\nreturn (${code})`)
   }
@@ -765,6 +810,7 @@ async function defaultEvaluate(
 
   const start = performance.now()
   let timer: ReturnType<typeof setTimeout> | undefined
+
   try {
     const result = await Promise.race([
       Promise.resolve().then(() => fn(...paramValues)),
@@ -803,6 +849,7 @@ async function evaluateWithTinkerSession(
 ): Promise<DevMCPEvalResult | null> {
   const tinkerModule = '@stacksjs/tinker'
   let createTinkerSessionFn: ((opts: Record<string, unknown>) => Promise<TinkerSessionLike>) | undefined
+
   try {
     const mod = await import(tinkerModule) as { createTinkerSession?: (opts: Record<string, unknown>) => Promise<TinkerSessionLike> }
     createTinkerSessionFn = mod.createTinkerSession
@@ -810,6 +857,7 @@ async function evaluateWithTinkerSession(
   catch {
     return null
   }
+
   if (typeof createTinkerSessionFn !== 'function')
     return null
 
@@ -822,6 +870,7 @@ async function evaluateWithTinkerSession(
   const evalId = `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   let timer: ReturnType<typeof setTimeout> | undefined
   let timedOut = false
+
   try {
     const evalPromise = session.evaluate(code, { id: evalId })
     const timeoutPromise = new Promise<never>((_, reject) => {
@@ -835,12 +884,14 @@ async function evaluateWithTinkerSession(
     const evaluation = await Promise.race([evalPromise, timeoutPromise])
     if (timedOut || evaluation.cancelled)
       throw new Error(`Evaluation timed out after ${options.timeoutMs}ms`)
+
     if (!evaluation.ok) {
       const thrown = evaluation.thrown
       throw thrown instanceof Error ? thrown : new Error(String(thrown ?? 'Tinker evaluation failed'))
     }
 
     const logs: string[] = []
+
     for (const frame of evaluation.frames) {
       if (frame.type === 'stdout' && typeof frame.text === 'string') {
         const cleaned = frame.text.replace(/\n$/, '')
@@ -877,19 +928,25 @@ async function evaluateWithTinkerSession(
 async function walkFiles(dir: string, predicate: (filePath: string) => boolean): Promise<string[]> {
   if (!existsSync(dir))
     return []
+
   const out: string[] = []
+
   async function walk(current: string): Promise<void> {
     let entries
+
     try {
       entries = await readdir(current, { withFileTypes: true })
     }
     catch {
       return
     }
+
     for (const entry of entries) {
       if (entry.name.startsWith('.') || entry.name === 'node_modules')
         continue
+
       const full = join(current, entry.name)
+
       if (entry.isDirectory()) {
         await walk(full)
       }
@@ -898,6 +955,7 @@ async function walkFiles(dir: string, predicate: (filePath: string) => boolean):
       }
     }
   }
+
   await walk(dir)
   return out.sort()
 }
@@ -937,6 +995,7 @@ function pluralizeSimple(name: string): string {
     return `${snake.slice(0, -1)}ies`
   if (snake.endsWith('s') || snake.endsWith('x') || snake.endsWith('ch') || snake.endsWith('sh'))
     return `${snake}es`
+
   return `${snake}s`
 }
 
@@ -945,15 +1004,18 @@ function normalizeRelationList(raw: unknown): string[] {
     return []
   if (typeof raw === 'string')
     return [raw]
+
   if (Array.isArray(raw)) {
     return raw.map((item) => {
       if (typeof item === 'string')
         return item
       if (item && typeof item === 'object' && 'model' in item)
         return String((item as { model: unknown }).model)
+
       return JSON.stringify(item)
     })
   }
+
   return []
 }
 
@@ -983,6 +1045,7 @@ function extractModelSchemaFromDefinition(
     for (const [attrName, rawAttr] of Object.entries(def.attributes as Record<string, unknown>)) {
       if (!rawAttr || typeof rawAttr !== 'object')
         continue
+
       const attr = rawAttr as Record<string, unknown>
       const info: Record<string, unknown> = {}
 
@@ -994,34 +1057,41 @@ function extractModelSchemaFromDefinition(
         if (typeof ruleType === 'string')
           info.type = ruleType
       }
+
       if (attr.fillable === true) {
         fillable.add(attrName)
         info.fillable = true
       }
+
       if (attr.guarded === true) {
         guarded.add(attrName)
         info.guarded = true
       }
+
       if (attr.hidden === true) {
         hidden.add(attrName)
         info.hidden = true
       }
+
       if (attr.unique === true)
         info.unique = true
       if (attr.nullable === true)
         info.nullable = true
       if (attr.default !== undefined && typeof attr.default !== 'function')
         info.default = attr.default
+
       if (attr.cast !== undefined) {
         casts[attrName] = String(attr.cast)
         info.cast = String(attr.cast)
       }
+
       attributes[attrName] = info
     }
   }
 
   const relationships: Record<string, string[]> = {}
   const relKeys = ['hasOne', 'hasMany', 'belongsTo', 'belongsToMany', 'hasOneThrough', 'hasManyThrough', 'morphOne', 'morphMany', 'morphTo', 'morphToMany']
+
   for (const rel of relKeys) {
     const list = normalizeRelationList(def[rel])
     if (list.length > 0)
@@ -1029,6 +1099,7 @@ function extractModelSchemaFromDefinition(
   }
 
   const traits: string[] = []
+
   if (def.traits && typeof def.traits === 'object') {
     for (const [traitName, traitVal] of Object.entries(def.traits as Record<string, unknown>)) {
       if (traitVal !== false && traitVal !== undefined && traitVal !== null)
@@ -1069,8 +1140,10 @@ function parseModelSchemaStatically(content: string, fallbackName: string, sourc
   const autoIncrement = !/\bautoIncrement\s*:\s*false\b/.test(content)
 
   const relationships: Record<string, string[]> = {}
+
   for (const rel of ['hasOne', 'hasMany', 'belongsTo', 'belongsToMany', 'hasOneThrough', 'hasManyThrough']) {
     const arrMatch = new RegExp(`\\b${rel}\\s*:\\s*\\[([^\\]]*)\\]`, 's').exec(content)
+
     if (arrMatch) {
       const items = [...arrMatch[1]!.matchAll(/['"`]([^'"`]+)['"`]/g)].map(m => m[1]!)
       if (items.length > 0)
@@ -1080,6 +1153,7 @@ function parseModelSchemaStatically(content: string, fallbackName: string, sourc
 
   const traits: string[] = []
   const traitsBlock = /\btraits\s*:\s*\{([\s\S]*?)\n\s{2}\}/.exec(content)?.[1]
+
   if (traitsBlock) {
     for (const match of traitsBlock.matchAll(/^\s{4}(\w+)\s*:\s*([^\n,]+)/gm)) {
       if (match[2]!.trim() !== 'false')
@@ -1091,17 +1165,21 @@ function parseModelSchemaStatically(content: string, fallbackName: string, sourc
   const fillable: string[] = []
   const hidden: string[] = []
   const attrSection = /\battributes\s*:\s*\{([\s\S]*)/.exec(content)?.[1] ?? ''
+
   for (const match of attrSection.matchAll(/^\s{4}([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*\{/gm)) {
     const attrName = match[1]!
     attributes[attrName] = {}
   }
+
   if (/\bfillable\s*:\s*true\b/.test(attrSection)) {
     for (const attrName of Object.keys(attributes)) {
       const snippet = new RegExp(`${attrName}\\s*:\\s*\\{[\\s\\S]{0,400}`).exec(attrSection)?.[0] ?? ''
+
       if (/\bfillable\s*:\s*true\b/.test(snippet)) {
         fillable.push(attrName)
         attributes[attrName]!.fillable = true
       }
+
       if (/\bhidden\s*:\s*true\b/.test(snippet)) {
         hidden.push(attrName)
         attributes[attrName]!.hidden = true
@@ -1132,9 +1210,11 @@ async function inspectModelFile(
   projectRoot: string,
 ): Promise<DevMCPModelSchema> {
   const fullPath = resolve(projectRoot, entry.file)
+
   try {
     const mod = await import(fullPath)
     const exported = mod?.default ?? mod?.[entry.name]
+
     if (exported && typeof exported === 'object') {
       const def = (exported as { _definition?: Record<string, unknown>, definition?: Record<string, unknown> })._definition
         ?? (exported as { definition?: Record<string, unknown> }).definition
@@ -1159,6 +1239,7 @@ function normalizeQueryRows(result: unknown): Record<string, unknown>[] {
     return result as Record<string, unknown>[]
   if (result && typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
     return (result as { rows: Record<string, unknown>[] }).rows
+
   return []
 }
 
@@ -1185,6 +1266,7 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
       const { Database } = await import('bun:sqlite')
       const runIsolatedReadOnly = async (sql: string): Promise<Record<string, unknown>[]> => {
         const sqlite = new Database(sqliteFile, { readonly: true })
+
         try {
           return sqlite.query(sql).all() as Record<string, unknown>[]
         }
@@ -1200,6 +1282,7 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
     }
 
     const rawFn = dbMod.db?.unsafe ?? dbMod.db?.raw
+
     if (typeof rawFn === 'function') {
       const txFn = dbMod.db?.transaction
       const queryReadOnly = (typeof txFn === 'function' && (driver === 'postgres' || driver === 'postgresql' || driver === 'mysql' || driver === 'mariadb'))
@@ -1208,6 +1291,7 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
             const txExec = tx.unsafe ?? tx.raw
             if (typeof txExec !== 'function')
               return normalizeQueryRows(await rawFn.call(dbMod.db, sql))
+
             await txExec.call(tx, 'SET TRANSACTION READ ONLY')
             return normalizeQueryRows(await txExec.call(tx, sql))
           }) as Record<string, unknown>[]
@@ -1231,6 +1315,7 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
     const { Database } = await import('bun:sqlite')
     const runIsolatedReadOnly = async (sql: string): Promise<Record<string, unknown>[]> => {
       const sqlite = new Database(sqliteFile, { readonly: true })
+
       try {
         return sqlite.query(sql).all() as Record<string, unknown>[]
       }
@@ -1264,10 +1349,12 @@ async function introspectDatabaseSchema(
       `SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`,
     )
     const tables: DevMCPTableSchema[] = []
+
     for (const row of tableRows) {
       const name = String(row.name ?? row.table_name ?? '')
       if (!name || (tableFilter && name.toLowerCase() !== tableFilter.toLowerCase()))
         continue
+
       const escaped = name.replace(/'/g, '\'\'')
       const colRows = await runner.query(
         `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${escaped}' ORDER BY ordinal_position`,
@@ -1292,23 +1379,28 @@ async function introspectDatabaseSchema(
         unique: /UNIQUE/i.test(String(idx.indexdef ?? '')),
       }))
       let rowCount: number | undefined
+
       if (includeRowCounts) {
         const countRows = await runner.query(`SELECT COUNT(*) AS count FROM ${quoteIdent(name)}`).catch(() => [])
         if (countRows[0]?.count !== undefined)
           rowCount = Number(countRows[0].count)
       }
+
       tables.push({ name, columns, primaryKeys: [...pkSet], indexes, ...(rowCount !== undefined ? { rowCount } : {}) })
     }
+
     return { driver, tables }
   }
 
   if (driver === 'mysql' || driver === 'mariadb') {
     const tableRows = await runner.query(`SHOW TABLES`)
     const tables: DevMCPTableSchema[] = []
+
     for (const row of tableRows) {
       const name = String(Object.values(row)[0] ?? '')
       if (!name || (tableFilter && name.toLowerCase() !== tableFilter.toLowerCase()))
         continue
+
       const escaped = name.replace(/'/g, '\'\'')
       const colRows = await runner.query(
         `SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS dflt, COLUMN_KEY AS col_key FROM information_schema.columns WHERE table_name = '${escaped}' ORDER BY ORDINAL_POSITION`,
@@ -1327,13 +1419,16 @@ async function introspectDatabaseSchema(
         }
       })
       let rowCount: number | undefined
+
       if (includeRowCounts) {
         const countRows = await runner.query(`SELECT COUNT(*) AS count FROM \`${name.replace(/`/g, '``')}\``).catch(() => [])
         if (countRows[0]?.count !== undefined)
           rowCount = Number(countRows[0].count)
       }
+
       tables.push({ name, columns, primaryKeys, indexes: [], ...(rowCount !== undefined ? { rowCount } : {}) })
     }
+
     return { driver, tables }
   }
 
@@ -1346,6 +1441,7 @@ async function introspectDatabaseSchema(
     const name = String(row.name ?? '')
     if (!name || (tableFilter && name.toLowerCase() !== tableFilter.toLowerCase()))
       continue
+
     const colRows = await runner.query(`PRAGMA table_info(${quoteIdent(name)})`)
     const primaryKeys: string[] = []
     const columns: DevMCPTableColumn[] = colRows.map((c) => {
@@ -1363,10 +1459,12 @@ async function introspectDatabaseSchema(
 
     const idxList = await runner.query(`PRAGMA index_list(${quoteIdent(name)})`).catch(() => [])
     const indexes: DevMCPTableIndex[] = []
+
     for (const idx of idxList) {
       const idxName = String(idx.name ?? '')
       if (!idxName)
         continue
+
       const idxInfo = await runner.query(`PRAGMA index_info(${quoteIdent(idxName)})`).catch(() => [])
       indexes.push({
         name: idxName,
@@ -1376,6 +1474,7 @@ async function introspectDatabaseSchema(
     }
 
     let rowCount: number | undefined
+
     if (includeRowCounts) {
       const countRows = await runner.query(`SELECT COUNT(*) AS count FROM ${quoteIdent(name)}`).catch(() => [])
       if (countRows[0]?.count !== undefined)
@@ -1406,10 +1505,12 @@ async function defaultReadLogs(
     return { file: null, totalLines: 0, matchedLines: 0, lines: [] }
 
   let targetFile: string | null = null
+
   if (params.file) {
     const safeName = basename(params.file)
     if (safeName !== params.file || safeName.startsWith('.'))
       throw new Error('Invalid log filename.')
+
     const candidate = join(logsDir, safeName)
     if (existsSync(candidate))
       targetFile = candidate
@@ -1443,6 +1544,7 @@ async function defaultReadLogs(
       return false
     if (searchFilter && !lower.includes(searchFilter))
       return false
+
     return true
   })
 
@@ -1461,24 +1563,29 @@ function extractTitle(content: string, fallbackPath: string): string {
   const h1 = /^#\s+(.+)$/m.exec(content)
   if (h1?.[1])
     return h1[1].trim()
+
   const fmTitle = /^title:\s*['"]?([^'"\n]+)['"]?$/m.exec(content)
   if (fmTitle?.[1])
     return fmTitle[1].trim()
+
   return fallbackPath
 }
 
 function extractSnippet(content: string, tokens: string[], phrase: string): string {
   const lower = content.toLowerCase()
   let pos = lower.indexOf(phrase)
+
   if (pos === -1) {
     for (const token of tokens) {
       const idx = lower.indexOf(token)
+
       if (idx !== -1) {
         pos = idx
         break
       }
     }
   }
+
   if (pos === -1)
     pos = 0
   const start = Math.max(0, pos - 90)
@@ -1496,17 +1603,22 @@ async function discoverSkillRoots(projectRoot: string, explicitSkillsDir?: strin
   for (const parent of [join(projectRoot, 'storage/framework/core'), join(projectRoot, 'node_modules/@stacksjs')]) {
     if (!existsSync(parent))
       continue
+
     let entries: string[]
+
     try {
       entries = (await readdir(parent)).sort()
     }
     catch {
       continue
     }
+
     for (const entry of entries) {
       if (entry === 'defaults')
         continue
+
       const skillsDir = join(parent, entry, 'skills')
+
       try {
         if (statSync(skillsDir).isDirectory())
           roots.push(skillsDir)
@@ -1528,17 +1640,22 @@ async function collectDeduplicatedSkillFiles(roots: readonly string[]): Promise<
   for (const root of roots) {
     if (!existsSync(root))
       continue
+
     let entries: string[]
+
     try {
       entries = (await readdir(root)).sort()
     }
     catch {
       continue
     }
+
     for (const entry of entries) {
       if (seenSkills.has(entry))
         continue
+
       const skillDir = join(root, entry)
+
       try {
         if (!statSync(skillDir).isDirectory() || !statSync(join(skillDir, 'SKILL.md')).isFile())
           continue
@@ -1546,6 +1663,7 @@ async function collectDeduplicatedSkillFiles(roots: readonly string[]): Promise<
       catch {
         continue
       }
+
       seenSkills.add(entry)
       const skillFiles = await walkFiles(skillDir, f => f.endsWith('.md') || f.endsWith('.mdx'))
       files.push(...skillFiles)
@@ -1566,11 +1684,13 @@ async function defaultSearchDocs(
   const effectiveTokens = tokens.length > 0 ? tokens : [phrase]
 
   const targets: Array<{ file: string, source: 'docs' | 'skills' }> = []
+
   if (params.scope === 'all' || params.scope === 'docs') {
     const docFiles = await walkFiles(docsDir, f => f.endsWith('.md') || f.endsWith('.mdx'))
     for (const file of docFiles)
       targets.push({ file, source: 'docs' })
   }
+
   if (params.scope === 'all' || params.scope === 'skills') {
     const skillRoots = await discoverSkillRoots(projectRoot, explicitSkillsDir)
     const skillFiles = await collectDeduplicatedSkillFiles(skillRoots)
@@ -1579,14 +1699,17 @@ async function defaultSearchDocs(
   }
 
   const hits: DevMCPDocsHit[] = []
+
   for (const target of targets) {
     let content: string
+
     try {
       content = await readFile(target.file, 'utf8')
     }
     catch {
       continue
     }
+
     const relPath = relative(projectRoot, target.file) || target.file
     const lowerPath = relPath.toLowerCase()
     const lowerContent = content.toLowerCase()
@@ -1602,27 +1725,34 @@ async function defaultSearchDocs(
       score += 8
 
     let matchedTokens = 0
+
     for (const token of effectiveTokens) {
       let tokenHit = false
+
       if (lowerTitle.includes(token)) {
         score += 6
         tokenHit = true
       }
+
       if (lowerPath.includes(token)) {
         score += 4
         tokenHit = true
       }
+
       if (lowerContent.includes(token)) {
         // Count up to 5 occurrences to reward denser relevance without runaway scores
         let count = 0
         let idx = lowerContent.indexOf(token)
+
         while (idx !== -1 && count < 5) {
           count++
           idx = lowerContent.indexOf(token, idx + token.length)
         }
+
         score += count
         tokenHit = true
       }
+
       if (tokenHit)
         matchedTokens++
     }
@@ -1687,17 +1817,20 @@ async function readStacksVersion(projectRoot: string): Promise<string> {
     try {
       if (!existsSync(candidate))
         continue
+
       const pkg = JSON.parse(await readFile(candidate, 'utf8')) as { version?: string }
       if (pkg.version)
         return pkg.version
     }
     catch { /* continue */ }
   }
+
   return '0.0.0'
 }
 
 async function listCorePackages(projectRoot: string): Promise<string[]> {
   const coreDir = join(projectRoot, 'storage/framework/core')
+
   if (existsSync(coreDir)) {
     try {
       const entries = await readdir(coreDir, { withFileTypes: true })
@@ -1708,6 +1841,7 @@ async function listCorePackages(projectRoot: string): Promise<string[]> {
     }
     catch { /* fallback below */ }
   }
+
   try {
     const pkg = JSON.parse(await readFile(join(projectRoot, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
@@ -1746,6 +1880,7 @@ function getByPath(obj: Record<string, unknown>, rawPath: string): { found: bool
 
   const segments = trimmed.split('.').filter(Boolean)
   let current: unknown = obj
+
   for (const segment of segments) {
     if (segment === '__proto__' || segment === 'constructor' || segment === 'prototype')
       return { found: false, value: undefined, lastKey: segment }
@@ -1753,8 +1888,10 @@ function getByPath(obj: Record<string, unknown>, rawPath: string): { found: bool
       return { found: false, value: undefined, lastKey: segment }
     if (!Object.hasOwn(current as object, segment))
       return { found: false, value: undefined, lastKey: segment }
+
     current = (current as Record<string, unknown>)[segment]
   }
+
   return { found: true, value: current, lastKey: segments.at(-1) ?? '' }
 }
 
@@ -1764,11 +1901,13 @@ function readDriver(cfg: Record<string, unknown>, env: Record<string, string | u
     if (hit.found && typeof hit.value === 'string' && hit.value.trim())
       return hit.value.trim()
   }
+
   for (const key of envKeys) {
     const val = env[key]
     if (typeof val === 'string' && val.trim())
       return val.trim()
   }
+
   return fallback
 }
 
@@ -1798,6 +1937,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
   const resolveRunner = async (): Promise<DevMCPQueryRunner | null> => {
     if (options.queryRunner)
       return options.queryRunner
+
     if (cachedRunner === undefined)
       cachedRunner = await createDefaultQueryRunner(projectRoot, env)
     return cachedRunner
@@ -1870,6 +2010,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
             return false
           if (mwFilter && !(route.middleware ?? []).some(m => m.toLowerCase().includes(mwFilter)))
             return false
+
           return true
         })
 
@@ -1901,6 +2042,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
             return false
           if (search && !m.name.toLowerCase().includes(search))
             return false
+
           return true
         })
 
@@ -1924,10 +2066,12 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       async execute(args) {
         const wanted = String(args.name).trim()
+
         if (options.getModelSchema) {
           const schema = await options.getModelSchema(wanted)
           if (!schema)
             return mcpTextResult({ error: `Model "${wanted}" not found.` }, true)
+
           return mcpTextResult(schema as unknown as Record<string, unknown>)
         }
 
@@ -2037,11 +2181,14 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
         if (isProd && !(options as { allowTinkerInProduction?: boolean }).allowTinkerInProduction) {
           return mcpTextResult({ error: 'tinker_eval is disabled in production environments.' }, true)
         }
+
         const code = String(args.code)
         const timeoutMs = typeof args.timeoutMs === 'number' ? Math.max(50, Math.min(30000, Math.floor(args.timeoutMs))) : 5000
         const context = options.tinkerContext ?? {}
+
         try {
           let evalResult: DevMCPEvalResult
+
           if (options.evaluate) {
             evalResult = await options.evaluate(code, { timeoutMs, context })
           }
@@ -2053,6 +2200,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
               || (explicitTinker === undefined && options.tinkerContext === undefined && !isTestEnv)
 
             let tinkerResult: DevMCPEvalResult | null = null
+
             if (shouldUseTinker) {
               const boot = typeof explicitTinker === 'object' && explicitTinker !== null
                 ? (explicitTinker.boot ?? true)
@@ -2062,8 +2210,10 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
                 : options.projectRoot
               tinkerResult = await evaluateWithTinkerSession(code, { timeoutMs, context, boot, cwd })
             }
+
             evalResult = tinkerResult ?? await defaultEvaluate(code, { timeoutMs, context })
           }
+
           return mcpTextResult({
             result: safeSerialize(evalResult.result),
             logs: evalResult.logs,
@@ -2135,6 +2285,7 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
           ...(typeof args.search === 'string' && args.search.trim() ? { search: args.search.trim() } : {}),
           ...(typeof args.file === 'string' && args.file.trim() ? { file: args.file.trim() } : {}),
         }
+
         try {
           const result = options.readLogs
             ? await options.readLogs(params)

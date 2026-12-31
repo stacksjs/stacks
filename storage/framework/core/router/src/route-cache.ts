@@ -112,6 +112,7 @@ export function serializeRouteManifest(
   }
 
   const namedRoutes: Record<string, string> = {}
+
   if (introspection) {
     for (const [name, path] of introspection.namedRoutes.entries()) {
       namedRoutes[name] = path
@@ -167,6 +168,7 @@ function isStringList(value: unknown): boolean {
 function isValidManifest(value: unknown): value is RouteCacheManifest {
   if (!value || typeof value !== 'object')
     return false
+
   const candidate = value as Partial<RouteCacheManifest>
   return candidate.version === ROUTE_CACHE_VERSION
     && typeof candidate.generatedAt === 'string' && Number.isFinite(Date.parse(candidate.generatedAt))

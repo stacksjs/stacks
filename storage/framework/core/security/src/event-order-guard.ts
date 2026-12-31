@@ -40,9 +40,11 @@ export function createEventOrderGuard(maxReorderWindow: number | EventOrderGuard
   function touchLru(sourceId: string, entry: SourceWindow): void {
     sources.delete(sourceId)
     sources.set(sourceId, entry)
+
     while (sources.size > maxSources) {
       const oldest = sources.keys().next().value
       if (oldest === undefined) break
+
       sources.delete(oldest)
     }
   }
@@ -63,24 +65,30 @@ export function createEventOrderGuard(maxReorderWindow: number | EventOrderGuard
     }
 
     touchLru(cleanSource, existing)
+
     if (existing.seen.has(sequence)) {
       return { accepted: false, reason: 'duplicate_sequence', highestSequence: existing.highest }
     }
+
     if (sequence < existing.highest - windowSize) {
       return { accepted: false, reason: 'stale_outside_window', highestSequence: existing.highest }
     }
+
     if (sequence > existing.highest + maxForwardJump) {
       return { accepted: false, reason: 'forward_jump_exceeded', highestSequence: existing.highest }
     }
 
     existing.seen.add(sequence)
+
     if (sequence > existing.highest) {
       existing.highest = sequence
       const floor = existing.highest - windowSize
+
       for (const s of existing.seen) {
         if (s < floor) existing.seen.delete(s)
       }
     }
+
     return { accepted: true, highestSequence: existing.highest }
   }
 

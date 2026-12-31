@@ -5,6 +5,7 @@ export type CommentStatus = (typeof VALID_COMMENT_STATUSES)[number]
 export function assertValidCommentStatus(status: unknown): CommentStatus {
   if (typeof status !== 'string' || !(VALID_COMMENT_STATUSES as readonly string[]).includes(status))
     throw new Error(`Invalid comment status: ${String(status)}. Allowed: ${VALID_COMMENT_STATUSES.join(', ')}`)
+
   return status as CommentStatus
 }
 

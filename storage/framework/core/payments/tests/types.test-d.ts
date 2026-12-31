@@ -49,6 +49,7 @@ type _Configured = Expect<Equal<ReturnType<typeof configuredPaymentDriver>, Paym
 
 // subscriptionGrantsAccess narrows string status to AccessGrantingSubscriptionStatus
 declare const rawSubStatus: string | null | undefined
+
 if (subscriptionGrantsAccess(rawSubStatus)) {
   type _ActiveOrTrial = Expect<Equal<typeof rawSubStatus, AccessGrantingSubscriptionStatus>>
   const _s: AccessGrantingSubscriptionStatus = rawSubStatus
@@ -57,6 +58,7 @@ if (subscriptionGrantsAccess(rawSubStatus)) {
 
 // Discriminated UsageAdmissionResult
 declare const admission: UsageAdmissionResult
+
 if (!admission.allowed) {
   type _Blocked = Expect<Equal<typeof admission.blockedBy, UsageAdmissionBlockReason>>
   const _reason: string = admission.reason
@@ -69,6 +71,7 @@ else {
 
 // Discriminated ProcessWebhookResult
 declare const webhookRes: ProcessWebhookResult
+
 if (webhookRes.success) {
   const _evType: string = webhookRes.eventType
   void _evType

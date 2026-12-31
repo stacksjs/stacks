@@ -35,6 +35,7 @@ export default new Action({
       const created = functionSourceRows().find(fn => fn.name === name)
       if (!created)
         throw new Error(`Scaffolded function ${name} could not be found in resources/functions.`)
+
       return response.json({ function: created }, 201)
     }
     catch (error) {

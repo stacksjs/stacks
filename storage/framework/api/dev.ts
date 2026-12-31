@@ -32,6 +32,7 @@ function invalidateModuleCache(filePath: string) {
 
     // Also try with .js extension
     const jsPath = absolutePath.replace(/\.ts$/, '.js')
+
     if (require.cache[jsPath]) {
       delete require.cache[jsPath]
       log.debug(`Cleared require.cache for ${jsPath}`)
@@ -103,6 +104,7 @@ async function watchFolders() {
     log.info('Invalidating module cache for Actions...')
 
     const actionPath = path.appPath(`Actions/${filename}`)
+
     if (invalidateModuleCache(actionPath)) {
       // Update the global cache buster to force fresh imports
       ;(Router as any).updateCacheBuster()
@@ -119,6 +121,7 @@ async function watchFolders() {
     log.info('Invalidating module cache for built Actions...')
 
     const actionPath = path.builtUserActionsPath(`src/${filename}`)
+
     if (invalidateModuleCache(actionPath)) {
       // Update the global cache buster to force fresh imports
       ;(Router as any).updateCacheBuster()
@@ -135,6 +138,7 @@ async function watchFolders() {
     log.info('Invalidating module cache for Controllers...')
 
     const controllerPath = path.appPath(`Controllers/${filename}`)
+
     if (invalidateModuleCache(controllerPath)) {
       // Update the global cache buster to force fresh imports
       ;(Router as any).updateCacheBuster()
@@ -151,6 +155,7 @@ async function watchFolders() {
     log.info('Invalidating module cache for Middleware...')
 
     const middlewarePath = path.appPath(`Middleware/${filename}`)
+
     if (invalidateModuleCache(middlewarePath)) {
       // Update the global cache buster to force fresh imports
       ;(Router as any).updateCacheBuster()

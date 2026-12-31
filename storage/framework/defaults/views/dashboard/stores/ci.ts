@@ -158,6 +158,7 @@ export const ciStore = defineStore('ci', () => {
     const req = ++loadSeq
     loading.set(true)
     error.set('')
+
     try {
       const data = await dashboardApi<{
         repos: RepoStatus[]
@@ -176,6 +177,7 @@ export const ciStore = defineStore('ci', () => {
         runners.set({})
         return
       }
+
       if (data.error) {
         error.set(data.error)
         return
@@ -198,6 +200,7 @@ export const ciStore = defineStore('ci', () => {
     catch (e) {
       if (gen !== sessionGeneration || req !== loadSeq || (e instanceof Error && e.name === 'AbortError'))
         return
+
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -209,6 +212,7 @@ export const ciStore = defineStore('ci', () => {
   function setActiveTab(id: string): void {
     activeTab.set(id)
   }
+
   function setStatusFilter(filter: StatusFilter): void {
     statusFilter.set(filter)
   }
@@ -230,6 +234,7 @@ export const ciStore = defineStore('ci', () => {
     expandedRunId.set(null)
     drilldownError.set(null)
     loadingDrilldown.set(true)
+
     try {
       const data = await dashboardApi<{ runs?: WorkflowRun[], error?: string, disabled?: boolean }>(
         `/api/dashboard/ci/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/runs?limit=20`,
@@ -239,11 +244,13 @@ export const ciStore = defineStore('ci', () => {
         return
       if (data.error)
         throw new Error(data.error)
+
       drilldownRuns.set(data.runs ?? [])
     }
     catch (e) {
       if (req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
         return
+
       drilldownError.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -275,6 +282,7 @@ export const ciStore = defineStore('ci', () => {
     const gen = sessionGeneration
     loadingRunnerHistory.set({ ...loadingRunnerHistory(), [org]: true })
     runnerHistoryErrors.set({ ...runnerHistoryErrors(), [org]: '' })
+
     try {
       const data = await dashboardApi<{
         samples?: Array<{ queued: number, sampledAt: string }>
@@ -283,12 +291,15 @@ export const ciStore = defineStore('ci', () => {
       }>(`/api/dashboard/ci/runner-history?org=${encodeURIComponent(org)}`, { signal: currentSignal() })
       if (gen !== sessionGeneration)
         return
+
       if (data.disabled) {
         runnerHistoryByOrg.set({ ...runnerHistoryByOrg(), [org]: [] })
         return
       }
+
       if (data.error)
         throw new Error(data.error)
+
       runnerHistoryByOrg.set({
         ...runnerHistoryByOrg(),
         [org]: (data.samples ?? []).map(s => ({ queued: s.queued, sampledAt: s.sampledAt })),
@@ -297,6 +308,7 @@ export const ciStore = defineStore('ci', () => {
     catch (e) {
       if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
         return
+
       runnerHistoryErrors.set({
         ...runnerHistoryErrors(),
         [org]: e instanceof Error ? e.message : 'Runner history could not be loaded.',
@@ -314,6 +326,7 @@ export const ciStore = defineStore('ci', () => {
       expandedRunId.set(null)
       return
     }
+
     expandedRunId.set(runId)
 
     // Already cached or currently fetching? Don't re-fetch.
@@ -322,11 +335,13 @@ export const ciStore = defineStore('ci', () => {
 
     const target = drilldown()
     if (!target) return
+
     const gen = sessionGeneration
     const req = drilldownRequest
 
     inFlightJobRuns.add(runId)
     loadingJobsForRunId.set(runId)
+
     try {
       const data = await dashboardApi<{ jobs?: WorkflowJob[], error?: string }>(
         `/api/dashboard/ci/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}/runs/${runId}/jobs`,
@@ -336,6 +351,7 @@ export const ciStore = defineStore('ci', () => {
         return
       if (data.error)
         throw new Error(data.error)
+
       drilldownJobsByRunId.set({ ...drilldownJobsByRunId(), [runId]: data.jobs ?? [] })
     }
     catch (e) {

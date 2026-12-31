@@ -78,11 +78,14 @@ export async function dropSqliteTables(): Promise<void> {
   // Disable FK checks for the duration of the drop so we don't have to
   // topo-sort the table list. SQLite keeps this off until pragma is reset.
   await db.unsafe('PRAGMA foreign_keys = OFF').execute()
+
   try {
     for (const table of tables) {
       if (!safeName.test(table)) throw new Error(`[sqlite] Refusing to drop table with unsafe name: ${table}`)
+
       await db.unsafe(`DROP TABLE IF EXISTS "${table}"`).execute()
     }
+
     await db.unsafe('DROP TABLE IF EXISTS "migrations"').execute()
     await dropCommonTables()
 
@@ -92,6 +95,7 @@ export async function dropSqliteTables(): Promise<void> {
 
       for (const pivotTable of pivotTables) {
         if (!safeName.test(pivotTable.table)) throw new Error(`[sqlite] Refusing to drop pivot table with unsafe name: ${pivotTable.table}`)
+
         await db.unsafe(`DROP TABLE IF EXISTS "${pivotTable.table}"`).execute()
       }
     }
@@ -99,6 +103,7 @@ export async function dropSqliteTables(): Promise<void> {
   finally {
     await db.unsafe('PRAGMA foreign_keys = ON').execute()
   }
+
   await dropRemainingTables('sqlite')
 }
 
@@ -249,6 +254,7 @@ async function createTableMigration(modelPath: string) {
         migrationContent += `.notNull()`
       if (fieldOptions.unique)
         migrationContent += `.unique()`
+
       if (fieldOptions.default !== undefined) {
         if (typeof fieldOptions.default === 'string')
           migrationContent += `.defaultTo('${fieldOptions.default}')`
@@ -257,6 +263,7 @@ async function createTableMigration(modelPath: string) {
         else
           migrationContent += `.defaultTo(${fieldOptions.default})`
       }
+
       migrationContent += ``
     }
 
@@ -308,6 +315,7 @@ async function createTableMigration(modelPath: string) {
   // Add composite indexes if defined
   if (model.indexes?.length) {
     migrationContent += '\n'
+
     for (const index of model.indexes) {
       migrationContent += generateIndexCreationSQL(tableName, index)
     }
@@ -318,6 +326,7 @@ async function createTableMigration(modelPath: string) {
   // Add upvote table if useLikeable is enabled
   if (useLikeable) {
     const upvoteTable = getUpvoteTableName(model, tableName)
+
     if (upvoteTable) {
       // Singular FK — must match the runtime trait default or like()
       // can't write to the generated table (see getLikeableForeignKey).
@@ -445,6 +454,7 @@ async function createAlterTableMigration(modelPath: string) {
         migrationContent += `.notNull()`
       if (options.unique)
         migrationContent += `.unique()`
+
       if (options.default !== undefined) {
         if (typeof options.default === 'string')
           migrationContent += `.defaultTo('${options.default}')`
@@ -453,6 +463,7 @@ async function createAlterTableMigration(modelPath: string) {
         else
           migrationContent += `.defaultTo(${options.default})`
       }
+
       migrationContent += ``
     }
 
@@ -510,6 +521,7 @@ function reArrangeColumns(attributes: AttributesElements | undefined, tableName:
   let migrationContent = ''
 
   let previousField = ''
+
   for (const [fieldName] of fields) {
     const fieldNameFormatted = snakeCase(fieldName)
 
@@ -540,6 +552,7 @@ export function generateIndexCreationSQL(
     const whereClause = index.where ? ` WHERE ${index.where}` : ''
     return `  await db.unsafe(\`CREATE ${unique}INDEX IF NOT EXISTS "${index.name}" ON "${tableName}" (${cols})${whereClause}\`).execute()\n`
   }
+
   const columnsStr = index.columns.map(col => `\`${snakeCase(col)}\``).join(', ')
   return `  await db.schema.createIndex('${index.name}').on('${tableName}').columns([${columnsStr}]).execute()\n`
 }

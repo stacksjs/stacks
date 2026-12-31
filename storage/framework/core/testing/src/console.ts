@@ -118,11 +118,13 @@ function normalizeLines(text: string): string[] {
 function formatAsciiTable(headers: readonly string[], rows: readonly (readonly string[])[]): string {
   const colWidths = headers.map((header, idx) => {
     let max = header.length
+
     for (const row of rows) {
       const cell = row[idx] ?? ''
       if (cell.length > max)
         max = cell.length
     }
+
     return max
   })
 
@@ -140,6 +142,7 @@ function formatAsciiTable(headers: readonly string[], rows: readonly (readonly s
 function normalizeConfirmation(answer: 'yes' | 'no' | boolean): { text: string, bool: boolean } {
   if (typeof answer === 'boolean')
     return { text: answer ? 'yes' : 'no', bool: answer }
+
   const lowered = answer.trim().toLowerCase()
   return { text: lowered === 'yes' ? 'yes' : 'no', bool: lowered === 'yes' }
 }
@@ -165,11 +168,13 @@ export function splitCommand(input: string): string[] {
       escaped = false
       continue
     }
+
     if (char === '\\') {
       escaped = true
       started = true
       continue
     }
+
     if (quote) {
       if (char === quote)
         quote = null
@@ -177,11 +182,13 @@ export function splitCommand(input: string): string[] {
         current += char
       continue
     }
+
     if (char === '"' || char === '\'') {
       quote = char
       started = true
       continue
     }
+
     if (/\s/.test(char)) {
       if (started) {
         args.push(current)
@@ -190,12 +197,14 @@ export function splitCommand(input: string): string[] {
       }
       continue
     }
+
     current += char
     started = true
   }
 
   if (quote)
     throw new Error(`Unterminated ${quote} in command: ${input}`)
+
   if (started)
     args.push(current)
 
@@ -255,6 +264,7 @@ export class PendingCommand implements CommandBuilder {
   withTimeout(ms: number): this {
     if (!Number.isFinite(ms) || ms <= 0)
       throw new TypeError(`withTimeout expects a positive number of milliseconds, got ${ms}`)
+
     this.timeoutMs = ms
     return this
   }
@@ -375,6 +385,7 @@ export class PendingCommand implements CommandBuilder {
       // Verify expected prompt questions (and choices) appeared in output
       const cleanOutput = stripAnsi(result.output)
       let cursor = 0
+
       for (const prompt of this.expectedPrompts) {
         const idx = cleanOutput.indexOf(prompt.question, cursor)
         if (idx === -1) {
@@ -382,7 +393,9 @@ export class PendingCommand implements CommandBuilder {
             `Expected command to ask ${prompt.kind} ${JSON.stringify(prompt.question)}, but it did not appear in output.\nOutput:\n${cleanOutput}`,
           )
         }
+
         cursor = idx + prompt.question.length
+
         if (prompt.choices) {
           for (const option of prompt.choices) {
             if (!cleanOutput.includes(option)) {
@@ -423,16 +436,19 @@ export class PendingCommand implements CommandBuilder {
       const next = promptQueue.shift()
       if (!next)
         return null
+
       if (next.kind !== kind) {
         throw new Error(
           `Expected a ${next.kind} prompt (${JSON.stringify(next.question)}), but command asked ${kind} (${JSON.stringify(question)}).`,
         )
       }
+
       if (next.question !== question && !question.includes(next.question)) {
         throw new Error(
           `Expected ${kind} prompt ${JSON.stringify(next.question)}, but received ${JSON.stringify(question)}.`,
         )
       }
+
       return next
     }
 
@@ -444,6 +460,7 @@ export class PendingCommand implements CommandBuilder {
           return expected.answer
         if (fallbackInput.length > 0)
           return fallbackInput.shift()!
+
         throw new Error(`Command asked unexpected question: ${JSON.stringify(question)}`)
       },
 
@@ -452,16 +469,19 @@ export class PendingCommand implements CommandBuilder {
         const expected = consumePrompt('confirmation', question)
         if (expected)
           return expected.boolAnswer ?? defaultValue
+
         if (fallbackInput.length > 0) {
           const raw = fallbackInput.shift()!.trim().toLowerCase()
           return raw === 'y' || raw === 'yes' || raw === 'true' || raw === '1'
         }
+
         throw new Error(`Command asked unexpected confirmation: ${JSON.stringify(question)}`)
       },
 
       async choice(question, choices, defaultChoice) {
         emitStdout(`${question}\n${choices.map((c, idx) => `  [${idx}] ${c}`).join('\n')}\n`)
         const expected = consumePrompt('choice', question)
+
         if (expected) {
           if (expected.choices) {
             const actual = [...choices]
@@ -472,17 +492,21 @@ export class PendingCommand implements CommandBuilder {
               )
             }
           }
+
           if (!choices.includes(expected.answer)) {
             throw new Error(
               `Answer ${JSON.stringify(expected.answer)} is not among choices ${JSON.stringify(choices)} for ${JSON.stringify(question)}.`,
             )
           }
+
           return expected.answer
         }
+
         if (fallbackInput.length > 0)
           return fallbackInput.shift()!
         if (defaultChoice !== undefined)
           return defaultChoice
+
         throw new Error(`Command asked unexpected choice prompt: ${JSON.stringify(question)}`)
       },
 
@@ -573,11 +597,13 @@ export class PendingCommand implements CommandBuilder {
           `Expected command to exit with code ${exitExp.code}, got ${result.exitCode}.\nOutput:\n${cleanOutput}`,
         )
       }
+
       if (exitExp.kind === 'successful' && result.exitCode !== 0) {
         throw new Error(
           `Expected command to succeed (exit code 0), got ${result.exitCode}.\nOutput:\n${cleanOutput}`,
         )
       }
+
       if (exitExp.kind === 'failed' && result.exitCode === 0) {
         throw new Error(
           `Expected command to fail (non-zero exit code), but it exited with 0.\nOutput:\n${cleanOutput}`,
@@ -596,6 +622,7 @@ export class PendingCommand implements CommandBuilder {
           return false
         if (tbl.rows.length !== expected.rows.length)
           return false
+
         return tbl.rows.every((row, rIdx) => {
           const expRow = expected.rows[rIdx]!
           return row.length === expRow.length && row.every((cell, cIdx) => cell === expRow[cIdx])
@@ -607,6 +634,7 @@ export class PendingCommand implements CommandBuilder {
 
     // Fallback: verify rendered headers and rows appear in order in stdout/output
     let cursor = 0
+
     for (const header of expected.headers) {
       const idx = cleanOutput.indexOf(header, cursor)
       if (idx === -1) {
@@ -614,18 +642,22 @@ export class PendingCommand implements CommandBuilder {
           `Expected table header ${JSON.stringify(header)} in output, but it was not found.\nOutput:\n${cleanOutput}`,
         )
       }
+
       cursor = idx + header.length
     }
+
     for (const row of expected.rows) {
       for (const cell of row) {
         if (cell === '')
           continue
+
         const idx = cleanOutput.indexOf(cell, cursor)
         if (idx === -1) {
           throw new Error(
             `Expected table cell ${JSON.stringify(cell)} in output, but it was not found in order.\nOutput:\n${cleanOutput}`,
           )
         }
+
         cursor = idx + cell.length
       }
     }

@@ -21,6 +21,7 @@ function attachConfiguredReporters(): void {
   for (const reporter of configured) {
     if (configuredSeen.has(reporter))
       continue
+
     configuredSeen.add(reporter)
     if (!registered.includes(reporter as ErrorReporter))
       registerErrorReporter(reporter as ErrorReporter)
@@ -102,6 +103,7 @@ export function captureError(
     const onReporterFailure = (cause: unknown): void => {
       if (broken.has(reporter))
         return
+
       broken.add(reporter)
       const reason = cause instanceof Error ? cause.message : String(cause)
       process.stderr.write(`[error-reporting] Reporter "${reporter.name}" threw: ${reason}. Further throws from it are silent.\n`)

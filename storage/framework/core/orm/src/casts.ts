@@ -56,10 +56,12 @@ function logJsonParseFailure(raw: unknown, err: unknown): void {
   const preview = typeof raw === 'string' ? raw.slice(0, 80) : String(raw)
   const key = `${typeof raw}:${preview}`
   if (jsonParseFailureSeen.has(key)) return
+
   if (jsonParseFailureSeen.size >= MAX_JSON_PARSE_FAILURE_SEEN) {
     const oldest = jsonParseFailureSeen.values().next().value
     if (oldest !== undefined) jsonParseFailureSeen.delete(oldest)
   }
+
   jsonParseFailureSeen.add(key)
   const message = err instanceof Error ? err.message : String(err)
   // eslint-disable-next-line no-console
@@ -78,11 +80,13 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
   integer: {
     get: (v) => {
       if (v == null) return null
+
       const n = Math.trunc(Number(v))
       return Object.is(n, -0) ? 0 : n
     },
     set: (v) => {
       if (v == null) return null
+
       const n = Math.trunc(Number(v))
       return Object.is(n, -0) ? 0 : n
     },
@@ -95,6 +99,7 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     get: (v) => v == null ? null : (v === 1 || v === '1' || v === true || v === 'true'),
     set: (v) => {
       if (v == null) return null
+
       const bool = v === true || v === 1 || v === '1' || v === 'true'
       return getDatabaseDialect() === 'postgres' ? bool : (bool ? 1 : 0)
     },
@@ -102,6 +107,7 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
   json: {
     get: (v) => {
       if (v == null) return null
+
       if (typeof v === 'string') {
         try {
           return JSON.parse(v)
@@ -111,10 +117,12 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
           return null
         }
       }
+
       return v
     },
     set: (v) => {
       if (v == null) return null
+
       if (typeof v === 'string') {
         try {
           JSON.parse(v)
@@ -124,6 +132,7 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
           return JSON.stringify(v)
         }
       }
+
       return JSON.stringify(v)
     },
   },
@@ -142,6 +151,7 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     get: (v) => {
       if (v == null) return []
       if (Array.isArray(v)) return v
+
       if (typeof v === 'string') {
         try {
           const parsed = JSON.parse(v)
@@ -151,10 +161,12 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
           return []
         }
       }
+
       return []
     },
     set: (v) => {
       if (v == null) return null
+
       return Array.isArray(v) ? JSON.stringify(v) : v
     },
   },
@@ -167,12 +179,15 @@ export function extractEnumValues(enumSource: Record<string, string | number> | 
 
   const values: Array<string | number> = []
   const record = enumSource as Record<string, string | number>
+
   for (const [key, value] of Object.entries(record)) {
     // TypeScript numeric enums emit reverse keys `{ '0': 'Draft', Draft: 0 }`: skip the reverse string entry.
     if (typeof value === 'string' && Object.hasOwn(record, value) && typeof record[value] === 'number' && String(record[value]) === key)
       continue
+
     values.push(value)
   }
+
   return values
 }
 
@@ -191,12 +206,14 @@ export function isEnumCastDefinition(cast: unknown): cast is EnumCastDefinition 
 
 export function isMultiAttributeCaster(cast: unknown): cast is CastsAttributes {
   if (!cast || typeof cast !== 'object' || isEnumCastDefinition(cast)) return false
+
   const c = cast as { get?: unknown, set?: unknown }
   return typeof c.get === 'function' && typeof c.set === 'function' && (c.get.length >= 2 || c.set.length >= 2)
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Date) return false
+
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
@@ -225,6 +242,7 @@ function createEnumCaster(attr: string, values: Array<string | number>): {
       if (Number.isFinite(asNum) && enumValues.has(asNum))
         return asNum
     }
+
     throw new InvalidEnumCastError(attr, v, values)
   }
   return {
@@ -239,35 +257,45 @@ const resolvedModelCastsByDefinition = new WeakMap<object, ResolvedModelCast[]>(
 export function resolveModelCasts(casts: Record<string, CastDefinition>): ResolvedModelCast[] {
   const attrs = Object.keys(casts)
   const cached = resolvedModelCastsByDefinition.get(casts)
+
   if (cached && cached.length === attrs.length) {
     let unchanged = true
+
     for (let index = 0; index < attrs.length; index++) {
       const attr = attrs[index]!
+
       if (cached[index]?.attr !== attr || cached[index]?.definition !== casts[attr]) {
         unchanged = false
         break
       }
     }
+
     if (unchanged) return cached
   }
 
   const resolved: ResolvedModelCast[] = attrs.map((attr) => {
     const definition = casts[attr]!
+
     if (typeof definition === 'string') {
       if (!Object.hasOwn(builtInCasters, definition))
         throw new Error(`[ORM] Unknown built-in cast type ${JSON.stringify(definition)} for attribute "${attr}"`)
+
       return { attr, definition, kind: 'simple', caster: builtInCasters[definition as CastType] }
     }
+
     if (isEnumCastDefinition(definition)) {
       const values = extractEnumValues(definition.values)
       const { caster, enumValues, enumList } = createEnumCaster(attr, values)
       return { attr, definition, kind: 'enum', caster, enumValues, enumList }
     }
+
     if (isMultiAttributeCaster(definition)) {
       return { attr, definition, kind: 'multi', caster: definition }
     }
+
     return { attr, definition, kind: 'simple', caster: definition as CasterInterface }
   })
+
   resolvedModelCastsByDefinition.set(casts, resolved)
   return resolved
 }
@@ -284,14 +312,20 @@ export function castAttributes<T extends Record<string, unknown> | null | undefi
   model?: Record<string, unknown>,
 ): T {
   if (!row || typeof row !== 'object') return row
+
   const result: Record<string, unknown> = { ...row }
+
   for (const entry of resolveModelCasts(casts)) {
     const { attr, kind, caster } = entry
+
     if (kind === 'multi') {
       const multi = caster as CastsAttributes
+
       if (direction === 'set') {
         if (!Object.hasOwn(result, attr)) continue
+
         const setOut = multi.set.call(multi, model ?? result, attr, result[attr], result)
+
         if (isPlainRecord(setOut)) {
           if (!Object.hasOwn(setOut, attr)) delete result[attr]
           Object.assign(result, setOut)
@@ -312,6 +346,7 @@ export function castAttributes<T extends Record<string, unknown> | null | undefi
       }
     }
   }
+
   return result as T
 }
 

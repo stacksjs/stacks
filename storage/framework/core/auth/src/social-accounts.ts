@@ -48,6 +48,7 @@ export async function linkSocialAccount(userId: number, provider: string, identi
   const providerUserId = String(identity.id ?? '').trim()
   if (!provider || !providerUserId)
     throw new TypeError('[auth/socials] a provider name and provider user id are required.')
+
   return db.transaction(async () => {
     const existing = await db.selectFrom('social_accounts')
       .where('provider', '=', provider)
@@ -58,6 +59,7 @@ export async function linkSocialAccount(userId: number, provider: string, identi
       throw new SocialAccountError(`That ${provider} account is already connected to a different account here.`, 'linked-elsewhere')
     if (existing)
       throw new SocialAccountError(`That ${provider} account is already connected.`, 'already-linked')
+
     const email = identity.email?.trim().toLowerCase() || null
     const created = sqlDateTime(new Date())
     await db.insertInto('social_accounts').values({
@@ -90,6 +92,7 @@ export async function unlinkSocialAccount(userId: number, id: number): Promise<L
       throw new SocialAccountError('No such connected account.', 'not-found')
     if (accounts.length === 1 && !await hasOtherWayIn(userId))
       throw new SocialAccountError(`Disconnecting ${account.provider} would leave no way to sign in. Verify your email address or add a passkey first.`, 'last-sign-in-method')
+
     await db.deleteFrom('social_accounts').where('id', '=', id).where('user_id', '=', userId).execute()
     announceSecurityEvent('user:social-unlinked', { id: userId, email: await accountEmail(userId), provider: account.provider, providerEmail: account.email, automatic: false })
     return account
@@ -107,6 +110,7 @@ async function hasOtherWayIn(userId: number): Promise<boolean> {
   // A verified address can always receive a password reset.
   if (user?.email_verified_at)
     return true
+
   try {
     // A savepoint, so an absent table does not abort PostgreSQL's transaction.
     return await db.transaction(async () => Boolean(await db.selectFrom('passkeys').where('user_id', '=', userId).select(['id']).executeTakeFirst()))

@@ -30,6 +30,7 @@ async function readStackLock(projectRoot: string): Promise<StackLock> {
     return { version: 1, generatedAt: new Date().toISOString(), stacks: {} }
 
   let lock: StackLock | undefined
+
   try {
     lock = JSON.parse(await Bun.file(lockPath).text()) as StackLock
   }
@@ -37,6 +38,7 @@ async function readStackLock(projectRoot: string): Promise<StackLock> {
 
   if (!lock?.stacks || typeof lock.stacks !== 'object' || Array.isArray(lock.stacks))
     throw new Error(`Could not read ${lockPath}. It records which files your stacks added, so nothing was changed. Restore it from version control, or delete it to forget the installed stacks.`)
+
   return lock
 }
 
@@ -111,8 +113,10 @@ function collectFiles(dir: string, baseDir: string): string[] {
     return files
 
   const entries = fs.readdirSync(dir, { withFileTypes: true })
+
   for (const entry of entries) {
     const fullPath = join(dir, entry.name)
+
     if (entry.isDirectory()) {
       files.push(...collectFiles(fullPath, baseDir))
     }
@@ -123,6 +127,7 @@ function collectFiles(dir: string, baseDir: string): string[] {
       const relPath = relative(baseDir, fullPath)
       if (!isSafeStackDirectory(relPath))
         throw new Error(`Stack contains an unsafe path: ${relPath}`)
+
       files.push(relPath)
     }
   }
@@ -133,6 +138,7 @@ function collectFiles(dir: string, baseDir: string): string[] {
 export async function installStack(options: StackInstallOptions): Promise<StackManifestEntry | null> {
   const { name, force = false, dryRun = false, verbose = false } = options
   const requested = options.conflict ?? 'skip'
+
   if (!CONFLICT_STRATEGIES.includes(requested)) {
     log.error(`Unknown conflict strategy "${requested}". Use ${CONFLICT_STRATEGIES.join(', ')}.`)
     return null
@@ -149,6 +155,7 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
   }
 
   const registryEntry = resolveRegistryEntry(name)
+
   if (!registryEntry) {
     log.error(`Stack "${name}" is not in the Stacks registry. Run "buddy stack:list" to see available stacks.`)
     return null
@@ -156,6 +163,7 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
 
   let lock: StackLock
   let checkout: Awaited<ReturnType<typeof checkoutRegistryStack>>
+
   try {
     lock = await readStackLock(projectRoot)
     checkout = await checkoutRegistryStack(registryEntry.github)
@@ -169,6 +177,7 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
     const stackPath = checkout.path
     let pkg: { name?: string, version?: string, stacks?: StackMeta }
     let meta: StackMeta
+
     try {
       const pkgContent = await Bun.file(join(stackPath, 'package.json')).text()
       pkg = JSON.parse(pkgContent) as { name?: string, version?: string, stacks?: StackMeta }
@@ -185,18 +194,21 @@ export async function installStack(options: StackInstallOptions): Promise<StackM
     }
 
     const packageName = pkg.name || registryEntry.package || name
+
     if (lock.stacks[packageName] && !force) {
       log.warn(`Stack "${meta.name}" is already installed. Use --force to reinstall.`)
       return lock.stacks[packageName]
     }
 
     const dirsToScan = meta.directories ?? STACK_DIRS
+
     if (dirsToScan.some(directory => !isSafeStackDirectory(directory))) {
       log.error(`Stack "${meta.name}" declares an unsafe project directory`)
       return null
     }
 
     const allFiles: string[] = []
+
     try {
       for (const dir of dirsToScan) {
         const dirPath = join(stackPath, dir)
@@ -318,6 +330,7 @@ export async function uninstallStack(options: StackUninstallOptions): Promise<bo
   log.info(`Uninstalling stack "${name}"...`)
 
   let lock: StackLock
+
   try {
     lock = await readStackLock(projectRoot)
   }
@@ -358,6 +371,7 @@ export async function uninstallStack(options: StackUninstallOptions): Promise<bo
 
     if (!force) {
       const installedChecksum = entry.checksums?.[relPath]
+
       if (!installedChecksum || fileChecksum(filePath) !== installedChecksum) {
         log.warn(`Skipping modified file: ${relPath} (use --force to remove)`)
         remainingFiles.push(relPath)
@@ -368,11 +382,13 @@ export async function uninstallStack(options: StackUninstallOptions): Promise<bo
     // A file that could not be deleted stays tracked, like a modified one,
     // rather than being counted as removed.
     const removed = await deleteFile(filePath)
+
     if (removed.isErr) {
       log.warn(`Could not remove ${relPath}: ${removed.error.message}`)
       remainingFiles.push(relPath)
       continue
     }
+
     removedCount++
 
     if (verbose)
@@ -394,8 +410,10 @@ export async function uninstallStack(options: StackUninstallOptions): Promise<bo
 
   // Restore backups if they exist
   const backupDir = stackBackupPath(projectRoot, entry.name)
+
   if (fs.existsSync(backupDir) && doesFolderExist(backupDir)) {
     const backupFiles = collectFiles(backupDir, backupDir)
+
     for (const relPath of backupFiles) {
       const backupSrc = join(backupDir, relPath)
       const dest = join(projectRoot, relPath)

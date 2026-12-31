@@ -66,6 +66,7 @@ function healthReachable<TSite extends ProtectableSite>(site: TSite): TSite {
   // because letting it through would open the home page.
   if (path === '/')
     return runsStacksServer(site) ? { ...site, healthCheck: { ...site.healthCheck, path: HEALTH_PATH } } : site
+
   const allowed = text(site.env?.APP_ACCESS_ALLOW)
   return { ...site, env: { ...site.env, APP_ACCESS_ALLOW: [allowed, path.split('?')[0]].filter(Boolean).join(',') } }
 }
@@ -96,6 +97,7 @@ export function protectSites<TSite extends ProtectableSite>(
     result.sites[name] = site
     if (!site)
       continue
+
     const kind = options.resolveSiteKind(site)
     if (kind === 'redirect')
       continue
@@ -113,6 +115,7 @@ export function protectSites<TSite extends ProtectableSite>(
       }
       continue
     }
+
     if (!password) {
       missing ||= required
       continue
@@ -125,10 +128,12 @@ export function protectSites<TSite extends ProtectableSite>(
 
     if (isPublic)
       result.protected.push(name)
+
     if (kind === 'server-app') {
       result.sites[name] = healthReachable(site)
       continue
     }
+
     if (!site.auth?.password) {
       const username = text(site.auth?.username) || text(site.env?.APP_ACCESS_USERNAME) || text(settings?.username)
       result.sites[name] = { ...site, auth: { ...site.auth, ...(username ? { username } : {}), password } }
@@ -152,6 +157,7 @@ export function missingPasswordProblem(environment: string): string {
 export function serverlessProtectionProblem(environment: string, password: string | undefined, required: Required | undefined): string | undefined {
   if (!text(password))
     return protectionRequired(required, environment) ? missingPasswordProblem(environment) : undefined
+
   return `${environment} is password protected, and a serverless AWS deploy publishes its pages to S3 and CloudFront, which cannot ask for the password. Deploy it in server mode (\`mode: 'server'\` in config/cloud.ts), or remove the password with: buddy protect ${environment} --off`
 }
 
@@ -181,15 +187,19 @@ export function uncachedEdge<TCache extends object>(cache: TCache | undefined): 
 /** The public addresses of the sites that should ask for the password. */
 export function protectedAddresses(protection: Pick<SiteProtection, 'sites' | 'protected'>, onlySite?: string): string[] {
   const addresses = new Set<string>()
+
   for (const name of protection.protected) {
     if (onlySite && name !== onlySite)
       continue
+
     const site = protection.sites[name] as ProtectableSite
+
     for (const domain of [site.domain].flat()) {
       if (text(domain) && !text(domain).includes('*'))
         addresses.add(`https://${text(domain)}${text(site.path) || '/'}`)
     }
   }
+
   return [...addresses]
 }
 

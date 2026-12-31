@@ -43,8 +43,10 @@ interface Job {
 export function projectUpdateCommand(root: string, version: string): string[] | undefined {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !isProjectRoot(root))
     return
+
   const args = ['upgrade', '--version', version, '--no-interaction']
   const shim = join(root, 'buddy')
+
   try {
     accessSync(shim, constants.X_OK)
     return [shim, ...args]
@@ -70,6 +72,7 @@ function openState(file: string): Database {
 function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
   if (!Number.isFinite(pid) || pid <= 0)
     return
+
   if (process.platform !== 'win32') {
     try {
       process.kill(-pid, signal)
@@ -77,6 +80,7 @@ function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
     catch {}
     return
   }
+
   try {
     process.kill(pid, signal)
   }
@@ -99,12 +103,14 @@ function currentJob(db: Database): Job | null {
 
   job.report.running = false
   job.report.restarting = false
+
   for (const project of job.report.projects) {
     if (project.status === 'queued' || project.status === 'updating')
       project.status = 'interrupted'
     if (project.restartStatus === 'queued' || project.restartStatus === 'restarting')
       project.restartStatus = 'interrupted'
   }
+
   writeJob(db, job)
   return job
 }
@@ -118,11 +124,13 @@ function restartTargets(job: Job): SoftwareUpdateReport['projects'] {
 export function readSoftwareUpdate(file: string): SoftwareUpdateReport | null {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const db = openState(file)
+
   try {
     // Fast-path read without acquiring a RESERVED write lock on every poll.
     const snapshot = readJob(db)
     if (!snapshot)
       return null
+
     const needsDeadWorkerRepair = Boolean(
       snapshot.report.running
       && !isProcessAlive(snapshot.workerPid)
@@ -133,6 +141,7 @@ export function readSoftwareUpdate(file: string): SoftwareUpdateReport | null {
       : snapshot
     if (!job)
       return null
+
     return { ...job.report, restartAvailable: !job.report.running && restartTargets(job).length > 0 }
   }
   finally {
@@ -143,6 +152,7 @@ export function readSoftwareUpdate(file: string): SoftwareUpdateReport | null {
 export function startSoftwareUpdate(file: string, targets: SoftwareUpdateTarget[]): SoftwareUpdateReport | null {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const db = openState(file)
+
   try {
     return db.transaction(() => {
       if (currentJob(db)?.report.running)
@@ -166,11 +176,13 @@ export function startSoftwareUpdate(file: string, targets: SoftwareUpdateTarget[
 export function startSoftwareRestart(file: string, id: string): SoftwareUpdateReport | null {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const db = openState(file)
+
   try {
     return db.transaction(() => {
       const job = currentJob(db)
       if (!job || job.report.id !== id || job.report.running)
         return null
+
       const targets = restartTargets(job)
       if (!targets.length)
         return null
@@ -179,6 +191,7 @@ export function startSoftwareRestart(file: string, id: string): SoftwareUpdateRe
         project.restartStatus = 'queued'
         delete project.restartMessage
       }
+
       job.report.running = true
       job.report.restarting = true
       launchWorker(file, db, job, 'a')
@@ -192,6 +205,7 @@ export function startSoftwareRestart(file: string, id: string): SoftwareUpdateRe
 
 function launchWorker(file: string, db: Database, job: Job, mode: 'a' | 'w'): void {
   const log = openSync(job.report.logFile, mode, 0o600)
+
   try {
     // Keep the worker alive when an upgrade or restart closes the dashboard.
     const worker = Bun.spawn([process.execPath, '--no-env-file', '--no-install', import.meta.path, file, job.report.id], {
@@ -218,9 +232,11 @@ async function runSoftwareRestart(db: Database, job: Job): Promise<void> {
     const project = job.report.projects[index]!
     if (project.restartStatus !== 'queued')
       continue
+
     project.restartStatus = 'restarting'
     writeJob(db, job)
     console.log(`\n${target.name}: restarting running app services and dashboard\n`)
+
     try {
       await restartUpdatedProject(target.root)
       project.restartStatus = 'complete'
@@ -230,8 +246,10 @@ async function runSoftwareRestart(db: Database, job: Job): Promise<void> {
       project.restartMessage = error instanceof Error ? error.message : 'Buddy could not restart this project.'
       console.error(project.restartMessage)
     }
+
     writeJob(db, job)
   }
+
   job.report.running = false
   job.report.restarting = false
   writeJob(db, job)
@@ -242,6 +260,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
   let job: Job | null = null
   const configuredTimeout = Number(process.env.STACKS_SOFTWARE_UPDATE_TIMEOUT_MS)
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 15 * 60_000
+
   try {
     // Wait for the launching transaction to commit the worker's job.
     job = db.transaction(() => readJob(db)).immediate()
@@ -252,6 +271,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
       return await runSoftwareRestart(db, job)
 
     const { report } = job
+
     for (const [index, target] of job.targets.entries()) {
       const project = report.projects[index]!
       project.status = 'updating'
@@ -261,10 +281,12 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
       let exited = false
       let timeoutHandle: ReturnType<typeof setTimeout> | undefined
       let killHandle: ReturnType<typeof setTimeout> | undefined
+
       try {
         const command = projectUpdateCommand(target.root, target.version)
         if (!command)
           throw new Error('Buddy is no longer available for this project.')
+
         const buddy = Bun.spawn(command, {
           cwd: target.root,
           stdin: 'ignore',
@@ -289,6 +311,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
           throw new Error('Buddy upgrade timed out before finishing.')
         if (exit !== 0)
           throw new Error(`Buddy exited with status ${exit}.`)
+
         project.status = 'complete'
       }
       catch (error) {
@@ -303,9 +326,11 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
         if (buddyPid && !exited)
           killProcessGroup(buddyPid, 'SIGKILL')
       }
+
       delete job.buddyPid
       writeJob(db, job)
     }
+
     report.running = false
     writeJob(db, job)
   }
@@ -314,11 +339,13 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
       job.report.running = false
       job.report.restarting = false
       delete job.buddyPid
+
       try {
         writeJob(db, job)
       }
       catch {}
     }
+
     db.close()
   }
 }

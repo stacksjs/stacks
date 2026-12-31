@@ -59,6 +59,7 @@ function matchesNotifiable(recipient: NotificationRecipient, target: NotifiableT
   if (typeof target === 'number') {
     return recipient.userId === target || recipient.id === target
   }
+
   if (typeof target === 'string') {
     return (
       recipient.email === target
@@ -72,15 +73,19 @@ function matchesNotifiable(recipient: NotificationRecipient, target: NotifiableT
 
   // Object comparison: match on any explicitly provided identity field
   const checks: boolean[] = []
+
   if (target.userId !== undefined) {
     checks.push(recipient.userId === target.userId || recipient.id === target.userId)
   }
+
   if ('id' in target && target.id !== undefined) {
     checks.push(recipient.id === target.id || recipient.userId === target.id)
   }
+
   if (target.email !== undefined) {
     checks.push(recipient.email === target.email)
   }
+
   if (target.phone !== undefined) {
     checks.push(recipient.phone === target.phone)
   }
@@ -88,6 +93,7 @@ function matchesNotifiable(recipient: NotificationRecipient, target: NotifiableT
   if (checks.length === 0) {
     return recipient === target
   }
+
   return checks.every(Boolean)
 }
 
@@ -95,6 +101,7 @@ function describeNotifiable(target: NotifiableTarget): string {
   if (typeof target === 'string' || typeof target === 'number') {
     return String(target)
   }
+
   return JSON.stringify(target)
 }
 
@@ -103,6 +110,7 @@ function describeNotifiable(target: NotifiableTarget): string {
  */
 export function sentNotifications(predicate?: NotificationPredicate): readonly RecordedNotification[] {
   if (!predicate) return [...recorded]
+
   return recorded.filter(predicate)
 }
 
@@ -116,6 +124,7 @@ export function assertSentTo(
   const matches = recorded.filter(
     r => matchesNotifiable(r.recipient, notifiable) && (!predicate || predicate(r)),
   )
+
   if (matches.length === 0) {
     throw new Error(
       `Expected notification to be sent to ${describeNotifiable(notifiable)}, but none matched (total recorded: ${recorded.length}).`,
@@ -133,6 +142,7 @@ export function assertNotSentTo(
   const matches = recorded.filter(
     r => matchesNotifiable(r.recipient, notifiable) && (!predicate || predicate(r)),
   )
+
   if (matches.length > 0) {
     throw new Error(
       `Expected no notification to be sent to ${describeNotifiable(notifiable)}, but ${matches.length} matched.`,
@@ -151,6 +161,7 @@ export function assertSentToTimes(
   const matches = recorded.filter(
     r => matchesNotifiable(r.recipient, notifiable) && (!predicate || predicate(r)),
   )
+
   if (matches.length !== times) {
     throw new Error(
       `Expected ${times} notification(s) to be sent to ${describeNotifiable(notifiable)}, but ${matches.length} matched.`,

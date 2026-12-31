@@ -138,6 +138,7 @@ const UTF8_BOM = new Uint8Array([0xEF, 0xBB, 0xBF])
 
 function extractPlainRecord(row: unknown): Record<string, unknown> {
   if (!row || typeof row !== 'object') return {}
+
   const candidate = row as {
     toJSON?: () => unknown
     _attributes?: Record<string, unknown>
@@ -151,9 +152,11 @@ function extractPlainRecord(row: unknown): Record<string, unknown> {
       return { ...(json as Record<string, unknown>) }
     }
   }
+
   if (candidate._attributes && typeof candidate._attributes === 'object') {
     const out: Record<string, unknown> = { ...candidate._attributes }
     const def = candidate._definition
+
     if (def?.attributes) {
       for (const [name, meta] of Object.entries(def.attributes)) {
         if (meta?.hidden) {
@@ -163,13 +166,16 @@ function extractPlainRecord(row: unknown): Record<string, unknown> {
         }
       }
     }
+
     if (Array.isArray(def?.hidden)) {
       for (const name of def.hidden) {
         delete out[name]
       }
     }
+
     return out
   }
+
   return { ...(row as Record<string, unknown>) }
 }
 
@@ -232,6 +238,7 @@ function normalizeExportColumns(
       if (typeof col === 'string') {
         return { key: col, header: headers?.[col] ?? col }
       }
+
       return { key: col.key, header: col.header ?? headers?.[col.key] ?? col.key }
     })
   }
@@ -243,6 +250,7 @@ function toAsyncIterator<T>(source: AsyncIterable<T> | Iterable<T>): AsyncIterat
   if (Symbol.asyncIterator in source && typeof (source as AsyncIterable<T>)[Symbol.asyncIterator] === 'function') {
     return (source as AsyncIterable<T>)[Symbol.asyncIterator]()
   }
+
   const syncIter = (source as Iterable<T>)[Symbol.iterator]()
   return {
     next: async () => syncIter.next(),
@@ -278,6 +286,7 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
 
   const emitBytes = (controller: ReadableStreamDefaultController<Uint8Array>, text: string): void => {
     const encoded = encoder.encode(text)
+
     if (bom && !bomSent) {
       bomSent = true
       const combined = new Uint8Array(UTF8_BOM.byteLength + encoded.byteLength)
@@ -286,6 +295,7 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
       controller.enqueue(combined)
       return
     }
+
     controller.enqueue(encoded)
   }
 
@@ -297,6 +307,7 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
       try {
         while (true) {
           const step = await iterator!.next()
+
           if (step.done) {
             // If explicit columns were supplied and dataset was empty, still emit header row if requested.
             if (format !== 'ndjson' && includeHeader && !headerSent && resolvedColumns && resolvedColumns.length > 0) {
@@ -310,6 +321,7 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
               bomSent = true
               controller.enqueue(UTF8_BOM)
             }
+
             controller.close()
             return
           }
@@ -335,6 +347,7 @@ export function exportRecordsStream<TRow = Record<string, unknown>>(
           }
 
           let chunk = ''
+
           if (includeHeader && !headerSent) {
             headerSent = true
             chunk += resolvedColumns
@@ -380,6 +393,7 @@ export function exportModelStream<
   const idColumn = options.idColumn
 
   let target: { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow> } = modelOrQuery
+
   if (options.query) {
     const qb = (typeof modelOrQuery.query === 'function' ? modelOrQuery.query() : modelOrQuery) as TQuery
     target = options.query(qb) as { lazyById?: (chunkSize?: number, column?: string) => AsyncIterable<TRow> }
@@ -415,6 +429,7 @@ class IncrementalDelimitedParser {
   push(chunk: string): string[][] {
     const rows: string[][] = []
     let text = chunk
+
     if (this.firstChunk) {
       this.firstChunk = false
       if (text.startsWith('\uFEFF')) text = text.slice(1)
@@ -448,6 +463,7 @@ class IncrementalDelimitedParser {
           else {
             rows.push([])
           }
+
           this.state = 'AFTER_CR'
         }
         else if (ch === '\n') {
@@ -552,6 +568,7 @@ class IncrementalDelimitedParser {
       this.state = 'START_FIELD'
       return [finalRow]
     }
+
     return []
   }
 }
@@ -563,6 +580,7 @@ async function* iterateTextChunks(input: ImportInput): AsyncGenerator<string> {
   }
 
   const decoder = new TextDecoder('utf-8')
+
   if (input instanceof Uint8Array) {
     yield decoder.decode(input)
     return
@@ -570,19 +588,23 @@ async function* iterateTextChunks(input: ImportInput): AsyncGenerator<string> {
 
   if (typeof (input as ReadableStream<Uint8Array | string>).getReader === 'function') {
     const reader = (input as ReadableStream<Uint8Array | string>).getReader()
+
     try {
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
+
         if (typeof value === 'string') yield value
         else if (value) yield decoder.decode(value, { stream: true })
       }
+
       const trailing = decoder.decode()
       if (trailing) yield trailing
     }
     finally {
       reader.releaseLock()
     }
+
     return
   }
 
@@ -591,6 +613,7 @@ async function* iterateTextChunks(input: ImportInput): AsyncGenerator<string> {
       if (typeof chunk === 'string') yield chunk
       else if (chunk) yield decoder.decode(chunk, { stream: true })
     }
+
     const trailing = decoder.decode()
     if (trailing) yield trailing
     return
@@ -600,6 +623,7 @@ async function* iterateTextChunks(input: ImportInput): AsyncGenerator<string> {
     if (typeof chunk === 'string') yield chunk
     else if (chunk) yield decoder.decode(chunk, { stream: true })
   }
+
   const trailing = decoder.decode()
   if (trailing) yield trailing
 }
@@ -609,12 +633,16 @@ function normalizeValidationErrors(result: ImportValidationResult): string[] | n
   if (result === false) return ['Validation failed']
   if (typeof result === 'string') return result.length > 0 ? [result] : null
   if (Array.isArray(result)) return result.length > 0 ? result.map(String) : null
+
   if (result && typeof result === 'object') {
     if (result.valid) return null
+
     const errs = result.errors
     if (!errs) return ['Validation failed']
     if (Array.isArray(errs)) return errs.length > 0 ? errs.map(String) : ['Validation failed']
+
     const flattened: string[] = []
+
     for (const [field, messages] of Object.entries(errs)) {
       if (Array.isArray(messages)) {
         for (const msg of messages) flattened.push(`${field}: ${String(msg)}`)
@@ -623,28 +651,36 @@ function normalizeValidationErrors(result: ImportValidationResult): string[] | n
         flattened.push(`${field}: ${String(messages)}`)
       }
     }
+
     return flattened.length > 0 ? flattened : ['Validation failed']
   }
+
   return ['Validation failed']
 }
 
 function extractSchemaErrors(errors: unknown): string[] {
   if (!errors) return ['Validation failed']
+
   if (Array.isArray(errors)) {
     return errors.map((e) => {
       if (typeof e === 'string') return e
       if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
+
       return String(e)
     })
   }
+
   if (typeof errors === 'object') {
     const out: string[] = []
+
     for (const [k, v] of Object.entries(errors as Record<string, unknown>)) {
       if (Array.isArray(v)) out.push(...v.map(m => `${k}: ${String(m)}`))
       else out.push(`${k}: ${String(v)}`)
     }
+
     return out.length > 0 ? out : ['Validation failed']
   }
+
   return [String(errors)]
 }
 
@@ -663,12 +699,15 @@ async function* parseInputRecords(
     const processLine = (line: string) => {
       const trimmed = line.trim()
       if (!trimmed && skipEmptyLines) return null
+
       rowNumber++
+
       try {
         const parsed = JSON.parse(trimmed)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           return { rowNumber, parseError: 'NDJSON line must be a JSON object', raw: trimmed }
         }
+
         return { rowNumber, record: parsed as Record<string, unknown>, raw: parsed as Record<string, unknown> }
       }
       catch (err) {
@@ -678,13 +717,16 @@ async function* parseInputRecords(
 
     for await (const chunk of iterateTextChunks(input)) {
       let text = chunk
+
       if (firstChunk) {
         firstChunk = false
         if (text.startsWith('\uFEFF')) text = text.slice(1)
       }
+
       buffer += text
       let start = 0
       let nlIdx = buffer.indexOf('\n', start)
+
       while (nlIdx !== -1) {
         const line = buffer.slice(start, nlIdx).replace(/\r$/, '')
         start = nlIdx + 1
@@ -692,14 +734,17 @@ async function* parseInputRecords(
         if (item) yield item
         nlIdx = buffer.indexOf('\n', start)
       }
+
       if (start > 0) {
         buffer = buffer.slice(start)
       }
     }
+
     if (buffer.length > 0) {
       const item = processLine(buffer.replace(/\r$/, ''))
       if (item) yield item
     }
+
     return
   }
 
@@ -724,6 +769,7 @@ async function* parseInputRecords(
       rowNumber++
       const cols = headers ?? fields.map((_, idx) => `col_${idx}`)
       const record: Record<string, unknown> = {}
+
       for (let i = 0; i < cols.length; i++) {
         Object.defineProperty(record, cols[i]!, {
           value: fields[i] ?? '',
@@ -732,7 +778,9 @@ async function* parseInputRecords(
           configurable: true,
         })
       }
+
       const rawCopy: Record<string, unknown> = {}
+
       for (const [k, v] of Object.entries(record)) {
         Object.defineProperty(rawCopy, k, {
           value: v,
@@ -741,6 +789,7 @@ async function* parseInputRecords(
           configurable: true,
         })
       }
+
       yield { rowNumber, record, raw: rawCopy }
     }
   }
@@ -776,6 +825,7 @@ export async function importRecordsStream(
 
   const reportProgress = async (): Promise<void> => {
     if (!options.onProgress) return
+
     const total = options.totalRowsEstimate
     const percent = total && total > 0 ? Math.min(100, (totalRows / total) * 100) : undefined
     await options.onProgress({
@@ -790,6 +840,7 @@ export async function importRecordsStream(
 
   const persistBatch = async (items: QueuedRow[]): Promise<void> => {
     if (items.length === 0) return
+
     const payload = items.map(item => item.data)
 
     if (options.insertBatch) {
@@ -799,17 +850,20 @@ export async function importRecordsStream(
       }
       catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
+
         for (const item of items) {
           failed++
           errors.push({ row: item.rowNumber, errors: [msg], raw: item.raw })
         }
       }
+
       await reportProgress()
       return
     }
 
     if (options.model) {
       const model = options.model
+
       try {
         if (options.upsertBy && typeof model.upsert === 'function') {
           await model.upsert(payload, options.upsertBy, options.updateColumns)
@@ -852,6 +906,7 @@ export async function importRecordsStream(
               else {
                 throw batchErr
               }
+
               imported++
             }
             catch (rowErr) {
@@ -866,12 +921,14 @@ export async function importRecordsStream(
         }
         else {
           const msg = batchErr instanceof Error ? batchErr.message : String(batchErr)
+
           for (const item of items) {
             failed++
             errors.push({ row: item.rowNumber, errors: [msg], raw: item.raw })
           }
         }
       }
+
       await reportProgress()
       return
     }
@@ -891,6 +948,7 @@ export async function importRecordsStream(
     }
 
     let candidate: Record<string, unknown> | null | undefined = item.record
+
     if (options.transform) {
       try {
         candidate = await options.transform(item.record, item.rowNumber)
@@ -916,6 +974,7 @@ export async function importRecordsStream(
     if (options.schema) {
       try {
         const schemaResult = await options.schema.validate(candidate)
+
         if (!schemaResult.valid) {
           rowErrors.push(...extractSchemaErrors(schemaResult.errors))
         }
@@ -943,6 +1002,7 @@ export async function importRecordsStream(
     }
 
     batch.push({ rowNumber: item.rowNumber, data: candidate, raw: item.raw })
+
     if (batch.length >= batchSize) {
       const toFlush = batch
       batch = []
@@ -972,6 +1032,7 @@ export async function importRecordsStream(
  */
 export function formatImportErrorsCsv(errors: readonly ImportRowError[]): string {
   const lines = ['row,errors,raw']
+
   for (const entry of errors) {
     const rowCell = formatDelimitedCell(entry.row, ',', true)
     const errCell = formatDelimitedCell(entry.errors.join('; '), ',', true)
@@ -979,5 +1040,6 @@ export function formatImportErrorsCsv(errors: readonly ImportRowError[]): string
     const rawCell = formatDelimitedCell(rawStr, ',', true)
     lines.push(`${rowCell},${errCell},${rawCell}`)
   }
+
   return `${lines.join('\r\n')}\r\n`
 }

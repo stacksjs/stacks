@@ -37,6 +37,7 @@ export default new Action({
     const confirmed = await Auth.withVerifiedCredentials({ email: user.email, password }, async (verifiedUser) => {
       if (String(verifiedUser.id) !== String(user.id))
         return false
+
       await disableTwoFactor(user.id as number)
       return true
     })

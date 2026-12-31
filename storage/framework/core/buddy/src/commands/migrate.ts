@@ -18,6 +18,7 @@ import { resultFailed } from '../result'
 // pulls in the database driver setup transitively, which we don't want
 // happening just to render the help screen.
 let _runAction: typeof import('@stacksjs/actions').runAction | undefined
+
 async function runAction(...args: Parameters<typeof import('@stacksjs/actions').runAction>): ReturnType<typeof import('@stacksjs/actions').runAction> {
   if (!_runAction) _runAction = (await import('@stacksjs/actions')).runAction
   return _runAction(...args)
@@ -36,6 +37,7 @@ function reclaimStaleMigrateLock(lockFile: string): boolean {
   try {
     const raw = readFileSync(lockFile, 'utf8')
     const parsed = JSON.parse(raw) as { pid?: unknown, host?: unknown }
+
     if (parsed.host === hostname() && typeof parsed.pid === 'number' && Number.isInteger(parsed.pid) && parsed.pid > 0) {
       try {
         process.kill(parsed.pid, 0)
@@ -44,6 +46,7 @@ function reclaimStaleMigrateLock(lockFile: string): boolean {
       catch (err) {
         if ((err as { code?: string }).code === 'EPERM')
           return false
+
         rmSync(lockFile, { force: true })
         return true
       }
@@ -65,6 +68,7 @@ function reclaimStaleMigrateLock(lockFile: string): boolean {
       return true
     }
   }
+
   return false
 }
 
@@ -77,16 +81,19 @@ function acquireMigrationLock(): { acquired: boolean, release: () => void } {
   const tryOpen = (): boolean => {
     if (!existsSync(lockDir)) mkdirSync(lockDir, { recursive: true })
     const fd = openSync(lockFile, 'wx')
+
     try {
       writeFileSync(fd, JSON.stringify({ pid: process.pid, host: hostname(), token, startedAt: new Date().toISOString() }))
     }
     finally {
       try { closeSync(fd) } catch { /* ignore */ }
     }
+
     return true
   }
 
   let acquired = false
+
   try {
     acquired = tryOpen()
   }
@@ -111,10 +118,12 @@ function acquireMigrationLock(): { acquired: boolean, release: () => void } {
   let released = false
   const release = (): void => {
     if (released) return
+
     released = true
     process.off('SIGINT', onSignal)
     process.off('SIGTERM', onSignal)
     process.off('exit', release)
+
     try {
       const parsed = JSON.parse(readFileSync(lockFile, 'utf8')) as { token?: unknown }
       if (parsed.token === token)
@@ -176,11 +185,13 @@ async function ensureDatabaseOrExit(): Promise<void> {
 function readMigrateMarker(): { appliedCount: number } | null {
   const file = frameworkRuntimePath('last-migrate-result.json')
   if (!existsSync(file)) return null
+
   try {
     const raw = readFileSync(file, 'utf8')
     const parsed = JSON.parse(raw) as { appliedCount?: unknown }
     const n = typeof parsed.appliedCount === 'number' ? parsed.appliedCount : null
     if (n === null || !Number.isFinite(n)) return null
+
     return { appliedCount: Math.max(0, Math.floor(n)) }
   }
   catch {
@@ -268,6 +279,7 @@ export function validateMigrationDialect(
   if (process.env[DIALECT_OVERRIDE_ENV] !== '1') {
     const caps = dialectCapabilities(driver)
     const target = caps.wire === 'mysql' ? 'mysql' : caps.wire === 'postgres' ? 'postgres' : 'sqlite'
+
     if (driver === 'sqlite' || driver === 'postgres' || caps.wire === 'mysql' || isLibsqlDriver(driver)) {
       // `only` scopes the audit to what this run will execute. Absent for
       // `migrate:fresh`, which re-runs the corpus from an empty database, and
@@ -379,6 +391,7 @@ async function reportIgnoredMigrations(): Promise<boolean> {
     const ignored = findIgnoredMigrations()
     if (!ignored.length)
       return true
+
     log.warn(formatIgnoredMigrations(ignored))
     return false
   }
@@ -401,15 +414,18 @@ async function reportDuplicateMigrationNumbers(options: { strict: boolean }): Pr
     const reported = options.strict ? groups : groups.filter(group => group.generated)
     if (reported.length === 0)
       return true
+
     const lines = reported.slice(0, 10).map(group => `  • ${group.ordinal}: ${group.files.join(', ')}`)
     if (reported.length > 10)
       lines.push(`  • … +${reported.length - 10} more`)
     const message = `${reported.length} migration number${reported.length === 1 ? ' is' : 's are'} used by more than one file:\n${lines.join('\n')}`
     const remedy = '  The runner orders same-numbered files alphabetically, not by intent. Renumber the file(s) nothing has applied yet past the highest number, or regenerate them with `./buddy generate:migrations`.'
+
     if (options.strict) {
       log.syncError(`--strict: ${message}\n${remedy}`)
       return false
     }
+
     log.warn(message)
     log.info(remedy)
     return true
@@ -431,6 +447,7 @@ async function reportHandWrittenMigrations(options: { list?: boolean } = {}): Pr
     const { files } = await handWrittenMigrations()
     if (files.length === 0)
       return true
+
     log.warn(
       `${files.length} hand-written migration${files.length === 1 ? '' : 's'} - no \`-- qb:generated\` marker, so the models do not describe ${files.length === 1 ? 'it' : 'them'}`
       + `${options.list ? `:\n${files.slice(0, 20).map(file => `  • ${file}`).join('\n')}${files.length > 20 ? `\n  • … +${files.length - 20} more` : ''}` : ' (`./buddy migrate:status` lists them).'}`,
@@ -478,6 +495,7 @@ function logLedgerChanges(fixed: {
   pruned: readonly string[]
   requeued: readonly string[]
 }, level: 'success' | 'info'): void {
+
   const changes: Array<[string, string[]]> = [
     [`Retired ${fixed.retired.length} ledger row(s) for migrations a regeneration replaced:`, [...fixed.retired]],
     [`Repointed ${fixed.remapped.length} ledger row(s) at their renumbered file:`, fixed.remapped.map(r => `${r.from} -> ${r.to}`)],
@@ -485,8 +503,10 @@ function logLedgerChanges(fixed: {
     [`Pruned ${fixed.pruned.length} duplicate ledger row(s); each stays recorded under its current name:`, [...fixed.pruned]],
     [`Un-recorded ${fixed.requeued.length} migration(s) so the next \`./buddy migrate\` rebuilds the missing table(s):`, [...fixed.requeued]],
   ]
+
   for (const [heading, rows] of changes) {
     if (rows.length === 0) continue
+
     log[level](heading)
     for (const row of rows) log.info(`      ${row}`)
   }
@@ -511,6 +531,7 @@ async function addMissingEnumLabels(): Promise<void> {
     const { alignSchema, ensureDatabaseConfigLoaded, ENUM_ALIGN_KINDS, resolvedDatabaseConfig } = await import('@stacksjs/database')
     await ensureDatabaseConfigLoaded()
     if (resolvedDatabaseConfig().driver !== 'postgres') return
+
     const result = await alignSchema({ apply: true, only: ENUM_ALIGN_KINDS })
     for (const action of result.plan.actions)
       log.info(`  ${action.detail}`)
@@ -688,6 +709,7 @@ async function missingBaselineNote(): Promise<string | undefined> {
  */
 async function confirmDestructiveMigrations(opts: { force?: boolean, fromDb?: boolean, applyRenames?: boolean }): Promise<'apply' | 'hold'> {
   let operations: MigrationOpLike[] = []
+
   try {
     const { previewPendingMigrations } = await import('@stacksjs/database')
     operations = (await previewPendingMigrations({ fromDb: opts.fromDb, applyRenames: opts.applyRenames })) as MigrationOpLike[]
@@ -763,9 +785,11 @@ interface MigrationGuards {
 /** Coerce an env string like "0"/"false"/"no" to a boolean, else undefined. */
 function parseGuardBool(raw: string | undefined): boolean | undefined {
   if (raw == null || raw === '') return undefined
+
   const v = raw.toLowerCase().trim()
   if (v === '1' || v === 'true' || v === 'yes' || v === 'on') return true
   if (v === '0' || v === 'false' || v === 'no' || v === 'off') return false
+
   return undefined
 }
 
@@ -789,6 +813,7 @@ async function resolveMigrationGuards(): Promise<MigrationGuards> {
   const isProd = /^prod/i.test(process.env.APP_ENV || 'local')
 
   let cfg: { confirmMigrate?: boolean, migrateFresh?: FreshGuard } = {}
+
   try {
     const { awaitConfig } = await import('@stacksjs/config')
     const resolved = await awaitConfig()
@@ -817,6 +842,7 @@ function currentDatabaseLabel(): string {
   // The URL names the database; the token never leaves the env.
   if (isLibsqlDriver(driver))
     return process.env.TURSO_DATABASE_URL || 'the Turso database'
+
   return process.env.DB_DATABASE || 'stacks'
 }
 
@@ -865,6 +891,7 @@ export function migrate(buddy: CLI): void {
 
       // Validate models exist before running migrations
       const validation = validateModelsExist()
+
       if (!validation.valid) {
         console.error(`\n❌ Error: ${validation.error!}\n`)
         process.exit(ExitCode.FatalError)
@@ -880,13 +907,16 @@ export function migrate(buddy: CLI): void {
       // unreadable ledger yields no list, which audits the whole corpus.
       const { pendingMigrationFiles: pendingForDialect } = await import('@stacksjs/database')
       let willRun: string[] | undefined
+
       try {
         willRun = await pendingForDialect()
       }
       catch {
         willRun = undefined
       }
+
       const dialectCheck = validateMigrationDialect(process.cwd(), { only: willRun })
+
       if (!dialectCheck.valid) {
         console.error(`\n❌ Error: ${dialectCheck.error!}\n`)
         process.exit(ExitCode.FatalError)
@@ -940,6 +970,7 @@ export function migrate(buddy: CLI): void {
         let failed = false
 
         let files: string[] = []
+
         try {
           files = await pendingMigrationFiles()
         }
@@ -947,6 +978,7 @@ export function migrate(buddy: CLI): void {
           failed = true
           await log.error('Could not read the migrations table:', error)
         }
+
         if (files.length > 0) {
           log.info(`${files.length} committed migration file${files.length === 1 ? '' : 's'} not applied yet - \`buddy migrate\` will run ${files.length === 1 ? 'it' : 'them'}:`)
           for (const file of files.slice(0, 10))
@@ -956,6 +988,7 @@ export function migrate(buddy: CLI): void {
         }
 
         let ops: MigrationOpLike[] = []
+
         try {
           ops = await pendingMigrationOperations({ fromDb: options.fromDb, applyRenames }) as MigrationOpLike[]
         }
@@ -964,8 +997,10 @@ export function migrate(buddy: CLI): void {
           failed = true
           await log.error('Failed to diff the models against the migration snapshot:', error)
         }
+
         if (ops.length > 0) {
           log.info(`${ops.length} model change${ops.length === 1 ? '' : 's'} not in a migration file yet:`)
+
           for (const op of ops) {
             log.info(`  • ${describeOp(op)}${op.destructive ? '  [destructive]' : ''}`)
             if (op.warning)
@@ -1015,6 +1050,7 @@ export function migrate(buddy: CLI): void {
       // migrations. `--force` bypasses it, and non-interactive runs (CI /
       // no TTY) proceed automatically so deploy pipelines aren't blocked.
       const guards = await resolveMigrationGuards()
+
       if (guards.confirmMigrate && !options.force) {
         if (isCI || !hasTTY) {
           log.debug('[migrate] confirmMigrate guard skipped - non-interactive environment.')
@@ -1028,6 +1064,7 @@ export function migrate(buddy: CLI): void {
             message: `Run migrations against the ${APP_ENV} database "${currentDatabaseLabel()}"?`,
             initial: true,
           })
+
           if (!proceed) {
             await outro('Migration cancelled - no changes applied.', { startTime: perf, useSeconds: true })
             process.exit(ExitCode.Success)
@@ -1042,6 +1079,7 @@ export function migrate(buddy: CLI): void {
       // `buddy migrate` invocations on the same project used to corrupt
       // the migration table by both inserting the same row name.
       const lock = acquireMigrationLock()
+
       if (!lock.acquired) {
         // syncError, not the async log.error: process.exit below fires before
         // an async logger flushes, so an async call would exit 1 with no
@@ -1052,6 +1090,7 @@ export function migrate(buddy: CLI): void {
 
       // Guarantee lock release on any prompt cancel, throw, or early exit.
       let result: Awaited<ReturnType<typeof runAction>>
+
       try {
         try {
           const { catchUpFrameworkRenames } = await import('@stacksjs/database')
@@ -1072,6 +1111,7 @@ export function migrate(buddy: CLI): void {
 
         if (options.auth !== false) {
           log.debug('Migrating auth tables...')
+
           try {
             const { migrateAuthTables } = await import('@stacksjs/database')
             const authResult = await migrateAuthTables({ verbose: options.verbose })
@@ -1102,20 +1142,24 @@ export function migrate(buddy: CLI): void {
       // model migration and silently discard its user_id foreign key. These
       // guarantees are still attempted before the failure exit below (#1952).
       let traitMigrationError: string | undefined
+
       if (options.auth !== false) {
         try {
           const { ensureUtcDatetimeColumns, ensureUtcTimestampDefaults, migrateAuditChains, migrateFrameworkFeatureTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
           const notifResult = await migrateNotificationTables({ verbose: options.verbose })
+
           if (!notifResult.success) {
             log.error(`Failed to migrate notification tables: ${notifResult.error}`)
           }
 
           const rbacResult = await migrateRbacTables({ verbose: options.verbose })
+
           if (!rbacResult.success) {
             log.error(`Failed to migrate RBAC tables: ${rbacResult.error}`)
           }
 
           const featureTablesResult = await migrateFrameworkFeatureTables({ verbose: options.verbose })
+
           if (!featureTablesResult.success) {
             log.error(`Failed to migrate framework feature tables: ${featureTablesResult.error}`)
           }
@@ -1124,6 +1168,7 @@ export function migrate(buddy: CLI): void {
           await migrateEnabledImpersonationTables()
 
           const traitResult = await migrateTraitTables({ verbose: options.verbose })
+
           if (!traitResult.success) {
             traitMigrationError = traitResult.error || 'Polymorphic trait table migration failed'
             log.error(`Failed to migrate polymorphic trait tables: ${traitMigrationError}`)
@@ -1138,6 +1183,7 @@ export function migrate(buddy: CLI): void {
           // MySQL TIMESTAMP columns convert through the session timezone;
           // repair any left over from before the tables declared DATETIME.
           const datetimeResult = await ensureUtcDatetimeColumns({ verbose: options.verbose })
+
           if (!datetimeResult.success) {
             log.error(`Failed to convert TIMESTAMP columns to DATETIME: ${datetimeResult.error}`)
           }
@@ -1146,6 +1192,7 @@ export function migrate(buddy: CLI): void {
           // created before those defaults were pinned to UTC still writes the
           // session's local clock into a column with no zone to record it in.
           const defaultsResult = await ensureUtcTimestampDefaults({ verbose: options.verbose })
+
           if (!defaultsResult.success) {
             log.error(`Failed to pin timestamp defaults to UTC: ${defaultsResult.error}`)
           }
@@ -1313,6 +1360,7 @@ export function migrate(buddy: CLI): void {
 
       // Validate models exist before running migrations
       const validation = validateModelsExist()
+
       if (!validation.valid) {
         console.error(`\n❌ Error: ${validation.error!}\n`)
         process.exit(ExitCode.FatalError)
@@ -1325,6 +1373,7 @@ export function migrate(buddy: CLI): void {
       // Unscoped, unlike `migrate`: this drops the database and runs the whole
       // corpus from nothing, so every file's dialect is about to matter again.
       const dialectCheck = validateMigrationDialect()
+
       if (!dialectCheck.valid) {
         console.error(`\n❌ Error: ${dialectCheck.error!}\n`)
         process.exit(ExitCode.FatalError)
@@ -1335,6 +1384,7 @@ export function migrate(buddy: CLI): void {
       // `--dry-run`. Say what a real run would do, and stop.
       if (isMigratePreview(options)) {
         let files = 0
+
         try {
           const { isMigrationFile } = await import('@stacksjs/database')
           const dir = resolveMigrationDirectory(String(process.env.DB_CONNECTION || 'sqlite').toLowerCase())
@@ -1370,6 +1420,7 @@ export function migrate(buddy: CLI): void {
       // Typed confirmation. `--force` bypasses it ONLY when the guard is
       // 'allow'; under 'confirm' a human must always type the name.
       const canBypass = guards.migrateFresh === 'allow' && options.force === true
+
       if (!canBypass) {
         if (isCI || !hasTTY) {
           const hint = guards.migrateFresh === 'confirm'
@@ -1387,6 +1438,7 @@ export function migrate(buddy: CLI): void {
         // text() prompt and the command looks hung waiting for input.
         await log.flush()
         const typed = await text({ message: `Type the database name "${dbLabel}" to confirm (blank to cancel):` })
+
         if (typed.trim() !== dbLabel) {
           await outro('migrate:fresh cancelled - confirmation did not match.', { startTime: perf, useSeconds: true })
           process.exit(ExitCode.Success)
@@ -1399,6 +1451,7 @@ export function migrate(buddy: CLI): void {
       await ensureDatabaseOrExit()
 
       let existingMigrationCount = 0
+
       try {
         const { isMigrationFile } = await import('@stacksjs/database')
         const dir = resolveMigrationDirectory(String(process.env.DB_CONNECTION || 'sqlite').toLowerCase())
@@ -1432,12 +1485,14 @@ export function migrate(buddy: CLI): void {
 
       // Auth/oauth tables migrate by default. Pass --no-auth to opt out.
       let traitMigrationError: string | undefined
+
       if (options.auth !== false) {
         // Step-progress at debug — the auth-tables SQL is all
         // `CREATE TABLE IF NOT EXISTS`, so re-runs are no-ops and the
         // user shouldn't see an "ℹ Migrating auth tables..." line
         // every time. Errors still surface via log.error below.
         log.debug('Migrating auth tables...')
+
         try {
           const { migrateAuditChains, migrateAuthTables, migrateNotificationTables, migrateRbacTables, migrateTraitTables } = await import('@stacksjs/database')
           const authResult = await migrateAuthTables({ verbose: options.verbose })
@@ -1449,6 +1504,7 @@ export function migrate(buddy: CLI): void {
           // Notification tables (stacksjs/stacks#1937) — the `database`
           // channel + preference layer need these; previously unshipped.
           const notifResult = await migrateNotificationTables({ verbose: options.verbose })
+
           if (!notifResult.success) {
             log.error(`Failed to migrate notification tables: ${notifResult.error}`)
           }
@@ -1458,6 +1514,7 @@ export function migrate(buddy: CLI): void {
           // reads. Schema was documented in rbac-store-bqb.ts but the
           // migration never shipped.
           const rbacResult = await migrateRbacTables({ verbose: options.verbose })
+
           if (!rbacResult.success) {
             log.error(`Failed to migrate RBAC tables: ${rbacResult.error}`)
           }
@@ -1470,6 +1527,7 @@ export function migrate(buddy: CLI): void {
           await migrateEnabledImpersonationTables()
 
           const traitResult = await migrateTraitTables({ verbose: options.verbose })
+
           if (!traitResult.success) {
             traitMigrationError = traitResult.error || 'Polymorphic trait table migration failed'
             log.error(`Failed to migrate polymorphic trait tables: ${traitMigrationError}`)
@@ -1537,8 +1595,10 @@ export function migrate(buddy: CLI): void {
       // to the seeder here lifts the protected-model guard
       // (stacksjs/stacks#1852) — there are no live tokens to invalidate.
       let seedFailed = false
+
       if (options.seed) {
         log.info('Running database seeders...')
+
         try {
           // With the server globals installed, as `buddy seed` does (#2952).
           const { runApplicationSeeders, seed } = await loadSeeders()
@@ -1546,10 +1606,12 @@ export function migrate(buddy: CLI): void {
           const applicationSeedResult = await runApplicationSeeders({ verbose: options.verbose })
 
           const failures = seedResult.failed + applicationSeedResult.failed
+
           if (failures > 0) {
             seedFailed = true
             // Model failures are named by seed() itself, which always reports them.
             log.warn(`Seeding completed with ${failures} failure(s)`)
+
             for (const r of applicationSeedResult.results) {
               if (!r.success)
                 await log.error(`  - ${r.seeder}: ${r.error}`)
@@ -1618,6 +1680,7 @@ export function migrate(buddy: CLI): void {
 
       const target = driver.toLowerCase()
       const allowed = new Set(['sqlite', 'mysql', 'vitess', 'postgres'])
+
       if (!allowed.has(target)) {
         // eslint-disable-next-line no-console
         console.log(`\n  Unknown target driver "${driver}". Allowed: sqlite, mysql, vitess, postgres.\n`)
@@ -1626,6 +1689,7 @@ export function migrate(buddy: CLI): void {
       }
 
       const current = (process.env.DB_CONNECTION || 'sqlite').toLowerCase()
+
       if (current === target) {
         // eslint-disable-next-line no-console
         console.log(`\n  DB_CONNECTION is already "${target}". Nothing to switch.\n`)
@@ -1651,10 +1715,13 @@ export function migrate(buddy: CLI): void {
       // driver.
       let alterCount = 0
       let uniqueIdxCount = 0
+
       try {
         const migrationsDir = resolveMigrationDirectory(target)
+
         if (existsSync(migrationsDir)) {
           const files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
+
           for (const f of files) {
             // stripSqlNoise first. Matching raw content counted the words
             // inside `-- Skipped: SQLite does not support ALTER TABLE ADD
@@ -1746,6 +1813,7 @@ export function migrate(buddy: CLI): void {
 
       const target = (dialect || process.env.DB_CONNECTION || 'sqlite').toLowerCase()
       const allowed = new Set(['sqlite', 'mysql', 'vitess', 'postgres', 'singlestore'])
+
       if (!allowed.has(target)) {
         log.syncError(`Unknown dialect "${target}". Allowed: sqlite, mysql, vitess, postgres, singlestore.`)
         process.exit(ExitCode.FatalError)
@@ -1774,6 +1842,7 @@ export function migrate(buddy: CLI): void {
         replaceUnmarked: options.replaceUnmarked,
         onlyExistingTables: options.onlyExistingTables,
       })
+
       if (resultFailed(plan)) {
         log.syncError(plan.error.message)
         process.exit(ExitCode.FatalError)
@@ -1892,6 +1961,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       if (!isCI && hasTTY && process.stdin.isTTY) {
         await log.flush()
         const proceed = await confirm({ message: `Replace ${removed.length} migration file(s) with ${files.length} generated for ${target}?`, initial: false })
+
         if (!proceed) {
           await outro('Cancelled. Nothing was written.', { startTime: perf, useSeconds: true })
           process.exit(ExitCode.Success)
@@ -1903,6 +1973,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         replaceUnmarked: options.replaceUnmarked,
         onlyExistingTables: options.onlyExistingTables,
       })
+
       if (resultFailed(result)) {
         log.syncError(result.error.message)
         process.exit(ExitCode.FatalError)
@@ -1922,12 +1993,14 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       // loads the app's database config, and a ledger read before that may have
       // been a different database's.
       const recordedNow = applied > 0 ? applied : await countAppliedMigrations().catch(() => 0)
+
       if (recordedNow > 0) {
         const { reconcileMigrationLedger } = await import('@stacksjs/database')
         const fixed = await reconcileMigrationLedger({
           regenerated: { removed: result.value.removed, written: result.value.files.map(file => file.name) },
         })
         logLedgerChanges(fixed, 'info')
+
         if (fixed.skipped.length > 0) {
           log.warn(`${fixed.skipped.length} ledger entr(ies) need a look:`)
           for (const entry of fixed.skipped.slice(0, 10))
@@ -1974,6 +2047,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       const { alignSchema } = await import('@stacksjs/database')
 
       let planned: Awaited<ReturnType<typeof alignSchema>>
+
       try {
         planned = await alignSchema({ widenIntegers: options.widenIntegers, relaxConstraints: options.relaxConstraints })
       }
@@ -1998,18 +2072,21 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       const report: string[] = ['', `  Align plan: ${planned.dialect}`, '  ─────────────────────────────────────────────']
       if (planned.dialect === 'sqlite')
         report.push('  SQLite scope: safe missing columns only. Existing constraints, indexes, triggers and extra data are preserved; broader changes are not applied.', '')
+
       if (actions.length > 0) {
         report.push(`  ${actions.length} safe repair(s)${options.apply ? '' : ' - run with --apply to make them, in one transaction'}:`)
         for (const action of actions)
           report.push(`      • ${action.detail}`, `          ${action.sql};`)
         report.push('')
       }
+
       if (refused.length > 0) {
         report.push(`  ${refused.length} repair(s) REFUSED - the data would violate them:`)
         for (const action of refused)
           report.push(`      • ${action.detail}: ${action.reason}`)
         report.push('')
       }
+
       if (reports.length > 0) {
         report.push(`  ${reports.length} difference(s) left for you to decide - destructive or ambiguous, never applied:`)
         for (const item of reports.slice(0, 40))
@@ -2018,6 +2095,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           report.push(`      … +${reports.length - 40} more (--json lists all)`)
         report.push('')
       }
+
       if (actions.length === 0 && refused.length === 0 && reports.length === 0)
         report.push(planned.dialect === 'sqlite' ? '  No missing-column repairs or inspected metadata differences. Other SQLite constraints are outside this alignment slice.' : '  The database matches the models.', '')
 
@@ -2032,6 +2110,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       if (!options.force && !isCI && hasTTY && process.stdin.isTTY) {
         await log.flush()
         const proceed = await confirm({ message: `Apply ${actions.length} repair(s) to the ${process.env.APP_ENV || 'local'} database "${currentDatabaseLabel()}"?`, initial: false })
+
         if (!proceed) {
           await outro('Cancelled. Nothing was changed.', { startTime: perf!, useSeconds: true })
           process.exit(ExitCode.Success)
@@ -2065,6 +2144,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       const migrationsDir = await activeMigrationDirectory()
       const runtimeOwned = new Set(runtimeOwnedTables(appOwnedAuthTables().keys()))
       const expectedTables = new Set<string>()
+
       for (const model of listModelSources() ?? []) {
         // Respect re-exports and computed table names just as generation does.
         const definition = (await import(model.file)).default
@@ -2072,6 +2152,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         if (!runtimeOwned.has(table))
           expectedTables.add(table)
       }
+
       const report = verifyModelDrivenMigrationCorpus({ migrationsDir, expectedTables: [...expectedTables].sort() })
       if (!report.checkedFiles)
         await log.error(`No migrations found in ${relativeMigrationDirectory(migrationsDir)}`)
@@ -2123,10 +2204,12 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
       if (!audit.supported) {
         log.info(`Dialect "${audit.dialect}" is not audited. Nothing to compare.`)
+
         if (notApplied) {
           await outro('--require-applied: this database cannot be audited, so nothing proves its migrations ran.', { startTime: perf!, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
         }
+
         await outro('Skipped.', { startTime: perf!, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -2139,6 +2222,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       const report: string[] = []
       const section = (heading: string, files: string[]): void => {
         if (files.length === 0) return
+
         if (heading) report.push(`  ${heading}`)
         for (const file of files.slice(0, 8)) report.push(`      ${file}`)
         if (files.length > 8) report.push(`      … +${files.length - 8} more`)
@@ -2159,11 +2243,13 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         report.push(`  ${audit.gated.length} skipped - owned by a disabled feature, so \`buddy migrate\` does not run them until it is enabled.`, '')
 
       section(`${counts.pending} pending - not applied yet, will run on the next \`buddy migrate\`:`, list('pending'))
+
       if (counts.stranded > 0) {
         report.push(`  ${counts.stranded} STRANDED - already applied to the schema, but missing from the ledger.`)
         report.push('  These re-run on the next `buddy migrate`, which is unsafe for anything not idempotent.')
         section('', list('stranded'))
       }
+
       section(`${counts.partial} PARTIAL - some effects present, some missing. Needs a human:`, list('partial'))
       section(`${counts.reverted} REVERTED - recorded as applied, but the effects are gone from the schema:`, list('reverted'))
 
@@ -2180,6 +2266,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
               return `${o.migration}  (duplicate; already recorded under its current name)`
             if (audit.remapPlan.ambiguous.includes(o.migration))
               return `${o.migration}  (its name matches more than one file; which one is unknowable)`
+
             return `${o.migration}  (no counterpart; migration deleted?)`
           }),
         )
@@ -2216,11 +2303,13 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           await outro('--strict: hand-written migrations (see above).', { startTime: perf!, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
         }
+
         if (notApplied) {
           const waiting = entries.filter(entry => !entry.recorded).length
           await outro(`--require-applied: ${waiting} migration(s) not applied (see above). Run \`buddy migrate\`.`, { startTime: perf!, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
         }
+
         await outro('Ledger matches the corpus and the schema.', { startTime: perf!, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -2243,6 +2332,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
       const fixed = await reconcileMigrationLedger({ includePartial: options.includePartial, requeueReverted: options.requeueReverted })
       logLedgerChanges(fixed, 'success')
+
       if (fixed.skipped.length > 0) {
         // Through the logger, like the header: `log.*` is async and
         // `console.log` is not, so mixing them printed this list above the
@@ -2273,6 +2363,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
       // the repaired ledger rather than answered "Reconciled.".
       if (requireApplied) {
         const after = await auditMigrationLedger()
+
         if (after.behind || after.drift) {
           await outro('--require-applied: still not current after reconciling (see above).', { startTime: perf!, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)
@@ -2299,8 +2390,10 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
       try {
         let step: number | undefined
+
         if (options.step !== undefined && options.step !== '') {
           step = Number.parseInt(String(options.step), 10)
+
           if (!Number.isFinite(step) || step < 1) {
             await log.error(`Invalid --step value "${options.step}": expected a positive integer.`)
             process.exit(ExitCode.InvalidArgument)
@@ -2308,8 +2401,10 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         }
 
         let batch: number | undefined
+
         if (options.batch !== undefined && options.batch !== '') {
           batch = Number.parseInt(String(options.batch), 10)
+
           if (!Number.isFinite(batch) || batch < 1) {
             await log.error(`Invalid --batch value "${options.batch}": expected a positive integer.`)
             process.exit(ExitCode.InvalidArgument)
@@ -2318,6 +2413,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
         if (!options.pretend) {
           const guards = await resolveMigrationGuards()
+
           if (guards.confirmMigrate && !options.force) {
             if (isCI || !hasTTY) {
               log.debug('[migrate:rollback] confirmMigrate guard skipped - non-interactive environment.')
@@ -2329,6 +2425,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
                 message: `Rollback migrations on the ${APP_ENV} database "${currentDatabaseLabel()}"?`,
                 initial: false,
               })
+
               if (!proceed) {
                 if (!options.json)
                   await outro('Migration rollback cancelled - no changes applied.', { startTime: perf, useSeconds: true })
@@ -2357,10 +2454,12 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         else {
           for (const name of result.rolledBack)
             log.info(`  ${result.pretended ? '[pretend]' : 'Rolled back:'} ${name}`)
+
           if (result.pretended && result.statements.length > 0) {
             for (const stmt of result.statements)
               log.info(`    SQL (${stmt.migration}): ${stmt.sql}`)
           }
+
           for (const stmt of result.irreversible)
             log.warn(`    ${result.pretended ? 'Cannot be undone' : 'Left in place'} (${stmt.migration}): ${stmt.sql}`)
         }
@@ -2392,8 +2491,10 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
       try {
         let step: number | undefined
+
         if (options.step !== undefined && options.step !== '') {
           step = Number.parseInt(String(options.step), 10)
+
           if (!Number.isFinite(step) || step < 1) {
             await log.error(`Invalid --step value "${options.step}": expected a positive integer.`)
             process.exit(ExitCode.InvalidArgument)
@@ -2401,6 +2502,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         }
 
         const guards = await resolveMigrationGuards()
+
         if (guards.confirmMigrate && !options.force) {
           if (isCI || !hasTTY) {
             log.debug('[migrate:refresh] confirmMigrate guard skipped - non-interactive environment.')
@@ -2412,6 +2514,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
               message: `Refresh (rollback and re-run) migrations on the ${APP_ENV} database "${currentDatabaseLabel()}"?`,
               initial: false,
             })
+
             if (!proceed) {
               if (!options.json)
                 await outro('Migration refresh cancelled - no changes applied.', { startTime: perf, useSeconds: true })
@@ -2471,6 +2574,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
         }
 
         const canBypass = guards.migrateFresh === 'allow' && options.force === true
+
         if (!canBypass) {
           if (isCI || !hasTTY) {
             const hint = guards.migrateFresh === 'confirm'
@@ -2485,6 +2589,7 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           log.warn(`This will DROP ALL TABLES in the ${APP_ENV} database "${dbLabel}". All data will be lost.`)
           await log.flush()
           const typed = await text({ message: `Type the database name "${dbLabel}" to confirm (blank to cancel):` })
+
           if (typed.trim() !== dbLabel) {
             if (!options.json)
               await outro('migrate:reset cancelled - confirmation did not match.', { startTime: perf, useSeconds: true })

@@ -480,14 +480,17 @@ export async function likeableTargets(): Promise<Array<{ table: string, foreignK
   )
 
   const targets = new Map<string, { table: string, foreignKey: string }>()
+
   for (const modelFile of modelFiles) {
     let model: import('@stacksjs/types').Model | undefined
+
     try {
       model = (await import(modelFile)).default as import('@stacksjs/types').Model | undefined
     }
     catch {
       continue // a model that can't be imported is the generator's problem, not ours
     }
+
     if (!model?.traits?.likeable)
       continue
 
@@ -562,13 +565,16 @@ export function traitTablePrerequisiteSql(corpus: string, sql: SqlHelpers): stri
   ].map(statement => [create.exec(statement)![1]!.toLowerCase(), statement]))
   const plan: string[] = []
   const visited = new Set<string>()
+
   function visit(table: string): void {
     if (declared.has(table) || visited.has(table) || !native.has(table)) return
+
     visited.add(table)
     const statement = native.get(table)!
     for (const parent of references(statement)) visit(parent)
     plan.push(statement)
   }
+
   for (const statement of statements) for (const table of references(statement)) visit(table)
   return plan
 }
@@ -677,6 +683,7 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
           continue
         if (ifTableExists && isMissingTableError(error))
           continue
+
         throw error
       }
     }

@@ -281,6 +281,7 @@ export function configuredChatDriver(): ChatNotificationDriver | undefined {
     return 'teams'
   if (configured === 'slack' || configured === 'discord' || configured === 'teams')
     return configured
+
   return undefined
 }
 
@@ -364,6 +365,7 @@ export function useNotification(typeParam: 'sms', driverParam?: SmsNotificationD
 export function useNotification(typeParam: 'database'): typeof DatabaseNotificationDriver
 // eslint-disable-next-line ts/no-empty-object-type
 export function useNotification(typeParam?: 'email' | 'chat' | 'sms' | 'database' | (string & {}), driverParam?: string): EmailTransport | ChatTransport | SmsTransport | typeof DatabaseNotificationDriver
+
 export function useNotification(typeParam?: string, driverParam?: string): EmailTransport | ChatTransport | SmsTransport | typeof DatabaseNotificationDriver {
   const type = typeParam || config?.default || 'email'
   const driver = driverParam

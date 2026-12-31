@@ -14,6 +14,7 @@ export default new Action({
     const id = marketingRecordId(request)
     if (!id)
       return response.json({ message: 'A valid social post id is required.' }, 400)
+
     const data = socialPostWriteData(await request.all())
     const validationError = validateSocialPostWriteData(data)
     if (validationError)

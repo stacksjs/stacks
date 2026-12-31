@@ -76,6 +76,7 @@ export async function storeAttachment(
       catch (cleanupError) {
         console.warn(`[FeedbackStoreAction] could not remove unrecorded screenshot for card ${cardId}`, cleanupError)
       }
+
       throw error
     }
   }
@@ -125,6 +126,7 @@ export default new Action({
     const rawDescription = typeof body.description === 'string' ? body.description.trim() : ''
     if (rawDescription.length > MAX_DESCRIPTION)
       return response.json({ message: `The description must be ${MAX_DESCRIPTION} characters or fewer.` }, 400)
+
     const description = rawDescription || undefined
 
     // Authorize the public feedback token BEFORE buffering screenshot bytes in RAM.
@@ -148,6 +150,7 @@ export default new Action({
         .executeTakeFirst()
 
       const verdict = authorizeFeedbackToken(token)
+
       if (!verdict.ok || !token) {
         // Logged with its reason and never with the token, so an operator can
         // tell a revoked link from a guessed one without the log holding a
@@ -157,6 +160,7 @@ export default new Action({
       }
 
       let attachment: { bytes: Uint8Array, mimeType: string, extension: string } | undefined
+
       if (screenshot) {
         const bytes = await screenshot.bytes()
         const fileVerdict = acceptAttachment({ size: bytes.byteLength, head: bytes.subarray(0, SNIFF_BYTES) })
@@ -183,6 +187,7 @@ export default new Action({
         [verdict.boardId],
       ).execute() as Array<{ id: number }>
       const columnId = Number(column?.[0]?.id)
+
       if (!Number.isInteger(columnId) || columnId <= 0) {
         // The link is valid and there is nowhere to put the card. Not the
         // submitter's problem to diagnose, so they get the same sentence.

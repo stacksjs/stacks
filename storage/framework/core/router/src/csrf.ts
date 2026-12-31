@@ -59,11 +59,14 @@ function getTimingSafeEqual(): (a: NodeJS.ArrayBufferView, b: NodeJS.ArrayBuffer
 function safeTokenEqual(a: string, b: string): boolean {
   if (typeof a !== 'string' || typeof b !== 'string') return false
   if (a.length !== b.length) return false
+
   try {
     const timingSafeEqual = getTimingSafeEqual()
+
     if (a.length === TOKEN_HEX_LENGTH) {
       const left = TOKEN_ENCODER.encodeInto(a, LEFT_TOKEN_BYTES)
       const right = TOKEN_ENCODER.encodeInto(b, RIGHT_TOKEN_BYTES)
+
       if (
         left.read === TOKEN_HEX_LENGTH
         && left.written === TOKEN_HEX_LENGTH
@@ -73,6 +76,7 @@ function safeTokenEqual(a: string, b: string): boolean {
         return timingSafeEqual(LEFT_TOKEN_BYTES, RIGHT_TOKEN_BYTES)
       }
     }
+
     return timingSafeEqual(TOKEN_ENCODER.encode(a), TOKEN_ENCODER.encode(b))
   }
   catch {
@@ -102,14 +106,17 @@ const CREDENTIAL_COOKIE_NAMES: readonly string[] = ['auth-token', 'session_id', 
 function hasCredentialCookie(req: Request): boolean {
   const header = req.headers.get('cookie')
   if (!header) return false
+
   const auth = loadedConfig()?.auth
   const configured = [auth?.cookie?.name, auth?.defaultTokenName]
+
   for (const pair of header.split(';')) {
     const eq = pair.indexOf('=')
     const name = (eq === -1 ? pair : pair.slice(0, eq)).trim().replace(/^__(?:Host|Secure)-/i, '').toLowerCase()
     if (name && (CREDENTIAL_COOKIE_NAMES.includes(name) || configured.some(cookie => typeof cookie === 'string' && cookie.replace(/^__(?:Host|Secure)-/i, '').toLowerCase() === name)))
       return true
   }
+
   return false
 }
 
@@ -132,6 +139,7 @@ export function isValidCsrfRequest(request: Request & { _skipCsrf?: boolean, jso
     return true
 
   let submitted = typeof headerToken === 'string' && headerToken ? headerToken : ''
+
   if (!submitted) {
     const body = (request.jsonBody || request.formBody) as Record<string, unknown> | undefined
     const rawBodyToken = body?._token ?? body?.csrf_token
@@ -179,6 +187,7 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
   const envFrontendUrl = process.env.FRONTEND_APP_URL
   if (!envAppUrl && !envFrontendUrl && !configAppUrl)
     return EMPTY_HTTPS_ORIGINS
+
   if (
     envAppUrl === cachedEnvAppUrl
     && envFrontendUrl === cachedEnvFrontendUrl
@@ -189,16 +198,20 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
 
   const origins: Array<{ origin: string, host: string, hostname: string }> = []
   const rawValues = [envAppUrl, envFrontendUrl, configAppUrl]
+
   for (const raw of rawValues) {
     if (!raw || typeof raw !== 'string')
       continue
+
     const trimmed = raw.trim()
     if (!trimmed)
       continue
+
     try {
       const parsed = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`)
       if (parsed.protocol !== 'https:' || isLoopbackHost(parsed.hostname))
         continue
+
       origins.push({
         origin: parsed.origin.toLowerCase(),
         host: parsed.host.toLowerCase(),
@@ -209,6 +222,7 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
       // Ignore malformed env/config values
     }
   }
+
   cachedEnvAppUrl = envAppUrl
   cachedEnvFrontendUrl = envFrontendUrl
   cachedConfigAppUrl = configAppUrl
@@ -288,15 +302,18 @@ export function csrfCookieToken(req: Request): string {
   if (!header) return ''
   if (header.length === CSRF_COOKIE_PREFIX.length + TOKEN_HEX_LENGTH && header.startsWith(CSRF_COOKIE_PREFIX) && !header.includes(';'))
     return header.slice(CSRF_COOKIE_PREFIX.length)
+
   if (!header.includes(';')) {
     if (header.startsWith(CSRF_COOKIE_PREFIX))
       return header.slice(CSRF_COOKIE_PREFIX.length).trim()
     if (header.startsWith(LEGACY_CSRF_COOKIE_PREFIX))
       return header.slice(LEGACY_CSRF_COOKIE_PREFIX.length).trim()
   }
+
   let canonical = ''
   let legacy = ''
   let start = 0
+
   while (start <= header.length) {
     let end = header.indexOf(';', start)
     if (end === -1) end = header.length
@@ -304,12 +321,15 @@ export function csrfCookieToken(req: Request): string {
     while (left < end && header.charCodeAt(left) <= 32) left++
     let right = end
     while (right > left && header.charCodeAt(right - 1) <= 32) right--
+
     if (right > left) {
       const eq = header.indexOf('=', left)
+
       if (eq > left && eq < right) {
         let nameEnd = eq
         while (nameEnd > left && header.charCodeAt(nameEnd - 1) <= 32) nameEnd--
         const name = header.slice(left, nameEnd)
+
         if (name === CSRF_COOKIE_NAME || name === 'csrf-token') {
           let valStart = eq + 1
           while (valStart < right && header.charCodeAt(valStart) <= 32) valStart++
@@ -321,8 +341,10 @@ export function csrfCookieToken(req: Request): string {
         }
       }
     }
+
     start = end + 1
   }
+
   return canonical || legacy
 }
 
@@ -340,6 +362,7 @@ function responseAlreadySeeds(response: Response): boolean {
       || cookie.includes(JOINED_LEGACY_CSRF_COOKIE_PREFIX)
     ) return true
   }
+
   return false
 }
 
@@ -350,6 +373,7 @@ export function responseMayUseCsrfToken(response: Response): boolean {
   const type = ((response.headers.get('content-type') || '').split(';')[0] ?? '').trim().toLowerCase()
   if (!type)
     return true
+
   return type === 'text/html'
     || type === 'application/xhtml+xml'
     || type === 'application/json'
@@ -365,6 +389,7 @@ export function responseDeclaresShared(response: Response): boolean {
   const value = (response.headers.get('cache-control') || '').toLowerCase()
   if (!value || /\b(?:private|no-store)\b/.test(value))
     return false
+
   return /\bpublic\b/.test(value) || /\bs-maxage\s*=/.test(value)
 }
 

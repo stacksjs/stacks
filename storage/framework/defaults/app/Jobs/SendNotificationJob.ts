@@ -32,6 +32,7 @@ function deliveryTrackingKey(jobPayload: SendNotificationJobPayload): string {
   const opts = jobPayload.options as Record<string, unknown> | undefined
   if (typeof opts?.idempotencyKey === 'string' && opts.idempotencyKey)
     return `idem:${opts.idempotencyKey}`
+
   return createHash('sha256')
     .update(JSON.stringify([jobPayload.recipient, jobPayload.payload, jobPayload.channels ?? ['email']]))
     .digest('hex')
@@ -42,17 +43,21 @@ function getAlreadyDelivered(key: string): Set<NotificationChannel> {
   const entry = deliveredChannelCache.get(key)
   if (!entry)
     return new Set()
+
   if (entry.expiresAt <= now) {
     deliveredChannelCache.delete(key)
     return new Set()
   }
+
   return entry.channels
 }
 
 function recordDelivered(key: string, succeeded: NotificationChannel[]): void {
   if (succeeded.length === 0)
     return
+
   const now = Date.now()
+
   if (deliveredChannelCache.size >= MAX_DELIVERED_TRACKING) {
     for (const [k, v] of deliveredChannelCache) {
       if (v.expiresAt <= now || deliveredChannelCache.size >= MAX_DELIVERED_TRACKING)
@@ -61,6 +66,7 @@ function recordDelivered(key: string, succeeded: NotificationChannel[]): void {
         break
     }
   }
+
   const existing = deliveredChannelCache.get(key)
   const set = existing && existing.expiresAt > now ? existing.channels : new Set<NotificationChannel>()
   for (const ch of succeeded)
@@ -95,6 +101,7 @@ export default new Job({
     ])
 
     const pendingChannels = requestedChannels.filter(ch => !alreadyDelivered.has(ch))
+
     if (pendingChannels.length === 0) {
       deliveredChannelCache.delete(trackingKey)
       return {

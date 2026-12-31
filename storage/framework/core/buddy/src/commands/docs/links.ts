@@ -119,6 +119,7 @@ export function selfRepoPath(target: string, repoSlug: string | null = 'stacksjs
  * copy), where a working-tree check is the best answer available.
  */
 const trackedByRoot = new Map<string, Set<string>>()
+
 function trackedFiles(repoRoot: string = root): Set<string> {
   const cached = trackedByRoot.get(repoRoot)
   if (cached)
@@ -156,12 +157,15 @@ function trackedFiles(repoRoot: string = root): Set<string> {
  * last-segment-only version passed this exact case.)
  */
 const listings = new Map<string, Set<string>>()
+
 function entriesOf(dir: string): Set<string> {
   let entries = listings.get(dir)
+
   if (!entries) {
     entries = existsSync(dir) ? new Set(readdirSync(dir)) : new Set()
     listings.set(dir, entries)
   }
+
   return entries
 }
 
@@ -173,9 +177,11 @@ export function isFileCaseExact(path: string, from: string = root): boolean {
     return existsSync(path) && statSync(path).isFile()
 
   let dir = from
+
   for (const segment of relativePath.split(sep)) {
     if (!entriesOf(dir).has(segment))
       return false
+
     dir = join(dir, segment)
   }
 
@@ -194,6 +200,7 @@ export function isTrackedPath(path: string, files: Set<string> = trackedFiles())
     return true
 
   const asDirectory = `${path.replace(/\/+$/, '')}/`
+
   for (const tracked of files) {
     if (tracked.startsWith(asDirectory))
       return true
@@ -227,26 +234,31 @@ export function extractLinks(content: string): Array<{ target: string, line: num
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]!
     const fenceMatch = raw.match(/^\s*(`{3,}|~{3,})(.*)$/)
+
     if (fenceMatch) {
       const marker = fenceMatch[1]!
       const ch = marker[0] as '`' | '~'
       const trailing = fenceMatch[2]!.trim()
+
       if (fenceChar === null) {
         fenceChar = ch
         fenceLen = marker.length
         continue
       }
+
       if (ch === fenceChar && marker.length >= fenceLen && trailing === '') {
         fenceChar = null
         fenceLen = 0
         continue
       }
     }
+
     if (fenceChar !== null)
       continue
 
     // Drop inline code spans (including multi-backtick spans) so `[x](y)` inside backticks isn't treated as a link.
     const line = raw.replace(/(`+)[\s\S]*?\1/g, '')
+
     for (const match of line.matchAll(INLINE_LINK)) {
       let target = match[1]!.trim()
       // Strip an optional link title: [text](/path "Title").
@@ -326,17 +338,21 @@ export function resolveCandidates(target: string, fileDir: string, docsRoot: str
 
 function walkMarkdown(dir: string): string[] {
   const files: string[] = []
+
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
+
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.'))
         continue
+
       files.push(...walkMarkdown(full))
     }
     else if (entry.name.endsWith('.md')) {
       files.push(full)
     }
   }
+
   return files
 }
 
@@ -346,10 +362,12 @@ export function checkDocsLinks(docsRoot: string = docsDir, repoRoot: string = di
 
   for (const file of walkMarkdown(docsRoot)) {
     const content = readFileSync(file, 'utf8')
+
     for (const { target, line } of extractLinks(content)) {
       // A GitHub URL pointing back at this repo is checked against what git
       // TRACKS, before the external-link skip below sends it on its way.
       const selfPath = selfRepoPath(target, repoSlug)
+
       if (selfPath !== null) {
         if (!isTrackedPath(selfPath, trackedFiles(repoRoot)))
           broken.push({ file: relative(docsRoot, file), line, target })
@@ -358,9 +376,11 @@ export function checkDocsLinks(docsRoot: string = docsDir, repoRoot: string = di
 
       if (isSkippableLink(target))
         continue
+
       const candidates = resolveCandidates(target, dirname(file), docsRoot)
       if (candidates.length === 0)
         continue
+
       const resolvedOk = candidates.some(candidate => isFileCaseExact(candidate, repoRoot))
       if (!resolvedOk)
         broken.push({ file: relative(docsRoot, file), line, target })
@@ -392,12 +412,14 @@ export function anchorTarget(target: string, fromFile: string, docsRoot: string,
 
   const raw = target.slice(hash + 1)
   let anchor = raw
+
   try {
     anchor = decodeURIComponent(raw)
   }
   catch {
     // A stray `%` is not an escape; compare the anchor as it is written.
   }
+
   if (!anchor)
     return null
 
@@ -449,8 +471,10 @@ function byFileAndLine(a: BrokenDocLink, b: BrokenDocLink): number {
 /** Render each page once, and report the links whose anchor it does not have. */
 async function missingAnchors(byPage: Map<string, AnchoredLink[]>, docsRoot: string): Promise<BrokenDocLink[]> {
   const broken: BrokenDocLink[] = []
+
   for (const [page, links] of byPage) {
     const anchors = await renderedAnchors(readFileSync(page, 'utf8'), docsRoot)
+
     for (const link of links) {
       if (!anchors.has(link.anchor))
         broken.push({ file: link.file, line: link.line, target: link.target, reason: 'no such anchor on that page' })
@@ -473,6 +497,7 @@ function remember(byPage: Map<string, AnchoredLink[]>, page: string, link: Ancho
  */
 export async function checkDocsAnchors(docsRoot: string = docsDir, repoRoot: string = dirname(docsRoot)): Promise<BrokenDocLink[]> {
   const byPage = new Map<string, AnchoredLink[]>()
+
   for (const file of walkMarkdown(docsRoot)) {
     for (const { target, line } of extractLinks(readFileSync(file, 'utf8'))) {
       const resolved = anchorTarget(target, file, docsRoot, repoRoot)
@@ -497,6 +522,7 @@ export function navigationLinks(config: unknown): string[] {
         visit(item)
       return
     }
+
     if (!node || typeof node !== 'object')
       return
 
@@ -508,9 +534,11 @@ export function navigationLinks(config: unknown): string[] {
   }
 
   const top = (config ?? {}) as Record<string, unknown>
+
   for (const holder of [top, top.themeConfig, top.markdown]) {
     if (!holder || typeof holder !== 'object')
       continue
+
     const section = holder as Record<string, unknown>
     visit(section.sidebar)
     visit(section.nav)
@@ -533,6 +561,7 @@ export async function checkSidebarLinks(docsRoot: string = docsDir, repoRoot: st
 
   const file = relative(repoRoot, configPath)
   let config: unknown
+
   try {
     config = (await import(configPath)).default
   }
@@ -553,6 +582,7 @@ export async function checkSidebarLinks(docsRoot: string = docsDir, repoRoot: st
   for (const link of new Set(navigationLinks(config))) {
     const line = lineOf(link)
     const selfPath = selfRepoPath(link, repoSlug)
+
     if (selfPath !== null) {
       if (!isTrackedPath(selfPath, trackedFiles(repoRoot)))
         broken.push({ file, line, target: link, reason: 'not in this repository' })
@@ -563,6 +593,7 @@ export async function checkSidebarLinks(docsRoot: string = docsDir, repoRoot: st
       continue
 
     const candidates = resolveCandidates(link, docsRoot, docsRoot)
+
     if (candidates.length > 0 && !candidates.some(candidate => isFileCaseExact(candidate, repoRoot))) {
       broken.push({ file, line, target: link, reason: 'no page' })
       continue
@@ -579,6 +610,7 @@ export async function checkSidebarLinks(docsRoot: string = docsDir, repoRoot: st
 
 export async function run(): Promise<void> {
   const { repoRoot, docsRoot } = resolveDocsTarget(process.cwd())
+
   if (!existsSync(docsRoot)) {
     console.error(`✗ Documentation directory not found: ${docsRoot}`)
     if (process.argv.includes('--check'))
@@ -591,6 +623,7 @@ export async function run(): Promise<void> {
     ...await checkDocsAnchors(docsRoot, repoRoot),
     ...await checkSidebarLinks(docsRoot, repoRoot),
   ]
+
   if (broken.length === 0) {
     console.log('✓ All internal documentation links resolve, anchors and the sidebar included.')
   }

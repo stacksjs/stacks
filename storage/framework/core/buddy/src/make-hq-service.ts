@@ -65,6 +65,7 @@ function pascal(name: string): string {
 export function hqServiceFiles(name: string, dialect: SqlDialect): Record<string, string> {
   if (!HQ_SERVICE_NAME.test(name))
     throw new Error(`"${name}" is not a service name: use lowercase letters and digits, starting with a letter (mapshq).`)
+
   return {
     'app/Hq/adapter.ts': adapterTemplate(name),
     'app/Hq/service.ts': serviceTemplate(name),
@@ -90,6 +91,7 @@ export function makeHqService(options: MakeHqServiceOptions): MakeHqServiceResul
 
   for (const [path, content] of Object.entries(files)) {
     let target: string
+
     if (path.startsWith('database/migrations/')) {
       // One migration per app, whatever its timestamp: a second would only
       // repeat `CREATE TABLE IF NOT EXISTS` under a new name.
@@ -99,13 +101,16 @@ export function makeHqService(options: MakeHqServiceOptions): MakeHqServiceResul
     else {
       target = join(options.projectRoot, path)
     }
+
     const shown = relative(options.projectRoot, target)
 
     if (existsSync(target) && !options.force) {
       result.kept.push(shown)
       continue
     }
+
     result.written.push(shown)
+
     if (!options.dryRun) {
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, content)
@@ -133,6 +138,7 @@ export function registerHqRoutes(projectRoot: string, dryRun = false): boolean {
 
   let next: string | null = null
   const literal = /export default \{\n/
+
   if (literal.test(current)) {
     next = current.replace(literal, match => `${match}  ${entry}\n`)
   }
@@ -157,12 +163,15 @@ export default {
 } satisfies RouteRegistry
 `
   }
+
   if (next === null)
     throw new Error(`app/Routes.ts has no \`export default {\` to add the hq routes to. Add \`${entry}\` to its registry.`)
+
   if (!dryRun) {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, next)
   }
+
   return true
 }
 

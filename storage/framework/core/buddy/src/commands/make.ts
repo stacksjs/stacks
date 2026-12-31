@@ -78,6 +78,7 @@ async function makeKind(kind: string, givenName: string | undefined, options: Ma
 
   const reportScaffold = (label: string, result: ReturnType<typeof scaffoldEvent>): void => {
     const rel = relativeScaffoldPath(result.path)
+
     if (!result.written) {
       log.info(`[dry-run] Would create ${label}: ${rel}`)
       process.stdout.write(`${result.content}\n`)
@@ -233,6 +234,7 @@ export function make(buddy: CLI): void {
       // `buddy make <kind> <Name>`. A first word that is no kind is the name for
       // the flags beside it: `buddy make Card --component --page`.
       const flagged = FLAG_KINDS.filter(kind => asked[kind] !== undefined && asked[kind] !== false)
+
       if (make && (MAKE_KINDS.has(make) || flagged.length === 0)) {
         kinds.push({ kind: make, name: buddy.args[1] ?? named(options.name) })
       }
@@ -316,6 +318,7 @@ export function make(buddy: CLI): void {
     .example('buddy scaffold:crud Post --fields=title:string,body:text,published:boolean')
     .action(async (name: string, options: MakeOptions & { fields?: string }) => {
       name = name ?? options.name
+
       if (!name) {
         console.error('scaffold:crud requires a resource name. Example: buddy scaffold:crud Post --fields=title:string,body:text')
         process.exit(ExitCode.FatalError)
@@ -323,6 +326,7 @@ export function make(buddy: CLI): void {
 
       const { scaffoldCrud } = await import('@stacksjs/actions')
       setDryRun(Boolean(options.dryRun || options['dry-run']))
+
       try {
         await scaffoldCrud(name, options)
       }
@@ -551,19 +555,23 @@ export function make(buddy: CLI): void {
         for (const file of result.carried)
           console.log(`    ${file} (imported by them)`)
       }
+
       if (result.updated.length > 0) {
         console.log(dryRun ? `Would update ${result.updated.length} default view${result.updated.length === 1 ? '' : 's'}:` : `✓ Updated ${result.updated.length} default view${result.updated.length === 1 ? '' : 's'}:`)
         for (const file of result.updated)
           console.log(`    ${file}`)
       }
+
       if (result.configured.length > 0) {
         console.log(dryRun ? `Would configure auth routes in ${result.configured.join(', ')}` : `✓ Configured auth routes in ${result.configured.join(', ')}`)
       }
+
       if (result.kept.length > 0) {
         console.log(`Kept ${result.kept.length} files your app already has (--force overwrites them):`)
         for (const file of result.kept)
           console.log(`    ${file}`)
       }
+
       if (result.missing.length > 0) {
         console.log(`This version of the framework does not ship ${result.missing.length} of them:`)
         for (const file of result.missing)
@@ -601,6 +609,7 @@ export function make(buddy: CLI): void {
     .example('buddy make:hq-service mapshq')
     .action(async (name: string | undefined, options: { force?: boolean, dryRun?: boolean }) => {
       log.debug('Running `buddy make:hq-service` ...', name, options)
+
       if (!name || !HQ_SERVICE_NAME.test(name)) {
         await log.error('Name the service in lowercase letters and digits: `buddy make:hq-service mapshq`.')
         process.exit(ExitCode.InvalidArgument)
@@ -622,13 +631,16 @@ export function make(buddy: CLI): void {
         for (const file of result.written)
           console.log(`    ${file}`)
       }
+
       if (result.kept.length > 0) {
         console.log(`Kept ${result.kept.length} files your app already has (--force overwrites them):`)
         for (const file of result.kept)
           console.log(`    ${file}`)
       }
+
       if (result.registeredRoutes)
         console.log(`  ${dryRun ? 'Would mount' : 'Mounted'} routes/hq.ts at the root in app/Routes.ts`)
+
       if (dryRun) {
         console.log('  Dry run: nothing was written.')
         process.exit(ExitCode.Success)
@@ -957,14 +969,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:event OrderShipped')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:event')
+
       try {
         const result = scaffoldEvent(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created event ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} event.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -983,6 +998,7 @@ export function make(buddy: CLI): void {
     .example('buddy make:listener SendOrderReceipt --event order:paid --queued')
     .action(async (name: string, options: { event?: string, queued?: boolean, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:listener')
+
       try {
         const result = scaffoldListener(name, {
           event: options.event,
@@ -990,12 +1006,14 @@ export function make(buddy: CLI): void {
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created listener ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} listener.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1012,14 +1030,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:seeder UserSeeder')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:seeder')
+
       try {
         const result = scaffoldSeeder(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created seeder ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} seeder.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1038,18 +1059,21 @@ export function make(buddy: CLI): void {
     .example('buddy make:test PriceCalculator --unit')
     .action(async (name: string, options: { unit?: boolean, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:test')
+
       try {
         const result = scaffoldTest(name, {
           unit: Boolean(options.unit),
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created test ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} test.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1069,6 +1093,7 @@ export function make(buddy: CLI): void {
     .example('buddy make:controller OrderController --api --model Order')
     .action(async (name: string, options: { resource?: boolean, api?: boolean, model?: string, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:controller')
+
       try {
         const result = scaffoldController(name, {
           resource: Boolean(options.resource),
@@ -1077,12 +1102,14 @@ export function make(buddy: CLI): void {
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created controller ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} controller.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1100,18 +1127,21 @@ export function make(buddy: CLI): void {
     .example('buddy make:observer UserObserver --model User')
     .action(async (name: string, options: { model?: string, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:observer')
+
       try {
         const result = scaffoldObserver(name, {
           model: options.model,
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created observer ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} observer.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1128,14 +1158,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:rule ValidSlug')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:rule')
+
       try {
         const result = scaffoldRule(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created rule ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} validation rule.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1152,14 +1185,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:validator UniqueUserEmail')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:validator')
+
       try {
         const result = scaffoldValidator(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created validator ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} validator.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1176,14 +1212,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:channel OrderChannel')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:channel')
+
       try {
         const result = scaffoldChannel(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created channel ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} channel.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1201,18 +1240,21 @@ export function make(buddy: CLI): void {
     .example('buddy make:exception PaymentRequiredException --status 402')
     .action(async (name: string, options: { status?: string | number, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:exception')
+
       try {
         const result = scaffoldException(name, {
           status: options.status,
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created exception ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} exception.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1231,18 +1273,21 @@ export function make(buddy: CLI): void {
     .example('buddy make:enum Priority --backed int')
     .action(async (name: string, options: { backed?: string, force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:enum')
+
       try {
         const result = scaffoldEnum(name, {
           backed: options.backed,
           force: Boolean(options.force),
           dryRun: Boolean(options.dryRun),
         })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created enum ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} enum.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
@@ -1259,14 +1304,17 @@ export function make(buddy: CLI): void {
     .example('buddy make:cast MoneyCast')
     .action(async (name: string, options: { force?: boolean, dryRun?: boolean }) => {
       const perf = await intro('buddy make:cast')
+
       try {
         const result = scaffoldCast(name, { force: Boolean(options.force), dryRun: Boolean(options.dryRun) })
+
         if (options.dryRun) {
           process.stdout.write(`Would create ${relativeScaffoldPath(result.path)}\n\n${result.content}`)
         }
         else {
           log.success(`Created cast ${italic(result.name)} at ${relativeScaffoldPath(result.path)}`)
         }
+
         await outro(`Created your ${italic(result.name)} cast.`, { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }

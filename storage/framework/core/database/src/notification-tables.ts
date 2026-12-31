@@ -292,6 +292,7 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
   // outright: the column comparison below, and no ordering warning. Only the
   // preflight caller knows better, and it passes entries.
   const requested = new Map<NotificationTableName, NotificationTablePreflight>()
+
   for (const entry of options.tables ?? notificationTableNames) {
     const normalized: NotificationTablePreflight = typeof entry === 'string'
       ? { table: entry, reason: 'no-create-statement' }
@@ -306,6 +307,7 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
     const withUserFk = dialectCapabilities(dbDriver).supportsForeignKeys && await tableExists('users')
 
     const notifications = requested.get('notifications')
+
     if (notifications) {
       if (options.verbose) log.info('Creating notifications table...')
       await warnOnShapeMismatch(notifications)
@@ -314,6 +316,7 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
     }
 
     const preferences = requested.get('notification_preferences')
+
     if (preferences) {
       if (options.verbose) log.info('Creating notification_preferences table...')
       await warnOnShapeMismatch(preferences)
@@ -322,6 +325,7 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
     }
 
     const deliveries = requested.get('notification_deliveries')
+
     if (deliveries) {
       if (options.verbose) log.info('Creating notification deliveries table...')
       await warnOnShapeMismatch(deliveries)

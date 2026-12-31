@@ -82,12 +82,14 @@ export function planFeedbackFanout(settings: FeedbackNotificationSettings | unde
   // every one of them would otherwise post the same message to the same
   // Slack channel.
   const broadcast = channels.filter(channel => REQUIRES[channel] === null)
+
   if (broadcast.length > 0) {
     targets.push({ recipient: {}, channels: broadcast })
     for (const channel of broadcast) reached.add(channel)
   }
 
   const addressed = channels.filter(channel => REQUIRES[channel] !== null)
+
   for (const recipient of settings.recipients ?? []) {
     const usable = addressed.filter((channel) => {
       const field = REQUIRES[channel]!
@@ -96,6 +98,7 @@ export function planFeedbackFanout(settings: FeedbackNotificationSettings | unde
     })
     if (usable.length === 0)
       continue
+
     targets.push({ recipient, channels: usable })
     for (const channel of usable) reached.add(channel)
   }

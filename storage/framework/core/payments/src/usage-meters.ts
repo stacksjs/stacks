@@ -25,10 +25,12 @@ export function usageMeters(): string[] {
     return [...new Set(saas.meters.filter(meter => typeof meter === 'string' && meter.length > 0))]
 
   const meters = new Set(DEFAULT_USAGE_METERS)
+
   for (const plan of saas?.plans ?? []) {
     for (const meter of Object.keys(plan?.limits ?? {}))
       meters.add(meter)
   }
+
   return [...meters]
 }
 

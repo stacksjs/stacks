@@ -41,6 +41,7 @@ export interface WebviewBuildRecord {
 export function describeBuildArtifact(directory: string, name: string): WebviewBuildArtifact {
   const full = join(directory, name)
   if (name.endsWith('.app') || (existsSync(full) && statSync(full).isDirectory())) return { name }
+
   const contents = readFileSync(full)
   return { name, bytes: contents.byteLength, sha256: createHash('sha256').update(contents).digest('hex') }
 }
@@ -52,6 +53,7 @@ const INSTALLER_EXTENSIONS = ['.msi', '.appimage', '.deb', '.rpm', '.dmg']
 export function findPackagedInstallers(directory: string): string[] {
   const packages = join(directory, 'packages')
   if (!existsSync(packages)) return []
+
   const found: string[] = []
   const walk = (folder: string, depth: number): void => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -119,20 +121,24 @@ export function importWebviewBuild(options: ImportWebviewBuildOptions): { import
   const from = resolve(options.from)
   let recordFile = join(from, 'build.json')
   let only: string | undefined
+
   if (!existsSync(recordFile)) {
     // One target's folder, with the record beside it.
     recordFile = join(dirname(from), 'build.json')
     only = basename(from)
     if (!existsSync(recordFile)) throw new Error(`${from} has no build.json, and neither does the folder above it. Import the folder \`buddy build:desktop\` wrote on the other machine, with its build.json.`)
   }
+
   const recordDir = dirname(recordFile)
   let foreign: WebviewBuildRecord
+
   try {
     foreign = JSON.parse(readFileSync(recordFile, 'utf8')) as WebviewBuildRecord
   }
   catch {
     throw new Error(`${recordFile} is not a build record.`)
   }
+
   if (!foreign || !Array.isArray(foreign.targets)) throw new Error(`${recordFile} is not a build record.`)
   if (foreign.appId !== options.appId) throw new Error(`${recordFile} is a build of ${foreign.appId}, not ${options.appId}.`)
   if (foreign.version !== options.version) throw new Error(`${recordFile} is version ${foreign.version}, but this project is at ${options.version}.`)
@@ -151,17 +157,21 @@ export function importWebviewBuild(options: ImportWebviewBuildOptions): { import
   // Everything is checked before anything is copied.
   const checked = wanted.map((item) => {
     if (!/^[a-z0-9]+-[a-z0-9_]+$/.test(item.target)) throw new Error(`${recordFile}: ${String(item.target)} is not a target.`)
+
     const source = resolve(recordDir, item.directory)
     if (!inside(recordDir, source) || !existsSync(source)) throw new Error(`${item.target}: its folder ${item.directory} is not beside ${recordFile}.`)
+
     for (const artifact of item.artifacts) {
       const file = resolve(source, artifact.name)
       if (!inside(source, file)) throw new Error(`${item.target}: ${artifact.name} is not inside its folder.`)
       if (!existsSync(file)) throw new Error(`${item.target}: ${artifact.name} is in the record but not in ${source}.`)
       if (!artifact.sha256) continue
+
       const actual = describeBuildArtifact(source, artifact.name)
       if (actual.sha256 !== artifact.sha256 || actual.bytes !== artifact.bytes)
         throw new Error(`${item.target}: ${artifact.name} is not the file that was built (sha256 ${actual.sha256}, the record says ${artifact.sha256}).`)
     }
+
     const listed = new Set(item.artifacts.map(artifact => artifact.name))
     const unrecorded = findPackagedInstallers(source).filter(name => !listed.has(name))
     return { item, source, unrecorded }
@@ -171,12 +181,15 @@ export function importWebviewBuild(options: ImportWebviewBuildOptions): { import
   mkdirSync(output, { recursive: true })
   const imported: ImportedWebviewTarget[] = []
   const targets: WebviewBuildTarget[] = []
+
   for (const { item, source, unrecorded } of checked) {
     const directory = join(output, item.target)
+
     if (resolve(source) !== directory) {
       rmSync(directory, { recursive: true, force: true })
       cpSync(source, directory, { recursive: true, verbatimSymlinks: true })
     }
+
     targets.push({
       target: item.target,
       directory: item.target,
@@ -189,6 +202,7 @@ export function importWebviewBuild(options: ImportWebviewBuildOptions): { import
 
   const localFile = join(output, 'build.json')
   let local: WebviewBuildRecord | null = null
+
   if (existsSync(localFile) && resolve(localFile) !== resolve(recordFile)) {
     try {
       local = JSON.parse(readFileSync(localFile, 'utf8')) as WebviewBuildRecord
@@ -201,6 +215,7 @@ export function importWebviewBuild(options: ImportWebviewBuildOptions): { import
     // Imported in place: the record is this project's own, with installers added to it.
     local = foreign
   }
+
   const merged = mergeBuildRecord(local && Array.isArray(local.targets) ? local : null, { appName: foreign.appName, appId: foreign.appId, version: foreign.version, sourceRevision: foreign.sourceRevision, builtOn: options.host, bun: foreign.bun }, targets)
   writeFileSync(localFile, `${JSON.stringify(merged.record, null, 2)}\n`)
   return { imported, record: merged.record, dropped: merged.dropped, skipped }
@@ -212,6 +227,7 @@ export function recordPackagedInstallers(output: string, target: DesktopTargetNa
   const record = JSON.parse(readFileSync(file, 'utf8')) as WebviewBuildRecord
   const entry = record.targets.find(item => item.target === target)
   if (!entry) throw new Error(`${file} has no ${target}.`)
+
   const directory = join(output, entry.directory)
   const found = findPackagedInstallers(directory)
   const others = entry.artifacts.filter(artifact => !found.includes(artifact.name))

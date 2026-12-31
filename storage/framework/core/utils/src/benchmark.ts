@@ -51,18 +51,22 @@ function measureSingleSyncOrAsync(
   for (let i = 0; i < count; i++) {
     const start = performance.now()
     const result = callback()
+
     if (isPromiseLike(result)) {
       return (async () => {
         await result
         total += performance.now() - start
+
         for (let j = i + 1; j < count; j++) {
           const iterStart = performance.now()
           await callback()
           total += performance.now() - iterStart
         }
+
         return total / count
       })()
     }
+
     total += performance.now() - start
   }
 
@@ -78,10 +82,13 @@ function formatResults(measured: number | number[] | Record<string, number>): st
     return formatMs(measured)
   if (Array.isArray(measured))
     return measured.map(formatMs)
+
   const out: Record<string, string> = {}
+
   for (const [key, val] of Object.entries(measured)) {
     out[key] = formatMs(val)
   }
+
   return out
 }
 
@@ -107,41 +114,52 @@ export class Benchmark {
     if (Array.isArray(benchmarkables)) {
       const results: Array<number | Promise<number>> = []
       let hasAsync = false
+
       for (const cb of benchmarkables) {
         const measured = measureSingleSyncOrAsync(cb, iterations)
         if (isPromiseLike(measured))
           hasAsync = true
         results.push(measured)
       }
+
       if (hasAsync) {
         return (async () => {
           const out: number[] = []
+
           for (const item of results) {
             out.push(await item)
           }
+
           return out
         })()
       }
+
       return results as number[]
     }
 
     const entries = Object.entries(benchmarkables)
     const syncOut: Record<string, number> = {}
+
     for (let i = 0; i < entries.length; i++) {
       const [key, cb] = entries[i]!
       const measured = measureSingleSyncOrAsync(cb, iterations)
+
       if (isPromiseLike(measured)) {
         return (async () => {
           syncOut[key] = await measured
+
           for (let j = i + 1; j < entries.length; j++) {
             const [nextKey, nextCb] = entries[j]!
             syncOut[nextKey] = await measureSingleSyncOrAsync(nextCb, iterations)
           }
+
           return syncOut
         })()
       }
+
       syncOut[key] = measured
     }
+
     return syncOut
   }
 

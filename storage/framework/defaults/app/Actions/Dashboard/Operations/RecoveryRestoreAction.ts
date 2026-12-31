@@ -26,6 +26,7 @@ export function buildRestoreTarget(
       inPlace,
     }
   }
+
   if (kind === 'logical_database') {
     const database = pickSafeTargetString(rawTarget, 'database')
     return {
@@ -35,6 +36,7 @@ export function buildRestoreTarget(
       ...(database ? { database } : {}),
     }
   }
+
   if (kind === 'managed_database') {
     const instanceClass = pickSafeTargetString(rawTarget, 'instanceClass')
     const subnetGroup = pickSafeTargetString(rawTarget, 'subnetGroup')
@@ -47,6 +49,7 @@ export function buildRestoreTarget(
       ...(availabilityZone ? { availabilityZone } : {}),
     }
   }
+
   return {
     targetId: targetName,
     inPlace,
@@ -82,22 +85,26 @@ export default new Action({
       return response.json({ message: 'Recovery drills require an isolated target.' }, 422)
 
     const safetyBackupId = stringValue(input.safetyBackupId) || undefined
+
     if (safetyBackupId) {
       const safety = runtime.store.getRecoveryPoint(safetyBackupId)
       if (!safety || safety.projectId !== controlPlane.project.id)
         return response.json({ message: 'The safety recovery point was not found.' }, 422)
     }
+
     const target = buildRestoreTarget(point.kind, targetName, mode === 'in_place', jsonObject(input.target))
     const user = await request.user().catch(() => null)
     const lastAuthAt = (user as { last_authenticated_at?: string | number | Date } | null)?.last_authenticated_at
     const lastAuthMs = lastAuthAt ? new Date(lastAuthAt).getTime() : Number.NaN
     const recentAuth = isLocalDeployment()
       || (Number.isFinite(lastAuthMs) && (Date.now() - lastAuthMs) <= 15 * 60_000)
+
     if (mode === 'in_place' && execute && !recentAuth) {
       return response.json({
         message: 'Recent authentication (within 15 minutes) is required before executing an in-place restore. Sign in again and retry.',
       }, 403)
     }
+
     const restoreInput = {
       mode: mode as 'isolated' | 'in_place',
       target,

@@ -105,6 +105,7 @@ export const AUDIT_CHAIN_SPECS: readonly AuditChainSpec[] = Object.freeze([
 export function auditChainSpec(table: string): AuditChainSpec {
   const spec = AUDIT_CHAIN_SPECS.find(candidate => candidate.table === table)
   if (!spec) throw new Error(`${table} is not an audit chain. Chains: ${AUDIT_CHAIN_SPECS.map(candidate => candidate.table).join(', ')}.`)
+
   return spec
 }
 
@@ -112,6 +113,7 @@ export function auditChainSpec(table: string): AuditChainSpec {
 export type AuditChainRow = Record<string, string | null>
 
 let cachedCreateHash: typeof import('node:crypto').createHash | undefined
+
 function getCreateHash(): typeof import('node:crypto').createHash {
   return cachedCreateHash ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).createHash
 }
@@ -128,8 +130,10 @@ export function auditChainGenesis(chain: string): string {
 /** A row's values as a hash covers them. */
 export function canonicalAuditRow(spec: AuditChainSpec, row: Record<string, unknown>): AuditChainRow {
   const out: AuditChainRow = {}
+
   for (const column of spec.columns) {
     const value = row[column.name]
+
     if (value === null || value === undefined) {
       if (!column.optional) out[column.name] = null
     }
@@ -141,6 +145,7 @@ export function canonicalAuditRow(spec: AuditChainSpec, row: Record<string, unkn
       out[column.name] = value instanceof Date ? value.toISOString() : String(value)
     }
   }
+
   return out
 }
 
@@ -185,6 +190,7 @@ export class AuditChainWalker {
 
   push(seq: number, id: string | null, stored: unknown, row: AuditChainRow): AuditChainBreak | null {
     if (this.broken) return this.broken
+
     if (seq !== this.expected) {
       const message = seq > this.expected
         ? (seq === this.expected + 1 ? `Row ${this.expected} is missing.` : `Rows ${this.expected} to ${seq - 1} are missing.`)
@@ -192,7 +198,9 @@ export class AuditChainWalker {
       this.broken = { seq: this.expected, id: null, reason: 'missing', message: `${this.chain}: ${message}` }
       return this.broken
     }
+
     const hash = auditChainHash(this.previous, this.chain, seq, row)
+
     if (hash !== stored) {
       this.broken = {
         seq,
@@ -202,6 +210,7 @@ export class AuditChainWalker {
       }
       return this.broken
     }
+
     this.previous = hash
     this.expected++
     this.checked++
@@ -211,7 +220,9 @@ export class AuditChainWalker {
   /** Check the walk reached the head: the newest row and its hash. */
   end(head: { seq: number, hash: string }): AuditChainBreak | null {
     if (this.broken) return this.broken
+
     const last = this.expected - 1
+
     if (last < head.seq) {
       this.broken = {
         seq: this.expected,
@@ -223,6 +234,7 @@ export class AuditChainWalker {
     else if (this.previous !== head.hash) {
       this.broken = { seq: head.seq, id: null, reason: 'head', message: `${this.chain}: the newest row does not match the chain head. The row or the head changed.` }
     }
+
     return this.broken
   }
 }
@@ -241,6 +253,7 @@ async function readHead(chain: string, connection: Parameters<typeof lockRow>[0]
     ? await lockRow(connection, AUDIT_CHAINS_TABLE, { name: chain })
     : (await db.selectFrom(AUDIT_CHAINS_TABLE).selectAll().where('name', '=', chain).execute() as Array<Record<string, unknown>>)[0]
   if (!row) return null
+
   return {
     seq: Number(row.seq),
     hash: String(row.hash),
@@ -255,6 +268,7 @@ function hashedColumns(spec: AuditChainSpec): string[] {
   // same chain still verifies and can accept writes with no request context.
   if (spec.columns.some(column => column.optional))
     return ['*']
+
   return [...new Set([...spec.columns.map(column => column.name), spec.key, spec.time.column])]
 }
 
@@ -262,6 +276,7 @@ const warnedUnchained = new Set<string>()
 
 function warnUnchained(chain: string): void {
   if (warnedUnchained.has(chain)) return
+
   warnedUnchained.add(chain)
   log.warn(`[database] ${chain} is not a hash chain yet - run \`buddy migrate\`. Its rows are written, but cannot be verified.`)
 }
@@ -286,6 +301,7 @@ export async function appendToAuditChain(table: string, values: Record<string, u
 
   return await db.transaction(async (tx) => {
     const head = await readHead(table, tx as never)
+
     if (!head) {
       warnUnchained(table)
       await db.insertInto(table).values(values as never).execute()
@@ -297,6 +313,7 @@ export async function appendToAuditChain(table: string, values: Record<string, u
     // Hash what was stored, not what was sent (see the module header).
     const stored = (await db.selectFrom(table).select(hashedColumns(spec) as never).where('chain_seq', '=', seq).execute() as Array<Record<string, unknown>>)[0]
     if (!stored) throw new Error(`${table}: the row just written at chain position ${seq} cannot be read back.`)
+
     const hash = auditChainHash(head.hash, table, seq, canonicalAuditRow(spec, stored))
     await db.updateTable(table).set({ chain_hash: hash } as never).where('chain_seq', '=', seq).execute()
     await db.updateTable(AUDIT_CHAINS_TABLE).set({ seq, hash } as never).where('name', '=', table).execute()
@@ -335,23 +352,29 @@ export function auditChainColumnSql(table: string, dialect: QueryBuilderDialect 
  */
 async function addExistingRows(spec: AuditChainSpec, batchSize: number): Promise<number> {
   let added = 0
+
   for (;;) {
     const done = await db.transaction(async (tx) => {
       const head = await readHead(spec.table, tx as never)
       if (!head || head.readyAt) return true
+
       let query = db.selectFrom(spec.table).select(hashedColumns(spec) as never).whereNull('chain_seq')
       for (const column of spec.order) query = query.orderBy(column, 'asc')
       const rows = await query.limit(batchSize).execute() as Array<Record<string, unknown>>
+
       if (!rows.length) {
         await db.updateTable(AUDIT_CHAINS_TABLE).set({ ready_at: sqlDateTime() } as never).where('name', '=', spec.table).execute()
         return true
       }
+
       let { seq, hash } = head
+
       for (const row of rows) {
         seq++
         hash = auditChainHash(hash, spec.table, seq, canonicalAuditRow(spec, row))
         await db.updateTable(spec.table).set({ chain_seq: seq, chain_hash: hash } as never).where(spec.key, '=', row[spec.key]).execute()
       }
+
       await db.updateTable(AUDIT_CHAINS_TABLE).set({ seq, hash } as never).where('name', '=', spec.table).execute()
       added += rows.length
       return false
@@ -369,11 +392,15 @@ async function addExistingRows(spec: AuditChainSpec, batchSize: number): Promise
 export async function migrateAuditChains(options: { verbose?: boolean, batchSize?: number } = {}): Promise<{ success: boolean, error?: string, chains: Array<{ chain: string, added: number }> }> {
   const dialect = getDatabaseDialect()
   const chains: Array<{ chain: string, added: number }> = []
+
   try {
     await db.unsafe(auditChainsTableSql(dialect)).execute()
+
     for (const spec of AUDIT_CHAIN_SPECS) {
       if (!await tableExists(spec.table)) continue
+
       const ddl = auditChainColumnSql(spec.table, dialect)
+
       for (const statement of ddl.columns) {
         try {
           await db.unsafe(statement).execute()
@@ -382,6 +409,7 @@ export async function migrateAuditChains(options: { verbose?: boolean, batchSize
           if (!isDuplicateColumnError(error)) throw error
         }
       }
+
       try {
         await db.unsafe(ddl.index).execute()
       }
@@ -391,6 +419,7 @@ export async function migrateAuditChains(options: { verbose?: boolean, batchSize
 
       if (!await readHead(spec.table)) {
         const genesis = auditChainGenesis(spec.table)
+
         try {
           await db.insertInto(AUDIT_CHAINS_TABLE).values({ name: spec.table, seq: 0, hash: genesis, anchor_seq: 0, anchor_hash: genesis, ready_at: null, created_at: sqlDateTime() } as never).execute()
         }
@@ -404,6 +433,7 @@ export async function migrateAuditChains(options: { verbose?: boolean, batchSize
       if (options.verbose && added) log.info(`Added ${added} existing ${spec.table} row(s) to its hash chain`)
       chains.push({ chain: spec.table, added })
     }
+
     return { success: true, chains }
   }
   catch (error) {
@@ -436,6 +466,7 @@ function emptyReport(chain: string, status: AuditChainReport['status']): AuditCh
 
 async function* chainRows(spec: AuditChainSpec, after: number, through: number, batchSize: number, columns: string[] = hashedColumns(spec)): AsyncGenerator<Record<string, unknown>> {
   let last = after
+
   for (;;) {
     const rows = await db.selectFrom(spec.table)
       .select((columns.includes('*') ? columns : [...columns, 'chain_seq', 'chain_hash']) as never)
@@ -446,6 +477,7 @@ async function* chainRows(spec: AuditChainSpec, after: number, through: number, 
       .execute() as Array<Record<string, unknown>>
     for (const row of rows) yield row
     if (rows.length < batchSize) return
+
     last = Number(rows[rows.length - 1]!.chain_seq)
   }
 }
@@ -464,13 +496,16 @@ export async function verifyAuditChain(table: string, options: { batchSize?: num
   const spec = auditChainSpec(table)
   if (!await tableExists(spec.table)) return emptyReport(table, 'absent')
   if (!await tableExists(AUDIT_CHAINS_TABLE)) return emptyReport(table, 'unchained')
+
   const head = await readHead(table)
   if (!head) return emptyReport(table, 'unchained')
 
   const walker = new AuditChainWalker(table, head.anchorSeq, head.anchorHash)
+
   for await (const row of chainRows(spec, head.anchorSeq, head.seq, options.batchSize ?? 1000)) {
     if (walker.push(Number(row.chain_seq), rowId(spec, row), row.chain_hash, canonicalAuditRow(spec, row))) break
   }
+
   walker.end({ seq: head.seq, hash: head.hash })
 
   const sql = sqlHelpers(getDatabaseDialect())
@@ -507,10 +542,12 @@ export interface AuditChainExportLine {
 
 function writtenAt(spec: AuditChainSpec, row: Record<string, unknown>): number | null {
   const value = row[spec.time.column]
+
   if (spec.time.kind === 'epoch-ms') {
     const at = Number(value)
     return value === null || value === undefined || !Number.isFinite(at) ? null : at
   }
+
   return parseSqlDateTime(value)?.getTime() ?? null
 }
 
@@ -523,28 +560,35 @@ function writtenAt(spec: AuditChainSpec, row: Record<string, unknown>): number |
 export async function* exportAuditChain(table: string, options: { from?: Date, to?: Date, batchSize?: number } = {}): AsyncGenerator<AuditChainExportLine> {
   const spec = auditChainSpec(table)
   if (!await tableExists(spec.table) || !await tableExists(AUDIT_CHAINS_TABLE)) return
+
   const head = await readHead(table)
   if (!head) return
+
   const batchSize = options.batchSize ?? 1000
   const from = options.from?.getTime() ?? Number.NEGATIVE_INFINITY
   const to = options.to?.getTime() ?? Number.POSITIVE_INFINITY
 
   let first: number | null = null
   let last: number | null = null
+
   for await (const row of chainRows(spec, head.anchorSeq, head.seq, batchSize, [spec.time.column])) {
     const at = writtenAt(spec, row)
     if (at === null || at < from || at >= to) continue
+
     const seq = Number(row.chain_seq)
     first ??= seq
     last = seq
   }
+
   if (first === null || last === null) return
 
   let prev: string | null = head.anchorHash
+
   if (first - 1 !== head.anchorSeq) {
     const before = (await db.selectFrom(table).select(['chain_hash'] as never).where('chain_seq', '=', first - 1).execute() as Array<{ chain_hash: unknown }>)[0]
     prev = before?.chain_hash == null ? null : String(before.chain_hash)
   }
+
   for await (const row of chainRows(spec, first - 1, last, batchSize)) {
     const hash = row.chain_hash == null ? null : String(row.chain_hash)
     yield { chain: table, seq: Number(row.chain_seq), prev, hash, row: canonicalAuditRow(spec, row) }
@@ -572,10 +616,13 @@ export function verifyAuditChainExport(lines: Iterable<string>): AuditChainExpor
   const walkers = new Map<string, { walker: AuditChainWalker, first: number }>()
   const unreadable: AuditChainExportReport[] = []
   let number = 0
+
   for (const raw of lines) {
     number++
     if (!raw.trim()) continue
+
     let line: AuditChainExportLine
+
     try {
       line = JSON.parse(raw) as AuditChainExportLine
       if (typeof line.chain !== 'string' || !Number.isSafeInteger(line.seq) || !line.row || typeof line.row !== 'object') throw new Error('not an export line')
@@ -584,19 +631,24 @@ export function verifyAuditChainExport(lines: Iterable<string>): AuditChainExpor
       unreadable.push({ chain: '', checked: 0, first: null, last: null, break: { seq: 0, id: null, reason: 'unreadable', message: `Line ${number} is not an audit export line.` } })
       continue
     }
+
     let entry = walkers.get(line.chain)
+
     if (!entry) {
       entry = { walker: new AuditChainWalker(line.chain, line.seq - 1, line.prev ?? ''), first: line.seq }
       walkers.set(line.chain, entry)
+
       if (line.prev === null) {
         entry.walker.broken = { seq: line.seq, id: null, reason: 'missing', message: `${line.chain}: the row before ${line.seq} was missing when this was exported.` }
         continue
       }
     }
+
     const row = line.row as Record<string, unknown>
     const id = row.id === null || row.id === undefined ? null : String(row.id)
     entry.walker.push(line.seq, id, line.hash, line.row)
   }
+
   return [
     ...[...walkers.values()].map(({ walker, first }) => ({
       chain: walker.chain,
@@ -631,6 +683,7 @@ export async function pruneAuditChain(table: string, options: { before: Date, ba
   const spec = auditChainSpec(table)
   const cutoff = options.before.getTime()
   if (!Number.isFinite(cutoff)) throw new RangeError('pruneAuditChain needs a valid date')
+
   const batchSize = options.batchSize ?? 500
   if (!await tableExists(spec.table)) return { chain: table, pruned: 0, anchor: null, stopped: null }
 
@@ -638,6 +691,7 @@ export async function pruneAuditChain(table: string, options: { before: Date, ba
     const at = writtenAt(spec, row)
     return at !== null && at < cutoff
   }
+
   const unchained = async (): Promise<number> => {
     // Rows outside the chain (none, normally) go by age alone.
     const rows = await db.selectFrom(spec.table).select([spec.key, spec.time.column] as never).whereNull('chain_seq').execute() as Array<Record<string, unknown>>
@@ -653,6 +707,7 @@ export async function pruneAuditChain(table: string, options: { before: Date, ba
   let pruned = 0
   let stopped: AuditChainBreak | null = null
   let anchor: { seq: number, hash: string } | null = null
+
   for (;;) {
     const more = await db.transaction(async (tx) => {
       const head = (await readHead(table, tx as never))!
@@ -660,17 +715,22 @@ export async function pruneAuditChain(table: string, options: { before: Date, ba
       const walker = new AuditChainWalker(table, head.anchorSeq, head.anchorHash)
       let through: { seq: number, hash: string } | null = null
       let full = 0
+
       for await (const row of chainRows(spec, head.anchorSeq, head.seq, batchSize)) {
         full++
         if (!old(row)) break
+
         if (walker.push(Number(row.chain_seq), rowId(spec, row), row.chain_hash, canonicalAuditRow(spec, row))) {
           stopped = walker.broken
           break
         }
+
         through = walker.last
         if (full >= batchSize) break
       }
+
       if (!through) return false
+
       const removed = await db.deleteFrom(table).where('chain_seq', '>', head.anchorSeq).where('chain_seq', '<=', through.seq).execute()
       await db.updateTable(AUDIT_CHAINS_TABLE).set({ anchor_seq: through.seq, anchor_hash: through.hash } as never).where('name', '=', table).execute()
       pruned += Number(removed) || 0
@@ -688,6 +748,7 @@ export async function pruneAuditChain(table: string, options: { before: Date, ba
 export async function pruneAuditChains(options: { retentionDays: number, now?: Date, batchSize?: number }): Promise<AuditChainPruneResult[]> {
   if (!Number.isFinite(options.retentionDays) || options.retentionDays < 0) throw new RangeError('retentionDays must be zero or more')
   if (options.retentionDays === 0) return []
+
   const before = new Date((options.now ?? new Date()).getTime() - options.retentionDays * 86_400_000)
   const results: AuditChainPruneResult[] = []
   for (const spec of AUDIT_CHAIN_SPECS) results.push(await pruneAuditChain(spec.table, { before, batchSize: options.batchSize }))

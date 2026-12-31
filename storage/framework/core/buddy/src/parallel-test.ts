@@ -55,12 +55,14 @@ const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 function walkTestDir(dir: string, out: Set<string>): void {
   if (!existsSync(dir))
     return
+
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (!IGNORED_DIRS.has(entry.name))
         walkTestDir(join(dir, entry.name), out)
       continue
     }
+
     if (TEST_FILE_RE.test(entry.name))
       out.add(join(dir, entry.name))
   }
@@ -88,23 +90,29 @@ export function discoverTestFiles(
         : ['tests']
 
   const found = new Set<string>()
+
   for (const target of roots) {
     const abs = isAbsolute(target) ? target : resolve(cwd, target)
+
     if (!existsSync(abs)) {
       if (named)
         throw new Error(`Cannot run ${target}: no such file or directory`)
       continue
     }
+
     if (!statSync(abs).isDirectory()) {
       if (!TEST_FILE_RE.test(abs))
         throw new Error(`Cannot run ${target}: a test file is named *.test.ts or *.spec.ts (or .js, .tsx, .mts, ...)`)
+
       found.add(abs)
       continue
     }
+
     const under = new Set<string>()
     walkTestDir(abs, under)
     if (named && under.size === 0)
       throw new Error(`Cannot run ${target}: it holds no test files`)
+
     for (const file of under)
       found.add(file)
   }

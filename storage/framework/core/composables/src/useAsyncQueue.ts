@@ -34,6 +34,7 @@ export function useAsyncQueue<T>(tasks: UseAsyncQueueTask<T>[]): UseAsyncQueueRe
       const task = tasks[i]
       if (!task)
         continue
+
       try {
         const data = await task()
         result.value = result.value.map((r, idx) =>
@@ -46,6 +47,7 @@ export function useAsyncQueue<T>(tasks: UseAsyncQueueTask<T>[]): UseAsyncQueueRe
         )
       }
     }
+
     activeIndex.value = tasks.length
     isFinished.value = true
   }

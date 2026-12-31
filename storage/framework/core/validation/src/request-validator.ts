@@ -61,17 +61,22 @@ export async function gatherRequestInput(
   options: ValidateOptions = {},
 ): Promise<Record<string, unknown>> {
   if (!source || typeof source !== 'object' || Array.isArray(source)) throw new HttpError(422, 'Send an input object')
+
   if (options.source !== 'data' && typeof (source as RequestLike).all === 'function') {
     const data = await (source as Required<Pick<RequestLike, 'all'>>).all()
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(422, 'Send an input object')
+
     return data as Record<string, unknown>
   }
+
   const native = options.source !== 'data' && source instanceof Request
   const adapter = options.source === 'request' || (options.source !== 'data' && (Object.hasOwn(source, 'jsonBody') || Object.hasOwn(source, 'formBody')))
   if (!native && !adapter) return source as Record<string, unknown>
+
   const request = source as RequestLike
   const appendMultiValue = (target: Record<string, unknown>, key: string, value: unknown): void => {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') return
+
     if (Object.hasOwn(target, key)) {
       const prev = target[key]
       target[key] = Array.isArray(prev) ? [...prev, value] : [prev, value]
@@ -82,16 +87,20 @@ export async function gatherRequestInput(
   }
 
   const input: Record<string, unknown> = Object.create(null)
+
   if (request.url) {
     try { new URL(request.url).searchParams.forEach((value, key) => { appendMultiValue(input, key, value) }) }
     catch { throw new HttpError(422, 'Invalid request URL') }
   }
+
   if (native && !['GET', 'HEAD'].includes(source.method) && source.body !== null) {
     const type = source.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+
     try {
       if (type === 'application/json' || type?.endsWith('+json')) {
         const body: unknown = await source.json()
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Not an object')
+
         Object.assign(input, body)
       }
       else if (type === 'application/x-www-form-urlencoded' || type === 'multipart/form-data') {
@@ -103,27 +112,34 @@ export async function gatherRequestInput(
     }
     catch { throw new HttpError(422, 'Send a valid request body') }
   }
+
   for (const values of [request.query, request.jsonBody, request.formBody, request.params]) {
     if (values === undefined || values === null) continue
     if (typeof values !== 'object' || Array.isArray(values)) throw new HttpError(422, 'Send an input object')
+
     Object.assign(input, values)
   }
+
   return input
 }
 
 function resolveWildcardPattern(field: string, patterns: Record<string, unknown>): string | undefined {
   if (Object.hasOwn(patterns, field))
     return field
+
   const concreteParts = field.split('.')
+
   for (const pattern of Object.keys(patterns)) {
     if (!pattern.includes('*'))
       continue
+
     const patternParts = pattern.split('.')
     if (patternParts.length !== concreteParts.length)
       continue
     if (patternParts.every((seg, i) => seg === '*' || seg === concreteParts[i]))
       return pattern
   }
+
   return undefined
 }
 
@@ -145,11 +161,13 @@ function expandWildcardMessages(
   for (const errorField of Object.keys(errors)) {
     if (!Object.hasOwn(expandedRules, errorField)) {
       const matched = resolveWildcardPattern(errorField, ruleObject)
+
       if (matched) {
         const entry = ruleObject[matched]
         expandedRules[errorField] = Array.isArray(entry) ? entry[0] : (entry as Validator<never>)
       }
     }
+
     if (!Object.hasOwn(expandedMessages, errorField)) {
       const matched = resolveWildcardPattern(errorField, messages)
       const matchedMessage = matched ? messages[matched] : undefined
@@ -167,6 +185,7 @@ function applyAttributeLabels(
 ): void {
   if (!attributes || Object.keys(attributes).length === 0)
     return
+
   for (const [field, entries] of Object.entries(errors)) {
     const label = Object.hasOwn(attributes, field)
       ? attributes[field]
@@ -176,6 +195,7 @@ function applyAttributeLabels(
         })()
     if (!label)
       continue
+
     for (const entry of entries) {
       if (entry.message.includes(':attribute') || entry.message.includes(`:${field}`)) {
         entry.message = entry.message
@@ -214,8 +234,10 @@ export async function validate<T = Record<string, unknown>>(
 
   const ruleObject: Record<string, FieldRuleEntry> = Object.create(null)
   const messages: Record<string, FieldMessages> = Object.create(null)
+
   for (const [field, definition] of Object.entries(rules)) {
     if (!definition) continue
+
     if (!Array.isArray(definition) && 'rule' in definition) {
       ruleObject[field] = definition.rule
       if (definition.message) messages[field] = definition.message
@@ -226,6 +248,7 @@ export async function validate<T = Record<string, unknown>>(
   }
 
   const result = await objectWithContext(ruleObject).validateAsync(input)
+
   if (!result.valid) {
     const errors = result.errors as Record<string, { message: string }[]>
     const { expandedRules, expandedMessages } = expandWildcardMessages(errors, ruleObject, messages)

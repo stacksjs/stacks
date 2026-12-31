@@ -38,6 +38,7 @@ export function parseAvailabilityWindows(input: unknown): AvailabilityWindow[] |
     return null
 
   const windows: AvailabilityWindow[] = []
+
   for (const value of input) {
     if (!value || typeof value !== 'object')
       return null

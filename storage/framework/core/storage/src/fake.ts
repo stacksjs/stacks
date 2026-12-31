@@ -43,12 +43,14 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
    */
   assertExists(paths: string | string[], expectedContent?: string | Uint8Array): this {
     const list = Array.isArray(paths) ? paths : [paths]
+
     for (const rawPath of list) {
       const normalized = this.normalizePath(rawPath)
       const entry = this.files.get(normalized)
       if (!entry) {
         throw new Error(`Unable to find a file at path [${rawPath}].`)
       }
+
       if (expectedContent !== undefined && list.length === 1) {
         const expectedBytes = typeof expectedContent === 'string'
           ? new TextEncoder().encode(expectedContent)
@@ -56,11 +58,13 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
         const actual = entry.contents
         const equal = actual.length === expectedBytes.length
           && actual.every((b, idx) => b === expectedBytes[idx])
+
         if (!equal) {
           throw new Error(`File at path [${rawPath}] did not match expected content.`)
         }
       }
     }
+
     return this
   }
 
@@ -69,12 +73,14 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
    */
   assertMissing(paths: string | string[]): this {
     const list = Array.isArray(paths) ? paths : [paths]
+
     for (const rawPath of list) {
       const normalized = this.normalizePath(rawPath)
       if (this.files.has(normalized)) {
         throw new Error(`Found unexpected file at path [${rawPath}].`)
       }
     }
+
     return this
   }
 
@@ -85,16 +91,19 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
     const normalized = this.normalizePath(dir)
     const prefix = normalized ? `${normalized}/` : ''
     const found: string[] = []
+
     for (const filePath of this.files.keys()) {
       if (!prefix || filePath.startsWith(prefix)) {
         found.push(filePath)
       }
     }
+
     if (found.length > 0) {
       throw new Error(
         `Directory [${dir || '/'}] is not empty; found ${found.length} file(s): ${found.join(', ')}.`,
       )
     }
+
     return this
   }
 
@@ -111,12 +120,15 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
     for (const filePath of this.files.keys()) {
       if (prefix) {
         if (!filePath.startsWith(prefix)) continue
+
         const relative = filePath.slice(prefix.length)
         if (!deep && relative.includes('/')) continue
+
         matched.push(filePath)
       }
       else {
         if (!deep && filePath.includes('/')) continue
+
         matched.push(filePath)
       }
     }
@@ -126,6 +138,7 @@ export class FakeStorageDisk extends InMemoryStorageAdapter {
         `Expected ${expected} file(s) in [${dir || '/'}], but found ${matched.length} (${matched.join(', ') || 'none'}).`,
       )
     }
+
     return this
   }
 }

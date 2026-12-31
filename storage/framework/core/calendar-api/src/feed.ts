@@ -69,10 +69,12 @@ export function foldIcsLine(line: string): string {
   const pieces: string[] = []
   let current = ''
   let currentBytes = 0
+
   for (const char of line) {
     // +1 leading space on continuation lines keeps every physical line <= 75.
     const limit = pieces.length === 0 ? 75 : 74
     const charBytes = utf8.encode(char).length
+
     if (currentBytes + charBytes > limit) {
       pieces.push(current)
       current = char
@@ -83,6 +85,7 @@ export function foldIcsLine(line: string): string {
       currentBytes += charBytes
     }
   }
+
   if (current)
     pieces.push(current)
 
@@ -121,6 +124,7 @@ function structural(name: string, value: string, uid?: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(value))
     throw new Error(`Calendar feed${uid ? ` event "${uid}"` : ''}: ${name} has a control character (a line break would start new calendar lines): ${JSON.stringify(value)}`)
+
   return value
 }
 
@@ -133,15 +137,19 @@ function uriValue(url: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(cleaned))
     throw new Error(`Calendar feed URL contains control characters: ${JSON.stringify(url)}`)
+
   let parsed: URL
+
   try {
     parsed = new URL(cleaned)
   }
   catch {
     throw new Error(`Calendar feed URL is invalid: ${JSON.stringify(url)}`)
   }
+
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error(`Calendar feed URL must use http:// or https://: ${JSON.stringify(url)}`)
+
   return parsed.toString()
 }
 
@@ -182,21 +190,25 @@ export function buildCalendarFeed(options: CalendarFeedOptions): string {
 
     if (event.rrule)
       lines.push(`RRULE:${structural('rrule', event.rrule, event.uid).replace(/^RRULE:/i, '')}`)
+
     if (event.exdates?.length) {
       if (event.allDay)
         lines.push(`EXDATE;VALUE=DATE:${event.exdates.map(dateStamp).join(',')}`)
       else
         lines.push(`EXDATE:${event.exdates.map(utcStamp).join(',')}`)
     }
+
     if (event.description)
       lines.push(`DESCRIPTION:${escapeIcsText(event.description)}`)
     if (event.location)
       lines.push(`LOCATION:${escapeIcsText(event.location)}`)
     if (event.url)
       lines.push(`URL:${uriValue(event.url)}`)
+
     if (event.sequence !== undefined) {
       if (!Number.isInteger(event.sequence) || event.sequence < 0)
         throw new Error(`Calendar feed event "${event.uid}": sequence must be a whole number of at least 0, got ${JSON.stringify(event.sequence)}`)
+
       lines.push(`SEQUENCE:${event.sequence}`)
     }
 

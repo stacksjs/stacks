@@ -94,6 +94,7 @@ export function useQueue() {
     const data = await fetchQueueStats()
     if (version !== statsVersion)
       return
+
     queues.value = data.queues || []
     stats.value = data.stats || stats.value
     queueConnected.value = Boolean(data.queueConnected)
@@ -104,6 +105,7 @@ export function useQueue() {
     const data = await fetchQueueWorkers()
     if (version !== workersVersion)
       return
+
     workers.value = data.data || []
   }
 
@@ -118,8 +120,10 @@ export function useQueue() {
     const [statsResult, workersResult] = await Promise.allSettled(requests)
     if (version !== refreshVersion)
       return
+
     if ((statsRequest === statsVersion && statsResult.status === 'rejected')
       || (workersRequest === workersVersion && workersResult.status === 'rejected'))
+
       error.value = 'Failed to load queue data.'
     isLoading.value = false
   }
@@ -127,10 +131,12 @@ export function useQueue() {
   async function retryFailedJobs() {
     try {
       const result = await retryQueueFailures()
+
       if (result?.success !== true) {
         error.value = 'Failed to retry failed jobs.'
         return
       }
+
       await fetchAll()
     }
     catch (e) {

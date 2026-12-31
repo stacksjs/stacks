@@ -9,17 +9,20 @@ export type PeriodFilter = (date: DateTime, index: number) => boolean
 
 function toDateTime(input: PeriodDateInput): DateTime {
   if (input instanceof DateTime) return input
+
   return new DateTime(input)
 }
 
 function toInterval(input: PeriodIntervalInput): CarbonInterval {
   if (input instanceof CarbonInterval) return input
+
   return CarbonInterval.fromString(input)
 }
 
 function isLikelyIntervalString(value: string): boolean {
   const trimmed = value.trim()
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return false
+
   try {
     CarbonInterval.fromString(trimmed)
     return true
@@ -120,6 +123,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
     if (resolved.isEmpty()) {
       throw new RangeError('CarbonPeriod step interval must be non-zero')
     }
+
     return CarbonPeriod.fromConfig({ ...this.config, interval: resolved })
   }
 
@@ -150,6 +154,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
     if (!Number.isFinite(count) || count < 0) {
       throw new RangeError('CarbonPeriod recurrences must be a non-negative number')
     }
+
     return CarbonPeriod.fromConfig({ ...this.config, maxRecurrences: Math.floor(count) })
   }
 
@@ -200,11 +205,14 @@ export class CarbonPeriod implements Iterable<DateTime> {
       }
 
       const skipStart = stepIndex === 0 && excludeStart
+
       if (!skipStart) {
         const passesFilters = filters.every(fn => fn(current, stepIndex))
+
         if (passesFilters) {
           yield current
           yielded++
+
           if (maxRecurrences !== null && yielded >= maxRecurrences) {
             return
           }
@@ -213,6 +221,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
 
       const progress = forward ? next.timestamp > current.timestamp : next.timestamp < current.timestamp
       if (!progress || current.timestamp === endDate?.timestamp) return
+
       current = next
       next = monthly ? interval.applyTo(startDate, stepIndex + 2) : interval.applyTo(current)
       stepIndex++
@@ -237,6 +246,7 @@ export class CarbonPeriod implements Iterable<DateTime> {
     for (const date of this) {
       n++
     }
+
     return n
   }
 
@@ -244,24 +254,29 @@ export class CarbonPeriod implements Iterable<DateTime> {
     for (const date of this) {
       return date
     }
+
     return undefined
   }
 
   last(): DateTime | undefined {
     this.assertBounded('last')
     let lastDate: DateTime | undefined
+
     for (const date of this) {
       lastDate = date
     }
+
     return lastDate
   }
 
   contains(target: PeriodDateInput): boolean {
     this.assertBounded('contains')
     const dt = toDateTime(target)
+
     for (const date of this) {
       if (date.isSame(dt)) return true
     }
+
     return false
   }
 

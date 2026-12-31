@@ -29,9 +29,11 @@ export default new Action({
     const aliasError = commerceAliasError(request, ['purchase_date'], ['product_id', 'customer_id', 'order_id'])
     if (aliasError)
       return aliasError
+
     const reviewError = commerceReviewError(data)
     if (reviewError)
       return reviewError
+
     const model = await products.reviews.store(data)
 
     return response.json(model)

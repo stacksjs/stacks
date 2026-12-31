@@ -31,6 +31,7 @@ let client: BugHQClient | null = null
 export function keepBreadcrumb(crumb: Breadcrumb): boolean {
   if (crumb.type !== 'http')
     return true
+
   const data = crumb.data ?? {}
   const status = typeof data.status === 'number' ? data.status : 0
   return data.error === true || status >= 400 || status === 0
@@ -51,6 +52,7 @@ function handOver(hasOwnKey: boolean): NonNullable<BugHQConfig['transport']> {
   return async (event) => {
     if (!nativeReporter())
       return !hasOwnKey
+
     return crashReporter.capture(event as unknown as Record<string, unknown>)
   }
 }
@@ -64,9 +66,11 @@ export const crashReporting = {
   start(options: CrashReportingOptions = {}): BugHQClient | null {
     if (client)
       return client
+
     const inApp = hasNativeMobileHost() || nativeReporter()
     if (!inApp && !options.key && !options.dsn)
       return null
+
     const userBeforeBreadcrumb = options.beforeBreadcrumb
     client = new BugHQClient({
       framework: 'stacks-mobile',
@@ -80,9 +84,11 @@ export const crashReporting = {
       beforeBreadcrumb(crumb) {
         if (!keepBreadcrumb(crumb))
           return null
+
         const result = userBeforeBreadcrumb ? userBeforeBreadcrumb(crumb) : crumb
         if (result === null)
           return null
+
         const kept = result || crumb
         if (inApp)
           void crashReporter.addBreadcrumb(kept as unknown as Record<string, unknown>)

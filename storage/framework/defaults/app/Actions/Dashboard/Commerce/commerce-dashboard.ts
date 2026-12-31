@@ -176,6 +176,7 @@ function rangeWindow(range: CommerceDashboardRange, now: Date, rows: CommerceDas
     '90d': 90,
   }
   const days = dayRanges[range]
+
   if (days) {
     const start = new Date(startOfUtcDay(now).getTime() - (days - 1) * DAY_MS)
     return {
@@ -236,6 +237,7 @@ function isFulfilled(status: string): boolean {
 function percentChange(current: number, previous: number): string {
   if (previous <= 0)
     return ''
+
   const percentage = ((current - previous) / previous) * 100
   const sign = percentage > 0 ? '+' : ''
   return `${sign}${percentage.toFixed(1)}%`
@@ -255,6 +257,7 @@ function formatCurrencyTotals(totals: Map<string, number>): { value: string, det
   const [only] = entries
   if (entries.length === 1 && only)
     return { value: formatMoney(only[1], only[0]), detail: only[0] }
+
   return {
     value: `${entries.length} currencies`,
     detail: entries.map(([code, amount]) => formatMoney(amount, code)).join(' | '),
@@ -267,6 +270,7 @@ function formatCurrencyAverages(totals: Map<string, { amount: number, orders: nu
     .sort((left, right) => right[1].amount - left[1].amount)
   if (entries.length === 0)
     return { value: formatMoney(0, 'USD'), detail: 'No recorded orders' }
+
   const [only] = entries
   if (entries.length === 1 && only)
     return {
@@ -288,6 +292,7 @@ function bucketKey(date: Date, bucket: RangeWindow['bucket']): string {
     return date.toISOString().slice(0, 10)
   if (bucket === 'month')
     return date.toISOString().slice(0, 7)
+
   return date.toISOString().slice(0, 4)
 }
 
@@ -298,6 +303,7 @@ function bucketLabel(date: Date, bucket: RangeWindow['bucket']): string {
     return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date)
   if (bucket === 'month')
     return new Intl.DateTimeFormat('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(date)
+
   return String(date.getUTCFullYear())
 }
 
@@ -322,15 +328,18 @@ function buildBuckets(start: Date, end: Date, bucket: RangeWindow['bucket']): Bu
     else
       cursor.setUTCFullYear(cursor.getUTCFullYear() + 1)
   }
+
   return buckets
 }
 
 function singleCurrencyChange(current: Map<string, number>, previous: Map<string, number>): string {
   if (current.size !== 1)
     return ''
+
   const [entry] = [...current.entries()]
   if (!entry)
     return ''
+
   const [code, amount] = entry
   return percentChange(amount, previous.get(code) || 0)
 }
@@ -346,10 +355,12 @@ export function buildCommerceDashboard(
   const allOrderIds = new Set(allOrders.map(order => order.id))
   const allProductIds = new Set(products.map(product => product.id))
   const allCustomerIds = new Set(customers.map(customer => customer.id))
+
   for (const order of allOrders) {
     if (order.customerId && !allCustomerIds.has(order.customerId))
       throw new TypeError(`Order ${order.id}.customer_id references missing Customer ${order.customerId}.`)
   }
+
   for (const item of orderItems) {
     if (!allOrderIds.has(item.orderId))
       throw new TypeError(`OrderItem.order_id references missing Order ${item.orderId}.`)
@@ -375,9 +386,11 @@ export function buildCommerceDashboard(
   const currentRevenue = new Map<string, number>()
   const previousRevenue = new Map<string, number>()
   const currentAverages = new Map<string, { amount: number, orders: number }>()
+
   for (const order of current) {
     if (isCancelled(order.status))
       continue
+
     const code = currency(order.currency)
     currentRevenue.set(code, (currentRevenue.get(code) || 0) + order.totalAmount)
     const average = currentAverages.get(code) || { amount: 0, orders: 0 }
@@ -385,9 +398,11 @@ export function buildCommerceDashboard(
     average.orders++
     currentAverages.set(code, average)
   }
+
   for (const order of previous) {
     if (isCancelled(order.status))
       continue
+
     const code = currency(order.currency)
     previousRevenue.set(code, (previousRevenue.get(code) || 0) + order.totalAmount)
   }
@@ -406,6 +421,7 @@ export function buildCommerceDashboard(
   const bucketIndexes = new Map(buckets.map((bucket, index) => [bucket.key, index]))
   const orderSeries = Array.from({ length: buckets.length }, () => 0)
   const revenueSeries = new Map<string, number[]>()
+
   for (const order of current) {
     const createdAt = new Date(timestamp(order.createdAt))
     const index = bucketIndexes.get(bucketKey(createdAt, window.bucket))
@@ -416,6 +432,7 @@ export function buildCommerceDashboard(
     orderSeries[index] = (orderSeries[index] ?? 0) + 1
     if (isCancelled(order.status))
       continue
+
     const code = currency(order.currency)
     const values = revenueSeries.get(code) || Array.from({ length: buckets.length }, () => 0)
     values[index] = (values[index] ?? 0) + order.totalAmount
@@ -425,13 +442,16 @@ export function buildCommerceDashboard(
   const ordersById = new Map(current.map(order => [order.id, order]))
   const productsById = new Map(products.map(product => [product.id, product]))
   const productTotals = new Map<string, { productId: string, name: string, currency: string, sales: number, revenue: number }>()
+
   for (const item of orderItems) {
     const order = ordersById.get(item.orderId)
     if (!order || isCancelled(order.status))
       continue
+
     const product = productsById.get(item.productId)
     if (!product)
       throw new TypeError(`OrderItem product_id references missing Product ${item.productId}.`)
+
     const code = currency(order.currency)
     const key = `${item.productId}:${code}`
     const total = productTotals.get(key) || {
@@ -454,6 +474,7 @@ export function buildCommerceDashboard(
       const customer = order.customerId ? customersById.get(order.customerId) : undefined
       if (order.customerId && !customer)
         throw new TypeError(`Order ${order.id}.customer_id references missing Customer ${order.customerId}.`)
+
       return {
         id: `ORD-${order.id.padStart(4, '0')}`,
         customer: customer || 'Guest',

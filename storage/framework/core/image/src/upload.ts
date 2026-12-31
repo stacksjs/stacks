@@ -47,6 +47,7 @@ const DEFAULT_QUALITY = 90
 function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
   if (offset < 0 || offset + length > bytes.byteLength)
     return ''
+
   let out = ''
   for (let i = 0; i < length; i++)
     out += String.fromCharCode(bytes[offset + i]!)
@@ -60,6 +61,7 @@ function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
 export function detectUploadImageFormat(bytes: Uint8Array): UploadImageFormat | null {
   if (bytes.byteLength >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)
     return 'jpeg'
+
   if (
     bytes.byteLength >= 8
     && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47
@@ -67,13 +69,16 @@ export function detectUploadImageFormat(bytes: Uint8Array): UploadImageFormat | 
   ) {
     return 'png'
   }
+
   if (bytes.byteLength >= 12 && asciiAt(bytes, 0, 4) === 'RIFF' && asciiAt(bytes, 8, 4) === 'WEBP')
     return 'webp'
+
   if (bytes.byteLength >= 6) {
     const header = asciiAt(bytes, 0, 6)
     if (header === 'GIF87a' || header === 'GIF89a')
       return 'gif'
   }
+
   if (bytes.byteLength >= 12 && asciiAt(bytes, 4, 4) === 'ftyp') {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     const rawSize = view.getUint32(0, false)
@@ -81,12 +86,14 @@ export function detectUploadImageFormat(bytes: Uint8Array): UploadImageFormat | 
     const majorBrand = asciiAt(bytes, 8, 4)
     if (majorBrand === 'avif' || majorBrand === 'avis')
       return 'avif'
+
     for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
       const brand = asciiAt(bytes, offset, 4)
       if (brand === 'avif' || brand === 'avis')
         return 'avif'
     }
   }
+
   return null
 }
 
@@ -108,14 +115,17 @@ function checkFormat(value: string | undefined, name: string): void {
 function encodeUploadImage(pixels: ImageData, format: UploadImageFormat, quality: number): Promise<Uint8Array> {
   if (format === 'avif') {
     let hasTransparency = false
+
     for (let i = 3; i < pixels.data.length; i += 4) {
       if (pixels.data[i]! < 255) {
         hasTransparency = true
         break
       }
     }
+
     if (hasTransparency) {
       const opaque = new Uint8ClampedArray(pixels.data.length)
+
       for (let i = 0; i < pixels.data.length; i += 4) {
         const a = pixels.data[i + 3]! / 255
         opaque[i] = Math.round(pixels.data[i]! * a + 255 * (1 - a))
@@ -123,9 +133,11 @@ function encodeUploadImage(pixels: ImageData, format: UploadImageFormat, quality
         opaque[i + 2] = Math.round(pixels.data[i + 2]! * a + 255 * (1 - a))
         opaque[i + 3] = 255
       }
+
       return encode({ ...pixels, data: opaque, hasAlpha: false }, 'avif', { quality })
     }
   }
+
   return encode(pixels, format, { quality })
 }
 
@@ -137,8 +149,10 @@ function pixelsOnly(image: ImageData): ImageData {
 /** Scale `image` down so its longest side is at most `maxDimension`, keeping its shape. */
 function fitWithin(image: ImageData, maxDimension: number | undefined): ImageData {
   if (maxDimension === undefined) return image
+
   const longest = Math.max(image.width, image.height)
   if (longest <= maxDimension) return image
+
   const scale = maxDimension / longest
   const width = Math.max(1, Math.round(image.width * scale))
   const height = Math.max(1, Math.round(image.height * scale))
@@ -155,16 +169,21 @@ export async function sanitizeImageUpload(bytes: Uint8Array, options: SanitizeIm
   const maxPixels = options.maxPixels ?? 40_000_000
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !Number.isSafeInteger(maxPixels) || maxPixels <= 0)
     throw new RangeError('Image limits must be positive whole numbers')
+
   positiveWhole(options.maxDimension, 'maxDimension')
   checkQuality(options.quality, 'quality')
   checkFormat(options.format, 'format')
+
   if (options.thumbnail) {
     positiveWhole(options.thumbnail.maxDimension, 'thumbnail.maxDimension')
     if (options.thumbnail.maxDimension === undefined) throw new RangeError('thumbnail.maxDimension must be a positive whole number')
+
     checkQuality(options.thumbnail.quality, 'thumbnail.quality')
     checkFormat(options.thumbnail.format, 'thumbnail.format')
   }
+
   if (!bytes.byteLength || bytes.byteLength > maxBytes) throw new RangeError('Image exceeds the upload byte limit')
+
   const detected = detectUploadImageFormat(bytes)
   const metadata = await getMetadata(bytes)
   const metaFormat = String(metadata.format).toLowerCase()
@@ -181,21 +200,26 @@ export async function sanitizeImageUpload(bytes: Uint8Array, options: SanitizeIm
   const quality = options.quality ?? DEFAULT_QUALITY
   let output = await encodeUploadImage(pixels, format, quality)
   let outputFormat = format
+
   if (options.keepIfSmaller && (format !== source || quality !== DEFAULT_QUALITY)) {
     const sanitized = await encodeUploadImage(pixels, source, DEFAULT_QUALITY)
+
     if (output.byteLength >= sanitized.byteLength) {
       output = sanitized
       outputFormat = source
     }
   }
+
   if (output.byteLength > maxBytes) throw new RangeError('Normalized image exceeds the upload byte limit')
 
   const result: SanitizedImage = { bytes: output, width: pixels.width, height: pixels.height, format: outputFormat }
+
   if (options.thumbnail) {
     const small = fitWithin(pixels, options.thumbnail.maxDimension)
     const thumbnailFormat = options.thumbnail.format ?? outputFormat
     const thumbnailBytes = await encodeUploadImage(small, thumbnailFormat, options.thumbnail.quality ?? quality)
     result.thumbnail = { bytes: thumbnailBytes, width: small.width, height: small.height, format: thumbnailFormat }
   }
+
   return result
 }

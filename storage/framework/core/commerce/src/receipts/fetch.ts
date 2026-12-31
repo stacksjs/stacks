@@ -4,6 +4,7 @@ import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate } from '@stacksjs/orm'
 import { aggregateStats } from '../utils/typed-stats'
 import { pageOfRows } from '../utils/page'
+
 type ReceiptJsonResponse = ModelRow<typeof Receipt>
 
 function dateBoundary(value: Date | number): string {
@@ -13,17 +14,21 @@ function dateBoundary(value: Date | number): string {
 function receiptDate(value: unknown): Date | null {
   if (value instanceof Date)
     return Number.isNaN(value.getTime()) ? null : value
+
   if (typeof value === 'number') {
     const parsed = new Date(value <= 2147483647 ? value * 1000 : value)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   }
+
   const raw = String(value || '').trim()
   if (!raw)
     return null
+
   if (/^\d{10}$/.test(raw)) {
     const parsed = new Date(Number(raw) * 1000)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   }
+
   const parsed = new Date(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`)
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
@@ -241,6 +246,7 @@ export async function fetchPrintsPerHour(
     const date = receiptDate(receipt.timestamp)
     if (!date)
       return
+
     hourlyBreakdown[date.getHours()]!.count++
   })
 

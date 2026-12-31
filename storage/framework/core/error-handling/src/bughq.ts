@@ -35,12 +35,14 @@ function readConfiguredScrub(): { enabled: boolean, keys: ScrubPattern[] } {
   const scrub = overrides?.logging?.scrub
   const enabled = scrub?.enabled !== false
   const keys: ScrubPattern[] = []
+
   if (Array.isArray(scrub?.keys)) {
     for (const k of scrub.keys) {
       if (k instanceof RegExp || (typeof k === 'string' && k.length > 0))
         keys.push(k)
     }
   }
+
   return { enabled, keys }
 }
 
@@ -55,11 +57,14 @@ function matchesSensitiveKey(key: string, extraKeys: readonly ScrubPattern[]): b
   const normalized = normalizeScrubKey(key)
   if (FALLBACK_SENSITIVE_KEYS.has(normalized))
     return true
+
   const tokens = normalized.split('_').filter(Boolean)
+
   for (const token of tokens) {
     if (FALLBACK_SENSITIVE_KEYS.has(token))
       return true
   }
+
   for (const pattern of extraKeys) {
     if (pattern instanceof RegExp) {
       pattern.lastIndex = 0
@@ -72,15 +77,18 @@ function matchesSensitiveKey(key: string, extraKeys: readonly ScrubPattern[]): b
         return true
     }
   }
+
   return false
 }
 
 function fallbackScrubString(value: string, extraKeys: readonly ScrubPattern[]): string {
   let out = sdkScrubValue(value)
+
   if (out.includes('=')) {
     out = out.replace(QUERY_PARAM_RE, (pair, sep: string, name: string) =>
       matchesSensitiveKey(name.replace(/[[\].]+/g, '_'), extraKeys) ? `${sep}${name}=${REDACTED}` : pair)
   }
+
   return out
 }
 
@@ -100,6 +108,7 @@ function scrubWithConfig<T>(value: T): T {
 
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const out: Record<string, unknown> = {}
+
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (matchesSensitiveKey(k, configured.keys))
         out[k] = REDACTED
@@ -110,6 +119,7 @@ function scrubWithConfig<T>(value: T): T {
       else
         out[k] = v
     }
+
     return out as T
   }
 
@@ -122,6 +132,7 @@ function extractScopedTags(context?: ErrorReportContext): Record<string, string>
     merged[k] = v
 
   const contextTags = context?.tags
+
   if (contextTags && typeof contextTags === 'object' && !Array.isArray(contextTags)) {
     for (const [rawKey, rawVal] of Object.entries(contextTags)) {
       const key = rawKey.trim()
@@ -161,12 +172,16 @@ function stripMovedContextFields(context?: ErrorReportContext): Record<string, u
     return undefined
   if (!('tags' in context) && !('user' in context))
     return context
+
   const rest: Record<string, unknown> = {}
+
   for (const [k, v] of Object.entries(context)) {
     if (k === 'tags' || k === 'user')
       continue
+
     rest[k] = v
   }
+
   return Object.keys(rest).length > 0 ? rest : undefined
 }
 
@@ -209,13 +224,17 @@ export function createBugHqReporter(options: CreateBugHqReporterOptions): ErrorR
     beforeSend(bugHqEvent: BugHQEvent): BugHQEvent {
       if (!activeCapture)
         return bugHqEvent
+
       const next: BugHQEvent = { ...bugHqEvent }
+
       if (activeCapture.tags && Object.keys(activeCapture.tags).length > 0) {
         next.tags = { ...(bugHqEvent.tags ?? {}), ...activeCapture.tags }
       }
+
       if (activeCapture.user) {
         next.user = activeCapture.user
       }
+
       return next
     },
   })
@@ -228,6 +247,7 @@ export function createBugHqReporter(options: CreateBugHqReporterOptions): ErrorR
       const extra = stripMovedContextFields(event.context)
       const previous = activeCapture
       activeCapture = { tags, user }
+
       try {
         client.captureException(event.error, extra)
       }

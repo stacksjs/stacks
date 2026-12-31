@@ -87,11 +87,13 @@ export default new Action({
       return response.json({ message: 'Draft resume token is required.', reason: 'invalid' }, { status: 400 })
 
     const resumed = await resumeFormDraft(getFormDraftStore(), token, { formUuid: form.uuid })
+
     if (!resumed.ok) {
       if (resumed.reason === 'expired')
         return response.json({ message: 'This saved form draft has expired.', reason: 'expired' }, { status: 410 })
       if (resumed.reason === 'not_found')
         return response.json({ message: 'Form draft not found.', reason: 'not_found' }, { status: 404 })
+
       return response.json({ message: 'Invalid draft resume token.', reason: resumed.reason }, { status: 400 })
     }
 

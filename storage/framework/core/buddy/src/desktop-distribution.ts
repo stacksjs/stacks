@@ -363,6 +363,7 @@ function stableJson(value: unknown): string {
     return JSON.stringify(value)
   if (Array.isArray(value))
     return `[${value.map(item => stableJson(item)).join(',')}]`
+
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -385,6 +386,7 @@ function assertNotCancelled(signal?: AbortSignal, phase = 'desktop distribution'
 
 function readMagicBytes(filePath: string, length: number): Buffer {
   const fd = openSync(filePath, 'r')
+
   try {
     const buf = Buffer.alloc(length)
     const read = readSync(fd, buf, 0, length, 0)
@@ -402,9 +404,11 @@ function isMachOBinaryFile(filePath: string): boolean {
     const stats = lstatSync(filePath)
     if (!stats.isFile() || stats.size < 4)
       return false
+
     const magic = readMagicBytes(filePath, 4)
     if (magic.length < 4)
       return false
+
     return MACH_O_MAGICS.has(magic.readUInt32BE(0))
   }
   catch {
@@ -416,6 +420,7 @@ function collectNestedMachOBinaries(appPath: string): string[] {
   const contentsDir = join(appPath, 'Contents')
   if (!existsSync(contentsDir))
     return []
+
   const candidates: string[] = []
   const subdirs = ['MacOS', 'Frameworks', 'Helpers', 'PlugIns', 'XPCServices', 'Library']
   const walk = (dir: string): void => {
@@ -424,6 +429,7 @@ function collectNestedMachOBinaries(appPath: string): string[] {
       const stats = lstatSync(full)
       if (stats.isSymbolicLink())
         continue
+
       if (stats.isDirectory()) {
         walk(full)
       }
@@ -432,23 +438,27 @@ function collectNestedMachOBinaries(appPath: string): string[] {
       }
     }
   }
+
   for (const sub of subdirs) {
     const full = join(contentsDir, sub)
     if (existsSync(full) && lstatSync(full).isDirectory())
       walk(full)
   }
+
   return candidates
 }
 
 function parseXmlPlistStrings(xml: string): Record<string, string> {
   const result: Record<string, string> = {}
   const pattern = /<key>([^<]+)<\/key>\s*<string>([^<]*)<\/string>/g
+
   for (const match of xml.matchAll(pattern)) {
     const key = match[1]?.trim()
     const value = match[2]?.trim()
     if (key)
       result[key] = value ?? ''
   }
+
   return result
 }
 
@@ -456,17 +466,20 @@ function parseEntitlementKeys(xml: string): { keys: string[], booleans: Record<s
   const keys: string[] = []
   const booleans: Record<string, boolean> = {}
   const keyPattern = /<key>([^<]+)<\/key>\s*<(true|false|string|array|dict)\b/g
+
   for (const match of xml.matchAll(keyPattern)) {
     const key = match[1]?.trim()
     const tag = match[2]
     if (!key)
       continue
+
     keys.push(key)
     if (tag === 'true')
       booleans[key] = true
     else if (tag === 'false')
       booleans[key] = false
   }
+
   return { keys, booleans }
 }
 
@@ -544,6 +557,7 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
   }
   else {
     const rawPlist = readFileSync(plistPath, 'utf8')
+
     if (rawPlist.includes('<plist')) {
       const parsed = parseXmlPlistStrings(rawPlist)
       bundleId = parsed.CFBundleIdentifier ?? null
@@ -553,6 +567,7 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
     }
     else {
       const converted = await run(['plutil', '-convert', 'json', '-o', '-', plistPath])
+
       if (converted.code === 0) {
         try {
           const parsed = JSON.parse(converted.output) as Record<string, unknown>
@@ -580,10 +595,12 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
 
   // 1. Verify every nested Mach-O executable/helper inside the bundle.
   const machos = collectNestedMachOBinaries(options.appPath)
+
   for (const binary of machos) {
     assertNotCancelled(options.signal, `nested binary signature check (${basename(binary)})`)
     const rel = relative(options.appPath, binary)
     const nestedResult = await run(['codesign', '--verify', '--strict', '--verbose=2', binary])
+
     if (nestedResult.code === 0) {
       nestedBinaries.push({ relativePath: rel, verified: true })
     }
@@ -598,6 +615,7 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
   assertNotCancelled(options.signal, 'macOS bundle codesign --verify')
   const verifyResult = await run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', options.appPath])
   const codesignVerified = verifyResult.code === 0
+
   if (!codesignVerified) {
     errors.push(`macOS bundle failed codesign --verify --deep --strict: ${verifyResult.output.trim() || `exit ${verifyResult.code}`}`)
   }
@@ -606,6 +624,7 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
   assertNotCancelled(options.signal, 'macOS bundle codesign -dvv')
   const detailsResult = await run(['codesign', '-dvv', options.appPath])
   const details = parseCodesignDetails(detailsResult.output)
+
   if (detailsResult.code !== 0) {
     errors.push(`Failed to read codesign metadata: ${detailsResult.output.trim() || `exit ${detailsResult.code}`}`)
   }
@@ -613,9 +632,11 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
   if (details.adhoc) {
     errors.push('App bundle is signed ad hoc; release artifacts require an Apple distribution or Developer ID certificate.')
   }
+
   if (options.expectedTeamId && details.teamIdentifier !== options.expectedTeamId) {
     errors.push(`TeamIdentifier mismatch: expected ${options.expectedTeamId}, got ${details.teamIdentifier ?? 'missing'}.`)
   }
+
   if (options.expectedBundleId && details.identifier && details.identifier !== options.expectedBundleId) {
     errors.push(`Code signature identifier mismatch: expected ${options.expectedBundleId}, got ${details.identifier}.`)
   }
@@ -624,15 +645,18 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
     const hasMasAuthority = details.authorities.some(a =>
       a.startsWith('Apple Distribution:') || a.startsWith('3rd Party Mac Developer Application:'),
     )
+
     if (!hasMasAuthority) {
       errors.push(`Mac App Store bundle must be signed with Apple Distribution or 3rd Party Mac Developer Application (found: ${details.authorities.join(', ') || 'none'}).`)
     }
   }
   else {
     const hasDevId = details.authorities.some(a => a.startsWith('Developer ID Application:'))
+
     if (!hasDevId) {
       errors.push(`Direct-distribution macOS bundle must be signed with Developer ID Application (found: ${details.authorities.join(', ') || 'none'}).`)
     }
+
     if ((options.requireHardenedRuntime ?? true) && !details.hardenedRuntime) {
       errors.push('Direct-distribution macOS bundle is missing hardened runtime (codesign --options runtime).')
     }
@@ -656,6 +680,7 @@ export async function verifyMacosAppBundle(options: VerifyMacosAppBundleOptions)
   let stapled = false
   let gatekeeperAccepted = false
   const requireNotarized = options.requireNotarized ?? (options.channel === 'direct-notarized')
+
   if (options.channel === 'direct-notarized' && requireNotarized) {
     assertNotCancelled(options.signal, 'macOS bundle stapler validate')
     const stapler = await run(['xcrun', 'stapler', 'validate', options.appPath])
@@ -736,6 +761,7 @@ export async function verifyMacosPackage(options: VerifyMacosPackageOptions): Pr
   const pkgCheck = await run(['pkgutil', '--check-signature', options.packagePath])
   const out = pkgCheck.output
   const signed = pkgCheck.code === 0 && /Status:\s*signed/i.test(out)
+
   if (!signed) {
     errors.push(`Installer package failed pkgutil --check-signature: ${out.trim() || `exit ${pkgCheck.code}`}`)
   }
@@ -751,12 +777,14 @@ export async function verifyMacosPackage(options: VerifyMacosPackageOptions): Pr
       && (installerAuthority.startsWith('3rd Party Mac Developer Installer:')
         || installerAuthority.startsWith('Apple Distribution:')),
     )
+
     if (signed && !validMasInstaller) {
       errors.push(`Mac App Store .pkg must be signed with 3rd Party Mac Developer Installer (found: ${installerAuthority ?? 'none'}).`)
     }
   }
   else {
     const validDirectInstaller = Boolean(installerAuthority && installerAuthority.startsWith('Developer ID Installer:'))
+
     if (signed && !validDirectInstaller) {
       errors.push(`Direct-distribution .pkg must be signed with Developer ID Installer (found: ${installerAuthority ?? 'none'}).`)
     }
@@ -768,6 +796,7 @@ export async function verifyMacosPackage(options: VerifyMacosPackageOptions): Pr
 
   let stapled = false
   const requireNotarized = options.requireNotarized ?? (options.channel === 'direct-notarized')
+
   if (options.channel === 'direct-notarized' && requireNotarized) {
     const stapler = await run(['xcrun', 'stapler', 'validate', options.packagePath])
     stapled = stapler.code === 0
@@ -836,12 +865,14 @@ export async function verifyMacosDmg(options: VerifyMacosDmgOptions): Promise<Ma
   if (requireSigned && !signed) {
     errors.push(`macOS DMG must be signed with Developer ID Application (verify exit=${verify.code}, authorities=${details.authorities.join(', ') || 'none'}).`)
   }
+
   if (options.expectedTeamId && details.teamIdentifier !== options.expectedTeamId) {
     errors.push(`DMG TeamIdentifier mismatch: expected ${options.expectedTeamId}, got ${details.teamIdentifier ?? 'missing'}.`)
   }
 
   let stapled = false
   let gatekeeperAccepted = false
+
   if (requireNotarized) {
     const spctl = await run(['spctl', '-a', '-t', 'open', '--context', 'context:primary-signature', options.dmgPath])
     gatekeeperAccepted = spctl.code === 0
@@ -905,6 +936,7 @@ export async function verifyWindowsSignedArtifact(options: VerifyWindowsArtifact
   const { sha256, bytes } = sha256File(options.artifactPath)
   const magic = readMagicBytes(options.artifactPath, 8)
   let formatHeaderValid = false
+
   if (kind === 'exe') {
     formatHeaderValid = magic.length >= 2 && magic[0] === 0x4D && magic[1] === 0x5A
     if (!formatHeaderValid)
@@ -929,6 +961,7 @@ export async function verifyWindowsSignedArtifact(options: VerifyWindowsArtifact
     const subjectMatch = out.match(/Issued to:\s*([^\r\n]+)/i) ?? out.match(/Subject:\s*([^\r\n]+)/i)
     publisherSubject = subjectMatch?.[1]?.trim() ?? null
     timestamped = /The signature is timestamped:|Timestamp Verified by:/i.test(out)
+
     if (!signed) {
       if (options.allowUnsigned)
         warnings.push(`Windows artifact is unsigned or failed signtool verify (allowed by allowUnsigned): ${out.trim()}`)
@@ -945,6 +978,7 @@ export async function verifyWindowsSignedArtifact(options: VerifyWindowsArtifact
     publisherSubject = res.output.match(/^SUBJECT=(.+)$/m)?.[1]?.trim() ?? null
     timestamped = /^TIMESTAMP=.+$/m.test(res.output)
     signed = res.code === 0 && status === 'Valid'
+
     if (!signed) {
       if (options.allowUnsigned)
         warnings.push(`Windows artifact Authenticode status is "${status || 'unknown'}" (allowed by allowUnsigned).`)
@@ -956,8 +990,10 @@ export async function verifyWindowsSignedArtifact(options: VerifyWindowsArtifact
   if (signed && (options.requireTimestamp ?? true) && !timestamped) {
     errors.push(`Windows Authenticode signature on ${basename(options.artifactPath)} is missing a trusted timestamp counter-signature.`)
   }
+
   if (signed && options.expectedPublisher) {
     const expected = options.expectedPublisher.trim().toLowerCase()
+
     if (!publisherSubject || !publisherSubject.toLowerCase().includes(expected)) {
       errors.push(`Windows signer subject mismatch: expected "${options.expectedPublisher}", got "${publisherSubject ?? 'missing'}".`)
     }
@@ -1015,6 +1051,7 @@ export async function verifyLinuxDesktopArtifact(options: VerifyLinuxArtifactOpt
   }
 
   const { sha256, bytes } = sha256File(options.artifactPath)
+
   if (options.expectedSha256 && sha256 !== options.expectedSha256.trim().toLowerCase()) {
     errors.push(`Linux artifact SHA-256 mismatch: expected ${options.expectedSha256}, got ${sha256}.`)
   }
@@ -1038,8 +1075,10 @@ export async function verifyLinuxDesktopArtifact(options: VerifyLinuxArtifactOpt
     formatHeaderValid = magic.toString('ascii') === '!<arch>\n'
     if (!formatHeaderValid)
       errors.push(`Linux .deb does not begin with a valid ar archive header ("!<arch>\\n"): ${options.artifactPath}`)
+
     if (options.inspectMetadata) {
       const info = await run(['dpkg-deb', '--field', options.artifactPath])
+
       if (info.code !== 0) {
         errors.push(`dpkg-deb failed to inspect ${options.artifactPath}: ${info.output.trim() || `exit ${info.code}`}`)
       }
@@ -1054,11 +1093,13 @@ export async function verifyLinuxDesktopArtifact(options: VerifyLinuxArtifactOpt
     formatHeaderValid = magic.length >= 4 && magic[0] === 0xED && magic[1] === 0xAB && magic[2] === 0xEE && magic[3] === 0xDB
     if (!formatHeaderValid)
       errors.push(`Linux .rpm does not begin with a valid RPM lead header: ${options.artifactPath}`)
+
     if (options.inspectMetadata) {
       const check = await run(['rpm', '-K', options.artifactPath])
       if (check.code !== 0)
         errors.push(`rpm -K verification failed for ${options.artifactPath}: ${check.output.trim() || `exit ${check.code}`}`)
       const query = await run(['rpm', '-qp', '--qf', '%{NAME}|%{VERSION}|%{ARCH}\n', options.artifactPath])
+
       if (query.code === 0) {
         const [name, ver, arch] = query.output.trim().split('|')
         packageName = name || null
@@ -1071,6 +1112,7 @@ export async function verifyLinuxDesktopArtifact(options: VerifyLinuxArtifactOpt
   if (options.expectedVersion && packageVersion && packageVersion !== options.expectedVersion) {
     errors.push(`Linux package version mismatch: expected ${options.expectedVersion}, got ${packageVersion}.`)
   }
+
   if (options.expectedArchitecture && architecture && architecture !== options.expectedArchitecture) {
     errors.push(`Linux package architecture mismatch: expected ${options.expectedArchitecture}, got ${architecture}.`)
   }
@@ -1078,6 +1120,7 @@ export async function verifyLinuxDesktopArtifact(options: VerifyLinuxArtifactOpt
   let gpgVerified = false
   let gpgSigner: string | null = null
   const signaturePath = options.signaturePath ?? null
+
   if (options.requireGpgSignature && !signaturePath) {
     errors.push(`Detached GPG signature path is required for ${basename(options.artifactPath)}.`)
   }
@@ -1117,6 +1160,7 @@ export function writeDesktopDistributionReceipt(receiptPath: string, receipt: De
   mkdirSync(dirname(receiptPath), { recursive: true })
   const temp = `${receiptPath}.${randomUUID()}.tmp`
   writeFileSync(temp, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 })
+
   try {
     renameSync(temp, receiptPath)
   }
@@ -1129,10 +1173,12 @@ export function writeDesktopDistributionReceipt(receiptPath: string, receipt: De
 export function readDesktopDistributionReceipt(receiptPath: string): DesktopDistributionReceipt | null {
   if (!existsSync(receiptPath))
     return null
+
   try {
     const parsed = JSON.parse(readFileSync(receiptPath, 'utf8')) as DesktopDistributionReceipt
     if (!parsed || parsed.schemaVersion !== DESKTOP_DISTRIBUTION_SCHEMA_VERSION || typeof parsed.receiptSha256 !== 'string')
       return null
+
     return parsed
   }
   catch {
@@ -1155,6 +1201,7 @@ export function verifyDesktopDistributionReceipt(
   if (!receipt || typeof receipt !== 'object') {
     return { valid: false, errors: ['Desktop distribution receipt must be a JSON object.'], warnings, verifiedArtifacts: 0 }
   }
+
   if (receipt.schemaVersion !== DESKTOP_DISTRIBUTION_SCHEMA_VERSION)
     errors.push(`Unsupported desktop receipt schemaVersion: ${String(receipt.schemaVersion)}`)
 
@@ -1179,6 +1226,7 @@ export function verifyDesktopDistributionReceipt(
         errors.push(`Missing desktop artifact on disk: ${artifact.path || '(empty path)'}`)
         continue
       }
+
       const actualSha = lstatSync(artifact.path).isDirectory()
         ? computePathDigest(artifact.path)
         : sha256File(artifact.path).sha256
@@ -1237,6 +1285,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
   // Idempotent receipt reuse when prior verified/distributed receipt matches source + artifacts on disk.
   if (options.receiptPath && !options.force && mode === 'apply') {
     const prior = readDesktopDistributionReceipt(options.receiptPath)
+
     if (prior && (prior.status === 'verified' || prior.status === 'distributed')) {
       const check = verifyDesktopDistributionReceipt(prior, {
         verifyArtifactsOnDisk: true,
@@ -1244,6 +1293,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
         expectedVersion: version,
         expectedBundleId: bundleId,
       })
+
       if (check.valid && prior.artifacts.length > 0) {
         const reusedBody: Omit<DesktopDistributionReceipt, 'receiptSha256'> = {
           ...prior,
@@ -1319,6 +1369,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
     if (options.macAppStore) {
       let appRes: MacosAppVerificationResult | null = null
       let pkgRes: MacosPackageVerificationResult | null = null
+
       if (options.macAppStore.appPath) {
         appRes = await verifyMacosAppBundle({
           appPath: options.macAppStore.appPath,
@@ -1332,6 +1383,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
         })
         errors.push(...appRes.errors)
         warnings.push(...appRes.warnings)
+
         if (appRes.treeSha256) {
           artifacts.push({
             channel: 'mac-app-store',
@@ -1346,6 +1398,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
           })
         }
       }
+
       if (options.macAppStore.packagePath) {
         pkgRes = await verifyMacosPackage({
           packagePath: options.macAppStore.packagePath,
@@ -1356,6 +1409,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
         })
         errors.push(...pkgRes.errors)
         warnings.push(...pkgRes.warnings)
+
         if (pkgRes.sha256) {
           artifacts.push({
             channel: 'mac-app-store',
@@ -1370,6 +1424,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
           })
         }
       }
+
       macAppStoreResult = { app: appRes, pkg: pkgRes }
 
       if (options.macAppStore.deliver && errors.length === 0) {
@@ -1406,6 +1461,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
         })
         errors.push(...appRes.errors)
         warnings.push(...appRes.warnings)
+
         if (appRes.treeSha256) {
           artifacts.push({
             channel: 'direct-notarized',
@@ -1432,6 +1488,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
         })
         errors.push(...dmgRes.errors)
         warnings.push(...dmgRes.warnings)
+
         if (dmgRes.sha256) {
           artifacts.push({
             channel: 'direct-notarized',
@@ -1467,6 +1524,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
           })
         }
       }
+
       macDirectResult = { app: appRes, dmg: dmgRes, updateZipSha256 }
 
       if (options.macDirect.deliver && errors.length === 0) {
@@ -1498,6 +1556,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
       windowsResults.push(res)
       errors.push(...res.errors)
       warnings.push(...res.warnings)
+
       if (res.sha256) {
         artifacts.push({
           channel: 'windows',
@@ -1530,6 +1589,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
       linuxResults.push(res)
       errors.push(...res.errors)
       warnings.push(...res.warnings)
+
       if (res.sha256) {
         artifacts.push({
           channel: 'linux',
@@ -1548,6 +1608,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
     // 5. Ed25519 update manifests
     for (const entry of options.updateManifests ?? []) {
       assertNotCancelled(options.signal, 'update manifest signature verification')
+
       try {
         const validated = validateUpdateManifest(entry.manifest)
         verifyUpdateManifestSignature(validated, entry.trustedKeys)
@@ -1555,11 +1616,13 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
           throw new Error(`Update manifest version (${validated.version}) does not match release version (${version}).`)
         if (validated.sourceRevision.toLowerCase() !== commitSha)
           throw new Error(`Update manifest sourceRevision (${validated.sourceRevision}) does not match commit (${commitSha}).`)
+
         if (entry.artifactPath) {
           const actual = sha256File(entry.artifactPath)
           if (actual.sha256 !== validated.sha256 || actual.bytes !== validated.size)
             throw new Error(`Update manifest artifact digest mismatch for ${entry.artifactPath}.`)
         }
+
         manifestChecks.push({
           platform: validated.platform,
           architecture: validated.architecture,
@@ -1602,6 +1665,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
       return finalize('planned')
     if (deliveries.some(d => d.state === 'uploaded' || d.state === 'ready'))
       return finalize('distributed')
+
     return finalize('verified')
   }
   catch (err) {
@@ -1609,6 +1673,7 @@ export async function executeDesktopDistribution(options: ExecuteDesktopDistribu
       errors.push(err.message)
       return finalize('cancelled')
     }
+
     const msg = err instanceof Error ? err.message : String(err)
     errors.push(msg)
     return finalize('failed')
@@ -1622,6 +1687,7 @@ export function formatDesktopDistributionSummary(receipt: DesktopDistributionRec
     `  Source: ${receipt.source.tag} (${receipt.source.commitSha.slice(0, 12)})`,
     `  Artifacts: ${receipt.artifacts.length} · Receipt SHA-256: ${receipt.receiptSha256.slice(0, 16)}`,
   ]
+
   for (const artifact of receipt.artifacts) {
     const flags = [
       artifact.signed ? 'signed' : 'unsigned',
@@ -1629,16 +1695,20 @@ export function formatDesktopDistributionSummary(receipt: DesktopDistributionRec
     ].join(', ')
     lines.push(`  - [${artifact.channel}] ${artifact.kind} (${artifact.platform}/${artifact.architecture ?? 'any'}) ${basename(artifact.path)} [${flags}] sha256=${artifact.sha256.slice(0, 12)}`)
   }
+
   if (receipt.verification.updateManifests.length > 0) {
     const validCount = receipt.verification.updateManifests.filter(m => m.valid).length
     lines.push(`  Update manifests: ${validCount}/${receipt.verification.updateManifests.length} verified`)
   }
+
   if (receipt.lifecycle.length > 0) {
     lines.push(`  Lifecycle checks: ${receipt.lifecycle.map(l => `${l.kind}:${l.status}`).join(', ')}`)
   }
+
   if (receipt.deliveries.length > 0) {
     lines.push(`  Deliveries: ${receipt.deliveries.map(d => `${d.channel}/${d.store}:${d.state}`).join(', ')}`)
   }
+
   for (const warn of receipt.warnings)
     lines.push(`  ! ${warn}`)
   for (const err of receipt.errors)

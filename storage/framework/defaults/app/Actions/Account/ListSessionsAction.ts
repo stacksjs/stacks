@@ -17,6 +17,7 @@ export default new Action({
     const user = await accountHolder(request, 'list sessions')
     if (user instanceof Response)
       return user
+
     const result = response.json({ data: await browserSessions(user.id, requestCredential(request)) })
     result.headers.set('Cache-Control', 'private, no-store')
     return result

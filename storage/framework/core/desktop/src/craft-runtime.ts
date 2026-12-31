@@ -60,19 +60,23 @@ export interface CraftReleaseManifest {
 /** A release manifest, checked for the shape this reads. Throws on anything else. */
 export function parseCraftReleaseManifest(text: string, tag: string): CraftReleaseManifest {
   let parsed: unknown
+
   try {
     parsed = JSON.parse(text)
   }
   catch {
     throw new Error(`Craft ${tag}: release-manifest.json is not JSON`)
   }
+
   const manifest = parsed as Partial<CraftReleaseManifest>
   if (manifest?.tag !== tag) throw new Error(`Craft ${tag}: release-manifest.json is for ${String(manifest?.tag)}`)
   if (!Array.isArray(manifest.assets)) throw new Error(`Craft ${tag}: release-manifest.json lists no assets`)
+
   for (const asset of manifest.assets) {
     if (typeof asset?.name !== 'string' || !Number.isSafeInteger(asset.size) || typeof asset.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(asset.sha256))
       throw new Error(`Craft ${tag}: release-manifest.json has an asset without a name, size and SHA-256`)
   }
+
   return manifest as CraftReleaseManifest
 }
 
@@ -103,16 +107,19 @@ function unpackArchive(archive: string, directory: string): void {
   // `unzip` on macOS and Linux; Windows has no unzip but its tar reads a zip.
   const attempts = [['unzip', '-oq', archive, '-d', directory], ['tar', '-xf', archive, '-C', directory]]
   let failure = ''
+
   for (const command of attempts) {
     try {
       const result = Bun.spawnSync(command, { stdout: 'ignore', stderr: 'pipe' })
       if (result.exitCode === 0) return
+
       failure = result.stderr.toString().trim() || `${command[0]} exited with ${result.exitCode}`
     }
     catch (error) {
       failure = error instanceof Error ? error.message : String(error)
     }
   }
+
   throw new Error(`Could not unpack ${archive}: ${failure}`)
 }
 
@@ -125,6 +132,7 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
   const { target, directory } = options
   const version = options.version.replace(/^v/, '')
   if (!/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version)) throw new Error(`Not a Craft version: ${options.version}`)
+
   const tag = `v${version}`
   const asset = craftRuntimeAsset(target)
   if (!asset) throw new Error(`Craft publishes no runtime for ${target}. Build one there and name it in desktop.webview.runtime['${target}'].`)
@@ -141,13 +149,16 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
     const url = `${base}/${name}`
     options.onFetch?.(url)
     let response: Response
+
     try {
       response = await fetcher(url)
     }
     catch (error) {
       throw new Error(`Could not download ${url}: ${error instanceof Error ? error.message : String(error)}`)
     }
+
     if (!response.ok) throw new Error(`Could not download ${url}: HTTP ${response.status}`)
+
     return response
   }
 
@@ -165,6 +176,7 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
   const staging = `${directory}.fetching`
   rmSync(staging, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
+
   try {
     const archive = join(staging, asset)
     writeFileSync(archive, bytes)
@@ -172,6 +184,7 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
     rmSync(archive, { force: true })
     if (!existsSync(join(staging, binaryName)))
       throw new Error(`${asset} from Craft ${tag} has no ${binaryName} inside (it has: ${readdirSync(staging).join(', ') || 'nothing'}).`)
+
     writeFileSync(join(staging, '.craft-version'), `${tag} ${sha256}`)
     rmSync(directory, { recursive: true, force: true })
     mkdirSync(dirname(directory), { recursive: true })
@@ -180,6 +193,7 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
   finally {
     rmSync(staging, { recursive: true, force: true })
   }
+
   return { binary, version, fetched: true }
 }
 
@@ -189,9 +203,11 @@ export function installedCraftVersion(root: string): string | null {
     try {
       // Its package.json is not an export, so it is found above the entry that is.
       let folder = dirname(Bun.resolveSync('craft-native', from))
+
       for (let depth = 0; depth < 6; depth++, folder = dirname(folder)) {
         const file = join(folder, 'package.json')
         if (!existsSync(file)) continue
+
         const pkg = JSON.parse(readFileSync(file, 'utf8')) as { name?: string, version?: string }
         if (pkg.name === 'craft-native' && pkg.version) return pkg.version
       }
@@ -200,5 +216,6 @@ export function installedCraftVersion(root: string): string | null {
       // Not resolvable from here; try the next.
     }
   }
+
   return null
 }

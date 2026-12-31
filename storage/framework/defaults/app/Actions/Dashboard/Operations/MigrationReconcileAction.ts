@@ -24,6 +24,7 @@ export default new Action({
       return response.json({ message: 'The migration state changed. Refresh before reconciling.' }, 409)
     if (stringValue(input.confirmation) !== `reconcile ${plan.environment}`)
       return response.json({ message: `Type reconcile ${plan.environment} to confirm ledger repair.` }, 422)
+
     const tracked = await trackOperatorOperation(request, 'dashboard.migrations.reconcile', { revision: plan.revision }, () => reconcileMigrationLedgerPlan(true))
     return { success: true, result: tracked.result, operation: tracked.operation }
   },

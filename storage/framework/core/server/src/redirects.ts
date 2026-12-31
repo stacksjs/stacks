@@ -172,11 +172,14 @@ export async function loadRouteRedirects(file: string = p.storagePath('framework
   try {
     const generated = await import(file) as { routeRedirects?: Record<string, { to: string, status?: number }> }
     const redirects: RedirectConfig = {}
+
     for (const [from, target] of Object.entries(generated.routeRedirects ?? {})) {
       if (from.includes('{') || !target?.to)
         continue
+
       redirects[from] = { to: target.to, status: target.status }
     }
+
     return redirects
   }
   catch {
@@ -291,11 +294,13 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   // lands on the matching page rather than the target's root.
   if (rule.subtree) {
     const remainder = rule.from === '/' ? (pathname === '/' ? '' : pathname) : pathname.slice(rule.from.length)
+
     if (remainder) {
       // Collapse leading slashes/backslashes so `/old///evil.com` or a root
       // target `/` cannot construct a protocol-relative `//evil.com` redirect.
       const safeRemainder = remainder.replace(/\\/g, '/').replace(/^\/+/, '/')
       const qIdx = location.indexOf('?')
+
       if (qIdx !== -1) {
         const prefix = location.slice(0, qIdx).replace(/\/$/, '')
         location = `${prefix}${safeRemainder}${location.slice(qIdx)}`
@@ -358,6 +363,7 @@ const subtreeIndexCache = new WeakMap<RedirectRules, SubtreeIndex>()
 function firstPathSegment(pathname: string): string {
   if (pathname.length <= 1)
     return ''
+
   const nextSlash = pathname.indexOf('/', 1)
   return nextSlash === -1 ? pathname.slice(1) : pathname.slice(1, nextSlash)
 }
@@ -369,21 +375,27 @@ function getSubtreeIndex(rules: RedirectRules): SubtreeIndex {
 
   const byFirstSegment = new Map<string, RedirectRule[]>()
   let rootRule: RedirectRule | undefined
+
   for (const rule of rules.values()) {
     if (!rule.subtree)
       continue
+
     if (rule.from === '/') {
       rootRule = rule
       continue
     }
+
     const seg = firstPathSegment(rule.from)
     let bucket = byFirstSegment.get(seg)
+
     if (!bucket) {
       bucket = []
       byFirstSegment.set(seg, bucket)
     }
+
     bucket.push(rule)
   }
+
   for (const bucket of byFirstSegment.values())
     bucket.sort((a, b) => b.from.length - a.from.length)
 
@@ -402,6 +414,7 @@ function getSubtreeIndex(rules: RedirectRules): SubtreeIndex {
 function matchSubtree(pathname: string, rules: RedirectRules): RedirectRule | undefined {
   const index = getSubtreeIndex(rules)
   const bucket = index.byFirstSegment.get(firstPathSegment(pathname))
+
   if (bucket) {
     for (let i = 0; i < bucket.length; i++) {
       const rule = bucket[i]!
@@ -409,8 +422,10 @@ function matchSubtree(pathname: string, rules: RedirectRules): RedirectRule | un
         return rule
     }
   }
+
   if (index.rootRule && pathname.startsWith('/'))
     return index.rootRule
+
   return undefined
 }
 

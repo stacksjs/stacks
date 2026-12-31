@@ -51,6 +51,7 @@ export function summarizeCartLines(lines: readonly MerchantCartLine[], maxItems 
   const clean = lines.filter(line => lineQuantity(line) > 0 && String(line.name ?? '').trim().length > 0)
   if (clean.length === 0)
     return ''
+
   const limit = Number.isFinite(maxItems) ? Math.max(1, Math.round(maxItems)) : 2
   const shown = clean.slice(0, limit).map((line) => {
     const qty = lineQuantity(line)
@@ -87,6 +88,7 @@ export function summarizeMerchantCarts(
     const slug = String(cart.slug ?? '').trim()
     if (!slug)
       continue
+
     const savedAt = Number.isFinite(cart.savedAt) ? cart.savedAt : 0
     const attemptPending = cart.attemptPending === true
     if (!attemptPending && !cartIsCurrent(cart.savedAt, now, maxAge))
@@ -95,10 +97,12 @@ export function summarizeMerchantCarts(
     const lines = Array.isArray(cart.lines) ? cart.lines : []
     let itemCount = 0
     let subtotalCents = 0
+
     for (const line of lines) {
       const qty = lineQuantity(line)
       if (qty <= 0)
         continue
+
       const rawUnit = Number(line?.unitCents ?? 0)
       const rawDelta = Number(line?.modifierDeltaCents ?? 0)
       const unit = Number.isFinite(rawUnit) ? Math.max(0, Math.round(rawUnit)) : 0
@@ -106,6 +110,7 @@ export function summarizeMerchantCarts(
       const total = Math.max(0, unit + delta) * qty
       if (!Number.isSafeInteger(total + subtotalCents) || !Number.isSafeInteger(qty + itemCount))
         continue
+
       itemCount += qty
       subtotalCents += total
     }
@@ -133,11 +138,13 @@ export function summarizeMerchantCarts(
 /** Return total item quantity across all active merchant carts. */
 export function totalCartItemCount(carts: Array<Pick<MerchantCartSummary, 'itemCount'>>): number {
   let total = 0
+
   for (const cart of carts) {
     const count = Number(cart.itemCount ?? 0)
     if (Number.isFinite(count) && count > 0)
       total += count
   }
+
   return total
 }
 
@@ -147,15 +154,19 @@ export function formatStoreNextAvailable(input: {
   opensInMinutes?: number | null
   nextOpenLabel?: string | null
 }): string {
+
   if (input.openState === 'open')
     return ''
+
   const mins = typeof input.opensInMinutes === 'number' && Number.isFinite(input.opensInMinutes)
     ? Math.round(input.opensInMinutes)
     : null
   if (mins !== null && mins > 0 && mins <= 90)
     return `Closed · Available in ${mins} min`
+
   const nextLabel = String(input.nextOpenLabel ?? '').trim()
   if (nextLabel)
     return `Closed · Available at ${nextLabel}`
+
   return 'Closed'
 }

@@ -56,54 +56,67 @@ function serializeValue(value: unknown, seen: WeakSet<object>): unknown {
     return obj.toString()
 
   seen.add(obj)
+
   try {
     if (Array.isArray(obj)) {
       const items: unknown[] = []
+
       for (const item of obj) {
         const serialized = serializeValue(item, seen)
         if (serialized !== OMIT)
           items.push(serialized)
       }
+
       return items
     }
 
     if (obj instanceof Set) {
       const items: unknown[] = []
+
       for (const item of obj) {
         const serialized = serializeValue(item, seen)
         if (serialized !== OMIT)
           items.push(serialized)
       }
+
       return items
     }
 
     if (obj instanceof Map) {
       const out: Record<string, unknown> = {}
+
       for (const [k, v] of obj.entries()) {
         if (typeof k !== 'string' || FORBIDDEN_KEYS.has(k))
           continue
+
         const serialized = serializeValue(v, seen)
         if (serialized !== OMIT)
           out[k] = serialized
       }
+
       return out
     }
 
     const out: Record<string, unknown> = {}
+
     for (const key of Object.keys(obj)) {
       if (FORBIDDEN_KEYS.has(key))
         continue
+
       let raw: unknown
+
       try {
         raw = (obj as Record<string, unknown>)[key]
       }
       catch {
         continue
       }
+
       const serialized = serializeValue(raw, seen)
       if (serialized !== OMIT)
         out[key] = serialized
     }
+
     return out
   }
   finally {
@@ -119,11 +132,14 @@ function sanitizeParsed(value: unknown): unknown {
     return value.map(sanitizeParsed)
 
   const out: Record<string, unknown> = {}
+
   for (const key of Object.keys(value)) {
     if (FORBIDDEN_KEYS.has(key))
       continue
+
     out[key] = sanitizeParsed((value as Record<string, unknown>)[key])
   }
+
   return out
 }
 
@@ -143,20 +159,25 @@ export function serializeConfigSnapshot(cfg?: Record<string, unknown>): Record<s
   const seen = new WeakSet<object>()
   seen.add(source as object)
   const out: Record<string, unknown> = {}
+
   for (const key of Object.keys(source)) {
     if (FORBIDDEN_KEYS.has(key))
       continue
+
     let raw: unknown
+
     try {
       raw = source[key]
     }
     catch {
       continue
     }
+
     const serialized = serializeValue(raw, seen)
     if (serialized !== OMIT)
       out[key] = serialized
   }
+
   return out
 }
 
@@ -170,6 +191,7 @@ export function writeConfigCache(cfg?: Record<string, unknown>, filePath?: strin
 
   mkdirSync(dirname(target), { recursive: true })
   const tempPath = `${target}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`
+
   try {
     writeFileSync(tempPath, payload, 'utf-8')
     renameSync(tempPath, target)
@@ -181,6 +203,7 @@ export function writeConfigCache(cfg?: Record<string, unknown>, filePath?: strin
     catch {
       // Ignore cleanup failures
     }
+
     throw error
   }
 
@@ -199,6 +222,7 @@ export function hasConfigCache(filePath?: string): boolean {
   const target = filePath ?? defaultConfigCachePath()
   if (!existsSync(target))
     return false
+
   try {
     return statSync(target).isFile()
   }
@@ -221,6 +245,7 @@ export function readConfigCache(filePath?: string): Record<string, unknown> | nu
     const parsed: unknown = JSON.parse(raw)
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
       return null
+
     return sanitizeParsed(parsed) as Record<string, unknown>
   }
   catch {

@@ -42,6 +42,7 @@ export function accessPasswordProblem(password: string): string | undefined {
     return 'Use one line of text.'
   if (/^(?:encrypted|enc):/.test(password.trim()))
     return 'That is an encrypted value, not the password it holds.'
+
   return undefined
 }
 
@@ -52,6 +53,7 @@ export function linkLifetime(value: string): number {
   const seconds = match && unit ? Number(match[1]) * unit : 0
   if (seconds <= 0 || seconds > MAX_LINK_SECONDS)
     throw new Error(`'${value}' is not a time a link can last. Use for example 90m, 12h, 7d or 2w, up to a year.`)
+
   return seconds
 }
 
@@ -97,9 +99,11 @@ function isReadableAndEmpty(file: string, directory: string): boolean {
 function readValue(key: string, file: string, directory: string): string | undefined {
   if (!existsSync(join(directory, file)) || !envFileKeys(readFileSync(join(directory, file), 'utf8')).has(key))
     return undefined
+
   const result = getEnv(key, { file, cwd: directory })
   if (!result.success)
     throw new Error(result.error ?? `Could not read ${key} from ${file}.`)
+
   return result.output?.trim() || undefined
 }
 
@@ -117,6 +121,7 @@ export function createAccessLink(options: { environment: string, directory: stri
   const configured = options.url?.trim() || readValue('APP_URL', file, options.directory)
   if (!configured)
     throw new Error(`${file} has no APP_URL. Name the address with --url.`)
+
   const url = new URL(options.path || '/', /^https?:\/\//.test(configured) ? configured : `https://${configured}`)
   url.searchParams.set(ACCESS_QUERY, createAccessToken({
     expiresIn: options.expiresIn,

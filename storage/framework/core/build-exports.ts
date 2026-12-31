@@ -24,6 +24,7 @@ for (const [subpath, targets] of Object.entries(manifest.exports)) {
     private?: boolean
   }
   let source: string
+
   if (sibling.private) {
     // Development has always been an empty module. Keep that entrypoint
     // without depending on a private package that cannot be installed.
@@ -31,25 +32,30 @@ for (const [subpath, targets] of Object.entries(manifest.exports)) {
     const scanned = transpiler.scan(original)
     if (directory !== 'development' || scanned.imports.length || scanned.exports.length)
       throw new Error(`Private umbrella module needs a public package: ${subpath}`)
+
     source = 'export {}\n'
   }
   else {
     if (!manifest.dependencies[sibling.name])
       throw new Error(`Umbrella export requires a declared dependency: ${sibling.name}`)
+
     const original = await readFile(join(root, directory, 'src/index.ts'), 'utf8')
     const hasDefault = transpiler.scan(original).exports.includes('default')
     source = `export * from '${sibling.name}'\n`
     if (hasDefault)
       source += `export { default } from '${sibling.name}'\n`
   }
+
   entries.push({ types: targets.types, runtime: targets.import, source })
 }
 
 // Validate the entire manifest before replacing a previous successful build.
 await rm(output, { recursive: true, force: true })
 await mkdir(output, { recursive: true })
+
 for (const entry of entries) {
   await writeFile(join(root, entry.types), entry.source)
   await writeFile(join(root, entry.runtime), entry.source)
 }
+
 console.log(`Built ${entries.length} public umbrella entrypoints`)

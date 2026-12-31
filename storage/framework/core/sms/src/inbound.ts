@@ -92,11 +92,14 @@ async function readBoundedSmsBody(
       const { done, value } = await reader.read()
       if (done)
         break
+
       total += value.byteLength
+
       if (total > limit) {
         await reader.cancel().catch(() => {})
         return { ok: false, status: 413 }
       }
+
       chunks.push(value)
     }
   }
@@ -122,10 +125,12 @@ function twiml(message?: string): Response {
 function signedUrl(request: Request, publicUrl?: string): string {
   if (publicUrl)
     return publicUrl
+
   const url = new URL(request.url, 'http://localhost')
   const rawBase = String(process.env.APP_URL || '').trim().replace(/\/+$/, '')
   if (!rawBase)
     return url.href
+
   const base = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`
   return `${base}${url.pathname}${url.search}`
 }
@@ -139,17 +144,20 @@ function signedUrl(request: Request, publicUrl?: string): string {
 export function inboundSmsKind(fields: Readonly<Record<string, string | undefined>>): SmsKeywordMatch & { providerHandled: boolean } {
   const optOutType = String(fields.OptOutType || '').toUpperCase()
   const match = matchSmsKeyword(fields.Body ?? '')
+
   if (optOutType === 'STOP' || optOutType === 'START' || optOutType === 'HELP') {
     const kind = optOutType.toLowerCase() as SmsKeywordAction
     // Twilio recognised it, so Twilio has confirmed it, whatever the word.
     return { ...(match.kind === kind ? match : { keyword: match.keyword }), kind, providerHandled: true }
   }
+
   return { ...match, providerHandled: match.locale === PROVIDER_HANDLED_LOCALE }
 }
 
 function shouldReply(match: { kind: InboundSmsKind, providerHandled: boolean }, reply: TwilioInboundOptions['reply']): boolean {
   if (match.kind === 'message' || !reply)
     return false
+
   return reply === true || !match.providerHandled
 }
 
@@ -224,17 +232,21 @@ function recordVonageJtiOrReject(jti: string, expMs: number, now: number): boole
   const existing = seenVonageJtis.get(jti)
   if (existing !== undefined && existing > now)
     return false
+
   if (seenVonageJtis.size >= MAX_SEEN_VONAGE_JTIS) {
     for (const [key, expiresAt] of seenVonageJtis) {
       if (expiresAt <= now)
         seenVonageJtis.delete(key)
     }
+
     while (seenVonageJtis.size >= MAX_SEEN_VONAGE_JTIS) {
       const oldest = seenVonageJtis.keys().next().value
       if (oldest === undefined) break
+
       seenVonageJtis.delete(oldest)
     }
   }
+
   seenVonageJtis.set(jti, expMs)
   return true
 }
@@ -242,10 +254,12 @@ function recordVonageJtiOrReject(jti: string, expMs: number, now: number): boole
 function timingSafeHexEquals(expectedHex: string, actualHex: string): boolean {
   const expected = Buffer.from(expectedHex.toLowerCase())
   const actual = Buffer.from(actualHex.toLowerCase())
+
   if (expected.length !== actual.length) {
     timingSafeEqual(expected, expected)
     return false
   }
+
   return timingSafeEqual(expected, actual)
 }
 
@@ -313,6 +327,7 @@ export function verifyVonageJwtWebhook(
 ): boolean {
   if (!authorizationHeader || !signatureSecret)
     return false
+
   const match = /^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(authorizationHeader.trim())
   if (!match)
     return false
@@ -323,6 +338,7 @@ export function verifyVonageJwtWebhook(
 
   let header: { alg?: string }
   let claims: { exp?: number, payload_hash?: string, jti?: string }
+
   try {
     header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'))
     claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'))
@@ -349,6 +365,7 @@ export function verifyVonageJwtWebhook(
   // Always require payload_hash (even on empty bodies) so a JWT without body binding cannot authenticate arbitrary payloads
   if (typeof claims.payload_hash !== 'string' || !claims.payload_hash.trim())
     return false
+
   const bodyBytes = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody
   const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
   if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
@@ -385,6 +402,7 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
     // Disallow Bearer JWT auth on GET requests (GET has no request body for payload_hash binding)
     if (authHeader)
       return new Response('Invalid signature', { status: 403 })
+
     const url = new URL(request.url, 'http://localhost')
     for (const [key, value] of url.searchParams)
       fields[key] = value
@@ -393,17 +411,22 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
     const bodyRead = await readBoundedSmsBody(request, options.maxBodyBytes)
     if (!bodyRead.ok)
       return new Response('Payload too large', { status: 413 })
+
     rawBody = bodyRead.text
+
     if (contentType.includes('application/json')) {
       let parsed: unknown
+
       try {
         parsed = JSON.parse(rawBody)
       }
       catch {
         return new Response('Invalid JSON body', { status: 400 })
       }
+
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         return new Response('Invalid JSON body', { status: 400 })
+
       for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
         if (value !== undefined && value !== null)
           fields[key] = String(value)
@@ -430,6 +453,7 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
     await optOutPhone(message.from)
   if (message.kind === 'start')
     await optInPhone(message.from)
+
   if (message.kind === 'stop' || message.kind === 'start') {
     await options.onConsentChange?.({
       phone: message.from,
@@ -437,6 +461,7 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
       ...(message.locale ? { locale: message.locale } : {}),
     })
   }
+
   await options.onMessage?.(message)
 
   return Response.json({ ok: true, kind: message.kind })

@@ -32,10 +32,12 @@ function toBase64Url(buf: Buffer): string {
 
 function fromBase64Url(input: string): Buffer | null {
   if (!BASE64URL_RE.test(input) || input.length % 4 === 1) return null
+
   const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
   const buf = Buffer.from(padded, 'base64')
   // Reject non-canonical trailing bits (malleability) by requiring exact round-trip equality.
   if (toBase64Url(buf) !== input) return null
+
   return buf
 }
 
@@ -70,10 +72,12 @@ export function verifyDetachedJws(
   if (typeof compactDetachedJws !== 'string') {
     return { valid: false, reason: 'Invalid detached JWS format (expected string)' }
   }
+
   const parts = compactDetachedJws.split('.')
   if (parts.length !== 3 || parts[1] !== '') {
     return { valid: false, reason: 'Invalid detached JWS format (expected header..signature)' }
   }
+
   const [encodedHeader, , encodedSig] = parts
   if (!encodedHeader || !encodedSig) {
     return { valid: false, reason: 'Missing JWS protected header or signature segment' }
@@ -85,6 +89,7 @@ export function verifyDetachedJws(
   }
 
   let parsed: unknown
+
   try {
     parsed = JSON.parse(headerBytes.toString('utf8'))
   }
@@ -109,6 +114,7 @@ export function verifyDetachedJws(
   ) {
     return { valid: false, reason: 'Unsupported detached JWS header parameters' }
   }
+
   const header = raw as unknown as DetachedJwsHeader
 
   const sigBytes = fromBase64Url(encodedSig)

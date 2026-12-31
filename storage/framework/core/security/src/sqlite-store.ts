@@ -66,7 +66,9 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
   if (!SAFE_TABLE_NAME_RE.test(table)) {
     throw new RangeError(`Invalid SQLite KV tableName "${table}"`)
   }
+
   const db = new Database(dbPath, { create: true })
+
   try {
     // Set busy_timeout BEFORE switching journal_mode to WAL so concurrent workers do not throw SQLITE_BUSY.
     db.run('PRAGMA busy_timeout = 5000;')
@@ -123,10 +125,12 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
     if (value === undefined) {
       throw new RangeError('SqliteKvStore value cannot be undefined')
     }
+
     const serialized = JSON.stringify(value)
     if (serialized === undefined) {
       throw new RangeError('SqliteKvStore value is not JSON-serializable')
     }
+
     return serialized
   }
 
@@ -134,12 +138,15 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
     if (!Number.isFinite(nowMs)) {
       throw new RangeError('nowMs must be finite')
     }
+
     if (ttlSeconds !== null && ttlSeconds !== undefined) {
       if (typeof ttlSeconds !== 'number' || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
         throw new RangeError('ttlSeconds must be a positive finite number when provided')
       }
+
       return nowMs + ttlSeconds * 1000
     }
+
     return null
   }
 
@@ -150,6 +157,7 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
     if (txDepth === 0) {
       db.run('BEGIN IMMEDIATE;')
       txDepth += 1
+
       try {
         const result = fn()
         db.run('COMMIT;')
@@ -166,9 +174,11 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
         txDepth -= 1
       }
     }
+
     const savepoint = `sp_${txDepth}`
     db.run(`SAVEPOINT ${savepoint};`)
     txDepth += 1
+
     try {
       const result = fn()
       db.run(`RELEASE SAVEPOINT ${savepoint};`)
@@ -191,15 +201,18 @@ export function createSqliteKvStore(dbPath: string = ':memory:', options: { tabl
     const row = getStmt.get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
     if (!row)
       return null
+
     if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
       return null
     }
+
     try {
       return JSON.parse(row.value_json) as T
     }
     catch (err) {
       if (getOptions?.strict)
         throw err
+
       return null
     }
   }

@@ -7,6 +7,7 @@ export interface RefundAllocation {
 export function allocateRefund(amount: number, cashRemaining: number, creditRemaining: number): RefundAllocation {
   if (![amount, cashRemaining, creditRemaining].every(value => Number.isSafeInteger(value) && value >= 0) || amount < 1 || amount > cashRemaining + creditRemaining)
     throw new Error('Refund amount exceeds remaining refundable amount')
+
   const cash = Math.min(amount, cashRemaining)
   return { cash, credit: amount - cash }
 }
@@ -16,5 +17,6 @@ export function refundTaxDelta(before: number, amount: number, total: number, ta
   if (![before, amount, total, tax].every(value => Number.isSafeInteger(value) && value >= 0) || before + amount > total)
     throw new Error('Invalid refund tax amounts')
   if (total === 0) return 0
+
   return Math.round((before + amount) * tax / total) - Math.round(before * tax / total)
 }

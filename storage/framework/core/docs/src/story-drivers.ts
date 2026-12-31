@@ -40,11 +40,14 @@ export interface BrowserStoryOptions {
   failOnBrowserErrors?: boolean
 }
 function finite(value: number, min: number, max: number, label: string) { if (!Number.isFinite(value) || value < min || value > max) throw failure(`Invalid ${label}`) }
+
 function origin(value: string) {
   const url = new URL(value)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw failure('Story baseUrl must be HTTP(S), without credentials')
+
   return url
 }
+
 async function command(args: string[], signal?: AbortSignal, timeoutMs = 30000): Promise<Uint8Array> {
   signal?.throwIfAborted()
   const child = spawnOwnedProcess(args)
@@ -52,11 +55,13 @@ async function command(args: string[], signal?: AbortSignal, timeoutMs = 30000):
   const abort = () => { void child.stop().catch(() => {}) }
   signal?.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(() => { timedOut = true; abort() }, timeoutMs)
+
   try {
     const [exit, stdout] = await Promise.all([child.exited, new Response(child.stdout).bytes(), new Response(child.stderr).text()])
     signal?.throwIfAborted()
     if (timedOut) throw failure('Story tool timed out')
     if (exit.code !== 0) throw failure(`Story tool failed: ${args[0]}`)
+
     return stdout
   }
   finally { clearTimeout(timeout); signal?.removeEventListener('abort', abort); await child.stop() }
@@ -71,10 +76,12 @@ async function openStreamedFilm(executable: string, fps: number, path: string) {
   ], { stdin: 'pipe' })
   const error = new Response(encoder.stderr).text()
   const output = new Response(encoder.stdout).arrayBuffer()
+
   try {
     await encoder.started
     const input = encoder.stdin
     if (!input) throw failure('Story encoder has no input stream')
+
     return {
       async add(picture: Uint8Array, frames: number) {
         for (let index = 0; index < frames; index++) {
@@ -98,6 +105,7 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
   const base = origin(options.baseUrl)
   const cursor = { color: '#2563eb', size: 18, moveMs: 450, clickMs: 400, ...options.cursor }
   if (!/^#[0-9a-f]{6}$/i.test(cursor.color)) throw failure('Cursor color must be a six-digit hex color')
+
   finite(cursor.size, 6, 80, 'cursor size'); finite(cursor.moveMs, 0, 5000, 'cursor movement'); finite(cursor.clickMs, 100, 5000, 'click feedback')
   return { platform: 'browser', fingerprint: options, async open({ videoPath, fps, signal }) {
     const browser = await launch({ viewport: options.viewport, chromePath: options.chromePath, headless: options.headless })
@@ -157,8 +165,10 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
         async goto(path, settings = {}) {
           const url = new URL(path, base)
           if (url.origin !== base.origin || url.username || url.password) throw failure('Story navigation must stay on baseUrl origin')
+
           const expectedStatus = settings.expectedStatus ?? 200
           if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599) throw failure('Invalid expected document status')
+
           const navigation = await cdp.send('Page.navigate', { url: url.href })
           if (navigation.errorText || !await settle(cdp, { quietMs: 150, timeoutMs: 15000 })) throw failure(navigation.errorText ? `Story page did not load (${navigation.errorText})` : 'Story page did not settle within 15000ms')
           if (documents.get(navigation.frameId)?.status !== expectedStatus) throw failure(`Story page answered HTTP ${documents.get(navigation.frameId)?.status ?? 'nothing'}, expected ${expectedStatus}`)
@@ -177,16 +187,19 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
             if (!found) throw failure(`Story click target ${named} could not be looked for: the page stopped answering`)
             if (found.matched === 0) throw failure(`Story click target ${named} matched nothing after 12000ms`)
             if (found.matched > 1) throw failure(`Story click target ${named} matched ${found.matched} elements after 12000ms; it must match exactly one`)
+
             throw failure(`Story click target ${named} was never rendered with a size within 12000ms`)
           })
           const from = position
           const started = performance.now()
+
           do {
             signal.throwIfAborted()
             const progress = cursor.moveMs ? Math.min(1, (performance.now() - started) / cursor.moveMs) : 1
             position = { x: from.x + (point.x - from.x) * progress, y: from.y + (point.y - from.y) * progress }
             await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...position })
             if (progress === 1) break
+
             await Bun.sleep(16)
           } while (true)
           await click(cdp, target)
@@ -213,17 +226,21 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
         await waitFor(() => studioPage.evaluate<boolean>('document.readyState === "complete"'), 15000)
         film = await openBrowserFilm(script => studioPage.evaluate(script), { fps })
       }
+
       signal.throwIfAborted()
       await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 })
       const started = performance.now()
       pumping = (async () => {
         let frames = 0
         let sent: Uint8Array | undefined
+
         while (!done) {
           signal.throwIfAborted()
           if (captureError) throw captureError
+
           const wanted = Math.floor((performance.now() - started) / 1000 * fps) + 1
           if (wanted - frames > fps * 10) throw failure('Story encoder cannot keep up with the recording')
+
           if (wanted > frames) {
             // The picture travels to the encoder only when the display changed;
             // an idle screen repeats the frame it already has.
@@ -234,6 +251,7 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
             sent = picture
             frames = wanted
           }
+
           await Bun.sleep(Math.max(1, 1000 / fps / 2))
         }
       })().catch(error => { captureError = error })
@@ -243,11 +261,13 @@ export function browserStory(options: BrowserStoryOptions): StoryDriver<BrowserS
         const stream = streamedFilm
         let timedOut = false
         const deadline = setTimeout(() => { timedOut = true; void closeEncoder() }, 60000)
+
         try {
           await pumping
           await cdp.send('Page.stopScreencast')
           off?.()
           if (captureError) throw failure('Story video capture failed', { cause: captureError })
+
           const write = stream ? stream.finish() : film!.finish().then(bytes => Bun.write(videoPath, bytes))
           try { await Promise.race([write, released.then(() => { throw failure('The story encoder closed') })]) }
           catch (error) { throw failure(timedOut ? 'Story video finalization timed out' : 'Story video capture failed', { cause: error }) }
@@ -296,8 +316,10 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
   const ios = options.platform === 'ios'
   if (ios ? !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(options.device) : !/^emulator-\d+$/.test(options.device)) throw failure('Native stories require an explicit simulator UUID or emulator serial')
   if (ios && !options.input) throw failure('iOS stories require an XCTest/Appium input adapter')
+
   const color = options.tapColor ?? '#2563eb'
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw failure('Tap color must be a six-digit hex color')
+
   finite(options.tapMs ?? 450, 100, 5000, 'tap feedback')
   const tapSize = options.tapSize ?? 72
   finite(tapSize, 12, 240, 'tap indicator size')
@@ -317,12 +339,14 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
       async type(value) {
         // adb shell input text is a shell argument protocol, not arbitrary Unicode.
         if (!/^[a-z0-9@._+ -]*$/i.test(value)) throw failure('Use a native input adapter for Unicode or shell-sensitive text')
+
         await command([adb, '-s', options.device, 'shell', 'input', 'text', value.replaceAll(' ', '%s')], signal)
       },
     }
     const coordinate = (x: number, y: number) => { finite(x, 0, 16384, 'tap x'); finite(y, 0, 16384, 'tap y') }
     try {
       signal.throwIfAborted()
+
       if (ios) {
         const { recordIosSimulatorVideo } = await import('craft-native/testing')
         const recording = await recordIosSimulatorVideo({ device: options.device, path: rawPath, xcrun })
@@ -338,10 +362,12 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
         const reader = recorder.stdout!.getReader()
         let output = ''
         const deadline = setTimeout(() => { void recorder!.stop() }, 15000)
+
         try {
           while (!recorderPid) {
             const chunk = await reader.read()
             if (chunk.done) throw failure('Android recorder stopped before startup')
+
             output += new TextDecoder().decode(chunk.value)
             const match = /STACKS_RECORDER:(\d+)/.exec(output)
             if (match) recorderPid = Number(match[1])
@@ -368,6 +394,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
         // scene can run, so encoder startup cannot cut the first scene short.
         await command([adb, '-s', options.device, 'shell', `attempt=0; while [ "$attempt" -lt 300 ]; do size=$(stat -c %s ${androidFile} 2>/dev/null); if [ "\${size:-0}" -gt 64 ]; then exit 0; fi; kill -0 ${recorderPid} 2>/dev/null || exit 1; attempt=$((attempt+1)); sleep 0.05; done; exit 2`], signal, 20000)
       }
+
       start = performance.now()
       const context: NativeStoryContext = {
         async tap(x, y) {
@@ -388,6 +415,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
         const browser = captureBrowser(process.platform === 'darwin' ? 'webkit' : 'chrome')
         const room = serveFilmStudio({ '/raw.mp4': rawPath })
         let view: Bun.WebView | undefined
+
         try {
           view = await browser.view(320, 240)
           const filmView = view
@@ -401,6 +429,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
           try { view?.close() }
           finally { await browser.close() }
         }
+
         await rm(rawPath)
       })()
       return {
@@ -408,6 +437,7 @@ export function nativeStory(options: NativeStoryOptions): StoryDriver<NativeStor
         async screenshot() {
           signal.throwIfAborted()
           if (!ios) return command([adb, '-s', options.device, 'exec-out', 'screencap', '-p'], signal)
+
           const path = join(dirname(videoPath), `screenshot-${randomUUID()}.png`)
           try { await command([xcrun, 'simctl', 'io', options.device, 'screenshot', path], signal); return await readFile(path) }
           finally { await rm(path, { force: true }) }

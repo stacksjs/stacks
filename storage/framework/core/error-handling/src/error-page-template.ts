@@ -56,35 +56,43 @@ const SENSITIVE_QUERY_KEY_PATTERN = /^(?:key|code|sig|signature|auth)$|passw(?:o
 
 export function redactSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(headers)) {
     out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? '[REDACTED]' : value
   }
+
   return out
 }
 
 export function redactSensitiveQueryParams(params: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(params)) {
     out[key] = SENSITIVE_QUERY_KEY_PATTERN.test(key) ? '[REDACTED]' : value
   }
+
   return out
 }
 
 export function redactSensitiveUrl(rawUrl: string): string {
   if (!rawUrl || !rawUrl.includes('?'))
     return rawUrl
+
   try {
     const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
     const parsed = new URL(rawUrl, 'http://localhost')
     let changed = false
+
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (SENSITIVE_QUERY_KEY_PATTERN.test(key)) {
         parsed.searchParams.set(key, '[REDACTED]')
         changed = true
       }
     }
+
     if (!changed)
       return rawUrl
+
     return hasScheme ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`
   }
   catch {
@@ -99,15 +107,20 @@ export function redactSensitiveData(value: unknown, depth = 0, seen: WeakSet<obj
     return value
   if (seen.has(value))
     return '[Circular]'
+
   seen.add(value)
+
   if (Array.isArray(value)) {
     const arr = value.map(item => redactSensitiveData(item, depth + 1, seen))
     seen.delete(value)
     return arr
   }
+
   const out: Record<string, unknown> = {}
+
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     let redactedVal: unknown
+
     if (SENSITIVE_BODY_KEY_PATTERN.test(key) || SENSITIVE_HEADER_PATTERN.test(key)) {
       redactedVal = '[REDACTED]'
     }
@@ -117,6 +130,7 @@ export function redactSensitiveData(value: unknown, depth = 0, seen: WeakSet<obj
     else {
       redactedVal = redactSensitiveData(val, depth + 1, seen)
     }
+
     Object.defineProperty(out, key, {
       value: redactedVal,
       writable: true,
@@ -124,6 +138,7 @@ export function redactSensitiveData(value: unknown, depth = 0, seen: WeakSet<obj
       configurable: true,
     })
   }
+
   seen.delete(value)
   return out
 }
@@ -205,6 +220,7 @@ export function readCodeSnippet(
     // eslint-disable-next-line ts/no-require-imports
     const fs = require('node:fs') as typeof import('node:fs')
     if (!filePath || !fs.existsSync(filePath)) return null
+
     const content = fs.readFileSync(filePath, 'utf-8')
     const allLines = content.split('\n')
     const start = Math.max(0, line - radius - 1)
@@ -283,6 +299,7 @@ export function groupTraceFrames(frames: ParsedFrame[]): Array<ParsedFrame | Par
       groups.push(frame)
     }
   }
+
   flushVendor()
   return groups
 }
@@ -295,6 +312,7 @@ export function renderExceptionTrace(frames: ParsedFrame[], snippetLines: number
     if (Array.isArray(group)) {
       return renderVendorGroup(group, snippetLines, editor)
     }
+
     return renderTraceFrame(group, i, snippetLines, editor)
   }).join('')
 
@@ -333,6 +351,7 @@ export function renderContextTabs(opts: {
   context?: Record<string, unknown>
   showEnvironment?: boolean
 }): string {
+
   const tabs: Array<{ id: string, label: string, html: string }> = []
 
   if (opts.request) {
@@ -477,6 +496,7 @@ export function buildErrorMarkdown(opts: {
   framework?: { name: string, version?: string }
   frames: ParsedFrame[]
 }): string {
+
   const lines: string[] = [
     `# ${opts.statusTitle}`,
     '',
@@ -501,19 +521,24 @@ export function buildErrorMarkdown(opts: {
     lines.push(`\`${safeRequest.method}\` ${safeRequest.url}`, '')
 
     const headerEntries = Object.entries(safeRequest.headers)
+
     if (headerEntries.length > 0) {
       lines.push('## Request headers', '')
+
       for (const [key, value] of headerEntries) {
         lines.push(`- **${key}**: \`${value}\``)
       }
+
       lines.push('')
     }
 
     if (safeRequest.queryParams && Object.keys(safeRequest.queryParams).length > 0) {
       lines.push('## Query parameters', '')
+
       for (const [key, value] of Object.entries(safeRequest.queryParams)) {
         lines.push(`- **${key}**: \`${value}\``)
       }
+
       lines.push('')
     }
 
@@ -541,15 +566,18 @@ export function buildErrorMarkdown(opts: {
   if (opts.context && Object.keys(opts.context).length > 0) {
     const redactedCtx = redactSensitiveData(opts.context) as Record<string, unknown>
     lines.push('## Context', '')
+
     for (const [key, value] of Object.entries(redactedCtx)) {
       const rendered = typeof value === 'string' ? value : JSON.stringify(value)
       lines.push(`- **${key}**: \`${rendered}\``)
     }
+
     lines.push('')
   }
 
   if (opts.queries && opts.queries.length > 0) {
     lines.push(`## SQL Queries (${opts.queries.length})`, '')
+
     for (const q of opts.queries.slice(0, 50)) {
       const meta = [
         q.connection ? q.connection : undefined,
@@ -557,13 +585,16 @@ export function buildErrorMarkdown(opts: {
       ].filter(Boolean).join(' • ')
       lines.push(`- \`${q.query}\`${meta ? ` (${meta})` : ''}`)
     }
+
     lines.push('')
   }
 
   if (opts.solutions && opts.solutions.length > 0) {
     lines.push('## Suggested Solutions', '')
+
     for (const sol of opts.solutions) {
       lines.push(`### ${sol.title}`, '', sol.description, '')
+
       if (sol.command) {
         lines.push('```sh', sol.command, '```', '')
       }
@@ -572,6 +603,7 @@ export function buildErrorMarkdown(opts: {
 
   if (opts.frames.length > 0) {
     lines.push('## Exception trace', '')
+
     for (const frame of opts.frames.slice(0, 20)) {
       lines.push(`\`${frame.function || '<anonymous>'}\` - ${frame.file}:${frame.line}`)
     }

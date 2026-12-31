@@ -86,10 +86,12 @@ const DISPATCHED_QUERY_HOOKS = ['onQueryStart', 'onQueryEnd', 'onQueryError', 'o
 function hasListener(kind: typeof DISPATCHED_QUERY_HOOKS[number], configuredHooks?: QueryHooks): boolean {
   if (configuredHooks?.[kind] !== undefined)
     return true
+
   for (const hooks of persistentQueryHooks) {
     if (hooks[kind] !== undefined)
       return true
   }
+
   return false
 }
 
@@ -105,10 +107,12 @@ function hasListener(kind: typeof DISPATCHED_QUERY_HOOKS[number], configuredHook
  */
 function withPersistentQueryHooks(configuredHooks?: QueryHooks): QueryHooks {
   const hooks: Record<string, unknown> = { ...configuredHooks }
+
   for (const kind of DISPATCHED_QUERY_HOOKS) {
     if (hasListener(kind, configuredHooks))
       hooks[kind] = (event: Parameters<NonNullable<QueryHooks[typeof kind]>>[0]) => callQueryHooks(kind, event, configuredHooks)
   }
+
   return hooks as QueryHooks
 }
 
@@ -153,6 +157,7 @@ export function setConfig(config: QueryBuilderConfig): void {
   const { hooks: _hooks, ...rest } = config
   setBunQueryBuilderConfig(rest)
   replaceQueryHooks(activeQueryHooks())
+
   if (changingConnection) {
     connectionConfigured = true
     lastAppliedQbPragmaSig = null
@@ -181,6 +186,7 @@ export function isConnectionConfigured(): boolean {
 setModelDatabaseResolver(() => {
   if (!connectionConfigured || bunQbConfig.dialect !== 'sqlite' || bunQueryBuilder.resolveLibSQLTarget())
     return undefined
+
   return (bunQueryBuilder as { getDatabase?: () => unknown }).getDatabase?.()
 })
 
@@ -301,6 +307,7 @@ export function bootstrapModelExecutorPragmas(): void {
     const signature = JSON.stringify(pragmas)
     if (bootstrappedRawDbs.get(raw) === signature)
       return
+
     for (const pragma of pragmas) {
       try {
         raw.run(pragma)
@@ -309,6 +316,7 @@ export function bootstrapModelExecutorPragmas(): void {
         // Fail open per-pragma — same rationale as `applySqlitePragmas`.
       }
     }
+
     bootstrappedRawDbs.set(raw, signature)
   }
   catch {
@@ -328,6 +336,7 @@ let activeQbSqliteDb: RawSqliteDatabase | null = null
 function normalizeSqliteFilePath(filename: unknown): string | null {
   if (typeof filename !== 'string' || !filename || filename === ':memory:' || filename.startsWith('file::memory:'))
     return null
+
   try {
     return realpathSync(filename)
   }
@@ -339,6 +348,7 @@ function normalizeSqliteFilePath(filename: unknown): string | null {
 function isOpenSqliteHandle(handle: RawSqliteDatabase | null): handle is RawSqliteDatabase {
   if (!handle)
     return false
+
   try {
     handle.query('SELECT 1')
     return true
@@ -352,8 +362,10 @@ function releaseSharedOrmBinding(): void {
   activeQbSqliteDb = null
   if (!ormBoundToQbDatabase)
     return
+
   const bound = ormBoundToQbDatabase
   ormBoundToQbDatabase = null
+
   try {
     const current = (bunQueryBuilder as { getDatabase?: () => unknown }).getDatabase?.()
     if (current === bound)
@@ -375,16 +387,20 @@ function shareQueryBuilderSqliteHandle(qb: unknown): void {
   const raw = (qb as { sql?: { _wrapper?: { database?: RawSqliteDatabase } } })?.sql?._wrapper?.database
   if (!raw || typeof raw.run !== 'function' || typeof raw.query !== 'function')
     return
+
   activeQbSqliteDb = raw
   const qbPath = normalizeSqliteFilePath(raw.filename)
   if (!qbPath || ormBoundToQbDatabase === raw)
     return
+
   try {
     const current = (bunQueryBuilder as { getDatabase?: () => RawSqliteDatabase }).getDatabase?.()
+
     if (current === raw) {
       ormBoundToQbDatabase = raw
       return
     }
+
     if (current && normalizeSqliteFilePath(current.filename) === qbPath) {
       bunQueryBuilder.configureOrm({ database: raw as unknown as Parameters<typeof bunQueryBuilder.configureOrm>[0]['database'] })
       ormBoundToQbDatabase = raw
@@ -405,6 +421,7 @@ function shareQueryBuilderSqliteHandle(qb: unknown): void {
  */
 export function configureOrm(options: Parameters<typeof bunQueryBuilder.configureOrm>[0]): void {
   const targetPath = typeof options?.database === 'string' ? normalizeSqliteFilePath(options.database) : null
+
   if (targetPath && isOpenSqliteHandle(activeQbSqliteDb) && normalizeSqliteFilePath(activeQbSqliteDb.filename) === targetPath) {
     bunQueryBuilder.configureOrm({
       ...options,
@@ -418,6 +435,7 @@ export function configureOrm(options: Parameters<typeof bunQueryBuilder.configur
     ormBoundToQbDatabase = null
     bunQueryBuilder.configureOrm(options)
   }
+
   connectionConfigured = true
   lastAppliedQbPragmaSig = null
   bootstrapModelExecutorPragmas()
@@ -473,13 +491,16 @@ export function createQueryBuilder<DB extends AnyDatabaseSchema = AnyDatabaseSch
   if (!state?.sql && bunQbConfig.dialect === 'sqlite' && !bunQueryBuilder.resolveLibSQLTarget()) {
     const dbTarget = String((bunQbConfig as { database?: { database?: unknown } }).database?.database ?? '')
     const pragmaSig = `${dbTarget}:${JSON.stringify(sqliteBootstrapPragmas())}`
+
     if (lastAppliedQbPragmaSig !== pragmaSig) {
       applySqlitePragmas(qb as unknown as SqlitePragmaExecutor)
       lastAppliedQbPragmaSig = pragmaSig
     }
+
     shareQueryBuilderSqliteHandle(qb)
     bootstrapModelExecutorPragmas()
   }
+
   return attachWithExistsToQueryBuilder(qb)
 }
 
@@ -560,6 +581,7 @@ export function validateIdentifier(value: unknown, opts: { allowlist?: readonly 
     return { valid: false, reason: 'invalid-shape' }
   if (opts.allowlist && !opts.allowlist.includes(value))
     return { valid: false, reason: 'not-in-allowlist' }
+
   return { valid: true }
 }
 
@@ -583,6 +605,7 @@ export function assertSafeIdentifier(
 ): asserts value is string {
   const result = validateIdentifier(value, opts)
   if (result.valid) return
+
   const ctx = opts.context ? ` in ${opts.context}` : ''
   throw new Error(`[query-builder] Refusing to use ${JSON.stringify(value)} as a SQL identifier${ctx} - ${result.reason}`)
 }
@@ -613,6 +636,7 @@ export function isSafeOperator(op: unknown): op is SafeOperator {
 
 export function assertSafeOperator(op: unknown, context?: string): asserts op is SafeOperator {
   if (isSafeOperator(op)) return
+
   const ctx = context ? ` in ${context}` : ''
   throw new Error(`[query-builder] Refusing to use ${JSON.stringify(op)} as a SQL operator${ctx} - not in the allowed set (${[...SAFE_OPERATORS].join(', ')})`)
 }

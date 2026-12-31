@@ -27,15 +27,19 @@ export default new Middleware({
       throw new HttpError(500, 'The feature middleware needs a feature name: feature:<name>.')
 
     let owner: { type: string, id: string | number } | undefined = request._apiKeyOwner
+
     if (!owner) {
       const user = await authenticatedUser(request)
       if (!user)
         throw new HttpError(401, 'Unauthenticated.')
+
       const billingOwner = (config.saas as { billing?: { owner?: string } } | undefined)?.billing?.owner
+
       if (billingOwner === 'team') {
         const membership = await resolveMembershipForUser(user.id, request)
         if (!membership)
           throw new HttpError(403, 'You must belong to a team to use this.')
+
         owner = { type: 'team', id: membership.teamId }
       }
       else {

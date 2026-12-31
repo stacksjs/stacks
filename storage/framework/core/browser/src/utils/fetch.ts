@@ -35,14 +35,17 @@ let baseURL = '/'
 function appendParam(search: URLSearchParams, key: string, value: unknown): void {
   if (value === undefined || value === null)
     return
+
   if (Array.isArray(value)) {
     for (const v of value) appendParam(search, key, v)
     return
   }
+
   if (typeof value === 'object') {
     search.append(key, JSON.stringify(value))
     return
   }
+
   search.append(key, String(value))
 }
 
@@ -53,11 +56,13 @@ function buildUrl(url: string, params?: Params): string {
   const full = absolute ? url : `${baseURL.replace(/\/$/, '')}/${url.replace(/^\//, '')}`
   if (!params || Object.keys(params).length === 0)
     return full
+
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) appendParam(search, key, value)
   const qs = search.toString()
   if (!qs)
     return full
+
   return full.includes('?') ? `${full}&${qs}` : `${full}?${qs}`
 }
 
@@ -78,10 +83,12 @@ function isAuthTarget(url: string): boolean {
     const referenceOrigin = pageOrigin ?? configuredBaseOrigin
     if (!referenceOrigin)
       return false
+
     try {
       const resolved = new URL(url, referenceOrigin)
       if (pageOrigin && resolved.origin === pageOrigin) return true
       if (configuredBaseOrigin && resolved.origin === configuredBaseOrigin) return true
+
       return false
     }
     catch {
@@ -102,6 +109,7 @@ function isAuthTarget(url: string): boolean {
       return true
     if (configuredBaseOrigin && target.origin === configuredBaseOrigin)
       return true
+
     return false
   }
   catch {
@@ -119,9 +127,11 @@ function readCookieByName(name: string): string | null {
       continue
     if (part.slice(0, separator).trim() !== name)
       continue
+
     const value = part.slice(separator + 1).trim()
     if (!value)
       return null
+
     try {
       return decodeURIComponent(value)
     }
@@ -136,6 +146,7 @@ function readCookieByName(name: string): string | null {
 function readMetaCsrfToken(): string | null {
   if (typeof document === 'undefined' || typeof document.querySelector !== 'function')
     return null
+
   const meta = document.querySelector('meta[name="csrf-token"]')
   const content = meta?.getAttribute('content')?.trim()
   return content || null
@@ -148,13 +159,16 @@ function applyAuthAndCsrf(method: string, url: string, headers?: Headers): Heade
     h.set('Authorization', `Bearer ${token}`)
 
   const isMutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+
   if (isMutating && sameTarget && !h.has(CSRF_COOKIE_NAME) && !h.has('X-XSRF-TOKEN')) {
     const csrfCookie = readCsrfToken()
+
     if (csrfCookie) {
       h.set(CSRF_COOKIE_NAME, csrfCookie)
     }
     else {
       const xsrfCookie = readCookieByName('XSRF-TOKEN')
+
       if (xsrfCookie) {
         h.set('X-XSRF-TOKEN', xsrfCookie)
       }
@@ -176,16 +190,20 @@ async function parseBody(response: Response): Promise<FetchResponse> {
     return null
 
   const contentType = response.headers.get('content-type') ?? ''
+
   if (contentType.includes('application/json')) {
     const text = await response.text()
     if (!text.trim())
       return null
+
     return JSON.parse(text)
   }
+
   if (contentType.startsWith('text/') || contentType.includes('xml'))
     return await response.text()
   if (response.body === null)
     return null
+
   return await response.blob()
 }
 
@@ -210,6 +228,7 @@ async function request(
 
   try {
     const response = await fetch(finalUrl, init)
+
     if (!response.ok) {
       const errorBody = await parseBody(response).catch(() => null)
       const error: Error & { status?: number, data?: unknown } = new Error(`Request failed with status ${response.status}`)
@@ -217,6 +236,7 @@ async function request(
       error.data = errorBody
       throw error
     }
+
     return await parseBody(response)
   }
   finally {

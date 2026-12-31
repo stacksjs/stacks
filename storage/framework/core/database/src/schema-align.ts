@@ -196,11 +196,14 @@ const sqlString = (value: string): string => `'${value.replace(/'/g, '\'\'')}'`
 export function postgresIdentifier(name: string, max = 63): string {
   if (name.length <= max)
     return name
+
   let hash = 2166136261
+
   for (let i = 0; i < name.length; i++) {
     hash ^= name.charCodeAt(i)
     hash = Math.imul(hash, 16777619) >>> 0
   }
+
   const suffix = `_${hash.toString(36).padStart(7, '0').slice(-7)}`
   return name.slice(0, max - suffix.length) + suffix
 }
@@ -209,11 +212,14 @@ export function postgresIdentifier(name: string, max = 63): string {
 function stripSqlComments(sql: string): string {
   let out = ''
   let quote: string | null = null
+
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!
     const next = i + 1 < sql.length ? sql[i + 1] : ''
+
     if (quote) {
       out += ch
+
       if (ch === quote) {
         if (next === quote) {
           out += next
@@ -225,27 +231,34 @@ function stripSqlComments(sql: string): string {
       }
       continue
     }
+
     if (ch === '-' && next === '-') {
       const nl = sql.indexOf('\n', i + 2)
       if (nl === -1) break
+
       out += '\n'
       i = nl
       continue
     }
+
     if (ch === '/' && next === '*') {
       const end = sql.indexOf('*/', i + 2)
       if (end === -1) break
+
       out += ' '
       i = end + 1
       continue
     }
+
     if (ch === '\'' || ch === '"' || ch === '`') {
       quote = ch
       out += ch
       continue
     }
+
     out += ch
   }
+
   return out
 }
 
@@ -256,10 +269,13 @@ function topLevelParts(body: string): string[] {
   let depth = 0
   let current = ''
   let quoted: string | null = null
+
   for (let i = 0; i < clean.length; i++) {
     const char = clean[i]!
+
     if (quoted) {
       current += char
+
       if (char === quoted) {
         if (clean[i + 1] === quoted) {
           current += clean[i + 1]!
@@ -271,22 +287,27 @@ function topLevelParts(body: string): string[] {
       }
       continue
     }
+
     if (char === '\'' || char === '"' || char === '`') {
       quoted = char
       current += char
       continue
     }
+
     if (char === '(')
       depth++
     if (char === ')')
       depth--
+
     if (char === ',' && depth === 0) {
       parts.push(current)
       current = ''
       continue
     }
+
     current += char
   }
+
   parts.push(current)
   return parts.map(part => part.trim()).filter(Boolean)
 }
@@ -301,14 +322,18 @@ export function columnDefinitionsOf(createStatement: string): Map<string, string
   const body = clean.match(/\(([\s\S]*)\)\s*;?\s*$/)?.[1]
   if (!body)
     return definitions
+
   const constraint = /^\s*(?:PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|CONSTRAINT|KEY|INDEX)\b/i
+
   for (const part of topLevelParts(body)) {
     if (constraint.test(part))
       continue
+
     const name = part.match(/^["'`]?(\w+)["'`]?/)?.[1]
     if (name)
       definitions.set(name.toLowerCase(), part)
   }
+
   return definitions
 }
 
@@ -318,12 +343,15 @@ function indexColumnsAndPredicate(statement: string): [string, string, string] |
   const open = /\bON\s+\S+\s*\(/i.exec(clean)
   if (!open)
     return undefined
+
   const start = open.index + open[0].length
   let depth = 1
   let end = start
   let quote: string | null = null
+
   for (; end < clean.length && depth > 0; end++) {
     const ch = clean[end]!
+
     if (quote) {
       if (ch === quote) {
         if (clean[end + 1] === quote)
@@ -333,17 +361,21 @@ function indexColumnsAndPredicate(statement: string): [string, string, string] |
       }
       continue
     }
+
     if (ch === '\'' || ch === '"' || ch === '`') {
       quote = ch
       continue
     }
+
     if (ch === '(')
       depth++
     else if (ch === ')')
       depth--
   }
+
   if (depth > 0)
     return undefined
+
   return [statement, clean.slice(start, end - 1), clean.slice(end).trim()]
 }
 
@@ -355,12 +387,14 @@ export function desiredSchemaFrom(plan: MigrationPlan, statements: readonly stri
 
   const visit = (statement: string): void => {
     const table = /^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?(\w+)["'`]?/i.exec(statement)?.[1]
+
     if (table) {
       creates.set(table.toLowerCase(), statement)
       return
     }
 
     const enumType = /^\s*CREATE\s+TYPE\s+["]?([\w$]+)["]?\s+AS\s+ENUM\s*\(([\s\S]*)\)\s*;?\s*$/i.exec(statement)
+
     if (enumType?.[1]) {
       const labels = [...(enumType[2] ?? '').matchAll(/'((?:[^']|'')*)'/g)].map(m => (m[1] ?? '').replace(/''/g, '\''))
       enums.set(enumType[1].toLowerCase(), labels)
@@ -368,6 +402,7 @@ export function desiredSchemaFrom(plan: MigrationPlan, statements: readonly stri
     }
 
     const guarded = /^\s*DO\s+\$(\w*)\$\s*BEGIN\s+([\s\S]*?);\s*EXCEPTION\b/i.exec(statement)
+
     if (guarded?.[2]) {
       visit(guarded[2])
       return
@@ -375,6 +410,7 @@ export function desiredSchemaFrom(plan: MigrationPlan, statements: readonly stri
 
     const shape = indexShape(statement)
     const key = comparableIndexKey(statement)
+
     if (shape && key) {
       const head = indexColumnsAndPredicate(statement)
       const parts = topLevelParts(head?.[1] ?? '')
@@ -390,12 +426,14 @@ export function desiredSchemaFrom(plan: MigrationPlan, statements: readonly stri
       })
     }
   }
+
   for (const statement of statements) {
     for (const part of sqlStatementsOf(statement.trim().endsWith(';') ? statement : `${statement};`))
       visit(part)
   }
 
   const tables = new Map<string, DesiredColumn[]>()
+
   for (const table of plan.tables) {
     const name = table.table.toLowerCase()
     const definitions = creates.has(name) ? columnDefinitionsOf(creates.get(name)!) : new Map<string, string>()
@@ -423,6 +461,7 @@ function declaredIntegerRank(type: string): number | undefined {
     return INTEGER_RANK.integer
   if (type === 'bigint')
     return INTEGER_RANK.bigint
+
   return undefined
 }
 
@@ -434,6 +473,7 @@ function liveIntegerRank(column: LiveColumn): number | undefined {
 export function comparableDefault(value: string | undefined): string | undefined {
   if (value === undefined || value === null)
     return undefined
+
   let text = String(value).trim()
   if (/^nextval\(/i.test(text))
     return undefined
@@ -441,6 +481,7 @@ export function comparableDefault(value: string | undefined): string | undefined
   // generator's UTC marker are one idea - "the clock" - spelled four ways.
   if (/\bnow\(\)|\b(?:current_timestamp|utc_timestamp|localtimestamp)\b/i.test(text))
     return 'clock'
+
   text = text.replace(/::\s*(?:"[^"]+"|[a-z_]\w*)(?:\s+varying|\s+precision|\s+with(?:out)?\s+time\s+zone)?(?:\[\])?/gi, '')
   while (/^\(.*\)$/s.test(text))
     text = text.slice(1, -1).trim()
@@ -451,9 +492,11 @@ export function comparableDefault(value: string | undefined): string | undefined
 function declaredDefault(column: DesiredColumn): string | undefined {
   if (!column.hasDefault || column.defaultValue === undefined || column.defaultValue === null)
     return undefined
+
   const value = column.defaultValue
   if (value instanceof Date)
     return comparableDefault(value.toISOString())
+
   return comparableDefault(typeof value === 'string' ? value : String(value))
 }
 
@@ -504,6 +547,7 @@ export function planSchemaAlignment(
       })
       continue
     }
+
     for (const label of labels.filter(label => !existing.includes(label))) {
       actions.push({
         kind: 'add-enum-value',
@@ -513,6 +557,7 @@ export function planSchemaAlignment(
         sql: `ALTER TYPE ${quote(type)} ADD VALUE IF NOT EXISTS ${sqlString(label)}`,
       })
     }
+
     const extra = existing.filter(label => !labels.includes(label))
     if (extra.length > 0)
       reports.push({ kind: 'enum', table: type, detail: `enum type ${type} has label(s) the model does not declare: ${extra.join(', ')}` })
@@ -520,12 +565,14 @@ export function planSchemaAlignment(
 
   for (const [table, columns] of desired.tables) {
     const liveColumns = live.tables.get(table)
+
     if (!liveColumns) {
       reports.push({ kind: 'missing-table', table, detail: `table ${table} does not exist - \`buddy migrate\` creates it` })
       continue
     }
 
     const declared = new Set(columns.map(column => column.name))
+
     for (const name of liveColumns.keys()) {
       if (!declared.has(name))
         reports.push({ kind: 'extra-column', table, name, detail: `${table}.${name} exists but no model declares it` })
@@ -533,6 +580,7 @@ export function planSchemaAlignment(
 
     for (const column of columns) {
       const current = liveColumns.get(column.name)
+
       if (!current) {
         if (!column.definition || /\bPRIMARY\s+KEY\b|\bUNIQUE\b/i.test(column.definition)) {
           reports.push({ kind: 'missing-column', table, name: column.name, detail: `${table}.${column.name} is missing and cannot be added in place` })
@@ -542,6 +590,7 @@ export function planSchemaAlignment(
         // tables. Adding it would fail the whole apply on the reference, so
         // the table it points at has to come first.
         const inlineReference = /\bREFERENCES\s+"([^"]+)"/i.exec(column.definition)?.[1]?.toLowerCase()
+
         if (inlineReference && !live.tables.has(inlineReference)) {
           reports.push({
             kind: 'foreign-key',
@@ -575,10 +624,12 @@ export function planSchemaAlignment(
 
       // Types: widen what is lossless, report the rest.
       const liveSql = current.maxLength ? `${current.dataType}(${current.maxLength})` : current.dataType
+
       if (column.type === 'string' || column.type === 'text') {
         const wanted = column.type === 'text' ? undefined : (column.maxLength ?? 255)
         const isVarchar = current.dataType === 'character varying'
         const isText = current.dataType === 'text' || (isVarchar && !current.maxLength)
+
         if (isVarchar && current.maxLength && (wanted === undefined || wanted > current.maxLength)) {
           const to = wanted === undefined ? 'text' : `varchar(${wanted})`
           actions.push({
@@ -602,6 +653,7 @@ export function planSchemaAlignment(
       else if (declaredIntegerRank(column.type) !== undefined && liveIntegerRank(current) !== undefined) {
         const want = declaredIntegerRank(column.type)!
         const have = liveIntegerRank(current)!
+
         if (want > have) {
           if (options.widenIntegers) {
             actions.push({
@@ -626,6 +678,7 @@ export function planSchemaAlignment(
 
       // Relaxing is lossless and opt-in. Tightening needs a data migration.
       const wantNullable = column.isNullable
+
       if (wantNullable !== current.nullable) {
         if (options.relaxConstraints && wantNullable && !column.isPrimaryKey) {
           actions.push({
@@ -658,14 +711,17 @@ export function planSchemaAlignment(
   const claimed = new Set<string>()
   const renames: AlignAction[] = []
   const creates: AlignAction[] = []
+
   for (const index of desired.indexes) {
     const liveColumns = live.tables.get(index.table)
     if (!liveColumns)
       continue
 
     const existing = liveByName.get(index.name)
+
     if (existing) {
       claimed.add(existing.name)
+
       if (existing.table !== index.table || (existing.key && existing.key !== index.key)) {
         reports.push({
           kind: 'index-definition',
@@ -683,6 +739,7 @@ export function planSchemaAlignment(
       && candidate.key === index.key
       && !desiredNames.has(candidate.name)
       && !claimed.has(candidate.name))
+
     if (twins.length > 0) {
       /*
        * Of several identical indexes, rename the one that was this index all
@@ -695,6 +752,7 @@ export function planSchemaAlignment(
        */
       const [twin, ...extra] = [...twins].sort((a, b) => Number(b.name.includes(index.name)) - Number(a.name.includes(index.name)))
       claimed.add(twin!.name)
+
       if (live.names.has(index.name)) {
         reports.push({ kind: 'name-conflict', table: index.table, name: index.name, detail: `cannot rename ${twin!.name} to ${index.name}: that name is taken by another object` })
       }
@@ -707,6 +765,7 @@ export function planSchemaAlignment(
           sql: `ALTER INDEX ${quote(twin!.name)} RENAME TO ${quote(index.name)}`,
         })
       }
+
       for (const duplicate of extra) {
         claimed.add(duplicate.name)
         reports.push({ kind: 'duplicate-index', table: index.table, name: duplicate.name, detail: `${duplicate.name} duplicates ${index.name} - drop it by hand once nothing depends on it` })
@@ -715,6 +774,7 @@ export function planSchemaAlignment(
     }
 
     const missingColumn = index.columns?.find(column => !liveColumns.has(column) && !added.has(`${index.table}.${column}`))
+
     if (missingColumn) {
       reports.push({ kind: 'missing-column', table: index.table, name: missingColumn, detail: `index ${index.name} needs ${index.table}.${missingColumn}, which cannot be added here` })
       continue
@@ -728,6 +788,7 @@ export function planSchemaAlignment(
       detail: `create ${index.unique ? 'unique ' : ''}index ${index.name}`,
       sql: statement,
     }
+
     if (index.unique && index.columns) {
       const columns = index.columns.map(quote).join(', ')
       const where = [
@@ -740,19 +801,23 @@ export function planSchemaAlignment(
         dependsOn: [...index.columns],
       }
     }
+
     creates.push(action)
   }
 
   // Foreign keys.
   const obsolete = new Set<string>()
+
   for (const foreignKey of live.foreignKeys) {
     const columns = desired.tables.get(foreignKey.table)
     const column = columns?.find(value => value.name === foreignKey.column)
     const typeColumn = foreignKey.column.replace(/_id$/, '_type')
     const key = `${foreignKey.table}:${foreignKey.name}`
+
     if (!column || column.references || typeColumn === foreignKey.column
       || !columns?.some(value => value.name === typeColumn) || obsolete.has(key)) continue
     obsolete.add(key)
+
     if (options.relaxConstraints) {
       actions.push({
         kind: 'drop-polymorphic-foreign-key', table: foreignKey.table, name: foreignKey.name,
@@ -763,15 +828,19 @@ export function planSchemaAlignment(
     else reports.push({ kind: 'foreign-key', table: foreignKey.table, name: foreignKey.name,
       detail: `${foreignKey.name} constrains a polymorphic reference to one table; use --relax-constraints to remove it` })
   }
+
   const foreignKeys: AlignAction[] = []
+
   for (const [table, columns] of desired.tables) {
     const liveColumns = live.tables.get(table)
     if (!liveColumns)
       continue
+
     for (const column of columns) {
       const ref = column.references
       if (!ref)
         continue
+
       const refTable = ref.table.toLowerCase()
       const refColumn = ref.column.toLowerCase()
       // An added column carries its REFERENCES inline.
@@ -780,6 +849,7 @@ export function planSchemaAlignment(
 
       const present = live.foreignKeys.find(fk => fk.table === table && fk.column === column.name && fk.refTable === refTable && fk.refColumn === refColumn)
       const conflicts = live.foreignKeys.filter(fk => fk.table === table && fk.column === column.name && (fk.refTable !== refTable || fk.refColumn !== refColumn))
+
       for (const conflict of conflicts) {
         // Keep the intended relationship enforced throughout the repair. When
         // it is missing, the checked add below must land before a later pass
@@ -794,9 +864,11 @@ export function planSchemaAlignment(
         else reports.push({ kind: 'foreign-key', table, name: conflict.name,
           detail: `${conflict.name} references ${conflict.refTable}.${conflict.refColumn} instead of ${refTable}.${refColumn}; removal requires --relax-constraints and an enforced model reference` })
       }
+
       if (present) {
         const wantDelete = foreignKeyAction(ref.onDelete)
         const wantUpdate = foreignKeyAction(ref.onUpdate)
+
         if (present.onDelete !== wantDelete || present.onUpdate !== wantUpdate) {
           reports.push({ kind: 'foreign-key', table, name: present.name, detail: `${present.name} is ON DELETE ${present.onDelete} ON UPDATE ${present.onUpdate}; the model declares ON DELETE ${wantDelete} ON UPDATE ${wantUpdate}` })
         }
@@ -809,10 +881,12 @@ export function planSchemaAlignment(
       }
 
       const name = postgresIdentifier(ref.constraintNames?.[0] ?? `${table}_${column.name}_fkey`)
+
       if (live.names.has(name)) {
         reports.push({ kind: 'name-conflict', table, name, detail: `cannot add the foreign key for ${table}.${column.name} as ${name}: that name is taken` })
         continue
       }
+
       const actionsSql = [
         ref.onDelete ? ` ON DELETE ${foreignKeyAction(ref.onDelete)}` : '',
         ref.onUpdate ? ` ON UPDATE ${foreignKeyAction(ref.onUpdate)}` : '',
@@ -858,6 +932,7 @@ export async function readPostgresAlignSchema(run: AlignSqlRunner): Promise<Live
     const columns = tables.get(text(row, 'table_name').toLowerCase())
     if (!columns)
       continue
+
     const length = Number(row.character_maximum_length)
     columns.set(text(row, 'column_name').toLowerCase(), {
       name: text(row, 'column_name').toLowerCase(),
@@ -870,6 +945,7 @@ export async function readPostgresAlignSchema(run: AlignSqlRunner): Promise<Live
   }
 
   const indexes: LiveIndex[] = []
+
   for (const row of rows(await run(`
     SELECT t.relname AS table_name, i.relname AS index_name, ix.indisunique AS is_unique, ix.indisprimary AS is_primary,
            pg_get_indexdef(ix.indexrelid) AS definition, con.conname AS constraint_name
@@ -893,6 +969,7 @@ export async function readPostgresAlignSchema(run: AlignSqlRunner): Promise<Live
   }
 
   const foreignKeys: LiveForeignKey[] = []
+
   for (const row of rows(await run(`
     SELECT con.conname, cl.relname AS table_name, att.attname AS column_name, rcl.relname AS ref_table, ratt.attname AS ref_column,
            con.confdeltype AS on_delete, con.confupdtype AS on_update
@@ -915,6 +992,7 @@ export async function readPostgresAlignSchema(run: AlignSqlRunner): Promise<Live
   }
 
   const enums = new Map<string, string[]>()
+
   for (const row of rows(await run(`
     SELECT t.typname, e.enumlabel FROM pg_type t
     JOIN pg_enum e ON e.enumtypid = t.oid
@@ -939,11 +1017,13 @@ export async function readPostgresAlignSchema(run: AlignSqlRunner): Promise<Live
 /** Tables with at least one row, among those named. */
 async function populatedTables(run: AlignSqlRunner, tables: readonly string[]): Promise<Set<string>> {
   const populated = new Set<string>()
+
   for (const table of tables) {
     const found = rows(await run(`SELECT 1 AS present FROM ${quote(table)} LIMIT 1`))
     if (found.length > 0)
       populated.add(table)
   }
+
   return populated
 }
 
@@ -978,6 +1058,7 @@ export async function evaluateAlignChecks(plan: AlignmentPlan, run: AlignSqlRunn
       .map(action => `${action.table}.${action.name}`),
   )
   const kept: AlignAction[] = []
+
   for (const action of plan.actions) {
     if (!action.check) {
       kept.push(action)
@@ -989,6 +1070,7 @@ export async function evaluateAlignChecks(plan: AlignmentPlan, run: AlignSqlRunn
     // not run. The apply is one transaction, so an index the data really does
     // violate still fails there and takes nothing with it.
     const unmet = action.check.dependsOn?.filter(column => pending.has(`${action.table}.${column}`)) ?? []
+
     if (unmet.length > 0) {
       plan.reports.push({
         kind: 'unchecked',
@@ -1002,6 +1084,7 @@ export async function evaluateAlignChecks(plan: AlignmentPlan, run: AlignSqlRunn
     // A check on a table this plan widens or extends still reads correctly:
     // neither changes which rows exist or what they hold.
     const count = Number(rows(await run(action.check.sql))[0]?.n ?? 0)
+
     if (count > 0) {
       plan.refused.push({
         ...action,
@@ -1011,8 +1094,10 @@ export async function evaluateAlignChecks(plan: AlignmentPlan, run: AlignSqlRunn
       })
       continue
     }
+
     kept.push(action)
   }
+
   return kept
 }
 
@@ -1064,6 +1149,7 @@ export async function alignSchema(options: {
       familyOfSqlType?: (type: string) => string
       satisfies?: (declared: string, actual: string, dialect?: string) => boolean
     }
+
     if (qb.familyOfDeclared && qb.familyOfSqlType && qb.satisfies) {
       const { familyOfDeclared, familyOfSqlType, satisfies } = qb
       typeSatisfies = (declared, sqlType) => satisfies(familyOfDeclared(declared), familyOfSqlType(sqlType), 'postgres')

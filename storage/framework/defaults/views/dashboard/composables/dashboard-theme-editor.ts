@@ -64,10 +64,12 @@ export function createDashboardThemeDraft(theme?: DashboardTheme, mode: 'new' | 
 export function previewDashboardTheme({ value, initial }: DashboardThemeDraft): DashboardTheme {
   const previewPalette = (side: DashboardThemeSide) => {
     const palette = { ...initial[side] }
+
     for (const key of colorKeys) {
       if (isDashboardThemeColor(value[side][key]))
         palette[key] = value[side][key]
     }
+
     return palette
   }
   return {
@@ -98,6 +100,7 @@ export function dashboardThemeContrastWarnings(theme: DashboardTheme) {
     return DASHBOARD_THEME_CONTRAST_PAIRS.flatMap(([foreground, background]) => {
       if (!isDashboardThemeColor(palette[foreground]) || !isDashboardThemeColor(palette[background]))
         return []
+
       const ratio = dashboardThemeContrastRatio(palette[foreground], palette[background])
       return ratio < DASHBOARD_THEME_MIN_CONTRAST
         ? [{ side, foreground, background, ratio }]
@@ -109,6 +112,7 @@ export function dashboardThemeContrastWarnings(theme: DashboardTheme) {
 export function readDashboardThemeJson(source: string): unknown {
   if (new TextEncoder().encode(source).length > MAX_THEME_FILE_SIZE)
     throw new Error('Use theme JSON smaller than 16 KB.')
+
   try {
     return JSON.parse(source)
   }

@@ -25,10 +25,12 @@ export async function loadExtensionConfig(cwd: string = process.cwd()): Promise<
     const path = resolve(cwd, rel)
     if (!existsSync(path))
       continue
+
     const mod = await import(path)
     const config = (mod.default ?? mod.extension ?? mod.config) as ExtensionConfig | undefined
     if (config)
       return config
   }
+
   return null
 }

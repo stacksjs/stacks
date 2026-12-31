@@ -57,10 +57,12 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
     if (map.has(key))
       map.delete(key)
     map.set(key, value)
+
     while (map.size > maxTrackedKeys) {
       const oldest = map.keys().next().value
       if (oldest === undefined)
         break
+
       map.delete(oldest)
     }
   }
@@ -75,6 +77,7 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
           failuresByIp.set(ip, active)
       }
     }
+
     if (failuresByAccount.size >= maxTrackedKeys) {
       for (const [acct, list] of failuresByAccount.entries()) {
         const active = list.filter(e => e.ts >= cutoff)
@@ -108,6 +111,7 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
       failuresByIp.delete(event.ip)
     const distinctAccounts = new Set(ipFailures.map(e => e.accountId)).size
     const passwordSprayDetected = distinctAccounts >= sprayThreshold
+
     if (passwordSprayDetected) {
       riskScore += 55
       reasons.push(`Password spray detected from IP (${distinctAccounts} distinct accounts targeted in window).`)
@@ -118,6 +122,7 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
       failuresByAccount.delete(event.accountId)
     const distinctIps = new Set(acctFailures.map(e => e.ip)).size
     const credentialStuffingDetected = distinctIps >= stuffingThreshold
+
     if (credentialStuffingDetected) {
       riskScore += 45
       reasons.push(`Distributed credential stuffing detected on account (${distinctIps} distinct IPs failed in window).`)
@@ -125,18 +130,22 @@ export function createCredentialStuffingGuard(options: StuffingGuardOptions = {}
 
     let impossibleTravelDetected = false
     let travelSpeedKmh: number | null = null
+
     if (event.geo) {
       const prev = lastSuccessGeo.get(event.accountId)
+
       if (prev && now >= prev.ts) {
         const distKm = haversineDistanceKm(prev.geo, event.geo)
         const hours = Math.max(0.01, (now - prev.ts) / 3_600_000)
         travelSpeedKmh = Number((distKm / hours).toFixed(1))
+
         if (distKm >= 100 && travelSpeedKmh > maxSpeedKmh) {
           impossibleTravelDetected = true
           riskScore += 60
           reasons.push(`Impossible travel velocity (${travelSpeedKmh} km/h over ${distKm} km).`)
         }
       }
+
       if (event.success && !impossibleTravelDetected) {
         touchAndBound(lastSuccessGeo, event.accountId, { geo: event.geo, ts: now })
       }

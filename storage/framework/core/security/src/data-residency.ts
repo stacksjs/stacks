@@ -36,6 +36,7 @@ function findPiiFields(obj: unknown, prefix = '', depth = 0): string[] {
     return obj.slice(0, 20).flatMap((item, idx) => findPiiFields(item, `${prefix}[${idx}]`, depth + 1))
 
   const found: string[] = []
+
   for (const [key, val] of Object.entries(obj as Record<string, unknown>)) {
     const path = prefix ? `${prefix}.${key}` : key
     if (PII_FIELD_RE.test(key) && val !== null && val !== undefined && val !== '' && val !== '[REDACTED]')
@@ -43,6 +44,7 @@ function findPiiFields(obj: unknown, prefix = '', depth = 0): string[] {
     else if (typeof val === 'object' && val !== null)
       found.push(...findPiiFields(val, path, depth + 1))
   }
+
   return found
 }
 
@@ -52,6 +54,7 @@ export function evaluateDataResidencyExport(input: {
   allowPiiInApprovedRegion?: boolean
   approvedRegions?: string[]
 }): DataResidencyCheckResult {
+
   const region = input.destinationRegion.trim().toLowerCase()
   const allowSet = input.approvedRegions
     ? new Set(input.approvedRegions.map(r => r.trim().toLowerCase()))

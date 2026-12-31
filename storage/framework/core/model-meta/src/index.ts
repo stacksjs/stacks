@@ -61,15 +61,19 @@ function normalizeMorphRelations(declared: unknown): Array<ModelNames | MorphOne
     return [declared as ModelNames]
   if (Array.isArray(declared))
     return declared
+
   if (typeof declared === 'object' && declared !== null) {
     if ('model' in declared)
       return [declared as MorphOne<ModelNames>]
+
     return Object.entries(declared as Record<string, string | MorphOne<ModelNames>>).map(([morphName, value]) => {
       if (typeof value === 'string')
         return { model: value as ModelNames, morphName }
+
       return { ...value, morphName: value?.morphName || morphName }
     })
   }
+
   return []
 }
 
@@ -110,6 +114,7 @@ function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHa
     return [declared as ModelNames]
   if (Array.isArray(declared))
     return declared
+
   if (typeof declared === 'object' && declared !== null) {
     const obj = declared as Record<string, unknown>
     if ('model' in obj || 'target' in obj) {
@@ -118,9 +123,11 @@ function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHa
         model: (obj.model ?? obj.target) as ModelNames,
       } as BaseHasOneThrough<ModelNames>]
     }
+
     return Object.entries(obj).map(([relationName, value]) => {
       if (typeof value === 'string')
         return value as ModelNames
+
       const entry = (value && typeof value === 'object') ? value as Record<string, unknown> : {}
       return {
         ...entry,
@@ -129,12 +136,14 @@ function normalizeThroughRelations(declared: unknown): Array<ModelNames | BaseHa
       } as BaseHasOneThrough<ModelNames>
     })
   }
+
   return []
 }
 
 export function hasRelations(obj: object, key: string): boolean {
   if (obj === null || typeof obj !== 'object')
     return false
+
   return Object.prototype.hasOwnProperty.call(obj, key)
 }
 
@@ -211,6 +220,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
         : morphTo === true
           ? [{}]
           : (typeof morphTo === 'object' && morphTo !== null ? [morphTo] : [])
+
     for (const entry of morphEntries) {
       relationships.push(processMorphTo(entry, model, modelName))
     }
@@ -223,6 +233,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
   // right join shape.
   if (model.morphToMany) {
     const items = Array.isArray(model.morphToMany) ? model.morphToMany : [model.morphToMany]
+
     for (const relationInstance of items) {
       relationships.push(processPolymorphicPivot(relationInstance, model, modelName, 'morphToMany'))
     }
@@ -230,6 +241,7 @@ export async function getRelations(model: Model, modelName: string): Promise<Rel
 
   if (model.morphedByMany) {
     const items = Array.isArray(model.morphedByMany) ? model.morphedByMany : [model.morphedByMany]
+
     for (const relationInstance of items) {
       relationships.push(processPolymorphicPivot(relationInstance, model, modelName, 'morphedByMany'))
     }
@@ -331,6 +343,7 @@ async function loadModels(modelName: string, relationModel: string): Promise<{ m
     throw new Error(`Model not found: ${modelName}`)
 
   let modelRelation: Model
+
   try {
     if (fs.existsSync(modelRelationPath))
       modelRelation = (await import(modelRelationPath)).default as Model
@@ -750,50 +763,63 @@ function extractAttributeRuleMap(code: string, fieldKeys: string[]): Map<string,
 
   while (pos < code.length && depth > 0) {
     const ch = code[pos]
+
     if (ch === '\'' || ch === '"' || ch === '`') {
       const quote = ch
       const startQuote = pos
       pos++
+
       while (pos < code.length) {
         if (code[pos] === '\\') {
           pos += 2
           continue
         }
+
         if (code[pos] === quote) {
           pos++
           break
         }
+
         pos++
       }
+
       if (depth === 1) {
         const afterQuote = code.slice(pos).match(/^\s*:\s*\{/)
+
         if (afterQuote) {
           const key = code.slice(startQuote + 1, pos - 1)
           const blockStart = pos + afterQuote[0].length
           let blockDepth = 1
           let blockPos = blockStart
+
           while (blockPos < code.length && blockDepth > 0) {
             const c = code[blockPos]
+
             if (c === '\'' || c === '"' || c === '`') {
               const q = c
               blockPos++
+
               while (blockPos < code.length) {
                 if (code[blockPos] === '\\') {
                   blockPos += 2
                   continue
                 }
+
                 if (code[blockPos] === q) {
                   blockPos++
                   break
                 }
+
                 blockPos++
               }
               continue
             }
+
             if (c === '{') blockDepth++
             else if (c === '}') blockDepth--
             blockPos++
           }
+
           keyPositions.push({ key, start: blockStart, end: blockPos - 1 })
           pos = blockPos
           continue
@@ -801,50 +827,62 @@ function extractAttributeRuleMap(code: string, fieldKeys: string[]): Map<string,
       }
       continue
     }
+
     if (ch === '/' && code[pos + 1] === '/') {
       while (pos < code.length && code[pos] !== '\n') pos++
       continue
     }
+
     if (ch === '/' && code[pos + 1] === '*') {
       pos += 2
       while (pos < code.length && !(code[pos] === '*' && code[pos + 1] === '/')) pos++
       pos += 2
       continue
     }
+
     if (depth === 1 && /[A-Za-z_$]/.test(ch ?? '')) {
       const identMatch = /^([A-Za-z_$][\w$]*)\s*:\s*\{/.exec(code.slice(pos))
+
       if (identMatch) {
         const key = identMatch[1]!
         const blockStart = pos + identMatch[0].length
         let blockDepth = 1
         let blockPos = blockStart
+
         while (blockPos < code.length && blockDepth > 0) {
           const c = code[blockPos]
+
           if (c === '\'' || c === '"' || c === '`') {
             const q = c
             blockPos++
+
             while (blockPos < code.length) {
               if (code[blockPos] === '\\') {
                 blockPos += 2
                 continue
               }
+
               if (code[blockPos] === q) {
                 blockPos++
                 break
               }
+
               blockPos++
             }
             continue
           }
+
           if (c === '{') blockDepth++
           else if (c === '}') blockDepth--
           blockPos++
         }
+
         keyPositions.push({ key, start: blockStart, end: blockPos - 1 })
         pos = blockPos
         continue
       }
     }
+
     if (ch === '{') depth++
     else if (ch === '}') depth--
     pos++
@@ -871,14 +909,17 @@ export async function extractFields(model: Model, modelFile: string): Promise<Mo
   // result instead of failing the whole migration codegen run.
   const file = Bun.file(modelFile)
   let code = ''
+
   try {
     if (await file.exists()) code = await file.text()
   }
   catch {
     code = ''
   }
+
   const hasAttributesBlock = /\battributes\s*:\s*\{/.test(code)
   const ruleMap = extractAttributeRuleMap(code, fieldKeys)
+
   if (!hasAttributesBlock) {
     const regex = /rule\s*:.*$/gm
     let match: RegExpExecArray | null
@@ -932,36 +973,44 @@ function parseRule(rule: string): FieldArrayElement | null {
   // Strip trailing inline comments (outside quotes) and trailing comma/semicolon
   const raw = schemaMatch[1].trim()
   const entityMatch = /^([A-Za-z_$][\w$]*)\s*\(/.exec(raw)
+
   if (entityMatch) {
     const entity = entityMatch[1]!
     const openIdx = raw.indexOf('(')
     let depth = 0
     let closeIdx = -1
     let inQuote: string | null = null
+
     for (let i = openIdx; i < raw.length; i++) {
       const ch = raw[i]
+
       if (inQuote) {
         if (ch === '\\') {
           i++
           continue
         }
+
         if (ch === inQuote)
           inQuote = null
         continue
       }
+
       if (ch === '\'' || ch === '"' || ch === '`') {
         inQuote = ch
         continue
       }
+
       if (ch === '(') depth++
       else if (ch === ')') {
         depth--
+
         if (depth === 0) {
           closeIdx = i
           break
         }
       }
     }
+
     const inner = closeIdx > openIdx + 1 ? raw.slice(openIdx + 1, closeIdx).trim() : null
     return { entity, charValue: inner || null }
   }
@@ -1043,17 +1092,20 @@ export function formatDate(date: Date | number | string): string {
   const d = typeof date === 'number' ? new Date(date) : typeof date === 'string' ? new Date(utcIfZoneless(date)) : date
   if (!(d instanceof Date) || Number.isNaN(d.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
+
   return d.toISOString().replace('T', ' ').split('.')[0] ?? ''
 }
 
 export function extractDate(date: Date): string {
   if (!(date instanceof Date) || Number.isNaN(date.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
+
   return date.toISOString().split('T')[0] ?? ''
 }
 
 export function toTimestamp(date: Date): number {
   if (!(date instanceof Date) || Number.isNaN(date.getTime()))
     throw new Error(`Invalid date value: ${String(date)}`)
+
   return date.getTime()
 }

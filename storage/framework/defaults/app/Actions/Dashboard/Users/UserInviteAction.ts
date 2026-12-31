@@ -45,6 +45,7 @@ export default new Action({
       return dashboardOperationalError(result.cause, 'The invitation email could not be sent, so no account was created. Check the mail settings and try again.', 'UserInviteAction.deliver', 502)
     if (result.reason === 'stranded')
       return dashboardOperationalError(result.cause, 'The account was created, but the invitation email could not be sent. The person can choose a password with "Forgot password" on the sign-in page.', 'UserInviteAction.cleanup', 500)
+
     return dashboardOperationalError(result.cause, 'The user could not be created.', 'UserInviteAction', 500)
   },
 })

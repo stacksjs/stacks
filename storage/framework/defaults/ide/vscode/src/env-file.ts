@@ -71,10 +71,12 @@ export function findPrivateKey(envFile: string, keysFile: string | undefined, en
     if (keys[name])
       return { name, key: keys[name] as string, from: '.env.keys' }
   }
+
   for (const name of names) {
     if (environment[name])
       return { name, key: environment[name] as string, from: 'environment' }
   }
+
   return undefined
 }
 

@@ -64,6 +64,7 @@ export function throttle<T extends (...args: never[]) => unknown>(fn: T, wait = 
       clearTimeout(timer)
       timer = undefined
     }
+
     inThrottle = false
     pendingArgs = undefined
     pendingThis = undefined

@@ -32,15 +32,18 @@ export function useTimestamp(options: UseTimestampOptions = {}): Ref<number> {
       clearInterval(intervalId)
       intervalId = null
     }
+
     if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(rafId)
       rafId = null
     }
+
     active = false
   }
 
   function start(): void {
     if (active) return
+
     active = true
     update()
 
@@ -48,6 +51,7 @@ export function useTimestamp(options: UseTimestampOptions = {}): Ref<number> {
       if (typeof requestAnimationFrame !== 'undefined') {
         const tick = (): void => {
           if (!active) return
+
           update()
           rafId = requestAnimationFrame(tick)
         }

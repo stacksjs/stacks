@@ -49,8 +49,10 @@ export function buildCycloneDxSbom(pkg: SbomPackageInput, options: { includeDev?
 
   const addDeps = (deps: Record<string, string> | undefined, scope: 'required' | 'optional') => {
     if (!deps) return
+
     for (const [name, rawVer] of Object.entries(deps).sort(([a], [b]) => a.localeCompare(b))) {
       if (seen.has(name)) continue
+
       seen.add(name)
       const version = cleanSemver(rawVer)
       components.push({

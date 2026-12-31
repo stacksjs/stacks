@@ -36,6 +36,7 @@ export async function tryAuthenticateRequest(request: AuthenticableRequest | nul
     const user = await Auth.getUserFromToken(token)
     if (!user)
       return null
+
     Auth.setUser(user)
     request._authenticatedUser = user
     return user

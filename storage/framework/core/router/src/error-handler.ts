@@ -25,11 +25,13 @@ export {
   runWithQueryTracking,
   trackQuery,
 } from './query-tracking'
+
 export type { N1DetectionConfig, N1DetectionMode, N1Violation, ResolvedN1DetectionConfig } from './query-tracking'
 
 registerQueryTracker()
 
 let cachedErrorPageModulePromise: Promise<typeof import('@stacksjs/error-handling/error-page')> | undefined
+
 function getErrorPageModule(): Promise<typeof import('@stacksjs/error-handling/error-page')> {
   return cachedErrorPageModulePromise ??= import('@stacksjs/error-handling/error-page')
 }
@@ -73,10 +75,12 @@ function loadExceptionsModule(): Promise<ExceptionsModuleLike | null> {
       .then((mod) => {
         if (mod && mod.Exceptions && typeof mod.createProblemDetailsResponse === 'function')
           return mod as unknown as ExceptionsModuleLike
+
         return null
       })
       .catch(() => null)
   }
+
   return cachedExceptionsModule
 }
 
@@ -88,18 +92,22 @@ function loadPulseExceptionRecorder(): Promise<PulseExceptionRecorderLike | null
         const pulse = mod?.Pulse as PulseExceptionRecorderLike | undefined
         if (pulse && typeof pulse.recordException === 'function')
           return pulse
+
         return null
       })
       .catch(() => null)
   }
+
   return cachedPulseExceptionRecorder
 }
 
 function extractErrorLocation(error: Error): { file?: string, line?: number } {
   const stack = error.stack
   if (!stack) return {}
+
   for (const rawLine of stack.split('\n').slice(1)) {
     const match = rawLine.match(/\(?([^()\s]+):(\d+):\d+\)?/)
+
     if (match) {
       const lineNum = Number.parseInt(match[2]!, 10)
       return {
@@ -108,15 +116,18 @@ function extractErrorLocation(error: Error): { file?: string, line?: number } {
       }
     }
   }
+
   return {}
 }
 
 async function recordExceptionToPulse(error: Error, shouldReport: boolean): Promise<void> {
   if (!shouldReport)
     return
+
   try {
     const pulse = await loadPulseExceptionRecorder()
     if (!pulse) return
+
     const loc = extractErrorLocation(error)
     pulse.recordException({
       name: error.name || 'Error',
@@ -144,17 +155,20 @@ function resolveStatusFromError(error: Error, explicitStatus?: number, preferErr
     return explicitStatus
   if (errStatus !== undefined)
     return errStatus
+
   return 500
 }
 
 function withErrorHeaders(response: Response, extra?: Record<string, string>): Response {
   const headers = new Headers(response.headers)
+
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
       if (!headers.has(k))
         headers.set(k, v)
     }
   }
+
   applySecurityHeaders(headers)
   return new Response(response.body, {
     status: response.status,
@@ -363,10 +377,13 @@ export function sanitizeData(data: unknown, depth = 0, seen: WeakSet<object> = n
   if (typeof data === 'string') {
     return scrubInlineSecrets(data)
   }
+
   if (!data || typeof data !== 'object' || depth >= MAX_SANITIZE_DEPTH) {
     return data
   }
+
   if (seen.has(data as object)) return CIRCULAR_PLACEHOLDER
+
   seen.add(data as object)
 
   try {
@@ -375,8 +392,10 @@ export function sanitizeData(data: unknown, depth = 0, seen: WeakSet<object> = n
     }
 
     const sanitized: Record<string, unknown> = {}
+
     for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       const lowerKey = key.toLowerCase()
+
       if (SENSITIVE_PATTERNS.some(pattern => lowerKey.includes(pattern))) {
         sanitized[key] = '********'
       }
@@ -390,6 +409,7 @@ export function sanitizeData(data: unknown, depth = 0, seen: WeakSet<object> = n
         sanitized[key] = value
       }
     }
+
     return sanitized
   }
   finally {
@@ -405,9 +425,11 @@ function getRequestBody(request: Request | EnhancedRequest): unknown {
   if (req.jsonBody) {
     return sanitizeData(req.jsonBody)
   }
+
   if (req.formBody) {
     return sanitizeData(req.formBody)
   }
+
   return undefined
 }
 
@@ -419,6 +441,7 @@ async function getUserContext(request: Request | EnhancedRequest): Promise<{ id?
   // Check if user was set by auth middleware. Its columns are the app's,
   // so the ones read here are read only when they are text.
   const authed: { readonly id: number | string, readonly email?: unknown, readonly name?: unknown, readonly username?: unknown } | undefined = req._authenticatedUser
+
   if (authed) {
     const text = (value: unknown): string | undefined => typeof value === 'string' && value !== '' ? value : undefined
     return {
@@ -427,6 +450,7 @@ async function getUserContext(request: Request | EnhancedRequest): Promise<{ id?
       name: text(authed.name) ?? text(authed.username),
     }
   }
+
   return undefined
 }
 
@@ -492,6 +516,7 @@ export async function createErrorResponse(
         { status, headers: getJsonHeaders(errorHeaders) },
       )
     }
+
     const { renderProductionErrorPage } = await getErrorPageModule()
     return new Response(renderProductionErrorPage(status), {
       status,
@@ -507,6 +532,7 @@ export async function createErrorResponse(
     handler.setFramework('Stacks', process.env.STACKS_VERSION || '')
 
     const requestBody = getRequestBody(request)
+
     if (requestBody) {
       const url = new URL(request.url)
       handler.setRequest({
@@ -522,6 +548,7 @@ export async function createErrorResponse(
     }
 
     const userContext = await getUserContext(request)
+
     if (userContext) {
       handler.setUser(userContext)
     }
@@ -547,10 +574,12 @@ export async function createErrorResponse(
       const debug: Record<string, unknown> = {}
       if (options?.handlerPath)
         debug.handler = options.handlerPath
+
       if (isDebugAllowed()) {
         debug.stack = effectiveError.stack?.split('\n').slice(0, 10)
         debug.queries = getRecentQueries().slice(-10)
       }
+
       return new Response(
         buildErrorJson({
           error: effectiveError.name || 'Error',
@@ -571,6 +600,7 @@ export async function createErrorResponse(
   }
   catch (renderError) {
     console.error('[Error Handler] Failed to render error page:', renderError)
+
     if (wantsJson) {
       return new Response(
         buildErrorJson({
@@ -581,6 +611,7 @@ export async function createErrorResponse(
         { status, headers: getJsonHeadersFull(errorHeaders) },
       )
     }
+
     const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     return new Response(`
       <html>
@@ -636,9 +667,11 @@ export async function renderRouterRefusalResponse(
     // `Allow` or `{ message: 'Method Not Allowed', allowed: [...] }`), leaving
     // custom action-authored 405 responses alone unless they match that shape.
     let isRouter405 = Boolean(allowHeader)
+
     if (response.headers.get('content-type')?.includes('json')) {
       try {
         const body = JSON.parse(await response.clone().text()) as Record<string, unknown>
+
         if (Array.isArray(body?.allowed)) {
           allowed = body.allowed.filter((m): m is string => typeof m === 'string' && m.length > 0)
           isRouter405 = true
@@ -651,8 +684,10 @@ export async function renderRouterRefusalResponse(
         // Non-JSON body; rely on Allow header check above.
       }
     }
+
     if (!isRouter405)
       return null
+
     if (allowed.length === 0 && allowHeader)
       allowed = allowHeader.split(',').map(s => s.trim()).filter(Boolean)
     if (!allowHeader && allowed.length > 0)
@@ -669,19 +704,23 @@ export async function renderRouterRefusalResponse(
   err.name = response.status === 405 ? 'Method Not Allowed' : 'Not Found'
   err.status = response.status
   err.statusCode = response.status
+
   if (response.status === 405) {
     err.allowed = allowed
     if (allowHeader)
       err.headers = { Allow: allowHeader }
   }
+
   if (reqId)
     err.requestId = reqId
 
   const mapped = mod.Exceptions.mapError(err)
   const rawReq = request as unknown as Request
+
   for (const cb of renderables) {
     try {
       const rendered = await cb(mapped, rawReq)
+
       if (rendered instanceof Response) {
         const extraHeaders: Record<string, string> = {}
         if (response.status === 405 && allowHeader && !rendered.headers.has('allow'))

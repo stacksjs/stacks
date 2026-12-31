@@ -110,6 +110,7 @@ export function needsFrameworkInstall(projectRoot: string, target: string, runti
     const metaRoot = join(projectRoot, 'node_modules/stacks')
     const installed = JSON.parse(readFileSync(join(metaRoot, 'package.json'), 'utf8')) as { version?: string, dependencies?: Record<string, string> }
     if (installed.version !== target) return true
+
     const projectPath = join(projectRoot, 'package.json')
     const project = existsSync(projectPath) ? JSON.parse(readFileSync(projectPath, 'utf8')) as PkgJson : {}
     const publishedRange = /^[\^~]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/
@@ -121,20 +122,26 @@ export function needsFrameworkInstall(projectRoot: string, target: string, runti
     // Bun can replace the meta-package before a later download fails. Its
     // version alone does not prove the transaction or lockfile completed.
     const lockPath = join(projectRoot, 'bun.lock')
+
     if (existsSync(lockPath)) {
       const lock = Bun.JSONC.parse(readFileSync(lockPath, 'utf8')) as { packages?: Record<string, unknown[]> }
       if (lock.packages?.stacks?.[0] !== `stacks@${target}`) return true
     }
+
     for (const [name, version] of Object.entries(installed.dependencies ?? {})) {
       if (!name.startsWith('@stacksjs/') || version !== target || customResolution(name)) continue
+
       const manifest = JSON.parse(readFileSync(Bun.resolveSync(`${name}/package.json`, metaRoot), 'utf8')) as { version?: string }
       if (manifest.version !== target) return true
     }
+
     if (Object.keys(runtimePins).length) {
       const declared = { ...project.dependencies, ...project.devDependencies }
+
       for (const [name, version] of Object.entries(runtimePins)) {
         const spec = declared[name]
         if (typeof spec !== 'string' || !publishedRange.test(spec) || customResolution(name)) continue
+
         const manifest = JSON.parse(readFileSync(Bun.resolveSync(`${name}/package.json`, projectRoot), 'utf8')) as { version?: string }
         // What the manifest declares, not its base: `^0.2.908` installs the
         // newest 0.2.x, and demanding 0.2.908 exactly failed every upgrade of
@@ -143,6 +150,7 @@ export function needsFrameworkInstall(projectRoot: string, target: string, runti
         if (!Bun.semver.satisfies(installedVersion, spec) || Bun.semver.order(installedVersion, baseVersion(version)) < 0) return true
       }
     }
+
     return false
   }
   catch {
@@ -154,26 +162,34 @@ export function needsFrameworkInstall(projectRoot: string, target: string, runti
 function pantryWorkspaceMetadataState(projectRoot: string): 'native-only' | 'current' | 'stale' {
   try {
     const lock = JSON.parse(readFileSync(join(projectRoot, 'pantry.lock'), 'utf8')) as { workspaces?: Record<string, Record<string, unknown>> }
+
     if (!Object.hasOwn(lock, 'workspaces')) {
       const declared = ['package.json', 'pantry.json', 'pantry.jsonc'].some(name => {
         const file = join(projectRoot, name)
         if (!existsSync(file)) return false
+
         const configuration = Bun.JSONC.parse(readFileSync(file, 'utf8'))
         if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration))
           throw new TypeError(`Invalid workspace configuration: ${name}`)
+
         return Object.hasOwn(configuration, 'workspaces')
       })
       return declared ? 'stale' : 'native-only'
     }
+
     if (!lock.workspaces || typeof lock.workspaces !== 'object' || Array.isArray(lock.workspaces)) return 'stale'
+
     for (const [workspace, recorded] of Object.entries(lock.workspaces)) {
       if (isAbsolute(workspace) || workspace.split(/[\\/]/).includes('..')) return 'stale'
+
       const manifest = JSON.parse(readFileSync(join(projectRoot, workspace, 'package.json'), 'utf8')) as Record<string, unknown>
+
       for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
         const entries = (value: unknown) => Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
         if (JSON.stringify(entries(recorded[field])) !== JSON.stringify(entries(manifest[field]))) return 'stale'
       }
     }
+
     return 'current'
   }
   catch { return 'stale' }
@@ -210,8 +226,10 @@ export function pantryRefreshFailure(failure: { timedOutAfterMs?: number } = {})
 
 export async function refreshPantryWorkspaceMetadata(projectRoot: string, changed: boolean): Promise<void> {
   if (!existsSync(join(projectRoot, 'pantry.lock'))) return
+
   const state = pantryWorkspaceMetadataState(projectRoot)
   if (state === 'native-only' || (!changed && state === 'current')) return
+
   const pantry = pantryExecutable(projectRoot)
   const timeoutMs = pantryRefreshTimeoutMs()
   console.log(`  Refreshing Pantry workspace metadata with \`${PANTRY_REFRESH_COMMAND}\`...`)
@@ -241,6 +259,7 @@ async function updateStandalonePackage(projectRoot: string, options: PackageUpgr
 
   console.log('  Refreshing declared dependencies...\n')
   const result = await runCommand(standalonePackageUpdateCommand(), { cwd: projectRoot })
+
   if (result.isErr) {
     console.error('\n✗ The dependency refresh failed. Resolve the reported error and re-run `buddy update`.\n')
     process.exit(1)
@@ -254,10 +273,12 @@ async function updateStandalonePackage(projectRoot: string, options: PackageUpgr
 export function declaredPins(pkg: PkgJson, names: string[]): Record<string, string> {
   const declared = { ...pkg.devDependencies, ...pkg.dependencies }
   const pins: Record<string, string> = {}
+
   for (const name of names) {
     const spec = declared[name]
     if (typeof spec === 'string' && /^[\^~]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(spec)) pins[name] = baseVersion(spec)
   }
+
   return pins
 }
 
@@ -274,6 +295,7 @@ async function resolveTarget(options: PackageUpgradeOptions, metadata: PackageMe
   const manifest = await metadata.manifest('@stacksjs/actions', version)
   if (manifest?.name !== '@stacksjs/actions' || manifest.version !== version)
     throw new Error(`Could not resolve the frontend dependencies shipped by @stacksjs/actions@${version}.`)
+
   return { version, metaDeps: meta.dependencies ?? {}, runtimePins: await resolveRuntimePins(manifest.dependencies ?? {}, metadata), craftFloor: craftFloor(manifest) }
 }
 
@@ -305,8 +327,10 @@ export function pruneStaleWorkspaceRuntime(projectRoot: string, lock: RuntimeLoc
     try {
       // Skip linked local overrides and linked install directories.
       if (realpathSync(directory) !== directory) return
+
       const manifestPath = join(directory, 'package.json')
       if (!lstatSync(manifestPath).isFile()) return
+
       const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: string, version?: string }
       if (manifest.name === name && manifest.version && Bun.semver.satisfies(manifest.version, '>=0.0.0-0')) return manifest.version
     }
@@ -317,6 +341,7 @@ export function pruneStaleWorkspaceRuntime(projectRoot: string, lock: RuntimeLoc
 
   for (const name of RUNTIME_PACKAGES) {
     if (Object.keys(packages).some(key => key.endsWith(`/${name}`))) continue
+
     const entry = packages[name]
     const version = installedVersion(join(root, 'node_modules', name), name)
     if (!version || !Array.isArray(entry) || entry[0] !== `${name}@${version}` || typeof entry[3] !== 'string' || !entry[3].startsWith('sha')) continue
@@ -324,12 +349,15 @@ export function pruneStaleWorkspaceRuntime(projectRoot: string, lock: RuntimeLoc
     for (const workspace of Object.keys(lock.workspaces ?? {})) {
       const directory = join(workspace, 'node_modules', name)
       if (!workspace || isAbsolute(workspace) || workspace.split(/[\\/]/).includes('..') || workspace.split(/[\\/]/).includes('node_modules')) continue
+
       const nestedVersion = installedVersion(join(root, directory), name)
       if (!nestedVersion || Bun.semver.order(nestedVersion, version) >= 0) continue
+
       rmSync(join(root, directory), { recursive: true, force: true })
       removed.push(directory)
     }
   }
+
   return removed
 }
 
@@ -341,18 +369,22 @@ export async function installOneRuntime(
   const lockPath = join(projectRoot, 'bun.lock')
   if (!existsSync(lockPath))
     return []
+
   const lock = Bun.JSONC.parse(readFileSync(lockPath, 'utf8')) as RuntimeLock
   const split = splitRuntimeFromLock(lock)
+
   if (split.length > 0) {
     const originalLock = readFileSync(lockPath)
     const manifestPath = join(projectRoot, 'package.json')
     const manifest = readFileSync(manifestPath)
+
     try {
       const updated = await run(`bun update ${split.join(' ')} --lockfile-only`, { cwd: projectRoot })
       if (!readFileSync(manifestPath).equals(manifest))
         throw new Error('Updating split STX runtime packages changed the application manifest.')
       if (updated.isErr)
         throw new Error(`Could not update ${split.join(', ')} in bun.lock.`)
+
       const installed = await run('bun install --frozen-lockfile', { cwd: projectRoot })
       if (installed.isErr)
         throw new Error(`Installing the updated runtime failed for ${split.join(', ')}.`)
@@ -398,6 +430,7 @@ const RUNTIME_COHORT = ['@stacksjs/stx', '@stacksjs/components', 'bun-plugin-stx
 export function publishedRuntimePins(dependencies: Record<string, string>): Record<string, string> {
   const exact = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/
   const pins: Record<string, string> = {}
+
   for (const name of RUNTIME_PACKAGES) {
     const version = dependencies[name]
     if (version && exact.test(version))
@@ -406,12 +439,14 @@ export function publishedRuntimePins(dependencies: Record<string, string>): Reco
 
   const floors = RUNTIME_COHORT.map(name => /^\^(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(dependencies[name] ?? '')?.[1])
   const floor = floors[0]
+
   if (floor && floors.every(candidate => candidate === floor)) {
     for (const name of RUNTIME_PACKAGES) {
       if (dependencies[name] === `^${floor}`)
         pins[name] = floor
     }
   }
+
   return pins
 }
 
@@ -460,11 +495,14 @@ async function resolveRuntimePins(dependencies: Record<string, string>, metadata
   const manifest = await metadata.manifest('@stacksjs/stx', version)
   if (manifest?.name !== '@stacksjs/stx' || manifest.version !== version)
     throw new Error(`Could not resolve the runtime dependencies shipped by @stacksjs/stx@${version}.`)
+
   for (const [name, target] of Object.entries(publishedRuntimePins(manifest.dependencies ?? {}))) {
     if (pins[name] && pins[name] !== target)
       throw new Error(`The published framework and STX manifests disagree on ${name}.`)
+
     pins[name] = target
   }
+
   return pins
 }
 
@@ -488,23 +526,28 @@ export function keepsNewerRelease(spec: string, target: string): boolean {
  */
 export function applyRuntimePins(pkg: PkgJson, pins: Record<string, string>, options: { exact?: boolean } = {}): Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }> {
   const changes: Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }> = []
+
   for (const field of ['dependencies', 'devDependencies', 'overrides', 'resolutions'] as const) {
     const declarations = pkg[field]
     if (!declarations || typeof declarations !== 'object' || Array.isArray(declarations))
       continue
+
     for (const [name, target] of Object.entries(pins)) {
       const spec = declarations[name]
       if (typeof spec !== 'string' || !/^[\^~]?\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(spec))
         continue
       if (!options.exact && keepsNewerRelease(spec, target))
         continue
+
       const next = `${/^[\^~]/.test(spec) ? spec[0] : ''}${target}`
       if (next === spec)
         continue
+
       changes.push({ name, from: spec, to: next, ...(field === 'overrides' || field === 'resolutions' ? { field } : {}) })
       declarations[name] = next
     }
   }
+
   return changes
 }
 
@@ -546,26 +589,32 @@ export function dropSuppliedPins(pkg: PkgJson, metaDeps: Record<string, string>)
     // The app may import a part itself, so only what forces its version goes.
     ...RELEASED_WITH[name].map(part => ({ name: part, supplied: metaDeps[name], fields: forced })),
   ])
+
   for (const { name, supplied, fields } of targets) {
     if (!supplied || !plain.test(supplied))
       continue
+
     for (const field of fields) {
       const declarations = pkg[field]
       if (!declarations || typeof declarations !== 'object' || Array.isArray(declarations))
         continue
+
       const spec = declarations[name]
       if (typeof spec !== 'string' || !plain.test(spec))
         continue
+
       if (Bun.semver.order(baseVersion(spec), baseVersion(supplied)) > 0) {
         kept.push({ name, spec })
         continue
       }
+
       changes.push({ name, from: spec, to: `from stacks (${supplied})`, ...(field === 'overrides' || field === 'resolutions' ? { field } : {}), removed: true })
       delete declarations[name]
       if (Object.keys(declarations).length === 0)
         delete pkg[field]
     }
   }
+
   return { changes, kept }
 }
 
@@ -586,11 +635,13 @@ export function craftFloor(manifest: { peerDependencies?: Record<string, string>
 /** Every Craft package the app declares directly or in a flat installer rule. */
 export function declaredCraftPackages(pkg: PkgJson): string[] {
   const names = new Set<string>()
+
   for (const field of ['dependencies', 'devDependencies', 'overrides', 'resolutions'] as const) {
     const declarations = pkg[field]
     if (declarations && typeof declarations === 'object' && !Array.isArray(declarations))
       Object.keys(declarations).filter(isCraftPackage).forEach(name => names.add(name))
   }
+
   return [...names].sort()
 }
 
@@ -607,11 +658,13 @@ export async function resolveCraftPins(pkg: PkgJson, floor: string | undefined, 
 async function resolveCraftVersions(pkg: PkgJson, floor: string | undefined, metadata: PackageMetadata): Promise<Record<string, string>> {
   const pins: Record<string, string> = {}
   if (!floor) return pins
+
   for (const name of declaredCraftPackages(pkg)) {
     const manifest = await metadata.manifest(name, floor)
     if (manifest?.name === name && manifest.version === floor) pins[name] = floor
     else console.warn(`  ${name}@${floor} is not published; leaving ${name} as declared.`)
   }
+
   return pins
 }
 
@@ -624,20 +677,24 @@ async function resolveCraftVersions(pkg: PkgJson, floor: string | undefined, met
  */
 export function applyCraftFloor(pkg: PkgJson, pins: Record<string, string>): Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }> {
   const changes: Array<{ name: string, from: string, to: string, field?: 'overrides' | 'resolutions' }> = []
+
   for (const field of ['dependencies', 'devDependencies', 'overrides', 'resolutions'] as const) {
     const declarations = pkg[field]
     if (!declarations || typeof declarations !== 'object' || Array.isArray(declarations))
       continue
+
     for (const [name, floor] of Object.entries(pins)) {
       const spec = declarations[name]
       const match = typeof spec === 'string' ? /^(\^|~|>=\s*)?(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(spec) : null
       if (!match || Bun.semver.order(match[2]!, floor) >= 0)
         continue
+
       const next = `${(match[1] ?? '').replace(/\s+/, '')}${floor}`
       changes.push({ name, from: spec as string, to: next, ...(field === 'overrides' || field === 'resolutions' ? { field } : {}) })
       declarations[name] = next
     }
   }
+
   return changes
 }
 
@@ -645,6 +702,7 @@ export function applyCraftFloor(pkg: PkgJson, pins: Record<string, string>): Arr
 export function lockfileVersion(projectRoot: string): number | null {
   const path = join(projectRoot, 'bun.lock')
   if (!existsSync(path)) return null
+
   const match = /"lockfileVersion"\s*:\s*(\d+)/.exec(readFileSync(path, 'utf8'))
   return match ? Number(match[1]) : null
 }
@@ -661,12 +719,14 @@ export function lockfileVersion(projectRoot: string): number | null {
 export function lockfileOnlyAddCommands(pkg: PkgJson, names: Iterable<string>): string[] {
   const wanted = new Set(names)
   const commands: string[] = []
+
   for (const [field, flag] of [['dependencies', ''], ['devDependencies', ' --dev']] as const) {
     const specs = Object.entries(pkg[field] ?? {})
       .filter(([name, spec]) => wanted.has(name) && /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(spec) && /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/.test(name))
       .map(([name, spec]) => `${name}@${spec}`)
     if (specs.length) commands.push(`bun add --exact --lockfile-only${flag} ${specs.join(' ')}`)
   }
+
   return commands
 }
 
@@ -708,6 +768,7 @@ export function planPackageInstall(
     || Boolean(options.force && !options.restarted)
 
   const lockBefore = lockfileVersion(projectRoot)
+
   if (frameworkNeedsUpdate) {
     const lockfileCommands = lockBefore !== null
       ? lockfileOnlyAddCommands(pkg, changes.filter(change => !change.field && !lockstep.has(change.name)).map(change => change.name))
@@ -722,6 +783,7 @@ export function planPackageInstall(
   const targetedNames = new Set<string>(
     changes.filter(change => !change.field && !lockstep.has(change.name)).map(change => change.name),
   )
+
   for (const [name, version] of Object.entries(installedPins)) {
     if (!targetedNames.has(name) && needsFrameworkInstall(projectRoot, target, { [name]: version }))
       targetedNames.add(name)
@@ -775,10 +837,12 @@ export function isDowngrade(from: string, to: string): boolean {
  */
 export function lockstepPackages(metaDeps: Record<string, string>, target: string): Set<string> {
   const lockstep = new Set<string>(['stacks'])
+
   for (const [name, range] of Object.entries(metaDeps)) {
     if (name.startsWith('@stacksjs/') && baseVersion(range) === target)
       lockstep.add(name)
   }
+
   return lockstep
 }
 
@@ -803,6 +867,7 @@ export function applyBumps(pkg: PkgJson, target: string, lockstep: Set<string>):
       // Preserve the range operator the app already uses; default to caret.
       const prefix = /^[\^~]/.test(spec) ? spec[0] : (/^\d/.test(spec) ? '' : '^')
       const next = `${prefix}${target}`
+
       if (spec !== next) {
         changes.push({ name, from: spec, to: next })
         deps[name] = next
@@ -822,9 +887,11 @@ export function applyBumps(pkg: PkgJson, target: string, lockstep: Set<string>):
     for (const [name, spec] of Object.entries(rules)) {
       if (!lockstep.has(name) || typeof spec !== 'string' || !/^[\^~]?\d/.test(spec))
         continue
+
       const next = resolveManifestSpec(name, spec, target)
       if (!next)
         continue
+
       changes.push({ name, from: spec, to: next, field })
       rules[name] = next
     }
@@ -841,6 +908,7 @@ export function applyBumps(pkg: PkgJson, target: string, lockstep: Set<string>):
  */
 export async function upgradeStacksPackages(projectRoot: string, options: PackageUpgradeOptions): Promise<void> {
   const pkgPath = join(projectRoot, 'package.json')
+
   if (!existsSync(pkgPath)) {
     console.error('No package.json found - nothing to upgrade.')
     process.exit(1)
@@ -848,10 +916,12 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
 
   if (options.from)
     return upgradeFromLocalSource(projectRoot, { ...options, from: options.from })
+
   if (readLocalSourceRecord(projectRoot)) {
     // A registry upgrade starts from the registry: put back what `--from` replaced.
     if (options.dryRun)
       return previewRegistryReturn(projectRoot)
+
     try {
       await returnToRegistryPackages(projectRoot)
     }
@@ -934,6 +1004,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   }
 
   const vendoredForwards = manifestChanges.filter(change => !backwards(change))
+
   if (vendoredForwards.length > 0) {
     console.log(`  Vendored manifests under storage/framework (${vendoredForwards.length}):`)
     const width = Math.max(...vendoredForwards.map(c => c.name.length))
@@ -959,6 +1030,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
             `  Wait for a framework release that declares these versions or newer, or re-run with --allow-downgrade to accept them.`,
             `  Checking for one: \`npm view stacks versions\`, then \`buddy upgrade --version <version> --dry-run\`.\n`,
           ]
+
       if (options.dryRun) {
         console.log(`  A real run refuses this upgrade unless --allow-downgrade is passed.`)
         console.log(advice.join('\n'))
@@ -984,6 +1056,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
     // about to rewrite hundreds. The comparison is against the version
     // installed right now, because the target is not on disk yet.
     const pending = measureDefaultsDrift(projectRoot)
+
     if (pending && pending.length > 0) {
       const installed = installedDefaultsVersion(projectRoot)
       console.log(`  Managed project files, against the installed @stacksjs/defaults${installed ? ` (${installed})` : ''}:`)
@@ -1011,6 +1084,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
 
   function failInstall(message: string): never {
     const failedRestores: string[] = []
+
     for (const { path, contents } of originalInputs) {
       try {
         if (contents === null) rmSync(path, { force: true })
@@ -1018,6 +1092,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
       }
       catch { failedRestores.push(relative(projectRoot, path)) }
     }
+
     const recovery = failedRestores.length
       ? `Could not restore: ${failedRestores.join(', ')}. Restore these files before reinstalling.`
       : 'Restored the package manifests and Bun lockfiles.'
@@ -1026,6 +1101,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   }
 
   if (manifestChanges.length > 0) reconcileVendoredManifests(projectRoot, target, { context: manifestContext })
+
   if (changes.length > 0 || projectManifestChanges.length > 0) {
     // Preserve trailing newline convention of the original file.
     const trailing = raw.endsWith('\n') ? '\n' : ''
@@ -1054,17 +1130,21 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
       manifestChangesCount: manifestChanges.length,
       projectManifestChangesCount: projectManifestChanges.length,
     })
+
     if (installPlan.lockfileCommands.length > 0 || installPlan.installCommand) {
       console.log('  Installing…\n')
       const lockBefore = lockfileVersion(projectRoot)
+
       for (const command of installPlan.lockfileCommands) {
         const added = await runCommand(command, { cwd: projectRoot })
         if (added.isErr) failInstall(`\`${command}\` failed.`)
       }
+
       if (installPlan.installCommand) {
         const result = await runCommand(installPlan.installCommand, { cwd: projectRoot })
         if (result.isErr) failInstall('The install step failed.')
       }
+
       const lockAfter = lockfileVersion(projectRoot)
       if (lockBefore !== null && lockAfter !== null && lockAfter !== lockBefore)
         console.warn(`  bun.lock moved from lockfileVersion ${lockBefore} to ${lockAfter}. If CI or the server runs an older Bun, restore it (\`git checkout bun.lock\`) and re-resolve only the changed packages with \`bun add --exact --lockfile-only <package>@<version>\`.`)
@@ -1072,6 +1152,7 @@ export async function upgradeStacksPackages(projectRoot: string, options: Packag
   }
 
   const installed = installedStacksVersion(projectRoot)
+
   if (installed !== target) {
     console.error(`\n✗ Requested stacks@${target}, but the installed package reports ${installed ?? 'no readable version'}. The installed files are retained for diagnosis; managed defaults were not synchronized.\n`)
     process.exit(1)
@@ -1122,16 +1203,19 @@ async function upgradeFromLocalSource(projectRoot: string, options: PackageUpgra
   if (options.restarted) {
     const record = readLocalSourceRecord(projectRoot)
     const installed = installedStacksVersion(projectRoot)
+
     if (!record || installed !== record.version) {
       console.error(`\n✗ The local Stacks source is not what is installed (stacks ${installed ?? 'missing'}). Run \`buddy upgrade --from ${options.from}\` again.\n`)
       process.exit(1)
     }
+
     await syncInstalledProject(projectRoot, { frameworkMoved: true, manifestsChanged: Boolean(options.changedBeforeRestart), force: options.force })
     console.log(`\n✔ Running stacks ${record.version} from ${record.checkout} at ${record.revision.slice(0, 12)}. \`buddy upgrade\` returns to the published packages.\n`)
     return
   }
 
   let source: LocalSource
+
   try {
     source = resolveLocalSource(options.from, projectRoot)
   }
@@ -1139,10 +1223,12 @@ async function upgradeFromLocalSource(projectRoot: string, options: PackageUpgra
     console.error(`\n✗ ${(error as Error).message}\n`)
     process.exit(1)
   }
+
   if (options.dryRun)
     return previewLocalSourceUpgrade(projectRoot, source)
 
   console.log(`\n  Upgrading the Stacks framework from the local checkout ${source.checkout}`)
+
   try {
     await applyLocalSourceUpgrade(projectRoot, source)
   }
@@ -1150,10 +1236,12 @@ async function upgradeFromLocalSource(projectRoot: string, options: PackageUpgra
     console.error(`\n✗ ${(error as Error).message}\n`)
     process.exit(1)
   }
+
   if (options.noPostinstall) {
     console.log('  --no-postinstall: the project files the installed defaults own were not synchronized.\n')
     return
   }
+
   await continueWithInstalledActions(projectRoot, source.version, [...buddyOptionArgs({ from: source.checkout, force: options.force }), '--__restarted', '--__upgrade-changed'])
 }
 
@@ -1249,6 +1337,7 @@ catch (error) {
   process.exit(1)
 }
 `
+
   try {
     const child = Bun.spawn({
       cmd: ['bun', '-e', entrypoint],
@@ -1281,6 +1370,7 @@ function reportRouteActions(projectRoot: string, dryRun: boolean): number {
     console.log(`  ${dryRun ? 'Would remove' : 'Removed'} ${route.file}:${route.line}, the scaffold route to ${route.action}: removed in ${route.removedIn}, ${route.reason}`)
 
   const dangling = findDanglingRouteActions(projectRoot)
+
   if (dangling.length > 0) {
     console.warn(`\n  ${dangling.length} route${dangling.length === 1 ? '' : 's'} name${dangling.length === 1 ? 's' : ''} an action this version does not ship. Point ${dangling.length === 1 ? 'it' : 'them'} at an action that exists, or delete ${dangling.length === 1 ? 'it' : 'them'}:`)
     for (const line of describeDanglingRouteActions(dangling).split('\n'))
@@ -1416,6 +1506,7 @@ export function resolveManifestSpec(
     const declared = context.metaDeps[name]
     if (!declared)
       return null
+
     return baseVersion(declared) === baseVersion(spec) ? null : declared
   }
 
@@ -1448,6 +1539,7 @@ export function workspaceMembers(projectRoot: string): Set<string> {
   const members = new Set<string>()
 
   let patterns: string[] = []
+
   try {
     const root = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf-8')) as { workspaces?: string[] | { packages?: string[] } }
     const declared = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages
@@ -1469,6 +1561,7 @@ export function workspaceMembers(projectRoot: string): Set<string> {
     for (const file of manifestsFor(pattern)) {
       if (excluded.has(file))
         continue
+
       try {
         const name = (JSON.parse(readFileSync(join(projectRoot, file), 'utf-8')) as { name?: unknown }).name
         if (typeof name === 'string' && name)
@@ -1518,6 +1611,7 @@ export function reconcileVendoredManifests(
 
   const walk = (dir: string): void => {
     let entries: string[]
+
     try {
       entries = readdirSync(dir)
     }
@@ -1533,6 +1627,7 @@ export function reconcileVendoredManifests(
 
       const full = join(dir, entry)
       let stat
+
       try {
         stat = lstatSync(full)
       }
@@ -1552,6 +1647,7 @@ export function reconcileVendoredManifests(
         continue
 
       let raw: string
+
       try {
         raw = readFileSync(full, 'utf-8')
       }
@@ -1560,6 +1656,7 @@ export function reconcileVendoredManifests(
       }
 
       let pkg: PkgJson
+
       try {
         pkg = JSON.parse(raw) as PkgJson
       }
@@ -1570,6 +1667,7 @@ export function reconcileVendoredManifests(
       }
 
       let touched = false
+
       for (const field of ['dependencies', 'devDependencies'] as const) {
         const deps = pkg[field]
         if (!deps)

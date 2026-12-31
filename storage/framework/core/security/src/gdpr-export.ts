@@ -43,6 +43,7 @@ export function redactSensitiveFields(
   const visited = seen ?? new WeakSet<object>()
   if (visited.has(value))
     return '[REDACTED_CIRCULAR]'
+
   visited.add(value)
 
   if (Array.isArray(value))
@@ -50,11 +51,14 @@ export function redactSensitiveFields(
 
   const extra = new Set((options.extraSensitiveKeys ?? []).map(k => k.toLowerCase()))
   const out: Record<string, unknown> = {}
+
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     if (DEFAULT_REDACTED_PATTERN.test(key) || extra.has(key.toLowerCase()))
       continue
+
     out[key] = redactSensitiveFields(val, options, depth + 1, visited)
   }
+
   return out
 }
 

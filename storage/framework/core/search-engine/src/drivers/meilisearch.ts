@@ -13,6 +13,7 @@ import { guardedHealth } from '../health'
 // The constructor is resolved lazily so merely importing this module (e.g.
 // as the default driver) never hard-requires the package.
 let MeilisearchCtor: typeof import('meilisearch').Meilisearch | undefined
+
 try {
   ({ Meilisearch: MeilisearchCtor } = await import('meilisearch'))
 }
@@ -87,10 +88,12 @@ function meiliGeo(geo: ResolvedGeo): { filters: string[], sort?: string } {
   const filters: string[] = []
   if (geo.near && geo.radiusKm)
     filters.push(`_geoRadius(${geo.near.lat}, ${geo.near.lng}, ${Math.round(geo.radiusKm * 1000)})`)
+
   if (geo.box) {
     const [south, west, north, east] = geo.box
     filters.push(`_geoBoundingBox([${north}, ${east}], [${south}, ${west}])`)
   }
+
   const sort = geo.sort && geo.near ? `_geoPoint(${geo.near.lat}, ${geo.near.lng}):${geo.sort}` : undefined
   return { filters, sort }
 }
@@ -127,6 +130,7 @@ function meiliSearchRequest(params: SearchEngineSearchParams): { query: string, 
 function withGeoDistance<R extends { hits: Array<Record<string, unknown>> }>(result: R, geo: ResolvedGeo | undefined): R {
   if (!geo?.sort)
     return result
+
   return {
     ...result,
     hits: result.hits.map((hit) => {
@@ -179,6 +183,7 @@ async function multiSearch(
   }
   catch (error) {
     if ((error as Error)?.name === 'AbortError') throw error
+
     const status = (error as { response?: { status?: number } })?.response?.status
     const message = (error as Error)?.message ?? String(error)
     return { results: built.map(b => ({ index: b.index, error: { message, ...(status ? { status } : {}) } })) }
@@ -218,12 +223,14 @@ function meiliKeyInfo(key: { uid: string, key?: string, description?: string | n
 async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
   if (!Array.isArray(options?.indexes) || options.indexes.length === 0)
     throw new TypeError('[search/meilisearch] createSearchKey needs the `indexes` the key may search')
+
   const key = await client().createKey({
     description: options.description ?? 'Search-only key',
     actions: (options.actions ?? ['search']) as never,
     indexes: options.indexes,
     expiresAt: options.expiresAt ?? null,
   } as never)
+
   return { ...meiliKeyInfo(key as never), value: (key as { key: string }).key }
 }
 
@@ -234,6 +241,7 @@ async function createSearchKey(options: SearchKeyOptions): Promise<SearchKey> {
 async function createScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
   if (!options.parentKeyId)
     throw new TypeError('[search/meilisearch] a tenant token names its parent key: pass `parentKeyId` (the uid `createSearchKey` returned as `id`)')
+
   if (options.limitMultiSearches !== undefined)
     unsupportedFeature('meilisearch', '`limitMultiSearches` on a tenant token', 'Meilisearch has no such restriction.')
   const filter = convertToFilter(options.filter)
@@ -272,14 +280,17 @@ async function addDocument(indexName: string, params: Record<string, unknown>): 
  */
 async function addDocuments(indexName: string, params: Record<string, unknown>[]): Promise<EnqueuedTask> {
   const MAX_BATCH = 1000
+
   if (!Array.isArray(params)) {
     throw new TypeError('[search/meilisearch] addDocuments requires an array of documents')
   }
+
   if (params.length <= MAX_BATCH) {
     return await client().index(indexName).addDocuments(params)
   }
 
   let firstTask: EnqueuedTask | undefined
+
   for (let i = 0; i < params.length; i += MAX_BATCH) {
     const chunk = params.slice(i, i + MAX_BATCH)
     const task = await client().index(indexName).addDocuments(chunk)
@@ -309,6 +320,7 @@ async function createIndex(name: string, options?: CreateIndexOptions): Promise<
   const task = await client().createIndex(name, indexOptions)
 
   let declared: Settings = {}
+
   if (schema) {
     validateSearchSchema(name, schema)
     const mapped = settingsFromSchema(schema, '_geo')
@@ -338,19 +350,23 @@ async function updateDocument(indexName: string, params: DocumentOptions): Promi
 
 async function updateDocuments(indexName: string, params: DocumentOptions[]): Promise<EnqueuedTask> {
   const MAX_BATCH = 1000
+
   if (!Array.isArray(params)) {
     throw new TypeError('[search/meilisearch] updateDocuments requires an array of documents')
   }
+
   if (params.length <= MAX_BATCH) {
     return await client().index(indexName).updateDocuments(params)
   }
 
   let firstTask: EnqueuedTask | undefined
+
   for (let i = 0; i < params.length; i += MAX_BATCH) {
     const chunk = params.slice(i, i + MAX_BATCH)
     const task = await client().index(indexName).updateDocuments(chunk)
     if (!firstTask) firstTask = task
   }
+
   return firstTask!
 }
 
@@ -565,10 +581,12 @@ function convertToFilter(filter: SearchFilter | undefined): string | Array<strin
     throw new TypeError(`[search/meilisearch] Unsupported filter: ${JSON.stringify(filter)}`)
 
   const clauses: string[] = []
+
   for (const [field, value] of Object.entries(filter)) {
     assertSafeField('meilisearch', field)
     if (value === undefined)
       continue
+
     if (value === null)
       clauses.push(`${field} IS NULL`)
     else if (Array.isArray(value))

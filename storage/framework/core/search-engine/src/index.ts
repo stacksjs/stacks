@@ -11,6 +11,7 @@ function importDriverModule(driver: string | undefined) {
   if (driver === 'database') return import('./drivers/database.ts')
   if (driver === 'collection') return import('./drivers/collection.ts')
   if (driver === 'null') return import('./drivers/null.ts')
+
   return import('./drivers/meilisearch.ts')
 }
 
@@ -50,11 +51,13 @@ export async function setSearchEngineDriver(driver: SearchDriver | SearchEngineD
     overrideDriver = undefined
     return
   }
+
   if (typeof driver === 'string') {
     const mod = await importDriverModule(driver)
     overrideDriver = mod.default
     return
   }
+
   overrideDriver = driver
 }
 
@@ -97,6 +100,7 @@ export function useSearchEngine(): SearchEngineDriver {
         // early "succeeded" having done nothing.
         if (typeof member !== 'function')
           throw new TypeError(`The ${searchEngine.driver ?? 'configured'} search engine driver has no method "${prop}"`)
+
         return member.apply(target, args)
       })
     },
@@ -106,6 +110,7 @@ export function useSearchEngine(): SearchEngineDriver {
 /** Resolves once the configured driver is loaded and bound. */
 export function searchEngineReady(): Promise<SearchEngineDriver> {
   if (overrideDriver) return Promise.resolve(overrideDriver)
+
   return driverReady.then(driver => overrideDriver ?? driver)
 }
 
