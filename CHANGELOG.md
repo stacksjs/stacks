@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.46...v0.76.47)
+
+## ⚡ Performance Improvements
+
+- **desktop**: support macOS per-route bundles, bump craft-native ([4de865b](https://github.com/stacksjs/stacks/commit/4de865b)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.45...v0.76.46)
 
 ## ✨ Features
