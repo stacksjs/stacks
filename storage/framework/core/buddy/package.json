@@ -159,7 +159,7 @@
     "@stacksjs/socials": "0.76.47",
     "@stacksjs/storage": "0.76.47",
     "@stacksjs/strings": "0.76.47",
-    "@stacksjs/stx": "^0.2.1108",
+    "@stacksjs/stx": "^0.2.1111",
     "@stacksjs/testing": "0.76.47",
     "@stacksjs/tinker": "0.76.47",
     "@stacksjs/tlsx": "^0.13.20",
@@ -172,7 +172,7 @@
     "@stacksjs/waf": "0.76.47",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "bun-plugin-stx": "^0.2.1108",
+    "bun-plugin-stx": "^0.2.1111",
     "ts-pantry": "^0.11.239"
   },
   "devDependencies": {
