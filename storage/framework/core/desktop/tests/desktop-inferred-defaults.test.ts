@@ -9,7 +9,9 @@ import {
   inferDesktopProjectDefaults,
   loadMacosDesktop,
   loadWebviewDesktop,
+  MACOS_TRANSPARENT_TRAFFIC_LIGHTS,
   macosScreens,
+  renderHostConfig,
   resolveMacosDesktop,
   resolveWebviewDesktop,
   validateMacosDesktop,
@@ -21,11 +23,13 @@ const tempDirs: string[] = []
 function makeProject(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'stacks-desktop-inferred-'))
   tempDirs.push(dir)
+
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(dir, rel)
     mkdirSync(join(abs, '..'), { recursive: true })
     writeFileSync(abs, content)
   }
+
   return dir
 }
 
@@ -178,5 +182,73 @@ describe('inferred desktop defaults', () => {
     expect(webview!.appName).toBe('StatusHQ')
     expect(webview!.appId).toBe('org.statushq.desktop')
     expect(validateWebviewDesktop(webview!)).toEqual([])
+  })
+
+  test('Pass 2 infers transparent titlebar, trafficLights, env updates, conventional assets, Assets.car CFBundleIconName, and webview agent/category', () => {
+    const root = makeProject({
+      'package.json': JSON.stringify({
+        name: 'projectshq',
+        version: '1.4.0-rc.2',
+        homepage: 'https://projectshq.org',
+      }),
+      'resources/desktop/icon.png': 'png',
+      'resources/desktop/sidebar/icon.png': 'png',
+      'resources/desktop/launch-lockup.png': 'png',
+      'resources/desktop/Assets.car': 'car',
+      'resources/native/desktop/Main.stx': '<template />',
+      'resources/native/desktop/Settings.stx': '<template />',
+      'app/Desktop/Agent.ts': 'export default () => new Response("ok")',
+    })
+
+    const inferred = inferDesktopProjectDefaults(root, {
+      APP_NAME: 'ProjectsHQ',
+      GITHUB_RUN_NUMBER: '94',
+      DESKTOP_UPDATE_PUBLIC_KEY: 'ed25519-public:MCowBQYDK2VwAyEAfChxXHa_8XKS6tCGOYfywF6NHsYDsTnW-npqeu6QJvc',
+      DESKTOP_UPDATE_FEED_URL: 'https://projectshq.org/releases/macos/latest.json',
+      DESKTOP_UPDATE_CHANNEL: 'rc',
+    })
+
+    const shared: DesktopConfig = {
+      category: 'public.app-category.developer-tools',
+      macos: {},
+      webview: {},
+    }
+
+    const macos = resolveMacosDesktop(shared.macos!, '1.4.0', { shared, inferred })
+    expect(validateMacosDesktop(macos)).toEqual([])
+    expect(macos.version).toBe('1.4.0')
+    expect(macos.buildNumber).toBe('94')
+    expect(macos.category).toBe('public.app-category.developer-tools')
+    expect(macos.window).toEqual({
+      titlebarStyle: 'transparent',
+      trafficLights: MACOS_TRANSPARENT_TRAFFIC_LIGHTS,
+    })
+    expect(macos.assets).toEqual({
+      'sidebar': 'resources/desktop/sidebar',
+      'launch-lockup.png': 'resources/desktop/launch-lockup.png',
+      'Assets.car': 'resources/desktop/Assets.car',
+    })
+    expect(macos.infoPlist?.CFBundleIconName).toBe('AppIcon')
+    expect(macos.updates).toEqual({
+      feedUrl: 'https://projectshq.org/releases/macos/latest.json',
+      publicKeys: { primary: 'ed25519-public:MCowBQYDK2VwAyEAfChxXHa_8XKS6tCGOYfywF6NHsYDsTnW-npqeu6QJvc' },
+      channel: 'rc',
+    })
+    const hostCfg = JSON.parse(renderHostConfig(macos, 'developer-id')) as Record<string, unknown>
+    expect(hostCfg.titlebarStyle).toBe('transparent')
+    expect(hostCfg.trafficLights).toEqual([18, 18])
+
+    // Explicit standard titlebar suppresses inferred transparent trafficLights.
+    const standard = resolveMacosDesktop({ window: { titlebarStyle: 'standard' } }, '1.4.0', { shared, inferred })
+    expect(standard.window).toEqual({ titlebarStyle: 'standard' })
+    expect(JSON.parse(renderHostConfig(standard)).trafficLights).toBeUndefined()
+
+    const webview = resolveWebviewDesktop(shared.webview!, '1.4.0', {}, { shared, inferred })
+    expect(validateWebviewDesktop(webview)).toEqual([])
+    expect(webview.agent.entry).toBe('app/Desktop/Agent.ts')
+    expect(webview.macos?.bundleId).toBe('org.projectshq.desktop')
+    expect(webview.macos?.category).toBe('public.app-category.developer-tools')
+    expect(webview.updates?.feedUrl).toBe('https://projectshq.org/releases/macos/latest.json')
+    expect(webview.updates?.channel).toBe('rc')
   })
 })

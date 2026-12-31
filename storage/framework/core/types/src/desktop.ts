@@ -33,6 +33,8 @@ export interface DesktopConfig {
   bundleId?: string
   /** Shared Apple Developer team ID inherited by `macos.teamId` and `webview.appStore.teamId` (falls back to `APPLE_TEAM_ID`). */
   teamId?: string
+  /** Shared macOS LSApplicationCategoryType inherited by `macos.category` and `webview.macos.category`. */
+  category?: string
   /** Shared marketing version inherited by `macos.version` and `webview.version` (falls back to `package.json`). */
   version?: string
   /** Shared hosted site URL or homepage inherited by `macos.url`, `webview.homepage`, and inferred `updates.feedUrl`. */

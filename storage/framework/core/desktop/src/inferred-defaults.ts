@@ -9,10 +9,23 @@ import process from 'node:process'
  */
 export const CONVENTIONAL_DESKTOP_ICON_PATHS: readonly string[] = [
   'resources/desktop/icon.png',
+  'resources/desktop/icon.icns',
   'app/Desktop/AppIcon.icns',
   'resources/assets/images/app-icon.png',
   'resources/app-icons/icon.png',
+  'public/assets/images/app/app-icon.png',
+  'public/icon.png',
 ]
+
+/** Default macOS traffic-light inset [x, y] in points for transparent titlebars. */
+export const MACOS_TRANSPARENT_TRAFFIC_LIGHTS: [number, number] = [18, 18]
+
+/** Conventional macOS resource entries probed under `resources/desktop/`. */
+export const CONVENTIONAL_MACOS_ASSETS: Readonly<Record<string, string>> = {
+  'sidebar': 'resources/desktop/sidebar',
+  'launch-lockup.png': 'resources/desktop/launch-lockup.png',
+  'Assets.car': 'resources/desktop/Assets.car',
+}
 
 /**
  * Standard Apple privacy manifest declaring no tracking and the UserDefaults
@@ -38,6 +51,7 @@ export interface InferredDesktopProjectDefaults {
   webviewAppId?: string
   teamId?: string
   version?: string
+  macosVersion?: string
   buildNumber?: string
   url?: string
   description?: string
@@ -47,6 +61,11 @@ export interface InferredDesktopProjectDefaults {
   nativeScreensDir?: string
   nativeScreens?: string[]
   macosAgentEntry?: string
+  webviewAgentEntry?: string
+  macosAssets?: Record<string, string>
+  updatePublicKey?: string
+  updateFeedUrl?: string
+  updateChannel?: string
 }
 
 export interface DesktopResolveContext {
@@ -60,6 +79,7 @@ export function extractSharedDesktopConfig(config: DesktopConfig): Omit<DesktopC
     ...(config.appName !== undefined ? { appName: config.appName } : {}),
     ...(config.bundleId !== undefined ? { bundleId: config.bundleId } : {}),
     ...(config.teamId !== undefined ? { teamId: config.teamId } : {}),
+    ...(config.category !== undefined ? { category: config.category } : {}),
     ...(config.version !== undefined ? { version: config.version } : {}),
     ...(config.url !== undefined ? { url: config.url } : {}),
     ...(config.icon !== undefined ? { icon: config.icon } : {}),
@@ -206,20 +226,68 @@ export function probeConventionalAgentEntry(
   return undefined
 }
 
-/** Infer `updates.feedUrl` from a hosted origin when `updates` omits `feedUrl`. */
+/** Probe conventional macOS resource files and directories under a project root. */
+export function probeConventionalMacosAssets(
+  root: string,
+  candidates: Readonly<Record<string, string>> = CONVENTIONAL_MACOS_ASSETS,
+): Record<string, string> | undefined {
+  const found: Record<string, string> = {}
+
+  for (const [name, rel] of Object.entries(candidates)) {
+    const abs = join(root, rel)
+    if (existsSync(abs)) found[name] = rel
+  }
+
+  return Object.keys(found).length > 0 ? found : undefined
+}
+
+/** Infer `updates.feedUrl` (and optional env-driven `updates`) from a hosted origin and environment. */
 export function resolveUpdatesWithFeedUrl(
   updates: DesktopUpdatesConfig | undefined,
   fallbackUrl: string | undefined,
+  inferred?: Pick<InferredDesktopProjectDefaults, 'updatePublicKey' | 'updateFeedUrl' | 'updateChannel'>,
 ): (DesktopUpdatesConfig & { feedUrl: string }) | undefined {
-  if (!updates) return undefined
-  if (updates.feedUrl !== undefined) return updates as DesktopUpdatesConfig & { feedUrl: string }
+  const effective: DesktopUpdatesConfig | undefined = updates
+    ?? (inferred?.updatePublicKey
+      ? {
+          publicKeys: { primary: inferred.updatePublicKey },
+          ...(inferred.updateChannel ? { channel: inferred.updateChannel } : { channel: 'stable' }),
+          ...(inferred.updateFeedUrl ? { feedUrl: inferred.updateFeedUrl } : {}),
+        }
+      : undefined)
+
+  if (!effective) return undefined
+
+  const channel = effective.channel ?? inferred?.updateChannel
+  if (effective.feedUrl !== undefined) {
+    return {
+      ...effective,
+      ...(channel !== undefined ? { channel } : {}),
+      feedUrl: effective.feedUrl,
+    }
+  }
+
+  const envFeedUrl = normalizeDesktopUrl(inferred?.updateFeedUrl)
+  if (envFeedUrl) {
+    return {
+      ...effective,
+      ...(channel !== undefined ? { channel } : {}),
+      feedUrl: envFeedUrl,
+    }
+  }
+
   const normalized = normalizeDesktopUrl(fallbackUrl)
-  if (!normalized) return { ...updates, feedUrl: '' }
+  if (!normalized) return { ...effective, ...(channel !== undefined ? { channel } : {}), feedUrl: '' }
+
   try {
-    return { ...updates, feedUrl: `${new URL(normalized).origin}/api/updates` }
+    return {
+      ...effective,
+      ...(channel !== undefined ? { channel } : {}),
+      feedUrl: `${new URL(normalized).origin}/api/updates`,
+    }
   }
   catch {
-    return { ...updates, feedUrl: '' }
+    return { ...effective, ...(channel !== undefined ? { channel } : {}), feedUrl: '' }
   }
 }
 
@@ -249,12 +317,21 @@ export function inferDesktopProjectDefaults(
   const webviewAppId = deriveReverseDnsId(url, slug, 'desktop') ?? bundleId
   const teamId = env.APPLE_TEAM_ID?.trim() || undefined
   const version = env.MACOS_APP_VERSION?.trim() || env.DESKTOP_APP_VERSION?.trim() || pkg.version?.trim() || undefined
-  const buildNumber = env.APPLE_BUILD_NUMBER?.trim() || env.DESKTOP_BUILD_NUMBER?.trim() || undefined
+  const macosVersion = version ? version.replace(/[-+].*$/, '') : undefined
+  const buildNumber = env.APPLE_BUILD_NUMBER?.trim()
+    || env.DESKTOP_BUILD_NUMBER?.trim()
+    || env.GITHUB_RUN_NUMBER?.trim()
+    || undefined
   const icon = probeConventionalIcon(root)
   const nativeScreensDir = probeDesktopScreensDir(root)
   const nativeScreens = discoverDesktopNativeScreens(root, nativeScreensDir)
   const macosAgentEntry = probeConventionalAgentEntry(root, ['app/Desktop/NativeAgent.ts', 'app/Desktop/Agent.ts'])
+  const webviewAgentEntry = probeConventionalAgentEntry(root, ['app/Desktop/Agent.ts', 'app/Desktop/NativeAgent.ts'])
+  const macosAssets = probeConventionalMacosAssets(root)
   const urlScheme = deriveUrlScheme(appName ?? slug)
+  const updatePublicKey = env.DESKTOP_UPDATE_PUBLIC_KEY?.trim() || undefined
+  const updateFeedUrl = env.DESKTOP_UPDATE_FEED_URL?.trim() || undefined
+  const updateChannel = env.DESKTOP_UPDATE_CHANNEL?.trim() || undefined
 
   return {
     root,
@@ -264,6 +341,7 @@ export function inferDesktopProjectDefaults(
     ...(webviewAppId ? { webviewAppId } : {}),
     ...(teamId ? { teamId } : {}),
     ...(version ? { version } : {}),
+    ...(macosVersion ? { macosVersion } : {}),
     ...(buildNumber ? { buildNumber } : {}),
     ...(url ? { url } : {}),
     ...(pkg.description?.trim() ? { description: pkg.description.trim() } : {}),
@@ -273,6 +351,11 @@ export function inferDesktopProjectDefaults(
     nativeScreensDir,
     ...(nativeScreens.length ? { nativeScreens } : {}),
     ...(macosAgentEntry ? { macosAgentEntry } : {}),
+    ...(webviewAgentEntry ? { webviewAgentEntry } : {}),
+    ...(macosAssets ? { macosAssets } : {}),
+    ...(updatePublicKey ? { updatePublicKey } : {}),
+    ...(updateFeedUrl ? { updateFeedUrl } : {}),
+    ...(updateChannel ? { updateChannel } : {}),
   }
 }
 
@@ -289,7 +372,8 @@ export function mergeSharedMacosDesktopConfig(
   const url = macos.url ?? shared?.url ?? (macos.agent || macos.standalone ? undefined : inferred?.url)
   const bundleId = macos.bundleId ?? shared?.bundleId ?? deriveReverseDnsId(url ?? shared?.url, inferred?.slug, 'app') ?? inferred?.bundleId
   const teamId = macos.teamId ?? shared?.teamId ?? inferred?.teamId
-  const version = macos.version ?? shared?.version ?? inferred?.version
+  const category = macos.category ?? shared?.category
+  const version = macos.version ?? shared?.version ?? inferred?.macosVersion ?? inferred?.version
   const buildNumber = macos.buildNumber ?? inferred?.buildNumber
   const icon = macos.icon ?? shared?.icon ?? inferred?.icon
   const nativeScreensDir = macos.nativeScreensDir ?? inferred?.nativeScreensDir
@@ -298,18 +382,40 @@ export function mergeSharedMacosDesktopConfig(
     : undefined
   const nativeScreens = macos.nativeScreens ?? (discoveredScreens?.length ? discoveredScreens : inferred?.nativeScreens)
   const rawUpdates = macos.updates ?? shared?.updates
-  const updates = resolveUpdatesWithFeedUrl(rawUpdates, url ?? shared?.url ?? inferred?.url)
+  const updates = resolveUpdatesWithFeedUrl(rawUpdates, url ?? shared?.url ?? inferred?.url, inferred)
   const urlSchemes = macos.urlSchemes ?? shared?.urlSchemes ?? (inferred?.urlScheme ? [inferred.urlScheme] : undefined)
   const privacy = macos.privacy ?? shared?.privacy ?? (inferred ? DEFAULT_APPLE_PRIVACY_MANIFEST : undefined)
   const agent = macos.agent === true && inferred?.macosAgentEntry
     ? { entry: inferred.macosAgentEntry }
     : macos.agent
+  const effectiveTitlebarStyle = macos.window?.titlebarStyle ?? (inferred ? 'transparent' : undefined)
+  const window = macos.window || effectiveTitlebarStyle
+    ? {
+        ...(macos.window ?? {}),
+        ...(effectiveTitlebarStyle !== undefined ? { titlebarStyle: effectiveTitlebarStyle } : {}),
+        ...(effectiveTitlebarStyle === 'transparent' && macos.window?.trafficLights === undefined
+          ? { trafficLights: [...MACOS_TRANSPARENT_TRAFFIC_LIGHTS] as [number, number] }
+          : {}),
+      }
+    : undefined
+  const agentResourceNames = new Set(Object.keys(typeof agent === 'object' && agent ? (agent.resources ?? {}) : {}))
+  const inferredAssets = inferred?.macosAssets
+    ? Object.fromEntries(Object.entries(inferred.macosAssets).filter(([name]) => !agentResourceNames.has(name)))
+    : undefined
+  const assets = inferredAssets || macos.assets
+    ? { ...(inferredAssets ?? {}), ...(macos.assets ?? {}) }
+    : undefined
+  const hasAssetsCar = Boolean(assets && 'Assets.car' in assets)
+  const infoPlist = hasAssetsCar && macos.infoPlist?.CFBundleIconName === undefined
+    ? { CFBundleIconName: 'AppIcon', ...(macos.infoPlist ?? {}) }
+    : macos.infoPlist
 
   return {
     ...macos,
     ...(appName !== undefined ? { appName } : {}),
     ...(bundleId !== undefined ? { bundleId } : {}),
     ...(teamId !== undefined ? { teamId } : {}),
+    ...(category !== undefined ? { category } : {}),
     ...(version !== undefined ? { version } : {}),
     ...(buildNumber !== undefined ? { buildNumber } : {}),
     ...(url !== undefined ? { url } : {}),
@@ -320,6 +426,9 @@ export function mergeSharedMacosDesktopConfig(
     ...(urlSchemes !== undefined ? { urlSchemes } : {}),
     ...(privacy !== undefined ? { privacy } : {}),
     ...(agent !== undefined ? { agent } : {}),
+    ...(window !== undefined ? { window } : {}),
+    ...(assets !== undefined && Object.keys(assets).length > 0 ? { assets } : {}),
+    ...(infoPlist !== undefined ? { infoPlist } : {}),
   }
 }
 
@@ -340,11 +449,24 @@ export function mergeSharedWebviewDesktopConfig(
   const description = webview.description ?? inferred?.description
   const icon = webview.icon ?? shared?.icon ?? inferred?.icon
   const rawUpdates = webview.updates ?? shared?.updates
-  const updates = resolveUpdatesWithFeedUrl(rawUpdates, homepage ?? shared?.url ?? inferred?.url)
+  const updates = resolveUpdatesWithFeedUrl(rawUpdates, homepage ?? shared?.url ?? inferred?.url, inferred)
   const urlSchemes = webview.urlSchemes ?? shared?.urlSchemes ?? (inferred?.urlScheme ? [inferred.urlScheme] : undefined)
   const teamId = webview.appStore?.teamId ?? shared?.teamId ?? inferred?.teamId
   const appStore = webview.appStore || teamId
     ? { ...(webview.appStore ?? {}), ...(teamId && !webview.appStore?.teamId ? { teamId } : {}) }
+    : undefined
+  const agent = webview.agent || inferred?.webviewAgentEntry
+    ? {
+        ...(inferred?.webviewAgentEntry && webview.agent?.entry === undefined ? { entry: inferred.webviewAgentEntry } : {}),
+        ...(webview.agent ?? {}),
+      }
+    : undefined
+  const macosTarget = webview.macos || shared?.category
+    ? {
+        ...(appId && webview.macos?.bundleId === undefined ? { bundleId: appId } : {}),
+        ...(shared?.category && webview.macos?.category === undefined ? { category: shared.category } : {}),
+        ...(webview.macos ?? {}),
+      }
     : undefined
 
   return {
@@ -359,5 +481,7 @@ export function mergeSharedWebviewDesktopConfig(
     ...(updates !== undefined ? { updates } : {}),
     ...(urlSchemes !== undefined ? { urlSchemes } : {}),
     ...(appStore ? { appStore } : {}),
+    ...(agent ? { agent } : {}),
+    ...(macosTarget ? { macos: macosTarget } : {}),
   }
 }
