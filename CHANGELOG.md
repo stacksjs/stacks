@@ -1,5 +1,26 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.50...v0.76.51)
+
+## ✨ Features
+
+- **i18n**: load browser catalogs on demand and translate per reader ([ca49d6f](https://github.com/stacksjs/stacks/commit/ca49d6f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **mobile**: infer phone icon, splash logo, refresh, and tint defaults ([820b930](https://github.com/stacksjs/stacks/commit/820b930)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **desktop**: infer titlebar, assets, and env update defaults ([bc3d31e](https://github.com/stacksjs/stacks/commit/bc3d31e)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **defaults**: ship shared interaction preflight and link shortcuts ([e6e5161](https://github.com/stacksjs/stacks/commit/e6e5161)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3788](https://github.com/stacksjs/stacks/issues/3788))
+
+## 🐛 Bug Fixes
+
+- **config**: preserve undefined keys when overlaying env defaults ([b78bae7](https://github.com/stacksjs/stacks/commit/b78bae7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **defaults**: guard disabled dashboard button hover and active styles ([49312e7](https://github.com/stacksjs/stacks/commit/49312e7)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3793](https://github.com/stacksjs/stacks/issues/3793))
+- **desktop**: derive inferred urlSchemes from resolved appName ([3b0e57d](https://github.com/stacksjs/stacks/commit/3b0e57d)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3792](https://github.com/stacksjs/stacks/issues/3792))
+- **config**: preserve env-inferred defaults on partial config files ([4c4d5bb](https://github.com/stacksjs/stacks/commit/4c4d5bb)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3791](https://github.com/stacksjs/stacks/issues/3791))
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.49...v0.76.50)
 
 ## 🐛 Bug Fixes
