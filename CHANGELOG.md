@@ -1,5 +1,24 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.47...v0.76.48)
+
+## ✨ Features
+
+- **desktop**: pass Linux slug, arch, and format flags to Craft ([b32fc32](https://github.com/stacksjs/stacks/commit/b32fc32)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **desktop**: normalize Windows paths in craft-package.json ([56bf8ba](https://github.com/stacksjs/stacks/commit/56bf8ba)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: bump craft-native floor to 0.0.624 ([1157c90](https://github.com/stacksjs/stacks/commit/1157c90)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **deps**: move to stx 0.2.1111 cohort ([65f0f5c](https://github.com/stacksjs/stacks/commit/65f0f5c)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.46...v0.76.47)
 
 ## ⚡ Performance Improvements
