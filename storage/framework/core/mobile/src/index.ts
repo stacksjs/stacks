@@ -85,6 +85,7 @@ import type {
 export { deepLinks, normalizeDeepLinkURL } from './browser'
 export * from './automotive'
 export * from './bridge'
+export * from './config-defaults'
 export * from './controls'
 export * from './crash-reporting'
 export * from './events'
