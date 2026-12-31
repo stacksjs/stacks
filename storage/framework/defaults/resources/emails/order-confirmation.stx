@@ -1,4 +1,6 @@
 <script server>
+import { emailTableAttributes } from '@stacksjs/defaults/functions/email-table'
+
 const appName = props.appName || 'Stacks'
 const appUrl = props.appUrl || ''
 const brandIconUrl = props.brandIconUrl === false || props.brandIconUrl === 'false'
@@ -40,51 +42,103 @@ const footer = props.footer || `© ${year} ${appName}`
   <EmailText size="heading">Thanks, {{ customerName }}.</EmailText>
   <EmailText>Order <strong>#{{ orderId }}</strong> is confirmed. Here is what is on its way.</EmailText>
 
-  <table class="email-border-top" role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin:8px 0 0 0;">
+  <table
+    class="email-border-top"
+    {!!emailTableAttributes!!}
+    border="0"
+    style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin:8px 0 0 0;"
+  >
     @if (hasItems)
       @foreach (items as item)
-      <tr>
-        <td class="email-summary-row email-kv-row" style="padding:12px 12px 12px 0;color:#3f3f46;font-size:14px;border-bottom:1px solid #f4f4f5;">{{ item.name }} &times; {{ item.qty }}</td>
-        <td class="email-heading email-kv-row" style="padding:12px 0;color:#18181b;font-size:14px;font-weight:500;text-align:right;white-space:nowrap;border-bottom:1px solid #f4f4f5;">{{ item.lineTotalLabel }}</td>
-      </tr>
+        <tr>
+          <td
+            class="email-kv-row email-summary-row"
+            style="padding:12px 12px 12px 0;color:#3f3f46;font-size:14px;border-bottom:1px solid #f4f4f5;"
+          >{{ item.name }} &times; {{ item.qty }}</td>
+          <td
+            class="email-heading email-kv-row"
+            style="padding:12px 0;color:#18181b;font-size:14px;font-weight:500;text-align:right;white-space:nowrap;border-bottom:1px solid #f4f4f5;"
+          >{{ item.lineTotalLabel }}</td>
+        </tr>
       @endforeach
     @else
       {!! itemRows !!}
     @endif
   </table>
 
-  <table class="email-border-top" role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin-top:8px;">
+  <table
+    class="email-border-top"
+    {!!emailTableAttributes!!}
+    border="0"
+    style="width:100%;border-collapse:collapse;border-top:1px solid #e4e4e7;margin-top:8px;"
+  >
     <tr>
-      <td class="email-muted" style="padding:12px 0 4px;color:#71717a;font-size:14px;">Subtotal</td>
-      <td class="email-muted" style="padding:12px 0 4px;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ subtotalLabel }}</td>
+      <td
+        class="email-muted"
+        style="padding:12px 0 4px;color:#71717a;font-size:14px;"
+      >Subtotal</td>
+      <td
+        class="email-muted"
+        style="padding:12px 0 4px;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;"
+      >{{ subtotalLabel }}</td>
     </tr>
     @if (discountLabel)
-    <tr>
-      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Discount @if (discountTitle)<span style="color:#059669;">({{ discountTitle }})</span>@endif</td>
-      <td style="padding:4px 0;color:#059669;font-size:14px;text-align:right;white-space:nowrap;">{{ discountLabel }}</td>
-    </tr>
+      <tr>
+        <td
+          class="email-muted"
+          style="padding:4px 0;color:#71717a;font-size:14px;"
+        >Discount @if (discountTitle)<span style="color:#059669;">({{ discountTitle }})</span>@endif</td>
+        <td style="padding:4px 0;color:#059669;font-size:14px;text-align:right;white-space:nowrap;">{{ discountLabel }}</td>
+      </tr>
     @endif
     <tr>
-      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Shipping</td>
-      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ shippingLabel }}</td>
+      <td
+        class="email-muted"
+        style="padding:4px 0;color:#71717a;font-size:14px;"
+      >Shipping</td>
+      <td
+        class="email-muted"
+        style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;"
+      >{{ shippingLabel }}</td>
     </tr>
     @if (taxLabel)
-    <tr>
-      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;">Tax</td>
-      <td class="email-muted" style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;">{{ taxLabel }}</td>
-    </tr>
+      <tr>
+        <td
+          class="email-muted"
+          style="padding:4px 0;color:#71717a;font-size:14px;"
+        >Tax</td>
+        <td
+          class="email-muted"
+          style="padding:4px 0;color:#71717a;font-size:14px;text-align:right;white-space:nowrap;"
+        >{{ taxLabel }}</td>
+      </tr>
     @endif
     <tr>
-      <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;">Total</td>
-      <td class="email-summary-total" style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;text-align:right;white-space:nowrap;">{{ totalLabel }}</td>
+      <td
+        class="email-summary-total"
+        style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;"
+      >Total</td>
+      <td
+        class="email-summary-total"
+        style="padding:12px 0 0;color:#18181b;font-size:16px;font-weight:600;text-align:right;white-space:nowrap;"
+      >{{ totalLabel }}</td>
     </tr>
   </table>
 
   @if (shippingAddress)
     <EmailDivider spacing="20px" />
-    <EmailText size="xs" spacing="4px">Shipping to</EmailText>
-    <EmailText size="sm" spacing="0">{{ shippingAddress }}</EmailText>
+    <EmailText
+      size="xs"
+      spacing="4px"
+    >Shipping to</EmailText>
+    <EmailText
+      size="sm"
+      spacing="0"
+    >{{ shippingAddress }}</EmailText>
   @endif
 
-  <EmailButton href="{{ orderUrl }}" bg="{{ primaryColor }}">View your order</EmailButton>
+  <EmailButton
+    href="{{ orderUrl }}"
+    bg="{{ primaryColor }}"
+  >View your order</EmailButton>
 </EmailLayout>

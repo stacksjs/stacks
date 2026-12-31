@@ -1,7 +1,7 @@
 @extends('layouts/settings')
 
 @section('content')
-@title('Dashboard - Settings')
+  @title('Dashboard - Settings')
 
-<SettingsDashboard />
+  <SettingsDashboard />
 @endsection

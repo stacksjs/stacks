@@ -1,6 +1,6 @@
 @import('../UI/Button')
 <script client>
-import { DashboardApiError, dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
 import { countEnvironmentVariables, formatEnvironmentContent, hasEnvironmentVariable, serializeEnvironmentValue } from '@stacksjs/defaults/resources/functions/dashboard/environment-value'
 import { confirmSettingsDiscard } from '@stacksjs/defaults/views/dashboard/composables/settings-dialog'
 import { setUnsavedSettingsPane } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
@@ -277,105 +277,223 @@ onMount(() => void loadEnvironment())
 </script>
 
 <template>
-<div class="dashboard-settings-stack">
-  <SettingsGroup>
-    <SettingsRow :label="files().length > 1 ? 'Environment file' : file()" :description="dirty() ? 'Unsaved changes' : `${variableCount()} variables`">
-      <SettingsPicker :if="files().length > 1" :options="fileOptions()" :value="file()"
-        ariaLabel="Environment file" :disabled="isBusy() || confirming()" @change="openFile($event)" />
-    </SettingsRow>
-    <SettingsRow label="Variables">
-      <div class="flex flex-wrap gap-2 items-center justify-end">
-        <Button :if="hasBackup()" variant="secondary" size="sm" :disabled="isBusy()" @click="showBackupModal.set(true)">View Backup</Button>
-        <Button size="sm" :disabled="isBusy()" @click="openAddModal">Add Variable</Button>
+  <div class="dashboard-settings-stack">
+    <SettingsGroup>
+      <SettingsRow
+        :label="files().length > 1 ? 'Environment file' : file()"
+        :description="dirty() ? 'Unsaved changes' : `${variableCount()} variables`"
+      >
+        <SettingsPicker
+          :if="files().length > 1"
+          :options="fileOptions()"
+          :value="file()"
+          ariaLabel="Environment file"
+          :disabled="isBusy() || confirming()"
+          @change="openFile($event)"
+        />
+      </SettingsRow>
+      <SettingsRow label="Variables">
+        <div class="flex flex-wrap gap-2 items-center justify-end">
+          <Button
+            :if="hasBackup()"
+            variant="secondary"
+            size="sm"
+            :disabled="isBusy()"
+            @click="showBackupModal.set(true)"
+          >View Backup</Button>
+          <Button
+            size="sm"
+            :disabled="isBusy()"
+            @click="openAddModal"
+          >Add Variable</Button>
+        </div>
+      </SettingsRow>
+    </SettingsGroup>
+
+    <div
+      :if="readElsewhere().length"
+      class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900"
+      role="note"
+      data-env-read-elsewhere
+    >
+      <p class="font-medium">Some keys here are set again in a file the app loads later.</p>
+      <p class="mt-1">Wherever the app can read that later value, it uses it instead of this file's, so change them there:</p>
+      <p
+        class="mt-1 font-mono text-xs"
+        :text="readElsewhereLabel()"
+      ></p>
+    </div>
+
+    <div
+      :if="loadError()"
+      class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-xl dark:border-red-900"
+      role="alert"
+    >
+      <p :text="loadError()"></p>
+      <Button
+        class="mt-3"
+        size="sm"
+        variant="secondary"
+        @click="loadEnvironment"
+      >Try again</Button>
+    </div>
+
+    <div
+      :if="successMessage()"
+      class="p-4 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 rounded-xl dark:border-emerald-900"
+      role="status"
+      :text="successMessage()"
+    ></div>
+
+    <div
+      :if="saveError()"
+      class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-xl dark:border-red-900"
+      role="alert"
+    >
+      <p :text="saveError()"></p>
+      <ul
+        :if="validationIssues().length"
+        class="mt-2 pl-5 space-y-1 list-disc"
+      >
+        <li
+          :for="issue in validationIssues()"
+          :key="issue.line + ':' + issue.message"
+          :text="issue.line ? `Line ${issue.line}: ${issue.message}` : issue.message"
+        ></li>
+      </ul>
+    </div>
+
+    <div :if="!loadError()">
+      <SettingsCodeEditor
+        v-model:value="envValues"
+        :label="file()"
+        language="dotenv"
+        :loading="isLoading()"
+        @save="handleSave"
+        @format="formatContent"
+      />
+
+      <div class="flex flex-col gap-3 items-start justify-between sm:flex-row sm:items-center mt-4">
+        <div class="flex flex-wrap gap-x-4 gap-y-2 text-neutral-500 text-xs dark:text-neutral-400">
+          <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + S</kbd> save</span>
+          <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
+          <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            :if="dirty()"
+            variant="secondary"
+            :disabled="isBusy()"
+            @click="revertChanges"
+          >Revert</Button>
+          <Button
+            variant="secondary"
+            :disabled="isBusy()"
+            @click="formatContent"
+          >Format</Button>
+          <Button
+            :loading="isSaving()"
+            :disabled="isBusy() || !dirty()"
+            @click="handleSave"
+          >Save changes</Button>
+        </div>
       </div>
-    </SettingsRow>
-  </SettingsGroup>
+    </div>
 
-  <div :if="readElsewhere().length" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900" role="note" data-env-read-elsewhere>
-    <p class="font-medium">Some keys here are set again in a file the app loads later.</p>
-    <p class="mt-1">Wherever the app can read that later value, it uses it instead of this file's, so change them there:</p>
-    <p class="mt-1 font-mono text-xs" :text="readElsewhereLabel()"></p>
-  </div>
-
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-xl dark:border-red-900" role="alert">
-    <p :text="loadError()"></p>
-    <Button class="mt-3" size="sm" variant="secondary" @click="loadEnvironment">Try again</Button>
-  </div>
-
-  <div :if="successMessage()" class="p-4 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 rounded-xl dark:border-emerald-900" role="status" :text="successMessage()"></div>
-
-  <div :if="saveError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-xl dark:border-red-900" role="alert">
-    <p :text="saveError()"></p>
-    <ul :if="validationIssues().length" class="mt-2 pl-5 space-y-1 list-disc">
-      <li :for="issue in validationIssues()" :text="issue.line ? `Line ${issue.line}: ${issue.message}` : issue.message"></li>
-    </ul>
-  </div>
-
-  <div :if="!loadError()">
-    <SettingsCodeEditor
-      v-model:value="envValues"
-      :label="file()"
-      language="dotenv"
-      :loading="isLoading()"
-      @save="handleSave"
-      @format="formatContent"
+    <Modal
+      :isOpen="showAddModal()"
+      title="Add environment variable"
+      description="The variable is added to the editor first. Save the file when you are ready."
+      size="sm"
+      @close="closeAddModal"
+    >
+      <form
+        :id="addFormId"
+        class="flex flex-col gap-4"
+        @submit.prevent="addVariable"
+      >
+        <Input
+          v-model:value="newVarKey"
+          label="Name"
+          placeholder="APP_NAME"
+          :spellcheck="false"
+          autofocus
+          required
+        />
+        <Input
+          v-model:value="newVarValue"
+          label="Value"
+          placeholder="My App"
+        />
+        <Input
+          v-model:value="newVarDescription"
+          label="Description"
+          placeholder="Used in emails and the interface"
+          hint="Optional comment placed above the variable."
+        />
+        <p
+          :if="addError()"
+          class="text-red-600 text-sm dark:text-red-400"
+          role="alert"
+          :text="addError()"
+        ></p>
+      </form>
+      <template #footer>
+        <div class="flex flex-wrap gap-2 items-center justify-end w-full">
+          <Button
+            variant="ghost"
+            @click="closeAddModal"
+          >Cancel</Button>
+          <Button
+            type="submit"
+            :form="addFormId"
+          >Add to Editor</Button>
+        </div>
+      </template>
+    </Modal>
+    <ConfirmDialog
+      :isOpen="Boolean(discardAction())"
+      :title="discardTitle"
+      :description="discardDescription"
+      confirmLabel="Discard Changes"
+      variant="warning"
+      @close="discardAction.set(null)"
+      @confirm="discardAndContinue"
     />
 
-    <div class="flex flex-col gap-3 items-start justify-between sm:flex-row sm:items-center mt-4">
-      <div class="flex flex-wrap gap-x-4 gap-y-2 text-neutral-500 text-xs dark:text-neutral-400">
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + S</kbd> save</span>
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
+    <Modal
+      :isOpen="showBackupModal()"
+      title="Environment backup"
+      description="This is the file content from immediately before the latest successful save."
+      size="lg"
+      @close="showBackupModal.set(false)"
+    >
+      <div class="flex flex-col gap-3">
+        <p
+          :if="backupUpdatedAt()"
+          class="text-neutral-500 text-xs dark:text-neutral-400"
+          :text="backupSavedLabel()"
+        ></p>
+        <SettingsCodeEditor
+          readonly
+          :value="backupContent()"
+          label="Environment backup source"
+          language="dotenv"
+        />
       </div>
-      <div class="flex flex-wrap gap-2">
-        <Button :if="dirty()" variant="secondary" :disabled="isBusy()" @click="revertChanges">Revert</Button>
-        <Button variant="secondary" :disabled="isBusy()" @click="formatContent">Format</Button>
-        <Button :loading="isSaving()" :disabled="isBusy() || !dirty()" @click="handleSave">Save changes</Button>
-      </div>
-    </div>
+      <template #footer>
+        <div class="flex flex-wrap gap-2 items-center justify-end w-full">
+          <CopyButton
+            :value="backupContent()"
+            label="Copy backup"
+          />
+          <Button
+            variant="ghost"
+            @click="showBackupModal.set(false)"
+          >Close</Button>
+          <Button @click="loadBackup">Load into editor</Button>
+        </div>
+      </template>
+    </Modal>
   </div>
-
-  <Modal
-    :isOpen="showAddModal()"
-    title="Add environment variable"
-    description="The variable is added to the editor first. Save the file when you are ready."
-    size="sm"
-    @close="closeAddModal"
-  >
-    <form :id="addFormId" class="flex flex-col gap-4" @submit.prevent="addVariable">
-      <Input v-model:value="newVarKey" label="Name" placeholder="APP_NAME" :spellcheck="false" autofocus required />
-      <Input v-model:value="newVarValue" label="Value" placeholder="My App" />
-      <Input v-model:value="newVarDescription" label="Description" placeholder="Used in emails and the interface" hint="Optional comment placed above the variable." />
-      <p :if="addError()" class="text-red-600 text-sm dark:text-red-400" role="alert" :text="addError()"></p>
-    </form>
-    <template #footer>
-      <div class="flex flex-wrap gap-2 items-center justify-end w-full">
-        <Button variant="ghost" @click="closeAddModal">Cancel</Button>
-        <Button type="submit" :form="addFormId">Add to Editor</Button>
-      </div>
-    </template>
-  </Modal>
-  <ConfirmDialog :isOpen="Boolean(discardAction())" :title="discardTitle" :description="discardDescription"
-    confirmLabel="Discard Changes" variant="warning" @close="discardAction.set(null)" @confirm="discardAndContinue" />
-
-  <Modal
-    :isOpen="showBackupModal()"
-    title="Environment backup"
-    description="This is the file content from immediately before the latest successful save."
-    size="lg"
-    @close="showBackupModal.set(false)"
-  >
-    <div class="flex flex-col gap-3">
-      <p :if="backupUpdatedAt()" class="text-neutral-500 text-xs dark:text-neutral-400" :text="backupSavedLabel()"></p>
-      <SettingsCodeEditor readonly :value="backupContent()" label="Environment backup source" language="dotenv" />
-    </div>
-    <template #footer>
-      <div class="flex flex-wrap gap-2 items-center justify-end w-full">
-        <CopyButton :value="backupContent()" label="Copy backup" />
-        <Button variant="ghost" @click="showBackupModal.set(false)">Close</Button>
-        <Button @click="loadBackup">Load into editor</Button>
-      </div>
-    </template>
-  </Modal>
-</div>
 </template>

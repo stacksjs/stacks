@@ -1,16 +1,16 @@
 {{--
-  What an external reviewer sees at `/feedback/{token}`.
+What an external reviewer sees at `/feedback/{token}`.
 
-  Deliberately standalone rather than built out of the Dashboard UI
-  components: the person opening this has no account and no reason to load the
-  dashboard's bundle, and the closest precedent (MagicLink, the other public
-  token page) is plain markup for the same reason.
+Deliberately standalone rather than built out of the Dashboard UI
+components: the person opening this has no account and no reason to load the
+dashboard's bundle, and the closest precedent (MagicLink, the other public
+token page) is plain markup for the same reason.
 
-  The link is never validated before a submit, and cannot be. Telling the page
-  up front whether a token is good would need a read endpoint for feedback
-  tokens, which is exactly what the capability design refuses - the token may
-  add one card and learn nothing. So the form always renders and the verdict
-  arrives with the first submit (stacksjs/stacks#2872).
+The link is never validated before a submit, and cannot be. Telling the page
+up front whether a token is good would need a read endpoint for feedback
+tokens, which is exactly what the capability design refuses - the token may
+add one card and learn nothing. So the form always renders and the verdict
+arrives with the first submit (stacksjs/stacks#2872).
 --}}
 
 <script client>
@@ -176,9 +176,16 @@ onDestroy(() => {
 <template>
   <main class="flex items-center justify-center px-4 py-12 min-h-[100dvh] bg-neutral-50 dark:bg-neutral-950">
     <div class="max-w-xl w-full">
-      <div :if="status() === 'dead'" data-dashboard-card="default" class="p-8 text-center bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800">
+      <div
+        :if="status() === 'dead'"
+        data-dashboard-card="default"
+        class="p-8 text-center bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800"
+      >
         <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-red-100 dark:bg-red-900/30 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"
+          ></span>
         </div>
         <h1 class="mb-2 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">This feedback link is not valid</h1>
         <p class="text-[15px] text-neutral-500 dark:text-neutral-400">
@@ -186,13 +193,24 @@ onDestroy(() => {
         </p>
       </div>
 
-      <div :else-if="status() === 'filed'" data-dashboard-card="default" class="p-8 text-center bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800">
+      <div
+        :else-if="status() === 'filed'"
+        data-dashboard-card="default"
+        class="p-8 text-center bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800"
+      >
         <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-green-100 dark:bg-green-900/30 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"></span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"
+          ></span>
         </div>
         <h1 class="mb-2 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Thank you</h1>
         <p class="mb-6 text-[15px] text-neutral-500 dark:text-neutral-400">Your feedback is on the board.</p>
-        <button type="button" @click="another" class="px-5 py-2.5 font-medium text-sm text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white rounded-lg transition-transform active:scale-[0.98]">
+        <button
+          type="button"
+          @click="another"
+          class="px-5 py-2.5 font-medium text-sm text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white rounded-lg transition-transform active:scale-[0.98]"
+        >
           Send another
         </button>
       </div>
@@ -205,9 +223,21 @@ onDestroy(() => {
           </p>
         </div>
 
-        <form @submit.prevent="submit" @paste="paste($event)" data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-sm">
-          <div :if="error()" role="alert" class="flex gap-2 items-center mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
-            <span aria-hidden="true" class="flex-shrink-0 h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
+        <form
+          @submit.prevent="submit"
+          @paste="paste($event)"
+          data-dashboard-card="default"
+          class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-sm"
+        >
+          <div
+            :if="error()"
+            role="alert"
+            class="flex gap-2 items-center mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800"
+          >
+            <span
+              aria-hidden="true"
+              class="flex-shrink-0 h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"
+            ></span>
             <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
           </div>
 
@@ -239,16 +269,35 @@ onDestroy(() => {
           <div class="mb-5">
             <span class="block mb-1.5 font-medium text-neutral-700 text-sm dark:text-neutral-200">Screenshot <span class="font-normal text-neutral-500 dark:text-neutral-400">(optional)</span></span>
 
-            <div :if="screenshot()" class="flex gap-3 items-center p-3 bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 rounded-lg dark:border-neutral-700">
-              <img :src="preview()" alt="The screenshot you chose" class="object-cover h-14 w-14 bg-white dark:bg-neutral-900 border border-neutral-200 rounded dark:border-neutral-700" />
+            <div
+              :if="screenshot()"
+              class="flex gap-3 items-center p-3 bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 rounded-lg dark:border-neutral-700"
+            >
+              <img
+                :src="preview()"
+                alt="The screenshot you chose"
+                class="object-cover h-14 w-14 bg-white dark:bg-neutral-900 border border-neutral-200 rounded dark:border-neutral-700"
+              />
               <span class="flex-1 min-w-0 text-neutral-600 text-sm truncate dark:text-neutral-300">{{ screenshot()?.name || 'Pasted image' }}</span>
-              <button type="button" @click="clear" class="flex-shrink-0 px-2.5 py-1.5 font-medium text-neutral-600 text-xs dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-md">
+              <button
+                type="button"
+                @click="clear"
+                class="flex-shrink-0 px-2.5 py-1.5 font-medium text-neutral-600 text-xs dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-md"
+              >
                 Remove
               </button>
             </div>
 
-            <label :else class="flex flex-col items-center justify-center px-4 py-6 text-center border border-dashed border-neutral-300 rounded-lg dark:border-neutral-600 hover:border-blue-400 dark:hover:border-blue-600 transition-colors cursor-pointer" @dragover.prevent @drop.prevent="drop($event)">
-              <span aria-hidden="true" class="h-6 w-6 text-neutral-400 i-hugeicons-image-upload"></span>
+            <label
+              :else
+              class="flex flex-col items-center justify-center px-4 py-6 text-center border border-dashed border-neutral-300 rounded-lg dark:border-neutral-600 hover:border-blue-400 dark:hover:border-blue-600 transition-colors cursor-pointer"
+              @dragover.prevent
+              @drop.prevent="drop($event)"
+            >
+              <span
+                aria-hidden="true"
+                class="h-6 w-6 text-neutral-400 i-hugeicons-image-upload"
+              ></span>
               <span class="mt-2 font-medium text-neutral-700 text-sm dark:text-neutral-200">Choose an image, drop it here, or paste it</span>
               <span class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">PNG, JPEG, WebP or GIF, up to {{ megabytes(sizeLimit()) }}</span>
               <input
@@ -268,7 +317,11 @@ onDestroy(() => {
             :disabled="!canSubmit()"
             class="flex gap-2 items-center justify-center px-5 py-2.5 w-full font-medium text-sm text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white rounded-lg disabled:opacity-50 transition-transform active:scale-[0.99] disabled:cursor-not-allowed"
           >
-            <span aria-hidden="true" :if="status() === 'sending'" class="h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+            <span
+              aria-hidden="true"
+              :if="status() === 'sending'"
+              class="h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"
+            ></span>
             <span>{{ status() === 'sending' ? 'Sending' : 'Send feedback' }}</span>
           </button>
         </form>

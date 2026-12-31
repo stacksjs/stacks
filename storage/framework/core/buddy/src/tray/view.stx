@@ -226,17 +226,26 @@ onDestroy(() => {
 <main class="flex flex-col tray">
   <header class="flex gap-3 items-center justify-between shrink-0 px-4 py-3 border-b line">
     <div class="flex gap-3 items-center">
-      <span class="flex items-center justify-center h-9 w-9 font-bold font-mono accent rounded-xl" aria-hidden="true">›_</span>
+      <span
+        class="flex items-center justify-center h-9 w-9 font-bold font-mono accent rounded-xl"
+        aria-hidden="true"
+      >›_</span>
       <div>
         <h1 class="font-semibold leading-tight text-base">Buddy</h1>
         <p class="flex gap-1.5 items-center text-xs secondary">
           @if(unavailable())
             <span>Connection unavailable</span>
           @elseif(snapshot()?.online)
-            <span class="online status-dot" aria-hidden="true"></span>
+            <span
+              class="online status-dot"
+              aria-hidden="true"
+            ></span>
             <span>{{ snapshot()?.running ? 'Generating' : 'Daemon running' }} · {{ snapshot()?.watched }} watched</span>
           @elseif(snapshot())
-            <span class="status-dot" aria-hidden="true"></span>
+            <span
+              class="status-dot"
+              aria-hidden="true"
+            ></span>
             <span>Daemon stopped</span>
           @else
             <span>Connecting…</span>
@@ -244,61 +253,140 @@ onDestroy(() => {
         </p>
       </div>
     </div>
-    <button class="px-2 py-1 text-xs rounded-lg plain secondary" type="button" @click="pane() === 'overview' ? refreshStatus() : refreshPantry()">Refresh</button>
+    <button
+      class="px-2 py-1 text-xs rounded-lg plain secondary"
+      type="button"
+      @click="pane() === 'overview' ? refreshStatus() : refreshPantry()"
+    >Refresh</button>
   </header>
-  <nav aria-label="Buddy views" class="flex gap-2 px-4 py-2 border-b line">
-    <button type="button" class="px-3 py-1 font-medium text-xs rounded-md tab" :class="pane() === 'overview' ? 'accent' : 'plain secondary'" :aria-pressed="pane() === 'overview'" @click="openPane('overview')">Overview</button>
-    <button type="button" class="px-3 py-1 font-medium text-xs rounded-md tab" :class="pane() === 'pantry' ? 'accent' : 'plain secondary'" :aria-pressed="pane() === 'pantry'" @click="openPane('pantry')">Pantry</button>
+  <nav
+    aria-label="Buddy views"
+    class="flex gap-2 px-4 py-2 border-b line"
+  >
+    <button
+      type="button"
+      class="px-3 py-1 font-medium text-xs rounded-md tab"
+      :class="pane() === 'overview' ? 'accent' : 'plain secondary'"
+      :aria-pressed="pane() === 'overview'"
+      @click="openPane('overview')"
+    >Overview</button>
+    <button
+      type="button"
+      class="px-3 py-1 font-medium text-xs rounded-md tab"
+      :class="pane() === 'pantry' ? 'accent' : 'plain secondary'"
+      :aria-pressed="pane() === 'pantry'"
+      @click="openPane('pantry')"
+    >Pantry</button>
   </nav>
 
   <div class="overflow-y-auto flex-1 px-4 py-3 min-h-0">
-  @if(pane() === 'pantry')
-    @if(!pantry())
-      <p role="status" class="secondary">Connecting to Pantry…</p>
-    @elseif(pantry()?.state === 'offline')
-      <h2 class="mb-2 font-semibold text-sm">Pantry is unavailable</h2>
-      <p class="mb-2 secondary">{{ pantry()?.issue }}</p>
-      <p>Start Pantry Desktop in Terminal with <code>pantry desktop setup --yes</code>, then refresh.</p>
-    @elseif(pantry()?.state === 'pair')
-      <h2 class="mb-2 font-semibold text-sm">Connect Pantry</h2>
-      <p class="mb-2 secondary">Run <code>pantry desktop pair</code> in Terminal and enter the eight-digit code.</p>
-      <form class="flex gap-2" @submit.prevent="pantryAction({ action: 'pantry:pair', code: pairingCode() })">
-        <input class="flex-1 px-2 py-1 min-w-0 border rounded-lg line search surface" aria-label="Pairing code" inputmode="numeric" maxlength="8" :value="pairingCode()" @input="pairingCode.set($event.target.value)" />
-        <button class="px-3 py-1 font-medium accent rounded-md tab" :disabled="pairingCode().length !== 8 || busy() !== ''">Pair</button>
-      </form>
-    @else
-      <form class="flex gap-2 mb-3" @submit.prevent="searchCatalog()">
-        <input class="flex-1 px-2 py-1 min-w-0 border rounded-lg line search surface" type="search" aria-label="Find a Pantry package" placeholder="Find a package" :value="packageSearch()" @input="packageSearch.set($event.target.value); matches.set([]); searched.set(false)" />
-        <button class="px-3 py-1 font-medium accent rounded-md tab" :disabled="packageSearch().trim().length < 2">Find</button>
-      </form>
-      @if(searched())
-        <h2 class="mb-2 font-semibold text-sm">Catalog</h2>
-        @foreach(matches() as pkg)
-          <div class="flex gap-2 items-center justify-between px-2 py-1 border-b line">
-            <div class="min-w-0"><p class="truncate">{{ pkg.name }}</p><p class="text-xs truncate secondary">{{ pkg.domain }}</p></div>
-            <button type="button" class="shrink-0 px-2 py-1 text-xs accent rounded-md tab" :disabled="busy() !== '' || packageChanging(pkg.domain)" @click="changePackage('pantry:install', pkg.domain)">Install</button>
-          </div>
-        @endforeach
-        @if(!matches().length)
-          <p class="secondary">No catalog matches.</p>
+    @if(pane() === 'pantry')
+      @if(!pantry())
+        <p
+          role="status"
+          class="secondary"
+        >Connecting to Pantry…</p>
+      @elseif(pantry()?.state === 'offline')
+        <h2 class="mb-2 font-semibold text-sm">Pantry is unavailable</h2>
+        <p class="mb-2 secondary">{{ pantry()?.issue }}</p>
+        <p>Start Pantry Desktop in Terminal with <code>pantry desktop setup --yes</code>, then refresh.</p>
+      @elseif(pantry()?.state === 'pair')
+        <h2 class="mb-2 font-semibold text-sm">Connect Pantry</h2>
+        <p class="mb-2 secondary">Run <code>pantry desktop pair</code> in Terminal and enter the eight-digit code.</p>
+        <form
+          class="flex gap-2"
+          @submit.prevent="pantryAction({ action: 'pantry:pair', code: pairingCode() })"
+        >
+          <input
+            class="flex-1 px-2 py-1 min-w-0 border rounded-lg line search surface"
+            aria-label="Pairing code"
+            inputmode="numeric"
+            maxlength="8"
+            :value="pairingCode()"
+            @input="pairingCode.set($event.target.value)"
+          />
+          <button
+            type="submit"
+            class="px-3 py-1 font-medium accent rounded-md tab"
+            :disabled="pairingCode().length !== 8 || busy() !== ''"
+          >Pair</button>
+        </form>
+      @else
+        <form
+          class="flex gap-2 mb-3"
+          @submit.prevent="searchCatalog()"
+        >
+          <input
+            class="flex-1 px-2 py-1 min-w-0 border rounded-lg line search surface"
+            type="search"
+            aria-label="Find a Pantry package"
+            placeholder="Find a package"
+            :value="packageSearch()"
+            @input="packageSearch.set($event.target.value); matches.set([]); searched.set(false)"
+          />
+          <button
+            type="submit"
+            class="px-3 py-1 font-medium accent rounded-md tab"
+            :disabled="packageSearch().trim().length < 2"
+          >Find</button>
+        </form>
+        @if(searched())
+          <h2 class="mb-2 font-semibold text-sm">Catalog</h2>
+          @foreach(matches() as pkg)
+            <div class="flex gap-2 items-center justify-between px-2 py-1 border-b line">
+              <div class="min-w-0">
+                <p class="truncate">{{ pkg.name }}</p>
+                <p class="text-xs truncate secondary">{{ pkg.domain }}</p>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 text-xs accent rounded-md tab"
+                :disabled="busy() !== '' || packageChanging(pkg.domain)"
+                @click="changePackage('pantry:install', pkg.domain)"
+              >Install</button>
+            </div>
+          @endforeach
+          @if(!matches().length)
+            <p class="secondary">No catalog matches.</p>
+          @endif
         @endif
-      @endif
-      @if(packageJobs().length)
-        <h2 class="mb-2 mt-3 font-semibold text-sm">Activity</h2>
-        @foreach(packageJobs().slice(0, 3) as job)
-          <p class="flex gap-2 justify-between text-xs secondary" :title="job.error || ''"><span class="truncate">{{ job.domain }}</span><span>{{ job.status }}</span></p>
+        @if(packageJobs().length)
+          <h2 class="mb-2 mt-3 font-semibold text-sm">Activity</h2>
+          @foreach(packageJobs().slice(0, 3) as job)
+            <p
+              class="flex gap-2 justify-between text-xs secondary"
+              :title="job.error || ''"
+            ><span class="truncate">{{ job.domain }}</span>
+            <span>{{ job.status }}</span></p>
         @endforeach
       @endif
       <h2 class="mb-2 mt-3 font-semibold text-sm">Installed</h2>
       @foreach(installed() as pkg)
         <div class="flex gap-2 items-center justify-between px-2 py-1 border-b line">
-          <p class="min-w-0 truncate" :title="pkg.name">{{ pkg.name }} <span class="text-xs secondary">{{ pkg.version }}</span></p>
+          <p
+            class="min-w-0 truncate"
+            :title="pkg.name"
+          >{{ pkg.name }} <span class="text-xs secondary">{{ pkg.version }}</span></p>
           @if(pantry()?.removal && pkg.managed)
             @if(removal() === pkg.name)
-              <button type="button" class="shrink-0 px-2 py-1 text-xs rounded-md plain" @click="removal.set('')">Cancel</button>
-              <button type="button" class="shrink-0 px-2 py-1 text-xs rounded-md issue plain" :disabled="busy() !== '' || packageChanging(pkg.name)" @click="changePackage('pantry:uninstall', pkg.name)">Confirm</button>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 text-xs rounded-md plain"
+                @click="removal.set('')"
+              >Cancel</button>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 text-xs rounded-md issue plain"
+                :disabled="busy() !== '' || packageChanging(pkg.name)"
+                @click="changePackage('pantry:uninstall', pkg.name)"
+              >Confirm</button>
             @else
-              <button type="button" class="shrink-0 px-2 py-1 text-xs rounded-md plain secondary" :aria-label="'Remove ' + pkg.name" @click="removal.set(pkg.name)">Remove</button>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 text-xs rounded-md plain secondary"
+                :aria-label="'Remove ' + pkg.name"
+                @click="removal.set(pkg.name)"
+              >Remove</button>
             @endif
           @endif
         </div>
@@ -306,87 +394,170 @@ onDestroy(() => {
       @if(!installed().length)
         <p class="secondary">No installed packages match.</p>
       @endif
-      <button type="button" class="mt-3 px-2 py-1 text-xs rounded-md plain secondary" :disabled="busy() !== ''" @click="pantryAction({ action: 'pantry:disconnect' })">Disconnect Pantry</button>
+      <button
+        type="button"
+        class="mt-3 px-2 py-1 text-xs rounded-md plain secondary"
+        :disabled="busy() !== ''"
+        @click="pantryAction({ action: 'pantry:disconnect' })"
+      >Disconnect Pantry</button>
     @endif
   @else
     @if(unavailable())
-      <p class="py-3 secondary" role="status">Buddy’s local connection was interrupted. Refresh to reconnect.</p>
+      <p
+        class="py-3 secondary"
+        role="status"
+      >Buddy’s local connection was interrupted. Refresh to reconnect.</p>
     @elseif(snapshot())
       @if(system())
-        <section aria-label="System usage" class="grid gap-2 grid-cols-2 mb-3">
+        <section
+          aria-label="System usage"
+          class="grid gap-2 grid-cols-2 mb-3"
+        >
           <div class="p-2 border rounded-xl line surface">
-            <p class="flex items-center justify-between mb-1"><span class="text-xs secondary">CPU</span><strong>{{ system()?.cpu == null ? '—' : system()?.cpu + '%' }}</strong></p>
-            <progress class="meter" aria-label="CPU utilization" max="100" :value="system()?.cpu ?? 0"></progress>
+            <p class="flex items-center justify-between mb-1"><span class="text-xs secondary">CPU</span>
+              <strong>{{ system()?.cpu == null ? '—' : system()?.cpu + '%' }}</strong></p>
+            <progress
+              class="meter"
+              aria-label="CPU utilization"
+              max="100"
+              :value="system()?.cpu ?? 0"
+            ></progress>
           </div>
           <div class="p-2 border rounded-xl line surface">
-            <p class="flex items-center justify-between mb-1" :title="system()?.memory.raw ? 'RAM in use, including cache' : 'Active, wired, and compressed memory'"><span class="text-xs secondary">RAM</span><strong>{{ gib(system()?.memory.used ?? 0) }} / {{ gib(system()?.memory.total ?? 0) }} GiB</strong></p>
-            <progress class="meter" aria-label="Memory in use" :max="system()?.memory.total" :value="system()?.memory.used"></progress>
-          </div>
-        </section>
-      @endif
-      @if(!snapshot()?.online)
-        <button type="button" class="mb-3 px-3 py-2 font-medium accent rounded-lg plain" :disabled="busy() !== ''" @click="perform('start')">Start daemon</button>
-      @endif
-      <section aria-labelledby="pending-heading" class="mb-4">
-        <div class="flex items-center justify-between mb-2">
-          <h2 id="pending-heading" class="font-semibold text-sm">Pending approvals</h2>
-          @if(pending().length)
-            <span class="px-2 py-0.5 font-semibold text-xs accent rounded-full">{{ pending().length }}</span>
-          @endif
+            <p
+              class="flex items-center justify-between mb-1"
+              :title="system()?.memory.raw ? 'RAM in use, including cache' : 'Active, wired, and compressed memory'"
+            ><span class="text-xs secondary">RAM</span>
+            <strong>{{ gib(system()?.memory.used ?? 0) }} / {{ gib(system()?.memory.total ?? 0) }} GiB</strong></p>
+          <progress
+            class="meter"
+            aria-label="Memory in use"
+            :max="system()?.memory.total"
+            :value="system()?.memory.used"
+          ></progress>
         </div>
-        @if(pending().length)
-          <ul class="m-0 p-0 list-none border divide-y rounded-xl line surface">
-            @foreach(pending() as project)
-              <li class="flex gap-3 items-center justify-between px-3 py-2">
-                <div class="min-w-0">
-                  <p class="font-medium truncate" :title="project.path">{{ project.name }}</p>
-                  <p class="text-xs secondary">{{ project.pending }} generated {{ project.pending === 1 ? 'file' : 'files' }}</p>
-                </div>
-                <button type="button" class="shrink-0 px-2.5 py-1 font-medium text-xs accent border-0 rounded-md" :disabled="busy() !== ''" @click="perform('review', project.id)">Review</button>
-              </li>
-            @endforeach
-          </ul>
-        @else
-          <p class="text-xs secondary">No approvals waiting.</p>
-        @endif
       </section>
-
-      <section aria-labelledby="projects-heading">
-        <h2 id="projects-heading" class="mb-2 font-semibold text-sm">{{ filter() ? 'Matching projects' : 'Recent projects' }}</h2>
-        @if(snapshot()?.projects.length > 6)
-          <input type="search" aria-label="Find a project" placeholder="Find a project" class="mb-2 px-2.5 py-1.5 w-full border rounded-lg line search surface" :value="filter()" @input="filter.set($event.target.value)" />
-        @endif
-        @if(recent().length)
-          <ul class="m-0 p-0 list-none border rounded-xl line surface">
-            @foreach(recent() as project)
-              <li class="flex gap-2 items-center px-2.5 py-1.5 border-b last:border-b-0 line tray-project">
-                <span class="shrink-0 font-semibold text-xs accent project-icon" aria-hidden="true">{{ project.name.trim().slice(0, 1).toUpperCase() }}</span>
-                <div class="flex-1 min-w-0">
-                  <p class="truncate" :title="project.path">{{ project.name }}</p>
-                  <p class="text-xs truncate issue" :if="project.issue" :title="project.issue">{{ project.issue }}</p>
-                  <p class="text-xs online" :if="project.dashboard === 'ready' && !project.issue">Running</p>
-                </div>
-                <button type="button" class="shrink-0 px-2 py-1 text-xs accent rounded-md dashboard-launch tab"
-                  :aria-label="'Open ' + project.name + ' dashboard'"
-                  :aria-busy="launching() === project.id || project.dashboard === 'starting'"
-                  :disabled="busy() !== ''" @click="perform('dashboard', project.id)">
-                  {{ launching() === project.id || project.dashboard === 'starting' ? 'Opening…' : 'Open' }}
-                </button>
-              </li>
-            @endforeach
-          </ul>
-        @else
-          <p class="secondary">{{ filter() ? 'No projects match your search.' : 'Run Buddy in a Stacks project to add it here.' }}</p>
-        @endif
-      </section>
-    @else
-      <p class="py-3 secondary" role="status">Loading projects…</p>
     @endif
-  @endif
-  </div>
+    @if(!snapshot()?.online)
+      <button
+        type="button"
+        class="mb-3 px-3 py-2 font-medium accent rounded-lg plain"
+        :disabled="busy() !== ''"
+        @click="perform('start')"
+      >Start daemon</button>
+    @endif
+    <section
+      aria-labelledby="pending-heading"
+      class="mb-4"
+    >
+      <div class="flex items-center justify-between mb-2">
+        <h2
+          id="pending-heading"
+          class="font-semibold text-sm"
+        >Pending approvals</h2>
+        @if(pending().length)
+          <span class="px-2 py-0.5 font-semibold text-xs accent rounded-full">{{ pending().length }}</span>
+        @endif
+      </div>
+      @if(pending().length)
+        <ul class="m-0 p-0 list-none border divide-y rounded-xl line surface">
+          @foreach(pending() as project)
+            <li class="flex gap-3 items-center justify-between px-3 py-2">
+              <div class="min-w-0">
+                <p
+                  class="font-medium truncate"
+                  :title="project.path"
+                >{{ project.name }}</p>
+                <p class="text-xs secondary">{{ project.pending }} generated {{ project.pending === 1 ? 'file' : 'files' }}</p>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 px-2.5 py-1 font-medium text-xs accent border-0 rounded-md"
+                :disabled="busy() !== ''"
+                @click="perform('review', project.id)"
+              >Review</button>
+            </li>
+          @endforeach
+        </ul>
+      @else
+        <p class="text-xs secondary">No approvals waiting.</p>
+      @endif
+    </section>
 
-  <footer class="flex gap-3 items-center justify-between shrink-0 px-4 py-2 border-t line">
-    <p class="min-w-0 text-xs secondary" role="status">{{ notice() || (snapshot()?.failed ? snapshot()?.failed + (snapshot()?.failed === 1 ? ' generation issue' : ' generation issues') : '') }}</p>
-    <button type="button" class="shrink-0 px-2 py-1 text-xs rounded-md plain secondary" :disabled="busy() !== ''" @click="perform('quit')">Quit Buddy</button>
-  </footer>
+    <section aria-labelledby="projects-heading">
+      <h2
+        id="projects-heading"
+        class="mb-2 font-semibold text-sm"
+      >{{ filter() ? 'Matching projects' : 'Recent projects' }}</h2>
+      @if(snapshot()?.projects.length > 6)
+        <input
+          type="search"
+          aria-label="Find a project"
+          placeholder="Find a project"
+          class="mb-2 px-2.5 py-1.5 w-full border rounded-lg line search surface"
+          :value="filter()"
+          @input="filter.set($event.target.value)"
+        />
+      @endif
+      @if(recent().length)
+        <ul class="m-0 p-0 list-none border rounded-xl line surface">
+          @foreach(recent() as project)
+            <li class="flex gap-2 items-center px-2.5 py-1.5 border-b last:border-b-0 line tray-project">
+              <span
+                class="shrink-0 font-semibold text-xs accent project-icon"
+                aria-hidden="true"
+              >{{ project.name.trim().slice(0, 1).toUpperCase() }}</span>
+              <div class="flex-1 min-w-0">
+                <p
+                  class="truncate"
+                  :title="project.path"
+                >{{ project.name }}</p>
+                <p
+                  class="text-xs truncate issue"
+                  :if="project.issue"
+                  :title="project.issue"
+                >{{ project.issue }}</p>
+                <p
+                  class="text-xs online"
+                  :if="project.dashboard === 'ready' && !project.issue"
+                >Running</p>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 px-2 py-1 text-xs accent rounded-md dashboard-launch tab"
+                :aria-label="'Open ' + project.name + ' dashboard'"
+                :aria-busy="launching() === project.id || project.dashboard === 'starting'"
+                :disabled="busy() !== ''"
+                @click="perform('dashboard', project.id)"
+              >
+                {{ launching() === project.id || project.dashboard === 'starting' ? 'Opening…' : 'Open' }}
+              </button>
+            </li>
+          @endforeach
+        </ul>
+      @else
+        <p class="secondary">{{ filter() ? 'No projects match your search.' : 'Run Buddy in a Stacks project to add it here.' }}</p>
+      @endif
+    </section>
+  @else
+    <p
+      class="py-3 secondary"
+      role="status"
+    >Loading projects…</p>
+  @endif
+@endif
+</div>
+
+<footer class="flex gap-3 items-center justify-between shrink-0 px-4 py-2 border-t line">
+  <p
+    class="min-w-0 text-xs secondary"
+    role="status"
+  >{{ notice() || (snapshot()?.failed ? snapshot()?.failed + (snapshot()?.failed === 1 ? ' generation issue' : ' generation issues') : '') }}</p>
+  <button
+    type="button"
+    class="shrink-0 px-2 py-1 text-xs rounded-md plain secondary"
+    :disabled="busy() !== ''"
+    @click="perform('quit')"
+  >Quit Buddy</button>
+</footer>
 </main>

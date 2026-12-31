@@ -288,7 +288,7 @@ composables exports: useTimeout, useTimeoutFn, useTimeoutPoll, useTimestamp, use
 composables exports: useUnsavedChanges, useUrlSearchParams, useVibrate, useVirtualList, useWakeLock, useWebNotification, useWebSocket, useWebWorker
 composables exports: useWebWorkerFn, useWindowFocus, useWindowScroll, useWindowSize, watchArray, watchAtMost, watchDebounced, watchDeep, watchIgnorable
 composables exports: watchImmediate, watchOnce, watchPausable, watchThrottled, watchTriggerable, watchWithFilter, whenever
-composables modules: _shared, cloneFnJSON, computedAsync, computedEager, createEventHook, createFetch, createGlobalState, createSharedComposable, extendRef
+composables modules: `_shared`, cloneFnJSON, computedAsync, computedEager, createEventHook, createFetch, createGlobalState, createSharedComposable, extendRef
 composables modules: formatTimeAgo, isDefined, makeDestructurable, onClickOutside, onKeyStroke, onLongPress, onStartTyping, polling, refAutoReset, refDefault
 composables modules: resolveRef, session-handoff, ssrHandlers, syncRef, tryOnMounted, unrefElement, until, useActiveElement, useAnimate, useArrayUtils
 composables modules: useAsyncQueue, useAsyncState, useBase64, useBattery, useBreakpoints, useBroadcastChannel, useBrowserLocation, useClipboard
@@ -333,7 +333,7 @@ cron modules: parser, types
 ## @stacksjs/database
 
 database skill: `stacks-database`
-database exports: Column, Database, EntityQueryBuilder, Table, WEBHOOK_TABLES, __flushAfterCommitNow, __pendingAfterCommitCount, addColumnSafely
+database exports: Column, Database, EntityQueryBuilder, Table, WEBHOOK_TABLES, `__flushAfterCommitNow`, `__pendingAfterCommitCount`, addColumnSafely
 database exports: assumeRouteTables, auditForeignKeys, auditSchemaDrift, auditUniqueIndexes, backfillInBatches, buildKey, classifyDeclaredFKs
 database exports: comparableIndexKey, createDatabase, createDynamo, createMysqlDatabase, createPostgresDatabase, createQueryBuilder, createSqliteDatabase
 database exports: createTursoDatabase, defaultListMemberships, describeIgnoreRule, detectDriver, driverDefaults, dynamo, enqueueAfterCommit

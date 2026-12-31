@@ -27,7 +27,10 @@ function handleSelectChange(event: Event): void {
 
 <div ref="pageRoot">
   <div class="sm:hidden">
-    <label for="delivery-tabs" class="sr-only">Select a delivery section</label>
+    <label
+      for="delivery-tabs"
+      class="sr-only"
+    >Select a delivery section</label>
     <select
       id="delivery-tabs"
       name="delivery-tabs"
@@ -35,24 +38,27 @@ function handleSelectChange(event: Event): void {
       class="block w-full dark:text-white dark:bg-neutral-800 border-gray-300 rounded-md dark:border-neutral-700 focus:border-blue-500 focus:ring-blue-500"
     >
       @foreach(tabs as tab)
-        <option value="{{ tab.href }}" {{ tab.value === modelValue ? 'selected' : '' }}>{{ tab.name }}</option>
+      <option value="{{ tab.href }}" {{ tab.value === modelValue ? 'selected' : '' }}>{{ tab.name }}</option>
+    @endforeach
+  </select>
+</div>
+<div class="hidden sm:block">
+  <div class="overflow-x-auto border-b border-gray-200 dark:border-neutral-700">
+    <nav
+      class="flex gap-6 -mb-px min-w-max"
+      aria-label="Delivery sections"
+    >
+      @foreach(tabs as tab)
+        <a
+          href="{{ tab.href }}"
+          data-stx-link
+          @if(tab.value === modelValue)aria-current="page"@endif
+          class="{{ tab.value === modelValue ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-neutral-400 dark:hover:border-gray-600 dark:hover:text-gray-300' }} whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-t"
+        >
+          {{ tab.name }}
+        </a>
       @endforeach
-    </select>
+    </nav>
   </div>
-  <div class="hidden sm:block">
-    <div class="overflow-x-auto border-b border-gray-200 dark:border-neutral-700">
-      <nav class="flex gap-6 -mb-px min-w-max" aria-label="Delivery sections">
-        @foreach(tabs as tab)
-          <a
-            href="{{ tab.href }}"
-            data-stx-link
-            @if(tab.value === modelValue)aria-current="page"@endif
-            class="{{ tab.value === modelValue ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-neutral-400 dark:hover:border-gray-600 dark:hover:text-gray-300' }} whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-t"
-          >
-            {{ tab.name }}
-          </a>
-        @endforeach
-      </nav>
-    </div>
-  </div>
+</div>
 </div>

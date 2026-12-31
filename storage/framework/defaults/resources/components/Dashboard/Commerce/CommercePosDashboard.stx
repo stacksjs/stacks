@@ -340,19 +340,82 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Point of sale" description="Ring up cash sales. Prices and taxes are worked out on the server.">
-  <Button variant="secondary" :loading="loading()" @click="loadPos()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-  </PageHeader>
+  <PageHeader
+    title="Point of sale"
+    description="Ring up cash sales. Prices and taxes are worked out on the server."
+  >
+    <Button
+      variant="secondary"
+      :loading="loading()"
+      @click="loadPos()"
+    ><span
+      aria-hidden="true"
+      :if="!loading()"
+      class="h-4 w-4 i-hugeicons-refresh"
+  ></span>Refresh</Button>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadPos()" />
+<ErrorBanner
+  :message="loadError()"
+  @retry="loadPos()"
+/>
 
-  <MetricCards label="Point of sale metrics" columns="grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="Point of sale metrics"
+  columns="grid-cols-2 xl:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <div class="grid gap-6 grid-cols-1 items-start lg:grid-cols-[minmax(0,1fr)_20rem]">
-    <CommercePosCatalog :products="products()" :categories="categories()" :search="search()" :category="categoryFilter()" :availability="availabilityFilter()" :currency="defaultCurrency()" :loading="catalogLoading()" :total="matchingProducts()" :current-page="catalogPage()" :per-page="catalogPerPage()" @search="search.set($event)" @category="categoryFilter.set($event)" @availability="availabilityFilter.set($event)" @add="addProduct" @page="changeCatalogPage" />
-    <CommercePosCart :lines="cartLines()" :currency="defaultCurrency()" :subtotal="subtotal()" :tax-rate="taxRate()" :tax-amount="taxAmount()" :total-amount="totalAmount()" @increase="increaseLine" @decrease="decreaseLine" @remove="removeLine" @instructions="updateInstructions" @clear="clearCart()" @checkout="openCheckout()" />
-  </div>
+<div class="grid gap-6 grid-cols-1 items-start lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <CommercePosCatalog
+    :products="products()"
+    :categories="categories()"
+    :search="search()"
+    :category="categoryFilter()"
+    :availability="availabilityFilter()"
+    :currency="defaultCurrency()"
+    :loading="catalogLoading()"
+    :total="matchingProducts()"
+    :current-page="catalogPage()"
+    :per-page="catalogPerPage()"
+    @search="search.set($event)"
+    @category="categoryFilter.set($event)"
+    @availability="availabilityFilter.set($event)"
+    @add="addProduct"
+    @page="changeCatalogPage"
+  />
+  <CommercePosCart
+    :lines="cartLines()"
+    :currency="defaultCurrency()"
+    :subtotal="subtotal()"
+    :tax-rate="taxRate()"
+    :tax-amount="taxAmount()"
+    :total-amount="totalAmount()"
+    @increase="increaseLine"
+    @decrease="decreaseLine"
+    @remove="removeLine"
+    @instructions="updateInstructions"
+    @clear="clearCart()"
+    @checkout="openCheckout()"
+  />
+</div>
 </div>
 
-<CommercePosCheckoutDialog :open="checkoutOpen()" :payment-methods="paymentMethods()" :currency="defaultCurrency()" :subtotal="subtotal()" :tax-amount="taxAmount()" :total-amount="totalAmount()" :unit-count="cartUnits()" :busy="checkoutBusy()" :error="checkoutError()" @submit="completeCheckout" @close="closeCheckout()" />
-<CommercePosReceiptDialog :open="receiptOpen()" :receipt="receipt()" @close="closeReceipt()" />
+<CommercePosCheckoutDialog
+  :open="checkoutOpen()"
+  :payment-methods="paymentMethods()"
+  :currency="defaultCurrency()"
+  :subtotal="subtotal()"
+  :tax-amount="taxAmount()"
+  :total-amount="totalAmount()"
+  :unit-count="cartUnits()"
+  :busy="checkoutBusy()"
+  :error="checkoutError()"
+  @submit="completeCheckout"
+  @close="closeCheckout()"
+/>
+<CommercePosReceiptDialog
+  :open="receiptOpen()"
+  :receipt="receipt()"
+  @close="closeReceipt()"
+/>

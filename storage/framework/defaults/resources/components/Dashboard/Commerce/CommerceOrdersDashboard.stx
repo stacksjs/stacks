@@ -4,7 +4,7 @@ import type {
   CommerceOrderRecord,
   CommerceOrderSummary,
 } from '../../../../app/Actions/Dashboard/Commerce/commerce-order-records'
-import { DashboardApiError, dashboardApi, dashboardDownload } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError, dashboardDownload } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 import { formatCurrency } from '@stacksjs/commerce/money'
@@ -105,7 +105,7 @@ const {
   changeSort,
 } = useServerList<CommerceOrderRecord>({
   fetch: query => dashboardApi<OrderIndexResponse>(`/api/dashboard/commerce/orders?${query}`),
-  defaultSort: () => SELECT_SORTS[sort()] ?? SELECT_SORTS["newest"]!,
+  defaultSort: () => SELECT_SORTS[sort()] ?? SELECT_SORTS['newest']!,
   columnSorts: COLUMN_SORTS,
   filters: () => ({ status: statusFilter(), type: typeFilter() }),
   onLoad: (result) => {
@@ -115,7 +115,7 @@ const {
     orderTypes.set(Array.isArray(data.orderTypes) ? data.orderTypes : [])
     defaultCurrency.set(data.defaultCurrency || 'USD')
   },
-  onError: error => pushToast('error', "Could not load orders", { detail: error instanceof Error ? error.message : String(error) }),
+  onError: error => pushToast('error', 'Could not load orders', { detail: error instanceof Error ? error.message : String(error) }),
 })
 
 function matchingLabel(): string {
@@ -259,39 +259,134 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Orders" description="Orders, their customers, totals and fulfillment.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadOrders()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add order</Button>
+  <PageHeader
+    title="Orders"
+    description="Orders, their customers, totals and fulfillment."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadOrders()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      variant="secondary"
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+  <Button @click="openAdd()"><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Add order</Button>
   </div>
-  </PageHeader>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadOrders()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadOrders()"
+/>
 
-  <MetricCards label="Order metrics" columns="grid-cols-2 lg:grid-cols-5" :items="metricCards()" />
+<MetricCards
+  label="Order metrics"
+  columns="grid-cols-2 lg:grid-cols-5"
+  :items="metricCards()"
+/>
 
-  <section :if="summary().currencyTotals.length > 0" aria-label="Order currency totals" class="flex flex-wrap gap-2 items-center">
-    <span class="text-gray-500 text-xs dark:text-neutral-400">Recorded order value</span>
-    <span :for="value in summary().currencyTotals" :key="value.currency" class="px-2.5 py-1 font-medium text-gray-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 border border-gray-200 rounded-full dark:border-neutral-700">{{ formatMoney(value.amount, value.currency) }}</span>
-  </section>
+<section
+  :if="summary().currencyTotals.length > 0"
+  aria-label="Order currency totals"
+  class="flex flex-wrap gap-2 items-center"
+>
+  <span class="text-gray-500 text-xs dark:text-neutral-400">Recorded order value</span>
+  <span
+    :for="value in summary().currencyTotals"
+    :key="value.currency"
+    class="px-2.5 py-1 font-medium text-gray-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 border border-gray-200 rounded-full dark:border-neutral-700"
+  >{{ formatMoney(value.amount, value.currency) }}</span>
+</section>
 
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search order, customer, status, or address" ariaLabel="Search orders" /></div>
-      <Select v-model:value="statusFilter" ariaLabel="Order status" placeholder="" :options="[{ value: 'all', label: 'Any status' }, ...statuses().map(option => ({ value: option, label: label(option) }))]" />
-      <Select v-model:value="typeFilter" ariaLabel="Order type" placeholder="" :options="[{ value: 'all', label: 'Any order type' }, ...orderTypes().map(option => ({ value: option, label: label(option) }))]" />
-      <Select v-model:value="sort" ariaLabel="Sort orders" placeholder="" :options="[{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'total-high', label: 'Highest total' }, { value: 'total-low', label: 'Lowest total' }]" />
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search order, customer, status, or address"
+        ariaLabel="Search orders"
+      />
     </div>
+    <Select
+      v-model:value="statusFilter"
+      ariaLabel="Order status"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any status' }, ...statuses().map(option => ({ value: option, label: label(option) }))]"
+    />
+    <Select
+      v-model:value="typeFilter"
+      ariaLabel="Order type"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any order type' }, ...orderTypes().map(option => ({ value: option, label: label(option) }))]"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort orders"
+      placeholder=""
+      :options="[{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'total-high', label: 'Highest total' }, { value: 'total-low', label: 'Lowest total' }]"
+    />
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+  </div>
 
-    <CommerceOrdersTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" @view="openDetails" @edit="openEdit" @delete="openDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+  <CommerceOrdersTable
+    :sort-reset-key="sort()"
+    :records="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    @view="openDetails"
+    @edit="openEdit"
+    @delete="openDelete"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<CommerceOrderDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :statuses="statuses()" :order-types="orderTypes()" :default-currency="defaultCurrency()" :busy="saving()" :errors="validationErrors()" @submit="saveOrder" @close="closeDialog()" />
-<CommerceOrderDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" @edit="openEdit" @delete="openDelete" @close="closeDetails()" />
-<CommerceOrderDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteOrder()" @close="closeDelete()" />
+<CommerceOrderDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :statuses="statuses()"
+  :order-types="orderTypes()"
+  :default-currency="defaultCurrency()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveOrder"
+  @close="closeDialog()"
+/>
+<CommerceOrderDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  @edit="openEdit"
+  @delete="openDelete"
+  @close="closeDetails()"
+/>
+<CommerceOrderDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteOrder()"
+  @close="closeDelete()"
+/>

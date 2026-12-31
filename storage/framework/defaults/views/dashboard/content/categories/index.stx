@@ -1,14 +1,14 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Content Categories')
+  @title('Dashboard - Content Categories')
 
-<PageLayout maxWidth="full">
-  <ContentTaxonomyDashboard
-    resource="categories"
-    title="Categories"
-    description="Group posts and products into categories. One set of categories serves both."
-  />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <ContentTaxonomyDashboard
+      resource="categories"
+      title="Categories"
+      description="Group posts and products into categories. One set of categories serves both."
+    />
+  </PageLayout>
 
 @endsection

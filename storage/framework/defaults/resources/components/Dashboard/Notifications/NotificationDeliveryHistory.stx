@@ -148,27 +148,70 @@ onMount(load)
         <h1 class="font-bold text-2xl text-gray-900 dark:text-neutral-100">Notification History</h1>
         <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300">Search every notification that was sent or attempted.</p>
       </div>
-      <StxLink to="/notifications/dashboard" class="inline-flex gap-2 items-center mt-4 px-3 py-2 sm:mt-0 font-semibold text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-700 hover:bg-gray-50 dark:hover:bg-neutral-600 ring-1 ring-gray-300 ring-inset rounded-md dark:ring-neutral-600 shadow-sm">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-dashboard-square-01"></span>
+      <StxLink
+        to="/notifications/dashboard"
+        class="inline-flex gap-2 items-center mt-4 px-3 py-2 sm:mt-0 font-semibold text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-700 hover:bg-gray-50 dark:hover:bg-neutral-600 ring-1 ring-gray-300 ring-inset rounded-md dark:ring-neutral-600 shadow-sm"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-dashboard-square-01"
+        ></span>
         Overview
       </StxLink>
     </div>
 
     <div class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-6 mt-6">
-      <div class="xl:col-span-2"><SearchFilter v-model:searchValue="searchQuery" placeholder="Search recipient or content..." ariaLabel="Search notification history" /></div>
-      <Select v-model:value="selectedChannel" ariaLabel="Channel" placeholder="" :options="[{ value: 'all', label: 'All Channels' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }, { value: 'chat', label: 'Chat' }, { value: 'database', label: 'Database' }, { value: 'push', label: 'Push' }, { value: 'broadcast', label: 'Broadcast' }]" />
-      <Select v-model:value="selectedStatus" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All Statuses' }, { value: 'sent', label: 'Sent' }, { value: 'delivered', label: 'Delivered' }, { value: 'failed', label: 'Failed' }, { value: 'pending', label: 'Pending' }]" />
-      <Select v-model:value="sortField" ariaLabel="Sort field" placeholder="" :options="[{ value: 'sent_at', label: 'Attempted' }, { value: 'recipient', label: 'Recipient' }, { value: 'channel', label: 'Channel' }, { value: 'status', label: 'Status' }, { value: 'id', label: 'ID' }]" />
+      <div class="xl:col-span-2">
+        <SearchFilter
+          v-model:searchValue="searchQuery"
+          placeholder="Search recipient or content..."
+          ariaLabel="Search notification history"
+        />
+      </div>
+      <Select
+        v-model:value="selectedChannel"
+        ariaLabel="Channel"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All Channels' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }, { value: 'chat', label: 'Chat' }, { value: 'database', label: 'Database' }, { value: 'push', label: 'Push' }, { value: 'broadcast', label: 'Broadcast' }]"
+      />
+      <Select
+        v-model:value="selectedStatus"
+        ariaLabel="Status"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All Statuses' }, { value: 'sent', label: 'Sent' }, { value: 'delivered', label: 'Delivered' }, { value: 'failed', label: 'Failed' }, { value: 'pending', label: 'Pending' }]"
+      />
+      <Select
+        v-model:value="sortField"
+        ariaLabel="Sort field"
+        placeholder=""
+        :options="[{ value: 'sent_at', label: 'Attempted' }, { value: 'recipient', label: 'Recipient' }, { value: 'channel', label: 'Channel' }, { value: 'status', label: 'Status' }, { value: 'id', label: 'ID' }]"
+      />
       <div class="flex gap-2">
-        <Button variant="secondary" iconOnly :ariaLabel="sortDirection === 'asc' ? 'Sort descending' : 'Sort ascending'" @click="toggleSortDirection()">
-          <span aria-hidden="true" :class="'h-5 w-5 ' + (sortDirection === 'asc' ? 'i-hugeicons-sort-by-up-01' : 'i-hugeicons-sort-by-down-01')"></span>
+        <Button
+          variant="secondary"
+          iconOnly
+          :ariaLabel="sortDirection === 'asc' ? 'Sort descending' : 'Sort ascending'"
+          @click="toggleSortDirection()"
+        >
+          <span
+            aria-hidden="true"
+            :class="'h-5 w-5 ' + (sortDirection === 'asc' ? 'i-hugeicons-sort-by-up-01' : 'i-hugeicons-sort-by-down-01')"
+          ></span>
         </Button>
-        <Button variant="secondary" fullWidth @click="resetFilters()">Reset</Button>
+        <Button
+          variant="secondary"
+          fullWidth
+          @click="resetFilters()"
+        >Reset</Button>
       </div>
     </div>
 
     <div class="mt-6">
-      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="load()" />
+      <ErrorBanner
+        :message="loadError()"
+        :loading="isLoading()"
+        @retry="load()"
+      />
     </div>
 
     <div class="mt-6">
@@ -188,14 +231,26 @@ onMount(load)
         Showing <span class="font-medium">{{ rangeStart }}</span> to <span class="font-medium">{{ rangeEnd }}</span> of <span class="font-medium">{{ totalItems }}</span> results
       </p>
       <div class="flex flex-wrap gap-2 items-center">
-        <Button variant="secondary" :disabled="!canGoBack || isLoading" @click="previousPage()">Previous</Button>
+        <Button
+          variant="secondary"
+          :disabled="!canGoBack || isLoading"
+          @click="previousPage()"
+        >Previous</Button>
         <span class="px-2 font-mono text-gray-500 text-xs dark:text-neutral-400">Page {{ currentPage }} of {{ totalPages }}</span>
-        <Button variant="secondary" :disabled="!canGoForward || isLoading" @click="nextPage()">Next</Button>
+        <Button
+          variant="secondary"
+          :disabled="!canGoForward || isLoading"
+          @click="nextPage()"
+        >Next</Button>
       </div>
     </div>
   </div>
 
-  <NotificationDeliveryDialog :open="showDetails" :delivery="selectedDelivery" @close="closeDelivery" />
+  <NotificationDeliveryDialog
+    :open="showDetails"
+    :delivery="selectedDelivery"
+    @close="closeDelivery"
+  />
   <ConfirmDialog
     :isOpen="Boolean(pendingRetry())"
     variant="warning"

@@ -43,13 +43,39 @@ const placeholder = props.placeholder || ''
 const buttonClass = props.buttonClass || ''
 </script>
 
-<form class="access-form" method="post" action="{{ action }}" aria-label="{{ label }}" data-no-router>
-  <label class="access-form__label" for="access-password">{{ label }}</label>
+<form
+  class="access-form"
+  method="post"
+  action="{{ action }}"
+  aria-label="{{ label }}"
+  data-no-router
+>
+  <label
+    class="access-form__label"
+    for="access-password"
+  >{{ label }}</label>
   <div class="access-form__row">
-    <input id="access-password" class="access-form__field" type="password" name="password" placeholder="{{ placeholder }}" autocomplete="current-password" required aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="access-error">
-    <button type="submit" class="access-form__button {{ buttonClass }}">{{ button }}</button>
+    <input
+      id="access-password"
+      class="access-form__field"
+      type="password"
+      name="password"
+      placeholder="{{ placeholder }}"
+      autocomplete="current-password"
+      required
+      aria-invalid="{{ error ? 'true' : 'false' }}"
+      aria-describedby="access-error"
+    >
+    <button
+      type="submit"
+      class="access-form__button {{ buttonClass }}"
+    >{{ button }}</button>
   </div>
-  <p id="access-error" class="access-form__error" role="alert">{{ error }}</p>
+  <p
+    id="access-error"
+    class="access-form__error"
+    role="alert"
+  >{{ error }}</p>
 </form>
 
 <style>

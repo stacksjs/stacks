@@ -123,34 +123,85 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="shipping-zone-form" @submit.prevent="submit()">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="shipping-zone-form"
+    @submit.prevent="submit()"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="space-y-4">
-          <div>
-            <Input v-model:value="name" label="Zone name" :required="true" :maxLength="100" autocomplete="off" placeholder="North America" />
-          </div>
-          <div>
-            <Select v-model:value="methodId" label="Shipping method" :required="true" placeholder="Select a shipping method" :options="[...methods().map(method => ({ value: method.id, label: method.name }))]" />
-          </div>
-          <div>
-            <Textarea v-model:value="countries" label="Countries" :rows="2" :maxLength="1000" placeholder="US, CA, MX" />
-          </div>
-          <div>
-            <Textarea v-model:value="regions" label="Regions" :rows="2" :maxLength="500" placeholder="CA, OR, WA" />
-          </div>
-          <div>
-            <Textarea v-model:value="postalCodes" label="Postal codes" :rows="2" :maxLength="1000" placeholder="90001, 90002" />
-          </div>
-          <div>
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'draft', label: 'Draft' }]" />
-          </div>
-        </div>
-    </form>
+    <div class="space-y-4">
+      <div>
+        <Input
+          v-model:value="name"
+          label="Zone name"
+          :required="true"
+          :maxLength="100"
+          autocomplete="off"
+          placeholder="North America"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="methodId"
+          label="Shipping method"
+          :required="true"
+          placeholder="Select a shipping method"
+          :options="[...methods().map(method => ({ value: method.id, label: method.name }))]"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="countries"
+          label="Countries"
+          :rows="2"
+          :maxLength="1000"
+          placeholder="US, CA, MX"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="regions"
+          label="Regions"
+          :rows="2"
+          :maxLength="500"
+          placeholder="CA, OR, WA"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="postalCodes"
+          label="Postal codes"
+          :rows="2"
+          :maxLength="1000"
+          placeholder="90001, 90002"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'draft', label: 'Draft' }]"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="shipping-zone-form" :loading="busy()">{{ mode() === 'edit' ? 'Save changes' : 'Add zone' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="shipping-zone-form"
+        :loading="busy()"
+      >{{ mode() === 'edit' ? 'Save changes' : 'Add zone' }}</Button>
     </div>
   </template>
 </Modal>

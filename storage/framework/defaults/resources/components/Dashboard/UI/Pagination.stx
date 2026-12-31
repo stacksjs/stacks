@@ -47,7 +47,7 @@ const visiblePages = derived(() => {
   const pages: PageItem[] = [1]
   const windowSize = Math.max(1, maximum - 2)
   let start = Math.max(2, current - Math.floor(windowSize / 2))
-  let end = Math.min(total - 1, start + windowSize - 1)
+  const end = Math.min(total - 1, start + windowSize - 1)
   start = Math.max(2, end - windowSize + 1)
 
   if (start > 2)
@@ -87,15 +87,30 @@ function emitItemsPerPage(event: Event): void {
 
 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
   <div class="flex flex-wrap gap-4 items-center text-neutral-500 text-sm dark:text-neutral-400">
-    <label :if="showItemsPerPage()" class="flex gap-2 items-center">
+    <label
+      :if="showItemsPerPage()"
+      class="flex gap-2 items-center"
+    >
       <span>Show</span>
-      <select aria-label="Items per page" x-model.number="selectedItemsPerPage" class="px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 bg-white dark:bg-neutral-800 border border-neutral-300 rounded-md dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none" @change="emitItemsPerPage($event)">
-        <option :for="option in perPageOptions()" :key="option" :value="option">{{ option }}</option>
+      <select
+        aria-label="Items per page"
+        x-model.number="selectedItemsPerPage"
+        class="px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 bg-white dark:bg-neutral-800 border border-neutral-300 rounded-md dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
+        @change="emitItemsPerPage($event)"
+      >
+        <option
+          :for="option in perPageOptions()"
+          :key="option"
+          :value="option"
+        >{{ option }}</option>
       </select>
       <span>per page</span>
     </label>
 
-    <p :if="showTotalItems()" aria-live="polite">
+    <p
+      :if="showTotalItems()"
+      aria-live="polite"
+    >
       <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ rangeStart() }}-{{ rangeEnd() }}</span>
       of
       <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ totalItems() }}</span>
@@ -103,23 +118,62 @@ function emitItemsPerPage(event: Event): void {
     </p>
   </div>
 
-  <nav class="flex gap-1 items-center" aria-label="Pagination">
-    <Button variant="secondary" iconOnly :disabled="effectivePage() <= 1" ariaLabel="Previous page" @click="previousPage">
-      <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-arrow-left-01"></span>
+  <nav
+    class="flex gap-1 items-center"
+    aria-label="Pagination"
+  >
+    <Button
+      variant="secondary"
+      iconOnly
+      :disabled="effectivePage() <= 1"
+      ariaLabel="Previous page"
+      @click="previousPage"
+    >
+      <span
+        aria-hidden="true"
+        class="block h-5 w-5 i-hugeicons-arrow-left-01"
+      ></span>
     </Button>
 
-    <div :for="page in visiblePages()" :key="String(page)" class="contents">
-      <span :if="typeof page !== 'number'" aria-hidden="true" class="px-2 text-neutral-500 dark:text-neutral-400">...</span>
-      <Button :if="typeof page === 'number' && page === effectivePage()" ariaCurrent="page" :ariaLabel="'Page ' + page" @click="goToPage(page)">
+    <div
+      :for="page in visiblePages()"
+      :key="String(page)"
+      class="contents"
+    >
+      <span
+        :if="typeof page !== 'number'"
+        aria-hidden="true"
+        class="px-2 text-neutral-500 dark:text-neutral-400"
+      >...</span>
+      <Button
+        :if="typeof page === 'number' && page === effectivePage()"
+        ariaCurrent="page"
+        :ariaLabel="'Page ' + page"
+        @click="goToPage(page)"
+      >
         {{ page }}
       </Button>
-      <Button :if="typeof page === 'number' && page !== effectivePage()" variant="secondary" :ariaLabel="'Page ' + page" @click="goToPage(page)">
+      <Button
+        :if="typeof page === 'number' && page !== effectivePage()"
+        variant="secondary"
+        :ariaLabel="'Page ' + page"
+        @click="goToPage(page)"
+      >
         {{ page }}
       </Button>
     </div>
 
-    <Button variant="secondary" iconOnly :disabled="effectivePage() >= totalPages()" ariaLabel="Next page" @click="nextPage">
-      <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-arrow-right-01"></span>
+    <Button
+      variant="secondary"
+      iconOnly
+      :disabled="effectivePage() >= totalPages()"
+      ariaLabel="Next page"
+      @click="nextPage"
+    >
+      <span
+        aria-hidden="true"
+        class="block h-5 w-5 i-hugeicons-arrow-right-01"
+      ></span>
     </Button>
   </nav>
 </div>

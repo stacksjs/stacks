@@ -60,9 +60,9 @@ function handleRowAction(payload: { action: string, row: DigitalDeliveryRow }): 
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box.
-  Table pages the whole filtered list the parent passes, and stays mounted
-  while it loads.
+No `searchable` or `filterable`: the parent dashboard owns the search box.
+Table pages the whole filtered list the parent passes, and stays mounted
+while it loads.
 --}}
 <Table
   :framed="false"
@@ -79,6 +79,9 @@ function handleRowAction(payload: { action: string, row: DigitalDeliveryRow }): 
   @row-action="handleRowAction"
 >
   <template #cell="{ row }">
-    <span class="whitespace-nowrap" x-text="row.expiryLabel"></span>
+    <span
+      class="whitespace-nowrap"
+      x-text="row.expiryLabel"
+    ></span>
   </template>
 </Table>

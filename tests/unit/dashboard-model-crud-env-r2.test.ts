@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 import {
   countEnvironmentVariables,
@@ -22,7 +22,7 @@ import {
 const ROOT = join(import.meta.dir, '../..')
 
 function readDefault(relPath: string): string {
-  return readFileSync(join(ROOT, 'storage/framework/defaults', relPath), 'utf8')
+  return dashboardSource(join(ROOT, 'storage/framework/defaults', relPath), 'utf8')
 }
 
 describe('Phase 5a: .env multiline parser & formatter', () => {

@@ -26,7 +26,7 @@ test('no marketing default is filler, a joke or a link that goes nowhere', async
 })
 
 test('the header links go where they say, and can be replaced', async () => {
-  const links = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*>\s*([^<]*?)\s*<\/a>/g)].map(match => `${match[2]} ${match[1]}`)
+  const links = (html: string) => [...html.matchAll(/<a\s+href="([^"]*)"[^>]*>\s*([^<]*?)\s*<\/a>/g)].map(match => `${match[2]} ${match[1]}`)
   expect(links(await renderStx('<MarketingHeader />')).slice(0, 3)).toEqual(['Features /#features', 'Questions /#faq', 'Blog /blog'])
   expect(links(await renderStx(`<MarketingHeader :links="[{ label: 'Shop', href: '/products' }]" />`))[0]).toBe('Shop /products')
 })

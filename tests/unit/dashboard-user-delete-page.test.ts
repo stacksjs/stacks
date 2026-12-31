@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 /**
@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
  * wherever the account is shown from then on.
  */
 function source(path: string): string {
-  return readFileSync(resolve(path), 'utf8')
+  return dashboardSource(resolve(path), 'utf8')
 }
 
 describe('a delete that may anonymize says so', () => {

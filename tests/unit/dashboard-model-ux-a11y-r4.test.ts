@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
 function readSource(relPath: string): string {
-  return readFileSync(resolve(ROOT, relPath), 'utf8')
+  return dashboardSource(resolve(ROOT, relPath), 'utf8')
 }
 
 describe('Round 4 Commit 6a: Model UX & A11y (#32-#35)', () => {
@@ -27,7 +27,7 @@ describe('Round 4 Commit 6a: Model UX & A11y (#32-#35)', () => {
   it('#33: ModelRelationPicker supports @click alongside @mousedown.prevent, scrolls active option into view, and shows 20-item cap hint', () => {
     const picker = readSource('storage/framework/defaults/resources/components/Dashboard/Models/ModelRelationPicker.stx')
     expect(picker).toContain('scrollElementIntoView(optionId(nextIndex))')
-    expect(picker).toContain('@mousedown.prevent\n          @click="choose(option)"')
+    expect(picker).toContain('@mousedown.prevent @click="choose(option)"')
     expect(picker).toContain('options().length >= 20')
     expect(picker).toContain('Showing first 20 matches')
   })

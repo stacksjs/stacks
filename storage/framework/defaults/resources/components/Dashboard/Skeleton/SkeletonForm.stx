@@ -14,23 +14,60 @@ const actions = useReactiveProp('actions', true)
 const fieldList = derived(() => skeletonRange(fields()))
 </script>
 
-<div role="status" data-dashboard-skeleton class="flex flex-col gap-6">
-  <span class="sr-only" :text="label()"></span>
-  <div aria-hidden="true" class="grid gap-6 grid-cols-1 items-start lg:grid-cols-2">
+<div
+  role="status"
+  data-dashboard-skeleton
+  class="flex flex-col gap-6"
+>
+  <span
+    class="sr-only"
+    :text="label()"
+  ></span>
+  <div
+    aria-hidden="true"
+    class="grid gap-6 grid-cols-1 items-start lg:grid-cols-2"
+  >
     <Card padding="none">
       <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
-        <span data-dashboard-bone class="h-4 w-36"></span>
+        <span
+          data-dashboard-bone
+          class="h-4 w-36"
+        ></span>
       </div>
       <div class="flex flex-col gap-5 p-6">
-        <div :for="field in fieldList()" :key="field" class="min-w-0">
-          <span data-dashboard-bone class="h-3" :style="'max-width: 9rem; width: ' + skeletonSize(field, 4)"></span>
-          <span data-dashboard-bone class="mt-2 h-9 w-full" style="border-radius: 8px"></span>
+        <div
+          :for="field in fieldList()"
+          :key="field"
+          class="min-w-0"
+        >
+          <span
+            data-dashboard-bone
+            class="h-3"
+            :style="'max-width: 9rem; width: ' + skeletonSize(field, 4)"
+          ></span>
+          <span
+            data-dashboard-bone
+            class="mt-2 h-9 w-full"
+            style="border-radius: 8px"
+          ></span>
         </div>
       </div>
     </Card>
   </div>
-  <div :if="actions()" aria-hidden="true" class="flex gap-3 items-center">
-    <span data-dashboard-bone class="h-9 w-32" style="border-radius: 8px"></span>
-    <span data-dashboard-bone class="h-9 w-20" style="border-radius: 8px"></span>
+  <div
+    :if="actions()"
+    aria-hidden="true"
+    class="flex gap-3 items-center"
+  >
+    <span
+      data-dashboard-bone
+      class="h-9 w-32"
+      style="border-radius: 8px"
+    ></span>
+    <span
+      data-dashboard-bone
+      class="h-9 w-20"
+      style="border-radius: 8px"
+    ></span>
   </div>
 </div>

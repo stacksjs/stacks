@@ -2,9 +2,9 @@
 
 @section('content')
 
-@title('Dashboard - Campaigns')
-<PageLayout>
-  <CampaignsDashboard />
-</PageLayout>
+  @title('Dashboard - Campaigns')
+  <PageLayout>
+    <CampaignsDashboard />
+  </PageLayout>
 
 @endsection

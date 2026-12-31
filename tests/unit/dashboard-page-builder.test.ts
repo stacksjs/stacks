@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -41,7 +42,7 @@ import { buildWebSidebarSections } from '../../storage/framework/defaults/resour
 import { resolveDashboardApiAccessGroup } from '../../storage/framework/defaults/routes/dashboard-api'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const read = (rel: string): string => readFileSync(resolve(ROOT, rel), 'utf8')
+const read = (rel: string): string => dashboardSource(resolve(ROOT, rel), 'utf8')
 
 function mockRequest(params: Record<string, unknown> = {}): any {
   return {
@@ -145,6 +146,7 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
   it('scans ./resources, writes and deletes managed views, protects hand-authored .stx templates, and rejects symlinks', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'stacks-page-builder-'))
     const outside = mkdtempSync(join(tmpdir(), 'stacks-page-builder-outside-'))
+
     try {
       const viewsDir = join(scratch, 'resources/views')
       const compsDir = join(scratch, 'resources/components')
@@ -181,6 +183,7 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
       // Saving over hand-authored index.stx without overwrite confirmation returns 409
       const handOverlap = saveProjectViewDocument(scratch, normalizeBuilderDocument({ title: 'Home', viewPath: 'index.stx' }))
       expect('error' in handOverlap).toBe(true)
+
       if ('error' in handOverlap) {
         expect(handOverlap.status).toBe(409)
         expect(handOverlap.requiresOverwriteConfirmation).toBe(true)
@@ -197,6 +200,7 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
         normalizeBuilderDocument({ title: 'Launch', viewPath: 'marketing/launch.stx', palette: 'forest' }),
       )
       expect('savedPath' in created).toBe(true)
+
       if ('savedPath' in created) {
         expect(created.savedPath).toBe('resources/views/marketing/launch.stx')
         expect(created.routePath).toBe('/marketing/launch')
@@ -205,6 +209,7 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
 
       const loadedManaged = readProjectViewFile(scratch, 'marketing/launch.stx')
       expect('managed' in loadedManaged && loadedManaged.managed).toBe(true)
+
       if ('managed' in loadedManaged) {
         expect(loadedManaged.document?.palette).toBe('forest')
       }
@@ -272,6 +277,7 @@ describe('Dashboard Visual Page Builder, AI Synthesis & ./resources Sync', () =>
 
     // 3. Save, inspect, and delete scratch managed file (guaranteed cleanup in finally)
     const scratchFile = resolve(ROOT, 'resources/views/_builder-unit-scratch.stx')
+
     try {
       const saveRes = await PageBuilderSaveAction.handle(mockRequest({
         document: genBody.document,

@@ -107,7 +107,10 @@ function handleRowAction(payload: { action: string, row: NotificationDelivery })
   <template #cell="{ row }">
     <span class="inline-flex gap-2 items-center font-medium text-gray-900 dark:text-neutral-100">
       <span :class="row.icon"></span>
-      <span class="capitalize" x-text="row.channel"></span>
+      <span
+        class="capitalize"
+        x-text="row.channel"
+      ></span>
     </span>
   </template>
 </Table>

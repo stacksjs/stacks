@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Access Tokens')
-<PageLayout>
-  <AccessTokens />
-</PageLayout>
+  @title('Dashboard - Access Tokens')
+  <PageLayout>
+    <AccessTokens />
+  </PageLayout>
 @endsection

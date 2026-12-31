@@ -6,7 +6,7 @@ import type {
   ProductOption,
   ProductWritePayload,
 } from '../../../../app/Actions/Dashboard/Commerce/commerce-product-records'
-import { DashboardApiError, dashboardApi, dashboardDownload } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError, dashboardDownload } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 
@@ -80,7 +80,7 @@ const {
   changeSort,
 } = useServerList<CommerceProductRecord>({
   fetch: query => dashboardApi<ProductIndexResponse>(`/api/dashboard/commerce/products?${query}`),
-  defaultSort: () => SELECT_SORTS[sort()] ?? SELECT_SORTS["newest"]!,
+  defaultSort: () => SELECT_SORTS[sort()] ?? SELECT_SORTS['newest']!,
   columnSorts: COLUMN_SORTS,
   filters: () => ({ category: categoryFilter(), availability: availabilityFilter() }),
   onLoad: (result) => {
@@ -90,7 +90,7 @@ const {
     manufacturers.set(Array.isArray(data.manufacturers) ? data.manufacturers : [])
     defaultCurrency.set(data.defaultCurrency || 'USD')
   },
-  onError: error => pushToast('error', "Could not load products", { detail: error instanceof Error ? error.message : String(error) }),
+  onError: error => pushToast('error', 'Could not load products', { detail: error instanceof Error ? error.message : String(error) }),
 })
 
 function matchingLabel(): string {
@@ -228,33 +228,115 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Products" description="Your products, their stock and whether they are for sale.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadProducts()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add product</Button>
+  <PageHeader
+    title="Products"
+    description="Your products, their stock and whether they are for sale."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadProducts()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      variant="secondary"
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+  <Button @click="openAdd()"><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Add product</Button>
   </div>
-  </PageHeader>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadProducts()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadProducts()"
+/>
 
-  <MetricCards label="Product metrics" columns="grid-cols-2 lg:grid-cols-5" :items="metricCards()" />
+<MetricCards
+  label="Product metrics"
+  columns="grid-cols-2 lg:grid-cols-5"
+  :items="metricCards()"
+/>
 
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search name, category, manufacturer, or allergen" ariaLabel="Search products" /></div>
-      <Select v-model:value="categoryFilter" ariaLabel="Product category" placeholder="" :options="[{ value: 'all', label: 'Any category' }, ...categories().map(option => ({ value: option.id, label: option.label }))]" />
-      <Select v-model:value="availabilityFilter" ariaLabel="Product availability" placeholder="" :options="[{ value: 'all', label: 'Any availability' }, { value: 'available', label: 'Available' }, { value: 'unavailable', label: 'Unavailable' }, { value: 'out-of-stock', label: 'Out of stock' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort products" placeholder="" :options="[{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'name', label: 'Name' }, { value: 'price-high', label: 'Highest price' }, { value: 'price-low', label: 'Lowest price' }, { value: 'inventory-high', label: 'Highest inventory' }]" />
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search name, category, manufacturer, or allergen"
+        ariaLabel="Search products"
+      />
     </div>
+    <Select
+      v-model:value="categoryFilter"
+      ariaLabel="Product category"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any category' }, ...categories().map(option => ({ value: option.id, label: option.label }))]"
+    />
+    <Select
+      v-model:value="availabilityFilter"
+      ariaLabel="Product availability"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any availability' }, { value: 'available', label: 'Available' }, { value: 'unavailable', label: 'Unavailable' }, { value: 'out-of-stock', label: 'Out of stock' }]"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort products"
+      placeholder=""
+      :options="[{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'name', label: 'Name' }, { value: 'price-high', label: 'Highest price' }, { value: 'price-low', label: 'Lowest price' }, { value: 'inventory-high', label: 'Highest inventory' }]"
+    />
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+  </div>
 
-    <CommerceProductsTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" :currency="defaultCurrency()" @view="viewProduct" @edit="openEdit" @delete="openDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+  <CommerceProductsTable
+    :sort-reset-key="sort()"
+    :records="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    :currency="defaultCurrency()"
+    @view="viewProduct"
+    @edit="openEdit"
+    @delete="openDelete"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<CommerceProductDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :categories="categories()" :manufacturers="manufacturers()" :currency="defaultCurrency()" :busy="saving()" :errors="validationErrors()" @submit="saveProduct" @close="closeDialog()" />
-<CommerceProductDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteProduct()" @close="closeDelete()" />
+<CommerceProductDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :categories="categories()"
+  :manufacturers="manufacturers()"
+  :currency="defaultCurrency()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveProduct"
+  @close="closeDialog()"
+/>
+<CommerceProductDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteProduct()"
+  @close="closeDelete()"
+/>

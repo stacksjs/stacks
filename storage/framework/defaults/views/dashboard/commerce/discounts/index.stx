@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Discounts')
+  @title('Dashboard - Discounts')
 
-<PageLayout maxWidth="full">
-  <CommerceDiscountsDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <CommerceDiscountsDashboard />
+  </PageLayout>
 
 @endsection

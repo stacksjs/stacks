@@ -74,15 +74,41 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="payment-refund-form" @submit.prevent="submit">
-        <div :if="error()" role="alert" class="mb-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
-        <Input v-model:value="amount" label="Refund amount" type="number" :min="minorToInput(1, paymentCurrency())" :max="minorToInput(remaining(), paymentCurrency())" :step="moneyInputStep(paymentCurrency())" :disabled="busy()" :error="amountError()" :required="true" />
-        <p class="mt-2 text-amber-700 text-xs dark:text-amber-300">This records an already confirmed processor refund. It does not initiate money movement.</p>
-    </form>
+  <form
+    id="payment-refund-form"
+    @submit.prevent="submit"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
+    <Input
+      v-model:value="amount"
+      label="Refund amount"
+      type="number"
+      :min="minorToInput(1, paymentCurrency())"
+      :max="minorToInput(remaining(), paymentCurrency())"
+      :step="moneyInputStep(paymentCurrency())"
+      :disabled="busy()"
+      :error="amountError()"
+      :required="true"
+    />
+    <p class="mt-2 text-amber-700 text-xs dark:text-amber-300">This records an already confirmed processor refund. It does not initiate money movement.</p>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="payment-refund-form" :loading="busy()" :disabled="!valid()">Record refund</Button>
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="payment-refund-form"
+        :loading="busy()"
+        :disabled="!valid()"
+      >Record refund</Button>
     </div>
   </template>
 </Modal>

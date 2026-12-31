@@ -6,6 +6,7 @@ import { readDashboardPageAvailability } from '@stacksjs/defaults/resources/func
 export const forDevelopers = readDashboardPageAvailability().pages === null
 defineClientPayload({ forDevelopers })
 </script>
+
 <script client>
 // The page every model gets for free (stacksjs/stacks#1838): a browsable,
 // sortable, filterable table over any model the app defines, with no
@@ -23,13 +24,13 @@ import { dashboardApi, dashboardDownload } from '@stacksjs/defaults/functions/da
 import type { ModelCustomAction, ModelRelationTarget, ModelWriteCapabilities } from '@stacksjs/defaults/functions/dashboard-model-record'
 import { deleteModelRecord, modelActionAsks, modelActionIconClass, modelActionNotice, modelActionsFor, modelDeleteNotice, modelDeleteWarning, modelListColumnNames, modelListFilters, modelRecordCreateHref, modelRecordEditHref, modelRecordHref, modelRelationCell, NO_WRITES, runModelAction, userInviteHref } from '@stacksjs/defaults/functions/dashboard-model-record'
 import type { ModelBulkResult } from '@stacksjs/defaults/functions/dashboard-model-bulk'
-import { deleteModelRecords, modelBulkActionConfirm, modelBulkActionScope, modelBulkActions, modelBulkDeleteConfirm, modelBulkDeleteTargets, modelBulkNotice, modelBulkTargets, runModelActionOnEach } from '@stacksjs/defaults/functions/dashboard-model-bulk'
+import { deleteModelRecords, modelBulkActionConfirm, modelBulkActions, modelBulkActionScope, modelBulkDeleteConfirm, modelBulkDeleteTargets, modelBulkNotice, modelBulkTargets, runModelActionOnEach } from '@stacksjs/defaults/functions/dashboard-model-bulk'
 import type { ModelFieldDisplay, ModelFormattedValue } from '@stacksjs/defaults/functions/dashboard-model-format'
 import { midSentence, modelCellDisplay, modelColumnIsNumeric } from '@stacksjs/defaults/functions/dashboard-model-format'
 import { dashboardLoaderTimer, dashboardReloadingClass } from '@stacksjs/defaults/functions/dashboard-loading'
 import { parseDashboardDate } from '@stacksjs/defaults/functions/dashboard-dates'
 import type { ModelListFilter, ModelListFilterValue, ModelListFilterValues } from '@stacksjs/defaults/functions/dashboard-model-filters'
-import { modelFilterSummary, modelFiltersSet, modelListAddress } from '@stacksjs/defaults/functions/dashboard-model-filters'
+import { modelFiltersSet, modelFilterSummary, modelListAddress } from '@stacksjs/defaults/functions/dashboard-model-filters'
 import { pushToast } from '@stacksjs/defaults/functions/toasts'
 import { modelPageStore } from '@stacksjs/defaults/views/dashboard/stores/model-page'
 
@@ -758,319 +759,568 @@ onDestroy(() => {
 </script>
 
 <template>
-<div class="flex flex-col gap-4 p-6">
+  <div class="flex flex-col gap-4 p-6">
 
-  <!-- Written out rather than using <PageHeader>: that component renders on
+    <!-- Written out rather than using <PageHeader>: that component renders on
       the server, so a `{{ }}` placeholder in it is baked at render time and
       would stay empty for a title that only exists once the fetch resolves.
       `:text` bindings here stay reactive. -->
-  <div class="flex flex-wrap gap-4 items-start justify-between">
-    <div class="min-w-0" data-dashboard-page-heading>
-      <h1 class="font-bold text-2xl text-neutral-900 truncate dark:text-white" :text="title()"></h1>
-      <p class="mt-1 text-[13px] text-neutral-500 dark:text-neutral-400" :text="subtitle()"></p>
+    <div class="flex flex-wrap gap-4 items-start justify-between">
+      <div
+        class="min-w-0"
+        data-dashboard-page-heading
+      >
+        <h1
+          class="font-bold text-2xl text-neutral-900 truncate dark:text-white"
+          :text="title()"
+        ></h1>
+        <p
+          class="mt-1 text-[13px] text-neutral-500 dark:text-neutral-400"
+          :text="subtitle()"
+        ></p>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <Button
+          :if="writeCapabilities().create && !writeCapabilities().invite"
+          @click="openCreate"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-add-01"
+          ></span>
+          <span :text="'Create ' + oneRecord()"></span>
+        </Button>
+        <Button
+          :if="writeCapabilities().invite"
+          @click="openInvite"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-mail-send-01"
+          ></span>
+          <span :text="'Invite ' + oneRecord()"></span>
+        </Button>
+        <Button
+          :if="migrated() && totalCount() > 0"
+          variant="secondary"
+          size="sm"
+          :loading="exportingFormat() === 'csv'"
+          :disabled="exportingFormat() !== ''"
+          @click="downloadExport('csv')"
+        >
+          <span
+            :if="exportingFormat() !== 'csv'"
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-download-01"
+          ></span>
+          <span>Export CSV</span>
+        </Button>
+        <Button
+          :if="forDevelopers && migrated() && totalCount() > 0"
+          variant="secondary"
+          size="sm"
+          :loading="exportingFormat() === 'ndjson'"
+          :disabled="exportingFormat() !== ''"
+          @click="downloadExport('ndjson')"
+        >
+          <span
+            :if="exportingFormat() !== 'ndjson'"
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-file-download"
+          ></span>
+          <span>Export NDJSON</span>
+        </Button>
+        <Button
+          :if="migrated() && (filterable().length > 0 || activeFilterCount() > 0)"
+          variant="secondary"
+          size="sm"
+          interaction="toggle"
+          :pressed="showFilters()"
+          @click="showFilters.set(!showFilters())"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-filter"
+          ></span>
+          <span :text="filterLabel()"></span>
+        </Button>
+      </div>
     </div>
-    <div class="flex flex-wrap gap-2 items-center">
-      <Button
-        :if="writeCapabilities().create && !writeCapabilities().invite"
-        @click="openCreate"
-      >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
-        <span :text="'Create ' + oneRecord()"></span>
-      </Button>
-      <Button
-        :if="writeCapabilities().invite"
-        @click="openInvite"
-      >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-mail-send-01"></span>
-        <span :text="'Invite ' + oneRecord()"></span>
-      </Button>
-      <Button
-        :if="migrated() && totalCount() > 0"
-        variant="secondary"
-        size="sm"
-        :loading="exportingFormat() === 'csv'"
-        :disabled="exportingFormat() !== ''"
-        @click="downloadExport('csv')"
-      >
-        <span :if="exportingFormat() !== 'csv'" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
-        <span>Export CSV</span>
-      </Button>
-      <Button
-        :if="forDevelopers && migrated() && totalCount() > 0"
-        variant="secondary"
-        size="sm"
-        :loading="exportingFormat() === 'ndjson'"
-        :disabled="exportingFormat() !== ''"
-        @click="downloadExport('ndjson')"
-      >
-        <span :if="exportingFormat() !== 'ndjson'" aria-hidden="true" class="h-4 w-4 i-hugeicons-file-download"></span>
-        <span>Export NDJSON</span>
-      </Button>
-      <Button
-        :if="migrated() && (filterable().length > 0 || activeFilterCount() > 0)"
-        variant="secondary"
-        size="sm"
-        interaction="toggle"
-        :pressed="showFilters()"
-        @click="showFilters.set(!showFilters())"
-      >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-filter"></span>
-        <span :text="filterLabel()"></span>
-      </Button>
-    </div>
-  </div>
 
-  <!-- What the model places above its list (`dashboard.regions.listTop`):
+    <!-- What the model places above its list (`dashboard.regions.listTop`):
       the row of stats over Users, Teams and Subscribers is one. -->
-  <ModelRegion place="listTop" />
+    <ModelRegion place="listTop" />
 
-  <!-- Search + page size -->
-  <div :if="migrated()" class="flex flex-wrap gap-3 items-center">
-    <SearchFilter v-model:searchValue="search" :placeholder="searchPlaceholder()" class="flex-1 max-w-sm" @search="onSearchInput" />
+    <!-- Search + page size -->
+    <div
+      :if="migrated()"
+      class="flex flex-wrap gap-3 items-center"
+    >
+      <SearchFilter
+        v-model:searchValue="search"
+        :placeholder="searchPlaceholder()"
+        class="flex-1 max-w-sm"
+        @search="onSearchInput"
+      />
 
-    <div :if="activeFilterCount() > 0 || search()" class="flex items-center">
-      <Button variant="ghost" size="sm" @click="clearFilters()">
-        Clear
-      </Button>
+      <div
+        :if="activeFilterCount() > 0 || search()"
+        class="flex items-center"
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          @click="clearFilters()"
+        >
+          Clear
+        </Button>
+      </div>
+
+      <div class="flex gap-2 items-center ml-auto text-[12px] text-neutral-500 dark:text-neutral-400">
+        <span>Show</span>
+        <Select
+          v-model:value="perPage"
+          ariaLabel="Records per page"
+          size="sm"
+          placeholder=""
+          :options="PER_PAGE_OPTIONS.map(option => ({ value: String(option), label: String(option) }))"
+          @change="onPerPageChange"
+        />
+      </div>
     </div>
 
-    <div class="flex gap-2 items-center ml-auto text-[12px] text-neutral-500 dark:text-neutral-400">
-      <span>Show</span>
-      <Select v-model:value="perPage" ariaLabel="Records per page" size="sm" placeholder="" :options="PER_PAGE_OPTIONS.map(option => ({ value: String(option), label: String(option) }))" @change="onPerPageChange" />
+    <!-- What the list can be narrowed by. -->
+    <ModelFilterPanel
+      :if="migrated() && showFilters() && filterable().length > 0"
+      :filters="filterable()"
+      :values="filters()"
+      @change="setFilter"
+    />
+
+    <!-- What is narrowing it now. Always in view, so a filtered list never looks like the whole of it. -->
+    <div
+      :if="filterChips().length > 0"
+      data-filter-chips
+      class="flex flex-wrap gap-2 items-center"
+    >
+      <span
+        :for="chip in filterChips()"
+        :key="chip.column"
+        class="inline-flex gap-1.5 items-center pl-2.5 pr-1 h-7 text-[12px] text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-white/10 rounded-full"
+        :data-filter-chip="chip.column"
+      >
+        <span
+          class="font-medium"
+          :text="chip.label + ':'"
+        ></span>
+        <span
+          class="max-w-[16rem] truncate"
+          :text="chip.text"
+        ></span>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          :ariaLabel="'Clear ' + chip.label + ' filter'"
+          @click="clearFilter(chip.column)"
+        >
+          <span
+            aria-hidden="true"
+            class="h-3 w-3 i-hugeicons-cancel-01"
+          ></span>
+        </Button>
+      </span>
     </div>
-  </div>
 
-  <!-- What the list can be narrowed by. -->
-  <ModelFilterPanel
-    :if="migrated() && showFilters() && filterable().length > 0"
-    :filters="filterable()"
-    :values="filters()"
-    @change="setFilter"
-  />
+    <!-- What can be done to the ticked rows. Only there when some are ticked. -->
+    <div
+      :if="selected().length > 0"
+      role="region"
+      aria-label="Selected rows"
+      data-bulk-bar
+      class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 rounded-lg dark:border-blue-500/30"
+    >
+      <p
+        class="font-medium text-[13px] text-neutral-800 dark:text-neutral-100"
+        aria-live="polite"
+      >
+        <span
+          :if="!bulkBusy()"
+          :text="selectionLabel()"
+        ></span>
+        <span
+          :if="bulkBusy()"
+          :text="bulkProgressLabel()"
+        ></span>
+      </p>
+      <div class="flex flex-wrap gap-2 items-center">
+        <span
+          :for="action in bulkActions()"
+          :key="action.name"
+          class="contents"
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            :disabled="bulkBusy() || bulkTargets(action).length === 0"
+            :title="bulkTargets(action).length === 0 ? 'Does not apply to any of the selected rows' : action.label"
+            @click="startBulkAction(action)"
+          >
+            <span
+              aria-hidden="true"
+              :class="modelActionIconClass(action)"
+            ></span>
+            {{ action.label }}
+          </Button>
+        </span>
+        <Button
+          :if="writeCapabilities().destroy"
+          variant="secondary"
+          size="sm"
+          :disabled="bulkBusy() || bulkDeleteTargets().length === 0"
+          @click="confirmingBulk.set({ kind: 'delete' })"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"
+          ></span>
+          Delete
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          :disabled="bulkBusy()"
+          @click="selected.set([])"
+        >Clear</Button>
+      </div>
+    </div>
 
-  <!-- What is narrowing it now. Always in view, so a filtered list never looks like the whole of it. -->
-  <div :if="filterChips().length > 0" data-filter-chips class="flex flex-wrap gap-2 items-center">
-    <span :for="chip in filterChips()" :key="chip.column" class="inline-flex gap-1.5 items-center pl-2.5 pr-1 h-7 text-[12px] text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-white/10 rounded-full" :data-filter-chip="chip.column">
-      <span class="font-medium" :text="chip.label + ':'"></span>
-      <span class="max-w-[16rem] truncate" :text="chip.text"></span>
-      <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Clear ' + chip.label + ' filter'" @click="clearFilter(chip.column)">
-        <span aria-hidden="true" class="h-3 w-3 i-hugeicons-cancel-01"></span>
-      </Button>
-    </span>
-  </div>
-
-  <!-- What can be done to the ticked rows. Only there when some are ticked. -->
-  <div :if="selected().length > 0" role="region" aria-label="Selected rows" data-bulk-bar class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 rounded-lg dark:border-blue-500/30">
-    <p class="font-medium text-[13px] text-neutral-800 dark:text-neutral-100" aria-live="polite">
-      <span :if="!bulkBusy()" :text="selectionLabel()"></span>
-      <span :if="bulkBusy()" :text="bulkProgressLabel()"></span>
-    </p>
-    <div class="flex flex-wrap gap-2 items-center">
-      <span :for="action in bulkActions()" :key="action.name" class="contents">
+    <div
+      :if="error()"
+      role="alert"
+      class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-xl dark:border-red-800"
+    >
+      <div class="flex flex-wrap gap-3 items-start justify-between">
+        <div class="flex gap-3 items-start">
+          <span
+            aria-hidden="true"
+            class="flex-shrink-0 mt-0.5 h-5 w-5 text-red-600 dark:text-red-400 i-hugeicons-alert-02"
+          ></span>
+          <div>
+            <h3 class="font-medium text-[13px] text-red-800 dark:text-red-200">Couldn't load <span :text="modelName()"></span></h3>
+            <p
+              class="mt-1 text-[13px] text-red-600 dark:text-red-300"
+              :text="error()"
+            ></p>
+            <p class="mt-2 text-[12px] text-red-600 dark:text-red-400">
+              Looked for an ORM model named <code :text="modelClass()"></code> and a table named <code :text="tableName()"></code>.
+            </p>
+          </div>
+        </div>
         <Button
           variant="secondary"
           size="sm"
-          :disabled="bulkBusy() || bulkTargets(action).length === 0"
-          :title="bulkTargets(action).length === 0 ? 'Does not apply to any of the selected rows' : action.label"
-          @click="startBulkAction(action)"
-        >
-          <span aria-hidden="true" :class="modelActionIconClass(action)"></span>
-          {{ action.label }}
-        </Button>
-      </span>
-      <Button
-        :if="writeCapabilities().destroy"
-        variant="secondary"
-        size="sm"
-        :disabled="bulkBusy() || bulkDeleteTargets().length === 0"
-        @click="confirmingBulk.set({ kind: 'delete' })"
-      >
-        <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
-        Delete
-      </Button>
-      <Button variant="ghost" size="sm" :disabled="bulkBusy()" @click="selected.set([])">Clear</Button>
+          @click="load"
+        >Try again</Button>
+      </div>
     </div>
-  </div>
 
-  <div :if="error()" role="alert" class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-xl dark:border-red-800">
-    <div class="flex flex-wrap gap-3 items-start justify-between">
-      <div class="flex gap-3 items-start">
-        <span aria-hidden="true" class="flex-shrink-0 mt-0.5 h-5 w-5 text-red-600 dark:text-red-400 i-hugeicons-alert-02"></span>
-        <div>
-          <h3 class="font-medium text-[13px] text-red-800 dark:text-red-200">Couldn't load <span :text="modelName()"></span></h3>
-          <p class="mt-1 text-[13px] text-red-600 dark:text-red-300" :text="error()"></p>
-          <p class="mt-2 text-[12px] text-red-600 dark:text-red-400">
-            Looked for an ORM model named <code :text="modelClass()"></code> and a table named <code :text="tableName()"></code>.
-          </p>
+    <div
+      :if="loaded() && !loading() && !error() && !migrated()"
+      role="status"
+      data-dashboard-card="default"
+      class="p-12 text-center bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10"
+    >
+      <span
+        aria-hidden="true"
+        class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-sync-01"
+      ></span>
+      <h3 class="mt-3 font-medium text-[15px] text-neutral-900 dark:text-white">
+        The <code :text="tableName()"></code> table has not been created yet
+      </h3>
+      <p class="mt-1.5 text-[13px] text-neutral-500 dark:text-neutral-400">
+        Run <code>./buddy migrate</code> to create it, then reload this page.
+      </p>
+    </div>
+
+    <div
+      :if="isEmpty()"
+      data-dashboard-card="default"
+      class="p-12 text-center bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10"
+    >
+      <span
+        aria-hidden="true"
+        class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-01"
+      ></span>
+      <h3 class="mt-3 font-medium text-[15px] text-neutral-900 dark:text-white">
+        <span :if="activeFilterCount() > 0 || search()">Nothing matches those filters</span>
+        <span :if="activeFilterCount() === 0 && !search()">No <span :text="modelName()"></span> records yet</span>
+      </h3>
+      <p class="mt-1.5 text-[13px] text-neutral-500 dark:text-neutral-400">
+        <span :if="activeFilterCount() > 0 || search()">Try a broader search, or clear the filters.</span>
+        <span :if="activeFilterCount() === 0 && !search()">Seed some with <code>./buddy seed</code>.</span>
+      </p>
+      <div
+        :if="activeFilterCount() > 0 || search()"
+        class="mt-4"
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          @click="clearFilters()"
+        >Clear filters</Button>
+      </div>
+    </div>
+
+    <!-- Before the first answer: the shape of the table, in its frame. No
+      column is known yet, so it draws bars and no header, count or footer. -->
+    <SkeletonTable
+      :if="!loaded()"
+      :label="loadingLabel()"
+    />
+
+    <div
+      :if="loaded() && !error() && migrated() && rows().length > 0"
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10"
+      data-dashboard-table
+      data-dashboard-framed="true"
+    >
+      <div class="overflow-x-auto">
+        <table class="min-w-full">
+          <thead class="bg-neutral-50 dark:bg-white/5">
+            <tr>
+              <th
+                :if="selectable()"
+                scope="col"
+                class="pl-3 pr-1 py-2 w-8"
+              >
+                <input
+                  ref="selectAllCheckbox"
+                  type="checkbox"
+                  aria-label="Select every row on this page"
+                  :checked="allSelected()"
+                  :disabled="loading() || bulkBusy() || rows().length === 0"
+                  class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
+                  @change="toggleAllSelected()"
+                />
+              </th>
+              <th
+                :for="column in columnMeta()"
+                :key="column.name"
+                scope="col"
+                class="px-3 py-2 whitespace-nowrap group"
+                :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null"
+              >
+                <button
+                  :if="canSort(column)"
+                  type="button"
+                  @click="toggleSort(column)"
+                  :class="headerClass(column)"
+                  data-dashboard-muted
+                >
+                  <span>{{ column.label }}</span>
+                  <span
+                    aria-hidden="true"
+                    :class="sortIconClass(column)"
+                  ></span>
+                </button>
+                <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
+                <span
+                  :if="!canSort(column)"
+                  :class="plainHeaderClass(column)"
+                  data-dashboard-muted
+                >{{ column.label }}</span>
+              </th>
+              <th
+                scope="col"
+                class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-[#232323] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)]"
+                data-dashboard-muted
+                data-dashboard-sticky-cell
+              >Actions</th>
+            </tr>
+          </thead>
+
+          <tbody
+            :class="bodyClass()"
+            :aria-busy="loading() ? 'true' : null"
+          >
+            <!-- One hover colour for the row and its sticky Actions cell, opaque so
+               the columns scrolling under that cell never show through it. -->
+            <tr
+              :for="row in rows()"
+              :key="rowId(row)"
+              class="hover:bg-[var(--row-hover)] transition-colors [--row-hover:#fafafa] dark:[--row-hover:#232323] group"
+            >
+              <td
+                :if="selectable()"
+                class="pl-3 pr-1 py-2 w-8"
+              >
+                <input
+                  type="checkbox"
+                  :aria-label="'Select ' + modelName() + ' ' + rowId(row)"
+                  :checked="isSelected(row)"
+                  :disabled="bulkBusy()"
+                  class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
+                  @change="toggleSelected(row)"
+                />
+              </td>
+              <td
+                :for="column in columnMeta()"
+                :key="column.name"
+                :class="cellClass(column)"
+                :title="cellValue(row, column)"
+                data-dashboard-ink
+              >
+                <StxLink
+                  :if="relationHref(row, column)"
+                  :to="relationHref(row, column)"
+                  class="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >{{ cellValue(row, column) }}</StxLink>
+                <span :if="cellKind(row, column) === 'text'">{{ cellValue(row, column) }}</span>
+                <ModelBadge
+                  :if="cellKind(row, column) === 'badge'"
+                  :text="cellValue(row, column)"
+                  :tone="cellTone(row, column)"
+                />
+                <span
+                  :if="cellKind(row, column) === 'removed'"
+                  class="italic text-neutral-500 dark:text-neutral-400"
+                >{{ cellValue(row, column) }}</span>
+                <a
+                  :if="cellKind(row, column) === 'link'"
+                  :href="cellHref(row, column)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-blue-600 dark:text-blue-400 hover:underline"
+                >{{ cellValue(row, column) }}</a>
+                <img
+                  :if="cellKind(row, column) === 'image'"
+                  :src="cellHref(row, column)"
+                  alt=""
+                  loading="lazy"
+                  :class="failedThumbnails()[cellHref(row, column)] ? 'hidden' : 'inline-block object-cover h-7 w-7 bg-neutral-100 dark:bg-neutral-800 rounded'"
+                  @error="markThumbnailFailed(cellHref(row, column))"
+                />
+                <span
+                  :if="cellKind(row, column) === 'image' && failedThumbnails()[cellHref(row, column)]"
+                  class="text-neutral-400 text-xs dark:text-neutral-500"
+                >-</span>
+                <code
+                  :if="cellKind(row, column) === 'code'"
+                  class="font-mono text-[12px]"
+                >{{ cellValue(row, column) }}</code>
+              </td>
+              <td
+                class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)] transition-colors"
+                data-dashboard-sticky-cell
+              >
+                <ModelRecordActions
+                  :record="row"
+                  :modelName="modelName()"
+                  :primaryKey="primaryKey()"
+                  :canUpdate="writeCapabilities().update && !isAnonymized(row)"
+                  :canDestroy="writeCapabilities().destroy && !isAnonymized(row)"
+                  :actions="actionsFor(row)"
+                  :running="runningOn(row)"
+                  @action="startAction"
+                  @view="startView"
+                  @edit="startEdit"
+                  @delete="confirmingDelete.set($event)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 bg-neutral-50 dark:bg-white/5 border-black/5 border-t dark:border-white/10">
+        <p class="flex gap-2 items-center text-[12px] text-neutral-500 dark:text-neutral-400">
+          <span :text="rangeLabel()"></span>
+          <span
+            :if="slow()"
+            role="status"
+            aria-label="Loading"
+            class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"
+          ></span>
+        </p>
+        <div class="flex gap-1 items-center">
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="page() === 1"
+            @click="goToPage(1)"
+          >First</Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="page() === 1"
+            @click="goToPage(page() - 1)"
+          >Previous</Button>
+          <span class="px-2 tabular-nums text-[12px] text-neutral-500 dark:text-neutral-400">{{ page() }} / {{ lastPage() }}</span>
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="page() >= lastPage()"
+            @click="goToPage(page() + 1)"
+          >Next</Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="page() >= lastPage()"
+            @click="goToPage(lastPage())"
+          >Last</Button>
         </div>
       </div>
-      <Button variant="secondary" size="sm" @click="load">Try again</Button>
-    </div>
-  </div>
-
-  <div :if="loaded() && !loading() && !error() && !migrated()" role="status" data-dashboard-card="default" class="p-12 text-center bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
-    <span aria-hidden="true" class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-sync-01"></span>
-    <h3 class="mt-3 font-medium text-[15px] text-neutral-900 dark:text-white">
-      The <code :text="tableName()"></code> table has not been created yet
-    </h3>
-    <p class="mt-1.5 text-[13px] text-neutral-500 dark:text-neutral-400">
-      Run <code>./buddy migrate</code> to create it, then reload this page.
-    </p>
-  </div>
-
-  <div :if="isEmpty()" data-dashboard-card="default" class="p-12 text-center bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
-    <span aria-hidden="true" class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-01"></span>
-    <h3 class="mt-3 font-medium text-[15px] text-neutral-900 dark:text-white">
-      <span :if="activeFilterCount() > 0 || search()">Nothing matches those filters</span>
-      <span :if="activeFilterCount() === 0 && !search()">No <span :text="modelName()"></span> records yet</span>
-    </h3>
-    <p class="mt-1.5 text-[13px] text-neutral-500 dark:text-neutral-400">
-      <span :if="activeFilterCount() > 0 || search()">Try a broader search, or clear the filters.</span>
-      <span :if="activeFilterCount() === 0 && !search()">Seed some with <code>./buddy seed</code>.</span>
-    </p>
-    <div :if="activeFilterCount() > 0 || search()" class="mt-4">
-      <Button variant="secondary" size="sm" @click="clearFilters()">Clear filters</Button>
-    </div>
-  </div>
-
-  <!-- Before the first answer: the shape of the table, in its frame. No
-      column is known yet, so it draws bars and no header, count or footer. -->
-  <SkeletonTable :if="!loaded()" :label="loadingLabel()" />
-
-  <div :if="loaded() && !error() && migrated() && rows().length > 0" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10" data-dashboard-table data-dashboard-framed="true">
-    <div class="overflow-x-auto">
-      <table class="min-w-full">
-        <thead class="bg-neutral-50 dark:bg-white/5">
-          <tr>
-            <th :if="selectable()" scope="col" class="pl-3 pr-1 py-2 w-8">
-              <input
-                ref="selectAllCheckbox"
-                type="checkbox"
-                aria-label="Select every row on this page"
-                :checked="allSelected()"
-                :disabled="loading() || bulkBusy() || rows().length === 0"
-                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
-                @change="toggleAllSelected()"
-              />
-            </th>
-            <th :for="column in columnMeta()" :key="column.name" scope="col" class="px-3 py-2 whitespace-nowrap group" :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null">
-              <button :if="canSort(column)" type="button" @click="toggleSort(column)" :class="headerClass(column)" data-dashboard-muted>
-                <span>{{ column.label }}</span>
-                <span aria-hidden="true" :class="sortIconClass(column)"></span>
-              </button>
-              <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
-              <span :if="!canSort(column)" :class="plainHeaderClass(column)" data-dashboard-muted>{{ column.label }}</span>
-            </th>
-            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-[#232323] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)]" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
-          </tr>
-        </thead>
-
-        <tbody :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
-          <!-- One hover colour for the row and its sticky Actions cell, opaque so
-               the columns scrolling under that cell never show through it. -->
-          <tr :for="row in rows()" :key="rowId(row)" class="hover:bg-[var(--row-hover)] transition-colors [--row-hover:#fafafa] dark:[--row-hover:#232323] group">
-            <td :if="selectable()" class="pl-3 pr-1 py-2 w-8">
-              <input
-                type="checkbox"
-                :aria-label="'Select ' + modelName() + ' ' + rowId(row)"
-                :checked="isSelected(row)"
-                :disabled="bulkBusy()"
-                class="block h-4 w-4 text-blue-600 border-neutral-300 rounded cursor-pointer disabled:cursor-not-allowed"
-                @change="toggleSelected(row)"
-              />
-            </td>
-            <td :for="column in columnMeta()" :key="column.name" :class="cellClass(column)" :title="cellValue(row, column)" data-dashboard-ink>
-              <StxLink :if="relationHref(row, column)" :to="relationHref(row, column)" class="font-medium text-blue-600 dark:text-blue-400 hover:underline">{{ cellValue(row, column) }}</StxLink>
-              <span :if="cellKind(row, column) === 'text'">{{ cellValue(row, column) }}</span>
-              <ModelBadge :if="cellKind(row, column) === 'badge'" :text="cellValue(row, column)" :tone="cellTone(row, column)" />
-              <span :if="cellKind(row, column) === 'removed'" class="italic text-neutral-500 dark:text-neutral-400">{{ cellValue(row, column) }}</span>
-              <a :if="cellKind(row, column) === 'link'" :href="cellHref(row, column)" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline">{{ cellValue(row, column) }}</a>
-              <img :if="cellKind(row, column) === 'image'" :src="cellHref(row, column)" alt="" loading="lazy" :class="failedThumbnails()[cellHref(row, column)] ? 'hidden' : 'inline-block object-cover h-7 w-7 bg-neutral-100 dark:bg-neutral-800 rounded'" @error="markThumbnailFailed(cellHref(row, column))" />
-              <span :if="cellKind(row, column) === 'image' && failedThumbnails()[cellHref(row, column)]" class="text-neutral-400 text-xs dark:text-neutral-500">-</span>
-              <code :if="cellKind(row, column) === 'code'" class="font-mono text-[12px]">{{ cellValue(row, column) }}</code>
-            </td>
-            <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/10 border-l dark:border-white/15 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.18)] dark:shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.55)] transition-colors" data-dashboard-sticky-cell>
-              <ModelRecordActions
-                :record="row"
-                :modelName="modelName()"
-                :primaryKey="primaryKey()"
-                :canUpdate="writeCapabilities().update && !isAnonymized(row)"
-                :canDestroy="writeCapabilities().destroy && !isAnonymized(row)"
-                :actions="actionsFor(row)"
-                :running="runningOn(row)"
-                @action="startAction"
-                @view="startView"
-                @edit="startEdit"
-                @delete="confirmingDelete.set($event)"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
     </div>
 
-    <div class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 bg-neutral-50 dark:bg-white/5 border-black/5 border-t dark:border-white/10">
-      <p class="flex gap-2 items-center text-[12px] text-neutral-500 dark:text-neutral-400">
-        <span :text="rangeLabel()"></span>
-        <span :if="slow()" role="status" aria-label="Loading" class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"></span>
-      </p>
-      <div class="flex gap-1 items-center">
-        <Button variant="secondary" size="xs" :disabled="page() === 1" @click="goToPage(1)">First</Button>
-        <Button variant="secondary" size="xs" :disabled="page() === 1" @click="goToPage(page() - 1)">Previous</Button>
-        <span class="px-2 tabular-nums text-[12px] text-neutral-500 dark:text-neutral-400">{{ page() }} / {{ lastPage() }}</span>
-        <Button variant="secondary" size="xs" :disabled="page() >= lastPage()" @click="goToPage(page() + 1)">Next</Button>
-        <Button variant="secondary" size="xs" :disabled="page() >= lastPage()" @click="goToPage(lastPage())">Last</Button>
-      </div>
-    </div>
+    <!-- What the model places under its list: `dashboard.regions.listBottom`. -->
+    <ModelRegion place="listBottom" />
+
+    <ConfirmDialog
+      :isOpen="Boolean(confirmingDelete())"
+      :title="'Delete this ' + modelName() + '?'"
+      :description="deleteDescription()"
+      :busy="saving()"
+      :confirmLabel="saving() ? 'Deleting' : 'Delete'"
+      @close="confirmingDelete.set(null)"
+      @confirm="confirmDelete"
+    />
+
+    <ConfirmDialog
+      :isOpen="Boolean(confirmingAction())"
+      :title="(confirmingAction()?.action.label || 'Run this action') + '?'"
+      :description="confirmingAction()?.action.confirm || ''"
+      :variant="confirmingAction()?.action.destructive ? 'danger' : 'warning'"
+      :busy="Boolean(runningAction())"
+      :confirmLabel="confirmingAction()?.action.label || 'Run'"
+      @close="confirmingAction.set(null)"
+      @confirm="confirmAction"
+    />
+
+    <ConfirmDialog
+      :isOpen="Boolean(confirmingBulk())"
+      :title="bulkConfirm().title"
+      :description="bulkConfirm().description"
+      :variant="bulkConfirm().destructive ? 'danger' : 'warning'"
+      :busy="bulkBusy()"
+      :confirmLabel="bulkBusy() ? bulkProgressLabel() : bulkConfirm().label"
+      @close="confirmingBulk.set(null)"
+      @confirm="runBulk()"
+    />
+
+    <ModelActionForm
+      :action="askingAction()?.action ?? null"
+      :slug="slug()"
+      :note="actionFormNote()"
+      :busy="Boolean(runningAction()) || bulkBusy()"
+      :busyLabel="bulkProgressLabel()"
+      :error="actionError()"
+      :errors="actionErrors()"
+      @close="askingAction.set(null)"
+      @submit="submitAction"
+    />
   </div>
-
-  <!-- What the model places under its list: `dashboard.regions.listBottom`. -->
-  <ModelRegion place="listBottom" />
-
-  <ConfirmDialog
-    :isOpen="Boolean(confirmingDelete())"
-    :title="'Delete this ' + modelName() + '?'"
-    :description="deleteDescription()"
-    :busy="saving()"
-    :confirmLabel="saving() ? 'Deleting' : 'Delete'"
-    @close="confirmingDelete.set(null)"
-    @confirm="confirmDelete"
-  />
-
-  <ConfirmDialog
-    :isOpen="Boolean(confirmingAction())"
-    :title="(confirmingAction()?.action.label || 'Run this action') + '?'"
-    :description="confirmingAction()?.action.confirm || ''"
-    :variant="confirmingAction()?.action.destructive ? 'danger' : 'warning'"
-    :busy="Boolean(runningAction())"
-    :confirmLabel="confirmingAction()?.action.label || 'Run'"
-    @close="confirmingAction.set(null)"
-    @confirm="confirmAction"
-  />
-
-  <ConfirmDialog
-    :isOpen="Boolean(confirmingBulk())"
-    :title="bulkConfirm().title"
-    :description="bulkConfirm().description"
-    :variant="bulkConfirm().destructive ? 'danger' : 'warning'"
-    :busy="bulkBusy()"
-    :confirmLabel="bulkBusy() ? bulkProgressLabel() : bulkConfirm().label"
-    @close="confirmingBulk.set(null)"
-    @confirm="runBulk()"
-  />
-
-  <ModelActionForm
-    :action="askingAction()?.action ?? null"
-    :slug="slug()"
-    :note="actionFormNote()"
-    :busy="Boolean(runningAction()) || bulkBusy()"
-    :busyLabel="bulkProgressLabel()"
-    :error="actionError()"
-    :errors="actionErrors()"
-    @close="askingAction.set(null)"
-    @submit="submitAction"
-  />
-</div>
 </template>
 
 <style>

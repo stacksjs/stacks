@@ -844,6 +844,10 @@ body:not([data-site-mode="coming-soon"]) .mode-screen {
   box-shadow: var(--shadow);
 }
 
+.signup-panel .section-head {
+  margin-bottom: 0;
+}
+
 .signup-panel form {
   display: flex;
   gap: 0.6rem;

@@ -41,4 +41,7 @@ effect(() => {
 
 <!-- The sheet is the phone's, or drawn over the page when asked for; nothing
      of it lives here. -->
-<span hidden data-native-action-sheet></span>
+<span
+  hidden
+  data-native-action-sheet
+></span>

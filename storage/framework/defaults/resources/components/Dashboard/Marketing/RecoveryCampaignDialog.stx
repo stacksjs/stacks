@@ -92,38 +92,105 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" title="New recovery campaign" description="Writes to the people whose carts went cold. The audience comes from the carts themselves, not from a list." size="lg" :closable="!busy()" @close="emit('close')">
-  <form id="recovery-campaign-form" class="grid gap-4 mt-4" @submit.prevent="submit">
+<Modal
+  :isOpen="open()"
+  title="New recovery campaign"
+  description="Writes to the people whose carts went cold. The audience comes from the carts themselves, not from a list."
+  size="lg"
+  :closable="!busy()"
+  @close="emit('close')"
+>
+  <form
+    id="recovery-campaign-form"
+    class="grid gap-4 mt-4"
+    @submit.prevent="submit"
+  >
     <div class="grid gap-4 sm:grid-cols-2">
-      <Input v-model:value="name" label="Campaign name" :required="true" />
-      <Input v-model:value="subject" label="Subject line" :required="true" />
+      <Input
+        v-model:value="name"
+        label="Campaign name"
+        :required="true"
+      />
+      <Input
+        v-model:value="subject"
+        label="Subject line"
+        :required="true"
+      />
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <Input v-model:value="idleHours" label="Wait before writing (hours)" type="number" min="1" max="336" step="1" inputmode="numeric" hint="Writing to somebody who is still shopping is not a recovery, it is an interruption." />
-      <Input v-model:value="minimumValue" label="Minimum cart value" type="number" min="0" :step="moneyInputStep(defaultCurrency())" inputmode="decimal" :error="minimumError()" hint="Leave at zero to chase every cart." />
+      <Input
+        v-model:value="idleHours"
+        label="Wait before writing (hours)"
+        type="number"
+        min="1"
+        max="336"
+        step="1"
+        inputmode="numeric"
+        hint="Writing to somebody who is still shopping is not a recovery, it is an interruption."
+      />
+      <Input
+        v-model:value="minimumValue"
+        label="Minimum cart value"
+        type="number"
+        min="0"
+        :step="moneyInputStep(defaultCurrency())"
+        inputmode="decimal"
+        :error="minimumError()"
+        hint="Leave at zero to chase every cart."
+      />
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <Input v-model:value="fromName" label="From name" />
-      <Input v-model:value="fromAddress" label="From address" type="email" />
+      <Input
+        v-model:value="fromName"
+        label="From name"
+      />
+      <Input
+        v-model:value="fromAddress"
+        label="From address"
+        type="email"
+      />
     </div>
 
-    <Textarea v-model:value="text" label="Message" :rows="3" placeholder="Your cart is still here, and so is everything in it." />
-    <Input v-model:value="scheduledAt" label="Send at" type="datetime-local" hint="Leave empty to save it as a draft and send it from the campaigns screen." />
+    <Textarea
+      v-model:value="text"
+      label="Message"
+      :rows="3"
+      placeholder="Your cart is still here, and so is everything in it."
+    />
+    <Input
+      v-model:value="scheduledAt"
+      label="Send at"
+      type="datetime-local"
+      hint="Leave empty to save it as a draft and send it from the campaigns screen."
+    />
 
     <div class="p-3 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="font-medium text-gray-900 text-sm dark:text-white">{{ reach().carts.toLocaleString() }} carts match these rules</p>
       <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ money(reach().value) }} of goods, counted from the carts on this page. Carts with no address on them cannot be written to and are not included.</p>
     </div>
 
-    <div :if="error()" role="alert" class="p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+    <div
+      :if="error()"
+      role="alert"
+      class="p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
   </form>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Close</Button>
-      <Button type="submit" form="recovery-campaign-form" :disabled="busy() || !name().trim() || !subject().trim() || !!minimumError()" :loading="busy()">{{ scheduledAt() ? 'Schedule campaign' : 'Save as draft' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Close</Button>
+      <Button
+        type="submit"
+        form="recovery-campaign-form"
+        :disabled="busy() || !name().trim() || !subject().trim() || !!minimumError()"
+        :loading="busy()"
+      >{{ scheduledAt() ? 'Schedule campaign' : 'Save as draft' }}</Button>
     </div>
   </template>
 </Modal>

@@ -96,34 +96,62 @@ onMount(loadOverview)
         <h1 class="font-bold text-2xl text-gray-900 dark:text-neutral-100">Notifications Overview</h1>
         <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300">Live transport health across every notification channel.</p>
       </div>
-      <Button href="/notifications/history" variant="secondary">
+      <Button
+        href="/notifications/history"
+        variant="secondary"
+      >
         View History
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-arrow-right-01"
+        ></span>
       </Button>
     </div>
 
-    <div :if="loadError()" class="mt-4">
-      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadOverview" />
+    <div
+      :if="loadError()"
+      class="mt-4"
+    >
+      <ErrorBanner
+        :message="loadError()"
+        :loading="isLoading()"
+        @retry="loadOverview"
+      />
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-6">
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Attempts</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ formatNumber(overview.stats.total) }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Successful</dt>
         <dd class="mt-1 font-semibold tabular-nums text-green-700 text-xl dark:text-green-300">{{ formatNumber(overview.stats.successful) }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Failed</dt>
         <dd class="mt-1 font-semibold tabular-nums text-red-700 text-xl dark:text-red-300">{{ formatNumber(overview.stats.failed) }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Success Rate</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ overview.stats.success_rate }}%</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Active Channels</dt>
         <dd class="mt-1 font-semibold tabular-nums text-gray-900 text-xl dark:text-white">{{ overview.stats.active_channels }}</dd>
       </div>
@@ -152,10 +180,19 @@ onMount(loadOverview)
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Exact totals grouped by transport.</p>
       </div>
       <div class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        <div :if="!isLoading && overview.channels.length === 0" data-dashboard-card="default" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <div
+          :if="!isLoading && overview.channels.length === 0"
+          data-dashboard-card="default"
+          class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+        >
           No active channels yet.
         </div>
-        <article :for="channel in overview.channels" :key="channel.channel" data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <article
+          :for="channel in overview.channels"
+          :key="channel.channel"
+          data-dashboard-card="default"
+          class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+        >
           <div class="flex items-center justify-between">
             <div class="inline-flex gap-2 items-center font-medium text-gray-900 text-sm dark:text-neutral-100">
               <span :class="'h-5 w-5 ' + channelIcon(channel.channel)"></span>
@@ -164,7 +201,10 @@ onMount(loadOverview)
             <span class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ attemptLabel(channel.total) }}</span>
           </div>
           <div class="overflow-hidden mt-4 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-            <div class="h-full bg-green-500 rounded-full" :style="'width: ' + channel.success_rate + '%'"></div>
+            <div
+              class="h-full bg-green-500 rounded-full"
+              :style="'width: ' + channel.success_rate + '%'"
+            ></div>
           </div>
           <div class="flex items-center justify-between mt-2 text-xs">
             <span class="text-gray-500 dark:text-neutral-400">{{ channel.success_rate }}% successful</span>
@@ -175,5 +215,9 @@ onMount(loadOverview)
     </section>
   </div>
 
-  <NotificationDeliveryDialog :open="showDetails" :delivery="selectedDelivery" @close="closeDelivery" />
+  <NotificationDeliveryDialog
+    :open="showDetails"
+    :delivery="selectedDelivery"
+    @close="closeDelivery"
+  />
 </section>

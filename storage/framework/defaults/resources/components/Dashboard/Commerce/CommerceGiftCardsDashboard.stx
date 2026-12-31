@@ -5,7 +5,7 @@ import type {
   GiftCardStatus,
   GiftCardSummary,
 } from '../../../../app/Actions/Dashboard/Commerce/gift-card-records'
-import { DashboardApiError, dashboardApi, dashboardDownload } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError, dashboardDownload } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 
@@ -242,37 +242,125 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Gift Cards" description="Gift card balances, recipients, delivery and status.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadGiftCards()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add gift card</Button>
+  <PageHeader
+    title="Gift Cards"
+    description="Gift card balances, recipients, delivery and status."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadGiftCards()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      variant="secondary"
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+  <Button @click="openAdd()"><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Add gift card</Button>
   </div>
-  </PageHeader>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadGiftCards()" />
+<ErrorBanner
+  :message="loadError()"
+  @retry="loadGiftCards()"
+/>
 
-  <MetricCards label="Gift card metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="Gift card metrics"
+  columns="grid-cols-2 lg:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <CommerceGiftCardBreakdown :summary="summary()" />
+<CommerceGiftCardBreakdown :summary="summary()" />
 
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-6">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search codes, recipients, or purchasers" ariaLabel="Search gift cards" /></div>
-      <Select v-model:value="statusFilter" ariaLabel="Gift card status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'ACTIVE', label: 'Active' }, { value: 'USED', label: 'Used' }, { value: 'EXPIRED', label: 'Expired' }, { value: 'DEACTIVATED', label: 'Deactivated' }]" />
-      <Select v-model:value="enabledFilter" ariaLabel="Gift card availability" placeholder="" :options="[{ value: 'all', label: 'Any availability' }, { value: 'enabled', label: 'Enabled' }, { value: 'disabled', label: 'Disabled' }]" />
-      <Select v-model:value="deliveryFilter" ariaLabel="Gift card delivery" placeholder="" :options="[{ value: 'all', label: 'Any delivery' }, { value: 'digital', label: 'Digital' }, { value: 'physical', label: 'Physical' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort gift cards" placeholder="" :options="[{ value: 'newest', label: 'Newest' }, { value: 'code', label: 'Code' }, { value: 'balance', label: 'Highest balance' }, { value: 'expiry', label: 'Expiry date' }]" />
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-6">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search codes, recipients, or purchasers"
+        ariaLabel="Search gift cards"
+      />
     </div>
+    <Select
+      v-model:value="statusFilter"
+      ariaLabel="Gift card status"
+      placeholder=""
+      :options="[{ value: 'all', label: 'All statuses' }, { value: 'ACTIVE', label: 'Active' }, { value: 'USED', label: 'Used' }, { value: 'EXPIRED', label: 'Expired' }, { value: 'DEACTIVATED', label: 'Deactivated' }]"
+    />
+    <Select
+      v-model:value="enabledFilter"
+      ariaLabel="Gift card availability"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any availability' }, { value: 'enabled', label: 'Enabled' }, { value: 'disabled', label: 'Disabled' }]"
+    />
+    <Select
+      v-model:value="deliveryFilter"
+      ariaLabel="Gift card delivery"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any delivery' }, { value: 'digital', label: 'Digital' }, { value: 'physical', label: 'Physical' }]"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort gift cards"
+      placeholder=""
+      :options="[{ value: 'newest', label: 'Newest' }, { value: 'code', label: 'Code' }, { value: 'balance', label: 'Highest balance' }, { value: 'expiry', label: 'Expiry date' }]"
+    />
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+  </div>
 
-    <CommerceGiftCardsTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" @view="openDetails" @edit="openEdit" @delete="openDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+  <CommerceGiftCardsTable
+    :sort-reset-key="sort()"
+    :records="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    @view="openDetails"
+    @edit="openEdit"
+    @delete="openDelete"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<CommerceGiftCardDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :busy="saving()" :errors="validationErrors()" @submit="saveGiftCard" @close="closeDialog()" />
-<CommerceGiftCardDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" @edit="openEdit" @delete="openDelete" @close="closeDetails()" />
-<CommerceGiftCardDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteGiftCard()" @close="closeDelete()" />
+<CommerceGiftCardDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveGiftCard"
+  @close="closeDialog()"
+/>
+<CommerceGiftCardDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  @edit="openEdit"
+  @delete="openDelete"
+  @close="closeDetails()"
+/>
+<CommerceGiftCardDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteGiftCard()"
+  @close="closeDelete()"
+/>

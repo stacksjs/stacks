@@ -46,7 +46,11 @@ function dismiss(event: 'close' | 'cancel' | 'confirm'): void {
       class="flex items-center justify-center shrink-0 h-10 w-10 rounded-full"
       :class="iconWrapperClass()"
     >
-      <span aria-hidden="true" class="h-6 w-6" :class="iconClass()"></span>
+      <span
+        aria-hidden="true"
+        class="h-6 w-6"
+        :class="iconClass()"
+      ></span>
     </div>
   </template>
 

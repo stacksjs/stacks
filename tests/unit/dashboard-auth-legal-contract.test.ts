@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { renderStx } from './fixtures/stx-page'
 
@@ -7,7 +7,7 @@ const components = resolve('storage/framework/defaults/resources/components/Dash
 const views = resolve('storage/framework/defaults/views/dashboard')
 
 function read(path: string): string {
-  return readFileSync(path, 'utf8')
+  return dashboardSource(path, 'utf8')
 }
 
 describe('dashboard authentication legal navigation', () => {
@@ -15,8 +15,8 @@ describe('dashboard authentication legal navigation', () => {
     // The page's own content, without the layout it sits in.
     const page = read(resolve(views, 'register.stx')).match(/@section\('content'\)([\s\S]*)@endsection/)![1]!
     const html = await renderStx(page, resolve(views, 'register.stx'))
-    expect(html).toContain('<a href="/terms"')
-    expect(html).toContain('<a href="/privacy"')
+    expect(html).toMatch(/<a\s+href="\/terms"/)
+    expect(html).toMatch(/<a\s+href="\/privacy"/)
     expect(read(resolve(views, 'terms.stx'))).toContain('<TermsDashboard />')
     expect(read(resolve(views, 'privacy.stx'))).toContain('<PrivacyDashboard />')
   })

@@ -12,6 +12,7 @@ interface ForumPostProps {
 
 const { id = '', authorName = '', authorAvatar = '', createdAt = '', likeCount = 0, isOriginalPost = false, title = '', isSolved = false } = defineProps<ForumPostProps>()
 </script>
+
 <script client>
 // What each button means is the page's decision, so each one is an event with
 // the post's id: `<ForumPost id="7" @like="likePost" @report="reportPost" />`.
@@ -38,23 +39,47 @@ async function sharePost(): Promise<void> {
   }
 }
 </script>
-<div id="post-{{ id }}" class="mb-6 border rounded-md">
+
+<div
+  id="post-{{ id }}"
+  class="mb-6 border rounded-md"
+>
   <div class="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-t-md">
     <div class="flex gap-2 items-center">
-      <img src="{{ authorAvatar }}" alt="{{ authorName }}" class="h-6 w-6 rounded-full">
+      <img
+        src="{{ authorAvatar }}"
+        alt="{{ authorName }}"
+        class="h-6 w-6 rounded-full"
+      >
       <span class="font-medium">{{ authorName }}</span>
       <span class="text-gray-500 text-xs">{{ createdAt }}</span>
     </div>
 
     <div class="flex gap-2 items-center">
       @if(isOriginalPost)
-        <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="bookmark" @click="emit('bookmark', postId())">
-          <span aria-hidden="true" class="mr-1 i-hugeicons-bookmark"></span>
+        <button
+          type="button"
+          class="px-2 py-1 text-xs hover:bg-gray-100 border rounded"
+          data-action="bookmark"
+          @click="emit('bookmark', postId())"
+        >
+          <span
+            aria-hidden="true"
+            class="mr-1 i-hugeicons-bookmark"
+          ></span>
           Bookmark
         </button>
       @endif
-      <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="share" @click="sharePost()">
-        <span aria-hidden="true" class="mr-1 i-hugeicons-share"></span>
+      <button
+        type="button"
+        class="px-2 py-1 text-xs hover:bg-gray-100 border rounded"
+        data-action="share"
+        @click="sharePost()"
+      >
+        <span
+          aria-hidden="true"
+          class="mr-1 i-hugeicons-share"
+        ></span>
         <span aria-live="polite">{{ shareLabel() }}</span>
       </button>
     </div>
@@ -71,25 +96,59 @@ async function sharePost(): Promise<void> {
 
   <div class="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-b-md">
     <div class="flex gap-3 items-center text-gray-500">
-      <button type="button" class="flex gap-1 items-center hover:text-primary" aria-label="Like post" data-action="like" @click="emit('like', postId())" data-post-id="{{ id }}">
-        <span aria-hidden="true" class="i-hugeicons-heart"></span>
+      <button
+        type="button"
+        class="flex gap-1 items-center hover:text-primary"
+        aria-label="Like post"
+        data-action="like"
+        @click="emit('like', postId())"
+        data-post-id="{{ id }}"
+      >
+        <span
+          aria-hidden="true"
+          class="i-hugeicons-heart"
+        ></span>
         <span>{{ likeCount }}</span>
       </button>
 
-      <button type="button" class="flex gap-1 items-center hover:text-primary" data-action="reply" @click="emit('reply', postId())" data-post-id="{{ id }}">
-        <span aria-hidden="true" class="i-hugeicons-chat"></span>
+      <button
+        type="button"
+        class="flex gap-1 items-center hover:text-primary"
+        data-action="reply"
+        @click="emit('reply', postId())"
+        data-post-id="{{ id }}"
+      >
+        <span
+          aria-hidden="true"
+          class="i-hugeicons-chat"
+        ></span>
         <span>Reply</span>
       </button>
     </div>
 
     <div class="flex gap-2 items-center">
       @if(isOriginalPost && !isSolved)
-        <button type="button" class="px-2 py-1 text-dark text-xs bg-success rounded hover:opacity-90" data-action="mark-solution" @click="emit('mark-solution', postId())" data-post-id="{{ id }}">
+        <button
+          type="button"
+          class="px-2 py-1 text-dark text-xs bg-success rounded hover:opacity-90"
+          data-action="mark-solution"
+          @click="emit('mark-solution', postId())"
+          data-post-id="{{ id }}"
+        >
           Mark as Solution
         </button>
       @endif
-      <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="report" @click="emit('report', postId())" data-post-id="{{ id }}">
-        <span aria-hidden="true" class="mr-1 i-hugeicons-flag"></span>
+      <button
+        type="button"
+        class="px-2 py-1 text-xs hover:bg-gray-100 border rounded"
+        data-action="report"
+        @click="emit('report', postId())"
+        data-post-id="{{ id }}"
+      >
+        <span
+          aria-hidden="true"
+          class="mr-1 i-hugeicons-flag"
+        ></span>
         Report
       </button>
     </div>

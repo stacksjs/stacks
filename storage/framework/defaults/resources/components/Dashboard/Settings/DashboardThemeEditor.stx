@@ -81,87 +81,207 @@ function cancel(): void {
 </script>
 
 <template>
-<form :if="draft()" class="grid gap-5 dashboard-theme-editor" :aria-label="themes.editor()?.editing ? 'Edit theme' : 'New theme'"
-  novalidate @submit.prevent="submit()" @keydown.escape.stop="cancel()">
-  <div>
-    <h4 class="font-semibold text-base">{{ themes.editor()?.editing ? 'Edit theme' : 'New theme' }}</h4>
-    <p class="mt-1 text-sm" data-dashboard-muted>Changes preview across the dashboard. Save to keep them.</p>
-  </div>
+  <form
+    :if="draft()"
+    class="grid gap-5 dashboard-theme-editor"
+    :aria-label="themes.editor()?.editing ? 'Edit theme' : 'New theme'"
+    novalidate
+    @submit.prevent="submit()"
+    @keydown.escape.stop="cancel()"
+  >
+    <div>
+      <h4 class="font-semibold text-base">{{ themes.editor()?.editing ? 'Edit theme' : 'New theme' }}</h4>
+      <p
+        class="mt-1 text-sm"
+        data-dashboard-muted
+      >Changes preview across the dashboard. Save to keep them.</p>
+    </div>
 
-  <div class="grid gap-3">
-    <label class="grid gap-1 font-medium text-sm">
-      Name
-      <input ref="dashboardThemeName" data-dashboard-field name="name" required maxlength="64" :value="draft()?.name ?? ''" @input="text('name', $event)" />
-    </label>
-    <label class="grid gap-1 font-medium text-sm">
-      Description
-      <textarea data-dashboard-field name="description" rows="2" maxlength="180" :value="draft()?.description ?? ''" @input="text('description', $event)"></textarea>
-    </label>
-  </div>
+    <div class="grid gap-3">
+      <label class="grid gap-1 font-medium text-sm">
+        Name
+        <input
+          ref="dashboardThemeName"
+          data-dashboard-field
+          name="name"
+          required
+          maxlength="64"
+          :value="draft()?.name ?? ''"
+          @input="text('name', $event)"
+        />
+      </label>
+      <label class="grid gap-1 font-medium text-sm">
+        Description
+        <textarea
+          data-dashboard-field
+          name="description"
+          rows="2"
+          maxlength="180"
+          :value="draft()?.description ?? ''"
+          @input="text('description', $event)"
+        ></textarea>
+      </label>
+    </div>
 
-  <div class="grid gap-3 dashboard-theme-editor-options">
-    <label class="grid gap-1 font-medium text-sm">
-      Layout
-      <select data-dashboard-field data-ui-select name="layout" @change="updateSelect('layout', $event)">
-        <option value="flush" :selected="draft()?.layout === 'flush'">Flush</option>
-        <option value="inset" :selected="draft()?.layout === 'inset'">Inset</option>
-      </select>
-    </label>
-    <label class="grid gap-1 font-medium text-sm">
-      Navigation
-      <select data-dashboard-field data-ui-select name="navigation" @change="updateSelect('navigation', $event)">
-        <option value="plain" :selected="draft()?.navigation === 'plain'">Plain</option>
-        <option value="tiles" :selected="draft()?.navigation === 'tiles'">Tiles</option>
-        <option value="badges" :selected="draft()?.navigation === 'badges'">Badges</option>
-        <option value="sections" :selected="draft()?.navigation === 'sections'">Sections</option>
-      </select>
-    </label>
-    <label class="grid gap-1 font-medium text-sm">
-      Overview
-      <select data-dashboard-field data-ui-select name="overview" @change="updateSelect('overview', $event)">
-        <option value="panel" :selected="draft()?.overview === 'panel'">Panel</option>
-        <option value="immersive" :selected="draft()?.overview === 'immersive'">Immersive</option>
-      </select>
-    </label>
-    <label class="grid gap-1 font-medium text-sm">
-      Corner radius (px)
-      <input data-dashboard-field name="radius" type="number" min="0" max="24" step="1"
-        :value="Number.isFinite(draft()?.radius) ? draft()?.radius : ''" @input="updateRadius($event)" />
-    </label>
-  </div>
+    <div class="grid gap-3 dashboard-theme-editor-options">
+      <label class="grid gap-1 font-medium text-sm">
+        Layout
+        <select
+          data-dashboard-field
+          data-ui-select
+          name="layout"
+          @change="updateSelect('layout', $event)"
+        >
+          <option
+            value="flush"
+            :selected="draft()?.layout === 'flush'"
+          >Flush</option>
+          <option
+            value="inset"
+            :selected="draft()?.layout === 'inset'"
+          >Inset</option>
+        </select>
+      </label>
+      <label class="grid gap-1 font-medium text-sm">
+        Navigation
+        <select
+          data-dashboard-field
+          data-ui-select
+          name="navigation"
+          @change="updateSelect('navigation', $event)"
+        >
+          <option
+            value="plain"
+            :selected="draft()?.navigation === 'plain'"
+          >Plain</option>
+          <option
+            value="tiles"
+            :selected="draft()?.navigation === 'tiles'"
+          >Tiles</option>
+          <option
+            value="badges"
+            :selected="draft()?.navigation === 'badges'"
+          >Badges</option>
+          <option
+            value="sections"
+            :selected="draft()?.navigation === 'sections'"
+          >Sections</option>
+        </select>
+      </label>
+      <label class="grid gap-1 font-medium text-sm">
+        Overview
+        <select
+          data-dashboard-field
+          data-ui-select
+          name="overview"
+          @change="updateSelect('overview', $event)"
+        >
+          <option
+            value="panel"
+            :selected="draft()?.overview === 'panel'"
+          >Panel</option>
+          <option
+            value="immersive"
+            :selected="draft()?.overview === 'immersive'"
+          >Immersive</option>
+        </select>
+      </label>
+      <label class="grid gap-1 font-medium text-sm">
+        Corner radius (px)
+        <input
+          data-dashboard-field
+          name="radius"
+          type="number"
+          min="0"
+          max="24"
+          step="1"
+          :value="Number.isFinite(draft()?.radius) ? draft()?.radius : ''"
+          @input="updateRadius($event)"
+        />
+      </label>
+    </div>
 
-  <div class="grid gap-4 dashboard-theme-editor-palettes">
-    <fieldset :for="palette in palettes" class="min-w-0">
-      <legend class="mb-2 font-semibold text-sm" :text="palette.label"></legend>
-      <div class="grid gap-3">
-        <label :for="field in fields" class="grid gap-1 min-w-0">
-          <span class="flex flex-wrap gap-x-2 items-baseline">
-            <span class="font-medium text-sm" :text="field.label"></span>
-            <code class="text-xs" data-dashboard-muted :text="field.key"></code>
-          </span>
-          <span class="dashboard-theme-editor-color">
-            <span class="dashboard-theme-editor-swatch" aria-hidden="true" :style="swatch(draft()?.[palette.side][field.key])"></span>
-            <input data-dashboard-field spellcheck="false" autocomplete="off" maxlength="7" class="font-mono"
-              :name="palette.side + '.' + field.key" :aria-label="palette.label + ': ' + field.label"
-              :value="draft()?.[palette.side][field.key] ?? ''" @input="updateColor(palette.side, field.key, $event)" />
-          </span>
-        </label>
-      </div>
-    </fieldset>
-  </div>
+    <div class="grid gap-4 dashboard-theme-editor-palettes">
+      <fieldset
+        :for="palette in palettes"
+        :key="palette.side"
+        class="min-w-0"
+      >
+        <legend
+          class="mb-2 font-semibold text-sm"
+          :text="palette.label"
+        ></legend>
+        <div class="grid gap-3">
+          <label
+            :for="field in fields"
+            class="grid gap-1 min-w-0"
+          >
+            <span class="flex flex-wrap gap-x-2 items-baseline">
+              <span
+                class="font-medium text-sm"
+                :text="field.label"
+              ></span>
+              <code
+                class="text-xs"
+                data-dashboard-muted
+                :text="field.key"
+              ></code>
+            </span>
+            <span class="dashboard-theme-editor-color">
+              <span
+                class="dashboard-theme-editor-swatch"
+                aria-hidden="true"
+                :style="swatch(draft()?.[palette.side][field.key])"
+              ></span>
+              <input
+                data-dashboard-field
+                spellcheck="false"
+                autocomplete="off"
+                maxlength="7"
+                class="font-mono"
+                :name="palette.side + '.' + field.key"
+                :aria-label="palette.label + ': ' + field.label"
+                :value="draft()?.[palette.side][field.key] ?? ''"
+                @input="updateColor(palette.side, field.key, $event)"
+              />
+            </span>
+          </label>
+        </div>
+      </fieldset>
+    </div>
 
-  <div :if="warnings().length" class="grid gap-2 p-3 text-sm border rounded-lg dashboard-theme-editor-warnings" role="status">
-    <p class="font-semibold">Below WCAG AA contrast (4.5:1)</p>
-    <ul class="pl-5 list-disc">
-      <li :for="warning in warnings()" :key="warning.key" :text="warning.text"></li>
-    </ul>
-  </div>
-  <p :if="failure()" class="text-red-700 text-sm dark:text-red-300" role="alert" :text="failure()"></p>
-  <div class="flex gap-2">
-    <Button type="submit" size="sm">Save theme</Button>
-    <Button variant="secondary" size="sm" @click="cancel()">Cancel</Button>
-  </div>
-</form>
+    <div
+      :if="warnings().length"
+      class="grid gap-2 p-3 text-sm border rounded-lg dashboard-theme-editor-warnings"
+      role="status"
+    >
+      <p class="font-semibold">Below WCAG AA contrast (4.5:1)</p>
+      <ul class="pl-5 list-disc">
+        <li
+          :for="warning in warnings()"
+          :key="warning.key"
+          :text="warning.text"
+        ></li>
+      </ul>
+    </div>
+    <p
+      :if="failure()"
+      class="text-red-700 text-sm dark:text-red-300"
+      role="alert"
+      :text="failure()"
+    ></p>
+    <div class="flex gap-2">
+      <Button
+        type="submit"
+        size="sm"
+      >Save theme</Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        @click="cancel()"
+      >Cancel</Button>
+    </div>
+  </form>
 </template>
 
 <style>

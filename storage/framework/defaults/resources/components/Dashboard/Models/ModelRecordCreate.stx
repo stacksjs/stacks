@@ -8,7 +8,7 @@
 // page.
 import { useNavigation } from '@stacksjs/defaults/views/dashboard/composables/useNavigation'
 import type { ModelCreateForm, ModelFormValues } from '../../../../functions/dashboard-model-record'
-import { createModelRecord, fetchModelCreateForm, modelNameFromSlug, modelFormPayload, modelFormPrefill, modelFormValues, modelRecordBackHref, modelRecordHref, modelRecordListLabel, userInviteHref } from '../../../../functions/dashboard-model-record'
+import { createModelRecord, fetchModelCreateForm, modelFormPayload, modelFormPrefill, modelFormValues, modelNameFromSlug, modelRecordBackHref, modelRecordHref, modelRecordListLabel, userInviteHref } from '../../../../functions/dashboard-model-record'
 import { pushToast } from '../../../../functions/toasts'
 
 const navigation = useNavigation()
@@ -155,20 +155,47 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="min-w-0">
-    <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, listHref())">{{ listLabel() }}</StxLink>
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+  <header
+    data-dashboard-page-heading
+    class="min-w-0"
+  >
+    <nav
+      aria-label="Breadcrumb"
+      class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400"
+    >
+      <StxLink
+        :to="listHref()"
+        class="font-medium hover:text-blue-600 dark:hover:text-blue-400"
+        @click="requestLeave($event, listHref())"
+      >{{ listLabel() }}</StxLink>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-arrow-right-01"
+      ></span>
       <span aria-current="page">Create</span>
     </nav>
-    <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white" data-dashboard-ink>Create {{ modelName() }}</h1>
+    <h1
+      class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white"
+      data-dashboard-ink
+    >Create {{ modelName() }}</h1>
   </header>
 
-  <SkeletonForm :if="loading()" label="Loading form" />
+  <SkeletonForm
+    :if="loading()"
+    label="Loading form"
+  />
 
-  <div :if="!loading() && loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="!loading() && loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadForm">Try again</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadForm"
+    >Try again</Button>
   </div>
 
   <EmptyState
@@ -178,35 +205,71 @@ onMount(() => {
     description="This model does not accept new records through the dashboard."
   />
 
-  <div :if="!loading() && canInvite()" class="flex flex-col gap-4 items-start">
+  <div
+    :if="!loading() && canInvite()"
+    class="flex flex-col gap-4 items-start"
+  >
     <EmptyState
       icon="i-hugeicons-mail-send-01"
       :title="modelName() + ' records are added by invitation'"
       description="The account is created and the person is emailed a link to choose their own password."
     />
-    <Button variant="primary" @click="openInvite">{{ 'Invite ' + modelName().toLowerCase() }}</Button>
+    <Button
+      variant="primary"
+      @click="openInvite"
+    >{{ 'Invite ' + modelName().toLowerCase() }}</Button>
   </div>
 
-  <form :if="!loading() && canCreate()" id="model-create-form" class="flex flex-col gap-6" @submit.prevent="create">
-    <div :if="createError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <form
+    :if="!loading() && canCreate()"
+    id="model-create-form"
+    class="flex flex-col gap-6"
+    @submit.prevent="create"
+  >
+    <div
+      :if="createError()"
+      role="alert"
+      class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+    >
       {{ createError() }}
     </div>
 
     <div class="max-w-3xl">
       <Card padding="none">
         <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 class="font-semibold text-base text-neutral-900 dark:text-white" data-dashboard-ink>{{ modelName() }} Details</h2>
-          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400" data-dashboard-muted>The fields a new {{ modelName().toLowerCase() }} can be given. Anything else is set by the application.</p>
+          <h2
+            class="font-semibold text-base text-neutral-900 dark:text-white"
+            data-dashboard-ink
+          >{{ modelName() }} Details</h2>
+          <p
+            class="mt-1 text-neutral-500 text-xs dark:text-neutral-400"
+            data-dashboard-muted
+          >The fields a new {{ modelName().toLowerCase() }} can be given. Anything else is set by the application.</p>
         </div>
         <div class="p-6">
-          <ModelFieldInputs :fields="fields()" :slug="slug()" :values="values()" :errors="createErrors()" :disabled="creating()" @change="setValue" />
+          <ModelFieldInputs
+            :fields="fields()"
+            :slug="slug()"
+            :values="values()"
+            :errors="createErrors()"
+            :disabled="creating()"
+            @change="setValue"
+          />
         </div>
       </Card>
     </div>
 
     <div class="flex gap-3 items-center">
-      <Button type="submit" variant="primary" :loading="creating()">{{ 'Create ' + modelName() }}</Button>
-      <Button variant="secondary" :disabled="creating()" @click="cancel">Cancel</Button>
+      <Button
+        type="submit"
+        variant="primary"
+        :loading="creating()"
+      >{{ 'Create ' + modelName() }}</Button>
+      <Button
+        variant="secondary"
+        :disabled="creating()"
+        @click="cancel"
+      >Cancel</Button>
     </div>
   </form>
 

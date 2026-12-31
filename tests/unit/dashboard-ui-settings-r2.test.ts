@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
 
 function readComponent(relPath: string): string {
-  return readFileSync(join(ROOT, 'storage/framework/defaults/resources/components/Dashboard', relPath), 'utf8')
+  return dashboardSource(join(ROOT, 'storage/framework/defaults/resources/components/Dashboard', relPath), 'utf8')
 }
 
 describe('Phase 5b: Shared UI primitives accessibility & ergonomics', () => {

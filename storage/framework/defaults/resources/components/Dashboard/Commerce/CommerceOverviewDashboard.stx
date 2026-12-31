@@ -63,23 +63,57 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-8">
-  <PageHeader title="Commerce Dashboard" :description="`Order performance for ${rangeLabel().toLowerCase()}.`">
-  <div class="flex gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadDashboard">
-      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-    <Select v-model:value="range" id="commerce-dashboard-range" ariaLabel="Reporting range" placeholder="" :options="[{ value: 'today', label: 'Today' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }, { value: 'year', label: 'Last year' }, { value: 'all', label: 'All time' }]" @change="reloadSelectedRange" />
-  </div>
+  <PageHeader
+    title="Commerce Dashboard"
+    :description="`Order performance for ${rangeLabel().toLowerCase()}.`"
+  >
+    <div class="flex gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadDashboard"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
+        Refresh
+      </Button>
+      <Select
+        v-model:value="range"
+        id="commerce-dashboard-range"
+        ariaLabel="Reporting range"
+        placeholder=""
+        :options="[{ value: 'today', label: 'Today' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }, { value: 'year', label: 'Last year' }, { value: 'all', label: 'All time' }]"
+        @change="reloadSelectedRange"
+      />
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadRange(range())" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="loading()"
+    @retry="loadRange(range())"
+  />
 
-  <CommerceOverviewStats :stats="stats()" :loading="loading()" />
-  <CommerceOverviewCharts :series="charts()" :loading="loading()" />
+  <CommerceOverviewStats
+    :stats="stats()"
+    :loading="loading()"
+  />
+  <CommerceOverviewCharts
+    :series="charts()"
+    :loading="loading()"
+  />
 
   <div class="grid gap-6 grid-cols-1 xl:grid-cols-2">
-    <CommerceOverviewProductsTable :products="topProducts()" :loading="loading()" />
-    <CommerceOverviewOrdersTable :orders="recentOrders()" :loading="loading()" />
+    <CommerceOverviewProductsTable
+      :products="topProducts()"
+      :loading="loading()"
+    />
+    <CommerceOverviewOrdersTable
+      :orders="recentOrders()"
+      :loading="loading()"
+    />
   </div>
 </div>

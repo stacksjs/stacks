@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { compareTableValues, formatTableCsvValue, matchesTableColumnFilter } from '../../storage/framework/defaults/functions/dashboard-table-utils'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
 function readSource(relPath: string): string {
-  return readFileSync(resolve(ROOT, relPath), 'utf8')
+  return dashboardSource(resolve(ROOT, relPath), 'utf8')
 }
 
 describe('Round 4 Commit 4a: Table.stx & Card.stx Core Fixes (#146-#148, #158-#159, #173)', () => {

@@ -122,8 +122,15 @@ function badgeClass(tab: DashboardTab): string {
 }
 </script>
 
-<div ref="dashboardTablist" role="tablist" aria-orientation="horizontal" :aria-label="ariaLabel() || null" :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]">
-  <button :for="tab in tabs()"
+<div
+  ref="dashboardTablist"
+  role="tablist"
+  aria-orientation="horizontal"
+  :aria-label="ariaLabel() || null"
+  :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]"
+>
+  <button
+    :for="tab in tabs()"
     :key="tab.id"
     type="button"
     role="tab"
@@ -135,7 +142,11 @@ function badgeClass(tab: DashboardTab): string {
     @click="selectTab(tab)"
     @keydown="handleTabKeydown($event, tab)"
   >
-    <span :if="tab.icon" aria-hidden="true" :class="tab.icon + ' h-4 w-4'"></span>
+    <span
+      :if="tab.icon"
+      aria-hidden="true"
+      :class="tab.icon + ' h-4 w-4'"
+    ></span>
     <span>{{ tab.label }}</span>
     <span
       :if="tab.badge !== undefined"

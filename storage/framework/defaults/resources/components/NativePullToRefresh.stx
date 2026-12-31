@@ -100,21 +100,70 @@ const ptrStyle = derived(() => {
 })
 </script>
 
-<div ref="nativePtr" class="native-ptr" :class="ptrClass()" :style="ptrStyle()" data-native-ptr>
-  <div class="native-ptr-indicator" role="status" :aria-label="refreshing() ? label() : ''">
-    <span class="native-ptr-spinner" aria-hidden="true">
-      <span class="native-ptr-spoke" style="--i: 0"></span>
-      <span class="native-ptr-spoke" style="--i: 1"></span>
-      <span class="native-ptr-spoke" style="--i: 2"></span>
-      <span class="native-ptr-spoke" style="--i: 3"></span>
-      <span class="native-ptr-spoke" style="--i: 4"></span>
-      <span class="native-ptr-spoke" style="--i: 5"></span>
-      <span class="native-ptr-spoke" style="--i: 6"></span>
-      <span class="native-ptr-spoke" style="--i: 7"></span>
-      <span class="native-ptr-spoke" style="--i: 8"></span>
-      <span class="native-ptr-spoke" style="--i: 9"></span>
-      <span class="native-ptr-spoke" style="--i: 10"></span>
-      <span class="native-ptr-spoke" style="--i: 11"></span>
+<div
+  ref="nativePtr"
+  class="native-ptr"
+  :class="ptrClass()"
+  :style="ptrStyle()"
+  data-native-ptr
+>
+  <div
+    class="native-ptr-indicator"
+    role="status"
+    :aria-label="refreshing() ? label() : ''"
+  >
+    <span
+      class="native-ptr-spinner"
+      aria-hidden="true"
+    >
+      <span
+        class="native-ptr-spoke"
+        style="--i: 0"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 1"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 2"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 3"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 4"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 5"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 6"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 7"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 8"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 9"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 10"
+      ></span>
+      <span
+        class="native-ptr-spoke"
+        style="--i: 11"
+      ></span>
     </span>
   </div>
   <div class="native-ptr-content">

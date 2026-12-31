@@ -12,7 +12,10 @@ const { id } = withDefaults(
 </script>
 
 <template>
-  <div class="context-menu" id="{{ id }}" style="display: none;">
+  <div
+    class="context-menu"
+    id="{{ id }}"
+  >
     <slot />
   </div>
 </template>

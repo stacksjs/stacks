@@ -199,38 +199,113 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Payments" description="Payments you have taken. Export them, or record a refund.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadPayments"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export current view</Button>
+  <PageHeader
+    title="Payments"
+    description="Payments you have taken. Export them, or record a refund."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadPayments"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export current view</Button>
+</div>
+</PageHeader>
+
+<ErrorBanner
+  :message="loadError()"
+  @retry="loadPayments()"
+/>
+
+<MetricCards
+  label="Payment metrics"
+  columns="grid-cols-2 lg:grid-cols-4"
+  :items="metricCards()"
+/>
+
+<CommercePaymentsBreakdown :breakdown="breakdown()" />
+
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search payments"
+        ariaLabel="Search payments"
+      />
+    </div>
+    <Select
+      v-model:value="statusFilter"
+      ariaLabel="Payment status"
+      placeholder=""
+      :options="[{ value: 'all', label: 'All statuses' }, ...statuses().map(status => ({ value: status, label: status }))]"
+    />
+    <Select
+      v-model:value="methodFilter"
+      ariaLabel="Payment method"
+      placeholder=""
+      :options="[{ value: 'all', label: 'All methods' }, ...methods().map(method => ({ value: method, label: method }))]"
+    />
+    <Select
+      v-model:value="timeRange"
+      ariaLabel="Payment time range"
+      placeholder=""
+      :options="[{ value: '1', label: 'Last 24 hours' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: '365', label: 'Last year' }, { value: 'all', label: 'All time' }]"
+    />
   </div>
-  </PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadPayments()" />
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+    <label class="flex gap-2 items-center text-gray-500 text-sm dark:text-neutral-400">
+      Sort
+      <Select
+        v-model:value="sort"
+        ariaLabel="Sort"
+        size="sm"
+        placeholder=""
+        :options="[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'amount', label: 'Highest amount' }, { value: 'status', label: 'Status' }]"
+      />
+    </label>
+  </div>
 
-  <MetricCards label="Payment metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
-
-  <CommercePaymentsBreakdown :breakdown="breakdown()" />
-
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search payments" ariaLabel="Search payments" /></div>
-      <Select v-model:value="statusFilter" ariaLabel="Payment status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, ...statuses().map(status => ({ value: status, label: status }))]" />
-      <Select v-model:value="methodFilter" ariaLabel="Payment method" placeholder="" :options="[{ value: 'all', label: 'All methods' }, ...methods().map(method => ({ value: method, label: method }))]" />
-      <Select v-model:value="timeRange" ariaLabel="Payment time range" placeholder="" :options="[{ value: '1', label: 'Last 24 hours' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: '365', label: 'Last year' }, { value: 'all', label: 'All time' }]" />
-    </div>
-
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-      <label class="flex gap-2 items-center text-gray-500 text-sm dark:text-neutral-400">
-        Sort
-        <Select v-model:value="sort" ariaLabel="Sort" size="sm" placeholder="" :options="[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'amount', label: 'Highest amount' }, { value: 'status', label: 'Status' }]" />
-      </label>
-    </div>
-
-    <CommercePaymentsTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" @view="openDetails" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+  <CommercePaymentsTable
+    :sort-reset-key="sort()"
+    :records="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    @view="openDetails"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<PaymentDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" @request-refund="openRefund" @close="closeDetails()" />
-<PaymentRefundDialog :open="Boolean(refundRecord())" :record="refundRecord()" :busy="refunding()" :error="refundError()" @submit="recordRefund" @close="closeRefund()" />
+<PaymentDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  @request-refund="openRefund"
+  @close="closeDetails()"
+/>
+<PaymentRefundDialog
+  :open="Boolean(refundRecord())"
+  :record="refundRecord()"
+  :busy="refunding()"
+  :error="refundError()"
+  @submit="recordRefund"
+  @close="closeRefund()"
+/>

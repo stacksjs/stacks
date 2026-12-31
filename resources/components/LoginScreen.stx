@@ -18,10 +18,17 @@ const { id, logoText, subtitle } = withDefaults(
 </script>
 
 <template>
-  <div id="{{ id }}" class="hidden login-screen">
+  <div
+    id="{{ id }}"
+    class="hidden login-screen"
+  >
     <div class="login-background">
       <div class="login-container">
-        <button class="login-close-btn" onclick="closeLoginScreens()">×</button>
+        <button
+          type="button"
+          class="login-close-btn"
+          onclick="closeLoginScreens()"
+        >×</button>
         <div class="login-header">
           <div class="login-logo">{{ logoText }}</div>
           <div class="login-subtitle">{{ subtitle }}</div>
@@ -29,11 +36,19 @@ const { id, logoText, subtitle } = withDefaults(
 
         <div class="login-users">
           <slot name="login-options">
-            <button class="login-user-button" id="email-login-btn">
+            <button
+              type="button"
+              class="login-user-button"
+              id="email-login-btn"
+            >
               <div class="login-user-icon">👤</div>
               <div class="login-user-name">Email Login</div>
             </button>
-            <button class="login-user-button" id="license-login-btn">
+            <button
+              type="button"
+              class="login-user-button"
+              id="license-login-btn"
+            >
               <div class="login-user-icon">🔑</div>
               <div class="login-user-name">License Key</div>
             </button>

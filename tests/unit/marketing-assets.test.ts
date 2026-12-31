@@ -140,6 +140,7 @@ describe('the brand fonts', () => {
       'public/assets/styles/marketing.css',
       'public/assets/styles/home.css',
       'public/assets/styles/blog.css',
+      'public/assets/styles/coming-soon.css',
     ]
 
     for (const file of sources)
@@ -189,7 +190,7 @@ describe('client scripts on the marketing pages', () => {
 })
 
 describe('the theme bootstrap', () => {
-  const body = themeBootScript.slice('<script>'.length, -'</script>'.length)
+  const body = themeBootScript.slice('<script stx-inline>'.length, -'</script>'.length)
 
   /** Run the emitted script against a document that records what it is told. */
   function run(options: { search?: string, saved?: string, dark?: boolean }) {
@@ -223,7 +224,7 @@ describe('the theme bootstrap', () => {
   }
 
   test('is one plain inline script', () => {
-    expect(themeBootScript.startsWith('<script>')).toBe(true)
+    expect(themeBootScript.startsWith('<script stx-inline>')).toBe(true)
     expect(themeBootScript.endsWith('</script>')).toBe(true)
     expect(body).not.toContain('</script')
     // What ships is JavaScript: an annotation left in it is a syntax error

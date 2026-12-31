@@ -824,25 +824,40 @@ function selectCellClass(): string {
 }
 </script>
 
-<div data-dashboard-table :data-dashboard-framed="String(framed())" class="overflow-visible relative bg-white dark:bg-neutral-900" :class="framed() ? 'border border-stone-200/80 rounded-xl dark:border-neutral-700 shadow-sm' : ''">
+<div
+  data-dashboard-table
+  :data-dashboard-framed="String(framed())"
+  class="overflow-visible relative bg-white dark:bg-neutral-900"
+  :class="framed() ? 'border border-stone-200/80 rounded-xl dark:border-neutral-700 shadow-sm' : ''"
+>
   {{-- Loading. Before the first rows the body is the shape of rows under
-       the real header; asked again, the rows already here stay, dimmed. See
-       functions/dashboard-loading.ts. --}}
-  <span :if="loading()" role="status" class="sr-only">Loading</span>
+  the real header; asked again, the rows already here stay, dimmed. See
+  functions/dashboard-loading.ts. --}}
+  <span
+    :if="loading()"
+    role="status"
+    class="sr-only"
+  >Loading</span>
 
   <!-- Toolbar: only rendered when something asked for it. -->
   {{-- `$slots.toolbar` used to be the last arm of this `||`, which only ever
-       worked because one of the calls before it was usually true: `$slots`
-       does not resolve inside a compound expression, so a table whose ONLY
-       toolbar content came from the slot rendered no toolbar at all. The
-       slot-only case gets its own branch below. See stacksjs/stx#2098. --}}
+  worked because one of the calls before it was usually true: `$slots`
+  does not resolve inside a compound expression, so a table whose ONLY
+  toolbar content came from the slot rendered no toolbar at all. The
+  slot-only case gets its own branch below. See stacksjs/stx#2098. --}}
   <div
     :if="searchable() || columnToggle() || exportable()"
     class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 border-b border-stone-200/80 dark:border-neutral-700"
   >
     <div class="flex flex-wrap gap-2 items-center">
-      <div :if="searchable()" class="relative">
-        <span aria-hidden="true" class="absolute left-2.5 top-1/2 h-4 w-4 text-neutral-400 -translate-y-1/2 i-hugeicons-search-01"></span>
+      <div
+        :if="searchable()"
+        class="relative"
+      >
+        <span
+          aria-hidden="true"
+          class="absolute left-2.5 top-1/2 h-4 w-4 text-neutral-400 -translate-y-1/2 i-hugeicons-search-01"
+        ></span>
         <input
           data-dashboard-field
           type="search"
@@ -868,7 +883,12 @@ function selectCellClass(): string {
     </div>
 
     <div class="flex gap-2 items-center">
-      <div :if="columnToggle()" ref="tableColumnMenu" class="relative" @keydown.escape="closeColumnMenuAndFocus()">
+      <div
+        :if="columnToggle()"
+        ref="tableColumnMenu"
+        class="relative"
+        @keydown.escape="closeColumnMenuAndFocus()"
+      >
         <Button
           variant="outline"
           size="sm"
@@ -877,7 +897,10 @@ function selectCellClass(): string {
           :ariaExpanded="columnMenuOpen() ? 'true' : 'false'"
           @click="columnMenuOpen.set(!columnMenuOpen())"
         >
-          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-layout-table-01"></span>
+          <span
+            aria-hidden="true"
+            class="h-3.5 w-3.5 i-hugeicons-layout-table-01"
+          ></span>
           Columns
         </Button>
 
@@ -888,7 +911,11 @@ function selectCellClass(): string {
           aria-label="Toggle columns"
           class="absolute right-0 z-40 mt-1 p-2 w-52 bg-white dark:bg-neutral-800 border border-stone-200 rounded-lg dark:border-neutral-700 shadow-lg"
         >
-          <label :for="column in columns()" :key="column.key" class="flex gap-2 items-center px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 hover:bg-stone-50 dark:hover:bg-neutral-700 rounded cursor-pointer">
+          <label
+            :for="column in columns()"
+            :key="column.key"
+            class="flex gap-2 items-center px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 hover:bg-stone-50 dark:hover:bg-neutral-700 rounded cursor-pointer"
+          >
             <input
               type="checkbox"
               :checked="!hiddenColumns().includes(column.key)"
@@ -908,14 +935,17 @@ function selectCellClass(): string {
         :disabled="sorted().length === 0"
         @click="exportCsv()"
       >
-        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-download-04"></span>
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 i-hugeicons-download-04"
+        ></span>
         Export CSV
       </Button>
     </div>
   </div>
 
   {{-- A table that only contributes toolbar content through the slot, with
-       none of the built-in controls switched on. --}}
+  none of the built-in controls switched on. --}}
   <div
     :else-if="$slots.toolbar"
     class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 border-b border-stone-200/80 dark:border-neutral-700"
@@ -925,11 +955,21 @@ function selectCellClass(): string {
     </div>
   </div>
 
-  <div tabindex="0" role="region" aria-label="Scrollable data table" :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none">
+  <div
+    tabindex="0"
+    role="region"
+    aria-label="Scrollable data table"
+    :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'"
+    class="rounded-b-xl focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none"
+  >
     <table class="w-full">
       <thead :class="'bg-stone-50/80 dark:bg-neutral-800/50 ' + (stickyHeader() ? 'sticky top-0 z-20' : '')">
         <tr>
-          <th :if="selectable()" scope="col" :class="selectHeaderClass()">
+          <th
+            :if="selectable()"
+            scope="col"
+            :class="selectHeaderClass()"
+          >
             <input
               type="checkbox"
               aria-label="Select all rows on this page"
@@ -940,16 +980,18 @@ function selectCellClass(): string {
             />
           </th>
 
-          <th :for="(column, index) in visibleColumns()" :key="column.key"
+          <th
+            :for="(column, index) in visibleColumns()"
+            :key="column.key"
             scope="col"
             :class="headerClass(column, index)"
             :style="column.width ? 'width: ' + column.width : undefined"
             :aria-sort="ariaSort(column)"
           >
             {{-- `bare`: a header button fills its `<th>` and carries no box
-                 of its own, so none of the sizes fit. It still comes through
-                 `UI/Button` for the shared focus ring and disabled handling.
-                 See stacksjs/stacks#2926. --}}
+            of its own, so none of the sizes fit. It still comes through
+            `UI/Button` for the shared focus ring and disabled handling.
+            See stacksjs/stacks#2926. --}}
             <Button
               :if="column.sortable"
               variant="bare"
@@ -957,7 +999,11 @@ function selectCellClass(): string {
               :class="headerButtonClass(column)"
               @click="sort(column)"
             >
-              <abbr :if="column.description" :title="column.description" class="underline underline-offset-2 cursor-help decoration-dotted">{{ column.label }}</abbr>
+              <abbr
+                :if="column.description"
+                :title="column.description"
+                class="underline underline-offset-2 cursor-help decoration-dotted"
+              >{{ column.label }}</abbr>
               <span :else>{{ column.label }}</span>
               <span
                 aria-hidden="true"
@@ -965,23 +1011,49 @@ function selectCellClass(): string {
               ></span>
             </Button>
             <span :else>
-              <abbr :if="column.description" :title="column.description" class="underline underline-offset-2 cursor-help decoration-dotted">{{ column.label }}</abbr>
+              <abbr
+                :if="column.description"
+                :title="column.description"
+                class="underline underline-offset-2 cursor-help decoration-dotted"
+              >{{ column.label }}</abbr>
               <span :else>{{ column.label }}</span>
             </span>
           </th>
 
           {{-- `$slots` only resolves as a standalone reference: inside a
-               compound expression like `$slots.actions || hasRowActions()` the
-               whole condition comes out falsy, so the column silently vanished.
-               Hence the pair. See stacksjs/stx#2098. --}}
-          <th :if="$slots.actions" scope="col" class="px-4 py-3 w-px whitespace-nowrap"><span class="sr-only">Actions</span></th>
-          <th :else-if="hasRowActions()" scope="col" class="px-4 py-3 w-px whitespace-nowrap"><span class="sr-only">Actions</span></th>
+          compound expression like `$slots.actions || hasRowActions()` the
+          whole condition comes out falsy, so the column silently vanished.
+          Hence the pair. See stacksjs/stx#2098. --}}
+          <th
+            :if="$slots.actions"
+            scope="col"
+            class="px-4 py-3 w-px whitespace-nowrap"
+          >
+            <span class="sr-only">Actions</span>
+          </th>
+          <th
+            :else-if="hasRowActions()"
+            scope="col"
+            class="px-4 py-3 w-px whitespace-nowrap"
+          >
+            <span class="sr-only">Actions</span>
+          </th>
         </tr>
 
         <!-- Per-column filter row. -->
-        <tr :if="filterable()" class="border-stone-200/70 border-t dark:border-neutral-700">
-          <td :if="selectable()" class="pl-6 pr-2 py-2"></td>
-          <td :for="(column, index) in visibleColumns()" :key="column.key" :class="edgePadding(index) + ' py-2'">
+        <tr
+          :if="filterable()"
+          class="border-stone-200/70 border-t dark:border-neutral-700"
+        >
+          <td
+            :if="selectable()"
+            class="pl-6 pr-2 py-2"
+          ></td>
+          <td
+            :for="(column, index) in visibleColumns()"
+            :key="column.key"
+            :class="edgePadding(index) + ' py-2'"
+          >
             <select
               :if="column.filterable && column.filterOptions"
               :aria-label="'Filter by ' + column.label"
@@ -990,7 +1062,11 @@ function selectCellClass(): string {
               class="pl-2 pr-7 py-1 w-full text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
             >
               <option value="">All</option>
-              <option :for="option in column.filterOptions" :key="option" :value="option">{{ option }}</option>
+              <option
+                :for="option in column.filterOptions"
+                :key="option"
+                :value="option"
+              >{{ option }}</option>
             </select>
             <input
               :else-if="column.filterable"
@@ -1002,71 +1078,163 @@ function selectCellClass(): string {
               class="px-1.5 py-1 w-full text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600"
             />
           </td>
-          <td :if="$slots.actions" class="px-4 py-2"></td>
-          <td :else-if="hasRowActions()" class="px-4 py-2"></td>
+          <td
+            :if="$slots.actions"
+            class="px-4 py-2"
+          ></td>
+          <td
+            :else-if="hasRowActions()"
+            class="px-4 py-2"
+          ></td>
         </tr>
       </thead>
 
-      <tbody :if="loading() && visibleRows().length === 0" data-dashboard-skeleton aria-hidden="true" class="divide-stone-100 divide-y dark:divide-neutral-700">
-        <tr :for="skeletonRow in skeletonRows()" :key="skeletonRow">
-          <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'"><span data-dashboard-bone class="h-4 w-4"></span></td>
-          <td :for="(column, columnIndex) in visibleColumns()" :key="column.key" :class="cellClass(column, columnIndex)"><span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"></span></td>
-          <td :if="$slots.actions" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
-          <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'"></td>
+      <tbody
+        :if="loading() && visibleRows().length === 0"
+        data-dashboard-skeleton
+        aria-hidden="true"
+        class="divide-stone-100 divide-y dark:divide-neutral-700"
+      >
+        <tr
+          :for="skeletonRow in skeletonRows()"
+          :key="skeletonRow"
+        >
+          <td
+            :if="selectable()"
+            class="pl-6 pr-2 w-12"
+            :class="compact() ? 'py-2' : 'py-3.5'"
+          >
+            <span
+              data-dashboard-bone
+              class="h-4 w-4"
+            ></span>
+          </td>
+          <td
+            :for="(column, columnIndex) in visibleColumns()"
+            :key="column.key"
+            :class="cellClass(column, columnIndex)"
+          >
+            <span
+              data-dashboard-bone
+              class="h-3.5"
+              :style="'width: ' + skeletonSize(skeletonRow, columnIndex)"
+            ></span>
+          </td>
+          <td
+            :if="$slots.actions"
+            class="px-4 w-px whitespace-nowrap"
+            :class="compact() ? 'py-2' : 'py-3'"
+          ></td>
+          <td
+            :else-if="hasRowActions()"
+            class="px-4 w-px whitespace-nowrap"
+            :class="compact() ? 'py-2' : 'py-3'"
+          ></td>
         </tr>
       </tbody>
-      <tbody :else :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
-        <tr :for="(row, rowIndex) in visibleRows()" :key="row[rowKey()]" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
-            <td :if="selectable()" :class="selectCellClass()">
-              <input
-                type="checkbox"
-                :aria-label="'Select ' + String(row[actionLabelKey()] || row[rowKey()])"
-                class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
-                :checked="selectedKeys().includes(row[rowKey()])"
-                @change="toggleRow(row, $event)"
-              />
-            </td>
+      <tbody
+        :else
+        :class="bodyClass()"
+        :aria-busy="loading() ? 'true' : null"
+      >
+        <tr
+          :for="(row, rowIndex) in visibleRows()"
+          :key="row[rowKey()]"
+          :class="rowClass(rowIndex)"
+          :data-row-id="String(row[rowKey()])"
+        >
+          <td
+            :if="selectable()"
+            :class="selectCellClass()"
+          >
+            <input
+              type="checkbox"
+              :aria-label="'Select ' + String(row[actionLabelKey()] || row[rowKey()])"
+              class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
+              :checked="selectedKeys().includes(row[rowKey()])"
+              @change="toggleRow(row, $event)"
+            />
+          </td>
 
-            <td :for="(column, columnIndex) in visibleColumns()" :key="column.key" :class="cellClass(column, columnIndex)">
-              {{-- No `$slots` here: it only resolves standalone, so the
-                   compound condition this used to carry made every slotted
-                   cell render nothing. The slot's own fallback covers the
-                   "caller gave no slot" case instead. See stacksjs/stx#2098. --}}
-              <template :if="column.slotted || !hasSlottedColumns()">
-                <slot name="cell" :row="row" :column="column" :value="row[column.key]">
-                  <span :if="column.type === 'badge' && hasBadge(row, column)" :class="badgeClass(row, column)">{{ badgeLabel(row, column) }}</span>
-                  <span :if="column.type !== 'badge'">{{ displayValue(row, column) }}</span>
-                  <p :if="subtitleValue(row, column)" class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ subtitleValue(row, column) }}</p>
-                </slot>
-              </template>
-              <template :else>
-                <span :if="column.type === 'badge' && hasBadge(row, column)" :class="badgeClass(row, column)">{{ badgeLabel(row, column) }}</span>
+          <td
+            :for="(column, columnIndex) in visibleColumns()"
+            :key="column.key"
+            :class="cellClass(column, columnIndex)"
+          >
+            {{-- No `$slots` here: it only resolves standalone, so the
+            compound condition this used to carry made every slotted
+            cell render nothing. The slot's own fallback covers the
+            "caller gave no slot" case instead. See stacksjs/stx#2098. --}}
+            <template :if="column.slotted || !hasSlottedColumns()">
+              <slot
+                name="cell"
+                :row="row"
+                :column="column"
+                :value="row[column.key]"
+              >
+                <span
+                  :if="column.type === 'badge' && hasBadge(row, column)"
+                  :class="badgeClass(row, column)"
+                >{{ badgeLabel(row, column) }}</span>
                 <span :if="column.type !== 'badge'">{{ displayValue(row, column) }}</span>
-                <p :if="subtitleValue(row, column)" class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ subtitleValue(row, column) }}</p>
-              </template>
-            </td>
+                <p
+                  :if="subtitleValue(row, column)"
+                  class="mt-1 text-neutral-500 text-xs dark:text-neutral-400"
+                >{{ subtitleValue(row, column) }}</p>
+              </slot>
+            </template>
+            <template :else>
+              <span
+                :if="column.type === 'badge' && hasBadge(row, column)"
+                :class="badgeClass(row, column)"
+              >{{ badgeLabel(row, column) }}</span>
+              <span :if="column.type !== 'badge'">{{ displayValue(row, column) }}</span>
+              <p
+                :if="subtitleValue(row, column)"
+                class="mt-1 text-neutral-500 text-xs dark:text-neutral-400"
+              >{{ subtitleValue(row, column) }}</p>
+            </template>
+          </td>
 
-            <td :if="$slots.actions" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'">
-              <slot name="actions" :row="row" />
-            </td>
-            <td :else-if="hasRowActions()" class="px-4 w-px whitespace-nowrap" :class="compact() ? 'py-2' : 'py-3'">
-              <div class="flex gap-1 justify-end">
-                <span :for="action in rowActions()" :key="action.action" class="contents">
-                  <Button
-                    :if="showsRowAction(row, action)"
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    :disabled="rowIsBusy(row)"
-                    :ariaLabel="rowActionLabel(row, action)"
-                    @click="emit('row-action', { action: action.action, row })"
-                  >
-                    <span aria-hidden="true" :class="rowActionIconClass(action)"></span>
-                  </Button>
-                </span>
-              </div>
-            </td>
-          </tr>
+          <td
+            :if="$slots.actions"
+            class="px-4 w-px whitespace-nowrap"
+            :class="compact() ? 'py-2' : 'py-3'"
+          >
+            <slot
+              name="actions"
+              :row="row"
+            />
+          </td>
+          <td
+            :else-if="hasRowActions()"
+            class="px-4 w-px whitespace-nowrap"
+            :class="compact() ? 'py-2' : 'py-3'"
+          >
+            <div class="flex gap-1 justify-end">
+              <span
+                :for="action in rowActions()"
+                :key="action.action"
+                class="contents"
+              >
+                <Button
+                  :if="showsRowAction(row, action)"
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  :disabled="rowIsBusy(row)"
+                  :ariaLabel="rowActionLabel(row, action)"
+                  @click="emit('row-action', { action: action.action, row })"
+                >
+                  <span
+                    aria-hidden="true"
+                    :class="rowActionIconClass(action)"
+                  ></span>
+                </Button>
+              </span>
+            </div>
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -1076,19 +1244,36 @@ function selectCellClass(): string {
     call for different next actions, and showing the first when the viewer has
     typed a search reads as though their data disappeared.
   -->
-  <div :if="visibleRows().length === 0 && !loading() && hasActiveFilters()" class="flex flex-col items-center justify-center px-4 py-12">
-    <span aria-hidden="true" class="mb-3 p-3 h-12 w-12 text-neutral-400 bg-neutral-100 dark:bg-neutral-800 rounded-full i-hugeicons-search-remove"></span>
+  <div
+    :if="visibleRows().length === 0 && !loading() && hasActiveFilters()"
+    class="flex flex-col items-center justify-center px-4 py-12"
+  >
+    <span
+      aria-hidden="true"
+      class="mb-3 p-3 h-12 w-12 text-neutral-400 bg-neutral-100 dark:bg-neutral-800 rounded-full i-hugeicons-search-remove"
+    ></span>
     <p class="font-medium text-neutral-700 text-sm dark:text-neutral-200">No matches</p>
     <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">No rows match the current search or filters.</p>
-    <Button variant="ghost" size="sm" class="mt-3" @click="clearFilters()">Clear filters</Button>
+    <Button
+      variant="ghost"
+      size="sm"
+      class="mt-3"
+      @click="clearFilters()"
+    >Clear filters</Button>
   </div>
 
-  <div :if="visibleRows().length === 0 && !loading() && !hasActiveFilters()" class="flex flex-col items-center justify-center px-4 py-12">
+  <div
+    :if="visibleRows().length === 0 && !loading() && !hasActiveFilters()"
+    class="flex flex-col items-center justify-center px-4 py-12"
+  >
     <template :if="$slots.empty">
       <slot name="empty" />
     </template>
     <template :else>
-      <span aria-hidden="true" class="mb-3 p-3 h-12 w-12 text-neutral-400 bg-neutral-100 dark:bg-neutral-800 rounded-full i-hugeicons-inbox"></span>
+      <span
+        aria-hidden="true"
+        class="mb-3 p-3 h-12 w-12 text-neutral-400 bg-neutral-100 dark:bg-neutral-800 rounded-full i-hugeicons-inbox"
+      ></span>
       <p class="font-medium text-neutral-700 text-sm dark:text-neutral-200">{{ emptyTitle() }}</p>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ emptyDescription() }}</p>
     </template>
@@ -1108,12 +1293,19 @@ function selectCellClass(): string {
           @change="changePageSize($event)"
           class="pl-2 pr-7 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none appearance-none cursor-pointer"
         >
-          <option :for="option in effectivePageSizeOptions()" :key="option" :value="String(option)">{{ option }} / page</option>
+          <option
+            :for="option in effectivePageSizeOptions()"
+            :key="option"
+            :value="String(option)"
+          >{{ option }} / page</option>
         </select>
       </label>
     </div>
 
-    <nav class="flex gap-1 items-center" aria-label="Pagination">
+    <nav
+      class="flex gap-1 items-center"
+      aria-label="Pagination"
+    >
       <Button
         variant="outline"
         size="sm"
@@ -1122,7 +1314,10 @@ function selectCellClass(): string {
         :disabled="page() <= 1"
         @click="goToPage(page() - 1)"
       >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-left-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-arrow-left-01"
+        ></span>
       </Button>
       <span class="px-2 tabular-nums text-neutral-600 text-sm dark:text-neutral-300">{{ page() }} / {{ pageCount() }}</span>
       <Button
@@ -1133,12 +1328,18 @@ function selectCellClass(): string {
         :disabled="page() >= pageCount()"
         @click="goToPage(page() + 1)"
       >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-arrow-right-01"
+        ></span>
       </Button>
     </nav>
   </div>
 
-  <div :if="$slots.footer" class="px-4 py-3 bg-neutral-50/50 dark:bg-neutral-800/25 border-neutral-200 border-t dark:border-neutral-700">
+  <div
+    :if="$slots.footer"
+    class="px-4 py-3 bg-neutral-50/50 dark:bg-neutral-800/25 border-neutral-200 border-t dark:border-neutral-700"
+  >
     <slot name="footer" />
   </div>
 </div>

@@ -1,7 +1,7 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Model Records')
+  @title('Dashboard - Model Records')
 
-<ModelRecordsDashboard />
+  <ModelRecordsDashboard />
 @endsection

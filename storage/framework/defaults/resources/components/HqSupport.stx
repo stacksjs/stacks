@@ -18,4 +18,7 @@ onMount(() => {
 onDestroy(() => mountedSupport?.shutdown())
 </script>
 
-<div ref="supportHost" data-hq-support-native></div>
+<div
+  ref="supportHost"
+  data-hq-support-native
+></div>

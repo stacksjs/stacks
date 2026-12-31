@@ -156,7 +156,10 @@ onMount(() => {
 </script>
 
 <section class="space-y-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-end sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-6 border-b border-zinc-200 dark:border-zinc-800"
+  >
     <div class="space-y-1">
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">
         Marketplace
@@ -165,89 +168,120 @@ onMount(() => {
         Discover free and licensed plugins, libraries, components, functions, apps, and stacks.
       </p>
     </div>
-    <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-      <span class="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-medium dark:border-zinc-800 dark:bg-zinc-900">
+    <div class="flex flex-wrap gap-2 items-center text-xs text-zinc-600 dark:text-zinc-400">
+      <span class="px-3 py-1 font-medium bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-full dark:border-zinc-800">
         Total: {{ counts().total }}
       </span>
-      <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+      <span class="px-3 py-1 font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 rounded-full dark:border-emerald-900">
         Free: {{ counts().free }}
       </span>
-      <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-medium text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+      <span class="px-3 py-1 font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950 border border-amber-200 rounded-full dark:border-amber-900">
         Licensed: {{ counts().paid }}
       </span>
     </div>
   </header>
 
   <div class="grid gap-3 md:grid-cols-4">
-    <div class="md:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search libraries, plugins, apps, or stacks" ariaLabel="Search marketplace listings" /></div>
-    <Select v-model:value="kind" ariaLabel="Filter by item kind" placeholder="" :options="kindOptions" />
-    <Select v-model:value="pricing" ariaLabel="Filter by pricing" placeholder="" :options="pricingOptions" />
+    <div class="md:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search libraries, plugins, apps, or stacks"
+        ariaLabel="Search marketplace listings"
+      />
+    </div>
+    <Select
+      v-model:value="kind"
+      ariaLabel="Filter by item kind"
+      placeholder=""
+      :options="kindOptions"
+    />
+    <Select
+      v-model:value="pricing"
+      ariaLabel="Filter by pricing"
+      placeholder=""
+      :options="pricingOptions"
+    />
   </div>
 
   <div
     :show="statusMessage().length > 0"
-    class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+    class="px-4 py-3 text-sm text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800"
   >
     {{ statusMessage() }}
   </div>
 
   <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-    <article 
+    <article
       :for="item in listings()"
-      data-dashboard-card="default" class="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950"
+      :key="item.id"
+      data-dashboard-card="default"
+      class="flex flex-col justify-between p-5 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-xl dark:border-zinc-800 shadow-xs"
     >
       <div class="space-y-3">
-        <div class="flex items-start justify-between gap-2">
+        <div class="flex gap-2 items-start justify-between">
           <div>
-            <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 class="font-semibold text-base text-zinc-900 dark:text-zinc-100">
               {{ item.name }}
             </h2>
             <p class="text-xs text-zinc-500 dark:text-zinc-400">
               {{ item.id }} · v{{ item.version }}
             </p>
           </div>
-          <span class="rounded-md border border-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
+          <span class="px-2 py-0.5 font-medium text-xs text-zinc-700 dark:text-zinc-300 border border-zinc-200 rounded-md dark:border-zinc-700">
             {{ formatPrice(item) }}
           </span>
         </div>
 
-        <p class="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+        <p class="leading-relaxed text-sm text-zinc-600 dark:text-zinc-400">
           {{ item.description }}
         </p>
 
-        <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          <span class="rounded bg-zinc-100 px-2 py-0.5 dark:bg-zinc-900">{{ item.kind }}</span>
-          <span :show="item.verified" class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            <i class="i-hugeicons-checkmark-badge-01 h-3.5 w-3.5" aria-hidden="true"></i>
+        <div class="flex flex-wrap gap-1.5 items-center text-xs text-zinc-500 dark:text-zinc-400">
+          <span class="px-2 py-0.5 bg-zinc-100 dark:bg-zinc-900 rounded">{{ item.kind }}</span>
+          <span
+            :show="item.verified"
+            class="inline-flex gap-1 items-center px-2 py-0.5 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 rounded"
+          >
+            <i
+              class="h-3.5 w-3.5 i-hugeicons-checkmark-badge-01"
+              aria-hidden="true"
+            ></i>
             Verified
           </span>
         </div>
       </div>
 
-      <div class="mt-5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-900">
+      <div class="flex gap-2 items-center justify-between mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
         <span class="text-xs text-zinc-500 dark:text-zinc-400">
           By {{ item.author.name }}
         </span>
         <button
           type="button"
-          data-dashboard-button="primary" class="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          data-dashboard-button="primary"
+          class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-white text-xs dark:text-zinc-900 bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-700 dark:hover:bg-zinc-300 rounded-lg"
           @click="installListing(item)"
         >
-          <i class="i-hugeicons-download-01 h-3.5 w-3.5" aria-hidden="true"></i>
+          <i
+            class="h-3.5 w-3.5 i-hugeicons-download-01"
+            aria-hidden="true"
+          ></i>
           {{ item.pricing.model === 'free' ? 'Install' : 'Authorize / Checkout' }}
         </button>
       </div>
     </article>
   </div>
 
-  <section data-dashboard-card="default" class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-    <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+  <section
+    data-dashboard-card="default"
+    class="p-5 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-xl dark:border-zinc-800"
+  >
+    <h2 class="font-semibold text-base text-zinc-900 dark:text-zinc-100">
       Verify License Token
     </h2>
     <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
       Paste a signed Ed25519 marketplace license token to inspect entitlements before installing paid packages.
     </p>
-    <div class="mt-4 flex flex-col gap-3 sm:flex-row">
+    <div class="flex flex-col gap-3 sm:flex-row mt-4">
       <input
         type="text"
         aria-label="License key"
@@ -255,13 +289,13 @@ onMount(() => {
         autocomplete="off"
         spellcheck="false"
         placeholder="stx_lic_v1...."
-        class="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+        class="flex-1 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 rounded-lg dark:border-zinc-700"
         :value="licenseToken()"
         @input="onLicenseInput($event)"
       />
       <button
         type="button"
-        class="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900"
+        class="px-4 py-2 font-medium text-sm text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-zinc-300 rounded-lg dark:border-zinc-700"
         @click="verifyLicense()"
       >
         Verify License

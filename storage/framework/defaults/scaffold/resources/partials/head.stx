@@ -1,12 +1,12 @@
 {{-- The head every page shares, included by layouts/default.stx.
 
-  Everything that names the site comes from the app's own config: the title
-  from APP_NAME and the canonical URL from APP_URL (via config/app.ts), so a
-  deploy of an untouched app describes itself rather than anyone else.
+Everything that names the site comes from the app's own config: the title
+from APP_NAME and the canonical URL from APP_URL (via config/app.ts), so a
+deploy of an untouched app describes itself rather than anyone else.
 
-  A page names itself by declaring `pageTitle`, `pageDescription` or
-  `canonicalPath` in its own server script. A page that declares none of
-  them describes the site. --}}
+A page names itself by declaring `pageTitle`, `pageDescription` or
+`canonicalPath` in its own server script. A page that declares none of
+them describes the site. --}}
 <script server>
 import { config } from '@stacksjs/config'
 
@@ -28,10 +28,20 @@ const headDescription = typeof pageDescription !== 'undefined' && pageDescriptio
 const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? canonicalPath : '/'
 const canonicalUrl = siteUrl ? `${siteUrl}${headPath}` : ''
 </script>
+
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1"
+>
 <title>{{ headTitle }}</title>
-<meta name="description" content="{{ headDescription }}">
+<meta
+  name="description"
+  content="{{ headDescription }}"
+>
 @if(canonicalUrl)
-  <link rel="canonical" href="{{ canonicalUrl }}">
+  <link
+    rel="canonical"
+    href="{{ canonicalUrl }}"
+  >
 @endif

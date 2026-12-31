@@ -101,8 +101,8 @@ function handleRowAction(payload: { action: string, row: CampaignRecord }): void
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box
-  and the filter selects. Table pages the whole filtered list the parent passes.
+No `searchable` or `filterable`: the parent dashboard owns the search box
+and the filter selects. Table pages the whole filtered list the parent passes.
 --}}
 <Table
   :sort-reset-key="sortResetKey()"

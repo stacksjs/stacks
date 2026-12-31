@@ -51,17 +51,37 @@ function cancel(): void {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="min-w-0">
-    <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400">Users</StxLink>
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+  <header
+    data-dashboard-page-heading
+    class="min-w-0"
+  >
+    <nav
+      aria-label="Breadcrumb"
+      class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400"
+    >
+      <StxLink
+        :to="listHref()"
+        class="font-medium hover:text-blue-600 dark:hover:text-blue-400"
+      >Users</StxLink>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-arrow-right-01"
+      ></span>
       <span aria-current="page">Invite</span>
     </nav>
     <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">Invite User</h1>
   </header>
 
-  <form id="user-invite-form" class="flex flex-col gap-6" @submit.prevent="send">
-    <div :if="sendError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <form
+    id="user-invite-form"
+    class="flex flex-col gap-6"
+    @submit.prevent="send"
+  >
+    <div
+      :if="sendError()"
+      role="alert"
+      class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+    >
       {{ sendError() }}
     </div>
 
@@ -101,8 +121,16 @@ function cancel(): void {
     </div>
 
     <div class="flex gap-3 items-center">
-      <Button type="submit" variant="primary" :loading="sending()">Send invitation</Button>
-      <Button variant="secondary" :disabled="sending()" @click="cancel">Cancel</Button>
+      <Button
+        type="submit"
+        variant="primary"
+        :loading="sending()"
+      >Send invitation</Button>
+      <Button
+        variant="secondary"
+        :disabled="sending()"
+        @click="cancel"
+      >Cancel</Button>
     </div>
   </form>
 </div>

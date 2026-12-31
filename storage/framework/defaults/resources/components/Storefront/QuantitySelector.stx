@@ -33,8 +33,39 @@ function normalize(): void {
 }
 </script>
 
-<div class="flex items-center rounded-full border border-stone-300 overflow-hidden {{ className }}" data-stx-qty>
-  <button type="button" class="px-4 py-3 text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" data-stx-qty-dec aria-label="Decrease quantity" :disabled="normalized() <= lower()" @click="commit(normalized() - 1)">−</button>
-  <input ref="quantityInput" name="{{ name }}" value="{{ value }}" type="number" min="{{ min }}" max="{{ max }}" :min="lower()" :max="upper()" step="1" aria-label="{{ label }}" x-model.number="quantity" @change="normalize()" class="py-3 w-12 text-center bg-transparent focus-visible:outline focus-visible:outline-2 [appearance:textfield]">
-  <button type="button" class="px-4 py-3 text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" data-stx-qty-inc aria-label="Increase quantity" :disabled="normalized() >= upper()" @click="commit(normalized() + 1)">+</button>
+<div
+  class="flex items-center rounded-full border border-stone-300 overflow-hidden {{ className }}"
+  data-stx-qty
+>
+  <button
+    type="button"
+    class="px-4 py-3 text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-40"
+    data-stx-qty-dec
+    aria-label="Decrease quantity"
+    :disabled="normalized() <= lower()"
+    @click="commit(normalized() - 1)"
+  >−</button>
+  <input
+    ref="quantityInput"
+    name="{{ name }}"
+    value="{{ value }}"
+    type="number"
+    min="{{ min }}"
+    max="{{ max }}"
+    :min="lower()"
+    :max="upper()"
+    step="1"
+    aria-label="{{ label }}"
+    x-model.number="quantity"
+    @change="normalize()"
+    class="py-3 w-12 text-center bg-transparent focus-visible:outline focus-visible:outline-2 [appearance:textfield]"
+  >
+  <button
+    type="button"
+    class="px-4 py-3 text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-40"
+    data-stx-qty-inc
+    aria-label="Increase quantity"
+    :disabled="normalized() >= upper()"
+    @click="commit(normalized() + 1)"
+  >+</button>
 </div>

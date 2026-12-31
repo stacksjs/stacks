@@ -1,7 +1,7 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Kanban Board')
+  @title('Dashboard - Kanban Board')
 
-<KanbanBoardDashboard />
+  <KanbanBoardDashboard />
 @endsection

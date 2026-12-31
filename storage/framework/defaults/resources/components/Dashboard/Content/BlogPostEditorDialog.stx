@@ -152,52 +152,138 @@ function submit(): void {
   :closable="!busy()"
   @close="close"
 >
-  <form id="blog-post-editor-form" class="grid gap-4" @submit.prevent="submit">
-    <div :if="error()" role="alert" class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 text-red-800 text-sm dark:text-red-200 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-md dark:border-red-900">
+  <form
+    id="blog-post-editor-form"
+    class="grid gap-4"
+    @submit.prevent="submit"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 text-red-800 text-sm dark:text-red-200 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-md dark:border-red-900"
+    >
       <span class="flex gap-2 items-start min-w-0">
-        <span aria-hidden="true" class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-alert-02"></span>
+        <span
+          aria-hidden="true"
+          class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-alert-02"
+        ></span>
         <span>{{ error() }}</span>
       </span>
-      <Button :if="bodyLoadFailed()" variant="secondary" size="sm" @click="emit('retry')">Retry loading content</Button>
+      <Button
+        :if="bodyLoadFailed()"
+        variant="secondary"
+        size="sm"
+        @click="emit('retry')"
+      >Retry loading content</Button>
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2">
       <div class="sm:col-span-2">
-        <Input v-model:value="postTitle" name="title" label="Title" :required="true" :autofocus="true" />
+        <Input
+          v-model:value="postTitle"
+          name="title"
+          label="Title"
+          :required="true"
+          :autofocus="true"
+        />
       </div>
       <div class="sm:col-span-2">
-        <Input v-model:value="slug" name="slug" label="Slug" :placeholder="suggestedSlug()" :spellcheck="false" :monospace="true" :hint="'Its address on the site: /blog/' + (slug() || suggestedSlug() || 'your-post')" />
+        <Input
+          v-model:value="slug"
+          name="slug"
+          label="Slug"
+          :placeholder="suggestedSlug()"
+          :spellcheck="false"
+          :monospace="true"
+          :hint="'Its address on the site: /blog/' + (slug() || suggestedSlug() || 'your-post')"
+        />
       </div>
       <div class="sm:col-span-2">
-        <Input v-model:value="descriptionText" name="description" label="Description" hint="One or two sentences, shown in lists, search results and feeds." />
+        <Input
+          v-model:value="descriptionText"
+          name="description"
+          label="Description"
+          hint="One or two sentences, shown in lists, search results and feeds."
+        />
       </div>
-      <Input v-model:value="date" name="date" label="Date" type="date" />
-      <Input v-model:value="author" name="author" label="Author" />
+      <Input
+        v-model:value="date"
+        name="date"
+        label="Date"
+        type="date"
+      />
+      <Input
+        v-model:value="author"
+        name="author"
+        label="Author"
+      />
       <div class="sm:col-span-2">
-        <Input v-model:value="authorBio" name="author_bio" label="Author bio" hint="Optional. A sentence or two about the author." />
+        <Input
+          v-model:value="authorBio"
+          name="author_bio"
+          label="Author bio"
+          hint="Optional. A sentence or two about the author."
+        />
       </div>
       <div class="sm:col-span-2">
-        <Input v-model:value="poster" name="poster" label="Poster image" placeholder="/assets/images/example.svg" />
+        <Input
+          v-model:value="poster"
+          name="poster"
+          label="Poster image"
+          placeholder="/assets/images/example.svg"
+        />
       </div>
       <div class="sm:col-span-2">
-        <Textarea v-model:value="body" name="body" label="Content" :rows="14" :monospace="true" :disabled="bodyLoading() || bodyLoadFailed()" :hint="'Markdown. ' + wordCount() + ' words, about ' + readingTime() + ' min read.'" />
-        <p :if="bodyLoading()" role="status" class="inline-flex gap-1.5 items-center mt-1.5 text-neutral-500 text-xs dark:text-neutral-400">
-          <span aria-hidden="true" class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+        <Textarea
+          v-model:value="body"
+          name="body"
+          label="Content"
+          :rows="14"
+          :monospace="true"
+          :disabled="bodyLoading() || bodyLoadFailed()"
+          :hint="'Markdown. ' + wordCount() + ' words, about ' + readingTime() + ' min read.'"
+        />
+        <p
+          :if="bodyLoading()"
+          role="status"
+          class="inline-flex gap-1.5 items-center mt-1.5 text-neutral-500 text-xs dark:text-neutral-400"
+        >
+          <span
+            aria-hidden="true"
+            class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"
+          ></span>
           Loading content
         </p>
       </div>
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:gap-6 pt-2 border-neutral-200 border-t dark:border-neutral-800">
-      <Toggle v-model:checked="draft" name="draft" label="Draft, keep off the public blog" />
-      <Toggle v-model:checked="featured" name="featured" label="Feature at the top of the listing" />
+      <Toggle
+        v-model:checked="draft"
+        name="draft"
+        label="Draft, keep off the public blog"
+      />
+      <Toggle
+        v-model:checked="featured"
+        name="featured"
+        label="Feature at the top of the listing"
+      />
     </div>
   </form>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" :disabled="busy()" @click="close">Cancel</Button>
-      <Button type="submit" form="blog-post-editor-form" :disabled="!valid()" :loading="busy()">
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="blog-post-editor-form"
+        :disabled="!valid()"
+        :loading="busy()"
+      >
         {{ actionLabel() }}
       </Button>
     </div>

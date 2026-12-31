@@ -110,17 +110,48 @@ onDestroy(() => {
   class="fixed inset-0 z-[55] m-0 p-0 h-dvh max-h-none max-w-none bg-transparent dashboard-drawer-dialog dashboard-modal-layer"
   @cancel="handleCancel"
 >
-  <div class="flex justify-end min-h-full" @mousedown="handleBackdropMousedown" @click="handleBackdropClick">
-    <section data-dashboard-overlay="drawer" class="flex relative flex-col h-dvh w-full bg-white dark:bg-neutral-950 border-neutral-200 border-l dark:border-neutral-800 shadow-2xl {{ sizeClasses[size] }}" @click.stop>
-      <header :if="liveTitle() || liveDescription() || liveClosable()" class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800">
+  <div
+    class="flex justify-end min-h-full"
+    @mousedown="handleBackdropMousedown"
+    @click="handleBackdropClick"
+  >
+    <section
+      data-dashboard-overlay="drawer"
+      class="flex relative flex-col h-dvh w-full bg-white dark:bg-neutral-950 border-neutral-200 border-l dark:border-neutral-800 shadow-2xl {{ sizeClasses[size] }}"
+      @click.stop
+    >
+      <header
+        :if="liveTitle() || liveDescription() || liveClosable()"
+        class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800"
+      >
         <slot name="header-leading" />
         <div class="flex-1 min-w-0">
-          <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 truncate dark:text-white" data-dashboard-ink>{{ liveTitle() }}</h2>
-          <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400" data-dashboard-muted>{{ liveDescription() }}</p>
+          <h2
+            :if="liveTitle()"
+            :id="titleId"
+            class="font-semibold text-lg text-neutral-900 truncate dark:text-white"
+            data-dashboard-ink
+          >{{ liveTitle() }}</h2>
+          <p
+            :if="liveDescription()"
+            :id="descriptionId"
+            class="mt-1 text-neutral-500 text-sm dark:text-neutral-400"
+            data-dashboard-muted
+          >{{ liveDescription() }}</p>
         </div>
         <slot name="header-trailing" />
-        <Button :if="liveClosable()" variant="ghost" size="sm" iconOnly ariaLabel="Close drawer" @click="close">
-          <span aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></span>
+        <Button
+          :if="liveClosable()"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          ariaLabel="Close drawer"
+          @click="close"
+        >
+          <span
+            aria-hidden="true"
+            class="h-5 w-5 i-hugeicons-cancel-01"
+          ></span>
         </Button>
       </header>
 

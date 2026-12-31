@@ -229,54 +229,144 @@ onMount(() => {
 <div class="dashboard-settings-stack">
   @if(!localUpdates)
     <SettingsGroup>
-      <SettingsRow label="Software Update is available in your local dashboard" description="Open this project through Buddy to check for and install updates." multiline />
+      <SettingsRow
+        label="Software Update is available in your local dashboard"
+        description="Open this project through Buddy to check for and install updates."
+        multiline
+      />
     </SettingsGroup>
   @else
     <SettingsGroup header="Stacks Framework">
-      <SettingsRow label="Latest stable release" description="Buddy updates Stacks, installs the project’s framework dependencies, and runs its upgrade hooks." setting="check-for-updates" multiline>
-        <Button variant="secondary" size="sm" :loading="checking()" :disabled="busy()" @click="checkUpdates()">Check for Updates</Button>
+      <SettingsRow
+        label="Latest stable release"
+        description="Buddy updates Stacks, installs the project’s framework dependencies, and runs its upgrade hooks."
+        setting="check-for-updates"
+        multiline
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          :loading="checking()"
+          :disabled="busy()"
+          @click="checkUpdates()"
+        >Check for Updates</Button>
       </SettingsRow>
-      <SettingsRow label="Installed version" setting="installed-framework">
+      <SettingsRow
+        label="Installed version"
+        setting="installed-framework"
+      >
         <span :text="current()?.installed || 'Unavailable'"></span>
       </SettingsRow>
-      <SettingsRow label="Available version" setting="available-framework">
+      <SettingsRow
+        label="Available version"
+        setting="available-framework"
+      >
         <span :text="checking() ? 'Checking…' : current()?.latest || 'Unavailable'"></span>
       </SettingsRow>
     </SettingsGroup>
 
-    <p :if="pageFailure()" class="px-3 text-red-700 text-sm dark:text-red-300" role="alert" :text="pageFailure()"></p>
+    <p
+      :if="pageFailure()"
+      class="px-3 text-red-700 text-sm dark:text-red-300"
+      role="alert"
+      :text="pageFailure()"
+    ></p>
 
     <div :if="projects().length > 0">
-      <SettingsGroup header="Projects" footer="Your current project runs first when selected. Select any other registered projects to update their Stacks installations too.">
-        <div :for="project in projects()" :key="project.id" class="dashboard-settings-section-toggle">
-          <SettingsRow :label="project.current ? project.name + ' (Current project)' : project.name" :description="projectDescription(project)" multiline>
-            <Switch :if="project.available" :checked="selection().includes(project.id)" :disabled="busy()" :label="'Update ' + project.name" variant="mac" @change="selectProject(project.id, $event)" />
+      <SettingsGroup
+        header="Projects"
+        footer="Your current project runs first when selected. Select any other registered projects to update their Stacks installations too."
+      >
+        <div
+          :for="project in projects()"
+          :key="project.id"
+          class="dashboard-settings-section-toggle"
+        >
+          <SettingsRow
+            :label="project.current ? project.name + ' (Current project)' : project.name"
+            :description="projectDescription(project)"
+            multiline
+          >
+            <Switch
+              :if="project.available"
+              :checked="selection().includes(project.id)"
+              :disabled="busy()"
+              :label="'Update ' + project.name"
+              variant="mac"
+              @change="selectProject(project.id, $event)"
+            />
           </SettingsRow>
         </div>
-        <SettingsRow :if="availableCount() > 0" label="Install updates" setting="install-updates">
-          <Button size="sm" :loading="starting()" :disabled="busy() || selectedProjects().length === 0" @click="openUpdateDialog()">Update Now</Button>
+        <SettingsRow
+          :if="availableCount() > 0"
+          label="Install updates"
+          setting="install-updates"
+        >
+          <Button
+            size="sm"
+            :loading="starting()"
+            :disabled="busy() || selectedProjects().length === 0"
+            @click="openUpdateDialog()"
+          >Update Now</Button>
         </SettingsRow>
       </SettingsGroup>
     </div>
 
     <div :if="report()">
       <SettingsGroup header="Update progress">
-        <div :for="project in reportProjects()" :key="project.id" class="dashboard-settings-section-toggle">
-          <SettingsRow :label="project.name" :description="project.restartMessage || project.message || 'Stacks ' + project.version" multiline>
+        <div
+          :for="project in reportProjects()"
+          :key="project.id"
+          class="dashboard-settings-section-toggle"
+        >
+          <SettingsRow
+            :label="project.name"
+            :description="project.restartMessage || project.message || 'Stacks ' + project.version"
+            multiline
+          >
             <span :text="statusLabel(project)"></span>
           </SettingsRow>
         </div>
-        <p :if="running() && !restarting()" class="p-3 text-neutral-600 text-xs dark:text-neutral-300" role="status">Buddy is installing updates. You can close this window.</p>
-        <div :if="restartAvailable() || restarting()" class="dashboard-settings-section-toggle">
-          <SettingsRow label="Restart required" description="Restart the running app services and dashboards to load the new framework." setting="restart-updated-projects">
-            <Button size="sm" class="whitespace-nowrap" :loading="requestingRestart() || restarting()" :disabled="busy()" @click="openRestartDialog()">
+        <p
+          :if="running() && !restarting()"
+          class="p-3 text-neutral-600 text-xs dark:text-neutral-300"
+          role="status"
+        >Buddy is installing updates. You can close this window.</p>
+        <div
+          :if="restartAvailable() || restarting()"
+          class="dashboard-settings-section-toggle"
+        >
+          <SettingsRow
+            label="Restart required"
+            description="Restart the running app services and dashboards to load the new framework."
+            setting="restart-updated-projects"
+          >
+            <Button
+              size="sm"
+              class="whitespace-nowrap"
+              :loading="requestingRestart() || restarting()"
+              :disabled="busy()"
+              @click="openRestartDialog()"
+            >
               {{ restarting() ? 'Restarting…' : 'Restart Now' }}
             </Button>
           </SettingsRow>
         </div>
-        <p :if="!running() && !restartAvailable() && updatesInstalled() && !projectsRestarted() && !restartFailed()" class="p-3 text-neutral-600 text-xs dark:text-neutral-300" role="status">The updated framework will load the next time these projects start.</p>
-        <p :if="!running() && projectsRestarted() && !restartFailed()" class="p-3 text-neutral-600 text-xs dark:text-neutral-300" role="status">The updated projects restarted.</p>
-        <p :if="reportHasErrors() || restartFailed()" class="p-3 break-all text-red-700 text-xs dark:text-red-300" role="alert">Buddy log <code :text="report()?.logFile"></code></p>
+        <p
+          :if="!running() && !restartAvailable() && updatesInstalled() && !projectsRestarted() && !restartFailed()"
+          class="p-3 text-neutral-600 text-xs dark:text-neutral-300"
+          role="status"
+        >The updated framework will load the next time these projects start.</p>
+        <p
+          :if="!running() && projectsRestarted() && !restartFailed()"
+          class="p-3 text-neutral-600 text-xs dark:text-neutral-300"
+          role="status"
+        >The updated projects restarted.</p>
+        <p
+          :if="reportHasErrors() || restartFailed()"
+          class="p-3 break-all text-red-700 text-xs dark:text-red-300"
+          role="alert"
+        >Buddy log <code :text="report()?.logFile"></code></p>
       </SettingsGroup>
     </div>
 

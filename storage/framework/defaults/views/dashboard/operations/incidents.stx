@@ -1,5 +1,7 @@
 @extends('layouts/default')
 @section('content')
-@title('Dashboard - Operations - Incidents')
-<PageLayout><IncidentDashboard /></PageLayout>
+  @title('Dashboard - Operations - Incidents')
+  <PageLayout>
+    <IncidentDashboard />
+  </PageLayout>
 @endsection

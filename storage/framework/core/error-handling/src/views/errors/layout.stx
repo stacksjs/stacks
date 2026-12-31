@@ -19,14 +19,18 @@ declare const content: string
 declare const pageTitle: ErrorPageViewModel['pageTitle']
 declare const highlightCss: ErrorPageViewModel['highlightCss']
 </script>
+
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ pageTitle }}</title>
-  @if(highlightCss)
-  <style>{!! highlightCss !!}</style>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    >
+    <title>{{ pageTitle }}</title>
+    @if(highlightCss)
+      <style>{!! highlightCss !!}</style>
   @endif
 </head>
 <body class="overflow-x-hidden antialiased font-sans dark:text-white bg-neutral-50 dark:bg-neutral-900 scheme-light-dark">

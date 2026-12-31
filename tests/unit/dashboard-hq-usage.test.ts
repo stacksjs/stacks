@@ -11,7 +11,7 @@
  *   - `DashboardHealthAction` includes `hqServices` and `HealthDashboard.stx`
  *     renders nothing new when no service is connected
  */
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { HQ_SERVICE_LABELS } from '@stacksjs/hq/registry'
@@ -138,6 +138,7 @@ describe('readConnectedHqUsage (stacksjs/stacks#3746)', () => {
           throw new TypeError(`connect ECONNREFUSED (${secretReadKey})`)
         if (url.startsWith('https://statushq.test'))
           return new Response('[]', { status: 200 })
+
         return (await mapshq.service.handle(new Request(url, init)))!
       },
     })
@@ -205,8 +206,8 @@ describe('readConnectedHqUsage (stacksjs/stacks#3746)', () => {
 })
 
 describe('Dashboard Health action and component wiring (stacksjs/stacks#3746)', () => {
-  const actionSource = readFileSync(resolve('storage/framework/defaults/app/Actions/Dashboard/DashboardHealthAction.ts'), 'utf8')
-  const viewSource = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Infrastructure/HealthDashboard.stx'), 'utf8')
+  const actionSource = dashboardSource(resolve('storage/framework/defaults/app/Actions/Dashboard/DashboardHealthAction.ts'), 'utf8')
+  const viewSource = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/Infrastructure/HealthDashboard.stx'), 'utf8')
 
   test('DashboardHealthAction loads connected HQ usage alongside native health probes', () => {
     expect(actionSource).toContain("import { readConnectedHqUsage } from './hq-usage'")

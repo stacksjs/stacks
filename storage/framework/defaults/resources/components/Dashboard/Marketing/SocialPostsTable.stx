@@ -65,8 +65,8 @@ function handleRowAction(payload: { action: string, row: SocialPostRecord }): vo
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box
-  and the filter selects. Table pages the whole filtered list the parent passes.
+No `searchable` or `filterable`: the parent dashboard owns the search box
+and the filter selects. Table pages the whole filtered list the parent passes.
 --}}
 <Table
   :sort-reset-key="sortResetKey()"
@@ -84,9 +84,20 @@ function handleRowAction(payload: { action: string, row: SocialPostRecord }): vo
 >
   <template #cell="{ row }">
     <div class="max-w-md">
-      <p class="text-gray-900 text-sm dark:text-white" x-text="row.content"></p>
-      <p :if="row.imageUrl" class="mt-1 max-w-xs text-blue-600 text-xs truncate dark:text-blue-400" x-text="row.imageUrl"></p>
-      <p :if="row.externalId" class="mt-1 font-mono text-gray-500 text-xs dark:text-neutral-400" x-text="row.externalId"></p>
+      <p
+        class="text-gray-900 text-sm dark:text-white"
+        x-text="row.content"
+      ></p>
+      <p
+        :if="row.imageUrl"
+        class="mt-1 max-w-xs text-blue-600 text-xs truncate dark:text-blue-400"
+        x-text="row.imageUrl"
+      ></p>
+      <p
+        :if="row.externalId"
+        class="mt-1 font-mono text-gray-500 text-xs dark:text-neutral-400"
+        x-text="row.externalId"
+      ></p>
     </div>
   </template>
 </Table>

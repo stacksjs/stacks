@@ -101,16 +101,39 @@ function tabClass(active: boolean): string {
 }
 </script>
 
-<div class="w-full" data-markdown-input>
-  <label :if="label()" :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="error() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
+<div
+  class="w-full"
+  data-markdown-input
+>
+  <label
+    :if="label()"
+    :for="inputId()"
+    class="block mb-1.5 font-medium text-[13px] tracking-tight"
+    :class="error() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'"
+  >
     {{ label() }}
-    <span :if="required()" aria-hidden="true" class="ml-0.5 text-red-600 dark:text-red-400">*</span>
+    <span
+      :if="required()"
+      aria-hidden="true"
+      class="ml-0.5 text-red-600 dark:text-red-400"
+    >*</span>
   </label>
 
-  <div class="overflow-hidden bg-white dark:bg-white/10 border rounded-lg" :class="boxClass()">
+  <div
+    class="overflow-hidden bg-white dark:bg-white/10 border rounded-lg"
+    :class="boxClass()"
+  >
     <div class="flex flex-wrap gap-2 items-center justify-between px-2 py-1.5 bg-neutral-50 dark:bg-white/5 border-b border-stone-200/80 dark:border-white/10">
-      <div role="toolbar" :aria-label="'Formatting for ' + (label() || 'this field')" class="flex flex-wrap gap-0.5 items-center">
-        <span :for="item in MARKDOWN_MARKS" :key="item.mark" class="contents">
+      <div
+        role="toolbar"
+        :aria-label="'Formatting for ' + (label() || 'this field')"
+        class="flex flex-wrap gap-0.5 items-center"
+      >
+        <span
+          :for="item in MARKDOWN_MARKS"
+          :key="item.mark"
+          class="contents"
+        >
           <Button
             variant="ghost"
             size="sm"
@@ -120,17 +143,52 @@ function tabClass(active: boolean): string {
             :title="item.label"
             @click="press(item.mark)"
           >
-            <span aria-hidden="true" :class="'h-4 w-4 ' + item.icon"></span>
+            <span
+              aria-hidden="true"
+              :class="'h-4 w-4 ' + item.icon"
+            ></span>
           </Button>
         </span>
       </div>
-      <div role="tablist" aria-orientation="horizontal" aria-label="Write or preview" class="flex gap-0.5 items-center p-0.5 bg-neutral-200/70 dark:bg-white/10 rounded-lg">
-        <button ref="modelMarkdownWriteTab" :id="writeTabId()" type="button" role="tab" :aria-controls="writePanelId()" :tabindex="previewing() ? -1 : 0" :aria-selected="String(!previewing())" :class="tabClass(!previewing())" @click="show(false)" @keydown="handleTabKeydown">Write</button>
-        <button ref="modelMarkdownPreviewTab" :id="previewTabId()" type="button" role="tab" :aria-controls="previewPanelId()" :tabindex="previewing() ? 0 : -1" :aria-selected="String(previewing())" :class="tabClass(previewing())" @click="show(true)" @keydown="handleTabKeydown">Preview</button>
+      <div
+        role="tablist"
+        aria-orientation="horizontal"
+        aria-label="Write or preview"
+        class="flex gap-0.5 items-center p-0.5 bg-neutral-200/70 dark:bg-white/10 rounded-lg"
+      >
+        <button
+          ref="modelMarkdownWriteTab"
+          :id="writeTabId()"
+          type="button"
+          role="tab"
+          :aria-controls="writePanelId()"
+          :tabindex="previewing() ? -1 : 0"
+          :aria-selected="String(!previewing())"
+          :class="tabClass(!previewing())"
+          @click="show(false)"
+          @keydown="handleTabKeydown"
+        >Write</button>
+        <button
+          ref="modelMarkdownPreviewTab"
+          :id="previewTabId()"
+          type="button"
+          role="tab"
+          :aria-controls="previewPanelId()"
+          :tabindex="previewing() ? 0 : -1"
+          :aria-selected="String(previewing())"
+          :class="tabClass(previewing())"
+          @click="show(true)"
+          @keydown="handleTabKeydown"
+        >Preview</button>
       </div>
     </div>
 
-    <div :show="!previewing()" :id="writePanelId()" role="tabpanel" :aria-labelledby="writeTabId()">
+    <div
+      :show="!previewing()"
+      :id="writePanelId()"
+      role="tabpanel"
+      :aria-labelledby="writeTabId()"
+    >
       <textarea
         ref="modelMarkdownArea"
         :id="inputId()"
@@ -147,10 +205,27 @@ function tabClass(active: boolean): string {
       ></textarea>
     </div>
 
-    <div :if="previewing()" :id="previewPanelId()" role="tabpanel" :aria-labelledby="previewTabId()" class="min-h-[15.5rem]" data-markdown-preview>
-      <p :if="rendering()" class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400">Making the preview</p>
-      <p :if="!rendering() && renderFailed()" role="alert" class="px-3 py-2 text-red-600 text-sm dark:text-red-400">{{ renderFailed() }}</p>
-      <p :if="!rendering() && !renderFailed() && !rendered().trim()" class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400">Nothing to preview yet.</p>
+    <div
+      :if="previewing()"
+      :id="previewPanelId()"
+      role="tabpanel"
+      :aria-labelledby="previewTabId()"
+      class="min-h-[15.5rem]"
+      data-markdown-preview
+    >
+      <p
+        :if="rendering()"
+        class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400"
+      >Making the preview</p>
+      <p
+        :if="!rendering() && renderFailed()"
+        role="alert"
+        class="px-3 py-2 text-red-600 text-sm dark:text-red-400"
+      >{{ renderFailed() }}</p>
+      <p
+        :if="!rendering() && !renderFailed() && !rendered().trim()"
+        class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400"
+      >Nothing to preview yet.</p>
       <iframe
         :if="!rendering() && !renderFailed() && rendered().trim()"
         :title="'Preview of ' + (label() || 'this field')"
@@ -163,6 +238,17 @@ function tabClass(active: boolean): string {
     </div>
   </div>
 
-  <p :if="error()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="error()"></p>
-  <p :if="!error() && hint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
+  <p
+    :if="error()"
+    :id="errorId()"
+    role="alert"
+    class="mt-1.5 text-[12px] text-red-600 dark:text-red-400"
+    :text="error()"
+  ></p>
+  <p
+    :if="!error() && hint()"
+    :id="hintId()"
+    class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400"
+    :text="hint()"
+  ></p>
 </div>

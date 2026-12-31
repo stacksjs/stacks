@@ -95,49 +95,105 @@ function confirmResetAll() {
 </style>
 
 <template>
-<div class="dashboard-settings-stack">
-  <DashboardThemePicker />
-  <DashboardAppIconSettings />
+  <div class="dashboard-settings-stack">
+    <DashboardThemePicker />
+    <DashboardAppIconSettings />
 
-  <SettingsGroup header="Display">
-    <SettingsRow label="Tint with theme" description="Apply theme colors to the sidebar and window frame as well as the content." setting="theme-tint">
-      <Switch :checked="themes.tint()" label="Tint with theme" variant="mac" @change="themes.setTint($event)" />
-    </SettingsRow>
-    <SettingsRow label="Animation" :description="animationDescription()" setting="animation">
-      <SegmentedControl :value="animation()" :options="animationOptions" label="Animation" variant="mac" @change="selectAnimation($event)" />
-    </SettingsRow>
-  </SettingsGroup>
-
-  <DashboardSidebarStylePicker />
-
-  <SettingsGroup header="Sidebar sections" footer="Hidden sections stay accessible by URL.">
-    <div :for="section in sections" class="dashboard-settings-section-toggle">
-      <SettingsRow :label="section.label" :description="section.count + ' items'" :setting="'show-section-' + section.id">
-        <Switch :checked="isVisible(section.id)" :label="'Show ' + section.label + ' section'" variant="mac" @change="toggleSection(section.id, $event)" />
+    <SettingsGroup header="Display">
+      <SettingsRow
+        label="Tint with theme"
+        description="Apply theme colors to the sidebar and window frame as well as the content."
+        setting="theme-tint"
+      >
+        <Switch
+          :checked="themes.tint()"
+          label="Tint with theme"
+          variant="mac"
+          @change="themes.setTint($event)"
+        />
       </SettingsRow>
-    </div>
-  </SettingsGroup>
+      <SettingsRow
+        label="Animation"
+        :description="animationDescription()"
+        setting="animation"
+      >
+        <SegmentedControl
+          :value="animation()"
+          :options="animationOptions"
+          label="Animation"
+          variant="mac"
+          @change="selectAnimation($event)"
+        />
+      </SettingsRow>
+    </SettingsGroup>
 
-  <SettingsGroup>
-    @if(tourAvailable)
-    <SettingsRow label="Onboarding" description="Revisit the dashboard welcome and shortcuts." setting="show-onboarding">
-      <Button variant="secondary" size="sm" @click="navigate('/onboarding', { reload: true })">Show onboarding</Button>
-    </SettingsRow>
-    @endif
-    <SettingsRow label="Restore defaults" description="Reset dashboard appearance and sidebar preferences in this browser." setting="reset-appearance">
-      <Button variant="secondary" size="sm" @click="resetAll()">Reset to defaults</Button>
-    </SettingsRow>
-  </SettingsGroup>
-  <p :if="resetError()" class="text-red-700 text-sm dark:text-red-300" role="alert" :text="resetError()"></p>
+    <DashboardSidebarStylePicker />
 
-  <ConfirmDialog
-    :isOpen="confirmingReset()"
-    title="Reset appearance to defaults?"
-    description="Your light and dark themes, tint, color mode, animation and sidebar settings will be reset."
-    variant="warning"
-    confirmLabel="Reset to defaults"
-    @close="confirmingReset.set(false)"
-    @confirm="confirmResetAll()"
-  />
-</div>
+    <SettingsGroup
+      header="Sidebar sections"
+      footer="Hidden sections stay accessible by URL."
+    >
+      <div
+        :for="section in sections"
+        :key="section.id"
+        class="dashboard-settings-section-toggle"
+      >
+        <SettingsRow
+          :label="section.label"
+          :description="section.count + ' items'"
+          :setting="'show-section-' + section.id"
+        >
+          <Switch
+            :checked="isVisible(section.id)"
+            :label="'Show ' + section.label + ' section'"
+            variant="mac"
+            @change="toggleSection(section.id, $event)"
+          />
+        </SettingsRow>
+      </div>
+    </SettingsGroup>
+
+    <SettingsGroup>
+      @if(tourAvailable)
+        <SettingsRow
+          label="Onboarding"
+          description="Revisit the dashboard welcome and shortcuts."
+          setting="show-onboarding"
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            @click="navigate('/onboarding', { reload: true })"
+          >Show onboarding</Button>
+        </SettingsRow>
+      @endif
+      <SettingsRow
+        label="Restore defaults"
+        description="Reset dashboard appearance and sidebar preferences in this browser."
+        setting="reset-appearance"
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          @click="resetAll()"
+        >Reset to defaults</Button>
+      </SettingsRow>
+    </SettingsGroup>
+    <p
+      :if="resetError()"
+      class="text-red-700 text-sm dark:text-red-300"
+      role="alert"
+      :text="resetError()"
+    ></p>
+
+    <ConfirmDialog
+      :isOpen="confirmingReset()"
+      title="Reset appearance to defaults?"
+      description="Your light and dark themes, tint, color mode, animation and sidebar settings will be reset."
+      variant="warning"
+      confirmLabel="Reset to defaults"
+      @close="confirmingReset.set(false)"
+      @confirm="confirmResetAll()"
+    />
+  </div>
 </template>

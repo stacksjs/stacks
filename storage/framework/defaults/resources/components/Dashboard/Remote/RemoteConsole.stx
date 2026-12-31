@@ -110,9 +110,18 @@ onMount(() => {
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Run configured operations on configured hosts, or open a terminal on a host that allows one. Every run and session is recorded.</p>
   </header>
 
-  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="load" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="isLoading()"
+    @retry="load"
+  />
 
-  <div :if="isLoading()"><SkeletonList label="Loading hosts" :rows="3" /></div>
+  <div :if="isLoading()">
+    <SkeletonList
+      label="Loading hosts"
+      :rows="3"
+    />
+  </div>
 
   <EmptyState
     :if="!isLoading() && authenticationRequired()"
@@ -121,84 +130,177 @@ onMount(() => {
     description="Running commands and opening terminals on your servers needs a signed-in account, in every environment. Each run and session is recorded under it."
   >
     <template #action>
-      <Button tag="a" href="/login?redirect=/remote">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
+      <Button
+        tag="a"
+        href="/login?redirect=/remote"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-login-03"
+        ></span>
         Sign in
       </Button>
     </template>
   </EmptyState>
 
-  <section :if="!isLoading() && registry() && hosts().length === 0" data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    :if="!isLoading() && registry() && hosts().length === 0"
+    data-dashboard-card="default"
+    class="p-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 dark:text-white">No hosts are configured</h2>
     <p class="mt-1 max-w-2xl text-gray-500 text-sm dark:text-neutral-400">
       Declare a host and its pinned host key in <code class="font-mono">config/remote.ts</code>, then define the <code class="font-mono">run-remote-command</code> and <code class="font-mono">open-remote-terminal</code> gates in <code class="font-mono">app/Gates.ts</code>. Until then nobody can reach a server from here, which is the safe default.
     </p>
   </section>
 
-  <section :if="hosts().length > 0" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    :if="hosts().length > 0"
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <div class="px-5 py-3 border-b border-gray-200 dark:border-neutral-700">
       <h2 class="font-semibold text-gray-900 dark:text-white">Hosts</h2>
     </div>
     <ul class="divide-gray-200 divide-y dark:divide-neutral-700">
-      <li :for="entry in hosts()" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-5 py-3">
+      <li
+        :for="entry in hosts()"
+        :key="entry.key"
+        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-5 py-3"
+      >
         <div>
           <p class="font-medium text-gray-900 dark:text-white">{{ entry.key }}</p>
           <div class="flex gap-1.5 items-center">
             <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ entry.user + '@' + entry.host + ':' + entry.port }}</p>
-            <CopyButton :value="entry.user + '@' + entry.host + ':' + entry.port" iconOnly :ariaLabel="'Copy SSH target for ' + entry.key" />
+            <CopyButton
+              :value="entry.user + '@' + entry.host + ':' + entry.port"
+              iconOnly
+              :ariaLabel="'Copy SSH target for ' + entry.key"
+            />
           </div>
         </div>
-        <Button :if="entry.terminal" variant="outline" @click="showTerminal(entry.key)">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-command-line"></span>
+        <Button
+          :if="entry.terminal"
+          variant="outline"
+          @click="showTerminal(entry.key)"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-command-line"
+          ></span>
           Open terminal
         </Button>
-        <span :if="!entry.terminal" class="text-gray-500 text-xs dark:text-neutral-500">Named commands only</span>
+        <span
+          :if="!entry.terminal"
+          class="text-gray-500 text-xs dark:text-neutral-500"
+        >Named commands only</span>
       </li>
     </ul>
   </section>
 
-  <section :if="terminalHost()" class="overflow-hidden bg-neutral-950 border border-neutral-800 rounded-lg">
+  <section
+    :if="terminalHost()"
+    class="overflow-hidden bg-neutral-950 border border-neutral-800 rounded-lg"
+  >
     <div class="flex items-center justify-between px-4 py-2 border-b border-neutral-800">
       <p class="font-mono text-neutral-300 text-sm">{{ terminalHost() }}</p>
-      <Button variant="ghost" size="sm" @click="hideTerminal()">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
+      <Button
+        variant="ghost"
+        size="sm"
+        @click="hideTerminal()"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-cancel-01"
+        ></span>
         Close
       </Button>
     </div>
     <div class="p-2 h-[28rem]">
-      <stacks-remote-terminal :host="terminalHost()" class="block h-full" @terminal-exit="onTerminalExit" @terminal-error="onTerminalError"></stacks-remote-terminal>
+      <stacks-remote-terminal
+        :host="terminalHost()"
+        class="block h-full"
+        @terminal-exit="onTerminalExit"
+        @terminal-error="onTerminalError"
+      ></stacks-remote-terminal>
     </div>
   </section>
 
-  <section :if="commands().length > 0" data-dashboard-card="default" class="p-5 space-y-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    :if="commands().length > 0"
+    data-dashboard-card="default"
+    class="p-5 space-y-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 dark:text-white">Run a command</h2>
-    <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="requestRun">
+    <form
+      class="flex flex-col gap-3 sm:flex-row sm:items-end"
+      @submit.prevent="requestRun"
+    >
       <label class="flex flex-col gap-1 text-gray-700 text-sm dark:text-neutral-200">
         Host
-        <select x-model="selectedHost" class="px-3 py-2 text-sm dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600">
-          <option :for="entry in hosts()" :value="entry.key">{{ entry.key }}</option>
+        <select
+          x-model="selectedHost"
+          class="px-3 py-2 text-sm dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600"
+        >
+          <option
+            :for="entry in hosts()"
+            :key="entry.key"
+            :value="entry.key"
+          >{{ entry.key }}</option>
         </select>
       </label>
       <label class="flex flex-1 flex-col gap-1 text-gray-700 text-sm dark:text-neutral-200">
         Command
-        <select x-model="selectedCommand" class="px-3 py-2 text-sm dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600">
+        <select
+          x-model="selectedCommand"
+          class="px-3 py-2 text-sm dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600"
+        >
           <option value="">Choose a command</option>
-          <option :for="command in commandsForHost()" :value="command.key">{{ command.key }} - {{ command.description }}</option>
+          <option
+            :for="command in commandsForHost()"
+            :key="command.key"
+            :value="command.key"
+          >{{ command.key }} - {{ command.description }}</option>
         </select>
       </label>
-      <Button type="submit" :disabled="!selectedCommand()" :loading="isRunning()">Run</Button>
+      <Button
+        type="submit"
+        :disabled="!selectedCommand()"
+        :loading="isRunning()"
+      >Run</Button>
     </form>
 
-    <div :if="result()" class="flex flex-col gap-2">
+    <div
+      :if="result()"
+      class="flex flex-col gap-2"
+    >
       <p class="text-gray-500 text-xs dark:text-neutral-400">
         {{ result()?.command }} on {{ result()?.host }}: {{ result()?.timedOut ? 'timed out' : 'exit ' + result()?.exitCode }} in {{ result()?.durationMs }} ms
       </p>
-      <div :if="result()?.stdout" class="flex flex-col gap-1">
-        <div class="flex justify-end"><CopyButton :value="result()?.stdout || ''" label="Copy stdout" ariaLabel="Copy command stdout" /></div>
+      <div
+        :if="result()?.stdout"
+        class="flex flex-col gap-1"
+      >
+        <div class="flex justify-end">
+          <CopyButton
+            :value="result()?.stdout || ''"
+            label="Copy stdout"
+            ariaLabel="Copy command stdout"
+          />
+        </div>
         <pre class="overflow-auto p-3 max-h-80 font-mono text-neutral-100 text-xs bg-neutral-950 rounded-md">{{ result()?.stdout }}</pre>
       </div>
-      <div :if="result()?.stderr" class="flex flex-col gap-1">
-        <div class="flex justify-end"><CopyButton :value="result()?.stderr || ''" label="Copy stderr" ariaLabel="Copy command stderr" /></div>
+      <div
+        :if="result()?.stderr"
+        class="flex flex-col gap-1"
+      >
+        <div class="flex justify-end">
+          <CopyButton
+            :value="result()?.stderr || ''"
+            label="Copy stderr"
+            ariaLabel="Copy command stderr"
+          />
+        </div>
         <pre class="overflow-auto p-3 max-h-80 font-mono text-red-200 text-xs bg-neutral-950 rounded-md">{{ result()?.stderr }}</pre>
       </div>
     </div>

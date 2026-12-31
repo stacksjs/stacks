@@ -46,34 +46,123 @@ function handleSubmit(): void {
   })
 }
 </script>
-<form class="mb-6 border rounded-md" @submit.prevent="handleSubmit">
+
+<form
+  class="mb-6 border rounded-md"
+  @submit.prevent="handleSubmit"
+>
   <div class="flex items-center px-4 py-3 bg-gray-50 rounded-t-md">
     <h3 class="font-medium">Post a Reply</h3>
   </div>
 
   <div class="p-4">
     <div class="mb-4">
-      <div class="flex gap-2 mb-2" role="toolbar" aria-label="Formatting toolbar">
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Bold" title="Bold" aria-label="Bold" data-action="format" data-format="bold" @click="applyFormat('bold')">B</button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Italic" title="Italic" aria-label="Italic" data-action="format" data-format="italic" @click="applyFormat('italic')">I</button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Link" title="Link" aria-label="Insert link" data-action="format" data-format="link" @click="applyFormat('link')">
-          <span class="i-hugeicons-link" aria-hidden="true"></span>
+      <div
+        class="flex gap-2 mb-2"
+        role="toolbar"
+        aria-label="Formatting toolbar"
+      >
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Bold"
+          title="Bold"
+          aria-label="Bold"
+          data-action="format"
+          data-format="bold"
+          @click="applyFormat('bold')"
+        >B</button>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Italic"
+          title="Italic"
+          aria-label="Italic"
+          data-action="format"
+          data-format="italic"
+          @click="applyFormat('italic')"
+        >I</button>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Link"
+          title="Link"
+          aria-label="Insert link"
+          data-action="format"
+          data-format="link"
+          @click="applyFormat('link')"
+        >
+          <span
+            class="i-hugeicons-link"
+            aria-hidden="true"
+          ></span>
         </button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Code" title="Code" aria-label="Insert code" data-action="format" data-format="code" @click="applyFormat('code')">
-          <span class="i-hugeicons-code" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Code"
+          title="Code"
+          aria-label="Insert code"
+          data-action="format"
+          data-format="code"
+          @click="applyFormat('code')"
+        >
+          <span
+            class="i-hugeicons-code"
+            aria-hidden="true"
+          ></span>
         </button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Image" title="Image" aria-label="Insert image" data-action="format" data-format="image" @click="applyFormat('image')">
-          <span class="i-hugeicons-image" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Image"
+          title="Image"
+          aria-label="Insert image"
+          data-action="format"
+          data-format="image"
+          @click="applyFormat('image')"
+        >
+          <span
+            class="i-hugeicons-image"
+            aria-hidden="true"
+          ></span>
         </button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Quote" title="Quote" aria-label="Insert quote" data-action="format" data-format="quote" @click="applyFormat('quote')">
-          <span class="i-hugeicons-quote" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="Quote"
+          title="Quote"
+          aria-label="Insert quote"
+          data-action="format"
+          data-format="quote"
+          @click="applyFormat('quote')"
+        >
+          <span
+            class="i-hugeicons-quote"
+            aria-hidden="true"
+          ></span>
         </button>
-        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="List" title="List" aria-label="Insert list" data-action="format" data-format="list" @click="applyFormat('list')">
-          <span class="i-hugeicons-list" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm hover:bg-gray-100 border rounded"
+          x-tooltip="List"
+          title="List"
+          aria-label="Insert list"
+          data-action="format"
+          data-format="list"
+          @click="applyFormat('list')"
+        >
+          <span
+            class="i-hugeicons-list"
+            aria-hidden="true"
+          ></span>
         </button>
       </div>
 
-      <label for="forum-reply-content" class="sr-only">Reply message</label>
+      <label
+        for="forum-reply-content"
+        class="sr-only"
+      >Reply message</label>
       <textarea
         :if="!showPreview()"
         id="forum-reply-content"
@@ -85,34 +174,59 @@ function handleSubmit(): void {
         @input="content.set($event.target.value)"
       ></textarea>
 
-      <div :if="showPreview()" class="p-3 min-h-32 w-full text-sm whitespace-pre-wrap bg-gray-50 border rounded-md">
+      <div
+        :if="showPreview()"
+        class="p-3 min-h-32 w-full text-sm whitespace-pre-wrap bg-gray-50 border rounded-md"
+      >
         {{ content() || 'Nothing to preview yet.' }}
       </div>
 
-      <div :if="showHelp()" class="mt-2 p-3 text-gray-600 text-xs bg-gray-50 border rounded-md">
+      <div
+        :if="showHelp()"
+        class="mt-2 p-3 text-gray-600 text-xs bg-gray-50 border rounded-md"
+      >
         Use **bold**, *italic*, `code`, &gt; quote, - list, and [label](https://url) for links.
       </div>
 
       <div class="flex justify-between mt-1 text-gray-500 text-xs">
         <span>Markdown formatting supported</span>
-        <span class="character-count" aria-live="polite">{{ charCount() }} {{ charCount() === 1 ? 'character' : 'characters' }}</span>
+        <span
+          class="character-count"
+          aria-live="polite"
+        >{{ charCount() }} {{ charCount() === 1 ? 'character' : 'characters' }}</span>
       </div>
     </div>
 
     <div class="flex items-center justify-between">
       <div class="flex gap-4 items-center">
         <label class="flex items-center text-gray-600 text-sm">
-          <input type="checkbox" class="mr-2" name="notifyOnReply" :checked="notify()" @change="notify.set($event.target.checked)">
+          <input
+            type="checkbox"
+            class="mr-2"
+            name="notifyOnReply"
+            :checked="notify()"
+            @change="notify.set($event.target.checked)"
+          >
           Notify me of follow-up replies
         </label>
 
-        <button type="button" class="text-gray-600 text-sm hover:text-primary" data-action="formatting-help" @click="showHelp.set(!showHelp())">
+        <button
+          type="button"
+          class="text-gray-600 text-sm hover:text-primary"
+          data-action="formatting-help"
+          @click="showHelp.set(!showHelp())"
+        >
           Formatting Help
         </button>
       </div>
 
       <div class="flex gap-2">
-        <button type="button" class="px-3 py-2 hover:bg-gray-100 border rounded-md" data-action="preview" @click="showPreview.set(!showPreview())">
+        <button
+          type="button"
+          class="px-3 py-2 hover:bg-gray-100 border rounded-md"
+          data-action="preview"
+          @click="showPreview.set(!showPreview())"
+        >
           {{ showPreview() ? 'Edit' : 'Preview' }}
         </button>
         <button

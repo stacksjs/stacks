@@ -1,8 +1,8 @@
 @extends('layouts/settings')
 
 @section('content')
-@title('Dashboard - Billing Settings')
+  @title('Dashboard - Billing Settings')
 
-<DashboardSettingsIntro pane="billing" />
-<BillingSettings />
+  <DashboardSettingsIntro pane="billing" />
+  <BillingSettings />
 @endsection

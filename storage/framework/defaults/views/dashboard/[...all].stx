@@ -1,9 +1,9 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Page Not Found')
+  @title('Dashboard - Page Not Found')
 
-<script server>
+  <script server>
 definePageMeta({ status: 404 })
 </script>
 

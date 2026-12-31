@@ -26,6 +26,7 @@ const megaGroups = featureGroups.map(group => ({
 }))
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -89,10 +90,7 @@ const megaGroups = featureGroups.map(group => ({
             aria-labelledby="start-heading"
           >
             <div class="rise signup-panel">
-              <div
-                class="section-head"
-                style="margin-bottom: 0"
-              >
+              <div class="section-head">
                 <h2
                   id="start-heading"
                   class="section-title"

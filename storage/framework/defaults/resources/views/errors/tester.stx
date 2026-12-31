@@ -31,17 +31,17 @@ const scenarioList = typeof scenarios !== 'undefined' && Array.isArray(scenarios
 
   <div class="grid gap-3">
     @foreach(scenarioList as scenario)
-    <a
-      href="{{ scenario.href }}"
-      class="block p-4 bg-white dark:bg-white/[2%] border border-neutral-200 rounded-lg dark:border-white/10 hover:border-rose-500 transition-colors"
-    >
-      <div class="flex gap-4 items-center justify-between mb-1">
-        <span class="font-semibold text-neutral-900 text-sm dark:text-white">{{ scenario.title }}</span>
-        <span class="px-2 py-0.5 font-semibold text-[11px] text-rose-900 tracking-wide uppercase dark:text-rose-100 bg-rose-200 dark:bg-rose-950 rounded">{{ scenario.status }}</span>
-      </div>
-      <p class="mb-2 text-neutral-600 text-xs dark:text-neutral-400">{{ scenario.description }}</p>
-      <code class="font-mono text-[11px] text-neutral-500">{{ scenario.href }}</code>
-    </a>
+      <a
+        href="{{ scenario.href }}"
+        class="block p-4 bg-white dark:bg-white/[2%] border border-neutral-200 rounded-lg dark:border-white/10 hover:border-rose-500 transition-colors"
+      >
+        <div class="flex gap-4 items-center justify-between mb-1">
+          <span class="font-semibold text-neutral-900 text-sm dark:text-white">{{ scenario.title }}</span>
+          <span class="px-2 py-0.5 font-semibold text-[11px] text-rose-900 tracking-wide uppercase dark:text-rose-100 bg-rose-200 dark:bg-rose-950 rounded">{{ scenario.status }}</span>
+        </div>
+        <p class="mb-2 text-neutral-600 text-xs dark:text-neutral-400">{{ scenario.description }}</p>
+        <code class="font-mono text-[11px] text-neutral-500">{{ scenario.href }}</code>
+      </a>
     @endforeach
   </div>
 

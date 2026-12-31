@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 const commerceComponents = [
@@ -22,7 +23,7 @@ const commerceComponents = [
 describe('commerce dashboard filter bindings', () => {
   for (const component of commerceComponents) {
     test(`${component} uses native STX models`, () => {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -44,7 +45,7 @@ describe('commerce dashboard filter bindings', () => {
       'ProductWaitlistDashboard.stx',
       'RestaurantWaitlistDashboard.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -62,8 +63,8 @@ describe('commerce dashboard filter bindings', () => {
     const componentRoot = resolve(
       'storage/framework/defaults/resources/components/Dashboard/Commerce',
     )
-    const catalog = readFileSync(resolve(componentRoot, 'CommercePosCatalog.stx'), 'utf8')
-    const dashboard = readFileSync(resolve(componentRoot, 'CommercePosDashboard.stx'), 'utf8')
+    const catalog = dashboardSource(resolve(componentRoot, 'CommercePosCatalog.stx'), 'utf8')
+    const dashboard = dashboardSource(resolve(componentRoot, 'CommercePosDashboard.stx'), 'utf8')
 
     expect(catalog).toContain('<SearchFilter v-model:searchValue="search"')
     expect(catalog).toContain('@search="emit(\'search\', $event)"')
@@ -79,7 +80,7 @@ describe('commerce dashboard filter bindings', () => {
       'CommerceVariantDialog.stx',
       'CommerceTaxDialog.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -100,7 +101,7 @@ describe('commerce dashboard filter bindings', () => {
       'CommerceReviewEditDialog.stx',
       'PaymentRefundDialog.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -114,7 +115,7 @@ describe('commerce dashboard filter bindings', () => {
       expect(source).not.toMatch(/:checked="[^"]+\(\)"[^>]+@change=/)
     }
 
-    const review = readFileSync(
+    const review = dashboardSource(
       resolve(
         'storage/framework/defaults/resources/components/Dashboard/Commerce',
         'CommerceReviewEditDialog.stx',
@@ -128,7 +129,7 @@ describe('commerce dashboard filter bindings', () => {
   })
 
   test('gift card dialog binds its fields to signals with isolated balance syncing', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve(
         'storage/framework/defaults/resources/components/Dashboard/Commerce',
         'CommerceGiftCardDialog.stx',
@@ -151,7 +152,7 @@ describe('commerce dashboard filter bindings', () => {
       'ProductWaitlistEntryDialog.stx',
       'RestaurantWaitlistEntryDialog.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -164,7 +165,7 @@ describe('commerce dashboard filter bindings', () => {
       expect(source).not.toMatch(/:checked="[^"]+\(\)"[^>]+@change=/)
     }
 
-    const category = readFileSync(
+    const category = dashboardSource(
       resolve(
         'storage/framework/defaults/resources/components/Dashboard/Commerce',
         'CommerceCategoryDialog.stx',
@@ -177,7 +178,7 @@ describe('commerce dashboard filter bindings', () => {
       'ProductWaitlistEntryDialog.stx',
       'RestaurantWaitlistEntryDialog.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -196,7 +197,7 @@ describe('commerce dashboard filter bindings', () => {
       'CommercePosCheckoutDialog.stx',
       'CommerceOverviewDashboard.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -209,7 +210,7 @@ describe('commerce dashboard filter bindings', () => {
       expect(source).not.toMatch(/:checked="[^"]+\(\)"[^>]+@change=/)
     }
 
-    const overview = readFileSync(
+    const overview = dashboardSource(
       resolve(
         'storage/framework/defaults/resources/components/Dashboard/Commerce',
         'CommerceOverviewDashboard.stx',
@@ -227,7 +228,7 @@ describe('commerce dashboard filter bindings', () => {
       'CommerceProductDialog.stx',
       'CommerceOrderDialog.stx',
     ]) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(
           'storage/framework/defaults/resources/components/Dashboard/Commerce',
           component,
@@ -247,7 +248,7 @@ describe('commerce dashboard filter bindings', () => {
     )
 
     for (const component of readdirSync(componentRoot).filter(file => file.endsWith('.stx'))) {
-      const source = readFileSync(resolve(componentRoot, component), 'utf8')
+      const source = dashboardSource(resolve(componentRoot, component), 'utf8')
       expect(source).not.toMatch(/:value="[^"]+\(\)"[^>]+@(?:input|change)=/)
       expect(source).not.toMatch(/:checked="[^"]+\(\)"[^>]+@change=/)
     }

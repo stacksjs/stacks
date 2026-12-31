@@ -1,13 +1,13 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Browser Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="browsers"
-    title="Browser Analytics"
-    description="Which browsers your visitors use."
-    emptyMessage="No browser user agents were recorded for this period."
-  />
-</PageLayout>
+  @title('Dashboard - Browser Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="browsers"
+      title="Browser Analytics"
+      description="Which browsers your visitors use."
+      emptyMessage="No browser user agents were recorded for this period."
+    />
+  </PageLayout>
 @endsection

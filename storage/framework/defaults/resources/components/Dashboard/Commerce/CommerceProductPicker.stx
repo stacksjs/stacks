@@ -131,22 +131,66 @@ function remove(id: string): void {
 <div class="flex flex-col gap-2">
   <div class="flex items-baseline justify-between">
     <span class="font-medium text-gray-700 text-sm dark:text-neutral-200">{{ label() }}</span>
-    <span :if="max() > 0" class="tabular-nums text-gray-400 text-xs dark:text-neutral-500">{{ selected().length }} / {{ max() }}</span>
+    <span
+      :if="max() > 0"
+      class="tabular-nums text-gray-400 text-xs dark:text-neutral-500"
+    >{{ selected().length }} / {{ max() }}</span>
   </div>
 
-  <ul :if="selected().length > 0" class="flex flex-wrap gap-1.5" aria-label="Chosen products">
-    <li :for="product in selected()" :key="product.id" class="inline-flex gap-1 items-center pl-2.5 pr-1 py-1 text-gray-800 text-xs dark:text-neutral-100 bg-gray-100 dark:bg-neutral-700 rounded-full">
+  <ul
+    :if="selected().length > 0"
+    class="flex flex-wrap gap-1.5"
+    aria-label="Chosen products"
+  >
+    <li
+      :for="product in selected()"
+      :key="product.id"
+      class="inline-flex gap-1 items-center pl-2.5 pr-1 py-1 text-gray-800 text-xs dark:text-neutral-100 bg-gray-100 dark:bg-neutral-700 rounded-full"
+    >
       <span class="max-w-[14rem] truncate">{{ product.label }}</span>
-      <button type="button" class="inline-flex items-center justify-center h-5 w-5 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-neutral-600 rounded-full transition-colors" :aria-label="'Remove ' + product.label" @click="remove(product.id)">
-        <span class="h-3 w-3 i-hugeicons-cancel-01" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="inline-flex items-center justify-center h-5 w-5 text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-neutral-600 rounded-full transition-colors"
+        :aria-label="'Remove ' + product.label"
+        @click="remove(product.id)"
+      >
+        <span
+          class="h-3 w-3 i-hugeicons-cancel-01"
+          aria-hidden="true"
+        ></span>
       </button>
     </li>
   </ul>
-  <p :else class="text-gray-500 text-xs dark:text-neutral-400">{{ emptyLabel() }}</p>
+  <p
+    :else
+    class="text-gray-500 text-xs dark:text-neutral-400"
+  >{{ emptyLabel() }}</p>
 
-  <div :if="!full()" ref="pickerRoot" class="relative">
-    <Input v-model:value="searchTerm" type="search" role="combobox" :ariaExpanded="String(options().length > 0)" :ariaControls="listboxId" ariaAutocomplete="list" :ariaActiveDescendant="activeOptionId()" ariaLabel="Search products to add" placeholder="Search products by name or id" @input="searchSoon()" @keydown="handleSearchKeydown" />
-    <ul :if="options().length > 0" :id="listboxId" aria-label="Matching products" class="absolute overflow-auto z-20 mt-1 py-1 max-h-56 w-full bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700 shadow-lg" role="listbox">
+  <div
+    :if="!full()"
+    ref="pickerRoot"
+    class="relative"
+  >
+    <Input
+      v-model:value="searchTerm"
+      type="search"
+      role="combobox"
+      :ariaExpanded="String(options().length > 0)"
+      :ariaControls="listboxId"
+      ariaAutocomplete="list"
+      :ariaActiveDescendant="activeOptionId()"
+      ariaLabel="Search products to add"
+      placeholder="Search products by name or id"
+      @input="searchSoon()"
+      @keydown="handleSearchKeydown"
+    />
+    <ul
+      :if="options().length > 0"
+      :id="listboxId"
+      aria-label="Matching products"
+      class="absolute overflow-auto z-20 mt-1 py-1 max-h-56 w-full bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700 shadow-lg"
+      role="listbox"
+    >
       <li
         :for="choice in options()"
         :key="choice.id"
@@ -161,9 +205,20 @@ function remove(id: string): void {
         <span class="flex-shrink-0 text-gray-500 text-xs dark:text-neutral-400">{{ choice.detail }}</span>
       </li>
     </ul>
-    <p :if="searching()" role="status" class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Searching...</p>
+    <p
+      :if="searching()"
+      role="status"
+      class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+    >Searching...</p>
   </div>
 
-  <p :if="error()" role="alert" class="text-red-600 text-xs dark:text-red-400">{{ error() }}</p>
-  <p :else-if="hint()" class="text-gray-500 text-xs dark:text-neutral-400">{{ hint() }}</p>
+  <p
+    :if="error()"
+    role="alert"
+    class="text-red-600 text-xs dark:text-red-400"
+  >{{ error() }}</p>
+  <p
+    :else-if="hint()"
+    class="text-gray-500 text-xs dark:text-neutral-400"
+  >{{ hint() }}</p>
 </div>

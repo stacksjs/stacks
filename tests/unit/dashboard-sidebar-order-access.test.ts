@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { Rbac, setRbacStore } from '@stacksjs/auth/rbac'
@@ -22,10 +22,12 @@ const { dashboardCapabilities } = await import('../../storage/framework/defaults
 const { default: MeAction } = await import('../../storage/framework/defaults/app/Actions/Dashboard/Auth/MeAction')
 
 const saved = { APP_ENV: process.env.APP_ENV, APP_URL: process.env.APP_URL, NODE_ENV: process.env.NODE_ENV }
+
 function deployment(kind: 'hosted' | 'local'): void {
   process.env.APP_ENV = kind === 'hosted' ? 'production' : 'local'
   process.env.APP_URL = kind === 'hosted' ? 'https://marketplace.example.com' : 'http://127.0.0.1:3002'
 }
+
 beforeEach(() => {
   setRbacStore({
     getUserRoles: async (id: number) => id === 1
@@ -36,12 +38,14 @@ beforeEach(() => {
   } as any)
   Rbac.flushCache()
 })
+
 afterEach(() => {
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
 })
+
 afterAll(() => {
   setRbacStore(null as any)
   Rbac.flushCache()
@@ -80,9 +84,9 @@ describe('who may use sidebar order', () => {
 
 describe('the dashboard shell', () => {
   const root = 'storage/framework/defaults'
-  const layout = readFileSync(resolve(root, 'views/dashboard/layouts/default.stx'), 'utf8')
-  const store = readFileSync(resolve(root, 'views/dashboard/stores/auth.ts'), 'utf8')
-  const routes = readFileSync(resolve(root, 'routes/dashboard-api.ts'), 'utf8')
+  const layout = dashboardSource(resolve(root, 'views/dashboard/layouts/default.stx'), 'utf8')
+  const store = dashboardSource(resolve(root, 'views/dashboard/stores/auth.ts'), 'utf8')
+  const routes = dashboardSource(resolve(root, 'routes/dashboard-api.ts'), 'utf8')
 
   test('the store fails closed: no answer, or a failed identity request, means no sidebar order', () => {
     expect(store).toMatch(/const canOrderSidebar = derived\(\(\) => loaded\(\) && capabilities\(\)\.sidebarOrder === true\)/)

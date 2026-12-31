@@ -2,7 +2,7 @@
 <script client>
 import type { UpsellOfferRecord, UpsellSummary } from '../../../../app/Actions/Dashboard/Commerce/upsell-offer-records'
 import { formatCurrency } from '@stacksjs/commerce/money'
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 
@@ -175,21 +175,52 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Upsells" description="One-time, discounted offers on the order confirmation page. Accepting adds the items to the order just placed, with no second checkout.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="load()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add offer</Button>
-  </div>
+  <PageHeader
+    title="Upsells"
+    description="One-time, discounted offers on the order confirmation page. Accepting adds the items to the order just placed, with no second checkout."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="load()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button @click="openAdd()"><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-add-01"
+      ></span>Add offer</Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="load()" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="loading()"
+    @retry="load()"
+  />
 
-  <MetricCards label="Upsell metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+  <MetricCards
+    label="Upsell metrics"
+    columns="grid-cols-2 lg:grid-cols-4"
+    :items="metricCards()"
+  />
 
-  <section :if="summary().top.length > 0" aria-label="Best offers" data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    :if="summary().top.length > 0"
+    aria-label="Best offers"
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Best offers</h2>
     <ol class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 mt-3">
-      <li :for="(entry, index) in summary().top" :key="entry.id" class="flex gap-3 items-baseline">
+      <li
+        :for="(entry, index) in summary().top"
+        :key="entry.id"
+        class="flex gap-3 items-baseline"
+      >
         <span class="font-mono text-gray-400 text-xs">{{ index + 1 }}</span>
         <div class="min-w-0">
           <p class="text-gray-900 text-sm truncate dark:text-white">{{ entry.name }}</p>
@@ -201,17 +232,69 @@ onMount(() => {
 
   <section class="flex flex-col gap-3">
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search names, headlines or messages" ariaLabel="Search offers" /></div>
-      <Select v-model:value="stateFilter" ariaLabel="Offer status" placeholder="" :options="[{ value: 'all', label: 'Any status' }, { value: 'running', label: 'Running' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'ended', label: 'Ended' }, { value: 'disabled', label: 'Disabled' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort offers" placeholder="" :options="[{ value: 'priority', label: 'Priority' }, { value: 'revenue', label: 'Most revenue' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }]" />
+      <div class="sm:col-span-2">
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search names, headlines or messages"
+          ariaLabel="Search offers"
+        />
+      </div>
+      <Select
+        v-model:value="stateFilter"
+        ariaLabel="Offer status"
+        placeholder=""
+        :options="[{ value: 'all', label: 'Any status' }, { value: 'running', label: 'Running' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'ended', label: 'Ended' }, { value: 'disabled', label: 'Disabled' }]"
+      />
+      <Select
+        v-model:value="sort"
+        ariaLabel="Sort offers"
+        placeholder=""
+        :options="[{ value: 'priority', label: 'Priority' }, { value: 'revenue', label: 'Most revenue' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }]"
+      />
     </div>
 
     <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
 
-    <CommerceUpsellsTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" :currency="currency()" @view="openDetails" @edit="openEdit" @delete="openDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
+    <CommerceUpsellsTable
+      :sort-reset-key="sort()"
+      :records="records()"
+      :total="total()"
+      :current-page="page()"
+      :per-page="perPage()"
+      :loading="loading()"
+      :currency="currency()"
+      @view="openDetails"
+      @edit="openEdit"
+      @delete="openDelete"
+      @page-change="changePage"
+      @page-size-change="changePageSize"
+      @sort="changeSort"
+    />
   </section>
 </div>
 
-<CommerceUpsellDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :currency="currency()" :busy="saving()" :errors="validationErrors()" @submit="saveOffer" @close="closeDialog()" />
-<CommerceUpsellDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" :currency="currency()" @edit="openEdit" @delete="openDelete" @close="closeDetails()" />
-<CommerceUpsellDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteOffer()" @close="closeDelete()" />
+<CommerceUpsellDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :currency="currency()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveOffer"
+  @close="closeDialog()"
+/>
+<CommerceUpsellDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  :currency="currency()"
+  @edit="openEdit"
+  @delete="openDelete"
+  @close="closeDetails()"
+/>
+<CommerceUpsellDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteOffer()"
+  @close="closeDelete()"
+/>

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect } from '../../storage/framework/defaults/functions/auth'
 import { AUTH_DEFAULT_MESSAGES, authMessage } from '../../storage/framework/defaults/functions/auth-i18n'
@@ -18,7 +19,7 @@ const dashboardComponentBarrel = resolve(
 )
 
 function componentSource(path: string): string {
-  return readFileSync(resolve(dashboardComponents, path), 'utf8')
+  return dashboardSource(resolve(dashboardComponents, path), 'utf8')
 }
 
 function staticClassLists(source: string): string[][] {
@@ -48,6 +49,7 @@ function loginDashboardHarness(options: {
   signedOut?: string
   navigate?: (target: string, options: unknown) => void
 }) {
+
   const source = componentSource('Auth/LoginDashboard.stx')
   const script = source.match(/<script client>([\s\S]*?)<\/script>/)?.[1]
   if (!script)
@@ -157,7 +159,7 @@ describe('dashboard native STX bindings', () => {
     expect(existsSync(resolve(dashboardComponents, 'NotificationStatusBadge.stx'))).toBe(false)
     expect(existsSync(resolve(dashboardComponents, 'NavbarModern.stx'))).toBe(false)
 
-    const barrel = readFileSync(dashboardComponentBarrel, 'utf8')
+    const barrel = dashboardSource(dashboardComponentBarrel, 'utf8')
     expect(barrel).toContain("export { default as Card } from './UI/Card.stx'")
     expect(barrel).toContain("export { default as Table } from './UI/Table.stx'")
     expect(barrel).toContain("export { default as ChartCard } from './UI/ChartCard.stx'")
@@ -244,7 +246,7 @@ describe('dashboard native STX bindings', () => {
     expect(source).toContain('function emitRange(next: string): void {')
     expect(source).not.toContain(':value="range()"')
 
-    const webView = readFileSync(
+    const webView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/analytics/web/index.stx'),
       'utf8',
     )
@@ -351,7 +353,7 @@ describe('dashboard native STX bindings', () => {
     expect(taxonomyEditor).toContain('@blur="normalizeSlug"')
     expect(taxonomyEditor).toContain('form="taxonomy-editor-form"')
 
-    const blogView = readFileSync(
+    const blogView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/content/blog/index.stx'),
       'utf8',
     )
@@ -392,7 +394,7 @@ describe('dashboard native STX bindings', () => {
     expect(postEditor).toContain(':checked="categoryIds().includes(categoryOption.id)" @update:checked="chooseCategory(categoryOption.id, $event)"')
     expect(postEditor).toContain(':checked="tagIds().includes(tagOption.id)" @update:checked="chooseTag(tagOption.id, $event)"')
 
-    const seoView = readFileSync(
+    const seoView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/content/seo/index.stx'),
       'utf8',
     )
@@ -408,12 +410,12 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('content overview is a thin component backed by persisted metrics', () => {
-    const view = readFileSync(
+    const view = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/content/dashboard.stx'),
       'utf8',
     )
     const component = componentSource('Content/ContentDashboard.stx')
-    const routes = readFileSync(
+    const routes = dashboardSource(
       resolve('storage/framework/defaults/routes/dashboard-api.ts'),
       'utf8',
     )
@@ -458,7 +460,7 @@ describe('dashboard native STX bindings', () => {
     expect(list).not.toContain('function updateSearch(')
 
     const settings = componentSource('Email/InboxSettingsDashboard.stx')
-    const settingsView = readFileSync(
+    const settingsView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/inbox/settings.stx'),
       'utf8',
     )
@@ -620,8 +622,9 @@ describe('dashboard native STX bindings', () => {
       ['forgot-password.stx', 'ForgotPasswordDashboard'],
       ['password/reset/[token].stx', 'ResetPasswordDashboard'],
     ]
+
     for (const [route, mount] of authRoutes) {
-      const source = readFileSync(resolve(dashboardViews, route), 'utf8')
+      const source = dashboardSource(resolve(dashboardViews, route), 'utf8')
       expect(source).toContain(`<${mount} `)
       expect(source).not.toMatch(/<script(?! server)/)
     }
@@ -749,6 +752,7 @@ describe('dashboard native STX bindings', () => {
 
   test('dashboard login only redeems social handoffs from the route fragment', async () => {
     const attempts: string[] = []
+
     for (const hash of ['', '#help', '#stx_handoff=example']) {
       const flow = loginDashboardHarness({
         login: async () => null,
@@ -763,11 +767,13 @@ describe('dashboard native STX bindings', () => {
       await Bun.sleep(0)
       expect(flow.isLoading()).toBe(false)
     }
+
     expect(attempts).toEqual(['#stx_handoff=example'])
   })
 
   test('dashboard login says why automatic logoff signed the person out (stacksjs/stacks#3602)', async () => {
     const shown: string[] = []
+
     for (const signedOut of ['idle', 'lifetime', 'elsewhere', undefined]) {
       const flow = loginDashboardHarness({ login: async () => null, verify: async () => null, signedOut })
       expect(flow.notice()).toBe('')
@@ -777,6 +783,7 @@ describe('dashboard native STX bindings', () => {
       expect([flow.isLoading(), flow.error(), flow.navigations]).toEqual([false, '', []])
       shown.push(flow.notice())
     }
+
     expect(shown).toEqual([
       'You were signed out after a period without activity. Sign in again to continue.',
       'Your session reached its time limit. Sign in again to continue.',
@@ -793,7 +800,7 @@ describe('dashboard native STX bindings', () => {
 
   test('dashboard stores share the authenticated API client', () => {
     for (const store of ['auth.ts', 'ci.ts']) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve(dashboardViews, 'stores', store),
         'utf8',
       )
@@ -802,7 +809,7 @@ describe('dashboard native STX bindings', () => {
       expect(source).not.toContain('fetch(')
     }
 
-    const auth = readFileSync(resolve(dashboardViews, 'stores', 'auth.ts'), 'utf8')
+    const auth = dashboardSource(resolve(dashboardViews, 'stores', 'auth.ts'), 'utf8')
     expect(auth).toContain('let pendingLoad: Promise<void> | null = null')
     expect(auth).toContain('if (pendingLoad)')
     expect(auth).toContain('return pendingLoad')
@@ -969,8 +976,9 @@ describe('dashboard native STX bindings', () => {
     expect(windowControls.match(/display: var\(--craft-window-controls-replicas, flex\)/g)).toHaveLength(2)
 
     const deliveryComponents = resolve(dashboardComponents, 'Commerce/Delivery')
+
     for (const file of readdirSync(deliveryComponents).filter(file => file.endsWith('.stx'))) {
-      const source = readFileSync(resolve(deliveryComponents, file), 'utf8')
+      const source = dashboardSource(resolve(deliveryComponents, file), 'utf8')
       expect(source).not.toContain('bg-blue-600 hover:bg-blue-500')
       expect(source).not.toContain('bg-red-600 hover:bg-red-500')
     }
@@ -993,8 +1001,9 @@ describe('dashboard native STX bindings', () => {
     }
 
     const marketingComponents = resolve(dashboardComponents, 'Marketing')
+
     for (const file of readdirSync(marketingComponents).filter(file => file.endsWith('.stx'))) {
-      const source = readFileSync(resolve(marketingComponents, file), 'utf8')
+      const source = dashboardSource(resolve(marketingComponents, file), 'utf8')
       expect(source).not.toContain('bg-blue-600 hover:bg-blue-500')
       expect(source).not.toContain('bg-red-600 hover:bg-red-500')
     }
@@ -1252,12 +1261,12 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('environment editor uses a guarded API and a two-way STX component', () => {
-    const view = readFileSync(
+    const view = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/settings/environment.stx'),
       'utf8',
     )
     const page = componentSource('Environment/EnvironmentDashboard.stx')
-    const routes = readFileSync(
+    const routes = dashboardSource(
       resolve('storage/framework/defaults/routes/dashboard-api.ts'),
       'utf8',
     )
@@ -1285,12 +1294,12 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('project configuration uses STX controls and the shared dashboard API', () => {
-    const view = readFileSync(
+    const view = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/settings/index.stx'),
       'utf8',
     )
     const page = componentSource('Settings/SettingsDashboard.stx')
-    const editor = readFileSync(
+    const editor = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/composables/useProjectConfigEditor.ts'),
       'utf8',
     )
@@ -1311,16 +1320,16 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('mail settings use a componentized write-only secret contract', () => {
-    const view = readFileSync(
+    const view = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/settings/mail.stx'),
       'utf8',
     )
     const component = componentSource('Settings/MailSettingsDashboard.stx')
-    const getAction = readFileSync(
+    const getAction = dashboardSource(
       resolve('storage/framework/defaults/app/Actions/Dashboard/Settings/MailSettingsGetAction.ts'),
       'utf8',
     )
-    const routes = readFileSync(
+    const routes = dashboardSource(
       resolve('storage/framework/defaults/routes/dashboard-api.ts'),
       'utf8',
     )
@@ -1340,7 +1349,7 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('component library uses the native source scanner and scaffold APIs', () => {
-    const view = readFileSync(
+    const view = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/library/components/index.stx'),
       'utf8',
     )
@@ -1375,15 +1384,15 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('CI keeps its data sparkline but delegates status icons to Iconify', () => {
-    const ciView = readFileSync(
+    const ciView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/ci/index.stx'),
       'utf8',
     )
-    const ci = readFileSync(
+    const ci = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Ci/CiDashboard.stx'),
       'utf8',
     )
-    const drawer = readFileSync(
+    const drawer = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Ci/CiRunHistoryDrawer.stx'),
       'utf8',
     )
@@ -1404,31 +1413,31 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('kanban uses native reactive drag, dialogs, and form models', () => {
-    const page = readFileSync(
+    const page = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/kanban/[id].stx'),
       'utf8',
     )
-    const board = readFileSync(
+    const board = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanBoardDashboard.stx'),
       'utf8',
     )
-    const cardDialog = readFileSync(
+    const cardDialog = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanCardDialog.stx'),
       'utf8',
     )
-    const indexView = readFileSync(
+    const indexView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/kanban/index.stx'),
       'utf8',
     )
-    const index = readFileSync(
+    const index = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanBoardsDashboard.stx'),
       'utf8',
     )
-    const store = readFileSync(
+    const store = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/stores/kanban.ts'),
       'utf8',
     )
-    const role = readFileSync(
+    const role = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/composables/useRole.ts'),
       'utf8',
     )
@@ -1498,23 +1507,23 @@ describe('dashboard native STX bindings', () => {
   })
 
   test('RBAC management uses guarded native contracts', () => {
-    const route = readFileSync(
+    const route = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/management/permissions/index.stx'),
       'utf8',
     )
-    const page = readFileSync(
+    const page = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Management/PermissionsDashboard.stx'),
       'utf8',
     )
-    const store = readFileSync(
+    const store = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/stores/rbac.ts'),
       'utf8',
     )
-    const usersAction = readFileSync(
+    const usersAction = dashboardSource(
       resolve('storage/framework/defaults/app/Actions/Dashboard/Rbac/UsersListAction.ts'),
       'utf8',
     )
-    const userRolesAction = readFileSync(
+    const userRolesAction = dashboardSource(
       resolve('storage/framework/defaults/app/Actions/Dashboard/Rbac/UserRolesSyncAction.ts'),
       'utf8',
     )
@@ -1535,7 +1544,7 @@ describe('dashboard native STX bindings', () => {
     for (const model of ['roleFilter', 'permissionFilter', 'userFilter'])
       expect(page).toContain(`<SearchFilter v-model:searchValue="${model}"`)
 
-    const assignmentDrawer = readFileSync(
+    const assignmentDrawer = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Management/AssignmentDrawer.stx'),
       'utf8',
     )

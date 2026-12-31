@@ -33,7 +33,7 @@ describe('Native components', () => {
     // Reactive, so it follows the signed-in person and the count.
     expect(button).toContain("useReactiveProp<string>('name', '')")
     expect(button).toContain("useReactiveProp<string | number>('badge', '')")
-    expect(button).toContain('data-stx-link data-stx-prefetch="eager"')
+    expect(button).toMatch(/data-stx-link\s+data-stx-prefetch="eager"/)
     expect(button).toContain('void haptics.selection()')
     // A photo is a background, not an <img>: apps check that every image goes through their delivery.
     expect(button).not.toContain('<img')
@@ -47,7 +47,7 @@ describe('Native components', () => {
     expect(button).toContain('width: 2.25rem;')
     expect(button).toContain("'bubble.left': 'i-lucide-message-square'")
     expect(button).toContain("useReactiveProp<string | number>('badge', '')")
-    expect(button).toContain('data-stx-link data-stx-prefetch="eager"')
+    expect(button).toMatch(/data-stx-link\s+data-stx-prefetch="eager"/)
     // A photo is a background, not an <img>: apps check that every image goes through their delivery.
     expect(button).not.toContain('<img')
   })
@@ -92,7 +92,7 @@ describe('Native components', () => {
     expect(bar).toContain('.native-nav-actions { justify-content: flex-end; container-type: normal; }')
     // The back link follows a parent path known only in the browser.
     expect(bar).toContain("const navBack = useReactiveProp<string>('back', '')")
-    expect(bar).toContain(':href="navBack()" :show="navBack()"')
+    expect(bar).toMatch(/:href="navBack\(\)"\s+:show="navBack\(\)"/)
     expect(bar).not.toContain('@if(back)')
     expect(bar).toContain("useReactiveProp<string>('title', '')")
   })
@@ -263,7 +263,7 @@ describe('Native components feel native', () => {
     expect(symbol).toContain('mask: var(--native-symbol) center / contain no-repeat;')
     const labelled = await render('<NativeSymbol name="star" label="Favourite" />')
     expect(labelled).toContain('class="native-symbol i-lucide-star"')
-    expect(labelled).toContain('role="img" aria-label="Favourite"')
+    expect(labelled).toMatch(/role="img"\s+aria-label="Favourite"/)
     const own = await render('<NativeSymbol name="figure.run" icon="i-lucide-footprints" />')
     expect(own).toContain('class="native-symbol i-lucide-footprints"')
     expect(own).toContain('aria-hidden="true"')

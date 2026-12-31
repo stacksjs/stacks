@@ -60,9 +60,9 @@ function handleRowAction(payload: { action: string, row: ShippingMethodRow }): v
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box.
-  Table pages the whole filtered list the parent passes, and stays mounted
-  while it loads.
+No `searchable` or `filterable`: the parent dashboard owns the search box.
+Table pages the whole filtered list the parent passes, and stays mounted
+while it loads.
 --}}
 <Table
   :framed="false"

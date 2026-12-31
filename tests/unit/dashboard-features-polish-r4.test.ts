@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
 const COMP = join(ROOT, 'storage/framework/defaults/resources/components/Dashboard')
 
 function read(rel: string): string {
-  return readFileSync(join(COMP, rel), 'utf8')
+  return dashboardSource(join(COMP, rel), 'utf8')
 }
 
 describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
@@ -31,6 +32,7 @@ describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
     for (const rel of contrastFiles) {
       const src = read(rel)
       expect(src).not.toContain('dark:text-neutral-500')
+
       for (const line of src.split('\n')) {
         if (line.includes('text-zinc-500') && !line.includes('i-hugeicons-'))
           expect(line).toContain('dark:text-zinc-')
@@ -39,7 +41,7 @@ describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
 
     expect(read('Deployments/LiveTerminalOutput.stx')).not.toContain('text-neutral-500')
     expect(read('Operations/AuditDashboard.stx')).toContain(`<span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">{{ entry.source === 'security' ? 'Not signed in' : 'System' }}</span>`)
-    expect(read('Infrastructure/ServerlessDashboard.stx')).toContain('<div><dt class="text-neutral-500 text-xs dark:text-neutral-400">Mode</dt>')
+    expect(read('Infrastructure/ServerlessDashboard.stx')).toMatch(/<div>\s*<dt class="text-neutral-500 text-xs dark:text-neutral-400">Mode<\/dt>/)
   })
 
   it('#143 ARIA current page, progressbar, sparkline img, and tablist/tabpanel keyboard semantics', () => {
@@ -76,12 +78,15 @@ describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
       .filter(path => path.endsWith('.stx'))
 
     const missing: string[] = []
+
     for (const rel of allFiles) {
       const src = read(rel)
       const parts = src.split(/(<script\b[^>]*>[\s\S]*?<\/script>)/g)
+
       for (const part of parts) {
         if (part.startsWith('<script'))
           continue
+
         for (const match of part.matchAll(/<(span|div|i)\b([^>]*\bi-(?:hugeicons|f7)-[a-z0-9-]+[^>]*)><\/\1>/g)) {
           const attrs = match[2]
           if (!/\baria-hidden\b|\baria-label\b|\brole=|\btitle=|\b@click\b/.test(attrs))
@@ -89,6 +94,7 @@ describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
         }
       }
     }
+
     expect(missing).toEqual([])
 
     const logsSrc = read('Infrastructure/LogsDashboard.stx')

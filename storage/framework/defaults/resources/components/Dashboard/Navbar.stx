@@ -92,52 +92,115 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
       aria-label="Open command palette or browse model records"
       @click.prevent="openGlobalSearch()"
     >
-      <span aria-hidden="true" class="absolute left-0 h-5 w-5 i-hugeicons-search-01"></span>
+      <span
+        aria-hidden="true"
+        class="absolute left-0 h-5 w-5 i-hugeicons-search-01"
+      ></span>
       <span>Search model records</span>
       <kbd class="ml-auto px-1.5 py-0.5 font-medium text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">
         ⌘K
       </kbd>
     </StxLink>
 
-    <nav class="flex gap-x-4 items-center lg:gap-x-6" aria-label="Dashboard utilities">
+    <nav
+      class="flex gap-x-4 items-center lg:gap-x-6"
+      aria-label="Dashboard utilities"
+    >
       @if(dashboardLinkAvailable('/errors'))
-      <a href="/errors" data-stx-link :class="navLinkClass('/errors')" :aria-current="isRouteActive('/errors') ? 'page' : null" x-tooltip="View errors" title="View errors">
-        <span class="sr-only">View errors</span>
-        <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-alert-01"></span>
-      </a>
+        <a
+          href="/errors"
+          data-stx-link
+          :class="navLinkClass('/errors')"
+          :aria-current="isRouteActive('/errors') ? 'page' : null"
+          x-tooltip="View errors"
+          title="View errors"
+        >
+          <span class="sr-only">View errors</span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-alert-01"
+          ></span>
+        </a>
       @endif
 
       @if(dashboardLinkAvailable('/health'))
-      <a href="/health" data-stx-link :class="navLinkClass('/health')" :aria-current="isRouteActive('/health') ? 'page' : null" x-tooltip="View health" title="View health">
-        <span class="sr-only">View health</span>
-        <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-health"></span>
-      </a>
+        <a
+          href="/health"
+          data-stx-link
+          :class="navLinkClass('/health')"
+          :aria-current="isRouteActive('/health') ? 'page' : null"
+          x-tooltip="View health"
+          title="View health"
+        >
+          <span class="sr-only">View health</span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-health"
+          ></span>
+        </a>
       @endif
 
       @if(dashboardLinkAvailable('/insights'))
-      <a href="/insights" data-stx-link :class="navLinkClass('/insights')" :aria-current="isRouteActive('/insights') ? 'page' : null" x-tooltip="View cloud insights" title="View cloud insights">
-        <span class="sr-only">View cloud insights</span>
-        <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-pulse-01"></span>
-      </a>
+        <a
+          href="/insights"
+          data-stx-link
+          :class="navLinkClass('/insights')"
+          :aria-current="isRouteActive('/insights') ? 'page' : null"
+          x-tooltip="View cloud insights"
+          title="View cloud insights"
+        >
+          <span class="sr-only">View cloud insights</span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-pulse-01"
+          ></span>
+        </a>
       @endif
 
       @if(dashboardLinkAvailable('/inbox'))
-      <a href="/inbox" data-stx-link :class="navLinkClass('/inbox')" :aria-current="isRouteActive('/inbox') ? 'page' : null" x-tooltip="View inbox" title="View inbox">
-        <span class="sr-only">View inbox</span>
-        <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-mail-02"></span>
-      </a>
+        <a
+          href="/inbox"
+          data-stx-link
+          :class="navLinkClass('/inbox')"
+          :aria-current="isRouteActive('/inbox') ? 'page' : null"
+          x-tooltip="View inbox"
+          title="View inbox"
+        >
+          <span class="sr-only">View inbox</span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-mail-02"
+          ></span>
+        </a>
       @endif
 
       @if(dashboardLinkAvailable('/notifications/dashboard'))
-      <a href="/notifications/dashboard" data-stx-link :class="navLinkClass('/notifications/dashboard')" :aria-current="isRouteActive('/notifications/dashboard') ? 'page' : null" x-tooltip="View notifications" title="View notifications">
-        <span class="sr-only">View notifications</span>
-        <span aria-hidden="true" class="h-6 w-6 i-hugeicons-notification-02"></span>
-      </a>
+        <a
+          href="/notifications/dashboard"
+          data-stx-link
+          :class="navLinkClass('/notifications/dashboard')"
+          :aria-current="isRouteActive('/notifications/dashboard') ? 'page' : null"
+          x-tooltip="View notifications"
+          title="View notifications"
+        >
+          <span class="sr-only">View notifications</span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 i-hugeicons-notification-02"
+          ></span>
+        </a>
       @endif
 
-      <span class="h-6 w-px bg-gray-200 dark:bg-neutral-700" aria-hidden="true"></span>
+      <span
+        class="h-6 w-px bg-gray-200 dark:bg-neutral-700"
+        aria-hidden="true"
+      ></span>
 
-      <div ref="dashboardNavbarUserMenu" class="relative ml-3" @keydown.escape="setDropdownOpen(false, true)">
+      <div
+        ref="dashboardNavbarUserMenu"
+        class="relative ml-3"
+        @keydown.escape="setDropdownOpen(false, true)"
+      >
         <button
           id="user-menu-button"
           ref="dashboardNavbarUserMenuButton"
@@ -149,7 +212,10 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
           aria-label="Open user menu"
           @click="setDropdownOpen(!dropdownOpen())"
         >
-          <span aria-hidden="true" class="h-5 w-5 i-hugeicons-user"></span>
+          <span
+            aria-hidden="true"
+            class="h-5 w-5 i-hugeicons-user"
+          ></span>
         </button>
 
         <div
@@ -160,15 +226,44 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
           role="menu"
           aria-labelledby="user-menu-button"
         >
-          <a href="/settings" data-stx-link class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700" role="menuitem" @click="setDropdownOpen(false)">Account settings</a>
+          <a
+            href="/settings"
+            data-stx-link
+            class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700"
+            role="menuitem"
+            @click="setDropdownOpen(false)"
+          >Account settings</a>
           @if(dashboardLinkAvailable('/library/components'))
-          <a href="/library/components" data-stx-link class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700" role="menuitem" @click="setDropdownOpen(false)">Components</a>
+            <a
+              href="/library/components"
+              data-stx-link
+              class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700"
+              role="menuitem"
+              @click="setDropdownOpen(false)"
+            >Components</a>
           @endif
           @if(dashboardLinkAvailable('/settings/billing'))
-          <a href="/settings/billing" data-stx-link class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700" role="menuitem" @click="setDropdownOpen(false)">Billing</a>
+            <a
+              href="/settings/billing"
+              data-stx-link
+              class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700"
+              role="menuitem"
+              @click="setDropdownOpen(false)"
+            >Billing</a>
           @endif
-          <div class="px-2 py-1" role="none">
-            <Button type="button" role="menuitem" variant="danger" size="sm" fullWidth :loading="signingOut()" @click="signOut()">Sign out</Button>
+          <div
+            class="px-2 py-1"
+            role="none"
+          >
+            <Button
+              type="button"
+              role="menuitem"
+              variant="danger"
+              size="sm"
+              fullWidth
+              :loading="signingOut()"
+              @click="signOut()"
+            >Sign out</Button>
           </div>
         </div>
       </div>

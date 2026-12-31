@@ -118,74 +118,119 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Components</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
-        The reusable interface pieces found in <span class="font-mono" :text="sourceRoot()"></span>, written in <abbr title="The Stacks template language: HTML with signals, directives and components" class="underline underline-offset-2 cursor-help decoration-dotted">STX</abbr>.
-      </p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <Button
-        type="button"
-        variant="secondary"
-        :loading="loading()"
-        :disabled="loading()"
-        @click="loadComponents()"
-      >
-        Refresh
-      </Button>
-      <Button
-        type="button"
-        variant="primary"
-        @click="openCreate()"
-      >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
-        Create component
-      </Button>
-    </div>
-  </header>
-
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadComponents" />
-
-  <section aria-label="Component metrics" class="grid gap-3 sm:grid-cols-3">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : components().length"></p>
-    </article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : formatBytes(totalBytes())"></p>
-    </article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p>
-      <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300" :text="loading() && components().length === 0 ? '-' : visibleComponents().length"></p>
-    </article>
-  </section>
-
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-    <Table
-      :columns="COLUMNS"
-      :data="visibleComponents()"
+        The reusable interface pieces found in <span
+          class="font-mono"
+          :text="sourceRoot()"
+        ></span>, written in <abbr
+        title="The Stacks template language: HTML with signals, directives and components"
+        class="underline underline-offset-2 cursor-help decoration-dotted"
+      >STX</abbr>.
+    </p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <Button
+      type="button"
+      variant="secondary"
       :loading="loading()"
-      :framed="false"
-      :page-reset-key="selectedCategory()"
-      row-key="path"
-      searchable
-      search-placeholder="Search name, category, or path"
-      paginated
-      :page-size="25"
-      empty-title="No components found"
-      empty-description="Adjust the search or category filter."
+      :disabled="loading()"
+      @click="loadComponents()"
     >
-      <template #toolbar>
-        {{-- The options are bound as an attribute: an interpolation inside slot
-             content is preserved but never evaluated on the installed stx.
-             See stacksjs/stx#2095. --}}
-        <Select v-model:value="selectedCategory" ariaLabel="Filter by category" placeholder="" :options="categoryOptions()" />
-      </template>
-    </Table>
-  </section>
+      Refresh
+    </Button>
+    <Button
+      type="button"
+      variant="primary"
+      @click="openCreate()"
+    >
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-add-01"
+      ></span>
+      Create component
+    </Button>
+  </div>
+</header>
+
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadComponents"
+/>
+
+<section
+  aria-label="Component metrics"
+  class="grid gap-3 sm:grid-cols-3"
+>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p>
+    <p
+      class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      :text="loading() && components().length === 0 ? '-' : components().length"
+    ></p>
+  </article>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p>
+    <p
+      class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      :text="loading() && components().length === 0 ? '-' : formatBytes(totalBytes())"
+    ></p>
+  </article>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p>
+    <p
+      class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300"
+      :text="loading() && components().length === 0 ? '-' : visibleComponents().length"
+    ></p>
+  </article>
+</section>
+
+<section
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
+  <Table
+    :columns="COLUMNS"
+    :data="visibleComponents()"
+    :loading="loading()"
+    :framed="false"
+    :page-reset-key="selectedCategory()"
+    row-key="path"
+    searchable
+    search-placeholder="Search name, category, or path"
+    paginated
+    :page-size="25"
+    empty-title="No components found"
+    empty-description="Adjust the search or category filter."
+  >
+    <template #toolbar>
+      {{-- The options are bound as an attribute: an interpolation inside slot
+      content is preserved but never evaluated on the installed stx.
+      See stacksjs/stx#2095. --}}
+      <Select
+        v-model:value="selectedCategory"
+        ariaLabel="Filter by category"
+        placeholder=""
+        :options="categoryOptions()"
+      />
+    </template>
+  </Table>
+</section>
 </div>
 
 <SourceScaffoldDialog

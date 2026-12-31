@@ -41,29 +41,74 @@ function selectOpenAtLogin(enabled: boolean): void {
 </style>
 
 <template>
-<div class="contents">
-<SettingsGroup header="App icon">
-  <SettingsRow label="Icon" description="Updates the browser tab now and the desktop icon when supported or on next launch." setting="dashboard-app-icon">
-    <fieldset aria-label="Dashboard app icon" class="flex flex-wrap gap-2">
-      <label :for="icon in options" :key="icon.id" class="text-center rounded-md cursor-pointer">
-        <input :name="name" type="radio" :value="icon.id" :checked="appearance.appIcon() === icon.id"
-          class="sr-only peer" @change="select(icon.id)">
-        <span class="flex flex-col gap-1 items-center px-2 py-1.5 min-w-19 text-xs border border-transparent rounded-md peer-checked:border-current peer-focus-visible:outline-2">
-          <img :src="icon.url" alt="" width="40" height="40" class="object-contain h-10 w-10">
-          <span :text="icon.label"></span>
-        </span>
-      </label>
-    </fieldset>
-  </SettingsRow>
-</SettingsGroup>
+  <div class="contents">
+    <SettingsGroup header="App icon">
+      <SettingsRow
+        label="Icon"
+        description="Updates the browser tab now and the desktop icon when supported or on next launch."
+        setting="dashboard-app-icon"
+      >
+        <fieldset
+          aria-label="Dashboard app icon"
+          class="flex flex-wrap gap-2"
+        >
+          <label
+            :for="icon in options"
+            :key="icon.id"
+            class="text-center rounded-md cursor-pointer"
+          >
+            <input
+              :name="name"
+              type="radio"
+              :value="icon.id"
+              :checked="appearance.appIcon() === icon.id"
+              class="sr-only peer"
+              @change="select(icon.id)"
+            >
+            <span class="flex flex-col gap-1 items-center px-2 py-1.5 min-w-19 text-xs border border-transparent rounded-md peer-checked:border-current peer-focus-visible:outline-2">
+              <img
+                :src="icon.url"
+                alt=""
+                width="40"
+                height="40"
+                class="object-contain h-10 w-10"
+              >
+              <span :text="icon.label"></span>
+            </span>
+          </label>
+        </fieldset>
+      </SettingsRow>
+    </SettingsGroup>
 
-<SettingsGroup header="Desktop app" footer="Dock visibility and open at login apply to the macOS desktop app. Windows and Linux ignore macOS Dock-only options and login-item toggles.">
-  <SettingsRow label="Show in" description="Choose whether the desktop dashboard appears in the Dock, the menu bar, or both." setting="dashboard-desktop-presence">
-    <SegmentedControl :value="appearance.desktopPresence()" :options="presenceOptions" label="Show in" variant="mac" @change="selectDesktopPresence($event)" />
-  </SettingsRow>
-  <SettingsRow label="Open at login" description="Start the desktop dashboard automatically when you sign in." setting="dashboard-open-at-login">
-    <Switch :checked="appearance.openAtLogin()" label="Open at login" variant="mac" @change="selectOpenAtLogin($event)" />
-  </SettingsRow>
-</SettingsGroup>
-</div>
+    <SettingsGroup
+      header="Desktop app"
+      footer="Dock visibility and open at login apply to the macOS desktop app. Windows and Linux ignore macOS Dock-only options and login-item toggles."
+    >
+      <SettingsRow
+        label="Show in"
+        description="Choose whether the desktop dashboard appears in the Dock, the menu bar, or both."
+        setting="dashboard-desktop-presence"
+      >
+        <SegmentedControl
+          :value="appearance.desktopPresence()"
+          :options="presenceOptions"
+          label="Show in"
+          variant="mac"
+          @change="selectDesktopPresence($event)"
+        />
+      </SettingsRow>
+      <SettingsRow
+        label="Open at login"
+        description="Start the desktop dashboard automatically when you sign in."
+        setting="dashboard-open-at-login"
+      >
+        <Switch
+          :checked="appearance.openAtLogin()"
+          label="Open at login"
+          variant="mac"
+          @change="selectOpenAtLogin($event)"
+        />
+      </SettingsRow>
+    </SettingsGroup>
+  </div>
 </template>

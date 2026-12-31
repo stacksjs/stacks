@@ -29,17 +29,47 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" title="Create folder" :description="'Add a folder inside ' + location() + '.'" size="sm" :closable="!busy()" @close="close">
-  <form id="create-folder-form" @submit.prevent="submit">
-    <Input v-model:value="folderName" name="name" label="Folder name" :required="true" :maxLength="255" autocomplete="off" />
+<Modal
+  :isOpen="open()"
+  title="Create folder"
+  :description="'Add a folder inside ' + location() + '.'"
+  size="sm"
+  :closable="!busy()"
+  @close="close"
+>
+  <form
+    id="create-folder-form"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="folderName"
+      name="name"
+      label="Folder name"
+      :required="true"
+      :maxLength="255"
+      autocomplete="off"
+    />
   </form>
 
-  <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <div
+    :if="error()"
+    role="alert"
+    class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >{{ error() }}</div>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="close">Cancel</Button>
-      <Button type="submit" form="create-folder-form" :disabled="!folderName().trim()" :loading="busy()">Create folder</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="create-folder-form"
+        :disabled="!folderName().trim()"
+        :loading="busy()"
+      >Create folder</Button>
     </div>
   </template>
 </Modal>

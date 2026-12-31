@@ -15,7 +15,7 @@ import { useNavigation } from '@stacksjs/defaults/views/dashboard/composables/us
 import type { ModelDraftListRow, ModelDrafts, ModelDraftState, ModelRelatedChanges, ModelSaveLocation } from '../../../../functions/dashboard-model-drafts'
 import { modelDraftChangeCount, modelDraftIsNew, modelDraftKey, modelDraftListRows, modelDraftPut, modelDraftRemove, modelDraftRestore, modelDraftRowLabel, modelDraftValues, modelRelatedSaveChanges, saveModelRecordWithRelated } from '../../../../functions/dashboard-model-drafts'
 import type { ModelFormValues, ModelRecord, ModelRelatedPanel } from '../../../../functions/dashboard-model-record'
-import { fetchModelRecord, fetchModelRelated, modelNameFromSlug, modelFormFieldsFor, modelFormPayload, modelFormValues, modelRecordBackHref, modelRecordHref, modelRecordListLabel, modelRecordSections, modelRelatedAddsHere, updateModelRecord } from '../../../../functions/dashboard-model-record'
+import { fetchModelRecord, fetchModelRelated, modelFormFieldsFor, modelFormPayload, modelFormValues, modelNameFromSlug, modelRecordBackHref, modelRecordHref, modelRecordListLabel, modelRecordSections, modelRelatedAddsHere, updateModelRecord } from '../../../../functions/dashboard-model-record'
 import { pushToast } from '../../../../functions/toasts'
 
 const navigation = useNavigation()
@@ -403,22 +403,53 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="min-w-0">
-    <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, listHref())">{{ listLabel() }}</StxLink>
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
-      <StxLink :to="viewHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, viewHref())">View</StxLink>
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+  <header
+    data-dashboard-page-heading
+    class="min-w-0"
+  >
+    <nav
+      aria-label="Breadcrumb"
+      class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400"
+    >
+      <StxLink
+        :to="listHref()"
+        class="font-medium hover:text-blue-600 dark:hover:text-blue-400"
+        @click="requestLeave($event, listHref())"
+      >{{ listLabel() }}</StxLink>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-arrow-right-01"
+      ></span>
+      <StxLink
+        :to="viewHref()"
+        class="font-medium hover:text-blue-600 dark:hover:text-blue-400"
+        @click="requestLeave($event, viewHref())"
+      >View</StxLink>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-arrow-right-01"
+      ></span>
       <span aria-current="page">Edit</span>
     </nav>
     <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">Edit {{ modelName() }}</h1>
   </header>
 
-  <SkeletonForm :if="loading()" label="Loading record" />
+  <SkeletonForm
+    :if="loading()"
+    label="Loading record"
+  />
 
-  <div :if="!loading() && loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="!loading() && loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadRecord">Try again</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadRecord"
+    >Try again</Button>
   </div>
 
   <EmptyState
@@ -435,27 +466,55 @@ onMount(() => {
     description="Its name and email were removed and it can no longer sign in, so there is nothing to edit. Records that refer to it were kept."
   />
 
-  <div :if="!loading() && canEdit()" class="flex flex-col gap-6">
-    <form id="model-edit-form" class="flex flex-col gap-6" @submit.prevent="save">
-      <div :if="saveError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="!loading() && canEdit()"
+    class="flex flex-col gap-6"
+  >
+    <form
+      id="model-edit-form"
+      class="flex flex-col gap-6"
+      @submit.prevent="save"
+    >
+      <div
+        :if="saveError()"
+        role="alert"
+        class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+      >
         {{ saveError() }}
       </div>
 
       <div class="grid gap-6 grid-cols-1 items-start lg:grid-cols-2">
-        <Card :if="writable().length > 0" padding="none">
+        <Card
+          :if="writable().length > 0"
+          padding="none"
+        >
           <h2 class="px-6 py-4 font-semibold text-base text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-700">{{ modelName() }} Details</h2>
           <div class="p-6">
-            <ModelFieldInputs :fields="writable()" :slug="slug()" :values="values()" :errors="saveErrors()" :disabled="saving()" @change="setValue" />
+            <ModelFieldInputs
+              :fields="writable()"
+              :slug="slug()"
+              :values="values()"
+              :errors="saveErrors()"
+              :disabled="saving()"
+              @change="setValue"
+            />
           </div>
         </Card>
 
-        <Card :if="context().length > 0" padding="none">
+        <Card
+          :if="context().length > 0"
+          padding="none"
+        >
           <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
             <h2 class="font-semibold text-base text-neutral-900 dark:text-white">Read only</h2>
             <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Set by the application. These cannot be changed from here.</p>
           </div>
           <dl class="grid gap-x-8 gap-y-6 grid-cols-1 sm:grid-cols-2 p-6">
-            <div :for="detail in context()" :key="detail.name" :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'">
+            <div
+              :for="detail in context()"
+              :key="detail.name"
+              :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'"
+            >
               <dt class="font-medium text-neutral-900 text-sm dark:text-white">{{ detail.label }}</dt>
               <dd :class="detail.empty ? 'mt-1.5 text-sm text-neutral-500 dark:text-neutral-400' : 'mt-1.5 text-sm break-words text-neutral-700 dark:text-neutral-200'">{{ detail.value }}</dd>
             </div>
@@ -464,41 +523,112 @@ onMount(() => {
       </div>
     </form>
 
-    <div :if="relatedError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+    <div
+      :if="relatedError()"
+      role="alert"
+      class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+    >
       <span>{{ relatedError() }}</span>
-      <Button variant="secondary" size="sm" @click="loadRelatedPanels(loadSeq)">Try again</Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        @click="loadRelatedPanels(loadSeq)"
+      >Try again</Button>
     </div>
 
-    <div :if="editablePanels().length > 0" class="flex flex-col gap-6" data-related-drafts>
-      <div :for="panel in editablePanels()" :key="panel.slug" class="min-w-0" data-related-draft-panel>
+    <div
+      :if="editablePanels().length > 0"
+      class="flex flex-col gap-6"
+      data-related-drafts
+    >
+      <div
+        :for="panel in editablePanels()"
+        :key="panel.slug"
+        class="min-w-0"
+        data-related-draft-panel
+      >
         <Card padding="none">
           <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
             <div class="min-w-0">
               <h2 class="font-semibold text-base text-neutral-900 truncate dark:text-white">{{ panel.title }}</h2>
               <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Changes here are saved with this record, all at once.</p>
             </div>
-            <Button :if="canAddRow(panel)" variant="secondary" size="sm" :disabled="saving()" @click="addRow(panel)">
-              <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-add-01"></span>
+            <Button
+              :if="canAddRow(panel)"
+              variant="secondary"
+              size="sm"
+              :disabled="saving()"
+              @click="addRow(panel)"
+            >
+              <span
+                aria-hidden="true"
+                class="h-3.5 w-3.5 i-hugeicons-add-01"
+              ></span>
               {{ 'Add ' + panel.label.toLowerCase() }}
             </Button>
           </div>
-          <ul :if="listRows(panel).length > 0" class="divide-neutral-200 divide-y dark:divide-neutral-700">
-            <li :for="row in listRows(panel)" :key="row.key" class="flex flex-wrap gap-3 items-center justify-between px-6 py-3" :data-draft-state="row.state">
+          <ul
+            :if="listRows(panel).length > 0"
+            class="divide-neutral-200 divide-y dark:divide-neutral-700"
+          >
+            <li
+              :for="row in listRows(panel)"
+              :key="row.key"
+              class="flex flex-wrap gap-3 items-center justify-between px-6 py-3"
+              :data-draft-state="row.state"
+            >
               <div class="min-w-0">
                 <p :class="row.state === 'removed' ? 'text-sm truncate text-neutral-400 line-through dark:text-neutral-500' : 'text-sm truncate text-neutral-900 dark:text-white'">{{ rowLabel(panel, row) }}</p>
-                <p :if="rowRefusal(panel, row)" role="alert" class="mt-1 text-red-600 text-xs dark:text-red-400">{{ rowRefusal(panel, row) }}</p>
+                <p
+                  :if="rowRefusal(panel, row)"
+                  role="alert"
+                  class="mt-1 text-red-600 text-xs dark:text-red-400"
+                >{{ rowRefusal(panel, row) }}</p>
               </div>
               <div class="flex flex-none gap-2 items-center">
-                <span :if="stateLabel(row)" class="px-2 py-0.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded-full">{{ stateLabel(row) }}</span>
-                <span :if="canEditRow(panel, row)"><Button variant="secondary" size="sm" :disabled="saving()" @click="editRow(panel, row)">Edit</Button></span>
-                <span :if="canRemoveRow(panel, row)"><Button variant="secondary" size="sm" :disabled="saving()" @click="removeRow(panel, row)">{{ isNewRow(row) ? 'Discard' : 'Delete' }}</Button></span>
-                <span :if="row.state === 'removed'"><Button variant="secondary" size="sm" :disabled="saving()" @click="restoreRow(panel, row)">Keep</Button></span>
+                <span
+                  :if="stateLabel(row)"
+                  class="px-2 py-0.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded-full"
+                >{{ stateLabel(row) }}</span>
+                <span :if="canEditRow(panel, row)">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    :disabled="saving()"
+                    @click="editRow(panel, row)"
+                  >Edit</Button>
+                </span>
+                <span :if="canRemoveRow(panel, row)">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    :disabled="saving()"
+                    @click="removeRow(panel, row)"
+                  >{{ isNewRow(row) ? 'Discard' : 'Delete' }}</Button>
+                </span>
+                <span :if="row.state === 'removed'">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    :disabled="saving()"
+                    @click="restoreRow(panel, row)"
+                  >Keep</Button>
+                </span>
               </div>
             </li>
           </ul>
-          <p :if="listRows(panel).length === 0 && !editingIn(panel)" class="px-6 py-5 text-neutral-500 text-sm dark:text-neutral-400">{{ 'No ' + panel.title.toLowerCase() + ' yet' }}</p>
+          <p
+            :if="listRows(panel).length === 0 && !editingIn(panel)"
+            class="px-6 py-5 text-neutral-500 text-sm dark:text-neutral-400"
+          >{{ 'No ' + panel.title.toLowerCase() + ' yet' }}</p>
 
-          <form :if="editingIn(panel)" :id="relatedDraftFormId" class="flex flex-col gap-5 px-6 py-5 bg-neutral-50 dark:bg-neutral-900/40 border-neutral-200 border-t dark:border-neutral-700" data-related-draft-editor @submit.prevent="keepRow">
+          <form
+            :if="editingIn(panel)"
+            :id="relatedDraftFormId"
+            class="flex flex-col gap-5 px-6 py-5 bg-neutral-50 dark:bg-neutral-900/40 border-neutral-200 border-t dark:border-neutral-700"
+            data-related-draft-editor
+            @submit.prevent="keepRow"
+          >
             <h3 class="font-medium text-neutral-900 text-sm dark:text-white">{{ rowEditorTitle() }}</h3>
             <ModelFieldInputs
               :fields="rowEditor()?.panel.fields ?? []"
@@ -508,8 +638,16 @@ onMount(() => {
               @change="setRowValue"
             />
             <div class="flex flex-wrap gap-2 items-center">
-              <Button variant="primary" size="sm" type="submit">Keep</Button>
-              <Button variant="secondary" size="sm" @click="closeRowEditor">Cancel</Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="submit"
+              >Keep</Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                @click="closeRowEditor"
+              >Cancel</Button>
               <span class="text-neutral-500 text-xs dark:text-neutral-400">Nothing is written until you save the record.</span>
             </div>
           </form>
@@ -518,9 +656,21 @@ onMount(() => {
     </div>
 
     <div class="flex gap-3 items-center">
-      <Button type="submit" variant="primary" form="model-edit-form" :loading="saving()">Save changes</Button>
-      <Button variant="secondary" :disabled="saving()" @click="cancel">Cancel</Button>
-      <span :if="pendingCount() > 0" class="text-neutral-500 text-sm dark:text-neutral-400">{{ pendingCount() + (pendingCount() === 1 ? ' related change' : ' related changes') + ' to save' }}</span>
+      <Button
+        type="submit"
+        variant="primary"
+        form="model-edit-form"
+        :loading="saving()"
+      >Save changes</Button>
+      <Button
+        variant="secondary"
+        :disabled="saving()"
+        @click="cancel"
+      >Cancel</Button>
+      <span
+        :if="pendingCount() > 0"
+        class="text-neutral-500 text-sm dark:text-neutral-400"
+      >{{ pendingCount() + (pendingCount() === 1 ? ' related change' : ' related changes') + ' to save' }}</span>
     </div>
   </div>
 

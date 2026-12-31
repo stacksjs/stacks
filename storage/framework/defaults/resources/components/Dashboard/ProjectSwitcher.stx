@@ -260,7 +260,7 @@ onDestroy(() => {
   ref="projectSwitcher"
   data-project-switcher
   :data-open="String(isOpen())"
-  class="flex relative items-center px-2.5 pb-1 [-webkit-app-region:no-drag]"
+  class="flex relative items-center pb-1 px-2.5 [-webkit-app-region:no-drag]"
   @keydown.escape="handleEscape()"
 >
   <button
@@ -274,12 +274,24 @@ onDestroy(() => {
     @click="toggle()"
   >
     @if(projectIcon)
-      <img src="{{ projectIcon }}" alt="" width="18" height="18" class="shrink-0 h-[18px] w-[18px]" />
+      <img
+        src="{{ projectIcon }}"
+        alt=""
+        width="18"
+        height="18"
+        class="shrink-0 h-[18px] w-[18px]"
+      />
     @else
-      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-[18px] w-[18px] font-semibold text-[11px] text-white dark:text-neutral-900 bg-neutral-800 dark:bg-neutral-100 rounded-[5px]">{{ projectInitial }}</span>
+      <span
+        aria-hidden="true"
+        class="flex items-center justify-center shrink-0 h-[18px] w-[18px] font-semibold text-[11px] text-white dark:text-neutral-900 bg-neutral-800 dark:bg-neutral-100 rounded-[5px]"
+      >{{ projectInitial }}</span>
     @endif
     <span class="flex-1 min-w-0 font-medium text-[12px] truncate">{{ projectName }}</span>
-    <span aria-hidden="true" class="shrink-0 h-3.5 w-3.5 opacity-50 i-hugeicons-unfold-more"></span>
+    <span
+      aria-hidden="true"
+      class="shrink-0 h-3.5 w-3.5 opacity-50 i-hugeicons-unfold-more"
+    ></span>
   </button>
 
   <div
@@ -290,7 +302,10 @@ onDestroy(() => {
     class="absolute left-2 overflow-hidden right-2 top-full z-50 mt-1 text-neutral-800 dark:text-neutral-100 bg-white/95 dark:bg-neutral-800/95 border border-black/10 rounded-xl dark:border-white/10 shadow-black/15 shadow-xl dark:shadow-black/40 backdrop-blur-xl backdrop-saturate-150"
   >
     <div class="flex gap-2 items-center px-2.5 border-b border-black/10 dark:border-white/10">
-      <span aria-hidden="true" class="shrink-0 h-4 w-4 opacity-50 i-hugeicons-search-01"></span>
+      <span
+        aria-hidden="true"
+        class="shrink-0 h-4 w-4 opacity-50 i-hugeicons-search-01"
+      ></span>
       <input
         ref="projectSwitcherSearch"
         x-model="query"
@@ -308,11 +323,19 @@ onDestroy(() => {
         @input="selectedIndex.set(0)"
         @keydown="handleSearchKeydown"
       />
-      <span :if="isLoading()" aria-hidden="true" class="shrink-0 h-4 w-4 opacity-60 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+      <span
+        :if="isLoading()"
+        aria-hidden="true"
+        class="shrink-0 h-4 w-4 opacity-60 motion-safe:animate-spin i-hugeicons-loading-03"
+      ></span>
     </div>
 
     <div class="overflow-y-auto p-1 max-h-72">
-      <div id="project-switcher-listbox" role="listbox" aria-label="Projects on this machine">
+      <div
+        id="project-switcher-listbox"
+        role="listbox"
+        aria-label="Projects on this machine"
+      >
         <button
           :for="(project, index) in visibleProjects()"
           :key="project.id"
@@ -328,35 +351,72 @@ onDestroy(() => {
           @mouseenter="selectedIndex.set(index)"
           @click="choose(project)"
         >
-          <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-neutral-700 dark:text-neutral-200 bg-black/8 dark:bg-white/12 rounded-md">{{ (project.name[0] || '?').toUpperCase() }}</span>
+          <span
+            aria-hidden="true"
+            class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-neutral-700 dark:text-neutral-200 bg-black/8 dark:bg-white/12 rounded-md"
+          >{{ (project.name[0] || '?').toUpperCase() }}</span>
           <span class="flex-1 min-w-0">
             <span class="block font-medium text-[13px] truncate">{{ project.name }}</span>
             <span class="block text-[11px] truncate opacity-60">{{ projectLocation(project.path) }}</span>
           </span>
-          <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
-          <span :if="project.current && opening() !== project.id" class="inline-flex items-center shrink-0">
-            <span aria-hidden="true" class="h-4 w-4 text-blue-500 i-hugeicons-tick-02"></span>
+          <span
+            :if="opening() === project.id"
+            role="status"
+            aria-label="Starting"
+            class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"
+          ></span>
+          <span
+            :if="project.current && opening() !== project.id"
+            class="inline-flex items-center shrink-0"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 text-blue-500 i-hugeicons-tick-02"
+            ></span>
             <span class="sr-only">Current project</span>
           </span>
-          <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" class="inline-flex items-center shrink-0">
-            <span aria-hidden="true" class="h-2 w-2 bg-green-500 rounded-full"></span>
+          <span
+            :if="project.running && !project.current && opening() !== project.id"
+            title="Dashboard running"
+            class="inline-flex items-center shrink-0"
+          >
+            <span
+              aria-hidden="true"
+              class="h-2 w-2 bg-green-500 rounded-full"
+            ></span>
             <span class="sr-only">Dashboard running</span>
           </span>
         </button>
       </div>
 
-      <p :if="!isLoading() && projects().length > 0 && visibleProjects().length === 0" role="status" class="px-2 py-4 text-[12px] text-center opacity-60">
+      <p
+        :if="!isLoading() && projects().length > 0 && visibleProjects().length === 0"
+        role="status"
+        class="px-2 py-4 text-[12px] text-center opacity-60"
+      >
         No project matches "{{ query() }}".
       </p>
-      <p :if="!isLoading() && !error() && projects().length === 0" role="status" class="px-2 py-4 text-[12px] text-center opacity-60">
+      <p
+        :if="!isLoading() && !error() && projects().length === 0"
+        role="status"
+        class="px-2 py-4 text-[12px] text-center opacity-60"
+      >
         No projects registered yet.
       </p>
     </div>
 
-    <p :if="opening()" role="status" class="px-3 py-2 text-[12px] border-black/10 border-t dark:border-white/10 opacity-70">
+    <p
+      :if="opening()"
+      role="status"
+      class="px-3 py-2 text-[12px] border-black/10 border-t dark:border-white/10 opacity-70"
+    >
       Starting its dashboard. This takes a few seconds the first time.
     </p>
-    <p :if="error()" role="alert" class="px-3 py-2 break-words text-[12px] text-red-600 whitespace-pre-line dark:text-red-400 border-black/10 border-t dark:border-white/10">{{ error() }}</p>
+    <p
+      :if="error()"
+      role="alert"
+      class="px-3 py-2 break-words text-[12px] text-red-600 whitespace-pre-line dark:text-red-400 border-black/10 border-t dark:border-white/10"
+    >{{ error() }}</p>
 
     <div class="p-1 border-black/10 border-t dark:border-white/10">
       <button
@@ -366,11 +426,17 @@ onDestroy(() => {
         class="flex gap-2.5 items-center px-2 py-1.5 w-full text-[13px] text-left hover:bg-black/5 dark:hover:bg-white/10 rounded-md"
         @click="startAdding()"
       >
-        <span aria-hidden="true" class="shrink-0 mx-1 h-4 w-4 opacity-70 i-hugeicons-folder-add"></span>
+        <span
+          aria-hidden="true"
+          class="shrink-0 mx-1 h-4 w-4 opacity-70 i-hugeicons-folder-add"
+        ></span>
         Add a project
       </button>
 
-      <div :if="isAdding()" class="flex gap-1.5 items-center px-1 py-1">
+      <div
+        :if="isAdding()"
+        class="flex gap-1.5 items-center px-1 py-1"
+      >
         <input
           ref="projectSwitcherAddPath"
           x-model="addPath"

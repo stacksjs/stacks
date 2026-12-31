@@ -116,31 +116,108 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="product-variant-form" @submit.prevent="submit">
-        <ul :if="errorMessages().length > 0" role="alert" class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-          <li :for="message in errorMessages()" :key="message">{{ message }}</li>
-        </ul>
-        <div class="space-y-4">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Input v-model:value="variant" label="Variant" :maxLength="100" :required="true" />
-            <div><Input v-model:value="type" label="Type" list="product-variant-types" :maxLength="50" :required="true" /><datalist id="product-variant-types"><option :for="variantType in types()" :key="variantType" :value="variantType"></option></datalist></div>
-          </div>
-          <div><Input v-model:value="productQuery" label="Product" type="search" name="product_search" ariaLabel="Search products by name or id" placeholder="Search by name or id" @input="searchProductsSoon()" /><div class="mt-2"><Select v-model:value="productId" ariaLabel="Product" placeholder="" :options="[{ value: '', label: 'Unassigned' }, ...products().map(product => ({ value: product.id, label: product.label }))]" /></div><p :if="moreProductsLabel()" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreProductsLabel()"></p></div>
-          <div>
-            <Textarea v-model:value="descriptionText" label="Description" :rows="3" />
-          </div>
-          <div>
-            <Textarea v-model:value="options" label="Options" :rows="3" placeholder="Small, Medium, Large" hint="Separate options with commas or new lines." />
-          </div>
-          <div>
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'draft', label: 'Draft' }]" />
-          </div>
+  <form
+    id="product-variant-form"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="message in errorMessages()"
+        :key="message"
+      >{{ message }}</li>
+    </ul>
+    <div class="space-y-4">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Input
+          v-model:value="variant"
+          label="Variant"
+          :maxLength="100"
+          :required="true"
+        />
+        <div>
+          <Input
+            v-model:value="type"
+            label="Type"
+            list="product-variant-types"
+            :maxLength="50"
+            :required="true"
+          />
+          <datalist id="product-variant-types">
+            <option
+              :for="variantType in types()"
+              :key="variantType"
+              :value="variantType"
+            ></option>
+          </datalist>
         </div>
-    </form>
+      </div>
+      <div>
+        <Input
+          v-model:value="productQuery"
+          label="Product"
+          type="search"
+          name="product_search"
+          ariaLabel="Search products by name or id"
+          placeholder="Search by name or id"
+          @input="searchProductsSoon()"
+        />
+        <div class="mt-2">
+          <Select
+            v-model:value="productId"
+            ariaLabel="Product"
+            placeholder=""
+            :options="[{ value: '', label: 'Unassigned' }, ...products().map(product => ({ value: product.id, label: product.label }))]"
+          />
+        </div>
+        <p
+          :if="moreProductsLabel()"
+          class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+          :text="moreProductsLabel()"
+        ></p>
+      </div>
+      <div>
+        <Textarea
+          v-model:value="descriptionText"
+          label="Description"
+          :rows="3"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="options"
+          label="Options"
+          :rows="3"
+          placeholder="Small, Medium, Large"
+          hint="Separate options with commas or new lines."
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'draft', label: 'Draft' }]"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="product-variant-form" :loading="busy()" :disabled="!variant().trim() || !type().trim()">{{ mode() === 'edit' ? 'Save product variant' : 'Add product variant' }}</Button>
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="product-variant-form"
+        :loading="busy()"
+        :disabled="!variant().trim() || !type().trim()"
+      >{{ mode() === 'edit' ? 'Save product variant' : 'Add product variant' }}</Button>
     </div>
   </template>
 </Modal>

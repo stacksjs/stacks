@@ -204,18 +204,44 @@ effect(() => {
 })
 </script>
 
-<div class="relative w-full" data-relation-picker>
-  <label :if="label()" :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="error() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
+<div
+  class="relative w-full"
+  data-relation-picker
+>
+  <label
+    :if="label()"
+    :for="inputId()"
+    class="block mb-1.5 font-medium text-[13px] tracking-tight"
+    :class="error() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'"
+  >
     <span :text="label()"></span>
-    <span :if="required()" class="ml-0.5 text-red-600 dark:text-red-400">*</span>
+    <span
+      :if="required()"
+      class="ml-0.5 text-red-600 dark:text-red-400"
+    >*</span>
   </label>
 
-  <input type="hidden" :name="name() || null" :value="value()">
+  <input
+    type="hidden"
+    :name="name() || null"
+    :value="value()"
+  >
 
-  <div :if="chosen()" :class="boxClass()" data-relation-chosen>
+  <div
+    :if="chosen()"
+    :class="boxClass()"
+    data-relation-chosen
+  >
     <span class="flex-1 min-w-0 truncate">
-      <span class="font-medium" :text="chosen()?.label"></span>
-      <span :if="chosen()?.hint" class="ml-2 text-stone-500 dark:text-neutral-400" :text="chosen()?.hint"></span>
+      <span
+        class="font-medium"
+        :text="chosen()?.label"
+      ></span>
+      <span
+        :if="chosen()?.hint"
+        class="ml-2 text-stone-500 dark:text-neutral-400"
+        :text="chosen()?.hint"
+      ></span>
     </span>
     <button
       type="button"
@@ -225,13 +251,22 @@ effect(() => {
       :title="'Choose a different ' + what()"
       @click="clear"
     >
-      <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-cancel-01"></span>
+      <span
+        aria-hidden="true"
+        class="h-3.5 w-3.5 i-hugeicons-cancel-01"
+      ></span>
     </button>
   </div>
 
-  <div :if="!chosen()" class="relative">
+  <div
+    :if="!chosen()"
+    class="relative"
+  >
     <div class="flex absolute inset-y-0 left-0 items-center pl-2.5 text-neutral-400 pointer-events-none">
-      <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-search-01"></span>
+      <span
+        aria-hidden="true"
+        class="h-3.5 w-3.5 i-hugeicons-search-01"
+      ></span>
     </div>
     <input
       ref="relationSearchInput"
@@ -266,7 +301,8 @@ effect(() => {
         :aria-label="label() || 'Records'"
       >
         <button
-          :for="(option, index) in options()" :key="option.id"
+          :for="(option, index) in options()"
+          :key="option.id"
           :id="optionId(index)"
           type="button"
           role="option"
@@ -276,20 +312,60 @@ effect(() => {
           @mousedown.prevent
           @click="choose(option)"
         >
-          <span class="font-medium text-[13px] text-stone-900 truncate dark:text-neutral-100" :text="option.label"></span>
-          <span :if="option.hint" class="text-[12px] text-stone-500 truncate dark:text-neutral-400" :text="option.hint"></span>
+          <span
+            class="font-medium text-[13px] text-stone-900 truncate dark:text-neutral-100"
+            :text="option.label"
+          ></span>
+          <span
+            :if="option.hint"
+            class="text-[12px] text-stone-500 truncate dark:text-neutral-400"
+            :text="option.hint"
+          ></span>
         </button>
       </div>
-      <p :if="options().length >= 20" role="status" class="px-3 py-1.5 text-[11px] text-stone-500 dark:text-neutral-400 border-stone-100 border-t dark:border-white/10">Showing first 20 matches. Type to narrow results.</p>
-      <p :if="searching() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400">Searching</p>
-      <p :if="!searching() && !failed() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400" :text="emptyText()"></p>
-      <div :if="failed()" role="alert" class="flex gap-2 items-center justify-between px-3 py-2 text-[12px] text-red-600 dark:text-red-400">
+      <p
+        :if="options().length >= 20"
+        role="status"
+        class="px-3 py-1.5 text-[11px] text-stone-500 dark:text-neutral-400 border-stone-100 border-t dark:border-white/10"
+      >Showing first 20 matches. Type to narrow results.</p>
+      <p
+        :if="searching() && options().length === 0"
+        role="status"
+        class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400"
+      >Searching</p>
+      <p
+        :if="!searching() && !failed() && options().length === 0"
+        role="status"
+        class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400"
+        :text="emptyText()"
+      ></p>
+      <div
+        :if="failed()"
+        role="alert"
+        class="flex gap-2 items-center justify-between px-3 py-2 text-[12px] text-red-600 dark:text-red-400"
+      >
         <span :text="failed()"></span>
-        <button type="button" class="shrink-0 font-medium underline" @mousedown.prevent @click="search()">Try again</button>
+        <button
+          type="button"
+          class="shrink-0 font-medium underline"
+          @mousedown.prevent
+          @click="search()"
+        >Try again</button>
       </div>
     </div>
   </div>
 
-  <p :if="error()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="error()"></p>
-  <p :if="!error() && hint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
+  <p
+    :if="error()"
+    :id="errorId()"
+    role="alert"
+    class="mt-1.5 text-[12px] text-red-600 dark:text-red-400"
+    :text="error()"
+  ></p>
+  <p
+    :if="!error() && hint()"
+    :id="hintId()"
+    class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400"
+    :text="hint()"
+  ></p>
 </div>

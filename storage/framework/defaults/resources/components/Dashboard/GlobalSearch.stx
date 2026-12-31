@@ -317,9 +317,19 @@ onDestroy(() => {
   :showCloseButton="false"
   @close="close()"
 >
-  <div data-dashboard-global-search @keydown="handleDialogKeydown">
-    <div data-dashboard-global-search-header class="flex items-center px-4 border-b border-neutral-200 dark:border-neutral-700">
-      <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-5 w-5 text-neutral-400 i-hugeicons-search-02"></span>
+  <div
+    data-dashboard-global-search
+    @keydown="handleDialogKeydown"
+  >
+    <div
+      data-dashboard-global-search-header
+      class="flex items-center px-4 border-b border-neutral-200 dark:border-neutral-700"
+    >
+      <span
+        aria-hidden="true"
+        data-dashboard-muted
+        class="shrink-0 h-5 w-5 text-neutral-400 i-hugeicons-search-02"
+      ></span>
       <input
         ref="globalSearchInput"
         data-dashboard-global-search-input
@@ -336,29 +346,60 @@ onDestroy(() => {
         class="px-3 py-4 w-full text-neutral-900 text-sm dark:text-white placeholder:text-neutral-400 bg-transparent border-none focus:outline-none focus:ring-0"
         @input="scheduleSearch($event.target.value)"
       />
-      <span :if="isSearching()" aria-hidden="true" class="shrink-0 h-5 w-5 text-blue-500 motion-safe:animate-spin i-hugeicons-loading-03"></span>
-      <kbd :if="!isSearching()" class="shrink-0 px-1.5 py-0.5 font-medium text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">
+      <span
+        :if="isSearching()"
+        aria-hidden="true"
+        class="shrink-0 h-5 w-5 text-blue-500 motion-safe:animate-spin i-hugeicons-loading-03"
+      ></span>
+      <kbd
+        :if="!isSearching()"
+        class="shrink-0 px-1.5 py-0.5 font-medium text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600"
+      >
         ESC
       </kbd>
     </div>
 
     <div class="overflow-y-auto max-h-96">
-      <div :if="error()" role="alert" class="mt-3 mx-3 px-3 py-2 text-red-600 text-xs dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+      <div
+        :if="error()"
+        role="alert"
+        class="mt-3 mx-3 px-3 py-2 text-red-600 text-xs dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+      >
         {{ error() }}
       </div>
 
-      <div :if="!error() && unavailable().length > 0" role="status" class="mt-3 mx-3 px-3 py-2 text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+      <div
+        :if="!error() && unavailable().length > 0"
+        role="status"
+        class="mt-3 mx-3 px-3 py-2 text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+      >
         {{ unavailable().length }} searchable {{ unavailable().length === 1 ? 'model is' : 'models are' }} unavailable. Run migrations or fix the reported model configuration.
       </div>
 
-      <div id="global-search-listbox" role="listbox" aria-label="Search results">
-        <div :for="group in resultGroups()" :key="group.type" role="group" :aria-label="group.type">
-          <div class="pb-1 pt-3 px-3" role="presentation">
-            <h3 data-dashboard-muted class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
+      <div
+        id="global-search-listbox"
+        role="listbox"
+        aria-label="Search results"
+      >
+        <div
+          :for="group in resultGroups()"
+          :key="group.type"
+          role="group"
+          :aria-label="group.type"
+        >
+          <div
+            class="pb-1 pt-3 px-3"
+            role="presentation"
+          >
+            <h3
+              data-dashboard-muted
+              class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400"
+            >
               {{ group.type }}
             </h3>
           </div>
-          <button :for="item in group.items"
+          <button
+            :for="item in group.items"
             :key="group.type + ':' + item.id"
             :id="optionId(group.type, item)"
             data-dashboard-global-search-option
@@ -371,27 +412,53 @@ onDestroy(() => {
             @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
             @click="openResult(item)"
           >
-            <span aria-hidden="true" data-dashboard-muted :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
+            <span
+              aria-hidden="true"
+              data-dashboard-muted
+              :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"
+            ></span>
             <span class="flex-1 min-w-0">
-              <span data-dashboard-ink class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
+              <span
+                data-dashboard-ink
+                class="block font-medium text-neutral-900 text-sm truncate dark:text-white"
+              >
                 {{ item.title }}
               </span>
-              <span :if="item.subtitle" data-dashboard-muted class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
+              <span
+                :if="item.subtitle"
+                data-dashboard-muted
+                class="block text-neutral-500 text-xs truncate dark:text-neutral-400"
+              >
                 {{ item.subtitle }}
               </span>
             </span>
-            <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+            <span
+              aria-hidden="true"
+              data-dashboard-muted
+              class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"
+            ></span>
           </button>
         </div>
       </div>
 
-      <div :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0" role="status" class="px-4 py-8 text-center">
-        <span aria-hidden="true" class="mb-2 mx-auto h-8 w-8 text-neutral-300 dark:text-neutral-600 i-hugeicons-search-02"></span>
+      <div
+        :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0"
+        role="status"
+        class="px-4 py-8 text-center"
+      >
+        <span
+          aria-hidden="true"
+          class="mb-2 mx-auto h-8 w-8 text-neutral-300 dark:text-neutral-600 i-hugeicons-search-02"
+        ></span>
         <p class="text-neutral-500 text-sm dark:text-neutral-400">No pages, actions, or records found for "{{ query() }}"</p>
       </div>
     </div>
 
-    <div data-dashboard-global-search-footer data-dashboard-muted class="flex gap-4 items-center px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 border-neutral-200 border-t dark:border-neutral-700">
+    <div
+      data-dashboard-global-search-footer
+      data-dashboard-muted
+      class="flex gap-4 items-center px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 border-neutral-200 border-t dark:border-neutral-700"
+    >
       <span class="flex gap-1 items-center">
         <kbd class="px-1 py-0.5 text-[11px] bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">↑↓</kbd>
         Navigate

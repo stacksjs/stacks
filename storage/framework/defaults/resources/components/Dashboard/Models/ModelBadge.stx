@@ -19,4 +19,7 @@ function toneClass(): string {
 }
 </script>
 
-<span :class="toneClass()" :data-tone="tone()">{{ text() }}</span>
+<span
+  :class="toneClass()"
+  :data-tone="tone()"
+>{{ text() }}</span>

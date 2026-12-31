@@ -27,14 +27,30 @@ const { id, icon, title, left, top, width, height, style } = withDefaults(
 </script>
 
 <template>
-  <div id="window-{{ id }}" class="window" style="@if(style){{ style }}@else left: {{ left }}; top: {{ top }}; width: {{ width }}; height: {{ height }};@endif">
+  <div
+    id="window-{{ id }}"
+    class="window"
+    style="@if(style){{ style }}@else left: {{ left }}; top: {{ top }}; width: {{ width }}; height: {{ height }};@endif"
+  >
     <div class="window-titlebar">
       <div class="window-icon">{{ icon }}</div>
       <div class="window-title">{{ title }}</div>
       <div class="window-controls">
-        <button class="minimize window-control" onclick="minimizeWindow('{{ id }}')">_</button>
-        <button class="maximize window-control" onclick="toggleMaximizeWindow('{{ id }}')">□</button>
-        <button class="close window-control" onclick="closeWindow('{{ id }}')">×</button>
+        <button
+          type="button"
+          class="minimize window-control"
+          onclick="minimizeWindow('{{ id }}')"
+        >_</button>
+        <button
+          type="button"
+          class="maximize window-control"
+          onclick="toggleMaximizeWindow('{{ id }}')"
+        >□</button>
+        <button
+          type="button"
+          class="close window-control"
+          onclick="closeWindow('{{ id }}')"
+        >×</button>
       </div>
     </div>
     <div class="window-content">

@@ -14,5 +14,8 @@ function toggleDark(): void {
   aria-label="Toggle dark mode"
   @click="toggleDark"
 >
-  <div class="i-hugeicons-outline-sun dark:i-hugeicons-outline-moon" aria-hidden="true"></div>
+  <div
+    class="i-hugeicons-outline-sun dark:i-hugeicons-outline-moon"
+    aria-hidden="true"
+  ></div>
 </button>

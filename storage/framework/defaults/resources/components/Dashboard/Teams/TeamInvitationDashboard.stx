@@ -129,85 +129,161 @@ onMount(() => {
 </script>
 
 <template>
-<main class="flex items-center justify-center px-4 py-12 min-h-screen bg-neutral-50 dark:bg-neutral-950">
-  <section class="max-w-md w-full">
-    <div class="mb-8 text-center">
-      <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
-        <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-user-multiple-02"></span>
-      </div>
-      <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Team invitation</h1>
-      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Review and accept your invitation.</p>
-    </div>
-
-    <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
-      <div :show="isLoading()" role="status" data-dashboard-skeleton class="flex flex-col gap-3">
-        <span class="sr-only">Loading invitation</span>
-        <span aria-hidden="true" data-dashboard-bone class="h-4 w-1/2"></span>
-        <span aria-hidden="true" data-dashboard-bone class="h-3 w-3/4"></span>
-        <span aria-hidden="true" data-dashboard-bone class="mt-3 h-10 w-full" style="border-radius: 8px"></span>
-      </div>
-
-      <div :show="error()" class="mb-4">
-        <ErrorBanner :message="error()" :loading="isLoading()" @retry="loadInvitation()" />
-      </div>
-
-      <div :show="invitation() && !acceptedTeamId()" class="flex flex-col gap-5">
-        <div>
-          <p class="text-neutral-500 text-xs tracking-wide uppercase dark:text-neutral-400">Team</p>
-          <p class="mt-1 font-semibold text-lg text-neutral-900 dark:text-white">{{ invitation()?.teamName }}</p>
+  <main class="flex items-center justify-center px-4 py-12 min-h-screen bg-neutral-50 dark:bg-neutral-950">
+    <section class="max-w-md w-full">
+      <div class="mb-8 text-center">
+        <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
+          <span
+            aria-hidden="true"
+            class="h-7 w-7 text-white i-hugeicons-user-multiple-02"
+          ></span>
         </div>
+        <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Team invitation</h1>
+        <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Review and accept your invitation.</p>
+      </div>
 
-        <dl class="grid gap-3 grid-cols-2">
-          <div>
-            <dt class="text-neutral-500 text-xs dark:text-neutral-400">Email</dt>
-            <dd class="mt-1 text-neutral-900 text-sm dark:text-neutral-100">{{ invitation()?.email }}</dd>
-          </div>
-          <div>
-            <dt class="text-neutral-500 text-xs dark:text-neutral-400">Role</dt>
-            <dd class="mt-1 capitalize text-neutral-900 text-sm dark:text-neutral-100">{{ invitation()?.role }}</dd>
-          </div>
-          <div :if="formattedExpiry()" class="col-span-2">
-            <dt class="text-neutral-500 text-xs dark:text-neutral-400">Expires</dt>
-            <dd class="mt-1 text-neutral-700 text-sm dark:text-neutral-300">{{ formattedExpiry() }}</dd>
-          </div>
-        </dl>
-
-        <div :show="emailMismatch()" role="alert" class="flex flex-col gap-3 p-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-lg dark:border-amber-800">
-          <p>You are signed in as <strong>{{ authStore.userEmail() }}</strong>, but this invitation was sent to <strong>{{ invitation()?.email }}</strong>.</p>
-          <Button type="button" variant="secondary" size="sm" :loading="isSwitching()" :disabled="isSwitching()" @click="switchAccount">Sign out and switch account</Button>
-        </div>
-
-        <p :show="invitation()?.status !== 'pending'" class="p-3 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
-          This invitation is {{ invitation()?.status }}.
-        </p>
-
-        <Button
-          :show="canAccept()"
-          type="button"
-          variant="primary"
-          size="lg"
-          fullWidth
-          :loading="isAccepting()"
-          :disabled="isAccepting()"
-          @click="acceptInvitation"
+      <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
+        <div
+          :show="isLoading()"
+          role="status"
+          data-dashboard-skeleton
+          class="flex flex-col gap-3"
         >
-          Accept invitation
-        </Button>
+          <span class="sr-only">Loading invitation</span>
+          <span
+            aria-hidden="true"
+            data-dashboard-bone
+            class="h-4 w-1/2"
+          ></span>
+          <span
+            aria-hidden="true"
+            data-dashboard-bone
+            class="h-3 w-3/4"
+          ></span>
+          <span
+            aria-hidden="true"
+            data-dashboard-bone
+            class="mt-3 h-10 w-full"
+            style="border-radius: 8px"
+          ></span>
+        </div>
 
-        <div :show="invitation()?.status === 'pending' && !isAuthenticated()" class="flex flex-col gap-3">
-          <p class="text-neutral-500 text-sm dark:text-neutral-400">Sign in with {{ invitation()?.email }} to accept this invitation.</p>
-          <Button tag="a" :href="loginHref()" variant="primary" size="lg" fullWidth>Sign in to accept</Button>
-          <Button tag="a" :href="registerHref()" variant="secondary" size="lg" fullWidth>Create an account</Button>
+        <div
+          :show="error()"
+          class="mb-4"
+        >
+          <ErrorBanner
+            :message="error()"
+            :loading="isLoading()"
+            @retry="loadInvitation()"
+          />
+        </div>
+
+        <div
+          :show="invitation() && !acceptedTeamId()"
+          class="flex flex-col gap-5"
+        >
+          <div>
+            <p class="text-neutral-500 text-xs tracking-wide uppercase dark:text-neutral-400">Team</p>
+            <p class="mt-1 font-semibold text-lg text-neutral-900 dark:text-white">{{ invitation()?.teamName }}</p>
+          </div>
+
+          <dl class="grid gap-3 grid-cols-2">
+            <div>
+              <dt class="text-neutral-500 text-xs dark:text-neutral-400">Email</dt>
+              <dd class="mt-1 text-neutral-900 text-sm dark:text-neutral-100">{{ invitation()?.email }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500 text-xs dark:text-neutral-400">Role</dt>
+              <dd class="mt-1 capitalize text-neutral-900 text-sm dark:text-neutral-100">{{ invitation()?.role }}</dd>
+            </div>
+            <div
+              :if="formattedExpiry()"
+              class="col-span-2"
+            >
+              <dt class="text-neutral-500 text-xs dark:text-neutral-400">Expires</dt>
+              <dd class="mt-1 text-neutral-700 text-sm dark:text-neutral-300">{{ formattedExpiry() }}</dd>
+            </div>
+          </dl>
+
+          <div
+            :show="emailMismatch()"
+            role="alert"
+            class="flex flex-col gap-3 p-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-lg dark:border-amber-800"
+          >
+            <p>You are signed in as <strong>{{ authStore.userEmail() }}</strong>, but this invitation was sent to <strong>{{ invitation()?.email }}</strong>.</p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              :loading="isSwitching()"
+              :disabled="isSwitching()"
+              @click="switchAccount"
+            >Sign out and switch account</Button>
+          </div>
+
+          <p
+            :show="invitation()?.status !== 'pending'"
+            class="p-3 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-lg"
+          >
+            This invitation is {{ invitation()?.status }}.
+          </p>
+
+          <Button
+            :show="canAccept()"
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            :loading="isAccepting()"
+            :disabled="isAccepting()"
+            @click="acceptInvitation"
+          >
+            Accept invitation
+          </Button>
+
+          <div
+            :show="invitation()?.status === 'pending' && !isAuthenticated()"
+            class="flex flex-col gap-3"
+          >
+            <p class="text-neutral-500 text-sm dark:text-neutral-400">Sign in with {{ invitation()?.email }} to accept this invitation.</p>
+            <Button
+              tag="a"
+              :href="loginHref()"
+              variant="primary"
+              size="lg"
+              fullWidth
+            >Sign in to accept</Button>
+            <Button
+              tag="a"
+              :href="registerHref()"
+              variant="secondary"
+              size="lg"
+              fullWidth
+            >Create an account</Button>
+          </div>
+        </div>
+
+        <div
+          :show="acceptedTeamId()"
+          class="text-center"
+        >
+          <span
+            aria-hidden="true"
+            class="inline-block h-10 w-10 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"
+          ></span>
+          <h2 class="mt-3 font-semibold text-neutral-900 text-xl dark:text-white">Invitation accepted</h2>
+          <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">You now have access to the team.</p>
+          <Button
+            tag="a"
+            :href="'/teams/' + acceptedTeamId()"
+            variant="primary"
+            size="lg"
+            fullWidth
+            class="mt-6"
+          >Open team</Button>
         </div>
       </div>
-
-      <div :show="acceptedTeamId()" class="text-center">
-        <span aria-hidden="true" class="inline-block h-10 w-10 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02"></span>
-        <h2 class="mt-3 font-semibold text-neutral-900 text-xl dark:text-white">Invitation accepted</h2>
-        <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">You now have access to the team.</p>
-        <Button tag="a" :href="'/teams/' + acceptedTeamId()" variant="primary" size="lg" fullWidth class="mt-6">Open team</Button>
-      </div>
-    </div>
-  </section>
-</main>
+    </section>
+  </main>
 </template>

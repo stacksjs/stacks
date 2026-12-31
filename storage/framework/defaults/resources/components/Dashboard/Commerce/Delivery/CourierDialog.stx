@@ -95,32 +95,90 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="courier-form" @submit.prevent="submit()">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="courier-form"
+    @submit.prevent="submit()"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="space-y-4">
-          <div>
-            <Input v-model:value="name" label="Courier name" :required="true" :maxLength="255" autocomplete="name" placeholder="Alex Morgan" />
-          </div>
-          <div>
-            <Input v-model:value="phone" label="Phone" type="tel" :required="true" :maxLength="255" autocomplete="tel" placeholder="+1 555 0100" />
-          </div>
-          <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-            <Input v-model:value="vehicleNumber" label="Vehicle number" :required="true" :maxLength="255" autocomplete="off" placeholder="VAN-204" :monospace="true" class="uppercase" />
-            <Input v-model:value="license" label="License number" :required="true" :maxLength="255" autocomplete="off" placeholder="D1234567" :monospace="true" class="uppercase" />
-          </div>
-          <div>
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'active', label: 'Available' }, { value: 'on_delivery', label: 'On delivery' }, { value: 'on_break', label: 'On break' }]" />
-          </div>
-          <div>
-            <Select v-model:value="userId" label="Linked user" placeholder="" :options="[{ value: '', label: 'No linked user' }, ...users().map(user => ({ value: user.id, label: `${user.name}${user.email ? ' - ' + user.email : ''}` }))]" />
-          </div>
-        </div>
-    </form>
+    <div class="space-y-4">
+      <div>
+        <Input
+          v-model:value="name"
+          label="Courier name"
+          :required="true"
+          :maxLength="255"
+          autocomplete="name"
+          placeholder="Alex Morgan"
+        />
+      </div>
+      <div>
+        <Input
+          v-model:value="phone"
+          label="Phone"
+          type="tel"
+          :required="true"
+          :maxLength="255"
+          autocomplete="tel"
+          placeholder="+1 555 0100"
+        />
+      </div>
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <Input
+          v-model:value="vehicleNumber"
+          label="Vehicle number"
+          :required="true"
+          :maxLength="255"
+          autocomplete="off"
+          placeholder="VAN-204"
+          :monospace="true"
+          class="uppercase"
+        />
+        <Input
+          v-model:value="license"
+          label="License number"
+          :required="true"
+          :maxLength="255"
+          autocomplete="off"
+          placeholder="D1234567"
+          :monospace="true"
+          class="uppercase"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'active', label: 'Available' }, { value: 'on_delivery', label: 'On delivery' }, { value: 'on_break', label: 'On break' }]"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="userId"
+          label="Linked user"
+          placeholder=""
+          :options="[{ value: '', label: 'No linked user' }, ...users().map(user => ({ value: user.id, label: `${user.name}${user.email ? ' - ' + user.email : ''}` }))]"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="courier-form" :loading="busy()">{{ mode() === 'edit' ? 'Save changes' : 'Add courier' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="courier-form"
+        :loading="busy()"
+      >{{ mode() === 'edit' ? 'Save changes' : 'Add courier' }}</Button>
     </div>
   </template>
 </Modal>

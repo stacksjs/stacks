@@ -19,9 +19,14 @@ const { className = '', feature = {
   icon: '',
 }, isActive = false } = defineProps<FeatureProps>()
 </script>
+
 <div class="{{ className }} {{ !isActive ? 'opacity-75 hover:opacity-100' : '' }}">
   <div class="w-9 rounded-lg {{ isActive ? 'bg-blue-600' : 'bg-slate-500' }}">
-    <svg aria-hidden="true" class="h-9 w-9" fill="none">
+    <svg
+      aria-hidden="true"
+      class="h-9 w-9"
+      fill="none"
+    >
       <!-- feature.icon -->
     </svg>
   </div>

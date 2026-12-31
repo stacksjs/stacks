@@ -20,6 +20,12 @@ const appearance = useAppearance()
   data-dashboard-color-mode-switch
   @click="appearance.toggleColorMode()"
 >
-  <span aria-hidden="true" class="dark:hidden h-4 w-4 i-hugeicons-moon-02"></span>
-  <span aria-hidden="true" class="hidden dark:block h-4 w-4 i-hugeicons-sun-03"></span>
+  <span
+    aria-hidden="true"
+    class="dark:hidden h-4 w-4 i-hugeicons-moon-02"
+  ></span>
+  <span
+    aria-hidden="true"
+    class="hidden dark:block h-4 w-4 i-hugeicons-sun-03"
+  ></span>
 </button>

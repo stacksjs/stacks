@@ -46,7 +46,12 @@ const footer = resend
   @endif
 
   @foreach(keys as entry)
-    <EmailText size="sm" spacing="8px"><strong>{{ appName }} {{ entry.name }}</strong></EmailText>
+    <EmailText
+      size="sm"
+      spacing="8px"
+    >
+      <strong>{{ appName }} {{ entry.name }}</strong>
+    </EmailText>
     <EmailCode>{{ entry.key }}</EmailCode>
     <EmailText size="sm">{{ entry.terms }}</EmailText>
   @endforeach
@@ -54,5 +59,8 @@ const footer = resend
   <EmailDivider />
 
   <EmailText size="sm">Moving to a new computer? Release the old one from {{ appName }}'s license settings, then activate the new one with the same key.</EmailText>
-  <EmailText size="sm" spacing="0">Keep this email. It is the record of your purchase and the quickest way back to your key.</EmailText>
+  <EmailText
+    size="sm"
+    spacing="0"
+  >Keep this email. It is the record of your purchase and the quickest way back to your key.</EmailText>
 </EmailLayout>

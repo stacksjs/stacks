@@ -12,10 +12,10 @@ if (!hub && typeof setResponseStatus === 'function')
 </script>
 
 @section('content')
-@title(sectionTitle)
-@if(hub)
-  <DashboardSectionLanding :hub="hub" />
-@else
-  <NotFoundDashboard />
-@endif
+  @title(sectionTitle)
+  @if(hub)
+    <DashboardSectionLanding :hub="hub" />
+  @else
+    <NotFoundDashboard />
+  @endif
 @endsection

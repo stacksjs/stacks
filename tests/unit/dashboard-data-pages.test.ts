@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { statsOnly } from '../../storage/framework/defaults/app/Actions/Dashboard/Data/data-records'
 import { midSentence, MODEL_BADGE_COLUMNS, modelBadgeTone, modelCellDisplay } from '../../storage/framework/defaults/functions/dashboard-model-format'
 import { DASHBOARD_LOADER_DELAY, dashboardLoaderTimer, dashboardReloadingClass } from '../../storage/framework/defaults/functions/dashboard-loading'
@@ -16,7 +16,7 @@ import { modelNameFromSlug, modelRecordSections } from '../../storage/framework/
  * rows. The pages now host the one list under their own title and stats.
  */
 const components = 'storage/framework/defaults/resources/components/Dashboard'
-const read = (path: string) => readFileSync(path, 'utf8')
+const read = (path: string) => dashboardSource(path, 'utf8')
 
 describe('a page hosts the model\'s list', () => {
   const list = read(`${components}/Models/ModelRecordsDashboard.stx`)
@@ -79,7 +79,7 @@ describe('a page hosts the model\'s list', () => {
     expect(hosted).not.toContain('<template #')
     expect(hosted).not.toMatch(/fetchDashboardStats|StatsCard|@changed/)
     expect(list).not.toContain('<slot name="summary"')
-    expect(hosted.slice(hosted.indexOf('</script>'))).toMatch(/^<\/script>\n\n<ModelRecordsDashboard\n(?: {2}:\w+="[^"\n]+"\n){4}\/>\n$/)
+    expect(hosted.slice(hosted.indexOf('</script>'))).toMatch(/^<\/script>\n\n<ModelRecordsDashboard(?: :\w+="[^"\n]+"){4} \/>\n$/)
   })
 
   it('the three endpoints can be asked for the numbers alone', () => {
@@ -87,6 +87,7 @@ describe('a page hosts the model\'s list', () => {
       const action = read(`storage/framework/defaults/app/Actions/Dashboard/Data/${name}IndexAction.ts`)
       expect(action).toContain(`const rows = statsOnly(request) ? [] : await ${name}.orderByDesc('created_at').limit(100).get()`)
     }
+
     expect(statsOnly({ get: (key: string) => (key === 'only' ? 'stats' : undefined) })).toBe(true)
     expect(statsOnly({ get: () => undefined })).toBe(false)
     expect(statsOnly({ get: (key: string) => (key === 'only' ? 'rows' : undefined) })).toBe(false)

@@ -207,18 +207,42 @@ function add(panel: ModelRelatedPanel): void {
 }
 </script>
 
-<div class="flex flex-col gap-6" data-related-panels>
-  <div :for="panel in panels()" :key="panel.slug" class="min-w-0" data-related-panel>
+<div
+  class="flex flex-col gap-6"
+  data-related-panels
+>
+  <div
+    :for="panel in panels()"
+    :key="panel.slug"
+    class="min-w-0"
+    data-related-panel
+  >
     <Card padding="none">
       <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
         <div class="flex gap-3 items-baseline min-w-0">
           <h2 class="font-semibold text-base text-neutral-900 truncate dark:text-white">{{ panel.title }}</h2>
-          <span :if="countLabel(panel)" class="text-neutral-500 text-xs whitespace-nowrap dark:text-neutral-400">{{ countLabel(panel) }}</span>
+          <span
+            :if="countLabel(panel)"
+            class="text-neutral-500 text-xs whitespace-nowrap dark:text-neutral-400"
+          >{{ countLabel(panel) }}</span>
         </div>
         <div class="flex flex-none gap-2 items-center">
-          <Button :if="panel.kind === 'many' && panel.total > 0" variant="secondary" size="sm" @click="viewAll(panel)">View all</Button>
-          <Button :if="canAdd(panel)" variant="secondary" size="sm" @click="add(panel)">
-            <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-add-01"></span>
+          <Button
+            :if="panel.kind === 'many' && panel.total > 0"
+            variant="secondary"
+            size="sm"
+            @click="viewAll(panel)"
+          >View all</Button>
+          <Button
+            :if="canAdd(panel)"
+            variant="secondary"
+            size="sm"
+            @click="add(panel)"
+          >
+            <span
+              aria-hidden="true"
+              class="h-3.5 w-3.5 i-hugeicons-add-01"
+            ></span>
             {{ 'Add ' + panel.label.toLowerCase() }}
           </Button>
         </div>
@@ -234,7 +258,10 @@ function add(panel: ModelRelatedPanel): void {
         @row-action="act(panel, $event)"
       />
 
-      <p :if="panel.rows.length === 0" class="px-6 py-5 text-neutral-500 text-sm dark:text-neutral-400">{{ emptyTitle(panel) }}</p>
+      <p
+        :if="panel.rows.length === 0"
+        class="px-6 py-5 text-neutral-500 text-sm dark:text-neutral-400"
+      >{{ emptyTitle(panel) }}</p>
     </Card>
   </div>
 
@@ -245,8 +272,17 @@ function add(panel: ModelRelatedPanel): void {
     size="lg"
     @close="closeEditor"
   >
-    <form id="related-row-form" class="flex flex-col gap-5" data-related-editor @submit.prevent="save">
-      <div :if="saveError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ saveError() }}</div>
+    <form
+      id="related-row-form"
+      class="flex flex-col gap-5"
+      data-related-editor
+      @submit.prevent="save"
+    >
+      <div
+        :if="saveError()"
+        role="alert"
+        class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+      >{{ saveError() }}</div>
       <ModelFieldInputs
         :fields="editor()?.panel.fields ?? []"
         :slug="editor()?.panel.slug ?? ''"
@@ -259,8 +295,17 @@ function add(panel: ModelRelatedPanel): void {
 
     <template #footer>
       <div class="flex gap-2 items-center justify-end w-full">
-        <Button variant="secondary" :disabled="saving()" @click="closeEditor">Cancel</Button>
-        <Button variant="primary" type="submit" form="related-row-form" :loading="saving()">{{ editor()?.id === null ? 'Add' : 'Save changes' }}</Button>
+        <Button
+          variant="secondary"
+          :disabled="saving()"
+          @click="closeEditor"
+        >Cancel</Button>
+        <Button
+          variant="primary"
+          type="submit"
+          form="related-row-form"
+          :loading="saving()"
+        >{{ editor()?.id === null ? 'Add' : 'Save changes' }}</Button>
       </div>
     </template>
   </Modal>

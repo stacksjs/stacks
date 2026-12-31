@@ -57,35 +57,78 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="review-form" @submit.prevent="submit">
-        <ul :if="errorMessages().length > 0" role="alert" class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-          <li :for="message in errorMessages()" :key="message">{{ message }}</li>
-        </ul>
+  <form
+    id="review-form"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="message in errorMessages()"
+        :key="message"
+      >{{ message }}</li>
+    </ul>
 
-        <div class="space-y-4">
-          <div>
-            <Input v-model:value="reviewTitle" label="Title" :maxLength="100" :required="true" />
-          </div>
-          <div>
-            <Textarea v-model:value="content" label="Review" :rows="6" :maxLength="2000" :required="true" />
-          </div>
-          <div>
-            <Select v-model:value="rating" label="Rating" placeholder="" :options="[{ value: '5', label: '5 stars' }, { value: '4', label: '4 stars' }, { value: '3', label: '3 stars' }, { value: '2', label: '2 stars' }, { value: '1', label: '1 star' }, { value: '', label: 'No rating' }]" />
-          </div>
-          <div class="grid gap-3 grid-cols-1 sm:grid-cols-2">
-            <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
-              <Toggle v-model:checked="approved" label="Approved" labelPosition="left" />
-            </div>
-            <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
-              <Toggle v-model:checked="featured" label="Featured" labelPosition="left" />
-            </div>
-          </div>
+    <div class="space-y-4">
+      <div>
+        <Input
+          v-model:value="reviewTitle"
+          label="Title"
+          :maxLength="100"
+          :required="true"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="content"
+          label="Review"
+          :rows="6"
+          :maxLength="2000"
+          :required="true"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="rating"
+          label="Rating"
+          placeholder=""
+          :options="[{ value: '5', label: '5 stars' }, { value: '4', label: '4 stars' }, { value: '3', label: '3 stars' }, { value: '2', label: '2 stars' }, { value: '1', label: '1 star' }, { value: '', label: 'No rating' }]"
+        />
+      </div>
+      <div class="grid gap-3 grid-cols-1 sm:grid-cols-2">
+        <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <Toggle
+            v-model:checked="approved"
+            label="Approved"
+            labelPosition="left"
+          />
         </div>
-    </form>
+        <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <Toggle
+            v-model:checked="featured"
+            label="Featured"
+            labelPosition="left"
+          />
+        </div>
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="review-form" :loading="busy()" :disabled="!reviewTitle().trim() || !content().trim()">Save review</Button>
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="review-form"
+        :loading="busy()"
+        :disabled="!reviewTitle().trim() || !content().trim()"
+      >Save review</Button>
     </div>
   </template>
 </Modal>

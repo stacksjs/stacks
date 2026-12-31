@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 /**
@@ -12,7 +13,7 @@ import { resolve } from 'node:path'
  * the settings page edits, so the two always agree.
  */
 const appearancePath = resolve('storage/framework/defaults/views/dashboard/composables/useAppearance.ts')
-const layout = readFileSync(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
+const layout = dashboardSource(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
 const switchFile = resolve('storage/framework/defaults/resources/components/Dashboard/DashboardColorModeSwitch.stx')
 
 /** A region of the layout with its project-mode-only blocks taken out. */
@@ -43,6 +44,7 @@ afterAll(async () => {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor)
     else Reflect.deleteProperty(globalThis, name)
   }
+
   await win.happyDOM.abort()
 })
 
@@ -97,7 +99,7 @@ describe('the switch', () => {
 
   test('is a labelled toggle button that reports whether dark is on', () => {
     expect(existsSync(switchFile)).toBe(true)
-    const switchSource = readFileSync(switchFile, 'utf8')
+    const switchSource = dashboardSource(switchFile, 'utf8')
     expect(switchSource).toContain('aria-label="Dark mode"')
     expect(switchSource).toMatch(/:aria-pressed="String\(appearance\.isDark\(\)\)"/)
     expect(switchSource).toContain('@click="appearance.toggleColorMode()"')
@@ -112,6 +114,7 @@ describe('dashboard motion preference', () => {
     const saved = () => JSON.parse(win.localStorage.getItem(APPEARANCE_STORAGE_KEY)).animation
 
     expect(appearance.animation()).toBe('natural')
+
     for (const mode of ['snappy', 'off'] as const) {
       appearance.setAnimation(mode)
       expect(appearance.animation()).toBe(mode)

@@ -79,6 +79,7 @@ const matrixRows = [
 const total = comparisons.length
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -261,10 +262,7 @@ const total = comparisons.length
           aria-labelledby="fair-heading"
         >
           <div class="rise signup-panel">
-            <div
-              class="section-head"
-              style="margin-bottom: 0"
-            >
+            <div class="section-head">
               <h2
                 id="fair-heading"
                 class="section-title"

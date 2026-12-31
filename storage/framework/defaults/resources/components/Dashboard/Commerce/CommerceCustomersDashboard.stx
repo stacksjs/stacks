@@ -4,7 +4,7 @@ import type {
   CommerceCustomerRecord,
   CommerceCustomerSummary,
 } from '../../../../app/Actions/Dashboard/Commerce/commerce-customer-records'
-import { DashboardApiError, dashboardApi, dashboardDownload } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError, dashboardDownload } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 import { formatCurrency } from '@stacksjs/commerce/money'
@@ -226,33 +226,115 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Customers" description="Your customers, how to reach them, and what they have spent.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadCustomers()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button variant="secondary" :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add customer</Button>
+  <PageHeader
+    title="Customers"
+    description="Your customers, how to reach them, and what they have spent."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadCustomers()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      variant="secondary"
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+  <Button @click="openAdd()"><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Add customer</Button>
   </div>
-  </PageHeader>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadCustomers()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadCustomers()"
+/>
 
-  <MetricCards label="Customer metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="Customer metrics"
+  columns="grid-cols-2 lg:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search names, email, or phone" ariaLabel="Search customers" /></div>
-      <Select v-model:value="statusFilter" ariaLabel="Customer status" placeholder="" :options="[{ value: 'all', label: 'Any status' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort customers" placeholder="" :options="[{ value: 'name', label: 'Name' }, { value: 'spend-high', label: 'Highest spend' }, { value: 'recent-order', label: 'Most recent order' }, { value: 'newest', label: 'Newest record' }]" />
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search names, email, or phone"
+        ariaLabel="Search customers"
+      />
     </div>
+    <Select
+      v-model:value="statusFilter"
+      ariaLabel="Customer status"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any status' }, { value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }]"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort customers"
+      placeholder=""
+      :options="[{ value: 'name', label: 'Name' }, { value: 'spend-high', label: 'Highest spend' }, { value: 'recent-order', label: 'Most recent order' }, { value: 'newest', label: 'Newest record' }]"
+    />
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+  </div>
 
-    <CommerceCustomersTable :sort-reset-key="sort()" :records="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" :currency="currency()" @view="openDetails" @edit="openEdit" @delete="openDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+  <CommerceCustomersTable
+    :sort-reset-key="sort()"
+    :records="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    :currency="currency()"
+    @view="openDetails"
+    @edit="openEdit"
+    @delete="openDelete"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<CommerceCustomerDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :currency="currency()" :busy="saving()" :errors="validationErrors()" @submit="saveCustomer" @close="closeDialog()" />
-<CommerceCustomerDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" :currency="currency()" @edit="openEdit" @delete="openDelete" @close="closeDetails()" />
-<CommerceCustomerDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteCustomer()" @close="closeDelete()" />
+<CommerceCustomerDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :currency="currency()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveCustomer"
+  @close="closeDialog()"
+/>
+<CommerceCustomerDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  :currency="currency()"
+  @edit="openEdit"
+  @delete="openDelete"
+  @close="closeDetails()"
+/>
+<CommerceCustomerDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteCustomer()"
+  @close="closeDelete()"
+/>

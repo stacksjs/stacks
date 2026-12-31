@@ -42,30 +42,85 @@ async function erase(usingPasskey = false): Promise<void> {
 }
 </script>
 
-<section class="p-6 space-y-4 max-w-lg" aria-labelledby="delete-account-title">
-  <h2 id="delete-account-title" class="font-semibold text-lg">Delete account</h2>
-  <p class="text-sm" :if="authStore.loaded() && authStore.userId() === null">Sign in to manage your account.</p>
-  <form :if="authStore.userId() !== null" @submit.prevent="erase()" class="space-y-4">
+<section
+  class="p-6 space-y-4 max-w-lg"
+  aria-labelledby="delete-account-title"
+>
+  <h2
+    id="delete-account-title"
+    class="font-semibold text-lg"
+  >Delete account</h2>
+  <p
+    class="text-sm"
+    :if="authStore.loaded() && authStore.userId() === null"
+  >Sign in to manage your account.</p>
+  <form
+    :if="authStore.userId() !== null"
+    @submit.prevent="erase()"
+    class="space-y-4"
+  >
     <p class="text-sm">This permanently closes your account and signs you out on every device.</p>
     <div class="space-y-2">
-      <label for="close-account-password" class="block font-medium text-sm">Current password</label>
-      <input id="close-account-password" type="password" name="password" autocomplete="current-password" :value="password()" @input="password.set($event.target.value)" class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600" />
+      <label
+        for="close-account-password"
+        class="block font-medium text-sm"
+      >Current password</label>
+      <input
+        id="close-account-password"
+        type="password"
+        name="password"
+        autocomplete="current-password"
+        :value="password()"
+        @input="password.set($event.target.value)"
+        class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600"
+      />
     </div>
     <div class="space-y-2">
-      <label for="close-account-code" class="block font-medium text-sm">Authenticator or recovery code</label>
-      <input id="close-account-code" type="text" name="code" autocomplete="one-time-code" :value="code()" @input="code.set($event.target.value)" class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600" />
+      <label
+        for="close-account-code"
+        class="block font-medium text-sm"
+      >Authenticator or recovery code</label>
+      <input
+        id="close-account-code"
+        type="text"
+        name="code"
+        autocomplete="one-time-code"
+        :value="code()"
+        @input="code.set($event.target.value)"
+        class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600"
+      />
       <p class="text-sm">Use a code or a passkey if your account has no password.</p>
     </div>
     <label class="flex gap-2 items-center text-sm cursor-pointer">
-      <input type="checkbox" :checked="confirmed()" class="cursor-pointer disabled:cursor-not-allowed" @change="confirmed.set($event.target.checked)" />
+      <input
+        type="checkbox"
+        :checked="confirmed()"
+        class="cursor-pointer disabled:cursor-not-allowed"
+        @change="confirmed.set($event.target.checked)"
+      />
       I understand that account deletion is permanent.
     </label>
-    <p :if="error()" :text="error()" role="alert" class="text-red-700 text-sm dark:text-red-300"></p>
+    <p
+      :if="error()"
+      :text="error()"
+      role="alert"
+      class="text-red-700 text-sm dark:text-red-300"
+    ></p>
     <div class="flex flex-wrap gap-3 items-center">
-      <Button variant="danger" type="submit" :loading="busy()" :disabled="busy() || !confirmed() || (!password() && !code().trim())">
+      <Button
+        variant="danger"
+        type="submit"
+        :loading="busy()"
+        :disabled="busy() || !confirmed() || (!password() && !code().trim())"
+      >
         <span :text="busy() ? 'Deleting…' : 'Delete account'">Delete account</span>
       </Button>
-      <Button :if="passkeys()" variant="outline" :disabled="busy() || !confirmed()" @click="erase(true)">Delete with passkey</Button>
+      <Button
+        :if="passkeys()"
+        variant="outline"
+        :disabled="busy() || !confirmed()"
+        @click="erase(true)"
+      >Delete with passkey</Button>
     </div>
   </form>
 </section>

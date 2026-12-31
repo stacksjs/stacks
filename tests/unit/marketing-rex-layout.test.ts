@@ -239,7 +239,7 @@ describe('Rex-style home scene data and template contracts', () => {
   })
 
   test('themeBootScript toggles home nav visibility via IntersectionObserver', () => {
-    const body = themeBootScript.slice('<script>'.length, -'</script>'.length)
+    const body = themeBootScript.slice('<script stx-inline>'.length, -'</script>'.length)
     const attributes: Record<string, string> = {}
     let observerCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | undefined
     const heroNode = { nodeName: 'SECTION' }

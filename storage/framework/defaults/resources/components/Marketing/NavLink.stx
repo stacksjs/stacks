@@ -5,9 +5,10 @@ interface NavLinkProps {
 
 const { href = '' } = defineProps<NavLinkProps>()
 </script>
+
 <a
   href="{{ href }}"
-  class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/80 rounded-lg transition-colors duration-150 ease-in-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+  class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 active:bg-slate-200/80 hover:bg-slate-100 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none duration-150 ease-in-out transition-colors motion-reduce:transition-none"
 >
   <slot />
 </a>

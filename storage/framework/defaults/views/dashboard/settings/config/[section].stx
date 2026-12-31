@@ -12,11 +12,11 @@ if (!knownConfigPane && typeof setResponseStatus === 'function')
 </script>
 
 @section('content')
-@title(settingsTitle)
+  @title(settingsTitle)
 
-@if(knownConfigPane)
-  <SettingsDashboard :section="configPane" />
-@else
-  <p class="p-4 text-sm">This configuration section could not be found.</p>
-@endif
+  @if(knownConfigPane)
+    <SettingsDashboard :section="configPane" />
+  @else
+    <p class="p-4 text-sm">This configuration section could not be found.</p>
+  @endif
 @endsection

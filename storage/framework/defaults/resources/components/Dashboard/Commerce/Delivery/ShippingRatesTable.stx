@@ -63,9 +63,9 @@ function handleRowAction(payload: { action: string, row: ShippingRateRow }): voi
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box.
-  Table pages the whole filtered list the parent passes, and stays mounted
-  while it loads.
+No `searchable` or `filterable`: the parent dashboard owns the search box.
+Table pages the whole filtered list the parent passes, and stays mounted
+while it loads.
 --}}
 <Table
   :framed="false"
@@ -82,7 +82,15 @@ function handleRowAction(payload: { action: string, row: ShippingRateRow }): voi
   @row-action="handleRowAction"
 >
   <template #cell="{ row, column }">
-    <span :if="column.key === 'weight_from'" class="tabular-nums whitespace-nowrap" x-text="row.fromLabel"></span>
-    <span :if="column.key === 'weight_to'" class="tabular-nums whitespace-nowrap" x-text="row.toLabel"></span>
+    <span
+      :if="column.key === 'weight_from'"
+      class="tabular-nums whitespace-nowrap"
+      x-text="row.fromLabel"
+    ></span>
+    <span
+      :if="column.key === 'weight_to'"
+      class="tabular-nums whitespace-nowrap"
+      x-text="row.toLabel"
+    ></span>
   </template>
 </Table>

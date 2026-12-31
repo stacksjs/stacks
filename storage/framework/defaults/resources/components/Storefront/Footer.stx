@@ -36,7 +36,10 @@ const {
 <footer class="mt-24 bg-stone-100 border-stone-200 border-t">
   <div class="grid gap-8 grid-cols-2 md:gap-12 md:grid-cols-4 mx-auto px-6 py-14 max-w-6xl text-sm">
     <div class="col-span-2 md:col-span-1">
-      <a href="/" class="inline-flex gap-2 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-100 focus-visible:ring-stone-900 group">
+      <a
+        href="/"
+        class="inline-flex gap-2 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-100 focus-visible:ring-stone-900 group"
+      >
         <span class="inline-flex items-center justify-center h-9 w-9 font-bold text-sm text-stone-50 bg-stone-900 rounded-full transition-transform group-hover:scale-105">{{ brandMark }}</span>
         <span class="font-bold text-base text-stone-900 tracking-tight">{{ brandName }}</span>
       </a>
@@ -50,7 +53,7 @@ const {
             <li>
               <a
                 href="{{ link.href }}"
-                class="underline-offset-4 focus-visible:text-stone-900 focus-visible:underline hover:text-stone-900 hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 transition-colors duration-150 ease-in-out motion-reduce:transition-none"
+                class="underline-offset-4 focus-visible:text-stone-900 focus-visible:underline hover:text-stone-900 hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 duration-150 ease-in-out transition-colors motion-reduce:transition-none"
               >{{ link.label }}</a>
             </li>
           @endforeach

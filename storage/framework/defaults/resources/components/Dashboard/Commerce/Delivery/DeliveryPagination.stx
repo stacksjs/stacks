@@ -87,7 +87,10 @@ function emitPage(page: number | string): void {
       results
     </p>
 
-    <nav class="flex gap-1 items-center" aria-label="Pagination">
+    <nav
+      class="flex gap-1 items-center"
+      aria-label="Pagination"
+    >
       <Button
         variant="secondary"
         iconOnly
@@ -95,10 +98,17 @@ function emitPage(page: number | string): void {
         :disabled="currentPage() <= 1"
         ariaLabel="Previous page"
       >
-        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-arrow-left-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-5 w-5 i-hugeicons-arrow-left-01"
+        ></span>
       </Button>
 
-      <div :for="page in displayedPages()" :key="page" class="contents">
+      <div
+        :for="page in displayedPages()"
+        :key="page"
+        class="contents"
+      >
         <Button
           :if="typeof page === 'number' && isCurrent(page)"
           ariaCurrent="page"
@@ -129,7 +139,10 @@ function emitPage(page: number | string): void {
         :disabled="currentPage() >= totalPages()"
         ariaLabel="Next page"
       >
-        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-arrow-right-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-5 w-5 i-hugeicons-arrow-right-01"
+        ></span>
       </Button>
     </nav>
   </div>

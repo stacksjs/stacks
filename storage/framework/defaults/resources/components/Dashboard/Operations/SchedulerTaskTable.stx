@@ -32,9 +32,9 @@ const rows = derived(() => (tasks() as SchedulerTask[]).map(task => ({
 </script>
 
 {{--
-  The actions are a slot rather than declared row actions: they are text
-  buttons whose disabled and loading state depends on which request is in
-  flight, not icons.
+The actions are a slot rather than declared row actions: they are text
+buttons whose disabled and loading state depends on which request is in
+flight, not icons.
 --}}
 <Table
   :columns="COLUMNS"
@@ -57,7 +57,7 @@ const rows = derived(() => (tasks() as SchedulerTask[]).map(task => ({
         Run now
       </Button>
       {{-- Two buttons rather than one with a computed label: the label is
-           the Button's slot content, which a binding on Button cannot set. --}}
+      the Button's slot content, which a binding on Button cannot set. --}}
       <template :if="row.enabled">
         <Button
           size="sm"

@@ -96,61 +96,165 @@ onMount(async () => {
 })
 </script>
 
-<div class="grid min-h-[100dvh] dashboard-onboarding" data-dashboard-onboarding :data-onboarding-step="step().id">
-  <section class="flex flex-col justify-center onboarding-content" aria-labelledby="onboarding-title">
-    <img class="onboarding-icon" src="/__deps/dashboard-app-icon.png" alt="" width="72" height="72" />
-    <h1 id="onboarding-title" ref="onboardingHeading" tabindex="-1" class="onboarding-title">
+<div
+  class="grid min-h-[100dvh] dashboard-onboarding"
+  data-dashboard-onboarding
+  :data-onboarding-step="step().id"
+>
+  <section
+    class="flex flex-col justify-center onboarding-content"
+    aria-labelledby="onboarding-title"
+  >
+    <img
+      class="onboarding-icon"
+      src="/__deps/dashboard-app-icon.png"
+      alt=""
+      width="72"
+      height="72"
+    />
+    <h1
+      id="onboarding-title"
+      ref="onboardingHeading"
+      tabindex="-1"
+      class="onboarding-title"
+    >
       <span :text="title()">Welcome to your dashboard</span>
-      <span :if="finished() || step().id === 'welcome'" class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
+      <span
+        :if="finished() || step().id === 'welcome'"
+        class="onboarding-title-secondary"
+        :text="finished() ? 'Make it yours' : 'Your app at a glance'"
+      >Your app at a glance</span>
     </h1>
-    <div :if="step().id === 'welcome'" class="onboarding-step">
+    <div
+      :if="step().id === 'welcome'"
+      class="onboarding-step"
+    >
       <p>See how your app is running, manage its content and data, and change its settings here.</p>
     </div>
-    <div :if="step().id === 'theme'" class="onboarding-step onboarding-step-theme">
+    <div
+      :if="step().id === 'theme'"
+      class="onboarding-step onboarding-step-theme"
+    >
       <DashboardOnboardingTheme />
     </div>
-    <div :if="step().id === 'your-app'" class="onboarding-step onboarding-step-app">
+    <div
+      :if="step().id === 'your-app'"
+      class="onboarding-step onboarding-step-app"
+    >
       <DashboardOnboardingApp />
     </div>
-    <div :if="step().id === 'devices' && devices()?.mode === 'local'" class="onboarding-step">
+    <div
+      :if="step().id === 'devices' && devices()?.mode === 'local'"
+      class="onboarding-step"
+    >
       <dl class="grid gap-5">
         <div>
           <dt class="font-semibold">Desktop window</dt>
-          <dd><p>Open the admin panel in its own window and switch to it from your Dock.</p><code>buddy dev:admin</code></dd>
+          <dd>
+            <p>Open the admin panel in its own window and switch to it from your Dock.</p>
+            <code>buddy dev:admin</code>
+          </dd>
         </div>
         <div>
           <dt class="font-semibold">Menu bar</dt>
-          <dd><p>Keep the admin panel within reach from the menu bar.</p><code>buddy dev:tray</code></dd>
+          <dd>
+            <p>Keep the admin panel within reach from the menu bar.</p>
+            <code>buddy dev:tray</code>
+          </dd>
         </div>
       </dl>
     </div>
-    <div :if="step().id === 'devices' && deployedDevices()" class="onboarding-step">
+    <div
+      :if="step().id === 'devices' && deployedDevices()"
+      class="onboarding-step"
+    >
       <p>Scan this code with your phone or tablet and sign in as you would in any browser.</p>
-      <img class="mt-4 rounded-lg" :src="deployedDevices()?.qr" alt="QR code for the dashboard URL" width="208" height="208" />
-      <a class="block mt-3 break-all underline" :href="deployedDevices()?.url" :text="deployedDevices()?.url"></a>
+      <img
+        class="mt-4 rounded-lg"
+        :src="deployedDevices()?.qr"
+        alt="QR code for the dashboard URL"
+        width="208"
+        height="208"
+      />
+      <a
+        class="block mt-3 break-all underline"
+        :href="deployedDevices()?.url"
+        :text="deployedDevices()?.url"
+      ></a>
     </div>
-    <div :if="finished()" class="onboarding-step">
+    <div
+      :if="finished()"
+      class="onboarding-step"
+    >
       <p>Use these shortcuts to get around the dashboard.</p>
       <dl class="onboarding-shortcuts">
-        <div :for="shortcut in DASHBOARD_ONBOARDING_SHORTCUTS" :key="shortcut.label">
+        <div
+          :for="shortcut in DASHBOARD_ONBOARDING_SHORTCUTS"
+          :key="shortcut.label"
+        >
           <dt :text="shortcut.description"></dt>
-          <dd><kbd :text="shortcut.label"></kbd></dd>
+          <dd>
+            <kbd :text="shortcut.label"></kbd>
+          </dd>
         </div>
       </dl>
     </div>
     <div class="flex flex-wrap gap-3 items-center onboarding-actions">
-      <button type="button" class="onboarding-primary" :disabled="leaving() || loading()" @click="forward" :text="finished() ? 'Open dashboard' : 'Continue'">Continue</button>
-      <button :if="current() > 0" type="button" class="onboarding-secondary" :disabled="leaving()" @click="back">Back</button>
-      <button type="button" class="onboarding-secondary" :disabled="leaving()" @click="exit('skipped')">Skip</button>
+      <button
+        type="button"
+        class="onboarding-primary"
+        :disabled="leaving() || loading()"
+        @click="forward"
+        :text="finished() ? 'Open dashboard' : 'Continue'"
+      >Continue</button>
+      <button
+        :if="current() > 0"
+        type="button"
+        class="onboarding-secondary"
+        :disabled="leaving()"
+        @click="back"
+      >Back</button>
+      <button
+        type="button"
+        class="onboarding-secondary"
+        :disabled="leaving()"
+        @click="exit('skipped')"
+      >Skip</button>
     </div>
-    <ol class="flex gap-2 onboarding-steps" aria-label="Onboarding progress">
-      <li :for="(item, index) in steps()" :key="item.id" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
+    <ol
+      class="flex gap-2 onboarding-steps"
+      aria-label="Onboarding progress"
+    >
+      <li
+        :for="(item, index) in steps()"
+        :key="item.id"
+        :aria-current="current() === index ? 'step' : null"
+      >
+        <span
+          class="sr-only"
+          :text="item.title"
+        ></span>
+      </li>
     </ol>
-    <p class="sr-only" role="status" data-onboarding-progress :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
+    <p
+      class="sr-only"
+      role="status"
+      data-onboarding-progress
+      :text="`${step().title}, step ${current() + 1} of ${steps().length}`"
+    ></p>
   </section>
-  <div :if="wide()" class="onboarding-preview" aria-hidden="true" inert>
+  <div
+    :if="wide()"
+    class="onboarding-preview"
+    aria-hidden="true"
+    inert
+  >
     <div class="onboarding-preview-window">
-      <iframe title="Live dashboard preview" src="/?dashboard-preview=1" tabindex="-1"></iframe>
+      <iframe
+        title="Live dashboard preview"
+        src="/?dashboard-preview=1"
+        tabindex="-1"
+      ></iframe>
     </div>
   </div>
 </div>

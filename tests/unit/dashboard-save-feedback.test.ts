@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 /**
@@ -11,14 +11,14 @@ import { resolve } from 'node:path'
  * below the sticky workspace bar so its controls stay accessible. On a phone
  * the top right is the page title, so there they stack along the bottom.
  */
-const layout = readFileSync(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
-const edit = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx'), 'utf8')
+const layout = dashboardSource(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
+const edit = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx'), 'utf8')
 
 describe('feedback after Save changes', () => {
   test('the dashboard\'s toasts stack in the top right on a desktop', () => {
     // The host is what is placed. Inside it the toasts are two lists, one
     // announced at once (errors and warnings) and one when the reader is idle.
-    const host = layout.match(/<div ref="dashboardToastHost"[^>]*\bclass="([^"]*)"[^>]*>([\s\S]*?)\n<\/div>/)
+    const host = layout.match(/<div ref="dashboardToastHost"[^>]*\bclass="([^"]*)"[^>]*>([\s\S]*?)\n  <\/div>/)
     expect(host).not.toBeNull()
     const classes = host![1]!.split(/\s+/)
     expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4']))
@@ -34,7 +34,7 @@ describe('feedback after Save changes', () => {
   })
 
   test('on a phone they stack along the bottom, off the page title and a dialog\'s buttons', () => {
-    const theme = readFileSync(resolve('storage/framework/defaults/styles/dashboard-theme.css'), 'utf8')
+    const theme = dashboardSource(resolve('storage/framework/defaults/styles/dashboard-theme.css'), 'utf8')
     // The layout attribute outranks the host's own `inset-auto`, which reset `bottom` when it was left out.
     const phone = theme.match(/@media \(max-width: 1023px\) \{\s*html\[data-dashboard-layout\] \[data-dashboard-toasts\] \{([^}]*)\}\s*html\[data-dashboard-layout\]:has\(dialog\[open\]\) \[data-dashboard-toasts\] \{([^}]*)\}/)
     expect(layout).toContain('popover="manual" data-dashboard-toasts')

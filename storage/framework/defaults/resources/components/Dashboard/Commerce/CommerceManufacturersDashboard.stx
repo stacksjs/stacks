@@ -1,7 +1,7 @@
 @import('../UI/Button', '../UI/Select')
 <script client>
 import type { ManufacturerRecord, ManufacturerSummary } from '../../../../app/Actions/Dashboard/Commerce/manufacturer-records'
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 import { pushToast } from '../../../../functions/toasts'
 
 interface ManufacturerIndexResponse {
@@ -178,39 +178,89 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Manufacturers" description="The companies that make your products.">
-  <div class="flex gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadManufacturers">
-      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-    <Button @click="openAdd()">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
-      Add manufacturer
-    </Button>
-  </div>
+  <PageHeader
+    title="Manufacturers"
+    description="The companies that make your products."
+  >
+    <div class="flex gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadManufacturers"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
+        Refresh
+      </Button>
+      <Button @click="openAdd()">
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-add-01"
+        ></span>
+        Add manufacturer
+      </Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadManufacturers()" />
+  <ErrorBanner
+    :message="loadError()"
+    @retry="loadManufacturers()"
+  />
 
-  <MetricCards label="Manufacturer metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+  <MetricCards
+    label="Manufacturer metrics"
+    columns="grid-cols-2 lg:grid-cols-4"
+    :items="metricCards()"
+  />
 
   <section class="flex flex-col gap-3">
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search manufacturers" ariaLabel="Search manufacturers" /></div>
-      <Select v-model:value="featuredFilter" ariaLabel="Featured state" placeholder="" :options="[{ value: 'all', label: 'All manufacturers' }, { value: 'featured', label: 'Featured only' }, { value: 'not-featured', label: 'Not featured' }]" />
-      <Select v-model:value="countryFilter" ariaLabel="Country" placeholder="" :options="[{ value: 'all', label: 'All countries' }, ...countries().map(country => ({ value: country, label: country }))]" />
+      <div class="sm:col-span-2">
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search manufacturers"
+          ariaLabel="Search manufacturers"
+        />
+      </div>
+      <Select
+        v-model:value="featuredFilter"
+        ariaLabel="Featured state"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All manufacturers' }, { value: 'featured', label: 'Featured only' }, { value: 'not-featured', label: 'Not featured' }]"
+      />
+      <Select
+        v-model:value="countryFilter"
+        ariaLabel="Country"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All countries' }, ...countries().map(country => ({ value: country, label: country }))]"
+      />
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-gray-500 text-sm dark:text-neutral-400">{{ visibleRecords().length }} matching manufacturers</p>
       <label class="flex gap-2 items-center text-gray-500 text-sm dark:text-neutral-400">
         Sort
-        <Select v-model:value="sort" ariaLabel="Sort" size="sm" placeholder="" :options="[{ value: 'name', label: 'Name' }, { value: 'products', label: 'Most products' }, { value: 'country', label: 'Country' }, { value: 'newest', label: 'Newest' }]" />
+        <Select
+          v-model:value="sort"
+          ariaLabel="Sort"
+          size="sm"
+          placeholder=""
+          :options="[{ value: 'name', label: 'Name' }, { value: 'products', label: 'Most products' }, { value: 'country', label: 'Country' }, { value: 'newest', label: 'Newest' }]"
+        />
       </label>
     </div>
 
-    <CommerceManufacturersTable :sort-reset-key="sort()" :page-reset-key="JSON.stringify([search(), featuredFilter(), countryFilter(), sort()])" :records="visibleRecords()" :loading="loading()" @edit="openEdit" @delete="openDelete" />
+    <CommerceManufacturersTable
+      :sort-reset-key="sort()"
+      :page-reset-key="JSON.stringify([search(), featuredFilter(), countryFilter(), sort()])"
+      :records="visibleRecords()"
+      :loading="loading()"
+      @edit="openEdit"
+      @delete="openDelete"
+    />
   </section>
 </div>
 

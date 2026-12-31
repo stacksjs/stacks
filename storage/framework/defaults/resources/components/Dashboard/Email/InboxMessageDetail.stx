@@ -26,28 +26,68 @@ function formatDate(value: string): string {
 
 </script>
 
-<section :if="message()" aria-label="Selected message" class="flex flex-col w-full md:w-3/5">
+<section
+  :if="message()"
+  aria-label="Selected message"
+  class="flex flex-col w-full md:w-3/5"
+>
   <div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-neutral-600">
     <div class="flex gap-2 items-center min-w-0">
-      <Button variant="ghost" iconOnly ariaLabel="Close message" @click="emit('close')">
-        <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-arrow-left-02"></span>
+      <Button
+        variant="ghost"
+        iconOnly
+        ariaLabel="Close message"
+        @click="emit('close')"
+      >
+        <span
+          aria-hidden="true"
+          class="block h-5 w-5 i-hugeicons-arrow-left-02"
+        ></span>
       </Button>
       <h2 class="font-medium text-gray-900 text-lg truncate dark:text-white">{{ message()?.subject }}</h2>
     </div>
     <div class="flex gap-2">
-      <Button variant="ghost" iconOnly :ariaLabel="message()?.read ? 'Mark as unread' : 'Mark as read'" @click="emit('toggle-read')">
-        <span aria-hidden="true" :class="'block h-5 w-5 ' + (message()?.read ? 'i-hugeicons-mail-02' : 'i-hugeicons-mail-open-01')"></span>
+      <Button
+        variant="ghost"
+        iconOnly
+        :ariaLabel="message()?.read ? 'Mark as unread' : 'Mark as read'"
+        @click="emit('toggle-read')"
+      >
+        <span
+          aria-hidden="true"
+          :class="'block h-5 w-5 ' + (message()?.read ? 'i-hugeicons-mail-02' : 'i-hugeicons-mail-open-01')"
+        ></span>
       </Button>
-      <Button variant="ghost" iconOnly ariaLabel="Delete message" @click="emit('request-delete')">
-        <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-delete-02"></span>
+      <Button
+        variant="ghost"
+        iconOnly
+        ariaLabel="Delete message"
+        @click="emit('request-delete')"
+      >
+        <span
+          aria-hidden="true"
+          class="block h-5 w-5 i-hugeicons-delete-02"
+        ></span>
       </Button>
     </div>
   </div>
 
-  <div :if="deletePending()" class="flex gap-3 items-center justify-end px-4 py-2 text-sm bg-red-50 dark:bg-red-950/30 border-b border-red-200 dark:border-red-900">
+  <div
+    :if="deletePending()"
+    class="flex gap-3 items-center justify-end px-4 py-2 text-sm bg-red-50 dark:bg-red-950/30 border-b border-red-200 dark:border-red-900"
+  >
     <span class="mr-auto text-red-800 dark:text-red-200">Permanently delete this email?</span>
-    <Button variant="secondary" size="sm" @click="emit('cancel-delete')">Cancel</Button>
-    <Button variant="danger" size="sm" :loading="deleting()" @click="emit('confirm-delete')">
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="emit('cancel-delete')"
+    >Cancel</Button>
+    <Button
+      variant="danger"
+      size="sm"
+      :loading="deleting()"
+      @click="emit('confirm-delete')"
+    >
       {{ deleting() ? 'Deleting...' : 'Delete' }}
     </Button>
   </div>
@@ -61,7 +101,10 @@ function formatDate(value: string): string {
           <p class="text-gray-500 text-xs truncate dark:text-neutral-400">{{ message()?.email }}</p>
         </div>
       </div>
-      <time class="ml-4 text-gray-500 text-xs whitespace-nowrap dark:text-neutral-400" :datetime="message()?.date || ''">{{ formatDate(message()?.date || '') }}</time>
+      <time
+        class="ml-4 text-gray-500 text-xs whitespace-nowrap dark:text-neutral-400"
+        :datetime="message()?.date || ''"
+      >{{ formatDate(message()?.date || '') }}</time>
     </div>
   </div>
 
@@ -79,10 +122,24 @@ function formatDate(value: string): string {
   </div>
 
   <div class="p-4 border-gray-200 border-t dark:border-neutral-600">
-    <label for="inbox-reply" class="sr-only">Reply</label>
-    <textarea id="inbox-reply" x-model="replyText" placeholder="Reply..." class="block p-3 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:outline-none focus:ring-1 focus:ring-blue-500" rows="3" @input="emit('update:reply', $event.target.value)"></textarea>
+    <label
+      for="inbox-reply"
+      class="sr-only"
+    >Reply</label>
+    <textarea
+      id="inbox-reply"
+      x-model="replyText"
+      placeholder="Reply..."
+      class="block p-3 w-full text-gray-900 text-sm dark:text-white bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:outline-none focus:ring-1 focus:ring-blue-500"
+      rows="3"
+      @input="emit('update:reply', $event.target.value)"
+    ></textarea>
     <div class="flex justify-end mt-2">
-      <Button :disabled="!canSendReply()" :loading="replying()" @click="emit('reply')">
+      <Button
+        :disabled="!canSendReply()"
+        :loading="replying()"
+        @click="emit('reply')"
+      >
         {{ replying() ? 'Sending...' : 'Send reply' }}
       </Button>
     </div>

@@ -14,7 +14,7 @@ defineClientPayload({ ssrAuth })
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import { authMessage } from '../../../../functions/auth-i18n'
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { authStore } from '../../../../views/dashboard/stores/auth'
 
@@ -242,35 +242,79 @@ onMount(() => {
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">{{ ssrAuth.accessTokens.title }}</h1>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.accessTokens.subtitle }}</p>
     </div>
-    <Button :if="!loading() && !authenticationRequired()" @click="openCreate">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-key-02"></span>
+    <Button
+      :if="!loading() && !authenticationRequired()"
+      @click="openCreate"
+    >
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-key-02"
+      ></span>
       {{ ssrAuth.accessTokens.createButton }}
     </Button>
-    <Button :if="!loading() && authenticationRequired()" tag="a" href="{{ ssrLoginRedirectHref }}">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
+    <Button
+      :if="!loading() && authenticationRequired()"
+      tag="a"
+      href="{{ ssrLoginRedirectHref }}"
+    >
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-login-03"
+      ></span>
       {{ ssrAuth.common.signIn }}
     </Button>
   </header>
 
-  <div :if="!loading() && !authenticationRequired()" class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-    <StatsCard title="{{ ssrAuth.accessTokens.totalTokens }}" icon="i-hugeicons-key-01" iconBg="primary">
+  <div
+    :if="!loading() && !authenticationRequired()"
+    class="grid gap-4 grid-cols-1 sm:grid-cols-3"
+  >
+    <StatsCard
+      title="{{ ssrAuth.accessTokens.totalTokens }}"
+      icon="i-hugeicons-key-01"
+      iconBg="primary"
+    >
       <template #value>{{ tokens().length }}</template>
     </StatsCard>
-    <StatsCard title="{{ ssrAuth.accessTokens.active }}" icon="i-hugeicons-checkmark-circle-02" iconBg="success">
+    <StatsCard
+      title="{{ ssrAuth.accessTokens.active }}"
+      icon="i-hugeicons-checkmark-circle-02"
+      iconBg="success"
+    >
       <template #value>{{ activeCount() }}</template>
     </StatsCard>
-    <StatsCard title="{{ ssrAuth.accessTokens.expired }}" icon="i-hugeicons-clock-01" iconBg="warning">
+    <StatsCard
+      title="{{ ssrAuth.accessTokens.expired }}"
+      icon="i-hugeicons-clock-01"
+      iconBg="warning"
+    >
       <template #value>{{ expiredCount() }}</template>
     </StatsCard>
   </div>
 
-  <div :if="loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadTokens">{{ ssrAuth.common.tryAgain }}</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadTokens"
+    >{{ ssrAuth.common.tryAgain }}</Button>
   </div>
 
-  <div :if="actionError() && !showCreate()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ actionError() }}</div>
-  <div :if="actionMessage() && !showCreate()" role="status" class="px-4 py-3 text-green-700 text-sm dark:text-green-300 bg-green-50 dark:bg-green-950/40 border border-green-200 rounded-lg dark:border-green-900">{{ actionMessage() }}</div>
+  <div
+    :if="actionError() && !showCreate()"
+    role="alert"
+    class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+  >{{ actionError() }}</div>
+  <div
+    :if="actionMessage() && !showCreate()"
+    role="status"
+    class="px-4 py-3 text-green-700 text-sm dark:text-green-300 bg-green-50 dark:bg-green-950/40 border border-green-200 rounded-lg dark:border-green-900"
+  >{{ actionMessage() }}</div>
 
   <Card padding="none">
     <div class="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
@@ -278,13 +322,29 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">{{ ssrAuth.accessTokens.personalTitle }}</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ ssrAuth.accessTokens.personalSubtitle }}</p>
       </div>
-      <Button :if="!authenticationRequired()" variant="secondary" :loading="loading()" @click="loadTokens">
-        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        :if="!authenticationRequired()"
+        variant="secondary"
+        :loading="loading()"
+        @click="loadTokens"
+      >
+        <span
+          :if="!loading()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         {{ ssrAuth.accessTokens.refresh }}
       </Button>
     </div>
 
-    <div :if="loading()"><SkeletonTable label="{{ ssrAuth.accessTokens.loadingLabel }}" :framed="false" :rows="4" :columns="4" /></div>
+    <div :if="loading()">
+      <SkeletonTable
+        label="{{ ssrAuth.accessTokens.loadingLabel }}"
+        :framed="false"
+        :rows="4"
+        :columns="4"
+      />
+    </div>
 
     <EmptyState
       :if="!loading() && authenticationRequired()"
@@ -293,8 +353,14 @@ onMount(() => {
       description="{{ ssrAuth.accessTokens.signInDescription }}"
     >
       <template #action>
-        <Button tag="a" href="{{ ssrLoginRedirectHref }}">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
+        <Button
+          tag="a"
+          href="{{ ssrLoginRedirectHref }}"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-login-03"
+          ></span>
           {{ ssrAuth.common.signIn }}
         </Button>
       </template>
@@ -308,36 +374,62 @@ onMount(() => {
     >
       <template #action>
         <Button @click="openCreate">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-add-01"
+          ></span>
           {{ ssrAuth.accessTokens.createButton }}
         </Button>
       </template>
     </EmptyState>
 
     {{--
-      The page keeps its loading, sign-in and empty states; the table brings
-      sorting and paging. Scopes are slotted for their pills and expiry for
-      "Never", so it sorts on the date itself.
+    The page keeps its loading, sign-in and empty states; the table brings
+    sorting and paging. Scopes are slotted for their pills and expiry for
+    "Never", so it sorts on the date itself.
     --}}
     <div :if="!loading() && !authenticationRequired() && tokens().length > 0">
-      <Table :columns="TOKEN_COLUMNS" :data="tokenRows()" paginated :page-size="25" :framed="false">
+      <Table
+        :columns="TOKEN_COLUMNS"
+        :data="tokenRows()"
+        paginated
+        :page-size="25"
+        :framed="false"
+      >
         <template #cell="{ row, column }">
           <template :if="column.key === 'scopesLabel'">
             <div class="flex flex-wrap gap-1">
-              <span :for="scope in row.scopes" :key="scope" class="inline-flex px-2 py-0.5 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded" x-text="scope"></span>
+              <span
+                :for="scope in row.scopes"
+                :key="scope"
+                class="inline-flex px-2 py-0.5 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded"
+                x-text="scope"
+              ></span>
             </div>
           </template>
           <template :else>
-            <span class="text-neutral-500 text-xs whitespace-nowrap dark:text-neutral-400" x-text="row.expiresLabel"></span>
+            <span
+              class="text-neutral-500 text-xs whitespace-nowrap dark:text-neutral-400"
+              x-text="row.expiresLabel"
+            ></span>
           </template>
         </template>
         <template #actions="{ row }">
           <div class="text-right whitespace-nowrap">
             <template :if="revoking() === row.id">
-              <Button variant="danger" size="sm" loading>{{ ssrAuth.accessTokens.revoking }}</Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading
+              >{{ ssrAuth.accessTokens.revoking }}</Button>
             </template>
             <template :else>
-              <Button variant="danger" size="sm" :ariaLabel="msg('accessTokens.revokeAria', { name: row.name })" @click="confirmingRevoke.set(row.id)">{{ ssrAuth.accessTokens.revoke }}</Button>
+              <Button
+                variant="danger"
+                size="sm"
+                :ariaLabel="msg('accessTokens.revokeAria', { name: row.name })"
+                @click="confirmingRevoke.set(row.id)"
+              >{{ ssrAuth.accessTokens.revoke }}</Button>
             </template>
           </div>
         </template>

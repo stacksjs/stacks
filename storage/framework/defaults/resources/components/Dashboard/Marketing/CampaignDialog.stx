@@ -166,55 +166,170 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="campaign-form" @submit.prevent="submit">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="campaign-form"
+    @submit.prevent="submit"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="sm:col-span-2">
-            <Input v-model:value="name" label="Name" :minLength="3" :maxLength="255" :required="true" autocomplete="off" />
-          </div>
-          <div class="sm:col-span-2">
-            <Textarea v-model:value="descriptionText" label="Description" :rows="2" :maxLength="1000" />
-          </div>
-          <Select v-model:value="type" label="Type" placeholder="" :options="[{ value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }, { value: 'push', label: 'Push' }, { value: 'social', label: 'Social' }, { value: 'multi-channel', label: 'Multi-channel' }]" @change="normalizeType" />
-          <Select v-model:value="status" label="Status" placeholder="" :options="statusOptions()" :disabled="type() === 'email' && (mode() === 'add' || ['scheduled', 'sending', 'sent'].includes(status()))" />
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <Input
+          v-model:value="name"
+          label="Name"
+          :minLength="3"
+          :maxLength="255"
+          :required="true"
+          autocomplete="off"
+        />
+      </div>
+      <div class="sm:col-span-2">
+        <Textarea
+          v-model:value="descriptionText"
+          label="Description"
+          :rows="2"
+          :maxLength="1000"
+        />
+      </div>
+      <Select
+        v-model:value="type"
+        label="Type"
+        placeholder=""
+        :options="[{ value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }, { value: 'push', label: 'Push' }, { value: 'social', label: 'Social' }, { value: 'multi-channel', label: 'Multi-channel' }]"
+        @change="normalizeType"
+      />
+      <Select
+        v-model:value="status"
+        label="Status"
+        placeholder=""
+        :options="statusOptions()"
+        :disabled="type() === 'email' && (mode() === 'add' || ['scheduled', 'sending', 'sent'].includes(status()))"
+      />
 
-          <div :if="type() === 'email'" class="grid gap-4 sm:col-span-2 sm:grid-cols-2 p-4 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
-            <div class="sm:col-span-2">
-              <Select v-model:value="emailListId" label="Email list" :required="true" placeholder="Select a list" :options="lists().map(list => ({ value: list.id, label: list.name + ' - ' + list.activeMembers.toLocaleString() + ' active' }))" />
-            </div>
-            <div class="sm:col-span-2">
-              <Input v-model:value="subject" label="Subject" :maxLength="255" :required="true" />
-            </div>
-            <div class="sm:col-span-2">
-              <Textarea v-model:value="template" label="Template name or raw HTML" :rows="3" :required="true" :monospace="true" />
-            </div>
-            <div class="sm:col-span-2">
-              <Textarea v-model:value="text" label="Plain-text fallback" :rows="3" />
-            </div>
-            <Input v-model:value="fromName" label="From name" :maxLength="100" />
-            <Input v-model:value="fromAddress" label="From address" type="email" :maxLength="255" />
-          </div>
-
-          <div :if="status() === 'scheduled'" class="sm:col-span-2">
-            <Input v-model:value="scheduledAt" label="Scheduled for" type="datetime-local" :required="true" :disabled="type() === 'email'" :hint="type() === 'email' ? 'Email scheduling is managed by the delivery pipeline.' : ''" />
-          </div>
-
-          <Input v-model:value="startDate" label="Starts" type="datetime-local" />
-          <Input v-model:value="endDate" label="Ends" type="datetime-local" />
-          <Input v-model:value="budget" label="Budget" type="number" min="0" :step="moneyInputStep(currency())" inputmode="decimal" :error="budgetError()" />
-          <div class="grid gap-3 grid-cols-[1fr_7rem]">
-            <Input v-model:value="spent" label="Spent" type="number" min="0" :step="moneyInputStep(currency())" inputmode="decimal" :error="spentError()" />
-            <Input v-model:value="currency" label="Currency" :minLength="3" :maxLength="3" :required="true" class="uppercase" :spellcheck="false" />
-          </div>
+      <div
+        :if="type() === 'email'"
+        class="grid gap-4 sm:col-span-2 sm:grid-cols-2 p-4 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
+        <div class="sm:col-span-2">
+          <Select
+            v-model:value="emailListId"
+            label="Email list"
+            :required="true"
+            placeholder="Select a list"
+            :options="lists().map(list => ({ value: list.id, label: list.name + ' - ' + list.activeMembers.toLocaleString() + ' active' }))"
+          />
         </div>
-    </form>
+        <div class="sm:col-span-2">
+          <Input
+            v-model:value="subject"
+            label="Subject"
+            :maxLength="255"
+            :required="true"
+          />
+        </div>
+        <div class="sm:col-span-2">
+          <Textarea
+            v-model:value="template"
+            label="Template name or raw HTML"
+            :rows="3"
+            :required="true"
+            :monospace="true"
+          />
+        </div>
+        <div class="sm:col-span-2">
+          <Textarea
+            v-model:value="text"
+            label="Plain-text fallback"
+            :rows="3"
+          />
+        </div>
+        <Input
+          v-model:value="fromName"
+          label="From name"
+          :maxLength="100"
+        />
+        <Input
+          v-model:value="fromAddress"
+          label="From address"
+          type="email"
+          :maxLength="255"
+        />
+      </div>
+
+      <div
+        :if="status() === 'scheduled'"
+        class="sm:col-span-2"
+      >
+        <Input
+          v-model:value="scheduledAt"
+          label="Scheduled for"
+          type="datetime-local"
+          :required="true"
+          :disabled="type() === 'email'"
+          :hint="type() === 'email' ? 'Email scheduling is managed by the delivery pipeline.' : ''"
+        />
+      </div>
+
+      <Input
+        v-model:value="startDate"
+        label="Starts"
+        type="datetime-local"
+      />
+      <Input
+        v-model:value="endDate"
+        label="Ends"
+        type="datetime-local"
+      />
+      <Input
+        v-model:value="budget"
+        label="Budget"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+        inputmode="decimal"
+        :error="budgetError()"
+      />
+      <div class="grid gap-3 grid-cols-[1fr_7rem]">
+        <Input
+          v-model:value="spent"
+          label="Spent"
+          type="number"
+          min="0"
+          :step="moneyInputStep(currency())"
+          inputmode="decimal"
+          :error="spentError()"
+        />
+        <Input
+          v-model:value="currency"
+          label="Currency"
+          :minLength="3"
+          :maxLength="3"
+          :required="true"
+          class="uppercase"
+          :spellcheck="false"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="campaign-form" :disabled="busy() || !canSubmit()" :loading="busy()">
-          {{ mode() === 'edit' ? 'Save campaign' : 'Add campaign' }}
-        </Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="campaign-form"
+        :disabled="busy() || !canSubmit()"
+        :loading="busy()"
+      >
+        {{ mode() === 'edit' ? 'Save campaign' : 'Add campaign' }}
+      </Button>
     </div>
   </template>
 </Modal>

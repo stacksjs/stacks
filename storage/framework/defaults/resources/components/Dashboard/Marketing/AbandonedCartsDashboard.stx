@@ -159,28 +159,92 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Abandoned Carts" description="The audience that already chose the products. Every other campaign starts by guessing.">
-  <div class="flex gap-2">
-    <Button :loading="loading()" variant="secondary" @click="loadCarts()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button @click="openCompose()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-mail-send-01"></span>New recovery campaign</Button>
-  </div>
+  <PageHeader
+    title="Abandoned Carts"
+    description="The audience that already chose the products. Every other campaign starts by guessing."
+  >
+    <div class="flex gap-2">
+      <Button
+        :loading="loading()"
+        variant="secondary"
+        @click="loadCarts()"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button @click="openCompose()"><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-mail-send-01"
+      ></span>New recovery campaign</Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadCarts()" />
+  <ErrorBanner
+    :message="loadError()"
+    @retry="loadCarts()"
+  />
 
-  <section aria-label="Cart recovery metrics" class="grid gap-3 grid-cols-2 lg:grid-cols-5">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Sitting there</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().open.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Carts abandoned or expired</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Worth</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ money(summary().openValue) }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ money(summary().averageValue) }} average</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Chased</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().contacted.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Written to and still cold</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Recovered</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ money(summary().recoveredValue) }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ summary().recovered.toLocaleString() }} carts checked out after an email</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Recovery rate</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ percentage(summary().recoveryRate) }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Of the carts actually chased</p></article>
+  <section
+    aria-label="Cart recovery metrics"
+    class="grid gap-3 grid-cols-2 lg:grid-cols-5"
+  >
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Sitting there</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().open.toLocaleString() }}</p>
+      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Carts abandoned or expired</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Worth</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ money(summary().openValue) }}</p>
+      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ money(summary().averageValue) }} average</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Chased</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().contacted.toLocaleString() }}</p>
+      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Written to and still cold</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Recovered</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ money(summary().recoveredValue) }}</p>
+      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ summary().recovered.toLocaleString() }} carts checked out after an email</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Recovery rate</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ percentage(summary().recoveryRate) }}</p>
+      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Of the carts actually chased</p>
+    </article>
   </section>
 
-  <section :if="campaigns().length > 0" aria-label="Recovery campaigns" data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    :if="campaigns().length > 0"
+    aria-label="Recovery campaigns"
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Recovery campaigns</h2>
     <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Ordinary campaigns aimed at cold carts. They send, report and are edited on the campaigns screen like any other.</p>
     <ul class="mt-3 divide-gray-200 divide-y dark:divide-neutral-700">
-      <li :for="campaign in campaigns()" :key="campaign.id" class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between py-3">
+      <li
+        :for="campaign in campaigns()"
+        :key="campaign.id"
+        class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between py-3"
+      >
         <div>
           <p class="font-medium text-gray-900 text-sm dark:text-white">{{ campaign.name }}</p>
           <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Carts idle {{ campaign.idleHours }}h or more<span :if="campaign.minimumValue > 0"> · {{ money(campaign.minimumValue) }} and up</span> · {{ campaignTiming(campaign) }}</p>
@@ -195,13 +259,46 @@ onMount(() => {
 
   <section class="flex flex-col gap-3">
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <SearchFilter v-model:searchValue="search" placeholder="Search by customer or product" ariaLabel="Search carts" />
-      <Select v-model:value="stateFilter" ariaLabel="Filter cart state" placeholder="" :options="[{ value: 'open', label: 'Still out there' }, { value: 'cold', label: 'Never chased' }, { value: 'chased', label: 'Already chased' }, { value: 'recovered', label: 'Recovered' }, { value: 'all', label: 'Everything' }]" />
-      <Select v-model:value="idleFilter" ariaLabel="Filter by how long the cart has been idle" placeholder="" :options="[{ value: 'all', label: 'Any age' }, { value: '4', label: 'Idle 4h or more' }, { value: '24', label: 'Idle a day or more' }, { value: '72', label: 'Idle 3 days or more' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort carts" placeholder="" :options="[{ value: 'value', label: 'Highest value' }, { value: 'idle', label: 'Longest idle' }, { value: 'customer', label: 'Customer' }]" />
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search by customer or product"
+        ariaLabel="Search carts"
+      />
+      <Select
+        v-model:value="stateFilter"
+        ariaLabel="Filter cart state"
+        placeholder=""
+        :options="[{ value: 'open', label: 'Still out there' }, { value: 'cold', label: 'Never chased' }, { value: 'chased', label: 'Already chased' }, { value: 'recovered', label: 'Recovered' }, { value: 'all', label: 'Everything' }]"
+      />
+      <Select
+        v-model:value="idleFilter"
+        ariaLabel="Filter by how long the cart has been idle"
+        placeholder=""
+        :options="[{ value: 'all', label: 'Any age' }, { value: '4', label: 'Idle 4h or more' }, { value: '24', label: 'Idle a day or more' }, { value: '72', label: 'Idle 3 days or more' }]"
+      />
+      <Select
+        v-model:value="sort"
+        ariaLabel="Sort carts"
+        placeholder=""
+        :options="[{ value: 'value', label: 'Highest value' }, { value: 'idle', label: 'Longest idle' }, { value: 'customer', label: 'Customer' }]"
+      />
     </div>
-    <AbandonedCartsTable :sort-reset-key="sort()" :page-reset-key="viewKey()" :records="filteredRecords()" :loading="loading()" />
+    <AbandonedCartsTable
+      :sort-reset-key="sort()"
+      :page-reset-key="viewKey()"
+      :records="filteredRecords()"
+      :loading="loading()"
+    />
   </section>
 </div>
 
-<RecoveryCampaignDialog :open="dialogOpen()" :records="records()" :defaultIdleHours="defaultIdleHours()" :defaultCurrency="summary().currency || defaultCurrency()" :busy="saving()" :error="saveError()" @submit="createCampaign" @close="closeCompose()" />
+<RecoveryCampaignDialog
+  :open="dialogOpen()"
+  :records="records()"
+  :defaultIdleHours="defaultIdleHours()"
+  :defaultCurrency="summary().currency || defaultCurrency()"
+  :busy="saving()"
+  :error="saveError()"
+  @submit="createCampaign"
+  @close="closeCompose()"
+/>

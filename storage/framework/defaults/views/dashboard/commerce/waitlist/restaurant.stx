@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Restaurant Waitlist')
+  @title('Dashboard - Restaurant Waitlist')
 
-<PageLayout maxWidth="full">
-  <RestaurantWaitlistDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <RestaurantWaitlistDashboard />
+  </PageLayout>
 
 @endsection

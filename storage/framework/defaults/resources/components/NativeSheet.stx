@@ -192,15 +192,44 @@ useEventListener('stx:navigate', (event: Event) => {
 const sheetClass = derived(() => `${shown() ? 'is-open' : ''}${hasDetents() ? ' has-detents' : ''}${detent() === 'medium' ? ' is-medium' : ''}`.trim())
 </script>
 
-<div ref="nativeSheet" class="native-sheet" :class="sheetClass()" :aria-hidden="open() ? 'false' : 'true'" data-native-sheet>
-  <div class="native-sheet-backdrop" @click="close()"></div>
-  <section ref="nativeSheetPanel" class="native-sheet-panel" role="dialog" aria-modal="true" :aria-label="title()" tabindex="-1">
-    <div ref="nativeSheetGrabber" class="native-sheet-grabber-area">
-      <span aria-hidden="true" class="native-sheet-grabber"></span>
+<div
+  ref="nativeSheet"
+  class="native-sheet"
+  :class="sheetClass()"
+  :aria-hidden="open() ? 'false' : 'true'"
+  data-native-sheet
+>
+  <div
+    class="native-sheet-backdrop"
+    @click="close()"
+  ></div>
+  <section
+    ref="nativeSheetPanel"
+    class="native-sheet-panel"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="title()"
+    tabindex="-1"
+  >
+    <div
+      ref="nativeSheetGrabber"
+      class="native-sheet-grabber-area"
+    >
+      <span
+        aria-hidden="true"
+        class="native-sheet-grabber"
+      ></span>
     </div>
-    <header ref="nativeSheetHeader" class="native-sheet-header">
+    <header
+      ref="nativeSheetHeader"
+      class="native-sheet-header"
+    >
       <h2 class="native-sheet-title">{{ title() }}</h2>
-      <button type="button" class="native-sheet-done" @click="close()">{{ doneLabel() }}</button>
+      <button
+        type="button"
+        class="native-sheet-done"
+        @click="close()"
+      >{{ doneLabel() }}</button>
     </header>
     <div class="native-sheet-body">
       <slot />

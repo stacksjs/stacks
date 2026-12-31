@@ -50,6 +50,7 @@ const { backgroundImage = '/images/background-faqs.jpg', faqs = [
   ],
 ] } = defineProps<FaqsProps>()
 </script>
+
 <section
   id="faq"
   aria-labelledby="faq-title"
@@ -80,7 +81,10 @@ const { backgroundImage = '/images/background-faqs.jpg', faqs = [
     >
       @foreach(faqs as column)
         <li>
-          <ul role="list" class="flex flex-col gap-y-8">
+          <ul
+            role="list"
+            class="flex flex-col gap-y-8"
+          >
             @foreach(column as faq)
               <li>
                 <h3 class="font-display leading-7 text-lg text-slate-900">

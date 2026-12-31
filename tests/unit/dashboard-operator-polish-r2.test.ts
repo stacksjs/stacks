@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
 
 function readComponent(relPath: string): string {
-  return readFileSync(join(ROOT, 'storage/framework/defaults/resources/components/Dashboard', relPath), 'utf8')
+  return dashboardSource(join(ROOT, 'storage/framework/defaults/resources/components/Dashboard', relPath), 'utf8')
 }
 
 describe('Phase 6b: Operator CopyButton sweep & media preview', () => {
@@ -95,6 +95,7 @@ describe('Phase 6b: Operator & Feature Dashboard polish', () => {
       expect(src).toContain(':framed="false"')
       expect(src).toContain('<ErrorBanner')
     }
+
     expect(readComponent('Library/ComponentsDashboard.stx')).toContain(':page-reset-key="selectedCategory()"')
     expect(readComponent('Library/DependenciesDashboard.stx')).toContain(":page-reset-key=\"dataset() + ':' + scope()\"")
     expect(readComponent('Library/PackagesDashboard.stx')).toContain(':page-reset-key="visibility()"')

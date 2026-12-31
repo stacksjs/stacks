@@ -104,15 +104,41 @@ function handleChange(event: Event): void {
       @change="handleChange"
     >
 
-    <span aria-hidden="true" :class="controlClass()">
-      <span :if="liveChecked() || liveIndeterminate()" :class="iconClass()"></span>
+    <span
+      aria-hidden="true"
+      :class="controlClass()"
+    >
+      <span
+        :if="liveChecked() || liveIndeterminate()"
+        :class="iconClass()"
+      ></span>
     </span>
 
-    <span :if="hasCopy()" class="flex-1 min-w-0">
-      <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()">{{ ssrLabelText }}</span>
-      <span :if="liveDescription()" :id="descriptionId()" class="block" :class="descriptionClass()" :text="liveDescription()">{{ ssrDescription }}</span>
+    <span
+      :if="hasCopy()"
+      class="flex-1 min-w-0"
+    >
+      <span
+        :if="liveLabel()"
+        class="block"
+        :class="labelClass()"
+        :text="liveLabel()"
+      >{{ ssrLabelText }}</span>
+      <span
+        :if="liveDescription()"
+        :id="descriptionId()"
+        class="block"
+        :class="descriptionClass()"
+        :text="liveDescription()"
+      >{{ ssrDescription }}</span>
     </span>
   </label>
 
-  <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-red-600 text-sm dark:text-red-400" :text="liveError()"></p>
+  <p
+    :if="liveError()"
+    :id="errorId()"
+    role="alert"
+    class="mt-1.5 text-red-600 text-sm dark:text-red-400"
+    :text="liveError()"
+  ></p>
 </div>

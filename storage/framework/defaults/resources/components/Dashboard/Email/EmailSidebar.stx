@@ -52,7 +52,10 @@ function mailboxLabel(): string {
   <div class="p-3 border-b border-gray-200 dark:border-neutral-600">
     <div class="flex items-center space-x-2">
       <div class="flex flex-shrink-0 items-center justify-center h-8 w-8 text-gray-700 dark:text-white bg-gray-200 dark:bg-neutral-700 rounded">
-        <i aria-hidden="true" class="text-sm i-hugeicons-mail-02"></i>
+        <i
+          aria-hidden="true"
+          class="text-sm i-hugeicons-mail-02"
+        ></i>
       </div>
       <div class="min-w-0">
         <p class="font-medium text-gray-900 text-sm truncate dark:text-white">Mailbox</p>
@@ -64,15 +67,25 @@ function mailboxLabel(): string {
       fullWidth
       @click="emit('compose')"
     >
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-plus-sign"
+      ></span>
       Compose Email
     </Button>
   </div>
 
   <div class="overflow-y-auto flex-1">
-    <nav aria-label="Mail folders" class="mt-1">
+    <nav
+      aria-label="Mail folders"
+      class="mt-1"
+    >
       <ul>
-        <li :for="folder in folders" class="mb-1">
+        <li
+          :for="folder in folders"
+          :key="folder.id"
+          class="mb-1"
+        >
           <button
             type="button"
             :class="'flex items-center justify-between px-4 py-2 w-full text-sm ' + folderClass(folder.id)"
@@ -93,11 +106,21 @@ function mailboxLabel(): string {
       </ul>
     </nav>
 
-    <section :if="categories.length > 0" class="mt-6 px-4">
+    <section
+      :if="categories.length > 0"
+      class="mt-6 px-4"
+    >
       <h3 class="font-semibold text-gray-500 text-xs tracking-wider uppercase dark:text-neutral-400">Categories</h3>
-      <nav aria-label="Mail categories" class="mt-2">
+      <nav
+        aria-label="Mail categories"
+        class="mt-2"
+      >
         <ul>
-          <li :for="category in categories" class="mb-1">
+          <li
+            :for="category in categories"
+            :key="category.id"
+            class="mb-1"
+          >
             <button
               type="button"
               class="flex items-center px-2 py-2 w-full text-gray-700 text-sm dark:text-neutral-300 hover:bg-gray-50 dark:hover:bg-neutral-700 rounded"

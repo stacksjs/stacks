@@ -1,4 +1,6 @@
 <script server>
+import { emailCellAlignment, emailTableAttributes } from '@stacksjs/defaults/functions/email-table'
+
 // Outermost email scaffold (stacksjs/stacks#1901 B1).
 //
 // Wraps content in the table-based body that Outlook + Gmail (Android)
@@ -180,95 +182,187 @@ const responsiveCss = [
   '[data-ogsc] .email-brand-chip { background-color: #27272a !important; border-color: #3f3f46 !important; color: #f4f4f5 !important; }',
   '</style>',
 ].join('\n')
+const centerCell = emailCellAlignment('center')
+const rightCell = emailCellAlignment('right')
 </script>
 
 <!DOCTYPE html>
 <html lang="{{ lang }}">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="color-scheme" content="light dark">
-  <meta name="supported-color-schemes" content="light dark">
-  <title>{{ title }}</title>
-  {!! responsiveCss !!}
-  <slot name="head" />
-</head>
-<body class="email-body" style="margin:0;padding:0;background-color:{{ bodyBg }};font-family:{{ fontStack }};line-height:1.6;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
-  @if(preheader)
-    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:{{ bodyBg }};">{{ preheader }}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
-  @endif
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:{{ bodyBg }};">
-    <tr>
-      <td class="email-outer" align="center" style="padding:40px 20px;background-color:{{ bodyBg }};">
-        <table class="email-card" role="presentation" cellpadding="0" cellspacing="0" border="0" style="max-width:{{ width }}px;width:100%;background-color:{{ contentBg }};border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;border-collapse:separate;">
-          @if(accentBar)
-            <tr>
-              <td style="height:3px;font-size:1px;line-height:1px;background-color:{{ accent }};">&nbsp;</td>
-            </tr>
-          @endif
-          @if(brand)
-            <tr>
-              <td class="email-brand" style="padding:28px 40px 0;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
-                  <tr>
-                    <td style="vertical-align:middle;">
-                      @if(useBrandLockup)
-                        @if(siteUrl)
-                          <a href="{{ siteUrl }}" style="text-decoration:none;color:#121317;" aria-label="{{ brand }}">
-                            @if(brandIconUrl)
-                              <img class="email-brand-icon" src="{{ brandIconUrl }}" width="32" height="32" alt="" style="{{ iconStyle }}">
-                            @endif
-                            <span class="email-brand-name" style="{{ wordmarkStyle }}">{{ wordmark }}</span>
-                            @if(brandBadge)
-                              <span class="email-brand-chip" style="{{ chipStyle }}">{{ brandBadge }}</span>
-                            @endif
-                          </a>
+  <head>
+    <meta charset="UTF-8">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    >
+    <meta
+      http-equiv="X-UA-Compatible"
+      content="IE=edge"
+    >
+    <meta
+      name="color-scheme"
+      content="light dark"
+    >
+    <meta
+      name="supported-color-schemes"
+      content="light dark"
+    >
+    <title>{{ title }}</title>
+    {!! responsiveCss !!}
+    <slot name="head" />
+  </head>
+  <body
+    class="email-body"
+    style="margin:0;padding:0;background-color:{{ bodyBg }};font-family:{{ fontStack }};line-height:1.6;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;"
+  >
+    @if(preheader)
+      <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:{{ bodyBg }};">{{ preheader }}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+    @endif
+    <table
+      {!!emailTableAttributes!!}
+      border="0"
+      style="width:100%;border-collapse:collapse;background-color:{{ bodyBg }};"
+    >
+      <tr>
+        <td
+          class="email-outer"
+          {!!centerCell!!}
+          style="padding:40px 20px;background-color:{{ bodyBg }};"
+        >
+          <table
+            class="email-card"
+            {!!emailTableAttributes!!}
+            border="0"
+            style="max-width:{{ width }}px;width:100%;background-color:{{ contentBg }};border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;border-collapse:separate;"
+          >
+            @if(accentBar)
+              <tr>
+                <td style="height:3px;font-size:1px;line-height:1px;background-color:{{ accent }};">&nbsp;</td>
+              </tr>
+            @endif
+            @if(brand)
+              <tr>
+                <td
+                  class="email-brand"
+                  style="padding:28px 40px 0;"
+                >
+                  <table
+                    {!!emailTableAttributes!!}
+                    border="0"
+                    style="width:100%;border-collapse:collapse;"
+                  >
+                    <tr>
+                      <td style="vertical-align:middle;">
+                        @if(useBrandLockup)
+                          @if(siteUrl)
+                            <a
+                              href="{{ siteUrl }}"
+                              style="text-decoration:none;color:#121317;"
+                              aria-label="{{ brand }}"
+                            >
+                              @if(brandIconUrl)
+                                <img
+                                  class="email-brand-icon"
+                                  src="{{ brandIconUrl }}"
+                                  width="32"
+                                  height="32"
+                                  alt=""
+                                  style="{{ iconStyle }}"
+                                >
+                              @endif
+                              <span
+                                class="email-brand-name"
+                                style="{{ wordmarkStyle }}"
+                              >{{ wordmark }}</span>
+                              @if(brandBadge)
+                                <span
+                                  class="email-brand-chip"
+                                  style="{{ chipStyle }}"
+                                >{{ brandBadge }}</span>
+                              @endif
+                            </a>
+                          @else
+                            <span aria-label="{{ brand }}">
+                              @if(brandIconUrl)
+                                <img
+                                  class="email-brand-icon"
+                                  src="{{ brandIconUrl }}"
+                                  width="32"
+                                  height="32"
+                                  alt=""
+                                  style="{{ iconStyle }}"
+                                >
+                              @endif
+                              <span
+                                class="email-brand-name"
+                                style="{{ wordmarkStyle }}"
+                              >{{ wordmark }}</span>
+                              @if(brandBadge)
+                                <span
+                                  class="email-brand-chip"
+                                  style="{{ chipStyle }}"
+                                >{{ brandBadge }}</span>
+                              @endif
+                            </span>
+                          @endif
                         @else
-                          <span aria-label="{{ brand }}">
-                            @if(brandIconUrl)
-                              <img class="email-brand-icon" src="{{ brandIconUrl }}" width="32" height="32" alt="" style="{{ iconStyle }}">
-                            @endif
-                            <span class="email-brand-name" style="{{ wordmarkStyle }}">{{ wordmark }}</span>
-                            @if(brandBadge)
-                              <span class="email-brand-chip" style="{{ chipStyle }}">{{ brandBadge }}</span>
-                            @endif
-                          </span>
+                          <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:9px;"></span>
+                          @if(siteUrl)
+                            <a
+                              class="email-brand-name"
+                              href="{{ siteUrl }}"
+                              style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};"
+                            >{{ brand }}</a>
+                          @else
+                            <span
+                              class="email-brand-name"
+                              style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};"
+                            >{{ brand }}</span>
+                          @endif
                         @endif
-                      @else
-                        <span style="display:inline-block;width:9px;height:9px;border-radius:5px;background-color:{{ accent }};vertical-align:middle;margin-right:9px;"></span>
-                        @if(siteUrl)
-                          <a class="email-brand-name" href="{{ siteUrl }}" style="color:#18181b;text-decoration:none;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</a>
-                        @else
-                          <span class="email-brand-name" style="color:#18181b;font-size:15px;font-weight:600;letter-spacing:-0.01em;vertical-align:middle;font-family:{{ fontStack }};">{{ brand }}</span>
-                        @endif
-                      @endif
-                    </td>
-                    @if(badge)
-                      <td align="right" style="vertical-align:middle;">
-                        <span class="{{ badgeClass }}" style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:{{ fontStack }};{{ badgeStyle }}">{{ badge }}</span>
                       </td>
-                    @endif
-                  </tr>
-                </table>
+                      @if(badge)
+                        <td
+                          {!!rightCell!!}
+                          style="vertical-align:middle;"
+                        >
+                          <span
+                            class="{{ badgeClass }}"
+                            style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:{{ fontStack }};{{ badgeStyle }}"
+                          >{{ badge }}</span>
+                        </td>
+                      @endif
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            @endif
+            <slot name="header" />
+            <tr>
+              <td
+                class="email-pad"
+                style="padding:28px 40px 36px;"
+              >
+                <slot />
               </td>
             </tr>
-          @endif
-          <slot name="header" />
-          <tr><td class="email-pad" style="padding:28px 40px 36px;">
-            <slot />
-          </td></tr>
-          <slot name="footer" />
-        </table>
-        @if(footer)
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="max-width:{{ width }}px;width:100%;border-collapse:collapse;">
-            <tr>
-              <td class="email-muted" style="padding:20px 24px 0;text-align:center;color:#71717a;font-size:12px;line-height:1.6;font-family:{{ fontStack }};">{{ footer }}</td>
-            </tr>
+            <slot name="footer" />
           </table>
-        @endif
-      </td>
-    </tr>
-  </table>
-</body>
+          @if(footer)
+            <table
+              {!!emailTableAttributes!!}
+              border="0"
+              style="max-width:{{ width }}px;width:100%;border-collapse:collapse;"
+            >
+              <tr>
+                <td
+                  class="email-muted"
+                  style="padding:20px 24px 0;text-align:center;color:#71717a;font-size:12px;line-height:1.6;font-family:{{ fontStack }};"
+                >{{ footer }}</td>
+              </tr>
+            </table>
+          @endif
+        </td>
+      </tr>
+    </table>
+  </body>
 </html>

@@ -10,7 +10,16 @@ const loading = useReactiveProp<boolean>('loading', false)
 const emit = defineEmits(['more'])
 </script>
 
-<div :if="shown() > 0 && total() > shown()" data-list-remainder class="flex flex-wrap gap-3 items-center justify-between text-neutral-600 text-sm dark:text-neutral-400">
+<div
+  :if="shown() > 0 && total() > shown()"
+  data-list-remainder
+  class="flex flex-wrap gap-3 items-center justify-between text-neutral-600 text-sm dark:text-neutral-400"
+>
   <p role="status">Showing {{ shown() }} of {{ total() }} {{ label() }}. {{ note() }}</p>
-  <Button variant="secondary" size="sm" :loading="loading()" @click="emit('more')">Load more</Button>
+  <Button
+    variant="secondary"
+    size="sm"
+    :loading="loading()"
+    @click="emit('more')"
+  >Load more</Button>
 </div>

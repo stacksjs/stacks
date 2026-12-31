@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Sales Analytics')
-<PageLayout>
-  <SalesAnalytics />
-</PageLayout>
+  @title('Dashboard - Sales Analytics')
+  <PageLayout>
+    <SalesAnalytics />
+  </PageLayout>
 @endsection

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join, resolve } from 'node:path'
 
 function dashboardTemplates(directory: string): string[] {
   const files: string[] = []
+
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isDirectory())
@@ -11,18 +13,19 @@ function dashboardTemplates(directory: string): string[] {
     else if (path.endsWith('.stx'))
       files.push(path)
   }
+
   return files
 }
 
 describe('dashboard button contract', () => {
   test('documents the canonical dashboard action contract', () => {
     // The contract lives in the skill's components reference, which SKILL.md links.
-    const entry = readFileSync(
+    const entry = dashboardSource(
       resolve('storage/framework/defaults/ai/skills/stacks-dashboard/SKILL.md'),
       'utf8',
     )
     expect(entry).toContain('(references/components-and-actions.md)')
-    const skill = readFileSync(
+    const skill = dashboardSource(
       resolve('storage/framework/defaults/ai/skills/stacks-dashboard/references/components-and-actions.md'),
       'utf8',
     )
@@ -34,7 +37,7 @@ describe('dashboard button contract', () => {
   })
 
   test('uses one canonical reusable button component', () => {
-    const button = readFileSync(
+    const button = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/UI/Button.stx'),
       'utf8',
     )
@@ -43,7 +46,7 @@ describe('dashboard button contract', () => {
     expect(existsSync(resolve('storage/framework/defaults/resources/components/Buttons/BaseButton.stx'))).toBe(false)
     // The variant colours live in functions/dashboard-button.ts, shared by
     // the server render and the live `:variant` toggles (stacksjs/stacks#3180).
-    const variants = readFileSync(resolve('storage/framework/defaults/functions/dashboard-button.ts'), 'utf8')
+    const variants = dashboardSource(resolve('storage/framework/defaults/functions/dashboard-button.ts'), 'utf8')
     expect(variants).toContain('bg-gradient-to-b from-blue-500 to-blue-600')
     expect(button).toContain("import { buttonVariantClasses } from '../../../../functions/dashboard-button'")
     expect(button).toContain("variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success' | 'warning'")
@@ -81,7 +84,7 @@ describe('dashboard button contract', () => {
     ]
 
     for (const file of pressedStateFiles) {
-      const source = readFileSync(resolve(file), 'utf8')
+      const source = dashboardSource(resolve(file), 'utf8')
       const pressedExpressions = [...source.matchAll(/:aria-pressed="([^"]+)"/g)].map(match => match[1])
 
       expect(pressedExpressions.length).toBeGreaterThan(0)
@@ -99,7 +102,8 @@ describe('dashboard button contract', () => {
     for (const file of files) {
       if (file === buttonPath)
         continue
-      const source = readFileSync(file, 'utf8')
+
+      const source = dashboardSource(file, 'utf8')
       expect(source).not.toContain('bg-gradient-to-b from-blue-500 to-blue-600')
     }
   })
@@ -117,7 +121,8 @@ describe('dashboard button contract', () => {
     for (const file of files) {
       if (file.endsWith('/UI/Button.stx'))
         continue
-      const source = readFileSync(file, 'utf8')
+
+      const source = dashboardSource(file, 'utf8')
       const nativeButtons = [...source.matchAll(/<button\b[\s\S]*?>/g)].map(match => match[0])
       const locallyStyledActions = nativeButtons.filter(button =>
         /(?:bg-gradient|(?:bg|from|to)-(?:blue|red|green|orange)-(?:4|5|6|7)00)/.test(button),
@@ -137,7 +142,7 @@ describe('dashboard button contract', () => {
     const missing: string[] = []
 
     for (const file of files) {
-      const source = readFileSync(file, 'utf8')
+      const source = dashboardSource(file, 'utf8')
       const fixedLayers = [...source.matchAll(/<div\b[\s\S]*?>/g)]
         .map(match => match[0])
         .filter(element =>
@@ -217,7 +222,7 @@ describe('dashboard button contract', () => {
     ]
 
     for (const file of files) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve('storage/framework/defaults/resources/components/Dashboard/Commerce', file),
         'utf8',
       )
@@ -315,7 +320,7 @@ describe('dashboard button contract', () => {
     ]
 
     for (const file of files) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve('storage/framework/defaults/resources/components/Dashboard', file),
         'utf8',
       )
@@ -339,16 +344,17 @@ describe('dashboard button contract', () => {
         expect(source).toContain('<Button variant="secondary" size="xs" :loading="loading()" @click="retryDrilldown()">Retry</Button>')
         continue
       }
+
       expect(handRolled, `${file} hand-rolls a button`).toEqual([])
     }
   })
 
   test('routes content view actions through the canonical component', () => {
-    const blog = readFileSync(
+    const blog = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/BlogDashboard.stx'),
       'utf8',
     )
-    const seo = readFileSync(
+    const seo = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/SeoDashboard.stx'),
       'utf8',
     )
@@ -364,11 +370,11 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps permission navigation semantic while sharing its actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Management/PermissionsDashboard.stx'),
       'utf8',
     )
-    const drawer = readFileSync(
+    const drawer = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Management/AssignmentDrawer.stx'),
       'utf8',
     )
@@ -389,19 +395,19 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps appearance selectors native while sharing shell actions', () => {
-    const appearance = readFileSync(
+    const appearance = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Settings/AppearanceSettingsDashboard.stx'),
       'utf8',
     )
-    const appearanceView = readFileSync(
+    const appearanceView = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/settings/appearance.stx'),
       'utf8',
     )
-    const layout = readFileSync(
+    const layout = dashboardSource(
       resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'),
       'utf8',
     )
-    const sidebarStyle = readFileSync(
+    const sidebarStyle = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Settings/DashboardSidebarStylePicker.stx'),
       'utf8',
     )
@@ -418,11 +424,11 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps CI tabs and filters semantic while sharing drawer actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Ci/CiDashboard.stx'),
       'utf8',
     )
-    const drawer = readFileSync(
+    const drawer = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Ci/CiRunHistoryDrawer.stx'),
       'utf8',
     )
@@ -439,15 +445,15 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps model sorting semantic while sharing record actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'),
       'utf8',
     )
-    const editor = readFileSync(
+    const editor = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordEdit.stx'),
       'utf8',
     )
-    const actions = readFileSync(
+    const actions = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordActions.stx'),
       'utf8',
     )
@@ -469,15 +475,15 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps Kanban selection and card navigation semantic while sharing actions', () => {
-    const index = readFileSync(
+    const index = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanBoardsDashboard.stx'),
       'utf8',
     )
-    const detail = readFileSync(
+    const detail = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanBoardDashboard.stx'),
       'utf8',
     )
-    const cardDialog = readFileSync(
+    const cardDialog = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanCardDialog.stx'),
       'utf8',
     )
@@ -502,23 +508,23 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps file navigation semantic while sharing all file actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/FileManagerDashboard.stx'),
       'utf8',
     )
-    const details = readFileSync(
+    const details = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/FileDetailsDrawer.stx'),
       'utf8',
     )
-    const folder = readFileSync(
+    const folder = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/CreateFolderDialog.stx'),
       'utf8',
     )
-    const upload = readFileSync(
+    const upload = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/FileUploadDialog.stx'),
       'utf8',
     )
-    const storagePanel = readFileSync(
+    const storagePanel = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Content/FileStoragePanel.stx'),
       'utf8',
     )
@@ -556,7 +562,7 @@ describe('dashboard button contract', () => {
     ]
 
     for (const file of dashboardFiles) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve('storage/framework/defaults/resources/components/Dashboard/Infrastructure', file),
         'utf8',
       )
@@ -564,8 +570,9 @@ describe('dashboard button contract', () => {
 
       expect(source).toContain('<Button')
       expect(source).not.toMatch(/<StxLink\b[^>]*bg-blue-/)
+
       if (file === 'ServersDashboard.stx') {
-        const inspector = readFileSync(
+        const inspector = dashboardSource(
           resolve('storage/framework/defaults/resources/components/Dashboard/Infrastructure/ServerInspectorDialog.stx'),
           'utf8',
         )
@@ -574,10 +581,11 @@ describe('dashboard button contract', () => {
         expect(inspector).toContain('<Modal')
         expect(inspector).toContain('<Button tag="a" :href="detailsPath()"')
       }
+
       expect(nativeButtons.every(button => button.includes(':for=') && button.includes('@click="inspect'))).toBe(true)
     }
 
-    const resourceCard = readFileSync(
+    const resourceCard = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Infrastructure/CloudResourceButton.stx'),
       'utf8',
     )
@@ -589,7 +597,7 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps error sorting and row navigation semantic while sharing row actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Monitoring/ErrorTable.stx'),
       'utf8',
     )
@@ -611,7 +619,7 @@ describe('dashboard button contract', () => {
     ]
 
     for (const file of actionFiles) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve('storage/framework/defaults/resources/components/Dashboard/Email', file),
         'utf8',
       )
@@ -629,7 +637,7 @@ describe('dashboard button contract', () => {
     ] as const
 
     for (const [file, markers] of semanticFiles) {
-      const source = readFileSync(
+      const source = dashboardSource(
         resolve('storage/framework/defaults/resources/components/Dashboard/Email', file),
         'utf8',
       )
@@ -638,7 +646,7 @@ describe('dashboard button contract', () => {
       expect(nativeButtons.every(button => markers.some(marker => button.includes(marker)))).toBe(true)
     }
 
-    const settingsView = readFileSync(
+    const settingsView = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Email/InboxSettingsDashboard.stx'),
       'utf8',
     )
@@ -651,7 +659,7 @@ describe('dashboard button contract', () => {
   })
 
   test('keeps query ranges semantic while sharing query actions', () => {
-    const source = readFileSync(
+    const source = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Queries/QueryDashboard.stx'),
       'utf8',
     )

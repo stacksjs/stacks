@@ -1,13 +1,13 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Device Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="devices"
-    title="Device Analytics"
-    description="Phones, tablets and computers your visitors use."
-    emptyMessage="No device user agents were recorded for this period."
-  />
-</PageLayout>
+  @title('Dashboard - Device Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="devices"
+      title="Device Analytics"
+      description="Phones, tablets and computers your visitors use."
+      emptyMessage="No device user agents were recorded for this period."
+    />
+  </PageLayout>
 @endsection

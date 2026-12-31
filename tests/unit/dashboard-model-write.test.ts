@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import {
   modelCreateFields,
@@ -10,7 +10,7 @@ import {
 import { modelApiConfiguration } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-api'
 
 function source(path: string): string {
-  return readFileSync(resolve(path), 'utf8')
+  return dashboardSource(resolve(path), 'utf8')
 }
 
 describe('dashboard generic model writes', () => {

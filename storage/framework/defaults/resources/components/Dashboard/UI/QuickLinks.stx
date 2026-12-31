@@ -33,24 +33,44 @@ function toneClass(link: QuickLink): string {
 </script>
 
 <section :class="customClass()">
-  <h2 data-dashboard-ink class="mb-4 font-semibold text-base text-neutral-900 dark:text-white">{{ title() }}</h2>
+  <h2
+    data-dashboard-ink
+    class="mb-4 font-semibold text-base text-neutral-900 dark:text-white"
+  >{{ title() }}</h2>
   <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-    <div :for="link in validLinks()" :key="link.href" class="contents">
+    <div
+      :for="link in validLinks()"
+      :key="link.href"
+      class="contents"
+    >
       <a
         data-dashboard-card="default"
         :if="isExternal(link.href)"
         :href="link.href"
         target="_blank"
         rel="noopener noreferrer"
-        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none hover:shadow-md hover:border-neutral-300 dark:hover:border-neutral-600 active:scale-[0.99] motion-reduce:active:scale-100 transition-all duration-150 ease-in-out motion-reduce:transition-none"
+        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none hover:border-neutral-300 dark:hover:border-neutral-600 hover:shadow-md duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.99] motion-reduce:active:scale-100"
       >
         <div class="flex gap-4 items-center">
-          <div data-dashboard-link-icon :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)">
-            <span :class="iconClass(link)" aria-hidden="true"></span>
+          <div
+            data-dashboard-link-icon
+            :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)"
+          >
+            <span
+              :class="iconClass(link)"
+              aria-hidden="true"
+            ></span>
           </div>
           <div class="flex-1 min-w-0">
-            <p data-dashboard-ink class="font-medium text-neutral-900 text-sm dark:text-white">{{ link.title }}<span class="sr-only"> (opens in a new tab)</span></p>
-            <p data-dashboard-muted :if="link.description" class="mt-0.5 text-neutral-500 text-xs truncate dark:text-neutral-400">{{ link.description }}</p>
+            <p
+              data-dashboard-ink
+              class="font-medium text-neutral-900 text-sm dark:text-white"
+            >{{ link.title }}<span class="sr-only"> (opens in a new tab)</span></p>
+            <p
+              data-dashboard-muted
+              :if="link.description"
+              class="mt-0.5 text-neutral-500 text-xs truncate dark:text-neutral-400"
+            >{{ link.description }}</p>
           </div>
         </div>
       </a>
@@ -58,15 +78,28 @@ function toneClass(link: QuickLink): string {
         data-dashboard-card="default"
         :else
         :to="link.href"
-        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none hover:shadow-md hover:border-neutral-300 dark:hover:border-neutral-600 active:scale-[0.99] motion-reduce:active:scale-100 transition-all duration-150 ease-in-out motion-reduce:transition-none"
+        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none hover:border-neutral-300 dark:hover:border-neutral-600 hover:shadow-md duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.99] motion-reduce:active:scale-100"
       >
         <div class="flex gap-4 items-center">
-          <div data-dashboard-link-icon :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)">
-            <span :class="iconClass(link)" aria-hidden="true"></span>
+          <div
+            data-dashboard-link-icon
+            :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)"
+          >
+            <span
+              :class="iconClass(link)"
+              aria-hidden="true"
+            ></span>
           </div>
           <div class="flex-1 min-w-0">
-            <p data-dashboard-ink class="font-medium text-neutral-900 text-sm dark:text-white">{{ link.title }}</p>
-            <p data-dashboard-muted :if="link.description" class="mt-0.5 text-neutral-500 text-xs truncate dark:text-neutral-400">{{ link.description }}</p>
+            <p
+              data-dashboard-ink
+              class="font-medium text-neutral-900 text-sm dark:text-white"
+            >{{ link.title }}</p>
+            <p
+              data-dashboard-muted
+              :if="link.description"
+              class="mt-0.5 text-neutral-500 text-xs truncate dark:text-neutral-400"
+            >{{ link.description }}</p>
           </div>
         </div>
       </StxLink>

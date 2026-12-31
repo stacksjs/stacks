@@ -4,6 +4,7 @@ import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/
 
 export const dashboardLinkAvailable = dashboardPageVisibility()
 </script>
+
 <script client>
 import { openGlobalSearch } from '../../functions/dashboard/global-search'
 </script>
@@ -13,40 +14,80 @@ import { openGlobalSearch } from '../../functions/dashboard/global-search'
     <div class="mx-auto space-y-6 max-w-7xl w-full">
       <div class="text-center">
         <div class="flex justify-center">
-          <div aria-hidden="true" class="mb-6 h-24 w-24 text-gray-400 dark:text-neutral-500 i-hugeicons-alert-circle"></div>
+          <div
+            aria-hidden="true"
+            class="mb-6 h-24 w-24 text-gray-400 dark:text-neutral-500 i-hugeicons-alert-circle"
+          ></div>
         </div>
-        <h1 data-dashboard-ink class="font-bold font-mono text-5xl text-gray-900 dark:text-white">404</h1>
-        <p data-dashboard-ink class="mt-2 font-mono font-semibold text-3xl text-gray-900 tracking-tight sm:text-4xl dark:text-white">Page not found</p>
-        <p data-dashboard-muted class="mt-4 mx-auto max-w-md text-base text-gray-500 dark:text-neutral-400">
+        <h1
+          data-dashboard-ink
+          class="font-bold font-mono text-5xl text-gray-900 dark:text-white"
+        >404</h1>
+        <p
+          data-dashboard-ink
+          class="mt-2 font-mono font-semibold text-3xl text-gray-900 tracking-tight sm:text-4xl dark:text-white"
+        >Page not found</p>
+        <p
+          data-dashboard-muted
+          class="mt-4 mx-auto max-w-md text-base text-gray-500 dark:text-neutral-400"
+        >
           Sorry, we couldn't find the page you're looking for. The page might have been moved or deleted.
         </p>
         <div class="flex flex-wrap gap-3 items-center justify-center mt-10">
-          <Button tag="a" href="/">
+          <Button
+            tag="a"
+            href="/"
+          >
             Return to dashboard
           </Button>
-          <Button variant="secondary" @click="goBack()">
+          <Button
+            variant="secondary"
+            @click="goBack()"
+          >
             Go back
           </Button>
-          <Button variant="outline" @click="openGlobalSearch()">
-            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
+          <Button
+            variant="outline"
+            @click="openGlobalSearch()"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-search-01"
+            ></span>
             Search
           </Button>
         </div>
       </div>
 
       <div>
-        <h2 data-dashboard-ink class="font-semibold leading-6 text-base text-center text-gray-900 dark:text-white">You might be looking for</h2>
+        <h2
+          data-dashboard-ink
+          class="font-semibold leading-6 text-base text-center text-gray-900 dark:text-white"
+        >You might be looking for</h2>
         <div class="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 mt-6">
-          <StxLink to="/" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow">
+          <StxLink
+            to="/"
+            data-dashboard-card="default"
+            class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow"
+          >
             <div class="p-5">
               <div class="flex items-center">
                 <div class="flex-shrink-0 p-3 bg-blue-500 rounded-md">
-                  <div aria-hidden="true" class="h-6 w-6 text-white i-hugeicons-home-02"></div>
+                  <div
+                    aria-hidden="true"
+                    class="h-6 w-6 text-white i-hugeicons-home-02"
+                  ></div>
                 </div>
                 <div class="flex-1 ml-5 w-0">
                   <dl>
-                    <dt data-dashboard-ink class="font-medium text-gray-900 text-sm truncate dark:text-white">Dashboard</dt>
-                    <dd data-dashboard-muted class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
+                    <dt
+                      data-dashboard-ink
+                      class="font-medium text-gray-900 text-sm truncate dark:text-white"
+                    >Dashboard</dt>
+                    <dd
+                      data-dashboard-muted
+                      class="mt-1 text-gray-500 text-sm dark:text-neutral-400"
+                    >
                       Return to the main dashboard
                     </dd>
                   </dl>
@@ -55,34 +96,60 @@ import { openGlobalSearch } from '../../functions/dashboard/global-search'
             </div>
           </StxLink>
           @if(dashboardLinkAvailable('/models'))
-          <StxLink to="/models" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow">
-            <div class="p-5">
-              <div class="flex items-center">
-                <div class="flex-shrink-0 p-3 bg-green-500 rounded-md">
-                  <div aria-hidden="true" class="h-6 w-6 text-white i-hugeicons-database"></div>
-                </div>
-                <div class="flex-1 ml-5 w-0">
-                  <dl>
-                    <dt data-dashboard-ink class="font-medium text-gray-900 text-sm truncate dark:text-white">Models</dt>
-                    <dd data-dashboard-muted class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
-                      Browse the records in your models
-                    </dd>
-                  </dl>
+            <StxLink
+              to="/models"
+              data-dashboard-card="default"
+              class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow"
+            >
+              <div class="p-5">
+                <div class="flex items-center">
+                  <div class="flex-shrink-0 p-3 bg-green-500 rounded-md">
+                    <div
+                      aria-hidden="true"
+                      class="h-6 w-6 text-white i-hugeicons-database"
+                    ></div>
+                  </div>
+                  <div class="flex-1 ml-5 w-0">
+                    <dl>
+                      <dt
+                        data-dashboard-ink
+                        class="font-medium text-gray-900 text-sm truncate dark:text-white"
+                      >Models</dt>
+                      <dd
+                        data-dashboard-muted
+                        class="mt-1 text-gray-500 text-sm dark:text-neutral-400"
+                      >
+                        Browse the records in your models
+                      </dd>
+                    </dl>
+                  </div>
                 </div>
               </div>
-            </div>
-          </StxLink>
+            </StxLink>
           @endif
-          <StxLink to="/settings" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow">
+          <StxLink
+            to="/settings"
+            data-dashboard-card="default"
+            class="overflow-hidden bg-white dark:bg-neutral-800 border border-transparent rounded-lg shadow hover:shadow-md duration-200 transition-shadow"
+          >
             <div class="p-5">
               <div class="flex items-center">
                 <div class="flex-shrink-0 p-3 bg-gray-500 rounded-md">
-                  <div aria-hidden="true" class="h-6 w-6 text-white i-hugeicons-settings-01"></div>
+                  <div
+                    aria-hidden="true"
+                    class="h-6 w-6 text-white i-hugeicons-settings-01"
+                  ></div>
                 </div>
                 <div class="flex-1 ml-5 w-0">
                   <dl>
-                    <dt data-dashboard-ink class="font-medium text-gray-900 text-sm truncate dark:text-white">Settings</dt>
-                    <dd data-dashboard-muted class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
+                    <dt
+                      data-dashboard-ink
+                      class="font-medium text-gray-900 text-sm truncate dark:text-white"
+                    >Settings</dt>
+                    <dd
+                      data-dashboard-muted
+                      class="mt-1 text-gray-500 text-sm dark:text-neutral-400"
+                    >
                       Configure your application settings
                     </dd>
                   </dl>

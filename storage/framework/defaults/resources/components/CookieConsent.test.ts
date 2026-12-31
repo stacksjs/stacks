@@ -38,7 +38,7 @@ describe('CookieConsent', () => {
     // Every optional checkbox binds to state that starts from what is
     // consented, which on a first visit is nothing. A literal `checked` on one
     // of them would silently opt the visitor in.
-    const optional = [...source.matchAll(/<input type="checkbox"([^>]*)\/>/g)]
+    const optional = [...source.matchAll(/<input\s+type="checkbox"([^>]*)\/>/g)]
       .map(match => match[1]!)
       .filter(attrs => !attrs.includes('disabled'))
 
@@ -51,7 +51,7 @@ describe('CookieConsent', () => {
 
   it('marks the necessary category as checked AND disabled', () => {
     // It cannot be declined, so showing it as a live choice would be a lie.
-    expect(source).toMatch(/<input type="checkbox" checked disabled/)
+    expect(source).toMatch(/<input\s+type="checkbox"\s+checked\s+disabled/)
   })
 
   it('does not trap the visitor in a modal', () => {

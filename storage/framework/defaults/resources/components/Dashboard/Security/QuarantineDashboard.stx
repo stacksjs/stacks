@@ -1,7 +1,7 @@
 @import('../UI/Button', '../UI/Table', '../UI/Select', '../UI/ConfirmDialog', '../UI/Modal', '../UI/CopyButton', '../UI/ErrorBanner', '../UI/ListRemainder')
 
 <script client>
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 
 interface QuarantinedItem {
   id: string
@@ -298,30 +298,77 @@ onMount(() => {
 })
 </script>
 
-<section data-quarantine-dashboard class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-wrap gap-4 items-center justify-between">
+<section
+  data-quarantine-dashboard
+  class="flex flex-col gap-6"
+>
+  <header
+    data-dashboard-page-heading
+    class="flex flex-wrap gap-4 items-center justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Malware Quarantine</h1>
       <p class="mt-1 text-neutral-600 text-sm dark:text-neutral-400">
         Refused uploads stored privately under SHA-256 with no original extension. Retention: {{ retentionDays() }} days.
       </p>
     </div>
-    <Button variant="secondary" :loading="loading()" @click="loadQuarantine()">Refresh</Button>
+    <Button
+      variant="secondary"
+      :loading="loading()"
+      @click="loadQuarantine()"
+    >Refresh</Button>
   </header>
 
-  <form class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5" @submit.prevent="applyFilters">
-    <div class="sm:col-span-2"><SearchFilter v-model:searchValue="searchQuery" placeholder="Filename, SHA-256, signature..." ariaLabel="Search quarantined files" /></div>
-    <Select v-model:value="surfaceFilter" @change="applyFilters" ariaLabel="Upload surface" placeholder="" :options="SURFACE_OPTIONS" />
-    <Select v-model:value="verdictFilter" @change="applyFilters" ariaLabel="Scan verdict" placeholder="" :options="VERDICT_OPTIONS" />
+  <form
+    class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
+    @submit.prevent="applyFilters"
+  >
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="searchQuery"
+        placeholder="Filename, SHA-256, signature..."
+        ariaLabel="Search quarantined files"
+      />
+    </div>
+    <Select
+      v-model:value="surfaceFilter"
+      @change="applyFilters"
+      ariaLabel="Upload surface"
+      placeholder=""
+      :options="SURFACE_OPTIONS"
+    />
+    <Select
+      v-model:value="verdictFilter"
+      @change="applyFilters"
+      ariaLabel="Scan verdict"
+      placeholder=""
+      :options="VERDICT_OPTIONS"
+    />
     <div class="flex flex-wrap gap-2 items-center">
-      <Button type="submit" variant="secondary">Apply</Button>
-      <Button :if="hasActiveFilters()" type="button" variant="ghost" @click="clearFilters">Clear filters</Button>
+      <Button
+        type="submit"
+        variant="secondary"
+      >Apply</Button>
+      <Button
+        :if="hasActiveFilters()"
+        type="button"
+        variant="ghost"
+        @click="clearFilters"
+      >Clear filters</Button>
     </div>
   </form>
 
-  <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="loadQuarantine()" />
+  <ErrorBanner
+    :message="errorMessage()"
+    :loading="loading()"
+    @retry="loadQuarantine()"
+  />
 
-  <div :if="noticeMessage()" role="status" class="px-4 py-3 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-lg dark:border-emerald-900/50">
+  <div
+    :if="noticeMessage()"
+    role="status"
+    class="px-4 py-3 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-lg dark:border-emerald-900/50"
+  >
     {{ noticeMessage() }}
   </div>
 
@@ -360,12 +407,19 @@ onMount(() => {
     :closable="!actionBusy()"
     @close="if (!actionBusy()) inspectingItem.set(null)"
   >
-    <dl :if="inspectingItem()" class="grid gap-4 grid-cols-1 sm:grid-cols-2 text-sm">
+    <dl
+      :if="inspectingItem()"
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2 text-sm"
+    >
       <div>
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">Quarantine ID</dt>
         <dd class="flex gap-2 items-center mt-1 font-mono text-neutral-900 text-xs dark:text-neutral-100">
           <span class="truncate">{{ inspectingItem()?.id }}</span>
-          <CopyButton :value="inspectingItem()?.id || ''" ariaLabel="Copy quarantine ID" iconOnly />
+          <CopyButton
+            :value="inspectingItem()?.id || ''"
+            ariaLabel="Copy quarantine ID"
+            iconOnly
+          />
         </dd>
       </div>
       <div>
@@ -400,15 +454,32 @@ onMount(() => {
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">SHA-256</dt>
         <dd class="flex gap-2 items-center mt-1 p-2 break-all font-mono text-neutral-900 text-xs dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-md">
           <span class="flex-1">{{ inspectingItem()?.sha256 }}</span>
-          <CopyButton :value="inspectingItem()?.sha256 || ''" ariaLabel="Copy SHA-256 checksum" />
+          <CopyButton
+            :value="inspectingItem()?.sha256 || ''"
+            ariaLabel="Copy SHA-256 checksum"
+          />
         </dd>
       </div>
     </dl>
     <template #footer>
       <div class="flex gap-2 items-center justify-end w-full">
-        <Button variant="secondary" :disabled="actionBusy()" @click="if (!actionBusy()) inspectingItem.set(null)">Close</Button>
-        <Button :if="inspectingItem()" variant="outline" :disabled="actionBusy()" @click="openRestoreDialog(inspectingItem())">Restore</Button>
-        <Button :if="inspectingItem()" variant="danger" :disabled="actionBusy()" @click="openDeleteDialog(inspectingItem())">Delete</Button>
+        <Button
+          variant="secondary"
+          :disabled="actionBusy()"
+          @click="if (!actionBusy()) inspectingItem.set(null)"
+        >Close</Button>
+        <Button
+          :if="inspectingItem()"
+          variant="outline"
+          :disabled="actionBusy()"
+          @click="openRestoreDialog(inspectingItem())"
+        >Restore</Button>
+        <Button
+          :if="inspectingItem()"
+          variant="danger"
+          :disabled="actionBusy()"
+          @click="openDeleteDialog(inspectingItem())"
+        >Delete</Button>
       </div>
     </template>
   </Modal>

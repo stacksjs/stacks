@@ -1,7 +1,7 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Mail - Settings')
+  @title('Mail - Settings')
 
-<InboxSettingsDashboard />
+  <InboxSettingsDashboard />
 @endsection

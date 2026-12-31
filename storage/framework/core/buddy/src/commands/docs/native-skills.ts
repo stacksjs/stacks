@@ -108,7 +108,9 @@ function labelledLines(label: string, names: string[]): string[] {
   const lines: string[] = []
   let line = ''
 
-  for (const name of names) {
+  for (const identifier of names) {
+    // A pair of underscore-prefixed exports would otherwise render as emphasis.
+    const name = identifier.startsWith('_') ? `\`${identifier}\`` : identifier
     const next = line ? `${line}, ${name}` : `${label} ${name}`
 
     if (line && next.length > CATALOG_LINE_LIMIT) {

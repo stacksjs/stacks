@@ -1,14 +1,14 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Content Tags')
+  @title('Dashboard - Content Tags')
 
-<PageLayout maxWidth="full">
-  <ContentTaxonomyDashboard
-    resource="tags"
-    title="Tags"
-    description="Label posts and files with tags, so related ones are easy to find."
-  />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <ContentTaxonomyDashboard
+      resource="tags"
+      title="Tags"
+      description="Label posts and files with tags, so related ones are easy to find."
+    />
+  </PageLayout>
 
 @endsection

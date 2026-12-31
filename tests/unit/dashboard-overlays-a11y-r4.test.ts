@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { createDashboardShortcutHandler } from '../../storage/framework/defaults/functions/dashboard-shortcuts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
 function readSource(relPath: string): string {
-  return readFileSync(resolve(ROOT, relPath), 'utf8')
+  return dashboardSource(resolve(ROOT, relPath), 'utf8')
 }
 
 describe('Round 4 Commit 4b: Overlays, Controls & Combobox A11y (#149-#154, #160-#161, #170-#172, #174)', () => {
@@ -32,7 +32,7 @@ describe('Round 4 Commit 4b: Overlays, Controls & Combobox A11y (#149-#154, #160
     expect(mobile).toContain('querySelector(\'dialog[open]\')')
     expect(mobile).toContain('getClientRects().length > 0')
     expect(mobile).not.toContain('offsetParent !== null')
-    expect(mobile).toContain('<div\n      aria-hidden="true"\n      class="absolute inset-0 h-full w-full bg-neutral-950/55')
+    expect(mobile).toContain('<div aria-hidden="true" class="absolute inset-0 h-full w-full bg-neutral-950/55')
 
     let searchOpened = false
     const handler = createDashboardShortcutHandler({
@@ -81,7 +81,7 @@ describe('Round 4 Commit 4b: Overlays, Controls & Combobox A11y (#149-#154, #160
     expect(errorAlertPos).toBeLessThan(listboxStart)
 
     const switcher = readSource('storage/framework/defaults/resources/components/Dashboard/ProjectSwitcher.stx')
-    expect(switcher).toContain('role="option"\n          tabindex="-1"')
+    expect(switcher).toContain('role="option" tabindex="-1"')
     expect(switcher).toContain('<span class="sr-only">Current project</span>')
     expect(switcher).toContain('<span class="sr-only">Dashboard running</span>')
   })

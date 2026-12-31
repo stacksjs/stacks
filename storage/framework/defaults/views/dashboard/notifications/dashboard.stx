@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Notifications')
+  @title('Dashboard - Notifications')
 
-<PageLayout>
-<NotificationDeliveryOverview />
-</PageLayout>
+  <PageLayout>
+    <NotificationDeliveryOverview />
+  </PageLayout>
 
 @endsection

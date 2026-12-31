@@ -63,8 +63,8 @@ function changeSort(sort: { key: string, direction: string }): void {
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box and
-  the filter select, and the server pages and sorts what they match.
+No `searchable` or `filterable`: the parent dashboard owns the search box and
+the filter select, and the server pages and sorts what they match.
 --}}
 <Table
   :columns="COLUMNS"

@@ -1,6 +1,6 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Subscribers')
-<DataModelRecords mode="subscribers" />
+  @title('Dashboard - Subscribers')
+  <DataModelRecords mode="subscribers" />
 @endsection

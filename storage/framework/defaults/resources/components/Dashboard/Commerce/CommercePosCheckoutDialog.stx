@@ -105,28 +105,101 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-  <form id="pos-checkout-form" @submit.prevent="submit">
-    <div :if="error()" role="alert" class="mb-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="pos-checkout-form"
+    @submit.prevent="submit"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
     <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-      <div class="sm:col-span-2"><Input v-model:value="customerQuery" label="Customer" type="search" name="customer_search" ariaLabel="Search customers by name, email or phone" placeholder="Search by name, email or phone" :disabled="busy()" @input="searchCustomersSoon()" /><div class="mt-2"><Select v-model:value="customerId" ariaLabel="Customer" placeholder="" :disabled="busy()" :options="[{ value: '', label: 'Guest sale' }, ...customers().map(customer => ({ value: customer.id, label: customer.label + (customer.email ? ' · ' + customer.email : '') }))]" /></div><p :if="moreCustomersLabel()" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreCustomersLabel()"></p></div>
-      <Select v-model:value="orderType" label="Order type" placeholder="" :disabled="busy()" :options="[{ value: 'TAKEOUT', label: 'Takeout' }, { value: 'DINE_IN', label: 'Dine in' }]" />
-      <Select v-model:value="paymentMethod" label="Payment" placeholder="" :disabled="busy()" :options="[...paymentMethods().map(method => ({ value: method.id, label: method.label }))]" />
-      <div class="sm:col-span-2"><Textarea v-model:value="specialInstructions" label="Order instructions" :rows="3" :maxLength="1000" :disabled="busy()" placeholder="Optional instructions for the whole sale" /></div>
+      <div class="sm:col-span-2">
+        <Input
+          v-model:value="customerQuery"
+          label="Customer"
+          type="search"
+          name="customer_search"
+          ariaLabel="Search customers by name, email or phone"
+          placeholder="Search by name, email or phone"
+          :disabled="busy()"
+          @input="searchCustomersSoon()"
+        />
+        <div class="mt-2">
+          <Select
+            v-model:value="customerId"
+            ariaLabel="Customer"
+            placeholder=""
+            :disabled="busy()"
+            :options="[{ value: '', label: 'Guest sale' }, ...customers().map(customer => ({ value: customer.id, label: customer.label + (customer.email ? ' · ' + customer.email : '') }))]"
+          />
+        </div>
+        <p
+          :if="moreCustomersLabel()"
+          class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+          :text="moreCustomersLabel()"
+        ></p>
+      </div>
+      <Select
+        v-model:value="orderType"
+        label="Order type"
+        placeholder=""
+        :disabled="busy()"
+        :options="[{ value: 'TAKEOUT', label: 'Takeout' }, { value: 'DINE_IN', label: 'Dine in' }]"
+      />
+      <Select
+        v-model:value="paymentMethod"
+        label="Payment"
+        placeholder=""
+        :disabled="busy()"
+        :options="[...paymentMethods().map(method => ({ value: method.id, label: method.label }))]"
+      />
+      <div class="sm:col-span-2">
+        <Textarea
+          v-model:value="specialInstructions"
+          label="Order instructions"
+          :rows="3"
+          :maxLength="1000"
+          :disabled="busy()"
+          placeholder="Optional instructions for the whole sale"
+        />
+      </div>
     </div>
 
     <dl class="mt-5 p-4 space-y-2 bg-gray-50 dark:bg-neutral-900/60 rounded-lg">
-      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Units</dt><dd>{{ unitCount() }}</dd></div>
-      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Subtotal</dt><dd>{{ formatMoney(subtotal()) }}</dd></div>
-      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Tax</dt><dd>{{ formatMoney(taxAmount()) }}</dd></div>
-      <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700"><dt>Cash due</dt><dd>{{ formatMoney(totalAmount()) }}</dd></div>
+      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+        <dt>Units</dt>
+        <dd>{{ unitCount() }}</dd>
+      </div>
+      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+        <dt>Subtotal</dt>
+        <dd>{{ formatMoney(subtotal()) }}</dd>
+      </div>
+      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+        <dt>Tax</dt>
+        <dd>{{ formatMoney(taxAmount()) }}</dd>
+      </div>
+      <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700">
+        <dt>Cash due</dt>
+        <dd>{{ formatMoney(totalAmount()) }}</dd>
+      </div>
     </dl>
   </form>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="pos-checkout-form" :loading="busy()">Complete sale</Button>
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="pos-checkout-form"
+        :loading="busy()"
+      >Complete sale</Button>
     </div>
   </template>
 </Modal>

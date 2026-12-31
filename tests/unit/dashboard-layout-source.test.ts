@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { webSidebarRoleMap } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 
-const layoutSource = readFileSync(
+const layoutSource = dashboardSource(
   resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'),
   'utf8',
 )
-const guestLayoutSource = readFileSync(
+const guestLayoutSource = dashboardSource(
   resolve('storage/framework/defaults/views/dashboard/layouts/guest.stx'),
   'utf8',
 )
-const notFoundSource = readFileSync(
+const notFoundSource = dashboardSource(
   resolve('storage/framework/defaults/resources/components/Dashboard/NotFoundDashboard.stx'),
   'utf8',
 )
@@ -35,6 +35,7 @@ describe('dashboard layout client architecture', () => {
       { id: 'models-bag', label: 'Bags', icon: '', iconColor: '', roles: ['admin'] },
       { id: 'models-bag', label: 'All bags', icon: '', iconColor: '' },
     ] }])
+
     for (const role of ['demo-operator', 'admin', 'demo-operator']) {
       apply({ roles: () => [role], isLocalViewer: () => false }, () => panes, roles)
       const display = role === 'admin' ? '' : 'none'
@@ -110,7 +111,7 @@ describe('dashboard layout client architecture', () => {
     expect(body).toContain('background-position: right 0.5rem center;')
     expect(body).toContain('padding-right: 2rem;')
 
-    const select = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/UI/Select.stx'), 'utf8')
+    const select = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/UI/Select.stx'), 'utf8')
     expect(select).toMatch(/<select\s+data-ui-select\b/)
     expect(select).toContain('i-hugeicons-arrow-down-01')
   })
@@ -123,12 +124,14 @@ describe('dashboard layout client architecture', () => {
       'resources/components/Dashboard/UI/Drawer.stx',
       'resources/components/Dashboard/Settings/DashboardSidebarStylePicker.stx',
     ]
+
     for (const file of files) {
-      const source = readFileSync(resolve('storage/framework/defaults', file), 'utf8')
+      const source = dashboardSource(resolve('storage/framework/defaults', file), 'utf8')
       const declarations = [...source.matchAll(/(?:^|[;{])\s*(?:transition|animation)(?:-duration)?:\s*([^;{}]+);/gm)]
         .map(match => match[1]!.trim())
         .filter(value => value !== 'none')
       expect(declarations.length).toBeGreaterThan(0)
+
       for (const value of declarations) {
         // Ignore the standalone component's fallbacks. A time outside the
         // shared property would make this declaration ignore Off.
@@ -178,7 +181,7 @@ describe('dashboard layout client architecture', () => {
   })
 
   test('bridges appearance navigation metadata into the client controller explicitly', () => {
-    const appearance = readFileSync(
+    const appearance = dashboardSource(
       resolve('storage/framework/defaults/resources/components/Dashboard/Settings/AppearanceSettingsDashboard.stx'),
       'utf8',
     )

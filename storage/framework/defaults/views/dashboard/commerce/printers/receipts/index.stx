@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Print Logs')
+  @title('Dashboard - Print Logs')
 
-<PageLayout maxWidth="full">
-  <PrintLogsDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <PrintLogsDashboard />
+  </PageLayout>
 
 @endsection

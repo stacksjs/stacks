@@ -93,8 +93,14 @@ effect(() => {
 
 <div class="flex flex-col gap-6">
   <header data-dashboard-page-heading>
-    <StxLink to="/deployments" class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400">
-      <span aria-hidden="true" class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
+    <StxLink
+      to="/deployments"
+      class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400"
+    >
+      <span
+        aria-hidden="true"
+        class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"
+      ></span>
       Deployments
     </StxLink>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -102,27 +108,51 @@ effect(() => {
         <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Deployment details</h1>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">A single Deployment model record.</p>
       </div>
-      <span :if="record()" :class="'inline-flex px-2 py-1 font-medium text-xs rounded-md ' + statusClass(record()?.status || '')">{{ statusLabel(record()?.status || '') }}</span>
+      <span
+        :if="record()"
+        :class="'inline-flex px-2 py-1 font-medium text-xs rounded-md ' + statusClass(record()?.status || '')"
+      >{{ statusLabel(record()?.status || '') }}</span>
     </div>
   </header>
 
-  <div :if="isLoading()"><SkeletonDetail label="Loading deployment" :sections="2" /></div>
-  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDeployment" />
-  <div :if="!isLoading() && !loadError() && !record()" data-dashboard-card="default" class="px-5 py-12 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <div :if="isLoading()">
+    <SkeletonDetail
+      label="Loading deployment"
+      :sections="2"
+    />
+  </div>
+  <ErrorBanner
+    :message="loadError()"
+    :loading="isLoading()"
+    @retry="loadDeployment"
+  />
+  <div
+    :if="!isLoading() && !loadError() && !record()"
+    data-dashboard-card="default"
+    class="px-5 py-12 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <p class="font-semibold text-gray-900 dark:text-white">Deployment not found</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">The requested Deployment model record does not exist.</p>
   </div>
 
   <template :if="record()">
     <section class="grid gap-4 grid-cols-1 lg:grid-cols-2">
-      <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <h2 class="font-semibold text-gray-900 dark:text-white">Source</h2>
         <dl class="grid gap-4 mt-4 text-sm">
           <div>
             <dt class="text-gray-500 dark:text-neutral-400">Commit</dt>
             <dd class="flex flex-wrap gap-2 items-center mt-1">
               <span class="font-mono text-gray-900 dark:text-white">{{ record()?.commitHash || 'Not recorded' }}</span>
-              <CopyButton :if="record()?.commitHash" :value="record()?.commitHash || ''" iconOnly ariaLabel="Copy commit SHA" />
+              <CopyButton
+                :if="record()?.commitHash"
+                :value="record()?.commitHash || ''"
+                iconOnly
+                ariaLabel="Copy commit SHA"
+              />
             </dd>
           </div>
           <div>
@@ -142,7 +172,10 @@ effect(() => {
         </dl>
       </div>
 
-      <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="p-5 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <h2 class="font-semibold text-gray-900 dark:text-white">Execution</h2>
         <dl class="grid gap-4 mt-4 text-sm">
           <div class="grid gap-4 grid-cols-2">
@@ -162,15 +195,28 @@ effect(() => {
           <div :if="deploymentUrl()">
             <dt class="text-gray-500 dark:text-neutral-400">Deployment URL</dt>
             <dd class="flex flex-wrap gap-2 items-center mt-1">
-              <a :href="deploymentUrl()" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ deploymentUrl() }}</a>
-              <CopyButton :value="deploymentUrl()" iconOnly ariaLabel="Copy deployment URL" />
+              <a
+                :href="deploymentUrl()"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500"
+              >{{ deploymentUrl() }}</a>
+              <CopyButton
+                :value="deploymentUrl()"
+                iconOnly
+                ariaLabel="Copy deployment URL"
+              />
             </dd>
           </div>
         </dl>
       </div>
     </section>
 
-    <section :if="record()?.errorLog" data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-red-200 rounded-lg dark:border-red-900">
+    <section
+      :if="record()?.errorLog"
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-red-200 rounded-lg dark:border-red-900"
+    >
       <div class="px-4 py-3 border-b border-red-200 dark:border-red-900">
         <h2 class="font-semibold text-red-800 dark:text-red-200">Error log</h2>
       </div>

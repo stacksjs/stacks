@@ -20,6 +20,13 @@ import { comparisonBySlug, matrixDimensions } from '../../data/comparisons'
 import { formatInlineCode, highlightCli } from '../../data/highlight'
 import { breadcrumbJsonLd } from '../../data/schema'
 
+// STX evaluates the paths hook separately from the page's server bindings.
+export async function getStaticPaths() {
+  const { comparisons } = await import(`${process.cwd()}/resources/data/comparisons.ts`)
+
+  return comparisons.map(({ slug }: { slug: string }) => ({ params: { slug } }))
+}
+
 const requestedSlug = String(params?.slug || '')
 const comparison = comparisonBySlug(requestedSlug)
 
@@ -99,6 +106,7 @@ const checkedOn = checked
   : ''
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -116,7 +124,10 @@ const checkedOn = checked
                 class="breadcrumb"
                 aria-label="Breadcrumb"
               >
-                <a href="/compare">Compare</a>
+                <a
+                  data-no-router
+                  href="/compare"
+                >Compare</a>
                 <i
                   class="i-hugeicons-arrow-right-01"
                   aria-hidden="true"
@@ -395,10 +406,7 @@ const checkedOn = checked
               aria-labelledby="start-heading"
             >
               <div class="rise signup-panel">
-                <div
-                  class="section-head"
-                  style="margin-bottom: 0"
-                >
+                <div class="section-head">
                   <h2
                     id="start-heading"
                     class="section-title"

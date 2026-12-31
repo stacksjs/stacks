@@ -1,7 +1,7 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Team Invitation')
+  @title('Team Invitation')
 
-<TeamInvitationDashboard />
+  <TeamInvitationDashboard />
 @endsection

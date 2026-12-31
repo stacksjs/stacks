@@ -107,7 +107,7 @@ These patterns came out of real LLM-generated landing-page tests. Treat them as 
 * **Banned in headlines.** Use a period or a comma.
 * **Banned in eyebrows / labels / pills / button text / image captions / nav items.** Replace with line breaks, columns, or hairlines.
 * **Banned in body copy.** Restructure the sentence: two sentences with a period, OR a comma, OR parentheses, OR a colon.
-* **Banned in quote attribution.** Use a regular hyphen with spaces (` - `) or a line break + smaller-weight name.
+* **Banned in quote attribution.** Use a regular hyphen (`-`) with a space on each side or a line break + smaller-weight name.
 * **The en-dash (U+2013) is banned as a separator too.** Date ranges (`2018-2026`) use a hyphen. Number ranges (`40-80k`) use a hyphen.
 
 The ONLY permitted dash characters on the page are:

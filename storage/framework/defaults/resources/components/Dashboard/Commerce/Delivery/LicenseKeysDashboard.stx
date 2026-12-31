@@ -190,25 +190,87 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <TabNavigation model-value="license" />
 
-  <PageHeader title="License keys" description="Generate unique software licenses and manage their commerce assignments.">
-  <div class="flex gap-2">
-    <Button :loading="loading()" variant="secondary" @click="loadKeys()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button :disabled="loading()" @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add key</Button>
-  </div>
-  </PageHeader>
+  <PageHeader
+    title="License keys"
+    description="Generate unique software licenses and manage their commerce assignments."
+  >
+    <div class="flex gap-2">
+      <Button
+        :loading="loading()"
+        variant="secondary"
+        @click="loadKeys()"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      :disabled="loading()"
+      @click="openCreate()"
+    ><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+  ></span>Add key</Button>
+</div>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadKeys()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadKeys()"
+/>
 
-  <MetricCards label="License key metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="License key metrics"
+  columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
-      <div><h2 class="font-semibold text-gray-900 dark:text-white">Key inventory</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ matchingLabel() }}</p></div>
-      <SearchFilter placeholder="Search license keys" class="w-full sm:w-80" @search="handleSearch" />
+<section
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700"
+>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
+    <div>
+      <h2 class="font-semibold text-gray-900 dark:text-white">Key inventory</h2>
+      <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ matchingLabel() }}</p>
     </div>
-    <LicenseKeysTable :license-keys="records()" :total="total()" :current-page="page()" :per-page="perPage()" :loading="loading()" @edit="openEdit" @delete="requestDelete" @page-change="changePage" @page-size-change="changePageSize" @sort="changeSort" />
-  </section>
+    <SearchFilter
+      placeholder="Search license keys"
+      class="w-full sm:w-80"
+      @search="handleSearch"
+    />
+  </div>
+  <LicenseKeysTable
+    :license-keys="records()"
+    :total="total()"
+    :current-page="page()"
+    :per-page="perPage()"
+    :loading="loading()"
+    @edit="openEdit"
+    @delete="requestDelete"
+    @page-change="changePage"
+    @page-size-change="changePageSize"
+    @sort="changeSort"
+  />
+</section>
 </div>
 
-<LicenseKeyDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :busy="saving()" :error="editorError()" @submit="saveKey" @invalid="setEditorError" @close="closeEditor()" />
-<LicenseKeyDeleteDialog :open="Boolean(deleting())" :record="deleting()" :busy="deleteBusy()" :error="deleteError()" @confirm="confirmDelete()" @close="closeDelete()" />
+<LicenseKeyDialog
+  :open="editorOpen()"
+  :mode="editorMode()"
+  :record="editing()"
+  :busy="saving()"
+  :error="editorError()"
+  @submit="saveKey"
+  @invalid="setEditorError"
+  @close="closeEditor()"
+/>
+<LicenseKeyDeleteDialog
+  :open="Boolean(deleting())"
+  :record="deleting()"
+  :busy="deleteBusy()"
+  :error="deleteError()"
+  @confirm="confirmDelete()"
+  @close="closeDelete()"
+/>

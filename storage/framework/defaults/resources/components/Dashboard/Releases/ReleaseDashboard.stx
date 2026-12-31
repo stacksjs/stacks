@@ -99,33 +99,61 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Releases</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Published versions and their downloads.</p>
     </div>
-    <Button variant="secondary" class="self-start" :loading="isLoading()" @click="loadReleases">
-      <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+    <Button
+      variant="secondary"
+      class="self-start"
+      :loading="isLoading()"
+      @click="loadReleases"
+    >
+      <span
+        aria-hidden="true"
+        :if="!isLoading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+      ></span>
       Refresh
     </Button>
   </header>
 
-  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadReleases" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="isLoading()"
+    @retry="loadReleases"
+  />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().total) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Published</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().published) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Downloads</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().downloads) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Latest version</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : (summary().latestVersion ?? 'None') }}</p>
     </div>
@@ -138,12 +166,26 @@ onMount(() => {
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">The 200 most recent releases.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Select v-model:value="status" id="release-status" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'published', label: 'Published' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'draft', label: 'Draft' }]" />
-        <SearchFilter v-model:searchValue="search" placeholder="Search releases" ariaLabel="Search releases" class="w-56" />
+        <Select
+          v-model:value="status"
+          id="release-status"
+          ariaLabel="Status"
+          placeholder=""
+          :options="[{ value: 'all', label: 'All statuses' }, { value: 'published', label: 'Published' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'draft', label: 'Draft' }]"
+        />
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search releases"
+          ariaLabel="Search releases"
+          class="w-56"
+        />
       </div>
     </div>
 
-    <div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <Table
         :columns="COLUMNS"
         :data="releaseRows()"

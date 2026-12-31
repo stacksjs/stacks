@@ -6,10 +6,12 @@ interface NotificationDemoProps {
 
 const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemoProps>()
 </script>
+
 <div class="max-w-4xl">
   <DocsPlayground>
     <div class="flex flex-wrap gap-3">
       <button
+        type="button"
         class="px-4 py-2 text-white bg-blue-500 hover:bg-blue-600 rounded"
         data-action="show-notification"
         data-type="basic"
@@ -18,6 +20,7 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
       </button>
 
       <button
+        type="button"
         class="px-4 py-2 text-white bg-green-500 hover:bg-green-600 rounded"
         data-action="show-notification"
         data-type="success"
@@ -26,6 +29,7 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
       </button>
 
       <button
+        type="button"
         class="px-4 py-2 text-white bg-red-500 hover:bg-red-600 rounded"
         data-action="show-notification"
         data-type="error"
@@ -34,6 +38,7 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
       </button>
 
       <button
+        type="button"
         class="px-4 py-2 text-white bg-yellow-500 hover:bg-yellow-600 rounded"
         data-action="show-notification"
         data-type="loading"
@@ -42,6 +47,7 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
       </button>
 
       <button
+        type="button"
         class="px-4 py-2 text-white bg-purple-500 hover:bg-purple-600 rounded"
         data-action="show-notification"
         data-type="promise"
@@ -50,6 +56,7 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
       </button>
 
       <button
+        type="button"
         class="px-4 py-2 text-white bg-gray-500 hover:bg-gray-600 rounded"
         data-action="show-notification"
         data-type="custom"
@@ -66,12 +73,30 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
           class="ml-2 p-1 font-semibold text-center text-white bg-blue-500 border rounded"
           data-action="change-position"
         >
-          <option value="top-right" :selected="position == 'top-right'">Top Right</option>
-          <option value="top-left" :selected="position == 'top-left'">Top Left</option>
-          <option value="bottom-right" :selected="position == 'bottom-right'">Bottom Right</option>
-          <option value="bottom-left" :selected="position == 'bottom-left'">Bottom Left</option>
-          <option value="top-center" :selected="position == 'top-center'">Top Center</option>
-          <option value="bottom-center" :selected="position == 'bottom-center'">Bottom Center</option>
+          <option
+            value="top-right"
+            :selected="position == 'top-right'"
+          >Top Right</option>
+          <option
+            value="top-left"
+            :selected="position == 'top-left'"
+          >Top Left</option>
+          <option
+            value="bottom-right"
+            :selected="position == 'bottom-right'"
+          >Bottom Right</option>
+          <option
+            value="bottom-left"
+            :selected="position == 'bottom-left'"
+          >Bottom Left</option>
+          <option
+            value="top-center"
+            :selected="position == 'top-center'"
+          >Top Center</option>
+          <option
+            value="bottom-center"
+            :selected="position == 'bottom-center'"
+          >Bottom Center</option>
         </select>
       </label>
 
@@ -82,9 +107,18 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
           class="ml-2 p-2 font-semibold text-center text-white bg-blue-500 border rounded"
           data-action="change-theme"
         >
-          <option value="light" :selected="theme == 'light'">Light</option>
-          <option value="dark" :selected="theme == 'dark'">Dark</option>
-          <option value="system" :selected="theme == 'system'">System</option>
+          <option
+            value="light"
+            :selected="theme == 'light'"
+          >Light</option>
+          <option
+            value="dark"
+            :selected="theme == 'dark'"
+          >Dark</option>
+          <option
+            value="system"
+            :selected="theme == 'system'"
+          >System</option>
         </select>
       </label>
     </div>
@@ -96,4 +130,8 @@ const { position = 'top-right', theme = 'light' } = defineProps<NotificationDemo
 </div>
 
 <!-- Notification container would be rendered here with position and theme props -->
-<div id="notification-container" data-position="{{ position }}" data-theme="{{ theme }}"></div>
+<div
+  id="notification-container"
+  data-position="{{ position }}"
+  data-theme="{{ theme }}"
+></div>

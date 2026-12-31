@@ -12,13 +12,16 @@ const supportEmail = props.supportEmail || ''
   <div class="flex items-center justify-center p-8 w-full lg:w-1/2">
     <div class="max-w-xl w-full">
       @if(appName)
-      <div class="flex items-center justify-between mb-12">
-        <p class="font-semibold text-lg text-slate-900 dark:text-white">{{ appName }}</p>
-      </div>
+        <div class="flex items-center justify-between mb-12">
+          <p class="font-semibold text-lg text-slate-900 dark:text-white">{{ appName }}</p>
+        </div>
       @endif
 
       <div>
-        <p class="mb-4 font-extrabold text-6xl text-slate-900 tracking-tight sm:text-8xl dark:text-white" aria-hidden="true">
+        <p
+          class="mb-4 font-extrabold text-6xl text-slate-900 tracking-tight sm:text-8xl dark:text-white"
+          aria-hidden="true"
+        >
           403
         </p>
         <div class="my-6 h-1 w-14 bg-[#a22a50] dark:bg-[#f0a07e] rounded-full"></div>
@@ -33,26 +36,36 @@ const supportEmail = props.supportEmail || ''
           href="/"
           class="inline-flex items-center justify-center px-6 py-3 font-medium text-white dark:text-neutral-900 bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-neutral-200 rounded-lg duration-200 transition-colors"
         >
-          <i class="mr-2 h-5 w-5 i-hugeicons-home-03" aria-hidden="true"></i>
+          <i
+            class="mr-2 h-5 w-5 i-hugeicons-home-03"
+            aria-hidden="true"
+          ></i>
           Back to Home
         </a>
       </div>
 
       @if(supportEmail)
-      <div class="mt-16 pt-8 border-slate-200 border-t dark:border-neutral-800">
-        <p class="text-slate-600 dark:text-neutral-400">
-          Need help? Contact us at
-          <a href="mailto:{{ supportEmail }}" class="font-medium text-slate-900 underline underline-offset-4 dark:text-white hover:text-slate-700 dark:hover:text-neutral-300">
-            {{ supportEmail }}
-          </a>
-        </p>
-      </div>
+        <div class="mt-16 pt-8 border-slate-200 border-t dark:border-neutral-800">
+          <p class="text-slate-600 dark:text-neutral-400">
+            Need help? Contact us at
+            <a
+              href="mailto:{{ supportEmail }}"
+              class="font-medium text-slate-900 underline underline-offset-4 dark:text-white hover:text-slate-700 dark:hover:text-neutral-300"
+            >
+              {{ supportEmail }}
+            </a>
+          </p>
+        </div>
       @endif
     </div>
   </div>
 
   <!-- Right side illustration -->
   <div class="overflow-hidden relative h-64 w-full sm:h-80 lg:h-auto lg:w-1/2 bg-neutral-200 dark:bg-neutral-800">
-    <img class="absolute inset-0 object-cover h-full w-full" src="{{ backgroundImage }}" alt="">
+    <img
+      class="absolute inset-0 object-cover h-full w-full"
+      src="{{ backgroundImage }}"
+      alt=""
+    >
   </div>
 </main>

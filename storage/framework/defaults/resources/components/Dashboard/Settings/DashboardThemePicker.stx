@@ -224,68 +224,157 @@ function selectTheme(side: DashboardThemeSide, id: string): void {
 </style>
 
 <template>
-<div class="onboarding-theme-picker" :data-picker-compact="String(compact)">
-<SettingsGroup header="Color mode" footer="Auto follows your device’s light or dark appearance.">
-  <div class="dashboard-theme-choice-grid" data-color-modes data-setting="color-mode" role="group" aria-label="Color mode" @keydown="moveDashboardCardFocus($event)">
-    <button
-      :for="mode in modeCards()"
-      type="button"
-      class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
-      :aria-pressed="String(colorMode() === mode.id)"
-      @click="selectColorMode(mode.id)"
+  <div
+    class="onboarding-theme-picker"
+    :data-picker-compact="String(compact)"
+  >
+    <SettingsGroup
+      header="Color mode"
+      footer="Auto follows your device’s light or dark appearance."
     >
-      <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="mode.style" :data-immersive="String(mode.immersive)" aria-hidden="true">
-        <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
-        <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
-      </span>
-      <span class="font-medium text-neutral-900 text-sm dark:text-white" :text="mode.label"></span>
-    </button>
-  </div>
-</SettingsGroup>
-
-<button :if="compact" type="button" class="font-medium text-sm underline" :aria-expanded="String(expanded())" @click="toggleThemeLibrary()" :text="expanded() ? 'Fewer themes' : 'More themes'">More themes</button>
-<div :if="!compact"><DashboardThemeManager /></div>
-
-<div :if="showSearch()" class="stx-settings-section" data-settings-section>
-  <label for="dashboard-theme-search" class="stx-settings-section-header">Find a theme</label>
-  <input
-    id="dashboard-theme-search"
-    type="search"
-    class="px-3 py-2 w-full text-sm border rounded-lg"
-    data-dashboard-field
-    placeholder="Search by name or description"
-    :value="search()"
-    @input="updateSearch($event)"
-  />
-  <p :if="groups().length === 0" class="mt-2 text-sm" data-dashboard-muted role="status">No themes match your search.</p>
-</div>
-
-<section :for="picker in pickers" class="stx-settings-section" data-settings-section>
-  <h3 class="stx-settings-section-header" :text="picker.label"></h3>
-  <div class="stx-settings-card" role="group" :aria-label="picker.label" :data-theme-side="picker.side" @keydown="moveDashboardCardFocus($event)">
-    <div :for="group in groups()" :data-theme-group="group.id">
-      <h4 :if="expanded()" class="pt-3 px-3 font-medium text-sm" data-dashboard-muted :text="group.label"></h4>
-      <div class="dashboard-theme-choice-grid">
+      <div
+        class="dashboard-theme-choice-grid"
+        data-color-modes
+        data-setting="color-mode"
+        role="group"
+        aria-label="Color mode"
+        @keydown="moveDashboardCardFocus($event)"
+      >
         <button
-          :for="theme in themeCards(picker.side, group.themes)"
+          :for="mode in modeCards()"
+          :key="mode.id"
           type="button"
           class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
-          :data-theme-id="theme.id"
-          :aria-pressed="String(themes.preferences()[picker.side] === theme.id)"
-          :title="compact ? theme.description : ''"
-          @click="selectTheme(picker.side, theme.id)"
+          :aria-pressed="String(colorMode() === mode.id)"
+          @click="selectColorMode(mode.id)"
         >
-          <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="theme.style" :data-immersive="String(theme.immersive)" aria-hidden="true">
-            <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
-            <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
+          <span
+            class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview"
+            :style="mode.style"
+            :data-immersive="String(mode.immersive)"
+            aria-hidden="true"
+          >
+            <span class="dashboard-theme-preview-nav"><span></span>
+              <span></span>
+              <span></span></span>
+            <span class="dashboard-theme-preview-page"><span></span>
+              <span></span>
+              <span></span>
+              <span></span></span>
           </span>
-          <span class="font-medium text-neutral-900 text-sm dark:text-white" :text="theme.name"></span>
-          <span :if="theme.description && !compact" class="text-neutral-500 text-xs dark:text-neutral-400" :text="theme.description"></span>
+          <span
+            class="font-medium text-neutral-900 text-sm dark:text-white"
+            :text="mode.label"
+          ></span>
         </button>
       </div>
-    </div>
-  </div>
-</section>
+    </SettingsGroup>
 
-</div>
+    <button
+      :if="compact"
+      type="button"
+      class="font-medium text-sm underline"
+      :aria-expanded="String(expanded())"
+      @click="toggleThemeLibrary()"
+      :text="expanded() ? 'Fewer themes' : 'More themes'"
+    >More themes</button>
+    <div :if="!compact">
+      <DashboardThemeManager />
+    </div>
+
+    <div
+      :if="showSearch()"
+      class="stx-settings-section"
+      data-settings-section
+    >
+      <label
+        for="dashboard-theme-search"
+        class="stx-settings-section-header"
+      >Find a theme</label>
+      <input
+        id="dashboard-theme-search"
+        type="search"
+        class="px-3 py-2 w-full text-sm border rounded-lg"
+        data-dashboard-field
+        placeholder="Search by name or description"
+        :value="search()"
+        @input="updateSearch($event)"
+      />
+      <p
+        :if="groups().length === 0"
+        class="mt-2 text-sm"
+        data-dashboard-muted
+        role="status"
+      >No themes match your search.</p>
+    </div>
+
+    <section
+      :for="picker in pickers"
+      :key="picker.side"
+      class="stx-settings-section"
+      data-settings-section
+    >
+      <h3
+        class="stx-settings-section-header"
+        :text="picker.label"
+      ></h3>
+      <div
+        class="stx-settings-card"
+        role="group"
+        :aria-label="picker.label"
+        :data-theme-side="picker.side"
+        @keydown="moveDashboardCardFocus($event)"
+      >
+        <div
+          :for="group in groups()"
+          :key="group.id"
+          :data-theme-group="group.id"
+        >
+          <h4
+            :if="expanded()"
+            class="pt-3 px-3 font-medium text-sm"
+            data-dashboard-muted
+            :text="group.label"
+          ></h4>
+          <div class="dashboard-theme-choice-grid">
+            <button
+              :for="theme in themeCards(picker.side, group.themes)"
+              :key="theme.id"
+              type="button"
+              class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
+              :data-theme-id="theme.id"
+              :aria-pressed="String(themes.preferences()[picker.side] === theme.id)"
+              :title="compact ? theme.description : ''"
+              @click="selectTheme(picker.side, theme.id)"
+            >
+              <span
+                class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview"
+                :style="theme.style"
+                :data-immersive="String(theme.immersive)"
+                aria-hidden="true"
+              >
+                <span class="dashboard-theme-preview-nav"><span></span>
+                  <span></span>
+                  <span></span></span>
+                <span class="dashboard-theme-preview-page"><span></span>
+                  <span></span>
+                  <span></span>
+                  <span></span></span>
+              </span>
+              <span
+                class="font-medium text-neutral-900 text-sm dark:text-white"
+                :text="theme.name"
+              ></span>
+              <span
+                :if="theme.description && !compact"
+                class="text-neutral-500 text-xs dark:text-neutral-400"
+                :text="theme.description"
+              ></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
 </template>

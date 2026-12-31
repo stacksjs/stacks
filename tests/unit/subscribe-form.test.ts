@@ -38,11 +38,13 @@ describe('SubscribeForm', () => {
     // server-rendered markup, with the binding taking over afterwards.
     expect(component).toMatch(/<script server>[\s\S]*defineProps\(\)[\s\S]*<\/script>/)
     expect(component).toContain('<span :text="label()">{{ initial.label }}</span>')
-    expect(component).toContain(':text="intro() || \'Email address\'">{{ initial.intro || \'Email address\' }}</label>')
+    const markup = component.replace(/\s*\n\s*>/g, '>').replace(/\s*\n\s*/g, ' ')
+
+    expect(markup).toContain(':text="intro() || \'Email address\'">{{ initial.intro || \'Email address\' }}</label>')
     expect(component).toContain('placeholder="{{ initial.placeholder }}"')
     expect(component).toContain('class="subscribe-form__button {{ initial.buttonClass }}"')
     for (const [field, value] of [['source', 'source'], ['list', 'list'], ['return', 'returnTo']])
-      expect(component).toContain(`name="${field}" value="{{ initial.${value} }}"`)
+      expect(markup).toContain(`name="${field}" value="{{ initial.${value} }}"`)
   })
 
   // A <form> with no name is not a landmark and is announced as nothing: a

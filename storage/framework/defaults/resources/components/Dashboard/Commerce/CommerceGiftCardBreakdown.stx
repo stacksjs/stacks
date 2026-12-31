@@ -36,30 +36,69 @@ function money(value: number, currency: string): string {
 }
 </script>
 
-<section aria-label="Gift card breakdowns" class="grid gap-3 grid-cols-1 xl:grid-cols-3">
-  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<section
+  aria-label="Gift card breakdowns"
+  class="grid gap-3 grid-cols-1 xl:grid-cols-3"
+>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Status distribution</h2>
     <dl class="mt-4 space-y-3 text-sm">
-      <div :for="item in statusRows()" :key="item.key" class="flex justify-between"><dt class="text-gray-500 dark:text-neutral-400">{{ item.label }}</dt><dd class="font-medium text-gray-900 dark:text-white">{{ item.count }}</dd></div>
+      <div
+        :for="item in statusRows()"
+        :key="item.key"
+        class="flex justify-between"
+      >
+        <dt class="text-gray-500 dark:text-neutral-400">{{ item.label }}</dt>
+        <dd class="font-medium text-gray-900 dark:text-white">{{ item.count }}</dd>
+      </div>
     </dl>
   </article>
 
-  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Outstanding by currency</h2>
-    <div :if="currencyRows().length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No balances recorded.</div>
-    <ul :if="currencyRows().length > 0" class="mt-4 space-y-3">
-      <li :for="item in currencyRows()" :key="item.currency" class="flex gap-4 justify-between text-sm">
+    <div
+      :if="currencyRows().length === 0"
+      class="mt-4 text-gray-500 text-sm dark:text-neutral-400"
+    >No balances recorded.</div>
+    <ul
+      :if="currencyRows().length > 0"
+      class="mt-4 space-y-3"
+    >
+      <li
+        :for="item in currencyRows()"
+        :key="item.currency"
+        class="flex gap-4 justify-between text-sm"
+      >
         <span class="text-gray-500 dark:text-neutral-400">{{ item.currency }} <span class="text-gray-500 text-xs dark:text-neutral-500">({{ item.cards }})</span></span>
         <span class="font-medium text-gray-900 dark:text-white">{{ money(item.currentBalance, item.currency) }}</span>
       </li>
     </ul>
   </article>
 
-  <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Redeemed by currency</h2>
-    <div :if="currencyRows().length === 0" class="mt-4 text-gray-500 text-sm dark:text-neutral-400">No redemption value recorded.</div>
-    <ul :if="currencyRows().length > 0" class="mt-4 space-y-3">
-      <li :for="item in currencyRows()" :key="item.currency" class="flex gap-4 justify-between text-sm">
+    <div
+      :if="currencyRows().length === 0"
+      class="mt-4 text-gray-500 text-sm dark:text-neutral-400"
+    >No redemption value recorded.</div>
+    <ul
+      :if="currencyRows().length > 0"
+      class="mt-4 space-y-3"
+    >
+      <li
+        :for="item in currencyRows()"
+        :key="item.currency"
+        class="flex gap-4 justify-between text-sm"
+      >
         <span class="text-gray-500 dark:text-neutral-400">{{ item.currency }}</span>
         <span class="font-medium text-gray-900 dark:text-white">{{ money(item.redeemedBalance, item.currency) }}</span>
       </li>

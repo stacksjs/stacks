@@ -1,6 +1,6 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Teams')
-<DataModelRecords mode="teams" />
+  @title('Dashboard - Teams')
+  <DataModelRecords mode="teams" />
 @endsection

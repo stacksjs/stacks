@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Jobs')
-<PageLayout>
-  <JobDashboard />
-</PageLayout>
+  @title('Dashboard - Jobs')
+  <PageLayout>
+    <JobDashboard />
+  </PageLayout>
 @endsection

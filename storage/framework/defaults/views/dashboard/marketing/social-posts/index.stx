@@ -2,9 +2,9 @@
 
 @section('content')
 
-@title('Dashboard - Social Posts')
-<PageLayout>
-  <SocialPostsDashboard />
-</PageLayout>
+  @title('Dashboard - Social Posts')
+  <PageLayout>
+    <SocialPostsDashboard />
+  </PageLayout>
 
 @endsection

@@ -4,6 +4,7 @@ import { dashboardBrand } from '@stacksjs/defaults/resources/functions/dashboard
 const brand = dashboardBrand()
 export const barTitle = brand.custom ? brand.name : 'Dashboard'
 </script>
+
 <script client>
 import { useScrollLock } from '@stacksjs/composables'
 // The page this phone is on, as the desktop bar names it.
@@ -104,7 +105,10 @@ onDestroy(() => {
 })
 </script>
 
-<div data-dashboard-mobile-bar class="flex lg:hidden sticky top-0 z-40 gap-3 items-center px-4 h-14 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800 backdrop-blur-xl">
+<div
+  data-dashboard-mobile-bar
+  class="flex lg:hidden sticky top-0 z-40 gap-3 items-center px-4 h-14 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800 backdrop-blur-xl"
+>
   <button
     ref="dashboardMobileMenuButton"
     type="button"
@@ -114,10 +118,20 @@ onDestroy(() => {
     aria-controls="dashboard-mobile-navigation"
     @click="openSidebar()"
   >
-    <span aria-hidden="true" class="h-5 w-5 i-hugeicons-menu-01"></span>
+    <span
+      aria-hidden="true"
+      class="h-5 w-5 i-hugeicons-menu-01"
+    ></span>
   </button>
-  <span :if="!pageTitle()" class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ barTitle }}</span>
-  <span :if="pageTitle()" class="font-semibold text-neutral-900 text-sm truncate dark:text-white" :text="pageTitle()"></span>
+  <span
+    :if="!pageTitle()"
+    class="font-semibold text-neutral-900 text-sm truncate dark:text-white"
+  >{{ barTitle }}</span>
+  <span
+    :if="pageTitle()"
+    class="font-semibold text-neutral-900 text-sm truncate dark:text-white"
+    :text="pageTitle()"
+  ></span>
   <slot name="actions" />
 </div>
 
@@ -148,7 +162,10 @@ onDestroy(() => {
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >
-        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-5 w-5 i-hugeicons-cancel-01"
+        ></span>
       </button>
 
       <slot />

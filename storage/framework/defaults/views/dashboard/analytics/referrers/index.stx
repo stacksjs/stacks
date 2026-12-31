@@ -1,13 +1,13 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Referrer Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="referrers"
-    title="Referrer Analytics"
-    description="Which sites send you visitors."
-    emptyMessage="Request telemetry does not retain referrer headers. Configure an analytics provider that records sources to populate this view."
-  />
-</PageLayout>
+  @title('Dashboard - Referrer Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="referrers"
+      title="Referrer Analytics"
+      description="Which sites send you visitors."
+      emptyMessage="Request telemetry does not retain referrer headers. Configure an analytics provider that records sources to populate this view."
+    />
+  </PageLayout>
 @endsection

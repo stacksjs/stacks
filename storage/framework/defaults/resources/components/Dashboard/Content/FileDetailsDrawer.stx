@@ -427,18 +427,43 @@ async function runTransform(): Promise<void> {
 }
 </script>
 
-<Drawer :isOpen="Boolean(item())" :title="title()" :description="description()" size="md" @close="emit('close')">
+<Drawer
+  :isOpen="Boolean(item())"
+  :title="title()"
+  :description="description()"
+  size="md"
+  @close="emit('close')"
+>
   <div class="flex flex-col gap-5 p-5">
-    <div :if="actionError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ actionError() }}</div>
+    <div
+      :if="actionError()"
+      role="alert"
+      class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ actionError() }}</div>
 
     <MediaInfoPanel :item="item()" />
 
     <!-- Direct playable preview for video & audio assets -->
-    <video :if="isVideo() && safeFileUrl()" controls preload="metadata" class="max-h-56 w-full bg-black rounded-xl" :src="safeFileUrl()"></video>
-    <audio :if="isAudio() && safeFileUrl()" controls preload="metadata" class="w-full" :src="safeFileUrl()"></audio>
+    <video
+      :if="isVideo() && safeFileUrl()"
+      controls
+      preload="metadata"
+      class="max-h-56 w-full bg-black rounded-xl"
+      :src="safeFileUrl()"
+    ></video>
+    <audio
+      :if="isAudio() && safeFileUrl()"
+      controls
+      preload="metadata"
+      class="w-full"
+      :src="safeFileUrl()"
+    ></audio>
 
     <!-- Dimensions, aspect ratio, dominant brand color (Meema-style media metadata) -->
-    <div :if="inspection()?.isRasterImage" class="grid gap-2 grid-cols-3 p-3 bg-neutral-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]">
+    <div
+      :if="inspection()?.isRasterImage"
+      class="grid gap-2 grid-cols-3 p-3 bg-neutral-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]"
+    >
       <div>
         <p class="font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">Dimensions</p>
         <p class="mt-0.5 font-mono font-semibold text-neutral-900 text-xs dark:text-white">{{ dimensionsLabel() }}</p>
@@ -449,169 +474,433 @@ async function runTransform(): Promise<void> {
       </div>
       <div>
         <p class="font-semibold text-[11px] text-neutral-500 tracking-wider uppercase dark:text-neutral-400">Dominant</p>
-        <div :if="dominantColorHex()" class="flex gap-1.5 items-center mt-0.5">
-          <span class="shrink-0 h-3.5 w-3.5 border border-black/15 rounded-full dark:border-white/20" :style="dominantSwatchStyle()"></span>
+        <div
+          :if="dominantColorHex()"
+          class="flex gap-1.5 items-center mt-0.5"
+        >
+          <span
+            class="shrink-0 h-3.5 w-3.5 border border-black/15 rounded-full dark:border-white/20"
+            :style="dominantSwatchStyle()"
+          ></span>
           <span class="font-mono text-[11px] text-neutral-800 dark:text-neutral-200">{{ dominantColorHex() }}</span>
-          <CopyButton :value="dominantColorHex()" iconOnly ariaLabel="Copy dominant color" />
+          <CopyButton
+            :value="dominantColorHex()"
+            iconOnly
+            ariaLabel="Copy dominant color"
+          />
         </div>
-        <p :else class="mt-0.5 text-neutral-400 text-xs">-</p>
+        <p
+          :else
+          class="mt-0.5 text-neutral-400 text-xs"
+        >-</p>
       </div>
     </div>
 
     <!-- Quick actions -->
     <div class="flex flex-wrap gap-2">
-      <Button size="sm" variant="secondary" :loading="togglingFavorite()" @click="toggleFavorite()">
-        <span aria-hidden="true" :class="'h-3.5 w-3.5 i-hugeicons-star ' + (item()?.starred ? 'text-amber-700 dark:text-amber-400' : '')"></span>
+      <Button
+        size="sm"
+        variant="secondary"
+        :loading="togglingFavorite()"
+        @click="toggleFavorite()"
+      >
+        <span
+          aria-hidden="true"
+          :class="'h-3.5 w-3.5 i-hugeicons-star ' + (item()?.starred ? 'text-amber-700 dark:text-amber-400' : '')"
+        ></span>
         {{ item()?.starred ? 'Starred' : 'Star' }}
       </Button>
-      <Button size="sm" variant="secondary" @click="renameOpen.set(!renameOpen())">
-        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-edit-02"></span>
+      <Button
+        size="sm"
+        variant="secondary"
+        @click="renameOpen.set(!renameOpen())"
+      >
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 i-hugeicons-edit-02"
+        ></span>
         Rename
       </Button>
-      <Button size="sm" variant="secondary" :loading="duplicating()" @click="duplicateAsset()">
-        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-copy-01"></span>
+      <Button
+        size="sm"
+        variant="secondary"
+        :loading="duplicating()"
+        @click="duplicateAsset()"
+      >
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 i-hugeicons-copy-01"
+        ></span>
         Duplicate
       </Button>
-      <Button size="sm" variant="secondary" :loading="togglingVisibility()" @click="toggleVisibility()">
-        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-globe-02"></span>
+      <Button
+        size="sm"
+        variant="secondary"
+        :loading="togglingVisibility()"
+        @click="toggleVisibility()"
+      >
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 i-hugeicons-globe-02"
+        ></span>
         {{ item()?.shared ? 'Make private' : 'Make public' }}
       </Button>
-      <CopyButton :if="imgSnippet()" :value="imgSnippet()" label="Copy <img>" />
+      <CopyButton
+        :if="imgSnippet()"
+        :value="imgSnippet()"
+        label="Copy <img>"
+      />
     </div>
 
     <!-- Inline rename form -->
-    <form :if="renameOpen()" class="flex gap-2 items-center p-3 bg-neutral-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]" @submit.prevent="submitRename()">
-      <input type="text" aria-label="New asset name" class="flex-1 px-2.5 py-1.5 min-w-0 text-sm text-neutral-900 dark:text-white bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="renameDraft()" @input="renameDraft.set($event.target.value)" />
-      <Button type="submit" size="sm" :loading="renaming()">Save</Button>
-      <Button type="button" size="sm" variant="ghost" @click="renameOpen.set(false)">Cancel</Button>
+    <form
+      :if="renameOpen()"
+      class="flex gap-2 items-center p-3 bg-neutral-50 dark:bg-neutral-800/70 border border-black/[0.06] rounded-xl dark:border-white/[0.08]"
+      @submit.prevent="submitRename()"
+    >
+      <input
+        type="text"
+        aria-label="New asset name"
+        class="flex-1 px-2.5 py-1.5 min-w-0 text-neutral-900 text-sm dark:text-white bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+        :value="renameDraft()"
+        @input="renameDraft.set($event.target.value)"
+      />
+      <Button
+        type="submit"
+        size="sm"
+        :loading="renaming()"
+      >Save</Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        @click="renameOpen.set(false)"
+      >Cancel</Button>
     </form>
 
     <!-- Tags & AI Vision Auto-Tagging -->
     <section class="pt-4 space-y-2.5 border-black/[0.06] border-t dark:border-white/[0.08]">
       <div class="flex gap-2 items-center justify-between">
         <h5 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">Tags</h5>
-        <Button :if="isImage() && !isFolder()" size="xs" variant="secondary" :loading="reprocessingKind() === 'AI auto-tag'" @click="runReprocess(['tag'], 'AI auto-tag')">
-          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-sparkles"></span>
+        <Button
+          :if="isImage() && !isFolder()"
+          size="xs"
+          variant="secondary"
+          :loading="reprocessingKind() === 'AI auto-tag'"
+          @click="runReprocess(['tag'], 'AI auto-tag')"
+        >
+          <span
+            aria-hidden="true"
+            class="h-3.5 w-3.5 i-hugeicons-sparkles"
+          ></span>
           AI Auto-Tag
         </Button>
       </div>
-      <div :if="currentTags().length" class="flex flex-wrap gap-1.5">
-        <span :for="tag in currentTags()" class="inline-flex gap-1 items-center pl-2.5 pr-1 py-0.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-black/[0.06] rounded-full dark:border-white/10">
+      <div
+        :if="currentTags().length"
+        class="flex flex-wrap gap-1.5"
+      >
+        <span
+          :for="tag in currentTags()"
+          :key="tag"
+          class="inline-flex gap-1 items-center pl-2.5 pr-1 py-0.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-black/[0.06] rounded-full dark:border-white/10"
+        >
           {{ tag }}
-          <Button size="xs" variant="ghost" iconOnly :ariaLabel="'Remove tag ' + tag" :disabled="savingTags()" @click="removeTag(tag)">&times;</Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            iconOnly
+            :ariaLabel="'Remove tag ' + tag"
+            :disabled="savingTags()"
+            @click="removeTag(tag)"
+          >&times;</Button>
         </span>
       </div>
-      <p :else class="text-neutral-400 text-xs dark:text-neutral-500">No tags yet. Add comma-separated tags or run AI Auto-Tag.</p>
-      <form class="flex gap-2 items-center" @submit.prevent="addTag()">
-        <input type="text" aria-label="Add tags" placeholder="hero, product, landing..." class="flex-1 px-2.5 py-1.5 min-w-0 text-neutral-900 text-xs dark:text-white bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="tagDraft()" @input="tagDraft.set($event.target.value)" />
-        <Button type="submit" size="sm" variant="secondary" :loading="savingTags()" :disabled="!tagDraft().trim()">Add</Button>
+      <p
+        :else
+        class="text-neutral-400 text-xs dark:text-neutral-500"
+      >No tags yet. Add comma-separated tags or run AI Auto-Tag.</p>
+      <form
+        class="flex gap-2 items-center"
+        @submit.prevent="addTag()"
+      >
+        <input
+          type="text"
+          aria-label="Add tags"
+          placeholder="hero, product, landing..."
+          class="flex-1 px-2.5 py-1.5 min-w-0 text-neutral-900 text-xs dark:text-white bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+          :value="tagDraft()"
+          @input="tagDraft.set($event.target.value)"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          :loading="savingTags()"
+          :disabled="!tagDraft().trim()"
+        >Add</Button>
       </form>
     </section>
 
     <!-- Image Transform Studio -->
-    <section :if="canTransform()" class="pt-4 space-y-3 border-black/[0.06] border-t dark:border-white/[0.08]">
+    <section
+      :if="canTransform()"
+      class="pt-4 space-y-3 border-black/[0.06] border-t dark:border-white/[0.08]"
+    >
       <div class="flex gap-2 items-center justify-between">
         <div>
           <h5 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">Image Transform Studio</h5>
           <p class="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">Creates a non-destructive derived copy beside this image.</p>
         </div>
-        <Button size="xs" variant="secondary" @click="transformOpen.set(!transformOpen())">
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="transformOpen.set(!transformOpen())"
+        >
           {{ transformOpen() ? 'Hide' : 'Transform' }}
         </Button>
       </div>
 
       <div class="flex flex-wrap gap-1.5">
-        <Button size="xs" variant="secondary" @click="applyPreset('hero')">Hero 1600w</Button>
-        <Button size="xs" variant="secondary" @click="applyPreset('card')">Card 800w</Button>
-        <Button size="xs" variant="secondary" @click="applyPreset('square')">Square 512</Button>
-        <Button size="xs" variant="secondary" @click="applyPreset('avatar')">Avatar 256</Button>
-        <Button size="xs" variant="secondary" @click="applyPreset('mono')">Grayscale WebP</Button>
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="applyPreset('hero')"
+        >Hero 1600w</Button>
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="applyPreset('card')"
+        >Card 800w</Button>
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="applyPreset('square')"
+        >Square 512</Button>
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="applyPreset('avatar')"
+        >Avatar 256</Button>
+        <Button
+          size="xs"
+          variant="secondary"
+          @click="applyPreset('mono')"
+        >Grayscale WebP</Button>
       </div>
 
-      <form :if="transformOpen()" class="flex flex-col gap-3 p-3.5 bg-neutral-50 dark:bg-neutral-800/60 border border-black/[0.06] rounded-xl dark:border-white/[0.08]" @submit.prevent="runTransform()">
+      <form
+        :if="transformOpen()"
+        class="flex flex-col gap-3 p-3.5 bg-neutral-50 dark:bg-neutral-800/60 border border-black/[0.06] rounded-xl dark:border-white/[0.08]"
+        @submit.prevent="runTransform()"
+      >
         <div class="grid gap-2.5 grid-cols-2">
           <label class="grid gap-1 font-medium text-neutral-700 text-xs dark:text-neutral-300">
             Width (px)
-            <input type="number" min="1" max="8192" placeholder="Auto" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="transformWidth()" @input="transformWidth.set($event.target.value)" />
+            <input
+              type="number"
+              min="1"
+              max="8192"
+              placeholder="Auto"
+              class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+              :value="transformWidth()"
+              @input="transformWidth.set($event.target.value)"
+            />
           </label>
           <label class="grid gap-1 font-medium text-neutral-700 text-xs dark:text-neutral-300">
             Height (px)
-            <input type="number" min="1" max="8192" placeholder="Auto" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="transformHeight()" @input="transformHeight.set($event.target.value)" />
+            <input
+              type="number"
+              min="1"
+              max="8192"
+              placeholder="Auto"
+              class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+              :value="transformHeight()"
+              @input="transformHeight.set($event.target.value)"
+            />
           </label>
         </div>
 
         <div class="grid gap-2.5 grid-cols-2">
-          <Select v-model:value="transformFormat" label="Format" size="sm" placeholder="" :options="[{ value: 'webp', label: 'WebP (recommended)' }, { value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }, { value: 'avif', label: 'AVIF' }]" />
-          <Select v-model:value="transformFit" label="Resize fit" size="sm" placeholder="" :options="[{ value: 'inside', label: 'Inside (preserve aspect)' }, { value: 'cover', label: 'Cover (crop to fill)' }, { value: 'contain', label: 'Contain' }, { value: 'fill', label: 'Fill (stretch)' }, { value: 'outside', label: 'Outside' }]" />
+          <Select
+            v-model:value="transformFormat"
+            label="Format"
+            size="sm"
+            placeholder=""
+            :options="[{ value: 'webp', label: 'WebP (recommended)' }, { value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }, { value: 'avif', label: 'AVIF' }]"
+          />
+          <Select
+            v-model:value="transformFit"
+            label="Resize fit"
+            size="sm"
+            placeholder=""
+            :options="[{ value: 'inside', label: 'Inside (preserve aspect)' }, { value: 'cover', label: 'Cover (crop to fill)' }, { value: 'contain', label: 'Contain' }, { value: 'fill', label: 'Fill (stretch)' }, { value: 'outside', label: 'Outside' }]"
+          />
         </div>
 
         <div class="grid gap-2.5 grid-cols-3">
-          <Select v-model:value="transformRotate" label="Rotate" size="sm" placeholder="" :options="[{ value: '0', label: '0°' }, { value: '90', label: '90°' }, { value: '180', label: '180°' }, { value: '270', label: '270°' }]" />
-          <Select v-model:value="transformEffect" label="Effect" size="sm" placeholder="" :options="[{ value: 'none', label: 'None' }, { value: 'grayscale', label: 'Grayscale' }, { value: 'sepia', label: 'Sepia' }, { value: 'sharpen', label: 'Sharpen' }, { value: 'blur', label: 'Blur' }]" />
+          <Select
+            v-model:value="transformRotate"
+            label="Rotate"
+            size="sm"
+            placeholder=""
+            :options="[{ value: '0', label: '0°' }, { value: '90', label: '90°' }, { value: '180', label: '180°' }, { value: '270', label: '270°' }]"
+          />
+          <Select
+            v-model:value="transformEffect"
+            label="Effect"
+            size="sm"
+            placeholder=""
+            :options="[{ value: 'none', label: 'None' }, { value: 'grayscale', label: 'Grayscale' }, { value: 'sepia', label: 'Sepia' }, { value: 'sharpen', label: 'Sharpen' }, { value: 'blur', label: 'Blur' }]"
+          />
           <label class="grid gap-1 font-medium text-neutral-700 text-xs dark:text-neutral-300">
             Quality
-            <input type="number" min="1" max="100" class="px-2.5 py-1 h-7 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="transformQuality()" @input="transformQuality.set($event.target.value)" />
+            <input
+              type="number"
+              min="1"
+              max="100"
+              class="px-2.5 py-1 h-7 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+              :value="transformQuality()"
+              @input="transformQuality.set($event.target.value)"
+            />
           </label>
         </div>
 
         <div class="flex flex-wrap gap-4 items-center">
-          <Toggle v-model:checked="transformFlip" size="sm" label="Flip vertical" />
-          <Toggle v-model:checked="transformFlop" size="sm" label="Flip horizontal" />
+          <Toggle
+            v-model:checked="transformFlip"
+            size="sm"
+            label="Flip vertical"
+          />
+          <Toggle
+            v-model:checked="transformFlop"
+            size="sm"
+            label="Flip horizontal"
+          />
         </div>
 
         <label class="grid gap-1 font-medium text-neutral-700 text-xs dark:text-neutral-300">
           Output filename (optional)
-          <input type="text" placeholder="Auto-named beside original" class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700" :value="transformOutputName()" @input="transformOutputName.set($event.target.value)" />
+          <input
+            type="text"
+            placeholder="Auto-named beside original"
+            class="px-2.5 py-1.5 w-full text-xs bg-white dark:bg-neutral-900 border border-neutral-300 rounded-lg dark:border-neutral-700"
+            :value="transformOutputName()"
+            @input="transformOutputName.set($event.target.value)"
+          />
         </label>
 
-        <Button type="submit" fullWidth :loading="transforming()">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-magic-wand-01"></span>
+        <Button
+          type="submit"
+          fullWidth
+          :loading="transforming()"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-magic-wand-01"
+          ></span>
           Generate transformed copy
         </Button>
       </form>
     </section>
 
     <!-- Processing pipeline & generated derivatives -->
-    <section :if="!isFolder()" class="pt-4 space-y-2.5 border-black/[0.06] border-t dark:border-white/[0.08]">
+    <section
+      :if="!isFolder()"
+      class="pt-4 space-y-2.5 border-black/[0.06] border-t dark:border-white/[0.08]"
+    >
       <div class="flex gap-2 items-center justify-between">
         <h5 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">Media Pipeline</h5>
         <div class="flex gap-1.5">
-          <Button :if="isImage()" size="xs" variant="secondary" :loading="reprocessingKind() === 'Optimize'" @click="runReprocess(['optimize', 'preview'], 'Optimize')">Optimize</Button>
-          <Button size="xs" variant="secondary" :loading="reprocessingKind() === 'Preview'" @click="runReprocess(['preview'], 'Preview')">Preview</Button>
+          <Button
+            :if="isImage()"
+            size="xs"
+            variant="secondary"
+            :loading="reprocessingKind() === 'Optimize'"
+            @click="runReprocess(['optimize', 'preview'], 'Optimize')"
+          >Optimize</Button>
+          <Button
+            size="xs"
+            variant="secondary"
+            :loading="reprocessingKind() === 'Preview'"
+            @click="runReprocess(['preview'], 'Preview')"
+          >Preview</Button>
         </div>
       </div>
 
-      <ul :if="currentTasks().length" class="space-y-1.5">
-        <li :for="task in currentTasks()" class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-800/60 rounded-lg">
+      <ul
+        :if="currentTasks().length"
+        class="space-y-1.5"
+      >
+        <li
+          :for="task in currentTasks()"
+          :key="task.kind"
+          class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-800/60 rounded-lg"
+        >
           <div class="min-w-0">
             <span class="capitalize font-medium text-neutral-800 dark:text-neutral-200">{{ task.kind }}</span>
-            <p :if="task.error" class="text-[11px] text-neutral-500 truncate dark:text-neutral-400" :title="task.error">{{ task.error }}</p>
+            <p
+              :if="task.error"
+              class="text-[11px] text-neutral-500 truncate dark:text-neutral-400"
+              :title="task.error"
+            >{{ task.error }}</p>
           </div>
           <span :class="'shrink-0 px-2 py-0.5 rounded-full font-medium text-[11px] capitalize ' + taskBadgeClass(task.state)">{{ task.state }}</span>
         </li>
       </ul>
-      <p :else class="text-neutral-400 text-xs dark:text-neutral-500">No background media jobs recorded for this file yet.</p>
+      <p
+        :else
+        class="text-neutral-400 text-xs dark:text-neutral-500"
+      >No background media jobs recorded for this file yet.</p>
 
-      <div :if="inspectedVariants().length" class="pt-2 space-y-1.5">
+      <div
+        :if="inspectedVariants().length"
+        class="pt-2 space-y-1.5"
+      >
         <p class="font-semibold text-[11px] text-neutral-500 dark:text-neutral-400">Generated derivatives ({{ inspectedVariants().length }})</p>
-        <div :for="variant in inspectedVariants()" class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-800/60 rounded-lg">
+        <div
+          :for="variant in inspectedVariants()"
+          :key="variant.name"
+          class="flex gap-2 items-center justify-between px-2.5 py-1.5 text-xs bg-neutral-50 dark:bg-neutral-800/60 rounded-lg"
+        >
           <div class="min-w-0">
             <p class="font-mono text-[11px] text-neutral-800 truncate dark:text-neutral-200">{{ variant.name }}</p>
             <p class="text-[11px] text-neutral-500 dark:text-neutral-400">{{ formatBytes(variant.bytes) }}</p>
           </div>
-          <CopyButton :if="variant.url" :value="variant.url" iconOnly :ariaLabel="'Copy ' + variant.name + ' URL'" />
+          <CopyButton
+            :if="variant.url"
+            :value="variant.url"
+            iconOnly
+            :ariaLabel="'Copy ' + variant.name + ' URL'"
+          />
         </div>
       </div>
     </section>
 
     <!-- Primary external open + destructive delete -->
     <div class="flex gap-2 pt-3 border-black/[0.06] border-t dark:border-white/[0.08]">
-      <Button :if="safeFileUrl()" tag="a" :href="safeFileUrl()" target="_blank" rel="noopener noreferrer" fullWidth>
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-link-square-02"></span>
+      <Button
+        :if="safeFileUrl()"
+        tag="a"
+        :href="safeFileUrl()"
+        target="_blank"
+        rel="noopener noreferrer"
+        fullWidth
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-link-square-02"
+        ></span>
         Open file
       </Button>
-      <Button variant="danger" @click="item() && emit('delete', item())">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></span>
+      <Button
+        variant="danger"
+        @click="item() && emit('delete', item())"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-delete-02"
+        ></span>
         Delete
       </Button>
     </div>

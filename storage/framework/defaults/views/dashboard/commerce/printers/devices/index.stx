@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Receipt Printers')
+  @title('Dashboard - Receipt Printers')
 
-<PageLayout maxWidth="full">
-  <PrintDevicesDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <PrintDevicesDashboard />
+  </PageLayout>
 
 @endsection

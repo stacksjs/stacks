@@ -23,6 +23,7 @@ function filterItems(items: ComboboxItem[], query: string): ComboboxItem[] {
   return items.filter(item => item.name.toLowerCase().includes(query.toLowerCase()))
 }
 </script>
+
 <div class="demo-wrapper">
   <DocsPlayground>
     <div class="flex flex-col mx-auto py-10 max-w-full w-full">
@@ -38,6 +39,7 @@ function filterItems(items: ComboboxItem[], query: string): ComboboxItem[] {
                 data-action="combobox-input"
               >
               <button
+                type="button"
                 class="flex absolute inset-y-0 right-0 items-center pr-2 text-gray-400 hover:text-gray-500"
                 data-action="toggle-dropdown"
               >
@@ -82,6 +84,7 @@ function filterItems(items: ComboboxItem[], query: string): ComboboxItem[] {
     </div>
   </DocsPlayground>
 </div>
+
 <style>
 .demo-wrapper {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,

@@ -84,20 +84,59 @@ function submit(): void {
   :closable="!busy()"
   @close="close"
 >
-  <form id="taxonomy-editor-form" class="grid gap-4" @submit.prevent="submit">
-    <Input v-model:value="name" name="name" label="Name" :required="true" :maxLength="255" />
-    <Input v-model:value="slug" name="slug" label="Slug" :required="true" :maxLength="255" :spellcheck="false" :monospace="true" @input="markSlugTouched" @blur="normalizeSlug" />
-    <Textarea v-model:value="descriptionText" name="description" label="Description" :rows="3" :maxLength="1000" />
+  <form
+    id="taxonomy-editor-form"
+    class="grid gap-4"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="name"
+      name="name"
+      label="Name"
+      :required="true"
+      :maxLength="255"
+    />
+    <Input
+      v-model:value="slug"
+      name="slug"
+      label="Slug"
+      :required="true"
+      :maxLength="255"
+      :spellcheck="false"
+      :monospace="true"
+      @input="markSlugTouched"
+      @blur="normalizeSlug"
+    />
+    <Textarea
+      v-model:value="descriptionText"
+      name="description"
+      label="Description"
+      :rows="3"
+      :maxLength="1000"
+    />
   </form>
 
-  <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="error()"
+    role="alert"
+    class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
     {{ error() }}
   </div>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="close">Cancel</Button>
-      <Button type="submit" form="taxonomy-editor-form" :disabled="!name().trim() || !slug().trim()" :loading="busy()">
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="taxonomy-editor-form"
+        :disabled="!name().trim() || !slug().trim()"
+        :loading="busy()"
+      >
         {{ isEditing() ? 'Save changes' : 'Create ' + kind() }}
       </Button>
     </div>

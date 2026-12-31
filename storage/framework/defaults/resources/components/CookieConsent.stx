@@ -135,14 +135,25 @@ function saveChoices(): void {
 
       <p class="mt-2 text-gray-600 text-sm dark:text-neutral-300">
         {{ message }}
-        <a :href="policyUrl" class="underline hover:no-underline">Read our policy</a>.
+        <a
+          :href="policyUrl"
+          class="underline hover:no-underline"
+        >Read our policy</a>.
       </p>
 
-      <fieldset :if="showChoices()" class="mt-4 space-y-3">
+      <fieldset
+        :if="showChoices()"
+        class="mt-4 space-y-3"
+      >
         <legend class="sr-only">Cookie categories</legend>
 
         <label class="flex gap-3 items-start text-sm">
-          <input type="checkbox" checked disabled class="mt-0.5" />
+          <input
+            type="checkbox"
+            checked
+            disabled
+            class="mt-0.5"
+          />
           <span>
             <span class="font-medium text-gray-900 dark:text-white">Necessary</span>
             <span class="block text-gray-600 dark:text-neutral-400">Required for the site to work. Cannot be turned off.</span>
@@ -150,7 +161,12 @@ function saveChoices(): void {
         </label>
 
         <label class="flex gap-3 items-start text-sm">
-          <input type="checkbox" :checked="preferences()" @change="preferences.set(!preferences())" class="mt-0.5" />
+          <input
+            type="checkbox"
+            :checked="preferences()"
+            @change="preferences.set(!preferences())"
+            class="mt-0.5"
+          />
           <span>
             <span class="font-medium text-gray-900 dark:text-white">Preferences</span>
             <span class="block text-gray-600 dark:text-neutral-400">Remembers choices such as language and theme.</span>
@@ -158,7 +174,12 @@ function saveChoices(): void {
         </label>
 
         <label class="flex gap-3 items-start text-sm">
-          <input type="checkbox" :checked="analytics()" @change="analytics.set(!analytics())" class="mt-0.5" />
+          <input
+            type="checkbox"
+            :checked="analytics()"
+            @change="analytics.set(!analytics())"
+            class="mt-0.5"
+          />
           <span>
             <span class="font-medium text-gray-900 dark:text-white">Analytics</span>
             <span class="block text-gray-600 dark:text-neutral-400">Helps us understand how the site is used.</span>
@@ -166,7 +187,12 @@ function saveChoices(): void {
         </label>
 
         <label class="flex gap-3 items-start text-sm">
-          <input type="checkbox" :checked="marketing()" @change="marketing.set(!marketing())" class="mt-0.5" />
+          <input
+            type="checkbox"
+            :checked="marketing()"
+            @change="marketing.set(!marketing())"
+            class="mt-0.5"
+          />
           <span>
             <span class="font-medium text-gray-900 dark:text-white">Marketing</span>
             <span class="block text-gray-600 dark:text-neutral-400">Used to measure and target campaigns.</span>
@@ -177,21 +203,44 @@ function saveChoices(): void {
       {{-- Decline is a peer of Accept, not a lesser link. --}}
       <div class="flex flex-col gap-2 sm:flex-row sm:justify-end mt-4">
         {{-- Only once there is a decision to keep: closing must not pass for an answer. --}}
-        <button :if="decided()" type="button" @click="close()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:underline">
+        <button
+          :if="decided()"
+          type="button"
+          @click="close()"
+          class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:underline"
+        >
           Close
         </button>
-        <button :if="showChoices()" type="button" @click="saveChoices()" class="px-4 py-2 font-medium text-sm text-white dark:text-gray-900 bg-gray-900 dark:bg-white hover:bg-gray-700 dark:hover:bg-neutral-200 rounded-md">
+        <button
+          :if="showChoices()"
+          type="button"
+          @click="saveChoices()"
+          class="px-4 py-2 font-medium text-sm text-white dark:text-gray-900 bg-gray-900 dark:bg-white hover:bg-gray-700 dark:hover:bg-neutral-200 rounded-md"
+        >
           Save choices
         </button>
-        <button :if="!showChoices()" type="button" @click="showChoices.set(true)" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
+        <button
+          :if="!showChoices()"
+          type="button"
+          @click="showChoices.set(true)"
+          class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600"
+        >
           Choose
         </button>
 
-        <button type="button" @click="consent.declineAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
+        <button
+          type="button"
+          @click="consent.declineAll()"
+          class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600"
+        >
           Decline
         </button>
 
-        <button type="button" @click="consent.acceptAll()" class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600">
+        <button
+          type="button"
+          @click="consent.acceptAll()"
+          class="px-4 py-2 font-medium text-gray-900 text-sm dark:text-white hover:bg-gray-50 dark:hover:bg-neutral-800 border border-gray-300 rounded-md dark:border-neutral-600"
+        >
           Accept all
         </button>
       </div>

@@ -104,8 +104,14 @@ onMount(() => {
 })
 </script>
 
-<div data-dashboard-card="default" class="overflow-hidden min-h-[calc(100vh-3rem)] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-  <header data-dashboard-page-heading class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+<div
+  data-dashboard-card="default"
+  class="overflow-hidden min-h-[calc(100vh-3rem)] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
+  <header
+    data-dashboard-page-heading
+    class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700"
+  >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <div class="flex gap-4 items-center">
@@ -115,20 +121,39 @@ onMount(() => {
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
           Outbound messages recorded by the local log driver. Active mailer: {{ activeDriver() || 'log' }}.
         </p>
-        <div :if="unreadable().length > 0" class="flex gap-2 items-start mt-2 px-3 py-2 text-amber-800 text-xs dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-md dark:border-amber-800/40">
-          <span aria-hidden="true" class="shrink-0 mt-0.5 h-3.5 w-3.5 i-hugeicons-alert-02"></span>
+        <div
+          :if="unreadable().length > 0"
+          class="flex gap-2 items-start mt-2 px-3 py-2 text-amber-800 text-xs dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-md dark:border-amber-800/40"
+        >
+          <span
+            aria-hidden="true"
+            class="shrink-0 mt-0.5 h-3.5 w-3.5 i-hugeicons-alert-02"
+          ></span>
           <div>
             <p class="font-medium">
               {{ unreadable().length }} capture{{ unreadable().length === 1 ? '' : 's' }} could not be read and {{ unreadable().length === 1 ? 'was' : 'were' }} left out of this list.
             </p>
             <ul class="mt-1 space-y-0.5">
-              <li :for="problem in unreadable()" class="break-all"><span class="font-mono">{{ problem.capture }}</span> is {{ problemReason(problem) }}</li>
+              <li
+                :for="problem in unreadable()"
+                :key="problem.capture"
+                class="break-all"
+              >
+                <span class="font-mono">{{ problem.capture }}</span> is {{ problemReason(problem) }}</li>
             </ul>
           </div>
         </div>
       </div>
-      <Button variant="secondary" :loading="loading()" @click="loadCapturedMail">
-        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadCapturedMail"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </div>

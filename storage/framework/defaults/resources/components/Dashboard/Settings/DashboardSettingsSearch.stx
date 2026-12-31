@@ -33,8 +33,22 @@ function clearSearch(event: KeyboardEvent): void {
 }
 </script>
 
-<form class="dashboard-settings-search" role="search" @submit.prevent="emit('open-result')">
-  <span class="i-f7-search" aria-hidden="true"></span>
-  <input x-model="query" ref="settingsSearch" type="search" placeholder="Search settings" aria-label="Search settings"
-    autocomplete="off" @keydown="clearSearch($event)">
+<form
+  class="dashboard-settings-search"
+  role="search"
+  @submit.prevent="emit('open-result')"
+>
+  <span
+    class="i-f7-search"
+    aria-hidden="true"
+  ></span>
+  <input
+    x-model="query"
+    ref="settingsSearch"
+    type="search"
+    placeholder="Search settings"
+    aria-label="Search settings"
+    autocomplete="off"
+    @keydown="clearSearch($event)"
+  >
 </form>

@@ -1,8 +1,8 @@
 @extends('layouts/settings')
 
 @section('content')
-@title('Dashboard - Software Update')
+  @title('Dashboard - Software Update')
 
-<DashboardSettingsIntro pane="software-update" />
-<SoftwareUpdateDashboard />
+  <DashboardSettingsIntro pane="software-update" />
+  <SoftwareUpdateDashboard />
 @endsection

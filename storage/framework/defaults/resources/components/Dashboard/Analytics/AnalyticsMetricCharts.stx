@@ -158,16 +158,46 @@ onDestroy(() => {
 })
 </script>
 
-<section class="dashboard-analytics-metrics" aria-label="Web analytics metrics" :aria-busy="String(loading())">
-  <article :for="metric in metrics" :key="metric.key" class="dashboard-analytics-metric" :data-large="String(metric.large)">
+<section
+  class="dashboard-analytics-metrics"
+  aria-label="Web analytics metrics"
+  :aria-busy="String(loading())"
+>
+  <article
+    :for="metric in metrics"
+    :key="metric.key"
+    class="dashboard-analytics-metric"
+    :data-large="String(metric.large)"
+  >
     <header>
       <h2>{{ metric.label }}</h2>
-      <p :if="analytics() || !loading()" :title="value(metric.key, exact)">{{ value(metric.key) }}</p>
-      <span :else role="status" data-dashboard-skeleton class="block py-1"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-24"></span></span>
+      <p
+        :if="analytics() || !loading()"
+        :title="value(metric.key, exact)"
+      >{{ value(metric.key) }}</p>
+      <span
+        :else
+        role="status"
+        data-dashboard-skeleton
+        class="block py-1"
+      ><span class="sr-only">Loading</span>
+      <span
+        aria-hidden="true"
+        data-dashboard-bone
+        class="h-7 w-24"
+      ></span></span>
     </header>
     <div class="dashboard-analytics-plot">
-      <div :if="metric.key === 'realtimeVisitors'" class="dashboard-analytics-empty"><span>Past 5 minutes</span></div>
-      <div :if="metric.key !== 'realtimeVisitors'" class="dashboard-analytics-canvas">
+      <div
+        :if="metric.key === 'realtimeVisitors'"
+        class="dashboard-analytics-empty"
+      >
+        <span>Past 5 minutes</span>
+      </div>
+      <div
+        :if="metric.key !== 'realtimeVisitors'"
+        class="dashboard-analytics-canvas"
+      >
         <canvas
           :id="'analytics-metric-' + metric.key"
           :tabindex="hasData(metric.key) && charts() ? 0 : -1"
@@ -175,10 +205,20 @@ onDestroy(() => {
           :aria-label="metric.label + ' over time. Use the left and right arrow keys to inspect values.'"
         ></canvas>
       </div>
-      <div :if="metric.key !== 'realtimeVisitors' && !chartError() && loading() && !hasData(metric.key)" class="flex absolute inset-0 p-3">
-        <SkeletonChart label="Loading chart" height="h-full" :bars="10" />
+      <div
+        :if="metric.key !== 'realtimeVisitors' && !chartError() && loading() && !hasData(metric.key)"
+        class="flex absolute inset-0 p-3"
+      >
+        <SkeletonChart
+          label="Loading chart"
+          height="h-full"
+          :bars="10"
+        />
       </div>
-      <div :if="metric.key !== 'realtimeVisitors' && (chartError() || (!loading() && !hasData(metric.key)))" class="dashboard-analytics-empty">
+      <div
+        :if="metric.key !== 'realtimeVisitors' && (chartError() || (!loading() && !hasData(metric.key)))"
+        class="dashboard-analytics-empty"
+      >
         <span>{{ chartError() ? 'Chart unavailable' : 'No data' }}</span>
       </div>
     </div>

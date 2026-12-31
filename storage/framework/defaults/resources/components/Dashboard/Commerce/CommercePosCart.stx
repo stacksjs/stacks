@@ -29,47 +29,125 @@ function formatMoney(value: number): string {
 }
 </script>
 
-<aside data-dashboard-card="default" class="overflow-hidden lg:sticky lg:top-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<aside
+  data-dashboard-card="default"
+  class="overflow-hidden lg:sticky lg:top-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
   <header class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
     <div>
       <h2 class="font-semibold text-gray-900 dark:text-white">Current sale</h2>
       <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ lines().length }} distinct {{ lines().length === 1 ? 'product' : 'products' }}</p>
     </div>
-    <Button :if="lines().length > 0" variant="ghost" size="xs" @click="confirmingClear.set(true)"><span class="text-red-600 dark:text-red-400">Clear</span></Button>
+    <Button
+      :if="lines().length > 0"
+      variant="ghost"
+      size="xs"
+      @click="confirmingClear.set(true)"
+    ><span class="text-red-600 dark:text-red-400">Clear</span></Button>
   </header>
 
-  <div :if="lines().length === 0" class="px-5 py-14 text-center">
-    <div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-shopping-cart-02"></div>
+  <div
+    :if="lines().length === 0"
+    class="px-5 py-14 text-center"
+  >
+    <div
+      aria-hidden="true"
+      class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-shopping-cart-02"
+    ></div>
     <p class="font-medium text-gray-900 text-sm dark:text-white">The cart is empty</p>
     <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Add a sellable Product record from the catalog.</p>
   </div>
 
-  <ul :if="lines().length > 0" class="overflow-y-auto max-h-[52dvh] divide-gray-100 divide-y dark:divide-neutral-700">
-    <li :for="line in lines()" :key="line.productId" class="p-4">
+  <ul
+    :if="lines().length > 0"
+    class="overflow-y-auto max-h-[52dvh] divide-gray-100 divide-y dark:divide-neutral-700"
+  >
+    <li
+      :for="line in lines()"
+      :key="line.productId"
+      class="p-4"
+    >
       <div class="flex gap-3 items-start justify-between">
-        <div class="min-w-0"><p class="font-medium text-gray-900 text-sm truncate dark:text-white">{{ line.name }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ formatMoney(line.unitPrice) }} each · {{ formatMoney(line.unitPrice * line.quantity) }}</p></div>
-        <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Remove ' + line.name" @click="emit('remove', line.productId)"><span aria-hidden="true" class="block h-4 w-4 text-red-600 i-hugeicons-delete-02"></span></Button>
-      </div>
-      <div class="flex gap-2 items-center mt-3">
-        <Button variant="secondary" size="xs" iconOnly :ariaLabel="'Decrease ' + line.name + ' quantity'" @click="emit('decrease', line.productId)"><span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-minus-sign"></span></Button>
-        <span class="min-w-8 font-semibold text-center text-gray-800 text-sm dark:text-neutral-100">{{ line.quantity }}</span>
-        <Button variant="secondary" size="xs" iconOnly :disabled="line.inventoryCount !== null && line.quantity >= line.inventoryCount" :ariaLabel="'Increase ' + line.name + ' quantity'" @click="emit('increase', line.productId)"><span aria-hidden="true" class="block h-3.5 w-3.5 i-hugeicons-plus-sign"></span></Button>
-        <span class="ml-auto text-gray-500 text-xs dark:text-neutral-500">{{ line.inventoryCount === null ? 'Stock not tracked' : line.inventoryCount + ' available' }}</span>
-      </div>
-      <label class="block mt-3"><span class="sr-only">Instructions for {{ line.name }}</span><input :value="line.specialInstructions" type="text" maxlength="500" placeholder="Optional line instructions" class="px-3 py-1.5 w-full text-gray-900 text-xs dark:text-white bg-gray-50 dark:bg-neutral-900 border border-gray-200 rounded-md dark:border-neutral-700" @input="emit('instructions', { productId: line.productId, event: $event })" /></label>
-    </li>
-  </ul>
-
-  <footer class="p-4 bg-gray-50 dark:bg-neutral-900/50 border-gray-200 border-t dark:border-neutral-700">
-    <dl class="space-y-2">
-      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Subtotal</dt><dd>{{ formatMoney(subtotal()) }}</dd></div>
-      <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Tax ({{ taxRate() }}%)</dt><dd>{{ formatMoney(taxAmount()) }}</dd></div>
-      <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700"><dt>Amount due</dt><dd>{{ formatMoney(totalAmount()) }}</dd></div>
-    </dl>
-    <div class="mt-4">
-      <Button size="lg" fullWidth :disabled="lines().length === 0" @click="emit('checkout')"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-cash-02"></span>Review cash sale</Button>
+        <div class="min-w-0">
+          <p class="font-medium text-gray-900 text-sm truncate dark:text-white">{{ line.name }}</p>
+          <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ formatMoney(line.unitPrice) }} each · {{ formatMoney(line.unitPrice * line.quantity) }}</p>
+        </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          :ariaLabel="'Remove ' + line.name"
+          @click="emit('remove', line.productId)"
+        ><span
+          aria-hidden="true"
+          class="block h-4 w-4 text-red-600 i-hugeicons-delete-02"
+      ></span></Button>
     </div>
-  </footer>
+    <div class="flex gap-2 items-center mt-3">
+      <Button
+        variant="secondary"
+        size="xs"
+        iconOnly
+        :ariaLabel="'Decrease ' + line.name + ' quantity'"
+        @click="emit('decrease', line.productId)"
+      ><span
+        aria-hidden="true"
+        class="block h-3.5 w-3.5 i-hugeicons-minus-sign"
+    ></span></Button>
+    <span class="min-w-8 font-semibold text-center text-gray-800 text-sm dark:text-neutral-100">{{ line.quantity }}</span>
+    <Button
+      variant="secondary"
+      size="xs"
+      iconOnly
+      :disabled="line.inventoryCount !== null && line.quantity >= line.inventoryCount"
+      :ariaLabel="'Increase ' + line.name + ' quantity'"
+      @click="emit('increase', line.productId)"
+    ><span
+      aria-hidden="true"
+      class="block h-3.5 w-3.5 i-hugeicons-plus-sign"
+  ></span></Button>
+  <span class="ml-auto text-gray-500 text-xs dark:text-neutral-500">{{ line.inventoryCount === null ? 'Stock not tracked' : line.inventoryCount + ' available' }}</span>
+</div>
+<label class="block mt-3"><span class="sr-only">Instructions for {{ line.name }}</span>
+  <input
+    :value="line.specialInstructions"
+    type="text"
+    maxlength="500"
+    placeholder="Optional line instructions"
+    class="px-3 py-1.5 w-full text-gray-900 text-xs dark:text-white bg-gray-50 dark:bg-neutral-900 border border-gray-200 rounded-md dark:border-neutral-700"
+    @input="emit('instructions', { productId: line.productId, event: $event })"
+  />
+</label>
+</li>
+</ul>
+
+<footer class="p-4 bg-gray-50 dark:bg-neutral-900/50 border-gray-200 border-t dark:border-neutral-700">
+  <dl class="space-y-2">
+    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+      <dt>Subtotal</dt>
+      <dd>{{ formatMoney(subtotal()) }}</dd>
+    </div>
+    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+      <dt>Tax ({{ taxRate() }}%)</dt>
+      <dd>{{ formatMoney(taxAmount()) }}</dd>
+    </div>
+    <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700">
+      <dt>Amount due</dt>
+      <dd>{{ formatMoney(totalAmount()) }}</dd>
+    </div>
+  </dl>
+  <div class="mt-4">
+    <Button
+      size="lg"
+      fullWidth
+      :disabled="lines().length === 0"
+      @click="emit('checkout')"
+    ><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-cash-02"
+  ></span>Review cash sale</Button>
+</div>
+</footer>
 </aside>
 
 <ConfirmDialog

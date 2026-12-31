@@ -60,22 +60,58 @@ function submit(): void {
   :closable="!busy()"
   @close="close"
 >
-  <form id="page-editor-form" class="grid gap-4" @submit.prevent="submit">
-    <Input v-model:value="pageTitle" name="title" label="Title" :required="true" :minLength="3" :maxLength="255" />
-    <Select v-model:value="template" name="template" label="Template" placeholder="" :options="[{ value: 'default', label: 'Default' }, { value: 'landing', label: 'Landing' }, { value: 'blog', label: 'Blog' }, { value: 'contact', label: 'Contact' }]" />
+  <form
+    id="page-editor-form"
+    class="grid gap-4"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="pageTitle"
+      name="title"
+      label="Title"
+      :required="true"
+      :minLength="3"
+      :maxLength="255"
+    />
+    <Select
+      v-model:value="template"
+      name="template"
+      label="Template"
+      placeholder=""
+      :options="[{ value: 'default', label: 'Default' }, { value: 'landing', label: 'Landing' }, { value: 'blog', label: 'Blog' }, { value: 'contact', label: 'Contact' }]"
+    />
     <div class="p-3 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <Toggle v-model:checked="published" name="published" label="Published" description="Published pages receive a timestamp. Clearing this returns the page to draft." labelPosition="left" />
+      <Toggle
+        v-model:checked="published"
+        name="published"
+        label="Published"
+        description="Published pages receive a timestamp. Clearing this returns the page to draft."
+        labelPosition="left"
+      />
     </div>
   </form>
 
-  <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="error()"
+    role="alert"
+    class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
     {{ error() }}
   </div>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="close">Cancel</Button>
-      <Button type="submit" form="page-editor-form" :disabled="pageTitle().trim().length < 3" :loading="busy()">
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="page-editor-form"
+        :disabled="pageTitle().trim().length < 3"
+        :loading="busy()"
+      >
         {{ page() ? 'Save changes' : 'Create page' }}
       </Button>
     </div>

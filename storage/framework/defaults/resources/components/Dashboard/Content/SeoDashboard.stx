@@ -244,79 +244,108 @@ onDestroy(() => {
 </script>
 
 <template>
-<div class="flex flex-col gap-6 mx-auto pb-12 pt-6 px-6 max-w-7xl">
-  <PageHeader
-    title="SEO"
-    description="How every post appears in search results: its title, description and focus keyword"
-  />
-
-  <div class="px-4 py-3 text-blue-800 text-sm dark:text-blue-200 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 rounded-lg dark:border-blue-500/20">
-    Scores are calculated from title length, meta description length, focus keyword placement, body relevance, and canonical URL coverage.
-  </div>
-
-  <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <Card variant="default" padding="md">
-      <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Average score</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-neutral-900 dark:text-white">{{ avgScore() }}</dd>
-    </Card>
-    <Card variant="default" padding="md">
-      <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Optimized</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-green-700 dark:text-green-400">{{ optimizedCount() }}</dd>
-    </Card>
-    <Card variant="default" padding="md">
-      <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Needs work</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-amber-700 dark:text-amber-400">{{ needsWorkCount() }}</dd>
-    </Card>
-    <Card variant="default" padding="md">
-      <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Total posts</dt>
-      <dd class="mt-2 font-semibold tabular-nums text-3xl text-neutral-900 dark:text-white">{{ totalPosts() }}</dd>
-    </Card>
-  </dl>
-
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-    <div class="relative max-w-sm w-full">
-      <SearchFilter v-model:searchValue="searchQuery" placeholder="Search posts" ariaLabel="Search posts" />
-    </div>
-    <div>
-      <Select v-model:value="scoreFilter" id="seo-score-filter" ariaLabel="Filter by SEO score" placeholder="" :options="[{ value: 'all', label: 'All scores' }, { value: 'good', label: 'Good, 80 or higher' }, { value: 'medium', label: 'Medium, 50 to 79' }, { value: 'poor', label: 'Poor, below 50' }]" />
-    </div>
-  </div>
-
-  <ErrorBanner :message="error()" :loading="loading()" @retry="loadEntries()" />
-
-  <Card variant="default" padding="none">
-    {{-- `UI/Table` renders its own loading and empty states, so the three-way
-         block this replaced is gone.
-
-         The edit control is a declarative `rowActions` icon rather than the
-         `actions` slot, which would have kept the "Edit" wording. The slot
-         hangs the page render outright on the installed stx - verified by
-         adding one to a working table, watching `/dependencies` stop
-         responding, and removing it again. See stacksjs/stx#2101. --}}
-    <Table
-      :if="!error() || entries().length > 0"
-      :framed="false"
-      :columns="SEO_COLUMNS"
-      :data="seoRows()"
-      :loading="loading()"
-      row-key="id"
-      paginated
-      :page-size="25"
-      empty-title="No matching posts"
-      empty-description="Adjust the search or score filter, or create a post first."
-      :row-actions="SEO_ROW_ACTIONS"
-      action-label-key="title"
-      @row-action="openEdit($event.row)"
+  <div class="flex flex-col gap-6 mx-auto pb-12 pt-6 px-6 max-w-7xl">
+    <PageHeader
+      title="SEO"
+      description="How every post appears in search results: its title, description and focus keyword"
     />
-  </Card>
 
-  <SeoEditorDialog
-    :open="Boolean(editingEntry())"
-    :entry="editingEntry()"
-    :busy="saving()"
-    :error="editError()"
-    @close="closeEdit"
-    @submit="saveEdit"
-  />
-</div>
+    <div class="px-4 py-3 text-blue-800 text-sm dark:text-blue-200 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 rounded-lg dark:border-blue-500/20">
+      Scores are calculated from title length, meta description length, focus keyword placement, body relevance, and canonical URL coverage.
+    </div>
+
+    <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Card
+        variant="default"
+        padding="md"
+      >
+        <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Average score</dt>
+        <dd class="mt-2 font-semibold tabular-nums text-3xl text-neutral-900 dark:text-white">{{ avgScore() }}</dd>
+      </Card>
+      <Card
+        variant="default"
+        padding="md"
+      >
+        <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Optimized</dt>
+        <dd class="mt-2 font-semibold tabular-nums text-3xl text-green-700 dark:text-green-400">{{ optimizedCount() }}</dd>
+      </Card>
+      <Card
+        variant="default"
+        padding="md"
+      >
+        <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Needs work</dt>
+        <dd class="mt-2 font-semibold tabular-nums text-3xl text-amber-700 dark:text-amber-400">{{ needsWorkCount() }}</dd>
+      </Card>
+      <Card
+        variant="default"
+        padding="md"
+      >
+        <dt class="font-medium text-neutral-500 text-xs dark:text-neutral-400">Total posts</dt>
+        <dd class="mt-2 font-semibold tabular-nums text-3xl text-neutral-900 dark:text-white">{{ totalPosts() }}</dd>
+      </Card>
+    </dl>
+
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="relative max-w-sm w-full">
+        <SearchFilter
+          v-model:searchValue="searchQuery"
+          placeholder="Search posts"
+          ariaLabel="Search posts"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="scoreFilter"
+          id="seo-score-filter"
+          ariaLabel="Filter by SEO score"
+          placeholder=""
+          :options="[{ value: 'all', label: 'All scores' }, { value: 'good', label: 'Good, 80 or higher' }, { value: 'medium', label: 'Medium, 50 to 79' }, { value: 'poor', label: 'Poor, below 50' }]"
+        />
+      </div>
+    </div>
+
+    <ErrorBanner
+      :message="error()"
+      :loading="loading()"
+      @retry="loadEntries()"
+    />
+
+    <Card
+      variant="default"
+      padding="none"
+    >
+      {{-- `UI/Table` renders its own loading and empty states, so the three-way
+      block this replaced is gone.
+
+      The edit control is a declarative `rowActions` icon rather than the
+      `actions` slot, which would have kept the "Edit" wording. The slot
+      hangs the page render outright on the installed stx - verified by
+      adding one to a working table, watching `/dependencies` stop
+      responding, and removing it again. See stacksjs/stx#2101. --}}
+      <Table
+        :if="!error() || entries().length > 0"
+        :framed="false"
+        :columns="SEO_COLUMNS"
+        :data="seoRows()"
+        :loading="loading()"
+        row-key="id"
+        paginated
+        :page-size="25"
+        empty-title="No matching posts"
+        empty-description="Adjust the search or score filter, or create a post first."
+        :row-actions="SEO_ROW_ACTIONS"
+        action-label-key="title"
+        @row-action="openEdit($event.row)"
+      />
+    </Card>
+
+    <SeoEditorDialog
+      :open="Boolean(editingEntry())"
+      :entry="editingEntry()"
+      :busy="saving()"
+      :error="editError()"
+      @close="closeEdit"
+      @submit="saveEdit"
+    />
+  </div>
 </template>

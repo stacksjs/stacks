@@ -51,8 +51,14 @@ async function handleSignOut(): Promise<void> {
 }
 </script>
 
-<div :if="visible()" data-dashboard-account-menu>
-  <Dropdown align="right" width="md">
+<div
+  :if="visible()"
+  data-dashboard-account-menu
+>
+  <Dropdown
+    align="right"
+    width="md"
+  >
     <template #trigger>
       <Button
         variant="ghost"
@@ -60,27 +66,47 @@ async function handleSignOut(): Promise<void> {
         ariaLabel="Account menu"
         title="Account"
       >
-        <Avatar :name="displayName()" size="xs" />
+        <Avatar
+          :name="displayName()"
+          size="xs"
+        />
         <span class="hidden sm:inline max-w-[120px] text-neutral-700 text-xs truncate dark:text-neutral-200">{{ displayName() }}</span>
-        <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"
+        ></span>
       </Button>
     </template>
 
     <div class="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
       <p class="font-medium text-neutral-900 text-xs truncate dark:text-white">{{ displayName() }}</p>
-      <p :if="displayEmail()" class="text-neutral-500 text-xs truncate dark:text-neutral-400">{{ displayEmail() }}</p>
+      <p
+        :if="displayEmail()"
+        class="text-neutral-500 text-xs truncate dark:text-neutral-400"
+      >{{ displayEmail() }}</p>
       <p class="mt-0.5 capitalize text-[11px] text-neutral-500 dark:text-neutral-400">{{ roleLabel() }}</p>
     </div>
 
     @if(dashboardLinkAvailable('/access-tokens'))
-    <DropdownItem icon="i-hugeicons-key-01" @click="navigate('/access-tokens')">
-      Access tokens
-    </DropdownItem>
+      <DropdownItem
+        icon="i-hugeicons-key-01"
+        @click="navigate('/access-tokens')"
+      >
+        Access tokens
+      </DropdownItem>
     @endif
-    <DropdownItem icon="i-hugeicons-settings-01" @click="openSettings">
+    <DropdownItem
+      icon="i-hugeicons-settings-01"
+      @click="openSettings"
+    >
       Settings
     </DropdownItem>
-    <DropdownItem icon="i-hugeicons-logout-01" danger :disabled="signingOut()" @click="handleSignOut">
+    <DropdownItem
+      icon="i-hugeicons-logout-01"
+      danger
+      :disabled="signingOut()"
+      @click="handleSignOut"
+    >
       {{ signingOut() ? 'Signing out…' : 'Sign out' }}
     </DropdownItem>
   </Dropdown>

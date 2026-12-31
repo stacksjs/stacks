@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { Glob } from 'bun'
 import { DASHBOARD_LOADER_DELAY, skeletonRange, skeletonSize } from '../../storage/framework/defaults/functions/dashboard-loading'
 
@@ -12,7 +13,7 @@ import { DASHBOARD_LOADER_DELAY, skeletonRange, skeletonSize } from '../../stora
  */
 const defaults = 'storage/framework/defaults'
 const components = `${defaults}/resources/components/Dashboard`
-const read = (path: string) => readFileSync(path, 'utf8')
+const read = (path: string) => dashboardSource(path, 'utf8')
 const SKELETONS = ['SkeletonTable', 'SkeletonList', 'SkeletonDetail', 'SkeletonForm', 'SkeletonCards', 'SkeletonChart']
 
 describe('skeleton sizes', () => {
@@ -29,6 +30,7 @@ describe('skeleton sizes', () => {
     const sizes = skeletonRange(6).map(row => skeletonSize(row, 1))
     expect(new Set(sizes).size).toBeGreaterThan(3)
     expect(skeletonRange(6).map(row => skeletonSize(row, 1))).toEqual(sizes)
+
     for (const row of skeletonRange(12)) {
       for (const column of skeletonRange(6)) {
         const share = Number.parseInt(skeletonSize(row, column), 10)
@@ -37,6 +39,7 @@ describe('skeleton sizes', () => {
         expect(share).toBeLessThanOrEqual(88)
       }
     }
+
     expect(skeletonSize(-1, 2)).toMatch(/^\d+%$/)
   })
 })
@@ -97,6 +100,7 @@ describe('where the dashboard waits', () => {
     ['Models/ModelRecordCreate', '<SkeletonForm :if="loading()"'],
     ['Models/ModelsOverview', '<div :if="loading() && !known()" class="p-5">\n      <SkeletonCards label="Loading models"'],
   ]
+
   for (const [page, skeleton] of pages) {
     it(`${page} draws the shape of what it is waiting for`, () => {
       expect(read(`${components}/${page}.stx`)).toContain(skeleton)
@@ -125,6 +129,7 @@ describe('across the dashboard', () => {
     const textOnly = /<(?:p|div|section)\b[^>]*>\s*(?:<span[^>]*animate-spin[^>]*><\/span>\s*)?(?:Loading|Fetching)[^<]*<\/(?:p|div|section)>/g
     const spinnerPanel = /<div :if="[^"]*loading[^"]*"[^>]*class="flex[^"]*items-center justify-center[^"]*"[^>]*>\s*<span[^>]*animate-spin/gi
     const besideAControl = (line: string) => /class="inline-flex\b/.test(line) || /Loading more\b/.test(line)
+
     for (const [file, source] of sources) {
       const lines = [...source.matchAll(textOnly), ...source.matchAll(spinnerPanel)].map(match => match[0])
       expect([file, lines.filter(line => !besideAControl(line))]).toEqual([file, []])
@@ -135,6 +140,7 @@ describe('across the dashboard', () => {
     for (const [file, source] of sources) {
       if (!source.includes('data-dashboard-bone'))
         continue
+
       expect([file, source.includes('data-dashboard-skeleton')]).toEqual([file, true])
     }
   })

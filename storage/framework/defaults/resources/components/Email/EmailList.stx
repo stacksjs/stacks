@@ -17,7 +17,10 @@ const color = props.color || '#3f3f46'
 const listStyle = `margin:0 0 ${spacing} 0;padding:0 0 0 30px;color:${color};font-size:14px;line-height:1.6;`
 </script>
 @if(ordered)
-  <ol class="email-list" style="{{ listStyle }}">
+  <ol
+    class="email-list"
+    style="{{ listStyle }}"
+  >
     @if(items.length > 0)
       @foreach(items as item)
         <li style="margin-bottom:6px;padding-left:2px;">{{ item }}</li>
@@ -27,7 +30,10 @@ const listStyle = `margin:0 0 ${spacing} 0;padding:0 0 0 30px;color:${color};fon
     @endif
   </ol>
 @else
-  <ul class="email-list" style="{{ listStyle }}">
+  <ul
+    class="email-list"
+    style="{{ listStyle }}"
+  >
     @if(items.length > 0)
       @foreach(items as item)
         <li style="margin-bottom:6px;padding-left:2px;">{{ item }}</li>

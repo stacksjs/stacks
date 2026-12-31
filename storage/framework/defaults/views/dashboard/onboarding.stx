@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Dashboard onboarding')
-<DashboardOnboarding />
+  @title('Dashboard onboarding')
+  <DashboardOnboarding />
 @endsection

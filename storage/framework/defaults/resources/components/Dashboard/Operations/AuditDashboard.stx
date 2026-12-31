@@ -258,10 +258,21 @@ onMount(() => void loadOperator())
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Operations" description="Inspect operator infrastructure events and tamper-evident model, auth and security audit trails.">
+  <PageHeader
+    title="Operations"
+    description="Inspect operator infrastructure events and tamper-evident model, auth and security audit trails."
+  >
     <template #actions>
-      <Button variant="secondary" :loading="activeTab() === 'application' ? appLoading() : loading()" @click="refreshActive">
-        <span :if="!(activeTab() === 'application' ? appLoading() : loading())" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        variant="secondary"
+        :loading="activeTab() === 'application' ? appLoading() : loading()"
+        @click="refreshActive"
+      >
+        <span
+          :if="!(activeTab() === 'application' ? appLoading() : loading())"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </template>
@@ -269,7 +280,11 @@ onMount(() => void loadOperator())
 
   <OperationsNavigation active="audit" />
 
-  <div role="tablist" aria-label="Audit trail source" class="inline-flex gap-1 self-start p-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-800">
+  <div
+    role="tablist"
+    aria-label="Audit trail source"
+    class="inline-flex gap-1 self-start p-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 rounded-lg dark:border-neutral-800"
+  >
     <button
       id="audit-tab-operator"
       type="button"
@@ -301,32 +316,80 @@ onMount(() => void loadOperator())
   </div>
 
   <!-- Tab 1: Operator / Infrastructure Events -->
-  <div id="audit-panel-operator" role="tabpanel" aria-labelledby="audit-tab-operator" :if="activeTab() === 'operator'" class="flex flex-col gap-6">
-    <ErrorBanner :message="operatorError()" :loading="loading()" @retry="loadOperator" />
+  <div
+    id="audit-panel-operator"
+    role="tabpanel"
+    aria-labelledby="audit-tab-operator"
+    :if="activeTab() === 'operator'"
+    class="flex flex-col gap-6"
+  >
+    <ErrorBanner
+      :message="operatorError()"
+      :loading="loading()"
+      @retry="loadOperator"
+    />
 
     <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <StatsCard title="Events" :value="String(data()?.summary?.events || 0)" icon="i-hugeicons-activity-03" iconBg="primary" :loading="loading()" />
-      <StatsCard title="Operators" :value="String(data()?.summary?.operators || 0)" icon="i-hugeicons-user-group" iconBg="neutral" :loading="loading()" />
-      <StatsCard title="Failures" :value="String(data()?.summary?.failures || 0)" icon="i-hugeicons-alert-02" iconBg="warning" :loading="loading()" />
-      <StatsCard title="Latest sequence" :value="String(data()?.summary?.latestSequence || 0)" icon="i-hugeicons-list-view" iconBg="primary" :loading="loading()" />
+      <StatsCard
+        title="Events"
+        :value="String(data()?.summary?.events || 0)"
+        icon="i-hugeicons-activity-03"
+        iconBg="primary"
+        :loading="loading()"
+      />
+      <StatsCard
+        title="Operators"
+        :value="String(data()?.summary?.operators || 0)"
+        icon="i-hugeicons-user-group"
+        iconBg="neutral"
+        :loading="loading()"
+      />
+      <StatsCard
+        title="Failures"
+        :value="String(data()?.summary?.failures || 0)"
+        icon="i-hugeicons-alert-02"
+        iconBg="warning"
+        :loading="loading()"
+      />
+      <StatsCard
+        title="Latest sequence"
+        :value="String(data()?.summary?.latestSequence || 0)"
+        icon="i-hugeicons-list-view"
+        iconBg="primary"
+        :loading="loading()"
+      />
     </section>
 
-    <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+    <section
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800"
+    >
       <div class="px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
         <h2 class="font-semibold text-gray-900 dark:text-white">Operator events</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Events are sequence ordered and retained in the ts-cloud control plane.</p>
       </div>
-      <div :if="!loading() && !operatorError() && !(data()?.events?.length)" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+      <div
+        :if="!loading() && !operatorError() && !(data()?.events?.length)"
+        class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400"
+      >
         No operator events have been recorded.
       </div>
       <div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800">
-        <div :for="event in data()?.events || []" class="grid gap-2 md:grid-cols-[5rem_1fr_10rem_12rem] px-4 py-3">
+        <div
+          :for="event in data()?.events || []"
+          :key="event.id"
+          class="grid gap-2 md:grid-cols-[5rem_1fr_10rem_12rem] px-4 py-3"
+        >
           <span class="font-mono text-gray-500 text-xs dark:text-gray-400">#{{ event.sequence }}</span>
           <div>
             <p class="font-medium text-gray-900 text-sm dark:text-white">{{ event.type }}</p>
             <div class="flex gap-1.5 items-center mt-1">
               <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ event.operationId || event.id }}</p>
-              <CopyButton :value="event.operationId || event.id" iconOnly ariaLabel="Copy operation ID" />
+              <CopyButton
+                :value="event.operationId || event.id"
+                iconOnly
+                ariaLabel="Copy operation ID"
+              />
             </div>
           </div>
           <span class="text-gray-600 text-sm dark:text-neutral-300">{{ event.actorName }}</span>
@@ -337,30 +400,80 @@ onMount(() => void loadOperator())
   </div>
 
   <!-- Tab 2: Application-Level Model & Auth Audit Trail -->
-  <div id="audit-panel-application" role="tabpanel" aria-labelledby="audit-tab-application" :if="activeTab() === 'application'" class="flex flex-col gap-6">
-    <ErrorBanner :message="appError()" :loading="appLoading()" @retry="loadAppAudit" />
+  <div
+    id="audit-panel-application"
+    role="tabpanel"
+    aria-labelledby="audit-tab-application"
+    :if="activeTab() === 'application'"
+    class="flex flex-col gap-6"
+  >
+    <ErrorBanner
+      :message="appError()"
+      :loading="appLoading()"
+      @retry="loadAppAudit"
+    />
 
     <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <StatsCard title="Total entries" :value="String(appAudit()?.summary?.total || 0)" icon="i-hugeicons-list-view" iconBg="primary" :loading="appLoading()" />
-      <StatsCard title="Model audits" :value="String(appAudit()?.summary?.modelCount || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="appLoading()" />
-      <StatsCard title="Auth & impersonation" :value="String(appAudit()?.summary?.authCount || 0)" icon="i-hugeicons-shield-01" iconBg="primary" :loading="appLoading()" />
-      <StatsCard title="Security events" :value="String(appAudit()?.summary?.securityCount || 0)" icon="i-hugeicons-user-lock-01" iconBg="neutral" :loading="appLoading()" />
-      <StatsCard title="Chain integrity" :value="appAudit() === null ? '-' : (appAudit()?.chainIntegrity?.healthy === true ? 'Verified' : 'Broken')" icon="i-hugeicons-security-check" :iconBg="appAudit() === null ? 'neutral' : (appAudit()?.chainIntegrity?.healthy === true ? 'success' : 'warning')" :loading="appLoading()" />
+      <StatsCard
+        title="Total entries"
+        :value="String(appAudit()?.summary?.total || 0)"
+        icon="i-hugeicons-list-view"
+        iconBg="primary"
+        :loading="appLoading()"
+      />
+      <StatsCard
+        title="Model audits"
+        :value="String(appAudit()?.summary?.modelCount || 0)"
+        icon="i-hugeicons-database-01"
+        iconBg="neutral"
+        :loading="appLoading()"
+      />
+      <StatsCard
+        title="Auth & impersonation"
+        :value="String(appAudit()?.summary?.authCount || 0)"
+        icon="i-hugeicons-shield-01"
+        iconBg="primary"
+        :loading="appLoading()"
+      />
+      <StatsCard
+        title="Security events"
+        :value="String(appAudit()?.summary?.securityCount || 0)"
+        icon="i-hugeicons-user-lock-01"
+        iconBg="neutral"
+        :loading="appLoading()"
+      />
+      <StatsCard
+        title="Chain integrity"
+        :value="appAudit() === null ? '-' : (appAudit()?.chainIntegrity?.healthy === true ? 'Verified' : 'Broken')"
+        icon="i-hugeicons-security-check"
+        :iconBg="appAudit() === null ? 'neutral' : (appAudit()?.chainIntegrity?.healthy === true ? 'success' : 'warning')"
+        :loading="appLoading()"
+      />
     </section>
 
-    <section :if="(appAudit()?.chainIntegrity?.chains?.length || 0) > 0" class="flex flex-wrap gap-2">
+    <section
+      :if="(appAudit()?.chainIntegrity?.chains?.length || 0) > 0"
+      class="flex flex-wrap gap-2"
+    >
       <div
         :for="chain in appAudit()?.chainIntegrity?.chains || []"
+        :key="chain.chain"
         class="inline-flex gap-2 items-center px-3 py-1.5 text-xs border rounded-lg"
         :class="chain.broken ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'"
       >
-        <span aria-hidden="true" :class="chain.broken ? 'h-3.5 w-3.5 i-hugeicons-alert-02' : 'h-3.5 w-3.5 i-hugeicons-checkmark-circle-02'"></span>
+        <span
+          aria-hidden="true"
+          :class="chain.broken ? 'h-3.5 w-3.5 i-hugeicons-alert-02' : 'h-3.5 w-3.5 i-hugeicons-checkmark-circle-02'"
+        ></span>
         <span class="font-mono font-semibold">{{ chain.chain }}</span>
         <span>{{ chain.status }} ({{ chain.checked }} checked, head #{{ chain.headSeq }})</span>
       </div>
     </section>
 
-    <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
+    <section
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800"
+    >
       <div class="flex flex-wrap gap-3 items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
         <div>
           <h2 class="font-semibold text-gray-900 dark:text-white">Application Audit Trail</h2>
@@ -403,18 +516,30 @@ onMount(() => void loadOperator())
             @change="setEventFilter"
           />
 
-          <Button :if="appSearch() || appSource() !== 'all' || appModel() || appEvent()" variant="ghost" size="xs" @click="resetAppFilters">
+          <Button
+            :if="appSearch() || appSource() !== 'all' || appModel() || appEvent()"
+            variant="ghost"
+            size="xs"
+            @click="resetAppFilters"
+          >
             Clear
           </Button>
         </div>
       </div>
 
-      <div :if="!appLoading() && !appError() && !(appAudit()?.entries.length)" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+      <div
+        :if="!appLoading() && !appError() && !(appAudit()?.entries.length)"
+        class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400"
+      >
         No application audit records match the current filters.
       </div>
 
       <div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800">
-        <div :for="entry in appAudit()?.entries || []" class="grid gap-3 items-start md:grid-cols-[6rem_8rem_1fr_9rem_11rem] px-4 py-3 text-sm">
+        <div
+          :for="entry in appAudit()?.entries || []"
+          :key="entry.id"
+          class="grid gap-3 items-start md:grid-cols-[6rem_8rem_1fr_9rem_11rem] px-4 py-3 text-sm"
+        >
           <span
             class="inline-flex items-center justify-center px-2 py-0.5 font-medium text-[11px] uppercase rounded-full"
             :class="sourceBadge(entry)"
@@ -424,27 +549,56 @@ onMount(() => void loadOperator())
           <span class="font-medium font-mono text-neutral-800 text-xs dark:text-neutral-200">{{ entry.event }}</span>
           <div class="min-w-0">
             <p class="font-medium text-neutral-900 text-sm truncate dark:text-white">
-              {{ entry.model }}<span :if="entry.targetId" class="text-neutral-500 dark:text-neutral-400">#{{ entry.targetId }}</span>
+              {{ entry.model }}<span
+                :if="entry.targetId"
+                class="text-neutral-500 dark:text-neutral-400"
+              >#{{ entry.targetId }}</span>
             </p>
-            <p class="mt-0.5 font-mono text-neutral-500 text-xs truncate dark:text-neutral-400" :title="summarizePayload(entry)">
+            <p
+              class="mt-0.5 font-mono text-neutral-500 text-xs truncate dark:text-neutral-400"
+              :title="summarizePayload(entry)"
+            >
               {{ summarizePayload(entry) }}
             </p>
           </div>
           <div class="text-neutral-600 text-xs dark:text-neutral-300">
             <span :if="entry.actorId">Actor #{{ entry.actorId }}</span>
-            <span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">{{ entry.source === 'security' ? 'Not signed in' : 'System' }}</span>
-            <span :if="entry.subjectId" class="block text-amber-700 dark:text-amber-300">Subject #{{ entry.subjectId }}</span>
-            <span :if="entry.ipAddress" class="block font-mono text-neutral-500 dark:text-neutral-400" :title="entry.userAgent || ''">from {{ entry.ipAddress }}</span>
+            <span
+              :if="!entry.actorId"
+              class="text-neutral-600 dark:text-neutral-400"
+            >{{ entry.source === 'security' ? 'Not signed in' : 'System' }}</span>
+            <span
+              :if="entry.subjectId"
+              class="block text-amber-700 dark:text-amber-300"
+            >Subject #{{ entry.subjectId }}</span>
+            <span
+              :if="entry.ipAddress"
+              class="block font-mono text-neutral-500 dark:text-neutral-400"
+              :title="entry.userAgent || ''"
+            >from {{ entry.ipAddress }}</span>
           </div>
           <time class="text-neutral-500 text-right text-xs dark:text-neutral-400">{{ date(entry.occurredAt) }}</time>
         </div>
       </div>
 
-      <div :if="(appAudit()?.pagination.total || 0) > 0" class="flex items-center justify-between px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 bg-neutral-50 dark:bg-white/5 border-neutral-200 border-t dark:border-neutral-800">
+      <div
+        :if="(appAudit()?.pagination.total || 0) > 0"
+        class="flex items-center justify-between px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 bg-neutral-50 dark:bg-white/5 border-neutral-200 border-t dark:border-neutral-800"
+      >
         <span>Page {{ appAudit()?.pagination.page || 1 }} of {{ appAudit()?.pagination.lastPage || 1 }} ({{ appAudit()?.pagination.total || 0 }} entries)</span>
         <div class="flex gap-1.5 items-center">
-          <Button variant="secondary" size="xs" :disabled="appPage() <= 1 || appLoading()" @click="goToAppPage(appPage() - 1)">Previous</Button>
-          <Button variant="secondary" size="xs" :disabled="appPage() >= (appAudit()?.pagination.lastPage || 1) || appLoading()" @click="goToAppPage(appPage() + 1)">Next</Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="appPage() <= 1 || appLoading()"
+            @click="goToAppPage(appPage() - 1)"
+          >Previous</Button>
+          <Button
+            variant="secondary"
+            size="xs"
+            :disabled="appPage() >= (appAudit()?.pagination.lastPage || 1) || appLoading()"
+            @click="goToAppPage(appPage() + 1)"
+          >Next</Button>
         </div>
       </div>
     </section>

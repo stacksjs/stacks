@@ -90,7 +90,7 @@ describe('bundled email templates use the <EmailLayout> component', () => {
     // <table role="presentation"> is the wrapper every email client
     // respects. Confirming both the outer page-bg row and the inner
     // content card are present.
-    expect((html.match(/<table role="presentation"/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect((html.match(/<table\s+role="presentation"/g) ?? []).length).toBeGreaterThanOrEqual(2)
     expect(html).toContain('cellpadding="0"')
     expect(html).toContain('cellspacing="0"')
   })
@@ -146,7 +146,7 @@ describe('the base email design', () => {
     const html = await renderInline(`<EmailLayout><EmailText size="heading">Title</EmailText><EmailText>Plain</EmailText><EmailText color="#b45309">Brand</EmailText></EmailLayout>`)
     expect(html).toContain('class="email-heading"')
     expect(html).toContain('class="email-text"')
-    expect(html).toMatch(/<p class="" style="[^"]*color:#b45309/)
+    expect(html).toMatch(/<p\s+class=""\s+style="[^"]*color:#b45309/)
   })
 
   test('<EmailCode> is large, monospace and selectable as one unit', async () => {
@@ -194,7 +194,7 @@ describe('the base email design', () => {
     )
     expect(html).toContain('class="email-brand-icon"')
     expect(html).toContain('src="https://analyticshq.org/email-mark.png"')
-    expect(html).toContain('width="32" height="32"')
+    expect(html).toMatch(/width="32"\s+height="32"/)
     expect(html).toContain('background-color:#ffffff;border:1px solid #e4e4e7;border-radius:9px')
     expect(html).toContain('letter-spacing:-0.04em')
     expect(html).toContain('>Analytics</span>')
@@ -332,10 +332,11 @@ describe('the base email design', () => {
       </EmailLayout>`,
       { off: false, on: true },
     )
-    expect(links).toContain('href="https://acme.test/a" style="color:#3451b2;text-decoration:none;"')
-    expect(links).toContain('href="https://acme.test/b" style="color:#3451b2;text-decoration:none;"')
-    expect(links).toContain('href="https://acme.test/c" style="color:#3451b2;text-decoration:underline;"')
-    expect(links).toContain('href="https://acme.test/d" style="color:#3451b2;text-decoration:underline;"')
+    const linkMarkup = links.replace(/\s+style=/g, ' style=')
+    expect(linkMarkup).toContain('href="https://acme.test/a" style="color:#3451b2;text-decoration:none;"')
+    expect(linkMarkup).toContain('href="https://acme.test/b" style="color:#3451b2;text-decoration:none;"')
+    expect(linkMarkup).toContain('href="https://acme.test/c" style="color:#3451b2;text-decoration:underline;"')
+    expect(linkMarkup).toContain('href="https://acme.test/d" style="color:#3451b2;text-decoration:underline;"')
 
     const lists = await renderInline(
       `<EmailLayout title="Lists">
@@ -344,8 +345,8 @@ describe('the base email design', () => {
       </EmailLayout>`,
       { off: 'false', on: true, items: ['One', 'Two'] },
     )
-    expect(lists).toContain('<ul class="email-list"')
-    expect(lists).toContain('<ol class="email-list"')
+    expect(lists).toMatch(/<ul\s+class="email-list"/)
+    expect(lists).toMatch(/<ol\s+class="email-list"/)
 
     const siblings = await renderInline(
       `<EmailLayout title="Siblings" badge="Alert" badgeTone="{{ tone }}" accentBar="{{ on }}">
@@ -387,7 +388,7 @@ describe('the base email design', () => {
       `<EmailLayout title="List"><EmailList :items="items" /></EmailLayout>`,
       { items: ['Enable 2FA', 'Rotate API keys'] },
     )
-    expect(unordered).toContain('<ul class="email-list"')
+    expect(unordered).toMatch(/<ul\s+class="email-list"/)
     expect(unordered).toContain('padding:0 0 0 30px;')
     expect(unordered).toContain('padding-left:2px;')
     expect(unordered).toContain('Enable 2FA')
@@ -397,13 +398,13 @@ describe('the base email design', () => {
       `<EmailLayout title="Steps"><EmailList ordered="true" :items="items" /></EmailLayout>`,
       { items: ['Create key', 'Send request'] },
     )
-    expect(ordered).toContain('<ol class="email-list"')
+    expect(ordered).toMatch(/<ol\s+class="email-list"/)
     expect(ordered).toContain('padding:0 0 0 30px;')
 
     const slotted = await renderInline(
       `<EmailLayout title="Custom"><EmailList><li>Custom bullet</li></EmailList></EmailLayout>`,
     )
-    expect(slotted).toContain('<ul class="email-list"')
+    expect(slotted).toMatch(/<ul\s+class="email-list"/)
     expect(slotted).toContain('padding:0 0 0 30px;')
     expect(slotted).toContain('Custom bullet')
 

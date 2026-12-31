@@ -109,8 +109,23 @@ onDestroy(() => {
 })
 </script>
 
-<div :if="statCards().length > 0" class="grid gap-4" :class="statGrid()" data-page-stats>
-  <div :for="card in statCards()" class="contents">
-    <StatsCard :title="card.title" :value="statValue(card.key)" :icon="card.icon" :iconBg="card.tone" :loading="statsAsking() && !statNumbers()" />
+<div
+  :if="statCards().length > 0"
+  class="grid gap-4"
+  :class="statGrid()"
+  data-page-stats
+>
+  <div
+    :for="card in statCards()"
+    :key="card.key"
+    class="contents"
+  >
+    <StatsCard
+      :title="card.title"
+      :value="statValue(card.key)"
+      :icon="card.icon"
+      :iconBg="card.tone"
+      :loading="statsAsking() && !statNumbers()"
+    />
   </div>
 </div>

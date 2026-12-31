@@ -30,6 +30,9 @@ async function openShareSheet(): Promise<void> {
   :aria-busy="status() === 'sharing' ? 'true' : 'false'"
   @click="openShareSheet()"
 >
-  <i aria-hidden="true" class="h-5 w-5 i-hugeicons-share-08"></i>
+  <i
+    aria-hidden="true"
+    class="h-5 w-5 i-hugeicons-share-08"
+  ></i>
   <span>{{ status() === 'sharing' ? 'Sharing' : label() }}</span>
 </button>

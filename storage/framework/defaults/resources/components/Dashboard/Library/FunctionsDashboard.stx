@@ -96,34 +96,84 @@ onMount(() => { void loadFunctions() })
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-    <div><h1 class="font-bold text-2xl text-gray-900 dark:text-white">Functions</h1><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Source files discovered from {{ sourceRoot() }}.</p></div>
-    <div class="flex flex-wrap gap-2"><Button type="button" variant="secondary" :loading="loading()" :disabled="loading()" @click="loadFunctions()">Refresh</Button><Button type="button" variant="primary" @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Create function</Button></div>
-  </header>
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
+    <div>
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Functions</h1>
+      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Source files discovered from {{ sourceRoot() }}.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        variant="secondary"
+        :loading="loading()"
+        :disabled="loading()"
+        @click="loadFunctions()"
+      >Refresh</Button>
+      <Button
+        type="button"
+        variant="primary"
+        @click="openCreate()"
+      ><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Create function</Button>
+  </div>
+</header>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadFunctions" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadFunctions"
+/>
 
-  <section aria-label="Function metrics" class="grid gap-3 sm:grid-cols-3">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && functions().length === 0 ? '-' : functions().length }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && functions().length === 0 ? '-' : formatBytes(totalBytes()) }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p><p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ loading() && functions().length === 0 ? '-' : visibleFunctions().length }}</p></article>
-  </section>
+<section
+  aria-label="Function metrics"
+  class="grid gap-3 sm:grid-cols-3"
+>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p>
+    <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && functions().length === 0 ? '-' : functions().length }}</p>
+  </article>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p>
+    <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && functions().length === 0 ? '-' : formatBytes(totalBytes()) }}</p>
+  </article>
+  <article
+    data-dashboard-card="default"
+    class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
+    <p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p>
+    <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ loading() && functions().length === 0 ? '-' : visibleFunctions().length }}</p>
+  </article>
+</section>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-    <Table
-      :columns="COLUMNS"
-      :data="visibleFunctions()"
-      :loading="loading()"
-      :framed="false"
-      row-key="path"
-      searchable
-      search-placeholder="Search name or path"
-      paginated
-      :page-size="25"
-      empty-title="No functions found"
-      empty-description="Create a function or adjust the search."
-    />
-  </section>
+<section
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
+  <Table
+    :columns="COLUMNS"
+    :data="visibleFunctions()"
+    :loading="loading()"
+    :framed="false"
+    row-key="path"
+    searchable
+    search-placeholder="Search name or path"
+    paginated
+    :page-size="25"
+    empty-title="No functions found"
+    empty-description="Create a function or adjust the search."
+  />
+</section>
 </div>
 
 <SourceScaffoldDialog

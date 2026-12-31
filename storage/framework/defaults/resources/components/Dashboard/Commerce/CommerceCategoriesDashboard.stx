@@ -4,7 +4,7 @@ import type {
   CommerceCategoryRecord,
   CommerceCategorySummary,
 } from '../../../../app/Actions/Dashboard/Commerce/commerce-category-records'
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 import { escapeDashboardCsvCell, triggerCsvBlobDownload } from '../../../../functions/dashboard-browser-utils'
 import { pushToast } from '../../../../functions/toasts'
 
@@ -227,36 +227,116 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Product Categories" description="How products are grouped, in what order, and which groups shoppers see.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadCategories()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button variant="secondary" @click="exportFiltered()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add category</Button>
+  <PageHeader
+    title="Product Categories"
+    description="How products are grouped, in what order, and which groups shoppers see."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadCategories()"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      variant="secondary"
+      @click="exportFiltered()"
+    ><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+  <Button @click="openAdd()"><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+    ></span>Add category</Button>
   </div>
-  </PageHeader>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadCategories()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadCategories()"
+/>
 
-  <MetricCards label="Product category metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="Product category metrics"
+  columns="grid-cols-2 lg:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <CommerceCategoryHierarchy :records="records()" />
+<CommerceCategoryHierarchy :records="records()" />
 
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search names, slugs, or descriptions" ariaLabel="Search product categories" /></div>
-      <Select v-model:value="activeFilter" ariaLabel="Category availability" placeholder="" :options="[{ value: 'all', label: 'Any availability' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]" />
-      <Select v-model:value="hierarchyFilter" ariaLabel="Category hierarchy" placeholder="" :options="[{ value: 'all', label: 'Any hierarchy' }, { value: 'root', label: 'Root categories' }, { value: 'child', label: 'Child categories' }]" />
-      <Select v-model:value="sort" ariaLabel="Sort product categories" placeholder="" :options="[{ value: 'order', label: 'Display order' }, { value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }]" />
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search names, slugs, or descriptions"
+        ariaLabel="Search product categories"
+      />
     </div>
+    <Select
+      v-model:value="activeFilter"
+      ariaLabel="Category availability"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any availability' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]"
+    />
+    <Select
+      v-model:value="hierarchyFilter"
+      ariaLabel="Category hierarchy"
+      placeholder=""
+      :options="[{ value: 'all', label: 'Any hierarchy' }, { value: 'root', label: 'Root categories' }, { value: 'child', label: 'Child categories' }]"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort product categories"
+      placeholder=""
+      :options="[{ value: 'order', label: 'Display order' }, { value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }]"
+    />
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ matchingLabel() }}</p>
+  </div>
 
-    <CommerceCategoriesTable :sort-reset-key="sort()" :page-reset-key="viewKey()" :records="filteredRecords()" :all-records="records()" :loading="loading()" @view="openDetails" @edit="openEdit" @delete="openDelete" />
-  </section>
+  <CommerceCategoriesTable
+    :sort-reset-key="sort()"
+    :page-reset-key="viewKey()"
+    :records="filteredRecords()"
+    :all-records="records()"
+    :loading="loading()"
+    @view="openDetails"
+    @edit="openEdit"
+    @delete="openDelete"
+  />
+</section>
 </div>
 
-<CommerceCategoryDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :records="records()" :busy="saving()" :errors="validationErrors()" @submit="saveCategory" @close="closeDialog()" />
-<CommerceCategoryDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" :records="records()" @edit="openEdit" @delete="openDelete" @close="closeDetails()" />
-<CommerceCategoryDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteCategory()" @close="closeDelete()" />
+<CommerceCategoryDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :records="records()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveCategory"
+  @close="closeDialog()"
+/>
+<CommerceCategoryDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  :records="records()"
+  @edit="openEdit"
+  @delete="openDelete"
+  @close="closeDetails()"
+/>
+<CommerceCategoryDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteCategory()"
+  @close="closeDelete()"
+/>

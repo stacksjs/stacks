@@ -23,6 +23,7 @@ function getStepContent(step: number): { title: string, description: string } {
   }
 }
 </script>
+
 <div class="max-w-4xl">
   <DocsPlayground>
     <div class="mx-auto p-8 max-w-3xl">
@@ -62,16 +63,25 @@ function getStepContent(step: number): { title: string, description: string } {
             <div class="grid gap-4 grid-cols-2">
               <div class="space-y-2">
                 <label class="block font-medium text-gray-700 text-sm">First Name</label>
-                <input type="text" class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm">
+                <input
+                  type="text"
+                  class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm"
+                >
               </div>
               <div class="space-y-2">
                 <label class="block font-medium text-gray-700 text-sm">Last Name</label>
-                <input type="text" class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm">
+                <input
+                  type="text"
+                  class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm"
+                >
               </div>
             </div>
             <div class="space-y-2">
               <label class="block font-medium text-gray-700 text-sm">Email</label>
-              <input type="email" class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm">
+              <input
+                type="email"
+                class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm"
+              >
             </div>
           </div>
         @endif
@@ -81,11 +91,17 @@ function getStepContent(step: number): { title: string, description: string } {
           <div class="space-y-4">
             <div class="space-y-2">
               <label class="block font-medium text-gray-700 text-sm">Username</label>
-              <input type="text" class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm">
+              <input
+                type="text"
+                class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm"
+              >
             </div>
             <div class="space-y-2">
               <label class="block font-medium text-gray-700 text-sm">Password</label>
-              <input type="password" class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm">
+              <input
+                type="password"
+                class="block w-full sm:text-sm border-gray-300 rounded-md focus:border-blue-500 focus:ring-blue-500 shadow-sm"
+              >
             </div>
           </div>
         @endif
@@ -98,7 +114,10 @@ function getStepContent(step: number): { title: string, description: string } {
               <p class="text-gray-600 text-sm">Please review all the information you've entered. Once you submit, you won't be able to make changes.</p>
             </div>
             <div class="flex items-center space-x-2">
-              <input type="checkbox" class="text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+              <input
+                type="checkbox"
+                class="text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+              >
               <label class="text-gray-700 text-sm">I confirm that all the information provided is correct</label>
             </div>
           </div>
@@ -107,30 +126,31 @@ function getStepContent(step: number): { title: string, description: string } {
 
       <div class="flex gap-4 justify-center">
         <button
-          class="rounded-md bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 {{ currentStep == 0 ? 'opacity-50 cursor-not-allowed' : '' }}"
-          data-action="previous-step"
-          {{ currentStep == 0 ? 'disabled' : '' }}
+        class="rounded-md bg-gray-50 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 {{ currentStep == 0 ? 'opacity-50 cursor-not-allowed' : '' }}"
+        data-action="previous-step"
+        {{ currentStep == 0 ? 'disabled' : '' }}
         >
-          Previous
-        </button>
-        <button
-          class="rounded-md bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 {{ currentStep == steps.length - 1 ? 'opacity-50 cursor-not-allowed' : '' }}"
-          data-action="next-step"
-          {{ currentStep == steps.length - 1 ? 'disabled' : '' }}
-        >
-          Next
-        </button>
-        <button
-          class="px-4 py-2 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-          data-action="reset-stepper"
-        >
-          Reset
-        </button>
-      </div>
-    </div>
+        Previous
+      </button>
+      <button
+      class="rounded-md bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 {{ currentStep == steps.length - 1 ? 'opacity-50 cursor-not-allowed' : '' }}"
+      data-action="next-step"
+      {{ currentStep == steps.length - 1 ? 'disabled' : '' }}
+      >
+      Next
+    </button>
+    <button
+      type="button"
+      class="px-4 py-2 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+      data-action="reset-stepper"
+    >
+      Reset
+    </button>
+  </div>
+</div>
 
-    <div slot="code">
-      <!-- StepperCode component would be rendered here -->
-    </div>
-  </DocsPlayground>
+<div slot="code">
+  <!-- StepperCode component would be rendered here -->
+</div>
+</DocsPlayground>
 </div>

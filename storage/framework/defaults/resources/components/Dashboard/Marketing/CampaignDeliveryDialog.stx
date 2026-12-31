@@ -70,23 +70,56 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" :title="heading()" :description="description()" size="md" :closable="!busy()" @close="emit('close')">
-    <div class="mt-4 p-3 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <p class="font-medium text-gray-900 text-sm dark:text-white">{{ record()?.name || '' }}</p>
-      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ record()?.emailListName || 'Not assigned' }} · {{ record()?.audienceSize.toLocaleString() || '0' }} active recipients</p>
-    </div>
-    <div :if="mode() === 'schedule'" class="mt-4">
-      <Input v-model:value="scheduledAt" label="Delivery time" type="datetime-local" :required="true" hint="Uses your browser’s local time." />
-    </div>
-    <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+<Modal
+  :isOpen="open()"
+  :title="heading()"
+  :description="description()"
+  size="md"
+  :closable="!busy()"
+  @close="emit('close')"
+>
+  <div class="mt-4 p-3 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <p class="font-medium text-gray-900 text-sm dark:text-white">{{ record()?.name || '' }}</p>
+    <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ record()?.emailListName || 'Not assigned' }} · {{ record()?.audienceSize.toLocaleString() || '0' }} active recipients</p>
+  </div>
+  <div
+    :if="mode() === 'schedule'"
+    class="mt-4"
+  >
+    <Input
+      v-model:value="scheduledAt"
+      label="Delivery time"
+      type="datetime-local"
+      :required="true"
+      hint="Uses your browser’s local time."
+    />
+  </div>
+  <div
+    :if="error()"
+    role="alert"
+    class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >{{ error() }}</div>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Close</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Close</Button>
       <template :if="mode() === 'cancel'">
-        <Button :disabled="busy() || (mode() === 'schedule' && !scheduledAt())" :loading="busy()" variant="danger" @click="submit()">{{ confirmLabel() }}</Button>
+        <Button
+          :disabled="busy() || (mode() === 'schedule' && !scheduledAt())"
+          :loading="busy()"
+          variant="danger"
+          @click="submit()"
+        >{{ confirmLabel() }}</Button>
       </template>
       <template :else>
-        <Button :disabled="busy() || (mode() === 'schedule' && !scheduledAt())" :loading="busy()" @click="submit()">{{ confirmLabel() }}</Button>
+        <Button
+          :disabled="busy() || (mode() === 'schedule' && !scheduledAt())"
+          :loading="busy()"
+          @click="submit()"
+        >{{ confirmLabel() }}</Button>
       </template>
     </div>
   </template>

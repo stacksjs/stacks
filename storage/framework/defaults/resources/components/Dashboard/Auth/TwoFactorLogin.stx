@@ -33,18 +33,37 @@ function submit(): void {
 }
 </script>
 
-<div data-stx-auth-card class="flex items-center justify-center px-4 py-12 min-h-screen">
+<div
+  data-stx-auth-card
+  class="flex items-center justify-center px-4 py-12 min-h-screen"
+>
   <div class="max-w-sm w-full">
     <div class="mb-8 text-center">
-      <div data-auth-mark class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
-        <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
+      <div
+        data-auth-mark
+        class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg"
+      >
+        <span
+          aria-hidden="true"
+          class="h-7 w-7 text-white i-hugeicons-shield-key"
+        ></span>
       </div>
       <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrAuth.twoFactor.title }}</h1>
-      <p data-auth-subtitle class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.twoFactor.subtitle }}</p>
+      <p
+        data-auth-subtitle
+        class="mt-2 text-neutral-500 text-sm dark:text-neutral-400"
+      >{{ ssrAuth.twoFactor.subtitle }}</p>
     </div>
 
-    <div data-auth-surface class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
-      <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
+    <div
+      data-auth-surface
+      class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20"
+    >
+      <div
+        :if="error()"
+        role="alert"
+        class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800"
+      >
         <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
       </div>
 
@@ -74,7 +93,14 @@ function submit(): void {
             <span :if="isLoading()">{{ ssrAuth.twoFactor.submitting }}</span>
             <span :if="!isLoading()">{{ ssrAuth.twoFactor.submit }}</span>
           </Button>
-          <Button type="button" variant="ghost" size="lg" fullWidth :disabled="isLoading()" @click="emit('restart')">
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            fullWidth
+            :disabled="isLoading()"
+            @click="emit('restart')"
+          >
             {{ ssrAuth.common.backToSignIn }}
           </Button>
         </div>

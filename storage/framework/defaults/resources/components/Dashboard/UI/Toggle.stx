@@ -99,13 +99,39 @@ function handleChange(event: Event): void {
     @change="handleChange"
   >
 
-  <span aria-hidden="true" data-dashboard-toggle-track :class="trackClass()">
-    <span data-dashboard-toggle-thumb :class="thumbClass()"></span>
+  <span
+    aria-hidden="true"
+    data-dashboard-toggle-track
+    :class="trackClass()"
+  >
+    <span
+      data-dashboard-toggle-thumb
+      :class="thumbClass()"
+    ></span>
   </span>
 
-  <span :if="hasCopy()" class="flex-1 min-w-0">
-    <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()">{{ ssrLabelText }}</span>
-    <span :if="liveDescription() && !liveError()" :id="descriptionId()" class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400" :text="liveDescription()">{{ ssrDescription }}</span>
-    <span :if="liveError()" :id="errorId()" role="alert" class="block mt-0.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></span>
+  <span
+    :if="hasCopy()"
+    class="flex-1 min-w-0"
+  >
+    <span
+      :if="liveLabel()"
+      class="block"
+      :class="labelClass()"
+      :text="liveLabel()"
+    >{{ ssrLabelText }}</span>
+    <span
+      :if="liveDescription() && !liveError()"
+      :id="descriptionId()"
+      class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400"
+      :text="liveDescription()"
+    >{{ ssrDescription }}</span>
+    <span
+      :if="liveError()"
+      :id="errorId()"
+      role="alert"
+      class="block mt-0.5 text-[12px] text-red-600 dark:text-red-400"
+      :text="liveError()"
+    ></span>
   </span>
 </label>

@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Content')
+  @title('Dashboard - Content')
 
-<PageLayout>
-  <ContentDashboard />
-</PageLayout>
+  <PageLayout>
+    <ContentDashboard />
+  </PageLayout>
 
 @endsection

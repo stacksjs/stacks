@@ -90,15 +90,36 @@ function changeSort(sort: { key: string, direction: string }): void {
 >
   <template #cell="{ row, column }">
     <template :if="column.key === 'variant'">
-      <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.variant"></p>
-      <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400" x-text="row.type"></p>
-      <p class="mt-2 max-w-sm text-gray-500 text-xs dark:text-neutral-400" x-text="row.description"></p>
+      <p
+        class="font-medium text-gray-900 text-sm dark:text-white"
+        x-text="row.variant"
+      ></p>
+      <p
+        class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+        x-text="row.type"
+      ></p>
+      <p
+        class="mt-2 max-w-sm text-gray-500 text-xs dark:text-neutral-400"
+        x-text="row.description"
+      ></p>
     </template>
     <template :else>
       <div class="flex flex-wrap gap-1">
-        <span :for="option in row.shownOptions" :key="option" class="px-2 py-0.5 text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-full" x-text="option"></span>
-        <span :if="row.moreOptions" class="px-2 py-0.5 text-gray-600 text-xs dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-full" x-text="row.moreOptions"></span>
-        <span :if="row.shownOptions.length === 0" class="text-gray-500 text-xs dark:text-gray-400">No options</span>
+        <span
+          :for="option in row.shownOptions"
+          :key="option"
+          class="px-2 py-0.5 text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-full"
+          x-text="option"
+        ></span>
+        <span
+          :if="row.moreOptions"
+          class="px-2 py-0.5 text-gray-600 text-xs dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-full"
+          x-text="row.moreOptions"
+        ></span>
+        <span
+          :if="row.shownOptions.length === 0"
+          class="text-gray-500 text-xs dark:text-gray-400"
+        >No options</span>
       </div>
     </template>
   </template>

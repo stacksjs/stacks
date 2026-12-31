@@ -58,8 +58,8 @@ const rows = derived(() => (pointItems() as RecoveryPoint[]).map(point => ({
 </script>
 
 {{--
-  The actions are a slot: text buttons whose disabled and loading state
-  depends on the row and on which request is in flight.
+The actions are a slot: text buttons whose disabled and loading state
+depends on the row and on which request is in flight.
 --}}
 <Table
   :columns="COLUMNS"
@@ -73,22 +73,51 @@ const rows = derived(() => (pointItems() as RecoveryPoint[]).map(point => ({
   <template #cell="{ row }">
     <div class="flex flex-wrap gap-1.5">
       {{-- A directive on a component inside a slot is not evaluated, so each
-           conditional component sits in a template that carries it. --}}
-      <template :if="row.pinned"><Badge variant="primary">Pinned</Badge></template>
-      <template :if="row.held"><Badge variant="warning">Held</Badge></template>
-      <span :if="!row.pinned && !row.held" class="text-gray-500 text-xs dark:text-neutral-400">Retention policy</span>
+      conditional component sits in a template that carries it. --}}
+      <template :if="row.pinned">
+        <Badge variant="primary">Pinned</Badge>
+      </template>
+      <template :if="row.held">
+        <Badge variant="warning">Held</Badge>
+      </template>
+      <span
+        :if="!row.pinned && !row.held"
+        class="text-gray-500 text-xs dark:text-neutral-400"
+      >Retention policy</span>
     </div>
   </template>
 
   <template #actions="{ row }">
     <div class="inline-flex gap-2 items-center justify-end w-full whitespace-nowrap">
-      <Button size="sm" :disabled="busyId() !== '' || row.status !== 'available'" :loading="busyId() === row.id + ':verify'" @click="emit('verify', row.id)">Verify</Button>
-      <Button size="sm" variant="outline" :disabled="busyId() !== '' || row.status !== 'available' || row.verificationState !== 'verified'" @click="emit('restore', row)">Restore</Button>
+      <Button
+        size="sm"
+        :disabled="busyId() !== '' || row.status !== 'available'"
+        :loading="busyId() === row.id + ':verify'"
+        @click="emit('verify', row.id)"
+      >Verify</Button>
+      <Button
+        size="sm"
+        variant="outline"
+        :disabled="busyId() !== '' || row.status !== 'available' || row.verificationState !== 'verified'"
+        @click="emit('restore', row)"
+      >Restore</Button>
       <template :if="row.pinned">
-        <Button size="sm" variant="ghost" :disabled="busyId() !== ''" :loading="busyId() === row.id + ':protect'" @click="emit('protect', { id: row.id, pinned: false })">Unpin</Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          :disabled="busyId() !== ''"
+          :loading="busyId() === row.id + ':protect'"
+          @click="emit('protect', { id: row.id, pinned: false })"
+        >Unpin</Button>
       </template>
       <template :else>
-        <Button size="sm" variant="ghost" :disabled="busyId() !== ''" :loading="busyId() === row.id + ':protect'" @click="emit('protect', { id: row.id, pinned: true })">Pin</Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          :disabled="busyId() !== ''"
+          :loading="busyId() === row.id + ':protect'"
+          @click="emit('protect', { id: row.id, pinned: true })"
+        >Pin</Button>
       </template>
     </div>
   </template>

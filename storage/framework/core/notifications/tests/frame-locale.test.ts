@@ -17,7 +17,7 @@ const year = String(new Date().getFullYear())
 function mask(html: string): string {
   const app = html.match(/class="email-brand-name"[^>]*>([^<]*)<\/(?:a|span)>/)?.[1] ?? ''
   const color = html.match(/width:9px;height:9px;border-radius:5px;background-color:([^;"]+);/)?.[1] ?? ''
-  const url = html.match(/class="email-brand-name" href="([^"]+)"/)?.[1] ?? ''
+  const url = html.match(/class="email-brand-name"\s+href="([^"]+)"/)?.[1] ?? ''
   let masked = html.replaceAll(year, '{{YEAR}}').replace(/<meta name="stx-build" content="[^"]*">/, '<meta name="stx-build" content="{{BUILD}}">')
   if (url)
     masked = masked.replaceAll(url, '{{APP_URL}}')
@@ -25,7 +25,8 @@ function mask(html: string): string {
     masked = masked.replaceAll(app, '{{APP}}')
   if (color)
     masked = masked.replaceAll(color, '{{COLOR}}')
-  return masked
+  // Record indentation-only lines losslessly, including when an editor trims trailing spaces.
+  return masked.replace(/^ +$/gm, spaces => `{{INDENT:${spaces.length}}}`)
 }
 const fixture = (name: string) => readFileSync(join(fixtures, name), 'utf8')
 

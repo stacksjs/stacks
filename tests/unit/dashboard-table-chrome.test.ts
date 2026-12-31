@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join, resolve } from 'node:path'
 
 /**
@@ -12,7 +13,7 @@ import { join, resolve } from 'node:path'
  * row is the hosting page's.
  */
 
-const read = (file: string) => readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard', file), 'utf8')
+const read = (file: string) => dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard', file), 'utf8')
 const table = read('UI/Table.stx')
 const records = read('Data/ActivityLog.stx')
 const hosted = read('Data/DataModelRecords.stx')
@@ -75,31 +76,37 @@ describe('dashboard spacing', () => {
     // under its stats. A flex column's gap reaches through the wrapper.
     const tag = /<(\/?)([A-Za-z][\w.-]*)\b([^>]*?)(\/?)>/g
     const offenders: string[] = []
+
     for (const root of ['storage/framework/defaults/resources/components/Dashboard', 'storage/framework/defaults/views/dashboard']) {
       for (const file of templates(resolve(root))) {
-        const source = readFileSync(file, 'utf8')
+        const source = dashboardSource(file, 'utf8')
           .replace(/<script\b[\s\S]*?<\/script>/g, '')
           .replace(/<style\b[\s\S]*?<\/style>/g, '')
           .replace(/\{\{--[\s\S]*?--\}\}/g, '')
         const stack: Array<{ name: string, spaced: boolean, children: number }> = []
+
         for (const [, close, name, attrs, selfClosing] of source.matchAll(tag)) {
           if (close) {
             while (stack.length && stack.at(-1)!.name !== name) stack.pop()
             stack.pop()
             continue
           }
+
           const parent = stack.at(-1)
+
           if (parent) {
             parent.children++
             if (parent.spaced && parent.children > 1 && /^[A-Z]/.test(name!) && name !== 'StxLink')
               offenders.push(`${file.split('defaults/')[1]}: <${name}>`)
           }
+
           const cls = /(?<![:\w-])class="([^"]*)"/.exec(attrs ?? '')?.[1] ?? ''
           if (!selfClosing && !/^(?:input|img|br|hr|meta|link|source)$/i.test(name!))
             stack.push({ name: name!, spaced: /(?:^|\s)space-y-[\d.]+(?:\s|$)/.test(cls), children: 0 })
         }
       }
     }
+
     expect(offenders).toEqual([])
   })
 })
@@ -115,10 +122,12 @@ describe('dashboard row actions', () => {
 
   test('no table sets its own icon or colour for a standard action', () => {
     const drifted: string[] = []
+
     for (const file of templates(resolve('storage/framework/defaults/resources/components/Dashboard'))) {
-      for (const match of readFileSync(file, 'utf8').matchAll(/\{ action: '(?:view|edit|delete)'[^\n]*\b(?:icon|class): /g))
+      for (const match of dashboardSource(file, 'utf8').matchAll(/\{ action: '(?:view|edit|delete)'[^\n]*\b(?:icon|class): /g))
         drifted.push(`${file.split('Dashboard/')[1]}: ${match[0].slice(0, 60)}`)
     }
+
     expect(drifted).toEqual([])
   })
 
@@ -126,7 +135,7 @@ describe('dashboard row actions', () => {
     // Three hand-built lists became one (stacksjs/stacks#3277): each page says
     // which model, and every row action, selection and form is the list's.
     for (const page of ['users', 'teams', 'subscribers'])
-      expect(readFileSync(resolve(`storage/framework/defaults/views/dashboard/data/${page}.stx`), 'utf8')).toContain(`<DataModelRecords mode="${page}" />`)
+      expect(dashboardSource(resolve(`storage/framework/defaults/views/dashboard/data/${page}.stx`), 'utf8')).toContain(`<DataModelRecords mode="${page}" />`)
     expect(hosted).toContain('users: { model: \'user\',')
     expect(hosted).toContain('teams: { model: \'team\',')
     expect(hosted).toContain('subscribers: { model: \'subscriber\',')
@@ -154,8 +163,8 @@ describe('dashboard row actions', () => {
     expect(hosted).toContain(':home="\'/data/\' + pageMode()"')
     // From the record page, Edit comes back to it.
     expect(detail).toContain(`via: 'view'`)
-    expect(readFileSync(resolve('storage/framework/defaults/views/dashboard/models/[model]/[id].stx'), 'utf8')).toContain('<ModelRecordDetail />')
-    expect(readFileSync(resolve('storage/framework/defaults/views/dashboard/models/[model]/[id]/edit.stx'), 'utf8')).toContain('<ModelRecordEdit />')
+    expect(dashboardSource(resolve('storage/framework/defaults/views/dashboard/models/[model]/[id].stx'), 'utf8')).toContain('<ModelRecordDetail />')
+    expect(dashboardSource(resolve('storage/framework/defaults/views/dashboard/models/[model]/[id]/edit.stx'), 'utf8')).toContain('<ModelRecordEdit />')
     expect(detail).toContain('modelRecordSections(record()!)')
     expect(detail).toContain('modelRecordBackHref(slug(), from)')
     // No dialog is left for either.
@@ -196,7 +205,7 @@ describe('dashboard row actions', () => {
     const browser = read('Models/ModelRecordsDashboard.stx')
     expect(browser).toContain('navigate(modelRecordCreateHref(slug(), currentReturnHref()))')
     expect(browser).not.toContain('CreateRecordModal')
-    expect(readFileSync(resolve('storage/framework/defaults/views/dashboard/models/[model]/create.stx'), 'utf8')).toContain('<ModelRecordCreate />')
+    expect(dashboardSource(resolve('storage/framework/defaults/views/dashboard/models/[model]/create.stx'), 'utf8')).toContain('<ModelRecordCreate />')
     expect(create).toContain('<nav aria-label="Breadcrumb"')
     expect(create).toContain('<span aria-current="page">Create</span>')
     expect(create).toContain('Create {{ modelName() }}</h1>')
@@ -241,9 +250,10 @@ describe('dashboard loops', () => {
     // so the dashboard uses it everywhere and a later edit cannot put a
     // component back inside a template loop by adding one to an existing loop.
     const offenders: string[] = []
+
     for (const root of ['storage/framework/defaults/resources/components/Dashboard', 'storage/framework/defaults/views/dashboard']) {
       for (const file of templates(resolve(root))) {
-        const source = readFileSync(file, 'utf8')
+        const source = dashboardSource(file, 'utf8')
           .replace(/<script\b[\s\S]*?<\/script>/g, '')
           .replace(/\{\{--[\s\S]*?--\}\}/g, '')
           .replace(/<!--[\s\S]*?-->/g, '')
@@ -251,6 +261,7 @@ describe('dashboard loops', () => {
           offenders.push(file.split('defaults/')[1]!)
       }
     }
+
     expect(offenders).toEqual([])
   })
 })
@@ -287,17 +298,20 @@ describe('dashboard consistency', () => {
     const notPages = ['Auth/', 'Feedback/', 'Transaction/', 'Teams/TeamInvitationDashboard.stx', 'NotFoundDashboard.stx']
     const root = resolve('storage/framework/defaults/resources/components/Dashboard')
     const odd: string[] = []
+
     for (const file of templates(root)) {
       const name = file.slice(root.length + 1)
       // Access Tokens lives beside the sign-in components but is a dashboard page.
       if (larger.has(name) || (name !== 'Auth/AccessTokens.stx' && notPages.some(prefix => name.startsWith(prefix))))
         continue
-      for (const [, classes] of readFileSync(file, 'utf8').matchAll(/<h1 class="([^"]*)"/g)) {
+
+      for (const [, classes] of dashboardSource(file, 'utf8').matchAll(/<h1 class="([^"]*)"/g)) {
         const tokens = classes!.split(/\s+/)
         if (!tokens.includes('font-bold') || !tokens.includes('text-2xl'))
           odd.push(`${name}: ${classes}`)
       }
     }
+
     expect(odd).toEqual([])
   })
 
@@ -311,8 +325,8 @@ describe('dashboard consistency', () => {
 
 describe('sorting on a phone', () => {
   test('a sort button is a 44px target that does not make the header row taller', () => {
-    const table = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/UI/Table.stx'), 'utf8')
-    const records = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
+    const table = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/UI/Table.stx'), 'utf8')
+    const records = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
     const button = table.slice(table.indexOf('function headerButtonClass('), table.indexOf('function rowClass('))
     expect(button).toContain('min-h-11 min-w-11 w-full lg:min-h-0')
     // The same padding the header cell has, given back.

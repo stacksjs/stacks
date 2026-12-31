@@ -1,0 +1,183 @@
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  min-height: 100dvh;
+  color: var(--text);
+  font-family: var(--font-body);
+  background: var(--page-a);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── The horizon ──────────────────────────────────────────────────
+   The wide cut, as the last row of the page rather than a fixed layer
+   behind it. The square scene used to cover the whole viewport behind a
+   glass card; at 3.2:1 the art has a horizon line of its own, and
+   standing the content above it says trailhead better than floating a
+   card over the middle of a dune.
+
+   In the flow rather than fixed because the footer was landing on the
+   artwork: pale link text over a lit dune, with the hairline above it
+   invisible. Now nothing overlaps it. `1fr` on the main row still holds
+   the horizon at the foot of the viewport when the content is short. */
+.scene {
+  position: relative;
+  z-index: 0;
+  height: clamp(13rem, 34vh, 22rem);
+  background: url("/assets/images/horizon-dawn.svg") center bottom / cover no-repeat;
+  animation: scene-in 1.4s ease-out both;
+}
+
+/* Melts the top edge into the page so the band reads as distance rather
+   than a picture pasted on. Kept short: reaching further down washed
+   out the village, which is the only thing in the frame to recognise. */
+.scene::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(180deg, var(--page-a) 0%, rgba(var(--accent-rgb), 0.05) 22%, transparent 48%);
+}
+
+:root[data-theme='dark'] .scene {
+  background-image: url("/assets/images/horizon-dawn-dark.svg");
+}
+
+.page-head {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.page-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: clamp(1.5rem, 4vw, 3rem) 0;
+}
+
+.page-foot {
+  position: relative;
+  z-index: 1;
+  padding-bottom: clamp(1.25rem, 3vw, 2rem);
+}
+
+/* ── Brand ────────────────────────────────────────────────────── */
+
+.brand {
+  display: inline-flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The real app icon, the same plate as the browser tab and the
+   marketing nav. */
+.brand-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 41, 107, 0.3);
+}
+
+.brand-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* ── Hero ─────────────────────────────────────────────────────── */
+
+.title {
+  max-width: 16ch;
+  margin: 0;
+  font-size: clamp(2.6rem, 4.2vw, 3.9rem);
+  font-weight: 780;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+}
+
+.lead {
+  max-width: 34rem;
+  margin: 1.25rem 0 0;
+  color: var(--muted);
+  font-size: 1.08rem;
+  line-height: 1.62;
+}
+
+/* ── Subscribe ────────────────────────────────────────────────── */
+
+/* The framework's SubscribeForm component, in this page's colours. */
+.subscribe {
+  max-width: 30rem;
+  margin-top: 2rem;
+}
+
+.subscribe .subscribe-form {
+  --subscribe-accent: var(--accent);
+  --subscribe-muted: var(--muted);
+  --subscribe-border: var(--line-strong);
+  --subscribe-field: var(--field-bg);
+  --subscribe-success: rgba(var(--accent-rgb), 0.1);
+}
+
+.subscribe .subscribe-form__field {
+  min-height: 46px;
+  border-radius: 999px;
+  color: var(--on-field);
+}
+
+/* ── Footer ───────────────────────────────────────────────────── */
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.socials { display: flex; gap: 0.6rem; }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--badge-bg);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.icon-btn:hover { transform: translateY(-1px); }
+.icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+.docs-link {
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.docs-link:hover { text-decoration: underline; }
+
+/* ── Theme toggle, the same control / and /blog carry ─────────── */
+
+@keyframes scene-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .title { max-width: none; }
+}

@@ -3,6 +3,7 @@
 const { sanitizeRichText } = await import('@stacksjs/cms')
 const safeHtml = typeof props?.html === 'string' ? sanitizeRichText(props.html) : ''
 </script>
+
 <div class="mx-auto px-6 py-8 max-w-3xl leading-relaxed cms-rich-text">
   {!! safeHtml !!}
 </div>

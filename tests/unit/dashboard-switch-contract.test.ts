@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 /**
@@ -27,12 +28,13 @@ const NATIVE_CHECKBOXES: Record<string, { count: number, because: string }> = {
 }
 
 const components = (readdirSync(DASHBOARD, { recursive: true }) as string[]).filter(file => file.endsWith('.stx')).sort()
-const source = (file: string) => readFileSync(join(DASHBOARD, file), 'utf8')
+const source = (file: string) => dashboardSource(join(DASHBOARD, file), 'utf8')
 const count = (text: string, pattern: RegExp) => (text.match(pattern) || []).length
 
 describe('dashboard switch contract', () => {
   it('a native checkbox is one of the listed kinds, and nothing else', () => {
     const found: Record<string, number> = {}
+
     for (const file of components) {
       const checkboxes = count(source(file), /type="checkbox"/g)
       if (checkboxes > 0)
@@ -71,14 +73,18 @@ describe('dashboard switch contract', () => {
       ['Settings/AppearanceSettingsDashboard.stx', [':checked="isVisible(section.id)"', '@change="toggleSection(section.id, $event)"']],
     ]
     let total = 0
+
     for (const [file, expected] of switches) {
       const text = source(file)
+
       for (const binding of expected) {
         expect(text, `${file}: ${binding}`).toContain(binding)
         total++
       }
+
       expect(count(text, /<(?:Toggle|Switch)\b/g), file).toBeGreaterThan(0)
     }
+
     expect(total).toBe(32)
   })
 
@@ -91,6 +97,7 @@ describe('dashboard switch contract', () => {
       lines.forEach((line, index) => {
         if (!/^\s*<(?:Toggle|Input|Select|Textarea)\b/.test(line))
           return
+
         const indent = line.search(/\S/)
         // The nearest line above that is less indented opens the parent.
         const parent = lines.slice(0, index).reverse().find(above => above.trim() !== '' && above.search(/\S/) < indent) ?? ''

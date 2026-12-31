@@ -65,23 +65,57 @@ function change(event: Event): void {
 </script>
 
 <label class="dashboard-settings-picker">
-  <span :if="label()" class="dashboard-settings-picker-label" :text="label()"></span>
+  <span
+    :if="label()"
+    class="dashboard-settings-picker-label"
+    :text="label()"
+  ></span>
   <span class="dashboard-settings-picker-control">
-    <button :if="native()" class="dashboard-settings-picker-button" type="button" aria-haspopup="menu"
-      :aria-expanded="String(showingMenu())" :aria-label="accessibleLabel() + (selectedLabel() ? ', ' + selectedLabel() : '')"
-      :aria-describedby="describedBy()" :aria-invalid="error() ? 'true' : null"
+    <button
+      :if="native()"
+      class="dashboard-settings-picker-button"
+      type="button"
+      aria-haspopup="menu"
+      :aria-expanded="String(showingMenu())"
+      :aria-label="accessibleLabel() + (selectedLabel() ? ', ' + selectedLabel() : '')"
+      :aria-describedby="describedBy()"
+      :aria-invalid="error() ? 'true' : null"
       :disabled="disabled() || options().length === 0"
-      @click="showMenu">
+      @click="showMenu"
+    >
       <span :text="selectedLabel()"></span>
     </button>
-    <select :else class="dashboard-settings-picker-button" data-ui-select data-dashboard-field
-      :aria-label="accessibleLabel()" :aria-describedby="describedBy()" :aria-invalid="error() ? 'true' : null"
-      :disabled="disabled() || options().length === 0" @change="change">
-      <option :for="option in options()" :key="option.value" :value="option.value"
-        :selected="option.value === value()" :disabled="option.disabled" :text="option.label"></option>
+    <select
+      :else
+      class="dashboard-settings-picker-button"
+      data-ui-select
+      data-dashboard-field
+      :aria-label="accessibleLabel()"
+      :aria-describedby="describedBy()"
+      :aria-invalid="error() ? 'true' : null"
+      :disabled="disabled() || options().length === 0"
+      @change="change"
+    >
+      <option
+        :for="option in options()"
+        :key="option.value"
+        :value="option.value"
+        :selected="option.value === value()"
+        :disabled="option.disabled"
+        :text="option.label"
+      ></option>
     </select>
-    <span class="dashboard-settings-picker-glyph i-f7-chevron-up-chevron-down" aria-hidden="true"></span>
+    <span
+      class="dashboard-settings-picker-glyph i-f7-chevron-up-chevron-down"
+      aria-hidden="true"
+    ></span>
   </span>
-  <span :if="error() || hint()" :id="hintId" :role="error() ? 'alert' : null" :data-invalid="String(Boolean(error()))"
-    class="dashboard-settings-picker-hint" :text="error() || hint()"></span>
+  <span
+    :if="error() || hint()"
+    :id="hintId"
+    :role="error() ? 'alert' : null"
+    :data-invalid="String(Boolean(error()))"
+    class="dashboard-settings-picker-hint"
+    :text="error() || hint()"
+  ></span>
 </label>

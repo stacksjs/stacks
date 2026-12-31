@@ -219,40 +219,78 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Deployments" description="What was deployed, where, and how it went.">
-  <div class="flex flex-wrap gap-2 items-center">
-    <Button :disabled="isStarting() || isPreviewing()" variant="outline" @click="openDeploymentDialog('preview')">
-      Preview
-    </Button>
-    <Button :disabled="isStarting() || isPreviewing() || isRollingBack()" variant="secondary" @click="openRollback">
-      Rollback
-    </Button>
-    <Button :disabled="isStarting() || isPreviewing()" @click="openDeploymentDialog('deploy')">
-      Deploy
-    </Button>
-    <Button :loading="isLoading()" variant="secondary" @click="loadDeployments">
-      <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-  </div>
+  <PageHeader
+    title="Deployments"
+    description="What was deployed, where, and how it went."
+  >
+    <div class="flex flex-wrap gap-2 items-center">
+      <Button
+        :disabled="isStarting() || isPreviewing()"
+        variant="outline"
+        @click="openDeploymentDialog('preview')"
+      >
+        Preview
+      </Button>
+      <Button
+        :disabled="isStarting() || isPreviewing() || isRollingBack()"
+        variant="secondary"
+        @click="openRollback"
+      >
+        Rollback
+      </Button>
+      <Button
+        :disabled="isStarting() || isPreviewing()"
+        @click="openDeploymentDialog('deploy')"
+      >
+        Deploy
+      </Button>
+      <Button
+        :loading="isLoading()"
+        variant="secondary"
+        @click="loadDeployments"
+      >
+        <span
+          :if="!isLoading()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
+        Refresh
+      </Button>
+    </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <div
+    :if="loadError()"
+    role="alert"
+    class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >{{ loadError() }}</div>
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().total) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Successful</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().successful) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Failed</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().failed) }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Average duration</p>
       <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatDuration(summary().averageDuration) }}</p>
     </div>
@@ -265,11 +303,26 @@ onMount(() => {
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">No estimated totals or synthetic build activity.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Select v-model:value="status" id="deployment-status" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'success', label: 'Success' }, { value: 'failed', label: 'Failed' }, { value: 'running', label: 'Running' }, { value: 'pending', label: 'Pending' }, { value: 'cancelled', label: 'Cancelled' }]" />
-        <SearchFilter v-model:searchValue="search" placeholder="Search deployments" ariaLabel="Search deployments" class="w-full sm:w-56" />
+        <Select
+          v-model:value="status"
+          id="deployment-status"
+          ariaLabel="Status"
+          placeholder=""
+          :options="[{ value: 'all', label: 'All statuses' }, { value: 'success', label: 'Success' }, { value: 'failed', label: 'Failed' }, { value: 'running', label: 'Running' }, { value: 'pending', label: 'Pending' }, { value: 'cancelled', label: 'Cancelled' }]"
+        />
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search deployments"
+          ariaLabel="Search deployments"
+          class="w-full sm:w-56"
+        />
       </div>
     </div>
-    <DeploymentTable :deployments="rows()" :loading="isLoading" :page-reset-key="status() + '|' + search()" />
+    <DeploymentTable
+      :deployments="rows()"
+      :loading="isLoading"
+      :page-reset-key="status() + '|' + search()"
+    />
   </section>
 
   <section class="grid gap-6 grid-cols-1 xl:grid-cols-2">
@@ -305,30 +358,69 @@ onMount(() => {
     </div>
     <template #footer>
       <div class="flex flex-wrap gap-2 items-center">
-        <Button :disabled="isStarting() || isPreviewing()" variant="ghost" @click="showDeployModal.set(false)">Cancel</Button>
+        <Button
+          :disabled="isStarting() || isPreviewing()"
+          variant="ghost"
+          @click="showDeployModal.set(false)"
+        >Cancel</Button>
         <template :if="deploymentDialogMode() === 'preview'">
-          <Button :loading="isPreviewing()" @click="previewDeployment">Generate preview</Button>
+          <Button
+            :loading="isPreviewing()"
+            @click="previewDeployment"
+          >Generate preview</Button>
         </template>
         <template :else>
-          <Button :loading="isStarting()" @click="startDeployment">Start deployment</Button>
+          <Button
+            :loading="isStarting()"
+            @click="startDeployment"
+          >Start deployment</Button>
         </template>
       </div>
     </template>
   </Modal>
 
-  <DeploymentPreviewDialog :plan="previewPlan" @close="previewPlan.set(null)" @deploy="continueFromPreview" />
+  <DeploymentPreviewDialog
+    :plan="previewPlan"
+    @close="previewPlan.set(null)"
+    @deploy="continueFromPreview"
+  />
 
-  <Modal :isOpen="showRollbackModal()" title="Rollback deployment" description="Preview and validate a preserved release before changing the active runtime." size="lg" :closable="!isRollingBack()" @close="!isRollingBack() && showRollbackModal.set(false)">
+  <Modal
+    :isOpen="showRollbackModal()"
+    title="Rollback deployment"
+    description="Preview and validate a preserved release before changing the active runtime."
+    size="lg"
+    :closable="!isRollingBack()"
+    @close="!isRollingBack() && showRollbackModal.set(false)"
+  >
     <div class="flex flex-col gap-4">
       <div class="grid gap-4 sm:grid-cols-2">
-        <Select v-model:value="environment" :options="environmentOptions" label="Environment" placeholder="" />
-        <Input v-model:value="rollbackSite" label="Site" placeholder="All application sites" hint="Optional site slug." />
+        <Select
+          v-model:value="environment"
+          :options="environmentOptions"
+          label="Environment"
+          placeholder=""
+        />
+        <Input
+          v-model:value="rollbackSite"
+          label="Site"
+          placeholder="All application sites"
+          hint="Optional site slug."
+        />
       </div>
-      <Input v-model:value="rollbackRelease" label="Preserved release" placeholder="Previous release" hint="Optional. Leave blank to use the previous preserved release." />
+      <Input
+        v-model:value="rollbackRelease"
+        label="Preserved release"
+        placeholder="Previous release"
+        hint="Optional. Leave blank to use the previous preserved release."
+      />
       <template :if="rollbackPlan()">
         <div class="p-4 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 rounded-lg dark:border-neutral-800">
           <div class="flex gap-3 items-start">
-            <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 text-blue-600 i-hugeicons-git-pull-request"></span>
+            <span
+              aria-hidden="true"
+              class="shrink-0 mt-0.5 h-5 w-5 text-blue-600 i-hugeicons-git-pull-request"
+            ></span>
             <div>
               <p class="font-semibold text-gray-900 text-sm dark:text-white">Validated rollback to {{ rollbackPlan()?.target }}</p>
               <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ rollbackPlan()?.site || 'All sites' }} in {{ rollbackPlan()?.environment }}</p>
@@ -336,18 +428,46 @@ onMount(() => {
           </div>
           <pre class="overflow-auto mt-4 p-3 max-h-40 font-mono text-neutral-600 text-xs whitespace-pre-wrap dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-md dark:border-neutral-800">{{ rollbackPlan()?.output }}</pre>
         </div>
-        <div :for="warning in rollbackPlan()?.warnings || []" class="flex gap-2 items-start text-amber-800 text-sm dark:text-amber-200">
-          <span aria-hidden="true" class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-alert-02"></span>
+        <div
+          :for="warning in rollbackPlan()?.warnings || []"
+          :key="warning"
+          class="flex gap-2 items-start text-amber-800 text-sm dark:text-amber-200"
+        >
+          <span
+            aria-hidden="true"
+            class="shrink-0 mt-0.5 h-4 w-4 i-hugeicons-alert-02"
+          ></span>
           <span>{{ warning }}</span>
         </div>
-        <Input v-model:value="rollbackConfirmation" label="Confirmation" :placeholder="'rollback ' + environment()" :hint="'Type rollback ' + environment() + ' to continue.'" autocomplete="off" />
+        <Input
+          v-model:value="rollbackConfirmation"
+          label="Confirmation"
+          :placeholder="'rollback ' + environment()"
+          :hint="'Type rollback ' + environment() + ' to continue.'"
+          autocomplete="off"
+        />
       </template>
     </div>
     <template #footer>
       <div class="flex gap-2 justify-end w-full">
-        <Button variant="secondary" :disabled="isRollingBack()" @click="showRollbackModal.set(false)">Cancel</Button>
-        <Button :if="!rollbackPlan()" :loading="isRollingBack()" :disabled="isRollingBack()" @click="previewRollback">Preview rollback</Button>
-        <Button :if="rollbackPlan()" variant="danger" :loading="isRollingBack()" :disabled="isRollingBack() || !rollbackConfirmMatches()" @click="confirmRollback">Rollback deployment</Button>
+        <Button
+          variant="secondary"
+          :disabled="isRollingBack()"
+          @click="showRollbackModal.set(false)"
+        >Cancel</Button>
+        <Button
+          :if="!rollbackPlan()"
+          :loading="isRollingBack()"
+          :disabled="isRollingBack()"
+          @click="previewRollback"
+        >Preview rollback</Button>
+        <Button
+          :if="rollbackPlan()"
+          variant="danger"
+          :loading="isRollingBack()"
+          :disabled="isRollingBack() || !rollbackConfirmMatches()"
+          @click="confirmRollback"
+        >Rollback deployment</Button>
       </div>
     </template>
   </Modal>

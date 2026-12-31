@@ -163,43 +163,86 @@ onMount(loadDeliveries)
         <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300">{{ description }}</p>
       </div>
       <div class="sm:flex-none mt-4 sm:ml-16 sm:mt-0">
-        <Button variant="secondary" :ariaExpanded="String(showFilters())" @click="showFilters.update(value => !value)">
-          <span aria-hidden="true" class="h-5 w-5 i-hugeicons-filter"></span>
+        <Button
+          variant="secondary"
+          :ariaExpanded="String(showFilters())"
+          @click="showFilters.update(value => !value)"
+        >
+          <span
+            aria-hidden="true"
+            class="h-5 w-5 i-hugeicons-filter"
+          ></span>
           {{ showFilters ? 'Hide Filters' : 'Show Filters' }}
         </Button>
       </div>
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-4 mt-6">
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Attempts</dt>
         <dd class="mt-1 font-semibold text-gray-900 text-xl dark:text-white">{{ deliveries.length }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Sent</dt>
         <dd class="mt-1 font-semibold text-green-700 text-xl dark:text-green-300">{{ sentCount }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Failed</dt>
         <dd class="mt-1 font-semibold text-red-700 text-xl dark:text-red-300">{{ failedCount }}</dd>
       </div>
-      <div data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+      <div
+        data-dashboard-card="default"
+        class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
         <dt class="text-gray-500 text-xs dark:text-neutral-400">Pending</dt>
         <dd class="mt-1 font-semibold text-amber-700 text-xl dark:text-amber-300">{{ pendingCount }}</dd>
       </div>
     </dl>
 
-    <div :show="showFilters" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mt-4">
-      <SearchFilter v-model:searchValue="searchQuery" placeholder="Search recipient or content..." ariaLabel="Search notification deliveries" />
-      <Select v-model:value="selectedStatus" ariaLabel="Delivery status" placeholder="" :options="[{ value: 'all', label: 'All Statuses' }, { value: 'sent', label: 'Sent' }, { value: 'delivered', label: 'Delivered' }, { value: 'failed', label: 'Failed' }, { value: 'pending', label: 'Pending' }]" />
-      <Select v-model:value="sortDirection" ariaLabel="Attempt order" placeholder="" :options="[{ value: 'desc', label: 'Newest First' }, { value: 'asc', label: 'Oldest First' }]" />
+    <div
+      :show="showFilters"
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mt-4"
+    >
+      <SearchFilter
+        v-model:searchValue="searchQuery"
+        placeholder="Search recipient or content..."
+        ariaLabel="Search notification deliveries"
+      />
+      <Select
+        v-model:value="selectedStatus"
+        ariaLabel="Delivery status"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All Statuses' }, { value: 'sent', label: 'Sent' }, { value: 'delivered', label: 'Delivered' }, { value: 'failed', label: 'Failed' }, { value: 'pending', label: 'Pending' }]"
+      />
+      <Select
+        v-model:value="sortDirection"
+        ariaLabel="Attempt order"
+        placeholder=""
+        :options="[{ value: 'desc', label: 'Newest First' }, { value: 'asc', label: 'Oldest First' }]"
+      />
       <div>
-        <Button variant="secondary" @click="resetFilters()">Reset Filters</Button>
+        <Button
+          variant="secondary"
+          @click="resetFilters()"
+        >Reset Filters</Button>
       </div>
     </div>
 
     <div class="mt-6">
-      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDeliveries()" />
+      <ErrorBanner
+        :message="loadError()"
+        :loading="isLoading()"
+        @retry="loadDeliveries()"
+      />
     </div>
 
     <div class="mt-8">
@@ -218,7 +261,11 @@ onMount(loadDeliveries)
     </div>
   </div>
 
-  <NotificationDeliveryDialog :open="showDetails" :delivery="selectedDelivery" @close="closeDelivery()" />
+  <NotificationDeliveryDialog
+    :open="showDetails"
+    :delivery="selectedDelivery"
+    @close="closeDelivery()"
+  />
   <ConfirmDialog
     :isOpen="Boolean(pendingRetry())"
     variant="warning"

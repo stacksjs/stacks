@@ -22,11 +22,13 @@ const { people = [
   { id: 5, name: 'Blake Ayer', unavailable: false },
 ], selectedPerson = people[0], isOpen = false } = defineProps<ListboxDemoProps>()
 </script>
+
 <div class="max-w-4xl">
   <DocsPlayground>
     <div class="items-center mx-auto my-12 space-y-4 h-[150px] w-[300px] w-3/5">
       <div class="relative mt-1">
         <button
+          type="button"
           class="relative pl-3 pr-10 py-2 w-full text-left sm:text-sm bg-white rounded-lg focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-orange-300 focus-visible:ring-white/75 focus:outline-none shadow-md cursor-default"
           data-action="toggle-listbox"
         >

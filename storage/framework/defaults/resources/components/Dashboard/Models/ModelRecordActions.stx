@@ -29,7 +29,11 @@ function iconClass(action: ModelCustomAction): string {
 </script>
 
 <div class="flex gap-1 items-center justify-end">
-  <span :for="action in actions()" :key="action.name" class="contents">
+  <span
+    :for="action in actions()"
+    :key="action.name"
+    class="contents"
+  >
     <Button
       variant="ghost"
       size="sm"
@@ -39,7 +43,10 @@ function iconClass(action: ModelCustomAction): string {
       :title="action.label"
       @click="emit('action', { action, record: record() })"
     >
-      <span aria-hidden="true" :class="iconClass(action)"></span>
+      <span
+        aria-hidden="true"
+        :class="iconClass(action)"
+      ></span>
     </Button>
   </span>
   <Button
@@ -49,7 +56,10 @@ function iconClass(action: ModelCustomAction): string {
     :ariaLabel="'View ' + modelName() + ' ' + recordId()"
     @click="emit('view', record())"
   >
-    <span aria-hidden="true" class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"></span>
+    <span
+      aria-hidden="true"
+      class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"
+    ></span>
   </Button>
   <Button
     :if="canUpdate()"
@@ -59,7 +69,10 @@ function iconClass(action: ModelCustomAction): string {
     :ariaLabel="'Edit ' + modelName() + ' ' + recordId()"
     @click="emit('edit', record())"
   >
-    <span aria-hidden="true" class="h-4 w-4 text-blue-500 i-hugeicons-pencil-edit-02"></span>
+    <span
+      aria-hidden="true"
+      class="h-4 w-4 text-blue-500 i-hugeicons-pencil-edit-02"
+    ></span>
   </Button>
   <Button
     :if="canDestroy()"
@@ -69,6 +82,9 @@ function iconClass(action: ModelCustomAction): string {
     :ariaLabel="'Delete ' + modelName() + ' ' + recordId()"
     @click="emit('delete', record())"
   >
-    <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
+    <span
+      aria-hidden="true"
+      class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"
+    ></span>
   </Button>
 </div>

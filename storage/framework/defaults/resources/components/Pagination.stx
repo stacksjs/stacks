@@ -74,17 +74,26 @@ const inactiveLink = `${baseLink} border-gray-300 dark:border-neutral-600 text-g
 const disabledLink = `${baseLink} border-gray-200 dark:border-neutral-700 text-gray-400 dark:text-neutral-500 cursor-not-allowed`
 </script>
 
-<nav aria-label="Pagination" class="flex gap-2 items-center justify-between py-3 select-none">
+<nav
+  aria-label="Pagination"
+  class="flex gap-2 items-center justify-between py-3 select-none"
+>
   @if(isFull)
     {{-- Mobile: prev / next only (page numbers hidden) --}}
     <div class="flex sm:hidden flex-1 justify-between">
       @if(paginator.prev_page_url)
-        <a href="{{ paginator.prev_page_url }}" class="{{ inactiveLink }} rounded-md">Previous</a>
+        <a
+          href="{{ paginator.prev_page_url }}"
+          class="{{ inactiveLink }} rounded-md"
+        >Previous</a>
       @else
         <span class="{{ disabledLink }} rounded-md">Previous</span>
       @endif
       @if(paginator.next_page_url)
-        <a href="{{ paginator.next_page_url }}" class="{{ inactiveLink }} rounded-md">Next</a>
+        <a
+          href="{{ paginator.next_page_url }}"
+          class="{{ inactiveLink }} rounded-md"
+        >Next</a>
       @else
         <span class="{{ disabledLink }} rounded-md">Next</span>
       @endif
@@ -104,9 +113,17 @@ const disabledLink = `${baseLink} border-gray-200 dark:border-neutral-700 text-g
 
       <div class="inline-flex -space-x-px rounded-md shadow-sm isolate">
         @if(paginator.prev_page_url)
-          <a href="{{ paginator.prev_page_url }}" rel="prev" class="{{ inactiveLink }} rounded-l-md" aria-label="Previous page">←</a>
+          <a
+            href="{{ paginator.prev_page_url }}"
+            rel="prev"
+            class="{{ inactiveLink }} rounded-l-md"
+            aria-label="Previous page"
+          >←</a>
         @else
-          <span class="{{ disabledLink }} rounded-l-md" aria-label="Previous page">←</span>
+          <span
+            class="{{ disabledLink }} rounded-l-md"
+            aria-label="Previous page"
+          >←</span>
         @endif
 
         @foreach(pages as p)
@@ -114,17 +131,32 @@ const disabledLink = `${baseLink} border-gray-200 dark:border-neutral-700 text-g
             <span class="{{ inactiveLink }}">…</span>
           @else
             @if(p === paginator.current_page)
-              <a href="{{ urlForPage(paginator, p) }}" aria-current="page" class="{{ activeLink }}">{{ p }}</a>
+              <a
+                href="{{ urlForPage(paginator, p) }}"
+                aria-current="page"
+                class="{{ activeLink }}"
+              >{{ p }}</a>
             @else
-              <a href="{{ urlForPage(paginator, p) }}" class="{{ inactiveLink }}">{{ p }}</a>
+              <a
+                href="{{ urlForPage(paginator, p) }}"
+                class="{{ inactiveLink }}"
+              >{{ p }}</a>
             @endif
           @endif
         @endforeach
 
         @if(paginator.next_page_url)
-          <a href="{{ paginator.next_page_url }}" rel="next" class="{{ inactiveLink }} rounded-r-md" aria-label="Next page">→</a>
+          <a
+            href="{{ paginator.next_page_url }}"
+            rel="next"
+            class="{{ inactiveLink }} rounded-r-md"
+            aria-label="Next page"
+          >→</a>
         @else
-          <span class="{{ disabledLink }} rounded-r-md" aria-label="Next page">→</span>
+          <span
+            class="{{ disabledLink }} rounded-r-md"
+            aria-label="Next page"
+          >→</span>
         @endif
       </div>
     </div>
@@ -132,15 +164,23 @@ const disabledLink = `${baseLink} border-gray-200 dark:border-neutral-700 text-g
 
   @if(isSimple || isCursor)
     {{-- Simple / cursor: just prev / next. No page numbers because we
-        don't know last_page (simple) or it doesn't apply (cursor). --}}
+    don't know last_page (simple) or it doesn't apply (cursor). --}}
     <div class="flex flex-1 justify-between">
       @if(paginator.prev_page_url)
-        <a href="{{ paginator.prev_page_url }}" rel="prev" class="{{ inactiveLink }} rounded-md">← Previous</a>
+        <a
+          href="{{ paginator.prev_page_url }}"
+          rel="prev"
+          class="{{ inactiveLink }} rounded-md"
+        >← Previous</a>
       @else
         <span class="{{ disabledLink }} rounded-md">← Previous</span>
       @endif
       @if(paginator.next_page_url)
-        <a href="{{ paginator.next_page_url }}" rel="next" class="{{ inactiveLink }} rounded-md">Next →</a>
+        <a
+          href="{{ paginator.next_page_url }}"
+          rel="next"
+          class="{{ inactiveLink }} rounded-md"
+        >Next →</a>
       @else
         <span class="{{ disabledLink }} rounded-md">Next →</span>
       @endif

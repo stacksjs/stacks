@@ -54,7 +54,13 @@ function onKey(event: KeyboardEvent): void {
 }
 </script>
 
-<div ref="nativeContextMenu" class="native-context-menu" :class="pressing() ? 'is-pressing' : ''" @keydown="onKey" data-native-context-menu>
+<div
+  ref="nativeContextMenu"
+  class="native-context-menu"
+  :class="pressing() ? 'is-pressing' : ''"
+  @keydown="onKey"
+  data-native-context-menu
+>
   <slot />
 </div>
 

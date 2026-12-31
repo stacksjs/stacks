@@ -53,7 +53,10 @@ onDestroy(() => {
   class="native-network-banner"
   :class="(connected() ? 'native-network-banner--quiet ' : '') + className()"
 >
-  <i aria-hidden="true" class="h-4 w-4 i-hugeicons-wifi-disconnected-01"></i>
+  <i
+    aria-hidden="true"
+    class="h-4 w-4 i-hugeicons-wifi-disconnected-01"
+  ></i>
   <span>{{ offlineLabel() }}</span>
 </div>
 

@@ -184,25 +184,83 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <TabNavigation model-value="couriers" />
 
-  <PageHeader title="Delivery couriers" description="Manage courier availability, vehicles, licenses, and optional user accounts.">
-  <div class="flex gap-2">
-    <Button :loading="loading()" variant="secondary" @click="loadCouriers()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button :disabled="loading()" @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add courier</Button>
-  </div>
-  </PageHeader>
+  <PageHeader
+    title="Delivery couriers"
+    description="Manage courier availability, vehicles, licenses, and optional user accounts."
+  >
+    <div class="flex gap-2">
+      <Button
+        :loading="loading()"
+        variant="secondary"
+        @click="loadCouriers()"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      :disabled="loading()"
+      @click="openCreate()"
+    ><span
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-add-01"
+  ></span>Add courier</Button>
+</div>
+</PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadCouriers()" />
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadCouriers()"
+/>
 
-  <MetricCards label="Courier metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
+<MetricCards
+  label="Courier metrics"
+  columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+  :items="metricCards()"
+/>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
-      <div><h2 class="font-semibold text-gray-900 dark:text-white">Courier roster</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
-      <SearchFilter placeholder="Search couriers" class="w-full sm:w-80" @search="handleSearch" />
+<section
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700"
+>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
+    <div>
+      <h2 class="font-semibold text-gray-900 dark:text-white">Courier roster</h2>
+      <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p>
     </div>
-    <CouriersTable :couriers="filteredRecords()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
-  </section>
+    <SearchFilter
+      placeholder="Search couriers"
+      class="w-full sm:w-80"
+      @search="handleSearch"
+    />
+  </div>
+  <CouriersTable
+    :couriers="filteredRecords()"
+    :loading="loading()"
+    :page-reset-key="search()"
+    @edit="openEdit"
+    @delete="requestDelete"
+  />
+</section>
 </div>
 
-<CourierDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :users="users()" :busy="saving()" :error="editorError()" @submit="saveCourier" @invalid="setEditorError" @close="closeEditor()" />
-<CourierDeleteDialog :open="Boolean(deleting())" :record="deleting()" :busy="deleteBusy()" :error="deleteError()" @confirm="confirmDelete()" @close="closeDelete()" />
+<CourierDialog
+  :open="editorOpen()"
+  :mode="editorMode()"
+  :record="editing()"
+  :users="users()"
+  :busy="saving()"
+  :error="editorError()"
+  @submit="saveCourier"
+  @invalid="setEditorError"
+  @close="closeEditor()"
+/>
+<CourierDeleteDialog
+  :open="Boolean(deleting())"
+  :record="deleting()"
+  :busy="deleteBusy()"
+  :error="deleteError()"
+  @confirm="confirmDelete()"
+  @close="closeDelete()"
+/>

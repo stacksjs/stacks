@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { dashboardSource } from './dashboard-source'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +20,7 @@ const ship = { name: 'ship', action: 'Actions/Orders/ShipOrderAction' }
 describe('a model\'s dashboard actions, through a real server', () => {
   it('offers each row what applies and runs the action as its own route would', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stacks-model-actions-'))
+
     try {
       const config = join(directory, 'bunfig.toml')
       await writeFile(config, 'preload = []\n')
@@ -28,6 +30,7 @@ describe('a model\'s dashboard actions, through a real server', () => {
         stderr: 'pipe',
       })
       const watchdog = setTimeout(() => child.kill(), 50_000)
+
       try {
         const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
         expect(code, `${stdout}\n${stderr}`).toBe(0)
@@ -244,6 +247,7 @@ describe('what the page is told', () => {
     const warnings: string[] = []
     const warn = console.warn
     console.warn = (...parts: unknown[]) => void warnings.push(parts.map(String).join(' '))
+
     try {
       const declared = model([ship, { name: 'refund', action: 'Actions/Orders/RefundOrderAction' }])
       let asked = 0
@@ -251,6 +255,7 @@ describe('what the page is told', () => {
         asked += 1
         if (handler.includes('Refund'))
           throw new Error('Cannot find module app/Actions/Orders/RefundOrderAction.ts')
+
         return () => new Response()
       }
       expect((await modelActions(declared, 'OrderLoadable', resolve)).map(action => action.name)).toEqual(['ship'])
@@ -334,16 +339,15 @@ describe('the pages', () => {
   // Driven in a browser against the running dashboard; these pin what that
   // run relied on.
   it('the record page and the list draw them and run them', async () => {
-    const { readFileSync } = await import('node:fs')
     const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
-    const page = readFileSync(`${components}/ModelRecordDetail.stx`, 'utf8')
+    const page = dashboardSource(`${components}/ModelRecordDetail.stx`, 'utf8')
     expect(page).toContain('const actions = derived(() => record()?.actions ?? [])')
     expect(page).toContain('<span :for="action in actions()" :key="action.name" class="contents">')
     expect(page).toContain('<Button variant="outline" :disabled="running() !== \'\'" @click="startAction(action)">')
     expect(page).toContain('const result = await runModelAction(slug(), recordId(), action.name, input)')
     expect(page).toContain(':description="confirmingAction()?.confirm || \'\'"')
 
-    const list = readFileSync(`${components}/ModelRecordsDashboard.stx`, 'utf8')
+    const list = dashboardSource(`${components}/ModelRecordsDashboard.stx`, 'utf8')
     expect(list).toContain('return modelActionsFor(actions(), rowActions(), rowId(row), \'row\')')
     expect(list).toContain(':actions="actionsFor(row)"')
     expect(list).toContain('@action="startAction"')
@@ -351,20 +355,19 @@ describe('the pages', () => {
 
     // The loop is on a wrapper: on the button itself, inside a component
     // drawn once per row, the icon's class came out empty.
-    const row = readFileSync(`${components}/ModelRecordActions.stx`, 'utf8')
+    const row = dashboardSource(`${components}/ModelRecordActions.stx`, 'utf8')
     expect(row).toContain('<span :for="action in actions()" :key="action.name" class="contents">')
     expect(row).not.toMatch(/<Button\s+:for=/)
     expect(row).toContain(':title="action.label"')
     expect(row).toContain('<span aria-hidden="true" :class="iconClass(action)"></span>')
 
-    const client = readFileSync('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
+    const client = dashboardSource('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
     expect(client).toContain('`${modelPath(slug)}/${encodeURIComponent(String(id))}/actions/${encodeURIComponent(name)}`')
     expect(client).toContain('actions: modelActionsFor(data.actions, data.rowActions, id, \'record\'),')
   })
 
   it('the route that runs one is guarded like every other dashboard write', async () => {
-    const { readFileSync } = await import('node:fs')
-    const routes = readFileSync('storage/framework/defaults/routes/dashboard-api.ts', 'utf8')
+    const routes = dashboardSource('storage/framework/defaults/routes/dashboard-api.ts', 'utf8')
     expect(routes).toContain('guard(route.post(\'/models/{dashboardModel}/{id}/actions/{dashboardAction}\', \'Actions/Dashboard/Models/ModelActionRunAction\'))')
   })
 })
@@ -462,6 +465,7 @@ describe('what an action has to be told', () => {
     const warnings: string[] = []
     const warn = console.warn
     console.warn = (...parts: unknown[]) => void warnings.push(parts.map(String).join(' '))
+
     try {
       const declared = model([
         { name: 'refund', action: 'Actions/Orders/RefundOrderAction', fields: { reason: { label: 'Why' } } },
@@ -530,9 +534,8 @@ describe('what a form sends', () => {
   // Driven in a browser against the running dashboard; these pin what that
   // run relied on.
   it('the record page, a row and a selection all ask through one form', async () => {
-    const { readFileSync } = await import('node:fs')
     const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
-    const form = readFileSync(`${components}/ModelActionForm.stx`, 'utf8')
+    const form = dashboardSource(`${components}/ModelActionForm.stx`, 'utf8')
     expect(form).toContain('emit(\'submit\', modelActionInput(current.fields ?? [], values()))')
     expect(form).toContain('const description = derived(() => [action()?.confirm ?? \'\', note()].filter(Boolean).join(\' \'))')
     // The id is one per mounted form (`useId`), not a literal: a record page and
@@ -549,18 +552,19 @@ describe('what a form sends', () => {
       expect(button).toContain(':form="formId"')
 
     for (const file of ['ModelRecordDetail.stx', 'ModelRecordsDashboard.stx']) {
-      const page = readFileSync(`${components}/${file}`, 'utf8')
+      const page = dashboardSource(`${components}/${file}`, 'utf8')
       expect(page).toContain('<ModelActionForm')
       expect(page).toContain('@submit="submitAction"')
       // A refusal of what was typed is answered in the form, not in a toast.
       expect(page).toContain('if (!result.ok && askingAction()) {')
       expect(page).toContain('actionErrors.set(result.errors ?? {})')
     }
-    const list = readFileSync(`${components}/ModelRecordsDashboard.stx`, 'utf8')
+
+    const list = dashboardSource(`${components}/ModelRecordsDashboard.stx`, 'utf8')
     expect(list).toContain('if (Object.keys(result.invalid).length > 0) {')
     expect(list).toContain(':note="actionFormNote()"')
 
-    const client = readFileSync('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
+    const client = dashboardSource('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
     expect(client).toContain('{ method: \'POST\', body: input },')
   })
 })

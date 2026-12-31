@@ -37,34 +37,81 @@ function listClass(): string {
 
 </script>
 
-<section aria-label="Message list" :class="listClass()">
+<section
+  aria-label="Message list"
+  :class="listClass()"
+>
   <div class="px-4 py-2 border-b border-gray-200 dark:border-neutral-700">
-    <SearchFilter v-model:searchValue="search" placeholder="Search messages" ariaLabel="Search messages" @search="emit('search', $event)" />
+    <SearchFilter
+      v-model:searchValue="search"
+      placeholder="Search messages"
+      ariaLabel="Search messages"
+      @search="emit('search', $event)"
+    />
   </div>
 
   <div class="overflow-y-auto flex-1">
-    <div :if="loading()"><SkeletonList label="Loading messages" :rows="6" mark="none" :framed="false" /></div>
-    <div :if="error() && !loading()" role="alert" class="p-8 text-center text-red-600 text-sm dark:text-red-300">{{ error() }}</div>
-    <div :if="!loading() && !error() && rows().length === 0" aria-live="polite" class="p-8 text-center">
-      <span aria-hidden="true" class="block mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-mail-02"></span>
+    <div :if="loading()">
+      <SkeletonList
+        label="Loading messages"
+        :rows="6"
+        mark="none"
+        :framed="false"
+      />
+    </div>
+    <div
+      :if="error() && !loading()"
+      role="alert"
+      class="p-8 text-center text-red-600 text-sm dark:text-red-300"
+    >{{ error() }}</div>
+    <div
+      :if="!loading() && !error() && rows().length === 0"
+      aria-live="polite"
+      class="p-8 text-center"
+    >
+      <span
+        aria-hidden="true"
+        class="block mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-mail-02"
+      ></span>
       <p class="font-semibold text-gray-900 dark:text-white">{{ emptyTitle() }}</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Try another filter or wait for mail to arrive.</p>
     </div>
-    <ul :if="!loading() && !error() && rows().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-600">
-      <li :for="email in rows()">
-        <button type="button" :class="rowClass(email)" @click="emit('select', email)">
+    <ul
+      :if="!loading() && !error() && rows().length > 0"
+      class="divide-gray-200 divide-y dark:divide-neutral-600"
+    >
+      <li
+        :for="email in rows()"
+        :key="email.id"
+      >
+        <button
+          type="button"
+          :class="rowClass(email)"
+          @click="emit('select', email)"
+        >
           <div class="flex gap-3 items-start justify-between">
             <div class="min-w-0">
               <div class="flex gap-2 items-center">
-                <span :if="!email.read" class="flex-shrink-0 h-2 w-2 bg-blue-600 rounded-full"></span>
+                <span
+                  :if="!email.read"
+                  class="flex-shrink-0 h-2 w-2 bg-blue-600 rounded-full"
+                ></span>
                 <p class="font-medium text-gray-900 text-sm truncate dark:text-white">{{ email.from }}</p>
               </div>
               <p class="mt-1 text-gray-900 text-sm truncate dark:text-white">{{ email.subject }}</p>
               <p class="mt-1 text-gray-500 text-xs truncate dark:text-neutral-400">{{ email.preview }}</p>
             </div>
             <div class="flex flex-shrink-0 gap-2 items-center">
-              <span :if="email.hasAttachments" class="h-4 w-4 text-gray-400 i-hugeicons-attachment-01" x-tooltip="Has attachments" title="Has attachments"></span>
-              <time class="text-gray-500 text-xs dark:text-neutral-400" :datetime="email.date">{{ formatDate(email.date) }}</time>
+              <span
+                :if="email.hasAttachments"
+                class="h-4 w-4 text-gray-400 i-hugeicons-attachment-01"
+                x-tooltip="Has attachments"
+                title="Has attachments"
+              ></span>
+              <time
+                class="text-gray-500 text-xs dark:text-neutral-400"
+                :datetime="email.date"
+              >{{ formatDate(email.date) }}</time>
             </div>
           </div>
         </button>

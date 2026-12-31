@@ -189,29 +189,71 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Authors</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Manage the people who write posts, and which posts each one wrote.</p>
     </div>
     <div class="flex gap-2">
-      <Button :loading="loading()" variant="secondary" @click="loadAuthors()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-      <Button @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>New author</Button>
+      <Button
+        :loading="loading()"
+        variant="secondary"
+        @click="loadAuthors()"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button @click="openCreate()"><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-add-01"
+      ></span>New author</Button>
     </div>
   </header>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadAuthors()" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="loading()"
+    @retry="loadAuthors()"
+  />
 
-  <section aria-label="Author metrics" class="grid gap-3 grid-cols-1 sm:grid-cols-3">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Total</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ authors().length }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Assigned posts</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ assignedPostCount() }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Newest</p><p class="mt-2 font-semibold text-gray-900 text-lg truncate dark:text-white">{{ authors()[0]?.name || 'None' }}</p></article>
+  <section
+    aria-label="Author metrics"
+    class="grid gap-3 grid-cols-1 sm:grid-cols-3"
+  >
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Total</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ authors().length }}</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Assigned posts</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ assignedPostCount() }}</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Newest</p>
+      <p class="mt-2 font-semibold text-gray-900 text-lg truncate dark:text-white">{{ authors()[0]?.name || 'None' }}</p>
+    </article>
   </section>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     {{-- Slot bodies read the row through `x-text` and `:attr`; an
-         interpolation in slot content is preserved but not evaluated on the
-         installed stx. See stacksjs/stx#2095. --}}
+    interpolation in slot content is preserved but not evaluated on the
+    installed stx. See stacksjs/stx#2095. --}}
     <Table
       :if="!loadError() || authors().length > 0"
       :columns="COLUMNS"
@@ -230,12 +272,26 @@ onMount(() => {
       <template #cell="{ row }">
         <div class="flex gap-3 items-center">
           <div class="flex overflow-hidden flex-shrink-0 items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 rounded-full">
-            <img :if="row.avatar" :src="row.avatar" :alt="row.name" class="object-cover h-full w-full" />
-            <span :else x-text="row.initialsLabel"></span>
+            <img
+              :if="row.avatar"
+              :src="row.avatar"
+              :alt="row.name"
+              class="object-cover h-full w-full"
+            />
+            <span
+              :else
+              x-text="row.initialsLabel"
+            ></span>
           </div>
           <div class="min-w-0">
-            <p class="font-medium text-gray-900 text-sm truncate dark:text-white" x-text="row.name"></p>
-            <p class="text-gray-500 text-xs truncate dark:text-neutral-400" x-text="row.email"></p>
+            <p
+              class="font-medium text-gray-900 text-sm truncate dark:text-white"
+              x-text="row.name"
+            ></p>
+            <p
+              class="text-gray-500 text-xs truncate dark:text-neutral-400"
+              x-text="row.email"
+            ></p>
           </div>
         </div>
       </template>

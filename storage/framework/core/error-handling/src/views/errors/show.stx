@@ -24,6 +24,7 @@ declare const hasUser: ErrorPageViewModel['hasUser']
 declare const hasContext: ErrorPageViewModel['hasContext']
 declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
 </script>
+
 <div class="mx-auto px-6 py-0 sm:py-0 max-w-7xl">
   @include('./partials/topbar')
 </div>
@@ -38,14 +39,14 @@ declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
 
 <div class="flex flex-col gap-8 mx-auto pt-14 px-6 max-w-7xl">
   @if(hasSolutions)
-  @include('./partials/solutions')
+    @include('./partials/solutions')
   @endif
   @if(hintsHtml)
-  <div>{!! hintsHtml !!}</div>
+    <div>{!! hintsHtml !!}</div>
   @endif
   @include('./partials/trace')
   @if(hasQueries)
-  @include('./partials/query')
+    @include('./partials/query')
   @endif
 </div>
 
@@ -53,24 +54,24 @@ declare const hasEnvironment: ErrorPageViewModel['hasEnvironment']
 
 <div class="flex flex-col gap-12 mx-auto pb-14 px-6 max-w-7xl">
   @if(hasHeaders)
-  @include('./partials/request-header')
+    @include('./partials/request-header')
   @endif
   @if(hasBody)
-  @include('./partials/request-body')
+    @include('./partials/request-body')
   @endif
   @if(hasRouting)
-  @include('./partials/routing')
+    @include('./partials/routing')
   @endif
   @if(hasRouteParams)
-  @include('./partials/routing-parameters')
+    @include('./partials/routing-parameters')
   @endif
   @if(hasUser)
-  @include('./partials/user')
+    @include('./partials/user')
   @endif
   @if(hasContext)
-  @include('./partials/context')
+    @include('./partials/context')
   @endif
   @if(hasEnvironment)
-  @include('./partials/environment')
+    @include('./partials/environment')
   @endif
 </div>

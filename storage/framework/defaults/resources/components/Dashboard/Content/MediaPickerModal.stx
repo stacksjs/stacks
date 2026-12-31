@@ -270,47 +270,121 @@ async function handleDirectUpload(event: Event): Promise<void> {
 }
 </script>
 
-<Modal :isOpen="open()" :title="title()" description="Choose an asset from MediaHQ or upload a new image directly to your public disk." size="xl" @close="emit('close')">
+<Modal
+  :isOpen="open()"
+  :title="title()"
+  description="Choose an asset from MediaHQ or upload a new image directly to your public disk."
+  size="xl"
+  @close="emit('close')"
+>
   <div class="space-y-4">
     <div class="flex flex-wrap gap-2 items-center justify-between">
       <div class="flex flex-wrap gap-2 items-center">
-        <SearchFilter v-model:searchValue="searchQuery" placeholder="Search assets or #tags" ariaLabel="Search MediaHQ assets" />
-        <Select :if="tagOptions().length > 1" v-model:value="tagFilter" ariaLabel="Filter MediaHQ picker by tag" placeholder="" size="sm" :options="tagOptions()" />
+        <SearchFilter
+          v-model:searchValue="searchQuery"
+          placeholder="Search assets or #tags"
+          ariaLabel="Search MediaHQ assets"
+        />
+        <Select
+          :if="tagOptions().length > 1"
+          v-model:value="tagFilter"
+          ariaLabel="Filter MediaHQ picker by tag"
+          placeholder=""
+          size="sm"
+          :options="tagOptions()"
+        />
         <div class="inline-flex items-center px-2.5 py-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-lg">
-          <Toggle v-model:checked="starredOnly" size="sm" label="Starred only" />
+          <Toggle
+            v-model:checked="starredOnly"
+            size="sm"
+            label="Starred only"
+          />
         </div>
       </div>
       <div class="flex gap-2 items-center">
         <label class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-white text-xs bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer">
-          <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-upload-01"></span>
+          <span
+            aria-hidden="true"
+            class="h-3.5 w-3.5 i-hugeicons-upload-01"
+          ></span>
           {{ uploading() ? 'Uploading...' : 'Upload image' }}
-          <input ref="mediaPickerUploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" class="sr-only" :disabled="uploading()" @change="handleDirectUpload($event)" />
+          <input
+            ref="mediaPickerUploadInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            class="sr-only"
+            :disabled="uploading()"
+            @change="handleDirectUpload($event)"
+          />
         </label>
-        <Button size="sm" variant="secondary" :loading="loading()" @click="loadAssets()">Refresh</Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          :loading="loading()"
+          @click="loadAssets()"
+        >Refresh</Button>
       </div>
     </div>
 
-    <div :if="loadError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
-    <div :if="uploadError()" role="alert" class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ uploadError() }}</div>
+    <div
+      :if="loadError()"
+      role="alert"
+      class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ loadError() }}</div>
+    <div
+      :if="uploadError()"
+      role="alert"
+      class="p-3 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ uploadError() }}</div>
 
-    <div :if="truncated()" role="status" class="flex flex-wrap gap-3 items-center justify-between p-3 text-amber-800 text-xs dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+    <div
+      :if="truncated()"
+      role="status"
+      class="flex flex-wrap gap-3 items-center justify-between p-3 text-amber-800 text-xs dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+    >
       <span>This disk has more than {{ scanLimit() }} files and folders. Only the first {{ scanLimit() }} are searched here.</span>
-      <Button :if="scanLimit() < MAX_ENTRIES" variant="secondary" size="sm" :loading="loading()" @click="loadMore()">Load 500 more</Button>
+      <Button
+        :if="scanLimit() < MAX_ENTRIES"
+        variant="secondary"
+        size="sm"
+        :loading="loading()"
+        @click="loadMore()"
+      >Load 500 more</Button>
     </div>
 
-    <div :if="loading() && !allAssets().length" role="status" class="grid gap-3 grid-cols-2 sm:grid-cols-4">
-      <div :for="n in [1, 2, 3, 4]" aria-hidden="true" data-dashboard-skeleton class="h-36 border border-neutral-200 rounded-xl dark:border-neutral-800"></div>
+    <div
+      :if="loading() && !allAssets().length"
+      role="status"
+      class="grid gap-3 grid-cols-2 sm:grid-cols-4"
+    >
+      <div
+        :for="n in [1, 2, 3, 4]"
+        :key="n"
+        aria-hidden="true"
+        data-dashboard-skeleton
+        class="h-36 border border-neutral-200 rounded-xl dark:border-neutral-800"
+      ></div>
     </div>
 
-    <div :else-if="filteredAssets().length === 0" class="flex flex-col items-center justify-center py-12 text-center bg-neutral-50 dark:bg-neutral-900/50 border border-dashed border-neutral-300 rounded-xl dark:border-neutral-700">
-      <span aria-hidden="true" class="h-10 w-10 text-neutral-400 i-hugeicons-image-01"></span>
-      <p class="mt-2 font-medium text-sm text-neutral-800 dark:text-white">No matching images in MediaHQ</p>
+    <div
+      :else-if="filteredAssets().length === 0"
+      class="flex flex-col items-center justify-center py-12 text-center bg-neutral-50 dark:bg-neutral-900/50 border border-dashed border-neutral-300 rounded-xl dark:border-neutral-700"
+    >
+      <span
+        aria-hidden="true"
+        class="h-10 w-10 text-neutral-400 i-hugeicons-image-01"
+      ></span>
+      <p class="mt-2 font-medium text-neutral-800 text-sm dark:text-white">No matching images in MediaHQ</p>
       <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Upload a PNG, JPEG, WebP, or AVIF image above or open MediaHQ to manage assets.</p>
     </div>
 
-    <div :else class="grid overflow-y-auto gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 p-1 max-h-[52vh]">
+    <div
+      :else
+      class="grid overflow-y-auto gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 p-1 max-h-[52vh]"
+    >
       <div
         :for="asset in filteredAssets()"
+        :key="asset.path"
         role="button"
         tabindex="0"
         :class="cardClass(asset)"
@@ -321,25 +395,53 @@ async function handleDirectUpload(event: Event): Promise<void> {
         @keydown="handleCardKeydown(asset, $event)"
       >
         <div class="flex relative items-center justify-center h-28 bg-neutral-100 dark:bg-neutral-900">
-          <img :if="previewUrlFor(asset)" :src="previewUrlFor(asset)" :alt="asset.name" loading="lazy" class="object-cover h-full w-full" />
-          <span :else aria-hidden="true" class="h-8 w-8 text-neutral-400 i-hugeicons-image-01"></span>
-          <span :if="asset.starred" class="inline-flex absolute right-1.5 top-1.5 items-center justify-center h-5 w-5 text-amber-700 dark:text-amber-400 bg-white/90 dark:bg-neutral-900/80 rounded-full"><span aria-hidden="true" class="h-3 w-3 i-hugeicons-star"></span></span>
-        </div>
-        <div class="px-2.5 py-2">
-          <p class="font-medium text-neutral-900 text-xs truncate dark:text-white" :title="asset.path">{{ asset.name }}</p>
-          <p class="mt-0.5 font-mono text-[11px] text-neutral-500 truncate dark:text-neutral-400">{{ formatSize(asset.size) }}</p>
-        </div>
+          <img
+            :if="previewUrlFor(asset)"
+            :src="previewUrlFor(asset)"
+            :alt="asset.name"
+            loading="lazy"
+            class="object-cover h-full w-full"
+          />
+          <span
+            :else
+            aria-hidden="true"
+            class="h-8 w-8 text-neutral-400 i-hugeicons-image-01"
+          ></span>
+          <span
+            :if="asset.starred"
+            class="inline-flex absolute right-1.5 top-1.5 items-center justify-center h-5 w-5 text-amber-700 dark:text-amber-400 bg-white/90 dark:bg-neutral-900/80 rounded-full"
+          ><span
+            aria-hidden="true"
+            class="h-3 w-3 i-hugeicons-star"
+        ></span></span>
+      </div>
+      <div class="px-2.5 py-2">
+        <p
+          class="font-medium text-neutral-900 text-xs truncate dark:text-white"
+          :title="asset.path"
+        >{{ asset.name }}</p>
+        <p class="mt-0.5 font-mono text-[11px] text-neutral-500 truncate dark:text-neutral-400">{{ formatSize(asset.size) }}</p>
       </div>
     </div>
   </div>
+</div>
 
-  <template #footer>
-    <div class="flex flex-wrap gap-2 items-center justify-between w-full">
-      <a href="/library/media" class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline">Open full MediaHQ studio &rarr;</a>
-      <div class="flex gap-2 items-center">
-        <Button variant="secondary" @click="emit('close')">Cancel</Button>
-        <Button :disabled="!selectedAsset()" @click="confirmSelection()">Insert asset</Button>
-      </div>
+<template #footer>
+  <div class="flex flex-wrap gap-2 items-center justify-between w-full">
+    <a
+      href="/library/media"
+      class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline"
+    >Open full MediaHQ studio &rarr;</a>
+    <div class="flex gap-2 items-center">
+      <Button
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        :disabled="!selectedAsset()"
+        @click="confirmSelection()"
+      >Insert asset</Button>
     </div>
-  </template>
+  </div>
+</template>
 </Modal>

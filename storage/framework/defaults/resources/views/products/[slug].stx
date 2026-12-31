@@ -54,20 +54,35 @@ else if (!product)
       <div class="py-16 text-center">
         <h1 class="font-bold text-3xl text-stone-900 tracking-tight">{{ failed ? 'This product could not be loaded' : 'Product not found' }}</h1>
         <p class="mt-3 text-stone-600">{{ failed ? 'Please try again in a moment.' : 'It may have been renamed or is no longer sold.' }}</p>
-        <a href="/products" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Go to the shop</a>
+        <a
+          href="/products"
+          class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+        >Go to the shop</a>
       </div>
     @else
-      <a href="/products" class="inline-flex gap-2 items-center text-sm text-stone-600 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
-        <span class="h-4 w-4 i-hugeicons-arrow-left-02" aria-hidden="true"></span>
+      <a
+        href="/products"
+        class="inline-flex gap-2 items-center text-sm text-stone-600 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900"
+      >
+        <span
+          class="h-4 w-4 i-hugeicons-arrow-left-02"
+          aria-hidden="true"
+        ></span>
         All products
       </a>
 
-      <div class="grid gap-10 items-start md:grid-cols-2 mt-6 lg:gap-16">
+      <div class="grid gap-10 items-start md:grid-cols-2 lg:gap-16 mt-6">
         @if (product.image)
-          <ProductGallery image="{{ product.image }}" alt="{{ product.name }}" />
+          <ProductGallery
+            image="{{ product.image }}"
+            alt="{{ product.name }}"
+          />
         @else
           <div class="flex aspect-square items-center justify-center bg-stone-100 rounded-3xl">
-            <span class="h-12 w-12 text-stone-400 i-hugeicons-image-01" aria-hidden="true"></span>
+            <span
+              class="h-12 w-12 text-stone-400 i-hugeicons-image-01"
+              aria-hidden="true"
+            ></span>
           </div>
         @endif
 
@@ -79,16 +94,31 @@ else if (!product)
           @endif
 
           @if (formError)
-            <p role="alert" class="mt-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl">{{ formError }}</p>
+            <p
+              role="alert"
+              class="mt-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl"
+            >{{ formError }}</p>
           @endif
 
           @if (soldOut)
             <p class="mt-8 px-4 py-3 font-semibold text-center text-sm text-stone-700 bg-stone-100 rounded-xl">Sold out</p>
           @else
-            <form action="/api/cart/add" method="POST" class="flex flex-wrap gap-4 items-center mt-8">
-              <input type="hidden" name="slug" value="{{ product.slug }}">
+            <form
+              action="/api/cart/add"
+              method="POST"
+              class="flex flex-wrap gap-4 items-center mt-8"
+            >
+              <input
+                type="hidden"
+                name="slug"
+                value="{{ product.slug }}"
+              >
               <QuantitySelector max="{{ maxQuantity }}" />
-              <button type="submit" data-stx-add-to-cart class="px-8 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Add to cart</button>
+              <button
+                type="submit"
+                data-stx-add-to-cart
+                class="px-8 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+              >Add to cart</button>
             </form>
           @endif
         </div>

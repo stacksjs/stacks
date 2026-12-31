@@ -21,5 +21,9 @@ const placed = dashboardRegionEntries(place)
 </script>
 
 @foreach(placed as entry)
-<ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />
+  <ModelRegionFor
+    model="{{ entry.model }}"
+    component="{{ entry.component }}"
+    place="{{ place }}"
+  />
 @endforeach

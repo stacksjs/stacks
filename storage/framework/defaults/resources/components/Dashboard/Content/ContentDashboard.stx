@@ -2,7 +2,7 @@
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
 import { pushToast } from '../../../../functions/toasts'
-import type { ChartCtor, ChartDataset, ChartLike, ChartOptions } from '@stacksjs/defaults/views/dashboard/composables/useChart'
+import type { ChartCtor, ChartLike, ChartOptions } from '@stacksjs/defaults/views/dashboard/composables/useChart'
 import { useChart } from '@stacksjs/defaults/views/dashboard/composables/useChart'
 
 interface ContentPostSummary {
@@ -253,15 +253,32 @@ onDestroy(() => {
 </script>
 
 <div class="space-y-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Content Dashboard</h1>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">What was written, published and read in the selected period.</p>
     </div>
     <div class="flex gap-2">
-      <Select v-model:value="selectedRange" ariaLabel="Content reporting period" placeholder="" :options="rangeOptions" @change="changeRange" />
-      <Button variant="secondary" :loading="loading()" @click="loadOverview()">
-        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Select
+        v-model:value="selectedRange"
+        ariaLabel="Content reporting period"
+        placeholder=""
+        :options="rangeOptions"
+        @change="changeRange"
+      />
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadOverview()"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </div>
@@ -273,59 +290,108 @@ onDestroy(() => {
     class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
   >
     <span :text="loadError()"></span>
-    <Button variant="secondary" size="sm" @click="loadOverview()">Retry</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadOverview()"
+    >Retry</Button>
   </div>
 
-  <section aria-label="Content metrics" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    aria-label="Content metrics"
+    class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+  >
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs dark:text-neutral-400">Posts</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.posts)"></p>
+      <p
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+        :text="formatNumber(overview().stats.posts)"
+      ></p>
     </article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs dark:text-neutral-400">Pages</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.pages)"></p>
+      <p
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+        :text="formatNumber(overview().stats.pages)"
+      ></p>
     </article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs dark:text-neutral-400">Comments</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.comments)"></p>
+      <p
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+        :text="formatNumber(overview().stats.comments)"
+      ></p>
     </article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs dark:text-neutral-400">Recorded views</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatNumber(overview().stats.views)"></p>
+      <p
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+        :text="formatNumber(overview().stats.views)"
+      ></p>
     </article>
   </section>
 
   <section class="grid gap-5 lg:grid-cols-2">
-    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <div class="p-5 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Views by publication month</h2>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Recorded post and page views grouped by publication date.</p>
       </div>
       <div class="relative p-5 h-72">
         <canvas id="content_views_chart"></canvas>
-        <div :if="!loading() && !loadError() && overview().charts.views.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No view data in this period.</div>
+        <div
+          :if="!loading() && !loadError() && overview().charts.views.labels.length === 0"
+          class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400"
+        >No view data in this period.</div>
       </div>
     </article>
 
-    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <div class="p-5 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Posts by category</h2>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Category assignments for posts in this period.</p>
       </div>
       <div class="relative p-5 h-72">
         <canvas id="content_category_chart"></canvas>
-        <div :if="!loading() && !loadError() && overview().charts.categories.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No category data in this period.</div>
+        <div
+          :if="!loading() && !loadError() && overview().charts.categories.labels.length === 0"
+          class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400"
+        >No category data in this period.</div>
       </div>
     </article>
   </section>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Top posts</h2>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Ranked by views.</p>
       </div>
-      <a href="/content/posts" class="font-semibold text-blue-600 text-sm dark:text-blue-400">Manage posts</a>
+      <a
+        href="/content/posts"
+        class="font-semibold text-blue-600 text-sm dark:text-blue-400"
+      >Manage posts</a>
     </div>
     <div class="overflow-x-auto">
       <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
@@ -341,23 +407,54 @@ onDestroy(() => {
         </thead>
         <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
           <template :if="loading()">
-            <tr class="sr-only"><td colspan="6" role="status">Loading content</td></tr>
-            <tr :for="row in [0, 1, 2, 3, 4]" aria-hidden="true" data-dashboard-skeleton>
-              <td :for="cell in [0, 1, 2, 3, 4, 5]" class="px-4 py-3.5"><span data-dashboard-bone class="h-3.5" :style="'width: ' + (40 + ((row + cell) % 4) * 12) + '%'"></span></td>
+            <tr class="sr-only">
+              <td
+                colspan="6"
+                role="status"
+              >Loading content</td>
+            </tr>
+            <tr
+              :for="row in [0, 1, 2, 3, 4]"
+              :key="row"
+              aria-hidden="true"
+              data-dashboard-skeleton
+            >
+              <td
+                :for="cell in [0, 1, 2, 3, 4, 5]"
+                :key="cell"
+                class="px-4 py-3.5"
+              >
+                <span
+                  data-dashboard-bone
+                  class="h-3.5"
+                  :style="'width: ' + (40 + ((row + cell) % 4) * 12) + '%'"
+                ></span>
+              </td>
             </tr>
           </template>
           <template :else-if="!loadError() && overview().topPosts.length === 0">
-            <tr><td colspan="6" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No posts in this period.</td></tr>
+            <tr>
+              <td
+                colspan="6"
+                class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400"
+              >No posts in this period.</td>
+            </tr>
           </template>
           <template :else>
-            <tr :for="post in overview().topPosts">
+            <tr
+              :for="post in overview().topPosts"
+              :key="post.id"
+            >
               <td class="px-4 py-3 font-medium text-gray-900 text-sm dark:text-white">{{ post.title }}</td>
               <td class="px-4 py-3 text-gray-500 text-sm dark:text-neutral-400">{{ post.category }}</td>
               <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-400">{{ formatNumber(post.views) }}</td>
               <td class="px-4 py-3 text-gray-500 text-right text-sm dark:text-neutral-400">{{ formatNumber(post.comments) }}</td>
               <td class="px-4 py-3 text-gray-500 text-sm dark:text-neutral-400">{{ formatDate(post.publishedAt) }}</td>
               <td class="px-4 py-3">
-                <span :class="postStatusClass(post.status)" class="inline-flex px-2 py-1 font-semibold text-xs rounded-full">{{ post.status }}</span>
+                <span
+                  :class="postStatusClass(post.status)"
+                  class="inline-flex px-2 py-1 font-semibold text-xs rounded-full"
+                >{{ post.status }}</span>
               </td>
             </tr>
           </template>
@@ -367,57 +464,112 @@ onDestroy(() => {
   </section>
 
   <section class="grid gap-5 lg:grid-cols-2">
-    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Recent comments</h2>
           <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Latest reader responses in this period.</p>
         </div>
-        <a href="/content/comments" class="font-semibold text-blue-600 text-sm dark:text-blue-400">Moderate</a>
+        <a
+          href="/content/comments"
+          class="font-semibold text-blue-600 text-sm dark:text-blue-400"
+        >Moderate</a>
       </div>
-      <ul :if="overview().recentComments.length > 0" role="list" class="divide-gray-200 divide-y dark:divide-neutral-700">
-        <li :for="comment in overview().recentComments" class="p-4">
+      <ul
+        :if="overview().recentComments.length > 0"
+        role="list"
+        class="divide-gray-200 divide-y dark:divide-neutral-700"
+      >
+        <li
+          :for="comment in overview().recentComments"
+          :key="comment.id"
+          class="p-4"
+        >
           <div class="flex gap-3 items-start justify-between">
             <div class="min-w-0">
-              <p class="font-medium text-gray-900 text-sm dark:text-white" :text="comment.author"></p>
-              <p :if="comment.email" class="text-gray-500 text-xs truncate dark:text-neutral-400" :text="comment.email"></p>
+              <p
+                class="font-medium text-gray-900 text-sm dark:text-white"
+                :text="comment.author"
+              ></p>
+              <p
+                :if="comment.email"
+                class="text-gray-500 text-xs truncate dark:text-neutral-400"
+                :text="comment.email"
+              ></p>
             </div>
-            <span :class="commentStatusClass(comment.status)" class="inline-flex px-2 py-1 font-semibold text-xs rounded-full" :text="comment.status"></span>
+            <span
+              :class="commentStatusClass(comment.status)"
+              class="inline-flex px-2 py-1 font-semibold text-xs rounded-full"
+              :text="comment.status"
+            ></span>
           </div>
-          <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300" :text="comment.content"></p>
+          <p
+            class="mt-2 text-gray-700 text-sm dark:text-neutral-300"
+            :text="comment.content"
+          ></p>
           <p class="mt-2 text-gray-500 text-xs dark:text-neutral-400">
             <span :if="comment.postTitle">On <span :text="comment.postTitle"></span> · </span>
             <span :text="formatDate(comment.createdAt)"></span>
           </p>
         </li>
       </ul>
-      <div :if="!loading() && !loadError() && overview().recentComments.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No comments in this period.</div>
+      <div
+        :if="!loading() && !loadError() && overview().recentComments.length === 0"
+        class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400"
+      >No comments in this period.</div>
     </article>
 
-    <article data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <article
+      data-dashboard-card="default"
+      class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <div class="flex items-center justify-between p-4 border-b border-gray-200 dark:border-neutral-700">
         <div>
           <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Draft posts</h2>
           <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Recently updated unpublished work.</p>
         </div>
-        <a href="/content/posts" class="font-semibold text-blue-600 text-sm dark:text-blue-400">Open drafts</a>
+        <a
+          href="/content/posts"
+          class="font-semibold text-blue-600 text-sm dark:text-blue-400"
+        >Open drafts</a>
       </div>
-      <ul :if="overview().drafts.length > 0" role="list" class="divide-gray-200 divide-y dark:divide-neutral-700">
-        <li :for="draft in overview().drafts" class="p-4">
+      <ul
+        :if="overview().drafts.length > 0"
+        role="list"
+        class="divide-gray-200 divide-y dark:divide-neutral-700"
+      >
+        <li
+          :for="draft in overview().drafts"
+          :key="draft.id"
+          class="p-4"
+        >
           <div class="flex gap-3 items-start justify-between">
             <div class="min-w-0">
-              <p class="font-medium text-gray-900 text-sm dark:text-white" :text="draft.title"></p>
+              <p
+                class="font-medium text-gray-900 text-sm dark:text-white"
+                :text="draft.title"
+              ></p>
               <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">
                 <span :text="draft.category"></span>
                 <span> · </span>
                 <span :text="draft.author"></span>
               </p>
             </div>
-            <time class="text-gray-500 text-xs whitespace-nowrap dark:text-neutral-400" :datetime="draft.updatedAt" :text="formatDate(draft.updatedAt)"></time>
+            <time
+              class="text-gray-500 text-xs whitespace-nowrap dark:text-neutral-400"
+              :datetime="draft.updatedAt"
+              :text="formatDate(draft.updatedAt)"
+            ></time>
           </div>
         </li>
       </ul>
-      <div :if="!loading() && !loadError() && overview().drafts.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No drafts in this period.</div>
+      <div
+        :if="!loading() && !loadError() && overview().drafts.length === 0"
+        class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400"
+      >No drafts in this period.</div>
     </article>
   </section>
 </div>

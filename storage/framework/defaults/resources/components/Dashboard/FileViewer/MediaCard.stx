@@ -94,19 +94,62 @@ const badgeClass = derived(() => kind() === 'video'
 
 <div class="flex flex-col">
   <div :class="previewClass()">
-    <img :if="hasImage()" :src="previewUrl()" :alt="currentItem().name" loading="lazy" :class="imageClass()" />
-    <pre :else-if="hasText()" class="absolute inset-0 overflow-hidden m-0 pb-2 pt-7 px-3 font-mono leading-[1.35] text-[11px] text-left text-neutral-600 whitespace-pre dark:text-neutral-300 bg-white/80 dark:bg-neutral-900/60">{{ currentItem().previewText }}</pre>
-    <div :else-if="kind() === 'video'" class="flex items-center justify-center h-12 w-12 bg-white/90 rounded-full shadow-md"><span aria-hidden="true" class="ml-0.5 h-5 w-5 text-neutral-900 i-hugeicons-play"></span></div>
-    <span :else :class="glyphClass()"></span>
-    <span :if="currentItem().type !== 'folder' && extension()" :class="badgeClass()">{{ extension() }}</span>
-    <span :if="currentItem().starred" title="Starred asset" class="inline-flex absolute bottom-2 left-2 items-center justify-center h-5 w-5 text-amber-700 dark:text-amber-400 bg-white/90 dark:bg-neutral-900/80 rounded-full shadow-sm"><span aria-hidden="true" class="h-3 w-3 i-hugeicons-star"></span></span>
-  </div>
-  <div class="px-3 py-2.5">
-    <p :title="currentItem().name" class="font-medium text-[13px] text-neutral-800 truncate dark:text-white">{{ currentItem().name }}</p>
-    <p class="mt-0.5 capitalize text-[11px] text-neutral-500 dark:text-neutral-500">{{ currentItem().type === 'folder' ? 'Folder' : kind() }}</p>
-    <div :if="visibleTags().length" class="flex flex-wrap gap-1 mt-1.5">
-      <span :for="tag in visibleTags()" class="px-1.5 py-0.5 max-w-[5.5rem] text-[11px] text-neutral-600 truncate dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/80 rounded">{{ tag }}</span>
-      <span :if="extraTagCount() > 0" class="px-1 py-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">+{{ extraTagCount() }}</span>
+    <img
+      :if="hasImage()"
+      :src="previewUrl()"
+      :alt="currentItem().name"
+      loading="lazy"
+      :class="imageClass()"
+    />
+    <pre
+      :else-if="hasText()"
+      class="absolute inset-0 overflow-hidden m-0 pb-2 pt-7 px-3 font-mono leading-[1.35] text-[11px] text-left text-neutral-600 whitespace-pre dark:text-neutral-300 bg-white/80 dark:bg-neutral-900/60"
+    >{{ currentItem().previewText }}</pre>
+    <div
+      :else-if="kind() === 'video'"
+      class="flex items-center justify-center h-12 w-12 bg-white/90 rounded-full shadow-md"
+    >
+      <span
+        aria-hidden="true"
+        class="ml-0.5 h-5 w-5 text-neutral-900 i-hugeicons-play"
+      ></span>
     </div>
+    <span
+      :else
+      :class="glyphClass()"
+    ></span>
+    <span
+      :if="currentItem().type !== 'folder' && extension()"
+      :class="badgeClass()"
+    >{{ extension() }}</span>
+    <span
+      :if="currentItem().starred"
+      title="Starred asset"
+      class="inline-flex absolute bottom-2 left-2 items-center justify-center h-5 w-5 text-amber-700 dark:text-amber-400 bg-white/90 dark:bg-neutral-900/80 rounded-full shadow-sm"
+    ><span
+      aria-hidden="true"
+      class="h-3 w-3 i-hugeicons-star"
+  ></span></span>
+</div>
+<div class="px-3 py-2.5">
+  <p
+    :title="currentItem().name"
+    class="font-medium text-[13px] text-neutral-800 truncate dark:text-white"
+  >{{ currentItem().name }}</p>
+  <p class="mt-0.5 capitalize text-[11px] text-neutral-500 dark:text-neutral-500">{{ currentItem().type === 'folder' ? 'Folder' : kind() }}</p>
+  <div
+    :if="visibleTags().length"
+    class="flex flex-wrap gap-1 mt-1.5"
+  >
+    <span
+      :for="tag in visibleTags()"
+      :key="tag"
+      class="px-1.5 py-0.5 max-w-[5.5rem] text-[11px] text-neutral-600 truncate dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700/80 rounded"
+    >{{ tag }}</span>
+    <span
+      :if="extraTagCount() > 0"
+      class="px-1 py-0.5 text-[11px] text-neutral-500 dark:text-neutral-400"
+    >+{{ extraTagCount() }}</span>
   </div>
+</div>
 </div>

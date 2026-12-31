@@ -95,19 +95,67 @@ onMount(() => { void loadDependencies() })
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-    <div><h1 class="font-bold text-2xl text-gray-900 dark:text-white">Dependencies</h1><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Resolved dependency declarations from {{ source() }}. Updates are managed by buddy-bot.</p></div>
-    <Button type="button" variant="secondary" class="self-start" :loading="loading()" :disabled="loading()" @click="loadDependencies()">Refresh</Button>
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
+    <div>
+      <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Dependencies</h1>
+      <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Resolved dependency declarations from {{ source() }}. Updates are managed by buddy-bot.</p>
+    </div>
+    <Button
+      type="button"
+      variant="secondary"
+      class="self-start"
+      :loading="loading()"
+      :disabled="loading()"
+      @click="loadDependencies()"
+    >Refresh</Button>
   </header>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadDependencies" />
-  <div :if="!loading() && !available()" role="status" class="p-4 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">No bun.lock exists yet. Run the normal dependency install workflow to create it.</div>
+  <ErrorBanner
+    :message="loadError()"
+    :loading="loading()"
+    @retry="loadDependencies"
+  />
+  <div
+    :if="!loading() && !available()"
+    role="status"
+    class="p-4 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+  >No bun.lock exists yet. Run the normal dependency install workflow to create it.</div>
 
-  <section aria-label="Dependency metrics" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Declared</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && declared().length === 0 ? '-' : declared().length }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Workspace</p><p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ loading() && declared().length === 0 ? '-' : workspaceCount() }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Third-party</p><p class="mt-2 font-semibold text-2xl text-green-700 dark:text-green-300">{{ loading() && declared().length === 0 ? '-' : thirdPartyCount() }}</p></article>
-    <article data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Transitive</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && transitive().length === 0 ? '-' : transitive().length }}</p></article>
+  <section
+    aria-label="Dependency metrics"
+    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+  >
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Declared</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && declared().length === 0 ? '-' : declared().length }}</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Workspace</p>
+      <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ loading() && declared().length === 0 ? '-' : workspaceCount() }}</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Third-party</p>
+      <p class="mt-2 font-semibold text-2xl text-green-700 dark:text-green-300">{{ loading() && declared().length === 0 ? '-' : thirdPartyCount() }}</p>
+    </article>
+    <article
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
+      <p class="text-gray-500 text-xs dark:text-neutral-400">Transitive</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && transitive().length === 0 ? '-' : transitive().length }}</p>
+    </article>
   </section>
 
   <section aria-label="Dependencies">
@@ -126,8 +174,19 @@ onMount(() => { void loadDependencies() })
       empty-description="Adjust the dataset, scope, or search."
     >
       <template #toolbar>
-        <Select v-model:value="dataset" ariaLabel="Choose dependency dataset" placeholder="" :options="[{ value: 'declared', label: 'Declared' }, { value: 'transitive', label: 'Transitive' }]" />
-        <Select v-model:value="scope" ariaLabel="Filter dependency scope" placeholder="" :options="[{ value: 'all', label: 'All scopes' }, { value: 'workspace', label: 'Workspace' }, { value: 'third-party', label: 'Third-party' }]" :disabled="dataset() === 'transitive'" />
+        <Select
+          v-model:value="dataset"
+          ariaLabel="Choose dependency dataset"
+          placeholder=""
+          :options="[{ value: 'declared', label: 'Declared' }, { value: 'transitive', label: 'Transitive' }]"
+        />
+        <Select
+          v-model:value="scope"
+          ariaLabel="Filter dependency scope"
+          placeholder=""
+          :options="[{ value: 'all', label: 'All scopes' }, { value: 'workspace', label: 'Workspace' }, { value: 'third-party', label: 'Third-party' }]"
+          :disabled="dataset() === 'transitive'"
+        />
       </template>
     </Table>
   </section>

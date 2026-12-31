@@ -26,6 +26,15 @@ const showing = derived(() => atPlace().startsWith('record') ? modelPageStore.re
 const mounted = derived(() => forModel() !== '' && showing() === forModel())
 </script>
 
-<div :if="mounted()" data-model-region :data-region="atPlace()" :data-region-model="forModel()">
-  <component :is="component" :model="model" :region="place"></component>
+<div
+  :if="mounted()"
+  data-model-region
+  :data-region="atPlace()"
+  :data-region-model="forModel()"
+>
+  <Component
+    :is="component"
+    :model="model"
+    :region="place"
+  />
 </div>

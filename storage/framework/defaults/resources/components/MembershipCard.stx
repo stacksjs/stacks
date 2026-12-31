@@ -60,33 +60,101 @@
   }))
 </script>
 
-<div class="relative mx-auto w-full mc-stage" data-membership-reveal>
-  <div ref="membershipSurface" class="mc-surface">
-    <div :for="reveal in mcReveals" :key="reveal" :class="mcCelebrate ? 'mc-celebrate' : ''">
-      <div :if="mcCelebrate" class="absolute inset-0 overflow-hidden pointer-events-none mc-confetti" aria-hidden="true">
-        <span :for="piece in mcPieces" :key="piece.id" class="mc-piece" :style="piece.style"></span>
+<div
+  class="relative mx-auto w-full mc-stage"
+  data-membership-reveal
+>
+  <div
+    ref="membershipSurface"
+    class="mc-surface"
+  >
+    <div
+      :for="reveal in mcReveals"
+      :key="reveal"
+      :class="mcCelebrate ? 'mc-celebrate' : ''"
+    >
+      <div
+        :if="mcCelebrate"
+        class="absolute inset-0 overflow-hidden pointer-events-none mc-confetti"
+        aria-hidden="true"
+      >
+        <span
+          :for="piece in mcPieces"
+          :key="piece.id"
+          class="mc-piece"
+          :style="piece.style"
+        ></span>
       </div>
       <div class="mc-tilt">
-        <article class="overflow-hidden relative mx-auto w-full mc-metal" :aria-label="mcLabel" data-membership-card>
-          <div class="absolute inset-0 pointer-events-none mc-grain" aria-hidden="true"></div>
-          <div class="absolute inset-0 pointer-events-none mc-reflection" aria-hidden="true"></div>
-          <div class="absolute inset-0 pointer-events-none mc-shine" aria-hidden="true"></div>
+        <article
+          class="overflow-hidden relative mx-auto w-full mc-metal"
+          :aria-label="mcLabel"
+          data-membership-card
+        >
+          <div
+            class="absolute inset-0 pointer-events-none mc-grain"
+            aria-hidden="true"
+          ></div>
+          <div
+            class="absolute inset-0 pointer-events-none mc-reflection"
+            aria-hidden="true"
+          ></div>
+          <div
+            class="absolute inset-0 pointer-events-none mc-shine"
+            aria-hidden="true"
+          ></div>
           <div class="flex relative gap-4 items-start justify-between">
-            <img :if="mcLogo" class="mc-logo" :src="mcLogo" :alt="mcBrand" width="96" height="38" />
-            <span :if="!mcLogo" class="font-bold mc-wordmark" :text="mcBrand"></span>
+            <img
+              :if="mcLogo"
+              class="mc-logo"
+              :src="mcLogo"
+              :alt="mcBrand"
+              width="96"
+              height="38"
+            />
+            <span
+              :if="!mcLogo"
+              class="font-bold mc-wordmark"
+              :text="mcBrand"
+            ></span>
           </div>
-          <p class="relative mt-3 text-xs mc-label" :text="mcLabel"></p>
+          <p
+            class="relative mt-3 text-xs mc-label"
+            :text="mcLabel"
+          ></p>
           <div class="relative mc-holder">
             <div class="mc-person">
-              <p class="mb-2 text-xs mc-label" :text="mcNameLabel"></p>
-              <p class="mc-engraving" :style="{ fontFamily: mcNameFont }" :text="mcName" data-membership-name></p>
+              <p
+                class="mb-2 text-xs mc-label"
+                :text="mcNameLabel"
+              ></p>
+              <p
+                class="mc-engraving"
+                :style="{ fontFamily: mcNameFont }"
+                :text="mcName"
+                data-membership-name
+              ></p>
             </div>
-            <div :if="mcMemberId" class="mc-identity">
-              <p class="text-xs mc-label" :text="mcMemberIdLabel"></p>
-              <p class="font-semibold mc-serial" :text="mcMemberId" data-membership-id></p>
+            <div
+              :if="mcMemberId"
+              class="mc-identity"
+            >
+              <p
+                class="text-xs mc-label"
+                :text="mcMemberIdLabel"
+              ></p>
+              <p
+                class="font-semibold mc-serial"
+                :text="mcMemberId"
+                data-membership-id
+              ></p>
             </div>
           </div>
-          <p :if="mcDetail" class="relative mt-5 text-xs mc-detail" :text="mcDetail"></p>
+          <p
+            :if="mcDetail"
+            class="relative mt-5 text-xs mc-detail"
+            :text="mcDetail"
+          ></p>
         </article>
       </div>
     </div>

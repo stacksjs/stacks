@@ -28,33 +28,33 @@ function handleSelect(): void {
 
 <template>
   @if (url)
-  <a
-    class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
-    href="{{ url }}"
-    target="_blank"
-    rel="noopener noreferrer"
-  >
-    <span class="start-menu-item-icon">{{ icon }}</span>
-    <span class="start-menu-item-label">{{ label }}</span>
-  </a>
+    <a
+      class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
+      href="{{ url }}"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <span class="start-menu-item-icon">{{ icon }}</span>
+      <span class="start-menu-item-label">{{ label }}</span>
+    </a>
   @elseif (action)
-  <button
-    type="button"
-    class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
-    data-action="{{ action }}"
-    @click="handleSelect"
-  >
-    <span class="start-menu-item-icon">{{ icon }}</span>
-    <span class="start-menu-item-label">{{ label }}</span>
-  </button>
+    <button
+      type="button"
+      class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
+      data-action="{{ action }}"
+      @click="handleSelect"
+    >
+      <span class="start-menu-item-icon">{{ icon }}</span>
+      <span class="start-menu-item-label">{{ label }}</span>
+    </button>
   @else
-  <button
-    type="button"
-    class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
-    @click="handleSelect"
-  >
-    <span class="start-menu-item-icon">{{ icon }}</span>
-    <span class="start-menu-item-label">{{ label }}</span>
-  </button>
+    <button
+      type="button"
+      class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
+      @click="handleSelect"
+    >
+      <span class="start-menu-item-icon">{{ icon }}</span>
+      <span class="start-menu-item-label">{{ label }}</span>
+    </button>
   @endif
 </template>

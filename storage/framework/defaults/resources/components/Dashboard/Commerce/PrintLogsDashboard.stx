@@ -210,40 +210,122 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Print logs" description="Everything your printers have printed.">
-  <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadPrintLogs"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
+  <PageHeader
+    title="Print logs"
+    description="Everything your printers have printed."
+  >
+    <div class="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadPrintLogs"
+      ><span
+        aria-hidden="true"
+        :if="!loading()"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button
+      :loading="exporting()"
+      @click="exportFiltered()"
+    ><span
+      :if="!exporting()"
+      aria-hidden="true"
+      class="h-4 w-4 i-hugeicons-download-04"
+  ></span>Export filtered</Button>
+</div>
+</PageHeader>
+
+<ErrorBanner
+  :message="loadError()"
+  :loading="loading()"
+  @retry="loadPrintLogs"
+/>
+
+<MetricCards
+  label="Print log metrics"
+  columns="grid-cols-2 lg:grid-cols-4"
+  :items="metricCards()"
+/>
+
+<PrintLogBreakdown :breakdown="breakdown()" />
+
+<section class="flex flex-col gap-3">
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-6">
+    <div class="sm:col-span-2">
+      <SearchFilter
+        v-model:searchValue="search"
+        placeholder="Search documents, printers, or outcomes"
+        ariaLabel="Search print logs"
+        @search="loadSearch"
+      />
+    </div>
+    <Select
+      v-model:value="printerFilter"
+      ariaLabel="Printer"
+      placeholder=""
+      :options="[{ value: 'all', label: 'All printers' }, ...printers().map(printer => ({ value: printer, label: printer }))]"
+      @change="reloadFilters"
+    />
+    <Select
+      v-model:value="statusFilter"
+      ariaLabel="Print status"
+      placeholder=""
+      :options="[{ value: 'all', label: 'All statuses' }, ...statuses().map(status => ({ value: status, label: status }))]"
+      @change="reloadFilters"
+    />
+    <Select
+      v-model:value="timeRange"
+      ariaLabel="Print log time range"
+      placeholder=""
+      :options="[{ value: '1', label: 'Last 24 hours' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]"
+      @change="reloadFilters"
+    />
+    <Select
+      v-model:value="sort"
+      ariaLabel="Sort print logs"
+      placeholder=""
+      :options="[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'printer', label: 'Printer' }, { value: 'duration', label: 'Longest duration' }]"
+      @change="reloadFilters"
+    />
   </div>
-  </PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadPrintLogs" />
-
-  <MetricCards label="Print log metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
-
-  <PrintLogBreakdown :breakdown="breakdown()" />
-
-  <section class="flex flex-col gap-3">
-    <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-6">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search documents, printers, or outcomes" ariaLabel="Search print logs" @search="loadSearch" /></div>
-      <Select v-model:value="printerFilter" ariaLabel="Printer" placeholder="" :options="[{ value: 'all', label: 'All printers' }, ...printers().map(printer => ({ value: printer, label: printer }))]" @change="reloadFilters" />
-      <Select v-model:value="statusFilter" ariaLabel="Print status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, ...statuses().map(status => ({ value: status, label: status }))]" @change="reloadFilters" />
-      <Select v-model:value="timeRange" ariaLabel="Print log time range" placeholder="" :options="[{ value: '1', label: 'Last 24 hours' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]" @change="reloadFilters" />
-      <Select v-model:value="sort" ariaLabel="Sort print logs" placeholder="" :options="[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'printer', label: 'Printer' }, { value: 'duration', label: 'Longest duration' }]" @change="reloadFilters" />
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-gray-500 text-sm dark:text-neutral-400">{{ total() }} matching print logs</p>
+    <div class="flex gap-2 items-center">
+      <Button
+        variant="secondary"
+        size="sm"
+        :disabled="loading() || page() <= 1"
+        @click="previousPage()"
+      >Previous</Button>
+      <span class="text-gray-500 text-sm dark:text-neutral-400">Page {{ page() }} of {{ pageCount() }}</span>
+      <Button
+        variant="secondary"
+        size="sm"
+        :disabled="loading() || page() >= pageCount()"
+        @click="nextPage()"
+      >Next</Button>
     </div>
+  </div>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-gray-500 text-sm dark:text-neutral-400">{{ total() }} matching print logs</p>
-      <div class="flex gap-2 items-center">
-        <Button variant="secondary" size="sm" :disabled="loading() || page() <= 1" @click="previousPage()">Previous</Button>
-        <span class="text-gray-500 text-sm dark:text-neutral-400">Page {{ page() }} of {{ pageCount() }}</span>
-        <Button variant="secondary" size="sm" :disabled="loading() || page() >= pageCount()" @click="nextPage()">Next</Button>
-      </div>
-    </div>
-
-    <PrintLogsTable :records="records()" :loading="loading()" @view="openDetails" @delete="requestDelete" />
-  </section>
+  <PrintLogsTable
+    :records="records()"
+    :loading="loading()"
+    @view="openDetails"
+    @delete="requestDelete"
+  />
+</section>
 </div>
 
-<PrintLogDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" @close="closeDetails()" />
-<PrintLogDeleteDialog :open="Boolean(deleteRecord())" :record="deleteRecord()" :busy="deleting()" @confirm="confirmDelete()" @close="closeDelete()" />
+<PrintLogDetailsDialog
+  :open="Boolean(detailsRecord())"
+  :record="detailsRecord()"
+  @close="closeDetails()"
+/>
+<PrintLogDeleteDialog
+  :open="Boolean(deleteRecord())"
+  :record="deleteRecord()"
+  :busy="deleting()"
+  @confirm="confirmDelete()"
+  @close="closeDelete()"
+/>

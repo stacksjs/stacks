@@ -376,6 +376,7 @@ const homeUseCases = useCases.slice(0, 6).map(useCase => ({ title: useCase.title
 const homeComparisons = comparisonGroups.flatMap(group => comparisonsInGroup(group.id).slice(0, 2)).map(comparison => ({ name: comparison.name, icon: comparison.icon, href: `/compare/${comparison.slug}` }))
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>

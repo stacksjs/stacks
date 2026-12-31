@@ -55,31 +55,69 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="manufacturer-form" @submit.prevent="submit">
-        <ul :if="errorMessages().length > 0" role="alert" class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-          <li :for="message in errorMessages()" :key="message">{{ message }}</li>
-        </ul>
-        <div class="space-y-4">
-          <div>
-            <Input v-model:value="name" label="Name" :maxLength="100" :required="true" />
-          </div>
-          <div>
-            <Textarea v-model:value="descriptionText" label="Description" :rows="4" :maxLength="2000" />
-          </div>
-          <div>
-            <Input v-model:value="country" label="Country" :maxLength="100" :required="true" />
-          </div>
-          <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
-            <Toggle v-model:checked="featured" label="Featured manufacturer" labelPosition="left" />
-          </div>
-        </div>
-    </form>
+  <form
+    id="manufacturer-form"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="message in errorMessages()"
+        :key="message"
+      >{{ message }}</li>
+    </ul>
+    <div class="space-y-4">
+      <div>
+        <Input
+          v-model:value="name"
+          label="Name"
+          :maxLength="100"
+          :required="true"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="descriptionText"
+          label="Description"
+          :rows="4"
+          :maxLength="2000"
+        />
+      </div>
+      <div>
+        <Input
+          v-model:value="country"
+          label="Country"
+          :maxLength="100"
+          :required="true"
+        />
+      </div>
+      <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <Toggle
+          v-model:checked="featured"
+          label="Featured manufacturer"
+          labelPosition="left"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="manufacturer-form" :loading="busy()" :disabled="!name().trim() || !country().trim()">
-          {{ mode() === 'edit' ? 'Save manufacturer' : 'Add manufacturer' }}
-        </Button>
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="manufacturer-form"
+        :loading="busy()"
+        :disabled="!name().trim() || !country().trim()"
+      >
+        {{ mode() === 'edit' ? 'Save manufacturer' : 'Add manufacturer' }}
+      </Button>
     </div>
   </template>
 </Modal>

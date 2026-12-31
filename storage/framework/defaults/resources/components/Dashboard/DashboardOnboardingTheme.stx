@@ -1,8 +1,14 @@
 <template>
-  <div class="dashboard-settings-stack onboarding-theme-options" data-onboarding-theme>
+  <div
+    class="dashboard-settings-stack onboarding-theme-options"
+    data-onboarding-theme
+  >
     <DashboardThemePicker :compact="true" />
     <DashboardSidebarStylePicker />
-    <p class="text-sm" data-dashboard-muted>Change these choices later in Settings &gt; Appearance.</p>
+    <p
+      class="text-sm"
+      data-dashboard-muted
+    >Change these choices later in Settings &gt; Appearance.</p>
   </div>
 </template>
 

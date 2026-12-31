@@ -47,7 +47,11 @@ async function openNativeSettings(): Promise<void> {
     :aria-busy="busy() ? 'true' : 'false'"
     @click="requestAccess()"
   >
-    <i aria-hidden="true" :class="status() === 'granted' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-shield-01'" class="h-5 w-5"></i>
+    <i
+      aria-hidden="true"
+      :class="status() === 'granted' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-shield-01'"
+      class="h-5 w-5"
+    ></i>
     <span>{{ busy() ? 'Requesting access' : status() === 'granted' ? grantedLabel() : label() }}</span>
   </button>
   <button

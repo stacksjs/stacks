@@ -44,6 +44,9 @@ async function connectHealth(): Promise<void> {
   :aria-busy="status() === 'requesting' ? 'true' : 'false'"
   @click="connectHealth()"
 >
-  <i aria-hidden="true" class="h-5 w-5 i-hugeicons-health"></i>
+  <i
+    aria-hidden="true"
+    class="h-5 w-5 i-hugeicons-health"
+  ></i>
   <span>{{ buttonLabel() }}</span>
 </button>

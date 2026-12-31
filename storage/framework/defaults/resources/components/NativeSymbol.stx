@@ -94,9 +94,22 @@ const symbolStyle = derived(() => {
 </script>
 
 @if(label)
-  <i class="{{ classes }}" :class="symbolClass()" :style="symbolStyle()" role="img" aria-label="{{ label }}" data-native-symbol="{{ name }}"></i>
+  <i
+    class="{{ classes }}"
+    :class="symbolClass()"
+    :style="symbolStyle()"
+    role="img"
+    aria-label="{{ label }}"
+    data-native-symbol="{{ name }}"
+  ></i>
 @else
-  <i class="{{ classes }}" :class="symbolClass()" :style="symbolStyle()" aria-hidden="true" data-native-symbol="{{ name }}"></i>
+  <i
+    class="{{ classes }}"
+    :class="symbolClass()"
+    :style="symbolStyle()"
+    aria-hidden="true"
+    data-native-symbol="{{ name }}"
+  ></i>
 @endif
 
 <style>

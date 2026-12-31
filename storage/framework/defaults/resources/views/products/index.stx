@@ -106,73 +106,110 @@ if (failed)
     <h1 class="font-bold text-4xl text-stone-900 tracking-tight">Shop</h1>
 
     @if (failed)
-      <div role="alert" class="mt-10 p-12 text-center border border-stone-300 rounded-3xl">
+      <div
+        role="alert"
+        class="mt-10 p-12 text-center border border-stone-300 rounded-3xl"
+      >
         <p class="font-medium text-stone-900">The shop could not be loaded.</p>
         <p class="mt-1 text-sm text-stone-600">Please try again in a moment.</p>
-        <a href="/products" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Try again</a>
+        <a
+          href="/products"
+          class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+        >Try again</a>
       </div>
     @else
-      <form action="/products" method="GET" role="search" class="flex flex-col gap-3 sm:flex-row sm:items-end mt-8">
+      <form
+        action="/products"
+        method="GET"
+        role="search"
+        class="flex flex-col gap-3 sm:flex-row sm:items-end mt-8"
+      >
         <label class="flex-1">
           <span class="block mb-1 font-medium text-sm text-stone-700">Search products</span>
-          <input type="search" name="q" value="{{ search }}" maxlength="100" class="block px-4 py-2.5 w-full text-sm text-stone-900 bg-white border border-stone-400 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
+          <input
+            type="search"
+            name="q"
+            value="{{ search }}"
+            maxlength="100"
+            class="block px-4 py-2.5 w-full text-sm text-stone-900 bg-white border border-stone-400 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900"
+          >
         </label>
         <label>
           <span class="block mb-1 font-medium text-sm text-stone-700">Sort by</span>
-          <select name="sort" class="block px-4 py-2.5 w-full text-sm text-stone-900 bg-white border border-stone-400 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900">
+          <select
+            name="sort"
+            class="block px-4 py-2.5 w-full text-sm text-stone-900 bg-white border border-stone-400 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900"
+          >
             @foreach (sorts as option)
-              <option value="{{ option.value }}" {{ option.selected ? 'selected' : '' }}>{{ option.label }}</option>
-            @endforeach
-          </select>
-        </label>
-        <button type="submit" class="px-6 py-2.5 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Show</button>
-      </form>
-
-      @if (products.length === 0)
-        <div class="mt-10 p-12 md:p-16 text-center border border-dashed border-stone-300 rounded-3xl">
-          @if (search)
-            <p class="font-medium text-stone-900">Nothing matches "{{ search }}".</p>
-            <p class="mt-1 text-sm text-stone-600">Try another word, or look through everything.</p>
-            <a href="/products" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">Show all products</a>
-          @else
-            <p class="font-medium text-stone-900">There is nothing in the shop yet.</p>
-            <p class="mt-1 text-sm text-stone-600">Products appear here once they are available.</p>
-          @endif
-        </div>
-      @else
-        <p class="mt-6 text-sm text-stone-600">{{ countLabel }}</p>
-        <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mt-4">
-          @foreach (products as product)
-            <li>
-              <ProductCard
-                slug="{{ product.slug }}"
-                href="{{ product.href }}"
-                name="{{ product.name }}"
-                description="{{ product.description }}"
-                priceLabel="{{ product.priceLabel }}"
-                image="{{ product.image }}"
-                badge="{{ product.badge }}"
-              />
-            </li>
+            <option value="{{ option.value }}" {{ option.selected ? 'selected' : '' }}>{{ option.label }}</option>
           @endforeach
-        </ul>
+        </select>
+      </label>
+      <button
+        type="submit"
+        class="px-6 py-2.5 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+      >Show</button>
+    </form>
 
-        @if (pages > 1)
-          <nav aria-label="Pages" class="flex gap-4 items-center justify-between mt-10 text-sm">
-            @if (previousHref)
-              <a href="{{ previousHref }}" rel="prev" class="px-5 py-2.5 font-semibold text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">Previous</a>
-            @else
-              <span></span>
-            @endif
-            <p class="text-stone-600">Page {{ page }} of {{ pages }}</p>
-            @if (nextHref)
-              <a href="{{ nextHref }}" rel="next" class="px-5 py-2.5 font-semibold text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">Next</a>
-            @else
-              <span></span>
-            @endif
-          </nav>
+    @if (products.length === 0)
+      <div class="mt-10 p-12 md:p-16 text-center border border-dashed border-stone-300 rounded-3xl">
+        @if (search)
+          <p class="font-medium text-stone-900">Nothing matches "{{ search }}".</p>
+          <p class="mt-1 text-sm text-stone-600">Try another word, or look through everything.</p>
+          <a
+            href="/products"
+            class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+          >Show all products</a>
+        @else
+          <p class="font-medium text-stone-900">There is nothing in the shop yet.</p>
+          <p class="mt-1 text-sm text-stone-600">Products appear here once they are available.</p>
         @endif
+      </div>
+    @else
+      <p class="mt-6 text-sm text-stone-600">{{ countLabel }}</p>
+      <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mt-4">
+        @foreach (products as product)
+          <li>
+            <ProductCard
+              slug="{{ product.slug }}"
+              href="{{ product.href }}"
+              name="{{ product.name }}"
+              description="{{ product.description }}"
+              priceLabel="{{ product.priceLabel }}"
+              image="{{ product.image }}"
+              badge="{{ product.badge }}"
+            />
+          </li>
+        @endforeach
+      </ul>
+
+      @if (pages > 1)
+        <nav
+          aria-label="Pages"
+          class="flex gap-4 items-center justify-between mt-10 text-sm"
+        >
+          @if (previousHref)
+            <a
+              href="{{ previousHref }}"
+              rel="prev"
+              class="px-5 py-2.5 font-semibold text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors"
+            >Previous</a>
+          @else
+            <span></span>
+          @endif
+          <p class="text-stone-600">Page {{ page }} of {{ pages }}</p>
+          @if (nextHref)
+            <a
+              href="{{ nextHref }}"
+              rel="next"
+              class="px-5 py-2.5 font-semibold text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors"
+            >Next</a>
+          @else
+            <span></span>
+          @endif
+        </nav>
       @endif
     @endif
-  </div>
+  @endif
+</div>
 @endsection

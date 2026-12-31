@@ -41,6 +41,7 @@ const positionClasses = {
   top: 'items-start justify-center px-4 pb-4 pt-[15vh]',
 }
 </script>
+
 <script client>
 import { useScrollLock } from '@stacksjs/composables'
 const open = useReactiveProp('isOpen', false)
@@ -130,69 +131,90 @@ onDestroy(() => {
   restoreFocus = null
 })
 </script>
-  <dialog
-    :if="open()"
-    ref="dashboardModalDialog"
-    :role="liveRole()"
-    aria-modal="true"
-    tabindex="-1"
-    :aria-label="liveAriaLabel() || (!liveTitle() ? 'Dialog' : null)"
-    :aria-labelledby="!liveAriaLabel() && liveTitle() ? titleId : null"
-    :aria-describedby="liveDescription() ? descriptionId : null"
-    data-stx-if-transition="dashboard-modal"
-    class="fixed inset-0 overflow-y-auto z-[55] m-0 p-0 h-dvh max-h-none max-w-none dashboard-modal-dialog dashboard-modal-layer"
-    @cancel="handleCancel"
-  >
-    <!-- Modal container -->
-    <div class="flex min-h-full {{ positionClasses[position] }}" @mousedown="handleBackdropMousedown" @click="handleBackdropClick">
-      <div
-        data-dashboard-overlay="modal"
-        class="relative w-full rounded-xl bg-white dark:bg-neutral-900 shadow-2xl {{ sizeClasses[size] }} {{ panelClassName }}"
-      >
-        <!-- Header -->
-        <div :if="liveTitle() || liveDescription() || (liveClosable() && liveShowCloseButton())" class="flex gap-4 items-start justify-between p-6 border-b border-neutral-200 dark:border-neutral-700">
-          <div class="flex gap-3 items-start min-w-0">
-            <slot name="header-leading" />
-            <div class="min-w-0">
-                <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white" data-dashboard-ink>
-                  {{ liveTitle() }}
-                </h2>
-                <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400" data-dashboard-muted>
-                  {{ liveDescription() }}
-                </p>
-            </div>
-          </div>
 
-          <div class="flex flex-shrink-0 gap-2 items-center">
-            <slot name="header-trailing" />
-            <Button
-              :if="liveClosable() && liveShowCloseButton()"
-              variant="ghost"
-              size="sm"
-              iconOnly
-              ariaLabel="Close modal"
-              @click="closeModal('button')"
+<dialog
+  :if="open()"
+  ref="dashboardModalDialog"
+  :role="liveRole()"
+  aria-modal="true"
+  tabindex="-1"
+  :aria-label="liveAriaLabel() || (!liveTitle() ? 'Dialog' : null)"
+  :aria-labelledby="!liveAriaLabel() && liveTitle() ? titleId : null"
+  :aria-describedby="liveDescription() ? descriptionId : null"
+  data-stx-if-transition="dashboard-modal"
+  class="fixed inset-0 overflow-y-auto z-[55] m-0 p-0 h-dvh max-h-none max-w-none dashboard-modal-dialog dashboard-modal-layer"
+  @cancel="handleCancel"
+>
+  <!-- Modal container -->
+  <div
+    class="flex min-h-full {{ positionClasses[position] }}"
+    @mousedown="handleBackdropMousedown"
+    @click="handleBackdropClick"
+  >
+    <div
+      data-dashboard-overlay="modal"
+      class="relative w-full rounded-xl bg-white dark:bg-neutral-900 shadow-2xl {{ sizeClasses[size] }} {{ panelClassName }}"
+    >
+      <!-- Header -->
+      <div
+        :if="liveTitle() || liveDescription() || (liveClosable() && liveShowCloseButton())"
+        class="flex gap-4 items-start justify-between p-6 border-b border-neutral-200 dark:border-neutral-700"
+      >
+        <div class="flex gap-3 items-start min-w-0">
+          <slot name="header-leading" />
+          <div class="min-w-0">
+            <h2
+              :if="liveTitle()"
+              :id="titleId"
+              class="font-semibold text-lg text-neutral-900 dark:text-white"
+              data-dashboard-ink
             >
-              <div aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></div>
-            </Button>
+              {{ liveTitle() }}
+            </h2>
+            <p
+              :if="liveDescription()"
+              :id="descriptionId"
+              class="mt-1 text-neutral-500 text-sm dark:text-neutral-400"
+              data-dashboard-muted
+            >
+              {{ liveDescription() }}
+            </p>
           </div>
         </div>
 
-        <!-- Body -->
-        @if($slots.default)
-          <div class="{{ contentClassName }}">
-            <slot />
-          </div>
-        @endif
-
-        @if($slots.footer)
-          <div class="flex items-center justify-end px-6 py-4 border-neutral-200 border-t dark:border-neutral-700">
-            <slot name="footer" />
-          </div>
-        @endif
+        <div class="flex flex-shrink-0 gap-2 items-center">
+          <slot name="header-trailing" />
+          <Button
+            :if="liveClosable() && liveShowCloseButton()"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            ariaLabel="Close modal"
+            @click="closeModal('button')"
+          >
+            <div
+              aria-hidden="true"
+              class="h-5 w-5 i-hugeicons-cancel-01"
+            ></div>
+          </Button>
+        </div>
       </div>
+
+      <!-- Body -->
+      @if($slots.default)
+        <div class="{{ contentClassName }}">
+          <slot />
+        </div>
+      @endif
+
+      @if($slots.footer)
+        <div class="flex items-center justify-end px-6 py-4 border-neutral-200 border-t dark:border-neutral-700">
+          <slot name="footer" />
+        </div>
+      @endif
     </div>
-  </dialog>
+  </div>
+</dialog>
 
 <style>
 /*

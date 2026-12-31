@@ -17,5 +17,9 @@ const { label = 'Cookie settings' } = defineProps<CookieSettingsProps>()
 </script>
 
 <template>
-  <button type="button" @click="openCookieSettings()" class="text-sm hover:underline">{{ label }}</button>
+  <button
+    type="button"
+    @click="openCookieSettings()"
+    class="text-sm hover:underline"
+  >{{ label }}</button>
 </template>

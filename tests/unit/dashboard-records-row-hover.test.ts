@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 /**
@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
  * Now the row names its hover colour once, opaque in both themes, and the row
  * and the cell both paint with it, each through a single variant.
  */
-const source = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
+const source = dashboardSource(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
 const row = source.match(/<tr :for="row in rows\(\)"[^>]* class="([^"]*)"/)![1]!.split(/\s+/)
 const sticky = source.match(/<td class="([^"]*\bsticky\b[^"]*)"[^>]*>\s*<ModelRecordActions/)![1]!.split(/\s+/)
 

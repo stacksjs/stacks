@@ -1,7 +1,13 @@
-<script component type="application/json">
+<script
+  component
+  type="application/json"
+>
 {"tag":"hq-support-ticket-status","shadowDOM":"open","properties":{"apiUrl":{"type":"string","default":""},"projectId":{"type":"string","default":""},"sessionToken":{"type":"string","attribute":false,"reflect":false},"ticketId":{"type":"string","default":""},"historyScope":{"type":"string","default":"personal","attribute":false,"reflect":false},"historyQuery":{"type":"string","default":"","attribute":false,"reflect":false},"historyStatus":{"type":"string","default":"","attribute":false,"reflect":false},"selectedId":{"type":"string","default":"","attribute":false,"reflect":false},"ticket":{"type":"object","attribute":false,"reflect":false},"tickets":{"type":"array","attribute":false,"reflect":false},"nextCursor":{"type":"string","default":"","attribute":false,"reflect":false},"notice":{"type":"string","attribute":false,"reflect":false},"pending":{"type":"boolean","attribute":false,"reflect":false},"historyLoaded":{"type":"boolean","attribute":false,"reflect":false},"followUpDraft":{"type":"string","default":"","attribute":false,"reflect":false}},"events":{"loaded":{},"open-conversation":{},"error":{}}}
 </script>
+
 <script client>
+import { escapeHtml } from '@stacksjs/stx/jsx-runtime'
+
 interface CustomerTicket extends Record<string, unknown> {
   id?: string | number
   title?: string
@@ -252,58 +258,145 @@ function onDisconnect() {
   this.clear()
 }
 </script>
+
 <template>
-  <section aria-label="Support tickets" :aria-busy="this.pending">
+  <section
+    aria-label="Support tickets"
+    :aria-busy="this.pending"
+  >
     @if(this.ticketId || this.selectedId)
-      @if(this.selectedId)<button type="button" @click="backToTickets">Back to tickets</button>@endif
-      <h2 id="ticket-title" tabindex="-1">{{ this.ticket.title || 'Support ticket' }}</h2>
+      @if(this.selectedId)<button
+        type="button"
+        @click="backToTickets"
+      >Back to tickets</button>@endif
+      <h2
+        id="ticket-title"
+        tabindex="-1"
+      >{{ this.ticket.title || 'Support ticket' }}</h2>
       @if(this.ticket.id)
         <small>Ticket {{ this.ticket.id }}</small>
         <p>Status <strong>{{ this.stateLabel(this.ticket.state || this.ticket.status) }}</strong></p>
         @if(this.ticket.description)<p class="description">{{ this.ticket.description }}</p>@endif
         @if(this.ticket.shared)
-          <form class="history-search" @submit.prevent="submitFollowUp">
-            <label>Ask about this ticket<textarea name="follow-up" required maxlength="20000" rows="3" @input="editFollowUp">{{ this.followUpDraft }}</textarea></label>
-            <button type="submit" :disabled="this.pending">Send follow-up</button>
+          <form
+            class="history-search"
+            @submit.prevent="submitFollowUp"
+          >
+            <label>Ask about this ticket<textarea
+                name="follow-up"
+                required
+                maxlength="20000"
+                rows="3"
+                @input="editFollowUp"
+              >{!! escapeHtml(this.followUpDraft) !!}</textarea>
+            </label>
+            <button
+              type="submit"
+              :disabled="this.pending"
+            >Send follow-up</button>
           </form>
         @endif
-        @if(this.ticket.conversation_id)<button type="button" @click="openConversation">Open conversation</button>@endif
+        @if(this.ticket.conversation_id)<button
+          type="button"
+          @click="openConversation"
+        >Open conversation</button>@endif
       @endif
-      <button type="button" @click="refresh" :disabled="this.pending">Refresh status</button>
+      <button
+        type="button"
+        @click="refresh"
+        :disabled="this.pending"
+      >Refresh status</button>
     @else
       <h2>Support tickets</h2>
-      <div class="history-filters" role="group" aria-label="Ticket visibility">
-        <button type="button" aria-pressed="{{ this.historyScope === 'personal' }}" @click="this.switchHistoryScope('personal')">Your tickets</button>
-        <button type="button" aria-pressed="{{ this.historyScope === 'shared' }}" @click="this.switchHistoryScope('shared')">Shared with you</button>
+      <div
+        class="history-filters"
+        role="group"
+        aria-label="Ticket visibility"
+      >
+        <button
+          type="button"
+          aria-pressed="{{ this.historyScope === 'personal' }}"
+          @click="this.switchHistoryScope('personal')"
+        >Your tickets</button>
+        <button
+          type="button"
+          aria-pressed="{{ this.historyScope === 'shared' }}"
+          @click="this.switchHistoryScope('shared')"
+        >Shared with you</button>
       </div>
       @if(this.historyScope === 'shared')
-        <form class="history-search" @submit.prevent="filterSharedHistory">
-          <label>Search shared tickets<input type="search" name="q" maxlength="120" value="{{ this.historyQuery }}"></label>
+        <form
+          class="history-search"
+          @submit.prevent="filterSharedHistory"
+        >
+          <label>Search shared tickets<input
+              type="search"
+              name="q"
+              maxlength="120"
+              value="{{ this.historyQuery }}"
+            >
+          </label>
           <label>Ticket status
             <select name="status">
-              @if(!this.historyStatus)<option value="" selected>All statuses</option>@else<option value="">All statuses</option>@endif
-              @if(this.historyStatus === 'open')<option value="open" selected>Open</option>@else<option value="open">Open</option>@endif
-              @if(this.historyStatus === 'pending')<option value="pending" selected>Pending</option>@else<option value="pending">Pending</option>@endif
-              @if(this.historyStatus === 'resolved')<option value="resolved" selected>Resolved</option>@else<option value="resolved">Resolved</option>@endif
+              @if(!this.historyStatus)<option
+                value=""
+                selected
+              >All statuses</option>@else<option value="">All statuses</option>@endif
+              @if(this.historyStatus === 'open')<option
+                value="open"
+                selected
+              >Open</option>@else<option value="open">Open</option>@endif
+              @if(this.historyStatus === 'pending')<option
+                value="pending"
+                selected
+              >Pending</option>@else<option value="pending">Pending</option>@endif
+              @if(this.historyStatus === 'resolved')<option
+                value="resolved"
+                selected
+              >Resolved</option>@else<option value="resolved">Resolved</option>@endif
             </select>
           </label>
-          <button type="submit" :disabled="this.pending">Filter tickets</button>
+          <button
+            type="submit"
+            :disabled="this.pending"
+          >Filter tickets</button>
         </form>
       @endif
       @if(this.historyLoaded && !this.tickets.length)<p>{{ this.historyScope === 'shared' ? 'No shared tickets match this view.' : 'You have no support tickets yet.' }}</p>@endif
       @if(this.tickets.length)
         <ul>
           @foreach(this.tickets as item)
-            <li><button type="button" class="ticket" id="ticket-row-{{ item.id }}" @click="this.showTicket(item.id)"><span>{{ item.title }}</span><small>{{ this.stateLabel(item.state || item.status) }}</small></button></li>
-          @endforeach
-        </ul>
-      @endif
-      @if(this.nextCursor)<button id="ticket-more" type="button" @click="loadMore" :disabled="this.pending">Load older tickets</button>@endif
-      <button type="button" @click="refresh" :disabled="this.pending">{{ this.historyLoaded ? 'Refresh tickets' : 'Load tickets' }}</button>
+            <li>
+              <button
+                type="button"
+                class="ticket"
+                id="ticket-row-{{ item.id }}"
+                @click="this.showTicket(item.id)"
+              ><span>{{ item.title }}</span>
+              <small>{{ this.stateLabel(item.state || item.status) }}</small></button>
+          </li>
+        @endforeach
+      </ul>
     @endif
-    <p role="status" aria-live="polite">{{ this.notice || (this.pending ? 'Loading tickets…' : '') }}</p>
-  </section>
+    @if(this.nextCursor)<button
+      id="ticket-more"
+      type="button"
+      @click="loadMore"
+      :disabled="this.pending"
+    >Load older tickets</button>@endif
+    <button
+      type="button"
+      @click="refresh"
+      :disabled="this.pending"
+    >{{ this.historyLoaded ? 'Refresh tickets' : 'Load tickets' }}</button>
+  @endif
+  <p
+    role="status"
+    aria-live="polite"
+  >{{ this.notice || (this.pending ? 'Loading tickets…' : '') }}</p>
+</section>
 </template>
+
 <style>
 :host{display:block;font:14px Geist,system-ui,sans-serif;color:#20332f}
 section{padding:22px;border:1px solid #dce5e1;border-radius:12px}

@@ -87,16 +87,41 @@ onMount(() => {
 })
 </script>
 
-<div class="mx-auto px-4 py-6 sm:px-8 sm:py-8 max-w-6xl dashboard-overview" data-dashboard-overview-page data-dashboard-pages-home>
-  <div data-dashboard-hero class="flex flex-wrap gap-3 items-start justify-between mb-6">
-    <PageHeader title="Dashboard" description="The latest from your site" />
-    <Button type="button" variant="secondary" size="sm" :loading="isLoading()" @click="loadAll">
+<div
+  class="mx-auto px-4 py-6 sm:px-8 sm:py-8 max-w-6xl dashboard-overview"
+  data-dashboard-overview-page
+  data-dashboard-pages-home
+>
+  <div
+    data-dashboard-hero
+    class="flex flex-wrap gap-3 items-start justify-between mb-6"
+  >
+    <PageHeader
+      title="Dashboard"
+      description="The latest from your site"
+    />
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      :loading="isLoading()"
+      @click="loadAll"
+    >
       Refresh
     </Button>
   </div>
 
-  <section :if="visibleModels().length > 0" data-dashboard-metrics aria-labelledby="application-overview" class="mb-5 p-3 sm:p-4 overview-panel">
-    <h2 data-dashboard-ink id="application-overview" class="mb-3 font-semibold text-base text-neutral-900 dark:text-white">Overview</h2>
+  <section
+    :if="visibleModels().length > 0"
+    data-dashboard-metrics
+    aria-labelledby="application-overview"
+    class="mb-5 p-3 sm:p-4 overview-panel"
+  >
+    <h2
+      data-dashboard-ink
+      id="application-overview"
+      class="mb-3 font-semibold text-base text-neutral-900 dark:text-white"
+    >Overview</h2>
     <div class="overview-metrics">
       <StatsCard
         :for="model in visibleModels()"
@@ -119,7 +144,11 @@ onMount(() => {
       class="min-w-0 bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5"
     >
       <header class="flex gap-3 items-center justify-between p-5 border-b border-neutral-200/60 dark:border-white/5">
-        <h2 data-dashboard-ink class="font-semibold text-[14px] text-neutral-900 tracking-tight dark:text-white" :text="model.label"></h2>
+        <h2
+          data-dashboard-ink
+          class="font-semibold text-[14px] text-neutral-900 tracking-tight dark:text-white"
+          :text="model.label"
+        ></h2>
         <a
           data-stx-link
           :href="model.href"
@@ -129,37 +158,97 @@ onMount(() => {
         >View all</a>
       </header>
 
-      <div :if="failures()[model.slug]" role="alert" class="px-5 py-4 text-red-700 text-sm dark:text-red-300">
+      <div
+        :if="failures()[model.slug]"
+        role="alert"
+        class="px-5 py-4 text-red-700 text-sm dark:text-red-300"
+      >
         <p :text="failures()[model.slug]"></p>
-        <button type="button" class="mt-2 underline" @click="load(model.slug)">Try again</button>
+        <button
+          type="button"
+          class="mt-2 underline"
+          @click="load(model.slug)"
+        >Try again</button>
       </div>
-      <div :if="!failures()[model.slug] && !overviews()[model.slug]" role="status" data-dashboard-skeleton class="px-5 py-5 space-y-5">
-        <span class="sr-only" :text="'Loading ' + model.label"></span>
-        <span aria-hidden="true" data-dashboard-bone class="block h-3.5 w-2/3"></span>
-        <span aria-hidden="true" data-dashboard-bone class="block h-3.5 w-1/2"></span>
-        <span aria-hidden="true" data-dashboard-bone class="block h-3.5 w-3/5"></span>
+      <div
+        :if="!failures()[model.slug] && !overviews()[model.slug]"
+        role="status"
+        data-dashboard-skeleton
+        class="px-5 py-5 space-y-5"
+      >
+        <span
+          class="sr-only"
+          :text="'Loading ' + model.label"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-2/3"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-1/2"
+        ></span>
+        <span
+          aria-hidden="true"
+          data-dashboard-bone
+          class="block h-3.5 w-3/5"
+        ></span>
       </div>
-      <div :if="!failures()[model.slug] && overviews()[model.slug]?.latest.length === 0" class="py-12 text-center">
-        <span aria-hidden="true" class="inline-block h-7 w-7 text-neutral-300 dark:text-neutral-600" :class="model.icon"></span>
-        <p data-dashboard-muted class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Nothing here yet.</p>
+      <div
+        :if="!failures()[model.slug] && overviews()[model.slug]?.latest.length === 0"
+        class="py-12 text-center"
+      >
+        <span
+          aria-hidden="true"
+          class="inline-block h-7 w-7 text-neutral-300 dark:text-neutral-600"
+          :class="model.icon"
+        ></span>
+        <p
+          data-dashboard-muted
+          class="mt-2 text-neutral-500 text-sm dark:text-neutral-400"
+        >Nothing here yet.</p>
       </div>
-      <ul :if="!failures()[model.slug] && overviews()[model.slug]?.latest.length" class="divide-neutral-100 divide-y dark:divide-white/5">
-        <li :for="record in overviews()[model.slug]?.latest ?? []" :key="record.id">
+      <ul
+        :if="!failures()[model.slug] && overviews()[model.slug]?.latest.length"
+        class="divide-neutral-100 divide-y dark:divide-white/5"
+      >
+        <li
+          :for="record in overviews()[model.slug]?.latest ?? []"
+          :key="record.id"
+        >
           <a
             data-stx-link
             :href="record.href"
             class="flex gap-4 items-center px-5 py-3.5 no-underline hover:bg-black/[0.03] dark:hover:bg-white/5"
           >
-            <span aria-hidden="true" class="flex shrink-0 items-center justify-center h-8 w-8 text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-              <span class="h-4 w-4" :class="model.icon"></span>
+            <span
+              aria-hidden="true"
+              class="flex items-center justify-center shrink-0 h-8 w-8 text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30 rounded-lg"
+            >
+              <span
+                class="h-4 w-4"
+                :class="model.icon"
+              ></span>
             </span>
-            <span data-dashboard-ink class="flex-1 min-w-0 font-medium text-neutral-900 text-sm truncate dark:text-white" :text="record.title"></span>
-            <span data-dashboard-muted class="shrink-0 text-neutral-500 text-xs dark:text-neutral-400" :text="day(record.createdAt)"></span>
+            <span
+              data-dashboard-ink
+              class="flex-1 min-w-0 font-medium text-neutral-900 text-sm truncate dark:text-white"
+              :text="record.title"
+            ></span>
+            <span
+              data-dashboard-muted
+              class="shrink-0 text-neutral-500 text-xs dark:text-neutral-400"
+              :text="day(record.createdAt)"
+            ></span>
           </a>
         </li>
       </ul>
     </section>
   </div>
 
-  <div class="mt-5"><QuickLinks :links="pageLinks()" /></div>
+  <div class="mt-5">
+    <QuickLinks :links="pageLinks()" />
+  </div>
 </div>

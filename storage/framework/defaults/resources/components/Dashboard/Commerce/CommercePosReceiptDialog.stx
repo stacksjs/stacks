@@ -48,20 +48,51 @@ function formatDate(value: string): string {
 >
   <template #header-leading>
     <div class="flex flex-shrink-0 items-center justify-center h-11 w-11 text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 rounded-full">
-      <span aria-hidden="true" class="h-6 w-6 i-hugeicons-checkmark-circle-02"></span>
+      <span
+        aria-hidden="true"
+        class="h-6 w-6 i-hugeicons-checkmark-circle-02"
+      ></span>
     </div>
   </template>
 
-  <p :if="receipt()?.referenceNumber" class="font-mono text-gray-500 text-xs dark:text-neutral-500">{{ receipt()?.referenceNumber }}</p>
+  <p
+    :if="receipt()?.referenceNumber"
+    class="font-mono text-gray-500 text-xs dark:text-neutral-500"
+  >{{ receipt()?.referenceNumber }}</p>
 
   <ul class="mt-5 divide-gray-100 divide-y dark:divide-neutral-700">
-    <li :for="line in (receipt()?.lines || [])" :key="line.productId" class="py-3"><div class="flex gap-3 items-start justify-between"><div><p class="font-medium text-gray-900 text-sm dark:text-white">{{ line.quantity }} × {{ line.name }}</p><p :if="line.specialInstructions" class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ line.specialInstructions }}</p></div><p class="font-medium text-gray-700 text-sm whitespace-nowrap dark:text-neutral-200">{{ formatMoney(line.lineTotal) }}</p></div></li>
+    <li
+      :for="line in (receipt()?.lines || [])"
+      :key="line.productId"
+      class="py-3"
+    >
+      <div class="flex gap-3 items-start justify-between">
+        <div>
+          <p class="font-medium text-gray-900 text-sm dark:text-white">{{ line.quantity }} × {{ line.name }}</p>
+          <p
+            :if="line.specialInstructions"
+            class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+          >{{ line.specialInstructions }}</p>
+        </div>
+        <p class="font-medium text-gray-700 text-sm whitespace-nowrap dark:text-neutral-200">{{ formatMoney(line.lineTotal) }}</p>
+      </div>
+    </li>
   </ul>
 
   <dl class="mt-4 p-4 space-y-2 bg-gray-50 dark:bg-neutral-900/60 rounded-lg">
-    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Subtotal</dt><dd>{{ formatMoney(receipt()?.subtotal || 0) }}</dd></div>
-    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400"><dt>Tax<span :if="receipt()?.taxRate"> ({{ receipt()?.taxRate }}%)</span></dt><dd>{{ formatMoney(receipt()?.taxAmount || 0) }}</dd></div>
-    <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700"><dt>Cash paid</dt><dd>{{ formatMoney(receipt()?.totalAmount || 0) }}</dd></div>
+    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+      <dt>Subtotal</dt>
+      <dd>{{ formatMoney(receipt()?.subtotal || 0) }}</dd>
+    </div>
+    <div class="flex items-center justify-between text-gray-500 text-sm dark:text-neutral-400">
+      <dt>Tax<span :if="receipt()?.taxRate"> ({{ receipt()?.taxRate }}%)</span>
+      </dt>
+      <dd>{{ formatMoney(receipt()?.taxAmount || 0) }}</dd>
+    </div>
+    <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700">
+      <dt>Cash paid</dt>
+      <dd>{{ formatMoney(receipt()?.totalAmount || 0) }}</dd>
+    </div>
   </dl>
 
   <template #footer>

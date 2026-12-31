@@ -40,7 +40,11 @@ function toggle(): void {
 }
 </script>
 
-<nav class="flex overflow-hidden flex-col gap-y-2" :aria-label="label() || 'Dropdown navigation'" @keydown.escape="handleEscape($event)">
+<nav
+  class="flex overflow-hidden flex-col gap-y-2"
+  :aria-label="label() || 'Dropdown navigation'"
+  @keydown.escape="handleEscape($event)"
+>
   <button
     ref="dropdownNavTrigger"
     type="button"
@@ -54,12 +58,26 @@ function toggle(): void {
       {{ label() }}
     </span>
 
-    <span aria-hidden="true" :class="isOpen() ? 'h-4 w-4 i-hugeicons-minus-sign' : 'h-4 w-4 i-hugeicons-arrow-down-01'"></span>
+    <span
+      aria-hidden="true"
+      :class="isOpen() ? 'h-4 w-4 i-hugeicons-minus-sign' : 'h-4 w-4 i-hugeicons-arrow-down-01'"
+    ></span>
   </button>
 
-  <ul :if="isOpen()" :id="listId" class="space-y-1">
-    <li :for="element in elements()" :key="element.to">
-      <StxLink :to="element.to" class="block px-2 py-1.5 text-neutral-600 text-sm dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-md" @click="setOpen(false)">
+  <ul
+    :if="isOpen()"
+    :id="listId"
+    class="space-y-1"
+  >
+    <li
+      :for="element in elements()"
+      :key="element.to"
+    >
+      <StxLink
+        :to="element.to"
+        class="block px-2 py-1.5 text-neutral-600 text-sm dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-md"
+        @click="setOpen(false)"
+      >
         {{ element.label }}
       </StxLink>
     </li>

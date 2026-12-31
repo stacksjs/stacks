@@ -373,227 +373,370 @@
 </script>
 
 <template>
-<div class="mx-auto px-6 py-6 max-w-full">
-  <div :if="!canView" class="mx-auto px-5 py-8 max-w-2xl text-center bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
-    <p class="text-sm text-zinc-600 dark:text-zinc-400">Kanban boards require the dev role.</p>
-  </div>
-
-  <div :if="canView">
-    <StxLink to="/kanban" prefetch class="inline-flex gap-1 items-center mb-4 no-underline text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
-      <span aria-hidden="true" class="h-3 w-3 i-hugeicons-arrow-left-02"></span>
-      All boards
-    </StxLink>
-
-    <!-- Invalid board ID -->
-    <div :if="invalidBoard()" role="alert" data-dashboard-card="default" class="px-5 py-8 text-center bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800">
-      <p class="font-medium text-sm text-zinc-900 dark:text-zinc-100">Invalid board ID</p>
-      <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">This URL does not refer to a valid numeric Kanban board.</p>
-      <div class="mt-4">
-        <Button tag="a" href="/kanban" variant="secondary" size="sm">Back to boards</Button>
-      </div>
+  <div class="mx-auto px-6 py-6 max-w-full">
+    <div
+      :if="!canView"
+      class="mx-auto px-5 py-8 max-w-2xl text-center bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800"
+    >
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">Kanban boards require the dev role.</p>
     </div>
 
-    <!-- Loading -->
-    <div :if="!invalidBoard() && loading" role="status" class="flex overflow-x-hidden gap-3 pb-4 min-h-[60vh]">
-      <span class="sr-only">Loading board</span>
-      <div :for="column in [0, 1, 2]" :key="column" aria-hidden="true" data-dashboard-skeleton data-dashboard-card="default" class="flex flex-col flex-shrink-0 w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800">
-        <div class="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-900">
-          <span data-dashboard-bone class="h-3.5" :style="'width: ' + (36 + column * 14) + '%'"></span>
+    <div :if="canView">
+      <StxLink
+        to="/kanban"
+        prefetch
+        class="inline-flex gap-1 items-center mb-4 no-underline text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+      >
+        <span
+          aria-hidden="true"
+          class="h-3 w-3 i-hugeicons-arrow-left-02"
+        ></span>
+        All boards
+      </StxLink>
+
+      <!-- Invalid board ID -->
+      <div
+        :if="invalidBoard()"
+        role="alert"
+        data-dashboard-card="default"
+        class="px-5 py-8 text-center bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800"
+      >
+        <p class="font-medium text-sm text-zinc-900 dark:text-zinc-100">Invalid board ID</p>
+        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">This URL does not refer to a valid numeric Kanban board.</p>
+        <div class="mt-4">
+          <Button
+            tag="a"
+            href="/kanban"
+            variant="secondary"
+            size="sm"
+          >Back to boards</Button>
         </div>
-        <div class="flex flex-col gap-2 p-2">
-          <div :for="card in [0, 1, 2]" :key="card" class="p-3 border border-zinc-100 rounded-md dark:border-zinc-900">
-            <span data-dashboard-bone class="h-3" :style="'width: ' + (50 + ((card + column) % 3) * 15) + '%'"></span>
-            <span data-dashboard-bone class="mt-2 h-3 w-1/3"></span>
+      </div>
+
+      <!-- Loading -->
+      <div
+        :if="!invalidBoard() && loading"
+        role="status"
+        class="flex overflow-x-hidden gap-3 pb-4 min-h-[60vh]"
+      >
+        <span class="sr-only">Loading board</span>
+        <div
+          :for="column in [0, 1, 2]"
+          :key="column"
+          aria-hidden="true"
+          data-dashboard-skeleton
+          data-dashboard-card="default"
+          class="flex flex-col flex-shrink-0 w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800"
+        >
+          <div class="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-900">
+            <span
+              data-dashboard-bone
+              class="h-3.5"
+              :style="'width: ' + (36 + column * 14) + '%'"
+            ></span>
+          </div>
+          <div class="flex flex-col gap-2 p-2">
+            <div
+              :for="card in [0, 1, 2]"
+              :key="card"
+              class="p-3 border border-zinc-100 rounded-md dark:border-zinc-900"
+            >
+              <span
+                data-dashboard-bone
+                class="h-3"
+                :style="'width: ' + (50 + ((card + column) % 3) * 15) + '%'"
+              ></span>
+              <span
+                data-dashboard-bone
+                class="mt-2 h-3 w-1/3"
+              ></span>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Error -->
-    <div :if="!invalidBoard() && error && !loading" role="alert" class="flex flex-wrap gap-3 items-center justify-between px-5 py-4 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
-      <div>
-        <p class="font-medium text-red-700 text-sm dark:text-red-300">Board operation failed</p>
-        <p class="mt-1 text-red-600 text-xs dark:text-red-400" :text="error"></p>
-      </div>
-      <Button :if="id !== null" variant="secondary" size="sm" @click="id !== null && kanban.loadBoard(id)">Retry</Button>
-    </div>
-
-    <!-- Loaded -->
-    <div :if="board && !loading">
-      <header data-dashboard-page-heading class="flex items-start justify-between mb-6">
+      <!-- Error -->
+      <div
+        :if="!invalidBoard() && error && !loading"
+        role="alert"
+        class="flex flex-wrap gap-3 items-center justify-between px-5 py-4 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40"
+      >
         <div>
-          <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100" :text="board.name"></h1>
-          <p :if="board.description" class="mt-1 text-sm text-zinc-500" :text="board.description"></p>
-          <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <span :text="columns.length + ' columns'"></span>
-            <span> · </span>
-            <span :text="totalCards() + ' cards'"></span>
-          </p>
+          <p class="font-medium text-red-700 text-sm dark:text-red-300">Board operation failed</p>
+          <p
+            class="mt-1 text-red-600 text-xs dark:text-red-400"
+            :text="error"
+          ></p>
         </div>
-      </header>
+        <Button
+          :if="id !== null"
+          variant="secondary"
+          size="sm"
+          @click="id !== null && kanban.loadBoard(id)"
+        >Retry</Button>
+      </div>
 
-      <!-- The board itself. Horizontal scroll for wide boards;
-          each column is a vertical card stack. -->
-      <div data-kanban-root class="flex overflow-x-auto gap-3 pb-4 min-h-[60vh]">
-        <div 
-          :for="col in columns"
-          :key="col.id"
-          :data-column-id="col.id"
-          @dragover.prevent="previewColumnDrop(col.id, $event)"
-          @drop.prevent="dropOnColumn(col.id)"
-          data-dashboard-card="default" class="flex flex-col flex-shrink-0 max-h-[calc(100vh-220px)] w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800"
-          :class="columnDragClass(col.id)"
+      <!-- Loaded -->
+      <div :if="board && !loading">
+        <header
+          data-dashboard-page-heading
+          class="flex items-start justify-between mb-6"
         >
-          <!-- Column header -->
+          <div>
+            <h1
+              class="font-bold text-2xl text-zinc-900 dark:text-zinc-100"
+              :text="board.name"
+            ></h1>
+            <p
+              :if="board.description"
+              class="mt-1 text-sm text-zinc-500"
+              :text="board.description"
+            ></p>
+            <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span :text="columns.length + ' columns'"></span>
+              <span> · </span>
+              <span :text="totalCards() + ' cards'"></span>
+            </p>
+          </div>
+        </header>
+
+        <!-- The board itself. Horizontal scroll for wide boards;
+          each column is a vertical card stack. -->
+        <div
+          data-kanban-root
+          class="flex overflow-x-auto gap-3 pb-4 min-h-[60vh]"
+        >
           <div
-            draggable="true"
-            @dragstart.stop="beginColumnDrag(col.id, $event)"
-            @dragend="finishDrag"
-            :class="`px-3 py-2 border-b border-zinc-100 dark:border-zinc-900 cursor-grab active:cursor-grabbing ${columnAccentClass(col.color)}`"
+            :for="col in columns"
+            :key="col.id"
+            :data-column-id="col.id"
+            @dragover.prevent="previewColumnDrop(col.id, $event)"
+            @drop.prevent="dropOnColumn(col.id)"
+            data-dashboard-card="default"
+            class="flex flex-col flex-shrink-0 max-h-[calc(100vh-220px)] w-72 bg-white dark:bg-zinc-950 border border-zinc-200 rounded-lg dark:border-zinc-800"
+            :class="columnDragClass(col.id)"
           >
-            <div class="flex gap-2 items-center justify-between">
-              <p class="font-medium text-sm text-zinc-700 truncate dark:text-zinc-200" :text="col.name"></p>
-              <div class="flex gap-1 items-center">
-                <span class="font-mono text-xs text-zinc-500" :text="col.cards.length"></span>
-                <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete column ' + col.name" @click="requestDelete('column', col.id, col.cards.length > 0)">
-                  <span aria-hidden="true" class="block h-3 w-3 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
-                </Button>
+            <!-- Column header -->
+            <div
+              draggable="true"
+              @dragstart.stop="beginColumnDrag(col.id, $event)"
+              @dragend="finishDrag"
+              :class="`px-3 py-2 border-b border-zinc-100 dark:border-zinc-900 cursor-grab active:cursor-grabbing ${columnAccentClass(col.color)}`"
+            >
+              <div class="flex gap-2 items-center justify-between">
+                <p
+                  class="font-medium text-sm text-zinc-700 truncate dark:text-zinc-200"
+                  :text="col.name"
+                ></p>
+                <div class="flex gap-1 items-center">
+                  <span
+                    class="font-mono text-xs text-zinc-500"
+                    :text="col.cards.length"
+                  ></span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    :ariaLabel="'Delete column ' + col.name"
+                    @click="requestDelete('column', col.id, col.cards.length > 0)"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="block h-3 w-3 text-red-600 dark:text-red-400 i-hugeicons-delete-02"
+                    ></span>
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <!-- Cards (scrollable) -->
-          <div class="overflow-y-auto flex-1 p-2 space-y-1" style="min-height: 40px">
+            <!-- Cards (scrollable) -->
             <div
-              :for="card in col.cards"
-              :key="card.id"
-              :data-card-id="card.id"
-              :data-card-column-id="col.id"
-              draggable="true"
-              @dragstart.stop="beginCardDrag(card.id, col.id, $event)"
-              @dragend="finishDrag"
-              @dragover.prevent.stop="previewCardDrop(col.id, card.id, $event)"
-              @drop.prevent.stop="dropCard(col.id, card.id, $event)"
-              class="relative bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded dark:border-zinc-800 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-grab group"
-              :class="cardDragClass(card.id, col.id)"
+              class="overflow-y-auto flex-1 p-2 space-y-1"
+              style="min-height: 40px"
             >
-              <button type="button" class="block pr-8 px-3 py-2 w-full text-left" :aria-label="'Open ' + card.title" @click="openDetail(card.id)">
-                <!-- Label chips strip -->
-                <span :if="card.labels && card.labels.length > 0" class="flex flex-wrap gap-1 mb-1">
+              <div
+                :for="card in col.cards"
+                :key="card.id"
+                :data-card-id="card.id"
+                :data-card-column-id="col.id"
+                draggable="true"
+                @dragstart.stop="beginCardDrag(card.id, col.id, $event)"
+                @dragend="finishDrag"
+                @dragover.prevent.stop="previewCardDrop(col.id, card.id, $event)"
+                @drop.prevent.stop="dropCard(col.id, card.id, $event)"
+                class="relative bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded dark:border-zinc-800 hover:border-blue-300 dark:hover:border-blue-700 transition-colors cursor-grab group"
+                :class="cardDragClass(card.id, col.id)"
+              >
+                <button
+                  type="button"
+                  class="block pr-8 px-3 py-2 w-full text-left"
+                  :aria-label="'Open ' + card.title"
+                  @click="openDetail(card.id)"
+                >
+                  <!-- Label chips strip -->
                   <span
-                    :for="lbl in card.labels"
-                    :key="lbl.id"
-                    :class="`px-1.5 py-0.5 text-[11px] font-medium rounded ${labelChipClass(lbl.color)}`"
-                    :text="lbl.name"
-                  ></span>
-                </span>
-
-                <span class="block leading-snug text-xs text-zinc-800 dark:text-zinc-200" :text="card.title"></span>
-
-                <!-- Footer: due date + assignee avatars -->
-                <span :if="card.dueDate || (card.assignees && card.assignees.length > 0)" class="flex gap-2 items-center justify-between mt-1.5 pt-1.5 border-t border-zinc-200/50 dark:border-zinc-800/50">
-                  <span :if="card.dueDate" class="flex gap-1 items-center text-[11px] text-zinc-500">
-                    <span aria-hidden="true" class="h-2.5 w-2.5 i-hugeicons-calendar-03"></span>
-                    <span :text="formatDueDate(card.dueDate)"></span>
-                  </span>
-                  <span :if="!card.dueDate"></span>
-                  <span :if="card.assignees && card.assignees.length > 0" class="flex -space-x-1">
+                    :if="card.labels && card.labels.length > 0"
+                    class="flex flex-wrap gap-1 mb-1"
+                  >
                     <span
-                      :for="asg in card.assignees"
-                      :key="asg.userId"
-                      class="inline-flex items-center justify-center h-5 w-5 font-medium text-[11px] text-white bg-blue-500 ring-1 ring-white rounded-full dark:ring-zinc-950"
-                      :title="asg.name || asg.email || 'Assignee'"
-                      :text="initialsOf(asg.name, asg.email)"
+                      :for="lbl in card.labels"
+                      :key="lbl.id"
+                      :class="`px-1.5 py-0.5 text-[11px] font-medium rounded ${labelChipClass(lbl.color)}`"
+                      :text="lbl.name"
                     ></span>
                   </span>
+
+                  <span
+                    class="block leading-snug text-xs text-zinc-800 dark:text-zinc-200"
+                    :text="card.title"
+                  ></span>
+
+                  <!-- Footer: due date + assignee avatars -->
+                  <span
+                    :if="card.dueDate || (card.assignees && card.assignees.length > 0)"
+                    class="flex gap-2 items-center justify-between mt-1.5 pt-1.5 border-t border-zinc-200/50 dark:border-zinc-800/50"
+                  >
+                    <span
+                      :if="card.dueDate"
+                      class="flex gap-1 items-center text-[11px] text-zinc-500"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="h-2.5 w-2.5 i-hugeicons-calendar-03"
+                      ></span>
+                      <span :text="formatDueDate(card.dueDate)"></span>
+                    </span>
+                    <span :if="!card.dueDate"></span>
+                    <span
+                      :if="card.assignees && card.assignees.length > 0"
+                      class="flex -space-x-1"
+                    >
+                      <span
+                        :for="asg in card.assignees"
+                        :key="asg.userId"
+                        class="inline-flex items-center justify-center h-5 w-5 font-medium text-[11px] text-white bg-blue-500 ring-1 ring-white rounded-full dark:ring-zinc-950"
+                        :title="asg.name || asg.email || 'Assignee'"
+                        :text="initialsOf(asg.name, asg.email)"
+                      ></span>
+                    </span>
+                  </span>
+                </button>
+                <span class="absolute right-1.5 top-1.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    :ariaLabel="'Delete ' + card.title"
+                    @click="requestDelete('card', card.id)"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="block h-3 w-3 text-red-600 dark:text-red-400 i-hugeicons-cancel-01"
+                    ></span>
+                  </Button>
                 </span>
-              </button>
-              <span class="absolute right-1.5 top-1.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity">
-                <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete ' + card.title" @click="requestDelete('card', card.id)">
-                  <span aria-hidden="true" class="block h-3 w-3 text-red-600 dark:text-red-400 i-hugeicons-cancel-01"></span>
-                </Button>
-              </span>
+              </div>
+            </div>
+
+            <!-- Add card composer -->
+            <div class="p-2 border-t border-zinc-100 dark:border-zinc-900">
+              <div
+                :if="isComposingFor(col.id)"
+                class="space-y-2"
+              >
+                <textarea
+                  x-model="draftCardTitle"
+                  :aria-label="'New card title in ' + col.name"
+                  @keydown.enter.prevent="submitCard(col.id)"
+                  @keydown.escape="closeCardComposer()"
+                  placeholder="Card title…"
+                  rows="2"
+                  class="px-2 py-1 w-full text-xs text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none resize-none"
+                ></textarea>
+                <div class="flex gap-1">
+                  <Button
+                    size="xs"
+                    @click="submitCard(col.id)"
+                  >
+                    Add
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    @click="closeCardComposer()"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+              <Button
+                :if="!isComposingFor(col.id)"
+                variant="ghost"
+                size="sm"
+                fullWidth
+                @click="openCardComposer(col.id)"
+              >
+                + Add card
+              </Button>
             </div>
           </div>
 
-          <!-- Add card composer -->
-          <div class="p-2 border-t border-zinc-100 dark:border-zinc-900">
-            <div :if="isComposingFor(col.id)" class="space-y-2">
-              <textarea
-                x-model="draftCardTitle"
-                :aria-label="'New card title in ' + col.name"
-                @keydown.enter.prevent="submitCard(col.id)"
-                @keydown.escape="closeCardComposer()"
-                placeholder="Card title…"
-                rows="2"
-                class="px-2 py-1 w-full text-xs text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none resize-none"
-              ></textarea>
+          <!-- Add column trailing slot -->
+          <div class="flex-shrink-0 w-72">
+            <div
+              :if="composingNewColumn()"
+              data-dashboard-card="default"
+              class="p-3 space-y-2 bg-white dark:bg-zinc-950 border border-zinc-300 rounded-lg dark:border-zinc-700"
+            >
+              <input
+                x-model="draftColumnName"
+                aria-label="New column name"
+                @keydown.enter="submitColumn()"
+                @keydown.escape="closeColumnComposer()"
+                placeholder="Column name…"
+                class="px-2 py-1 w-full text-sm text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none"
+                autofocus
+              />
               <div class="flex gap-1">
-                <Button size="xs" @click="submitCard(col.id)">
-                  Add
+                <Button
+                  size="xs"
+                  @click="submitColumn()"
+                >
+                  Add column
                 </Button>
-                <Button variant="ghost" size="xs" @click="closeCardComposer()">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  @click="closeColumnComposer()"
+                >
                   Cancel
                 </Button>
               </div>
             </div>
             <Button
-              :if="!isComposingFor(col.id)"
-              variant="ghost"
-              size="sm"
+              :if="!composingNewColumn()"
+              variant="outline"
               fullWidth
-              @click="openCardComposer(col.id)"
+              @click="openColumnComposer()"
             >
-              + Add card
+              + Add column
             </Button>
           </div>
         </div>
-
-        <!-- Add column trailing slot -->
-        <div class="flex-shrink-0 w-72">
-          <div :if="composingNewColumn()" data-dashboard-card="default" class="p-3 space-y-2 bg-white dark:bg-zinc-950 border border-zinc-300 rounded-lg dark:border-zinc-700">
-            <input
-              x-model="draftColumnName"
-              aria-label="New column name"
-              @keydown.enter="submitColumn()"
-              @keydown.escape="closeColumnComposer()"
-              placeholder="Column name…"
-              class="px-2 py-1 w-full text-sm text-zinc-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-zinc-300 rounded dark:border-zinc-700 focus:border-blue-500 focus:outline-none"
-              autofocus
-            />
-            <div class="flex gap-1">
-              <Button size="xs" @click="submitColumn()">
-                Add column
-              </Button>
-              <Button variant="ghost" size="xs" @click="closeColumnComposer()">
-                Cancel
-              </Button>
-            </div>
-          </div>
-          <Button
-            :if="!composingNewColumn()"
-            variant="outline"
-            fullWidth
-            @click="openColumnComposer()"
-          >
-            + Add column
-          </Button>
-        </div>
       </div>
     </div>
+
+    <KanbanCardDialog />
+
+    <ConfirmDialog
+      :isOpen="Boolean(pendingDelete())"
+      :title="deleteTitle()"
+      :description="deleteDescription()"
+      :busy="deleting()"
+      :error="error() || ''"
+      :confirmLabel="deleting() ? 'Deleting' : 'Delete'"
+      @close="closeDelete"
+      @confirm="confirmDelete"
+    />
   </div>
-
-  <KanbanCardDialog />
-
-  <ConfirmDialog
-    :isOpen="Boolean(pendingDelete())"
-    :title="deleteTitle()"
-    :description="deleteDescription()"
-    :busy="deleting()"
-    :error="error() || ''"
-    :confirmLabel="deleting() ? 'Deleting' : 'Delete'"
-    @close="closeDelete"
-    @confirm="confirmDelete"
-  />
-</div>
 </template>

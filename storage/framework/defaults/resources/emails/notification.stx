@@ -69,17 +69,29 @@ const inlineCodeStyle = "display:inline-block;padding:1px 6px;background-color:#
   @endif
 
   @if(headingParts.length > 0)
-    <EmailText size="heading">@foreach(headingParts as part)@if(part.code)<code class="email-inline-code" style="{{ inlineCodeStyle }}">{{ part.code }}</code>@else{{ part.text }}@endif@endforeach</EmailText>
-  @else
-    <EmailText size="heading">{{ subject }}</EmailText>
-  @endif
+    <EmailText size="heading">@foreach(headingParts as part)@if(part.code)<code
+        class="email-inline-code"
+        style="{{ inlineCodeStyle }}"
+      >{{ part.code }}</code>@else{{ part.text }}@endif@endforeach</EmailText>
+    @else
+      <EmailText size="heading">{{ subject }}</EmailText>
+    @endif
 
-  @foreach(paragraphs as parts)
-    <EmailText>@foreach(parts as part)@if(part.br)<br>@elseif(part.url)<a href="{{ part.url }}" style="color:{{ accentColor }};text-decoration:underline;word-break:break-all;">{{ part.url }}</a>@elseif(part.code)<code class="email-inline-code" style="{{ inlineCodeStyle }}">{{ part.code }}</code>@elseif(part.strong)<strong style="font-weight:600;">{{ part.strong }}</strong>@else{{ part.text }}@endif@endforeach</EmailText>
+    @foreach(paragraphs as parts)
+      <EmailText>@foreach(parts as part)@if(part.br)<br>@elseif(part.url)<a
+          href="{{ part.url }}"
+          style="color:{{ accentColor }};text-decoration:underline;word-break:break-all;"
+        >{{ part.url }}</a>@elseif(part.code)<code
+        class="email-inline-code"
+        style="{{ inlineCodeStyle }}"
+      >{{ part.code }}</code>@elseif(part.strong)<strong style="font-weight:600;">{{ part.strong }}</strong>@else{{ part.text }}@endif@endforeach</EmailText>
   @endforeach
 
   @if(codeBlock)
-    <EmailCodeBlock label="{{ codeLabel }}" tone="{{ codeTone }}">{{ codeBlock }}</EmailCodeBlock>
+    <EmailCodeBlock
+      label="{{ codeLabel }}"
+      tone="{{ codeTone }}"
+    >{{ codeBlock }}</EmailCodeBlock>
   @endif
 
   @if(details.length > 0)
@@ -87,24 +99,51 @@ const inlineCodeStyle = "display:inline-block;padding:1px 6px;background-color:#
   @endif
 
   @if(actionUrl)
-    <EmailButton href="{{ actionUrl }}" bg="{{ accentColor }}">{{ actionLabel }}</EmailButton>
+    <EmailButton
+      href="{{ actionUrl }}"
+      bg="{{ accentColor }}"
+    >{{ actionLabel }}</EmailButton>
   @endif
 
   @if(footerNote)
     <EmailDivider spacing="20px" />
-    <EmailText size="xs" spacing="0">{{ footerNote }}</EmailText>
+    <EmailText
+      size="xs"
+      spacing="0"
+    >{{ footerNote }}</EmailText>
   @endif
 
   <template #footer>
     <tr>
-      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
+      <td
+        class="email-card-footer"
+        style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;"
+      >
         @if(unsubscribeUrl)
-          <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">{{ unsubscribeNotice }}</p>
-          <p class="email-muted" style="margin:8px 0 0 0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"><a href="{{ unsubscribeUrl }}" style="color:#71717a;text-decoration:underline;">{{ unsubscribeLabel }}</a>@if(preferencesUrl) &middot; <a href="{{ preferencesUrl }}" style="color:#71717a;text-decoration:underline;">{{ preferencesLabel }}</a>@endif</p>
+          <p
+            class="email-muted"
+            style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"
+          >{{ unsubscribeNotice }}</p>
+          <p
+            class="email-muted"
+            style="margin:8px 0 0 0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"
+          ><a
+            href="{{ unsubscribeUrl }}"
+            style="color:#71717a;text-decoration:underline;"
+          >{{ unsubscribeLabel }}</a>@if(preferencesUrl) &middot; <a
+            href="{{ preferencesUrl }}"
+            style="color:#71717a;text-decoration:underline;"
+          >{{ preferencesLabel }}</a>@endif</p>
         @else
-          <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">{{ automatedNotice }}</p>
+          <p
+            class="email-muted"
+            style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"
+          >{{ automatedNotice }}</p>
         @endif
-        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{ copyrightNotice }}</p>
+        <p
+          class="email-muted"
+          style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;"
+        >&copy; {{ copyrightNotice }}</p>
       </td>
     </tr>
   </template>

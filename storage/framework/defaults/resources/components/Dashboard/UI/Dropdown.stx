@@ -142,7 +142,11 @@ effect(() => {
 })
 </script>
 
-<div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="handleRootEscape($event)">
+<div
+  ref="dropdownRoot"
+  class="inline-block relative text-left"
+  @keydown.escape="handleRootEscape($event)"
+>
   <div
     ref="dropdownTrigger"
     class="inline-flex"

@@ -6,6 +6,7 @@ const authI18n = await resolveAuthI18n($props.locale)
 export const ssrAuth = authI18n.messages
 defineClientPayload({ ssrAuth })
 </script>
+
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import { authMessage } from '../../../../functions/auth-i18n'
@@ -128,45 +129,114 @@ async function copyToken(): Promise<void> {
   :closable="!busy()"
   @close="close"
 >
-  <div :if="createdToken()" class="space-y-4">
-    <div role="status" class="px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 rounded-lg dark:border-amber-900">
+  <div
+    :if="createdToken()"
+    class="space-y-4"
+  >
+    <div
+      role="status"
+      class="px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 rounded-lg dark:border-amber-900"
+    >
       {{ message() }}
     </div>
     <div>
-      <Textarea :value="createdToken()" label="{{ ssrAuth.accessTokenCreate.newTokenLabel }}" ariaLabel="{{ ssrAuth.accessTokenCreate.newTokenAriaLabel }}" :readonly="true" :rows="4" :monospace="true" />
+      <Textarea
+        :value="createdToken()"
+        label="{{ ssrAuth.accessTokenCreate.newTokenLabel }}"
+        ariaLabel="{{ ssrAuth.accessTokenCreate.newTokenAriaLabel }}"
+        :readonly="true"
+        :rows="4"
+        :monospace="true"
+      />
     </div>
   </div>
 
-  <form :if="!createdToken()" id="access-token-create-form" class="grid gap-5" @submit.prevent="submit">
-    <Input v-model:value="tokenName" name="name" label="{{ ssrAuth.accessTokenCreate.tokenNameLabel }}" :maxLength="255" :required="true" :disabled="busy()" autofocus placeholder="{{ ssrAuth.accessTokenCreate.tokenNamePlaceholder }}" />
-    <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="{{ ssrAuth.accessTokenCreate.expiresAfterLabel }}" placeholder="" :disabled="busy()" :options="EXPIRY_OPTIONS" />
+  <form
+    :if="!createdToken()"
+    id="access-token-create-form"
+    class="grid gap-5"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="tokenName"
+      name="name"
+      label="{{ ssrAuth.accessTokenCreate.tokenNameLabel }}"
+      :maxLength="255"
+      :required="true"
+      :disabled="busy()"
+      autofocus
+      placeholder="{{ ssrAuth.accessTokenCreate.tokenNamePlaceholder }}"
+    />
+    <Select
+      v-model:value="expiryMinutes"
+      name="expires_in_minutes"
+      label="{{ ssrAuth.accessTokenCreate.expiresAfterLabel }}"
+      placeholder=""
+      :disabled="busy()"
+      :options="EXPIRY_OPTIONS"
+    />
 
     <fieldset>
       <legend class="font-medium text-neutral-700 text-sm dark:text-neutral-300">{{ ssrAuth.accessTokenCreate.scopesLegend }}</legend>
       <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-2">
         <!-- Several of many: a shared checkbox per scope. The loop is on the card, not the component. -->
-        <div :for="scope in availableScopes()" class="p-3 border border-neutral-200 rounded-lg dark:border-neutral-700">
-          <Checkbox size="sm" :label="scope.name" :description="scope.description" :checked="selectedScopes().includes(scope.name)" :disabled="busy()" @update:checked="toggleScope(scope.name, $event)" />
+        <div
+          :for="scope in availableScopes()"
+          :key="scope.name"
+          class="p-3 border border-neutral-200 rounded-lg dark:border-neutral-700"
+        >
+          <Checkbox
+            size="sm"
+            :label="scope.name"
+            :description="scope.description"
+            :checked="selectedScopes().includes(scope.name)"
+            :disabled="busy()"
+            @update:checked="toggleScope(scope.name, $event)"
+          />
         </div>
       </div>
     </fieldset>
   </form>
 
-  <div :if="localError() || error()" role="alert" class="mt-4 px-3 py-2 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-lg">
+  <div
+    :if="localError() || error()"
+    role="alert"
+    class="mt-4 px-3 py-2 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-lg"
+  >
     {{ localError() || error() }}
   </div>
 
   <template #footer>
-    <div :if="createdToken()" class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" @click="close">{{ ssrAuth.common.done }}</Button>
+    <div
+      :if="createdToken()"
+      class="flex gap-2 justify-end w-full"
+    >
+      <Button
+        variant="secondary"
+        @click="close"
+      >{{ ssrAuth.common.done }}</Button>
       <Button @click="copyToken">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-copy-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-copy-01"
+        ></span>
         {{ copied() ? msg('accessTokenCreate.copied') : msg('accessTokenCreate.copyToken') }}
       </Button>
     </div>
-    <div :if="!createdToken()" class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" :disabled="busy()" @click="close">{{ ssrAuth.common.cancel }}</Button>
-      <Button type="submit" form="access-token-create-form" :loading="busy()">
+    <div
+      :if="!createdToken()"
+      class="flex gap-2 justify-end w-full"
+    >
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="close"
+      >{{ ssrAuth.common.cancel }}</Button>
+      <Button
+        type="submit"
+        form="access-token-create-form"
+        :loading="busy()"
+      >
         {{ busy() ? msg('accessTokenCreate.creating') : msg('accessTokenCreate.createToken') }}
       </Button>
     </div>

@@ -18,65 +18,68 @@ const { title = 'What our customers say', description = '', testimonials = [] } 
 const hasTestimonials = testimonials.some(column => column.length > 0)
 </script>
 @if(hasTestimonials)
-<section
-  id="testimonials"
-  aria-label="What our customers are saying"
-  class="py-20 sm:py-32 bg-slate-50"
->
-  <Container>
-    <div class="mx-auto max-w-2xl md:text-center">
-      <h2 class="font-display text-3xl text-slate-900 tracking-tight sm:text-4xl">
-        {{ title }}
-      </h2>
-      @if(description)
-        <p class="mt-4 text-lg text-slate-700 tracking-tight">{{ description }}</p>
-      @endif
-    </div>
-    <ul
-      role="list"
-      class="grid gap-6 grid-cols-1 sm:gap-8 lg:grid-cols-3 mt-16 mx-auto lg:mt-20 max-w-2xl lg:max-w-none"
-    >
-      @foreach(testimonials as column)
-        <li>
-          <ul role="list" class="flex flex-col gap-y-6 sm:gap-y-8">
-            @foreach(column as testimonial)
-              <li>
-                <figure class="relative p-6 bg-white rounded-2xl shadow-slate-900/10 shadow-xl">
-                  <blockquote class="relative">
-                    <p class="text-lg text-slate-900 tracking-tight">
-                      {{ testimonial.content }}
-                    </p>
-                  </blockquote>
-                  <figcaption class="flex relative items-center justify-between mt-6 pt-6 border-slate-100 border-t">
-                    <div>
-                      <div class="font-display text-base text-slate-900">
-                        {{ testimonial.author.name }}
+  <section
+    id="testimonials"
+    aria-label="What our customers are saying"
+    class="py-20 sm:py-32 bg-slate-50"
+  >
+    <Container>
+      <div class="mx-auto max-w-2xl md:text-center">
+        <h2 class="font-display text-3xl text-slate-900 tracking-tight sm:text-4xl">
+          {{ title }}
+        </h2>
+        @if(description)
+          <p class="mt-4 text-lg text-slate-700 tracking-tight">{{ description }}</p>
+        @endif
+      </div>
+      <ul
+        role="list"
+        class="grid gap-6 grid-cols-1 sm:gap-8 lg:grid-cols-3 mt-16 mx-auto lg:mt-20 max-w-2xl lg:max-w-none"
+      >
+        @foreach(testimonials as column)
+          <li>
+            <ul
+              role="list"
+              class="flex flex-col gap-y-6 sm:gap-y-8"
+            >
+              @foreach(column as testimonial)
+                <li>
+                  <figure class="relative p-6 bg-white rounded-2xl shadow-slate-900/10 shadow-xl">
+                    <blockquote class="relative">
+                      <p class="text-lg text-slate-900 tracking-tight">
+                        {{ testimonial.content }}
+                      </p>
+                    </blockquote>
+                    <figcaption class="flex relative items-center justify-between mt-6 pt-6 border-slate-100 border-t">
+                      <div>
+                        <div class="font-display text-base text-slate-900">
+                          {{ testimonial.author.name }}
+                        </div>
+                        @if(testimonial.author.role)
+                          <div class="mt-1 text-slate-500 text-sm">
+                            {{ testimonial.author.role }}
+                          </div>
+                        @endif
                       </div>
-                      @if(testimonial.author.role)
-                        <div class="mt-1 text-slate-500 text-sm">
-                          {{ testimonial.author.role }}
+                      @if(testimonial.author.image)
+                        <div class="overflow-hidden bg-slate-50 rounded-full">
+                          <img
+                            class="object-cover h-14 w-14"
+                            src="{{ testimonial.author.image }}"
+                            alt=""
+                            width="56"
+                            height="56"
+                          >
                         </div>
                       @endif
-                    </div>
-                    @if(testimonial.author.image)
-                      <div class="overflow-hidden bg-slate-50 rounded-full">
-                        <img
-                          class="object-cover h-14 w-14"
-                          src="{{ testimonial.author.image }}"
-                          alt=""
-                          width="56"
-                          height="56"
-                        >
-                      </div>
-                    @endif
-                  </figcaption>
-                </figure>
-              </li>
-            @endforeach
-          </ul>
-        </li>
-      @endforeach
-    </ul>
-  </Container>
-</section>
+                    </figcaption>
+                  </figure>
+                </li>
+              @endforeach
+            </ul>
+          </li>
+        @endforeach
+      </ul>
+    </Container>
+  </section>
 @endif

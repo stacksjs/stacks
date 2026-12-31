@@ -18,5 +18,11 @@ const pageTitle = appName ? `${appName} - Coming Soon` : 'Coming Soon'
 @title(pageTitle)
 
 <main>
-  <ComingSoon appName="{{ appName }}" description="{{ description }}" :locked="locked" outcome="{{ outcome }}" to="{{ to }}" />
+  <ComingSoon
+    appName="{{ appName }}"
+    description="{{ description }}"
+    :locked="locked"
+    outcome="{{ outcome }}"
+    to="{{ to }}"
+  />
 </main>

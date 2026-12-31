@@ -201,37 +201,154 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="license-key-form" @submit.prevent="submit()">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="license-key-form"
+    @submit.prevent="submit()"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="space-y-4">
-          <div>
-            <label for="license-key-value" class="font-medium text-gray-700 text-sm dark:text-neutral-200">License key</label>
-            <span class="flex gap-2 mt-1">
-              <div class="flex-1 min-w-0"><Input id="license-key-value" v-model:value="keyValue" ariaLabel="License key" :required="true" :maxLength="24" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" :monospace="true" class="uppercase" /></div>
-              <Button variant="secondary" @click="generateKey()">Generate</Button>
-            </span>
+    <div class="space-y-4">
+      <div>
+        <label
+          for="license-key-value"
+          class="font-medium text-gray-700 text-sm dark:text-neutral-200"
+        >License key</label>
+        <span class="flex gap-2 mt-1">
+          <div class="flex-1 min-w-0">
+            <Input
+              id="license-key-value"
+              v-model:value="keyValue"
+              ariaLabel="License key"
+              :required="true"
+              :maxLength="24"
+              autocomplete="off"
+              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+              :monospace="true"
+              class="uppercase"
+            />
           </div>
-          <div>
-            <Select v-model:value="templateValue" label="Template" placeholder="" :options="[{ value: 'Standard License', label: 'Standard License' }, { value: 'Premium License', label: 'Premium License' }, { value: 'Enterprise License', label: 'Enterprise License' }]" />
+          <Button
+            variant="secondary"
+            @click="generateKey()"
+          >Generate</Button>
+        </span>
+      </div>
+      <div>
+        <Select
+          v-model:value="templateValue"
+          label="Template"
+          placeholder=""
+          :options="[{ value: 'Standard License', label: 'Standard License' }, { value: 'Premium License', label: 'Premium License' }, { value: 'Enterprise License', label: 'Enterprise License' }]"
+        />
+      </div>
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <div>
+          <Input
+            v-model:value="customerQuery"
+            label="Customer"
+            type="search"
+            name="customer_search"
+            ariaLabel="Search customers by name or email"
+            placeholder="Search by name or email"
+            @input="searchSoon('customers')"
+          />
+          <div class="mt-2">
+            <Select
+              v-model:value="customerId"
+              ariaLabel="Customer"
+              placeholder=""
+              :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('customers').map(option => ({ value: option.id, label: option.label + (option.detail ? ' - ' + option.detail : '') }))]"
+            />
           </div>
-          <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-            <div><Input v-model:value="customerQuery" label="Customer" type="search" name="customer_search" ariaLabel="Search customers by name or email" placeholder="Search by name or email" @input="searchSoon('customers')" /><div class="mt-2"><Select v-model:value="customerId" ariaLabel="Customer" placeholder="" :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('customers').map(option => ({ value: option.id, label: option.label + (option.detail ? ' - ' + option.detail : '') }))]" /></div><p :if="moreLabel('customers', 'customers')" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreLabel('customers', 'customers')"></p></div>
-            <div><Input v-model:value="productQuery" label="Product" type="search" name="product_search" ariaLabel="Search products by name or id" placeholder="Search by name or id" @input="searchSoon('products')" /><div class="mt-2"><Select v-model:value="productId" ariaLabel="Product" placeholder="" :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('products').map(option => ({ value: option.id, label: option.label }))]" /></div><p :if="moreLabel('products', 'products')" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreLabel('products', 'products')"></p></div>
-          </div>
-          <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-            <div><Input v-model:value="orderQuery" label="Order" type="search" name="order_search" ariaLabel="Search orders by number or status" placeholder="Search by number or status" @input="searchSoon('orders')" /><div class="mt-2"><Select v-model:value="orderId" ariaLabel="Order" placeholder="" :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('orders').map(option => ({ value: option.id, label: option.label + (option.detail ? ' - ' + option.detail : '') }))]" /></div><p :if="moreLabel('orders', 'orders')" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreLabel('orders', 'orders')"></p></div>
-            <Input v-model:value="expiryDate" label="Expiry date" type="datetime-local" :required="true" />
-          </div>
-          <div>
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'unassigned', label: 'Unassigned' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]" />
-          </div>
+          <p
+            :if="moreLabel('customers', 'customers')"
+            class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+            :text="moreLabel('customers', 'customers')"
+          ></p>
         </div>
-    </form>
+        <div>
+          <Input
+            v-model:value="productQuery"
+            label="Product"
+            type="search"
+            name="product_search"
+            ariaLabel="Search products by name or id"
+            placeholder="Search by name or id"
+            @input="searchSoon('products')"
+          />
+          <div class="mt-2">
+            <Select
+              v-model:value="productId"
+              ariaLabel="Product"
+              placeholder=""
+              :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('products').map(option => ({ value: option.id, label: option.label }))]"
+            />
+          </div>
+          <p
+            :if="moreLabel('products', 'products')"
+            class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+            :text="moreLabel('products', 'products')"
+          ></p>
+        </div>
+      </div>
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <div>
+          <Input
+            v-model:value="orderQuery"
+            label="Order"
+            type="search"
+            name="order_search"
+            ariaLabel="Search orders by number or status"
+            placeholder="Search by number or status"
+            @input="searchSoon('orders')"
+          />
+          <div class="mt-2">
+            <Select
+              v-model:value="orderId"
+              ariaLabel="Order"
+              placeholder=""
+              :options="[{ value: '', label: 'Unassigned' }, ...optionsFor('orders').map(option => ({ value: option.id, label: option.label + (option.detail ? ' - ' + option.detail : '') }))]"
+            />
+          </div>
+          <p
+            :if="moreLabel('orders', 'orders')"
+            class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+            :text="moreLabel('orders', 'orders')"
+          ></p>
+        </div>
+        <Input
+          v-model:value="expiryDate"
+          label="Expiry date"
+          type="datetime-local"
+          :required="true"
+        />
+      </div>
+      <div>
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'unassigned', label: 'Unassigned' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="license-key-form" :loading="busy()">{{ mode() === 'edit' ? 'Save changes' : 'Add key' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="license-key-form"
+        :loading="busy()"
+      >{{ mode() === 'edit' ? 'Save changes' : 'Add key' }}</Button>
     </div>
   </template>
 </Modal>

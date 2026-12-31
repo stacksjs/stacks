@@ -58,7 +58,7 @@ describe('rich structured notification emails', () => {
       footerNote: 'You get this because you own HQ.training API on bughq.',
     })
     expect(html).toContain('A new issue was just captured.')
-    expect(html).toContain('<code class="email-inline-code"')
+    expect(html).toMatch(/<code\s+class="email-inline-code"/)
     expect(html).toContain('>column</code>')
     expect(html).toContain('>table.column</code>')
     expect(html).toContain('>AS alias</code>')

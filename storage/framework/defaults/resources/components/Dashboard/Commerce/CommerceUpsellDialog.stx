@@ -143,17 +143,57 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-  <form id="upsell-form" class="flex flex-col gap-6" @submit.prevent="submit">
-    <ul :if="errorMessages().length > 0" role="alert" class="p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-      <li :for="text in errorMessages()" :key="text">{{ text }}</li>
+  <form
+    id="upsell-form"
+    class="flex flex-col gap-6"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="text in errorMessages()"
+        :key="text"
+      >{{ text }}</li>
     </ul>
 
-    <section class="grid gap-4 grid-cols-1 sm:grid-cols-2" aria-label="What the shopper sees">
-      <div class="sm:col-span-2"><Input v-model:value="offerName" label="Name" hint="For you: how this offer is listed here" :maxLength="255" :required="true" /></div>
-      <Input v-model:value="headlineText" label="Headline" placeholder="One-time offer" :maxLength="255" />
-      <div class="sm:row-span-2"><Textarea v-model:value="messageText" label="Message" :rows="4" placeholder="Thank you for your purchase! Grab 5+ pairs and get 60% off." /></div>
-      <div class="flex gap-3 items-start p-4 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700" aria-label="Preview">
-        <span aria-hidden="true" class="flex-shrink-0 mt-0.5 h-5 w-5 text-gray-600 dark:text-neutral-300 i-hugeicons-gift"></span>
+    <section
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2"
+      aria-label="What the shopper sees"
+    >
+      <div class="sm:col-span-2">
+        <Input
+          v-model:value="offerName"
+          label="Name"
+          hint="For you: how this offer is listed here"
+          :maxLength="255"
+          :required="true"
+        />
+      </div>
+      <Input
+        v-model:value="headlineText"
+        label="Headline"
+        placeholder="One-time offer"
+        :maxLength="255"
+      />
+      <div class="sm:row-span-2">
+        <Textarea
+          v-model:value="messageText"
+          label="Message"
+          :rows="4"
+          placeholder="Thank you for your purchase! Grab 5+ pairs and get 60% off."
+        />
+      </div>
+      <div
+        class="flex gap-3 items-start p-4 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700"
+        aria-label="Preview"
+      >
+        <span
+          aria-hidden="true"
+          class="flex-shrink-0 mt-0.5 h-5 w-5 text-gray-600 dark:text-neutral-300 i-hugeicons-gift"
+        ></span>
         <div class="min-w-0">
           <p class="font-semibold text-gray-900 text-sm dark:text-white">{{ previewHeadline() }}</p>
           <p class="mt-1 text-gray-600 text-sm dark:text-neutral-300">{{ previewMessage() }}</p>
@@ -161,34 +201,132 @@ function errorMessages(): string[] {
       </div>
     </section>
 
-    <section class="flex flex-col gap-4" aria-label="The offer">
-      <CommerceProductPicker label="Products offered" :selected="products()" :max="12" emptyLabel="Choose the products to offer, in the order they should appear" :error="errors().productIds || ''" @change="setProducts" />
+    <section
+      class="flex flex-col gap-4"
+      aria-label="The offer"
+    >
+      <CommerceProductPicker
+        label="Products offered"
+        :selected="products()"
+        :max="12"
+        emptyLabel="Choose the products to offer, in the order they should appear"
+        :error="errors().productIds || ''"
+        @change="setProducts"
+      />
       <div class="grid gap-4 grid-cols-2 sm:grid-cols-4">
-        <Input v-model:value="discountPercent" label="Percent off" type="number" min="0" max="100" step="1" :required="true" />
-        <Input v-model:value="minQuantity" label="Minimum quantity" type="number" min="1" step="1" :required="true" />
-        <Input v-model:value="defaultQuantity" label="Default quantity" type="number" min="1" step="1" :required="true" />
-        <Input v-model:value="maxQuantity" label="Maximum quantity" type="number" min="1" step="1" placeholder="No limit" />
+        <Input
+          v-model:value="discountPercent"
+          label="Percent off"
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+          :required="true"
+        />
+        <Input
+          v-model:value="minQuantity"
+          label="Minimum quantity"
+          type="number"
+          min="1"
+          step="1"
+          :required="true"
+        />
+        <Input
+          v-model:value="defaultQuantity"
+          label="Default quantity"
+          type="number"
+          min="1"
+          step="1"
+          :required="true"
+        />
+        <Input
+          v-model:value="maxQuantity"
+          label="Maximum quantity"
+          type="number"
+          min="1"
+          step="1"
+          placeholder="No limit"
+        />
       </div>
-      <p :if="!quantitiesValid()" class="text-amber-700 text-xs dark:text-amber-300">The default quantity has to sit between the minimum and the maximum.</p>
+      <p
+        :if="!quantitiesValid()"
+        class="text-amber-700 text-xs dark:text-amber-300"
+      >The default quantity has to sit between the minimum and the maximum.</p>
     </section>
 
-    <section class="flex flex-col gap-4" aria-label="Who sees it">
+    <section
+      class="flex flex-col gap-4"
+      aria-label="Who sees it"
+    >
       <p class="font-semibold text-gray-900 text-sm dark:text-white">Who sees it</p>
-      <CommerceProductPicker label="Only orders containing" :selected="triggers()" emptyLabel="Every order" hint="Leave empty to show the offer after any order." @change="setTriggers" />
+      <CommerceProductPicker
+        label="Only orders containing"
+        :selected="triggers()"
+        emptyLabel="Every order"
+        hint="Leave empty to show the offer after any order."
+        @change="setTriggers"
+      />
       <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-        <Input v-model:value="minOrderTotal" label="Minimum order total" type="number" min="0" :step="moneyInputStep(currency())" placeholder="Any total" />
-        <Input v-model:value="windowMinutes" label="Open for (minutes)" type="number" min="1" max="10080" step="1" hint="After the order is placed" :required="true" />
-        <Input v-model:value="priority" label="Priority" type="number" step="1" hint="Higher shows first" />
-        <Input v-model:value="startsAt" label="Starts" type="date" />
-        <Input v-model:value="endsAt" label="Ends" type="date" />
+        <Input
+          v-model:value="minOrderTotal"
+          label="Minimum order total"
+          type="number"
+          min="0"
+          :step="moneyInputStep(currency())"
+          placeholder="Any total"
+        />
+        <Input
+          v-model:value="windowMinutes"
+          label="Open for (minutes)"
+          type="number"
+          min="1"
+          max="10080"
+          step="1"
+          hint="After the order is placed"
+          :required="true"
+        />
+        <Input
+          v-model:value="priority"
+          label="Priority"
+          type="number"
+          step="1"
+          hint="Higher shows first"
+        />
+        <Input
+          v-model:value="startsAt"
+          label="Starts"
+          type="date"
+        />
+        <Input
+          v-model:value="endsAt"
+          label="Ends"
+          type="date"
+        />
       </div>
     </section>
 
     <div class="p-4 bg-gray-50 dark:bg-neutral-900/50 rounded-lg">
-      <Toggle v-model:checked="isActive" label="Running" description="Switched off, the offer is kept with its results but shown to nobody." labelPosition="left" />
+      <Toggle
+        v-model:checked="isActive"
+        label="Running"
+        description="Switched off, the offer is kept with its results but shown to nobody."
+        labelPosition="left"
+      />
     </div>
   </form>
   <template #footer>
-    <div class="flex gap-2 justify-end w-full"><Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button><Button type="submit" form="upsell-form" :loading="busy()" :disabled="!valid()">{{ mode() === 'edit' ? 'Save offer' : 'Add offer' }}</Button></div>
+    <div class="flex gap-2 justify-end w-full">
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="upsell-form"
+        :loading="busy()"
+        :disabled="!valid()"
+      >{{ mode() === 'edit' ? 'Save offer' : 'Add offer' }}</Button>
+    </div>
   </template>
 </Modal>

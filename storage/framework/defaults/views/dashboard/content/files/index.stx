@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - MediaHQ')
+  @title('Dashboard - MediaHQ')
 
-<FileManagerDashboard />
+  <FileManagerDashboard />
 
 @endsection

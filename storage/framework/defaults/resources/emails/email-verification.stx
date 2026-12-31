@@ -29,22 +29,40 @@ const year = props.year || new Date().getFullYear()
   <EmailText size="heading">Verify your email address</EmailText>
   <EmailText>Hi {{ userName }}, please verify your email address to complete your <strong>{{ appName }}</strong> account setup.</EmailText>
 
-  <EmailButton href="{{ verificationUrl }}" bg="{{ primaryColor }}">Verify Email Address</EmailButton>
+  <EmailButton
+    href="{{ verificationUrl }}"
+    bg="{{ primaryColor }}"
+  >Verify Email Address</EmailButton>
 
   <EmailText size="sm">This verification link will expire in <strong>{{ expiryMinutes }} minutes</strong>.</EmailText>
   <EmailText size="sm">If you did not create an account, you can safely ignore this email.</EmailText>
 
   <EmailDivider />
-  <EmailText size="xs" spacing="6px">If the button above doesn't work, copy and paste the following URL into your browser:</EmailText>
+  <EmailText
+    size="xs"
+    spacing="6px"
+  >If the button above doesn't work, copy and paste the following URL into your browser:</EmailText>
   <p style="margin:0;font-size:12px;line-height:1.5;word-break:break-all;">
-    <EmailLink href="{{ verificationUrl }}" color="{{ primaryColor }}">{{ verificationUrl }}</EmailLink>
+    <EmailLink
+      href="{{ verificationUrl }}"
+      color="{{ primaryColor }}"
+    >{{ verificationUrl }}</EmailLink>
   </p>
 
   <template #footer>
     <tr>
-      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
-        <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">This is an automated message from {{ appName }}. Please do not reply to this email.</p>
-        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{ year }} {{ appName }}. All rights reserved.</p>
+      <td
+        class="email-card-footer"
+        style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;"
+      >
+        <p
+          class="email-muted"
+          style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"
+        >This is an automated message from {{ appName }}. Please do not reply to this email.</p>
+        <p
+          class="email-muted"
+          style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;"
+        >&copy; {{ year }} {{ appName }}. All rights reserved.</p>
       </td>
     </tr>
   </template>

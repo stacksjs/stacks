@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Shipping Rates')
+  @title('Dashboard - Shipping Rates')
 
-<PageLayout maxWidth="full">
-  <ShippingRatesDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <ShippingRatesDashboard />
+  </PageLayout>
 
 @endsection

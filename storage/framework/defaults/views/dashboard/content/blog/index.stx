@@ -1,7 +1,7 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Blog')
+  @title('Dashboard - Blog')
 
-<BlogDashboard />
+  <BlogDashboard />
 @endsection

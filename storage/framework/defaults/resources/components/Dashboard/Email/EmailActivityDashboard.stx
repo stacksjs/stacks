@@ -269,7 +269,10 @@ onDestroy(() => {
 })
 </script>
 
-<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<div
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
   <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar
       :activeFolder="activeFolder"
@@ -284,27 +287,66 @@ onDestroy(() => {
       <div class="px-4 py-4 sm:px-6 lg:px-8">
         <EmailNavigation active="activity" />
 
-        <header data-dashboard-page-heading class="flex gap-4 items-start justify-between mt-6">
+        <header
+          data-dashboard-page-heading
+          class="flex gap-4 items-start justify-between mt-6"
+        >
           <div>
             <h1 class="font-bold text-2xl text-gray-900 dark:text-neutral-100">Mail Activity</h1>
             <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">
               Deterministic inbound and outbound activity for {{ activity.mailbox || 'the configured mailbox' }}.
             </p>
           </div>
-          <div class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg" role="group" aria-label="Time range">
-            <button type="button" :aria-pressed="String(timeRange() === 'day')" @click="changeTimeRange('day')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')">Day</button>
-            <button type="button" :aria-pressed="String(timeRange() === 'week')" @click="changeTimeRange('week')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')">Week</button>
-            <button type="button" :aria-pressed="String(timeRange() === 'month')" @click="changeTimeRange('month')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')">Month</button>
-            <button type="button" :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
+          <div
+            class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg"
+            role="group"
+            aria-label="Time range"
+          >
+            <button
+              type="button"
+              :aria-pressed="String(timeRange() === 'day')"
+              @click="changeTimeRange('day')"
+              :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')"
+            >Day</button>
+            <button
+              type="button"
+              :aria-pressed="String(timeRange() === 'week')"
+              @click="changeTimeRange('week')"
+              :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')"
+            >Week</button>
+            <button
+              type="button"
+              :aria-pressed="String(timeRange() === 'month')"
+              @click="changeTimeRange('month')"
+              :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')"
+            >Month</button>
+            <button
+              type="button"
+              :aria-pressed="String(timeRange() === 'year')"
+              @click="changeTimeRange('year')"
+              :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')"
+            >Year</button>
           </div>
         </header>
 
-        <div :if="loadError()" class="mt-4">
-          <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadActivity(timeRange())" />
+        <div
+          :if="loadError()"
+          class="mt-4"
+        >
+          <ErrorBanner
+            :message="loadError()"
+            :loading="isLoading()"
+            @retry="loadActivity(timeRange())"
+          />
         </div>
 
         <dl class="grid gap-3 grid-cols-2 xl:grid-cols-4 mt-6">
-          <div :for="stat in statCards" data-dashboard-card="default" class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div
+            :for="stat in statCards"
+            :key="stat.name"
+            data-dashboard-card="default"
+            class="px-4 py-3 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+          >
             <div class="flex items-start justify-between">
               <div>
                 <dt class="text-gray-500 text-xs dark:text-neutral-400">{{ stat.name }}</dt>
@@ -318,13 +360,20 @@ onDestroy(() => {
           </div>
         </dl>
 
-        <section data-dashboard-card="default" class="mt-6 px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <section
+          data-dashboard-card="default"
+          class="mt-6 px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+        >
           <div class="flex items-center justify-between">
             <div>
               <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Message volume</h2>
               <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Received, sent, and failed messages in the selected period.</p>
             </div>
-            <span aria-hidden="true" :if="isLoading" class="h-4 w-4 text-blue-600 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+            <span
+              aria-hidden="true"
+              :if="isLoading"
+              class="h-4 w-4 text-blue-600 motion-safe:animate-spin i-hugeicons-loading-03"
+            ></span>
           </div>
           <div class="relative mt-4 h-72">
             <canvas id="inbox-activity-volume"></canvas>
@@ -332,7 +381,10 @@ onDestroy(() => {
         </section>
 
         <div class="grid gap-4 grid-cols-1 lg:grid-cols-2 mt-6">
-          <section data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <section
+            data-dashboard-card="default"
+            class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+          >
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Mailbox state</h2>
             <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Read state of inbound messages in this period.</p>
             <div class="mt-5 space-y-4">
@@ -342,7 +394,10 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.read }} · {{ percent(activity.mailbox_state.read, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-green-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.read, mailboxTotal) + '%'"></div>
+                  <div
+                    class="h-full bg-green-500 rounded-full"
+                    :style="'width: ' + percent(activity.mailbox_state.read, mailboxTotal) + '%'"
+                  ></div>
                 </div>
               </div>
               <div>
@@ -351,13 +406,19 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.unread }} · {{ percent(activity.mailbox_state.unread, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-amber-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.unread, mailboxTotal) + '%'"></div>
+                  <div
+                    class="h-full bg-amber-500 rounded-full"
+                    :style="'width: ' + percent(activity.mailbox_state.unread, mailboxTotal) + '%'"
+                  ></div>
                 </div>
               </div>
             </div>
           </section>
 
-          <section data-dashboard-card="default" class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <section
+            data-dashboard-card="default"
+            class="px-4 py-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+          >
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Outbound delivery state</h2>
             <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Email deliveries in this period.</p>
             <dl class="grid gap-3 grid-cols-2 mt-5">
@@ -381,15 +442,24 @@ onDestroy(() => {
           </section>
         </div>
 
-        <section data-dashboard-card="default" class="overflow-hidden mt-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+        <section
+          data-dashboard-card="default"
+          class="overflow-hidden mt-6 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+        >
           <div class="px-4 py-4 border-b border-gray-200 dark:border-neutral-600">
             <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Recent activity</h2>
             <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Newest real inbound messages and recorded outbound delivery attempts.</p>
           </div>
-          <div :if="!isLoading && activity.recent.length === 0" class="px-4 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+          <div
+            :if="!isLoading && activity.recent.length === 0"
+            class="px-4 py-12 text-center text-gray-500 text-sm dark:text-neutral-400"
+          >
             No mail activity in this period.
           </div>
-          <div :if="activity.recent.length > 0" class="overflow-x-auto">
+          <div
+            :if="activity.recent.length > 0"
+            class="overflow-x-auto"
+          >
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-600">
               <thead class="bg-gray-50 dark:bg-neutral-800">
                 <tr>
@@ -401,10 +471,16 @@ onDestroy(() => {
                 </tr>
               </thead>
               <tbody class="divide-gray-200 divide-y dark:divide-neutral-600">
-                <tr :for="item in activity.recent">
+                <tr
+                  :for="item in activity.recent"
+                  :key="item.id"
+                >
                   <td class="px-4 py-3">
                     <span class="inline-flex gap-2 items-center text-gray-700 text-sm dark:text-neutral-300">
-                      <span aria-hidden="true" :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"></span>
+                      <span
+                        aria-hidden="true"
+                        :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"
+                      ></span>
                       <span class="capitalize">{{ item.direction }}</span>
                     </span>
                   </td>

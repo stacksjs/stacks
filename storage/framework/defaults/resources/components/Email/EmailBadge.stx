@@ -18,6 +18,10 @@ const toneStyles: Record<string, string> = {
 const style = toneStyles[tone] || toneStyles.neutral
 const badgeClass = `email-badge-${tone in toneStyles ? tone : 'neutral'}`
 </script>
-<span class="{{ badgeClass }}" style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;{{ style }}">
+
+<span
+  class="{{ badgeClass }}"
+  style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;line-height:1.4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;{{ style }}"
+>
   <slot />
 </span>

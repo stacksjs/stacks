@@ -1,6 +1,7 @@
 <script server>
 export const className = $props.className || ''
 </script>
+
 <script client>
 import type { ModelScene, ModelViewerController } from '@stacksjs/browser/model-viewer'
 import { createModelViewer } from '@stacksjs/browser/model-viewer'
@@ -23,22 +24,76 @@ effect(() => { const next = scene(); if (viewer) void viewer.setScene(next) })
 onDestroy(() => viewer?.dispose())
 </script>
 
-<div class="stx-model-viewer {{ className }}" :data-model-status="status()" data-stx-model-viewer>
-  <div class="stx-model-viewer-toolbar" role="group" aria-label="Model camera">
-    <button type="button" @click="viewer?.view('home')" :disabled="status() !== 'ready'" aria-label="Reset 3D view">Reset view</button>
-    <button type="button" @click="viewer?.view('front')" :disabled="status() !== 'ready'">Front</button>
-    <button type="button" @click="viewer?.view('side')" :disabled="status() !== 'ready'">Side</button>
-    <button type="button" @click="viewer?.view('top')" :disabled="status() !== 'ready'">Top</button>
+<div
+  class="stx-model-viewer {{ className }}"
+  :data-model-status="status()"
+  data-stx-model-viewer
+>
+  <div
+    class="stx-model-viewer-toolbar"
+    role="group"
+    aria-label="Model camera"
+  >
+    <button
+      type="button"
+      @click="viewer?.view('home')"
+      :disabled="status() !== 'ready'"
+      aria-label="Reset 3D view"
+    >Reset view</button>
+    <button
+      type="button"
+      @click="viewer?.view('front')"
+      :disabled="status() !== 'ready'"
+    >Front</button>
+    <button
+      type="button"
+      @click="viewer?.view('side')"
+      :disabled="status() !== 'ready'"
+    >Side</button>
+    <button
+      type="button"
+      @click="viewer?.view('top')"
+      :disabled="status() !== 'ready'"
+    >Top</button>
     <span class="stx-model-viewer-zoom">
-      <button type="button" @click="viewer?.zoom(0.85)" :disabled="status() !== 'ready'" aria-label="Zoom in">+</button>
-      <button type="button" @click="viewer?.zoom(1.15)" :disabled="status() !== 'ready'" aria-label="Zoom out">−</button>
+      <button
+        type="button"
+        @click="viewer?.zoom(0.85)"
+        :disabled="status() !== 'ready'"
+        aria-label="Zoom in"
+      >+</button>
+      <button
+        type="button"
+        @click="viewer?.zoom(1.15)"
+        :disabled="status() !== 'ready'"
+        aria-label="Zoom out"
+      >−</button>
     </span>
   </div>
   <div class="stx-model-viewer-stage">
-    <canvas ref="modelCanvas" class="stx-model-viewer-canvas" tabindex="0" role="img" :aria-label="modelLabel() + '. Drag to rotate, scroll or pinch to zoom. Arrow keys rotate, plus and minus zoom, Home resets.'">Interactive 3D requires a browser with WebGL. Use the drawing and downloads below.</canvas>
-    <div class="stx-model-viewer-loading" :if="status() === 'loading'" role="status">Preparing the model…</div>
-    <div class="stx-model-viewer-fallback" :if="status() === 'error'">
-      <img :if="modelPoster()" :src="modelPoster()" :alt="modelLabel() + ' drawing'" width="1400" height="1000">
+    <canvas
+      ref="modelCanvas"
+      class="stx-model-viewer-canvas"
+      tabindex="0"
+      role="img"
+      :aria-label="modelLabel() + '. Drag to rotate, scroll or pinch to zoom. Arrow keys rotate, plus and minus zoom, Home resets.'"
+    >Interactive 3D requires a browser with WebGL. Use the drawing and downloads below.</canvas>
+    <div
+      class="stx-model-viewer-loading"
+      :if="status() === 'loading'"
+      role="status"
+    >Preparing the model…</div>
+    <div
+      class="stx-model-viewer-fallback"
+      :if="status() === 'error'"
+    >
+      <img
+        :if="modelPoster()"
+        :src="modelPoster()"
+        :alt="modelLabel() + ' drawing'"
+        width="1400"
+        height="1000"
+      >
       <p role="status">{{ message() }}</p>
     </div>
   </div>

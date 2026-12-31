@@ -132,55 +132,165 @@ function submit(): void {
   :closable="!busy()"
   @close="close"
 >
-  <form id="post-editor-form" class="grid gap-5" @submit.prevent="submit">
-    <Input v-model:value="postTitle" name="title" label="Title" :required="true" :minLength="3" :maxLength="255" />
+  <form
+    id="post-editor-form"
+    class="grid gap-5"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="postTitle"
+      name="title"
+      label="Title"
+      :required="true"
+      :minLength="3"
+      :maxLength="255"
+    />
     <div class="grid gap-4 sm:grid-cols-3">
-      <Select v-model:value="status" name="status" label="Status" placeholder="" :options="[{ value: 'draft', label: 'Draft' }, { value: 'published', label: 'Published' }, { value: 'archived', label: 'Archived' }]" />
-      <Select v-model:value="authorId" name="author_id" label="Author" placeholder="" :options="[{ value: '', label: 'No author' }, ...authors().map(author => ({ value: author.id, label: author.name + ' (' + author.email + ')' }))]" />
+      <Select
+        v-model:value="status"
+        name="status"
+        label="Status"
+        placeholder=""
+        :options="[{ value: 'draft', label: 'Draft' }, { value: 'published', label: 'Published' }, { value: 'archived', label: 'Archived' }]"
+      />
+      <Select
+        v-model:value="authorId"
+        name="author_id"
+        label="Author"
+        placeholder=""
+        :options="[{ value: '', label: 'No author' }, ...authors().map(author => ({ value: author.id, label: author.name + ' (' + author.email + ')' }))]"
+      />
       <div class="self-end px-3 py-2 min-h-10 bg-gray-50 dark:bg-neutral-900/60 border border-gray-200 rounded-md dark:border-neutral-700">
-        <Toggle v-model:checked="featured" name="featured" label="Featured post" labelPosition="left" />
+        <Toggle
+          v-model:checked="featured"
+          name="featured"
+          label="Featured post"
+          labelPosition="left"
+        />
       </div>
     </div>
-    <Input v-model:value="poster" name="poster" label="Poster URL" type="url" inputmode="url" :maxLength="255" placeholder="https://example.com/poster.jpg" />
-    <Textarea v-model:value="excerpt" name="excerpt" label="Excerpt" :rows="3" :maxLength="500" :showCount="true" placeholder="Optional, at least 10 characters when provided" />
+    <Input
+      v-model:value="poster"
+      name="poster"
+      label="Poster URL"
+      type="url"
+      inputmode="url"
+      :maxLength="255"
+      placeholder="https://example.com/poster.jpg"
+    />
+    <Textarea
+      v-model:value="excerpt"
+      name="excerpt"
+      label="Excerpt"
+      :rows="3"
+      :maxLength="500"
+      :showCount="true"
+      placeholder="Optional, at least 10 characters when provided"
+    />
     <div>
-      <Textarea v-model:value="content" name="content" label="Content" :required="true" :minLength="10" :maxLength="100000" :showCount="true" :rows="10" :monospace="true" :disabled="contentLoading() || contentLoadFailed()" />
-      <p :if="contentLoading()" role="status" class="inline-flex gap-1.5 items-center mt-1.5 text-gray-500 text-xs dark:text-neutral-400">
-        <span aria-hidden="true" class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+      <Textarea
+        v-model:value="content"
+        name="content"
+        label="Content"
+        :required="true"
+        :minLength="10"
+        :maxLength="100000"
+        :showCount="true"
+        :rows="10"
+        :monospace="true"
+        :disabled="contentLoading() || contentLoadFailed()"
+      />
+      <p
+        :if="contentLoading()"
+        role="status"
+        class="inline-flex gap-1.5 items-center mt-1.5 text-gray-500 text-xs dark:text-neutral-400"
+      >
+        <span
+          aria-hidden="true"
+          class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"
+        ></span>
         Loading content
       </p>
     </div>
     <div class="grid gap-4 lg:grid-cols-2">
       <fieldset class="p-4 border border-gray-200 rounded-lg dark:border-neutral-700">
         <legend class="px-1 font-semibold text-gray-700 text-sm dark:text-neutral-200">Categories, {{ categoryIds().length }} selected</legend>
-        <div :if="categories().length === 0" class="text-gray-500 text-sm dark:text-neutral-400">No categories available.</div>
-        <div :else class="grid gap-2">
-          <span :for="categoryOption in categories()" class="contents">
-            <Checkbox size="sm" :label="categoryOption.name" :checked="categoryIds().includes(categoryOption.id)" @update:checked="chooseCategory(categoryOption.id, $event)" />
+        <div
+          :if="categories().length === 0"
+          class="text-gray-500 text-sm dark:text-neutral-400"
+        >No categories available.</div>
+        <div
+          :else
+          class="grid gap-2"
+        >
+          <span
+            :for="categoryOption in categories()"
+            :key="categoryOption.id"
+            class="contents"
+          >
+            <Checkbox
+              size="sm"
+              :label="categoryOption.name"
+              :checked="categoryIds().includes(categoryOption.id)"
+              @update:checked="chooseCategory(categoryOption.id, $event)"
+            />
           </span>
         </div>
       </fieldset>
       <fieldset class="p-4 border border-gray-200 rounded-lg dark:border-neutral-700">
         <legend class="px-1 font-semibold text-gray-700 text-sm dark:text-neutral-200">Tags, {{ tagIds().length }} selected</legend>
-        <div :if="tags().length === 0" class="text-gray-500 text-sm dark:text-neutral-400">No tags available.</div>
-        <div :else class="grid gap-2 sm:grid-cols-2">
-          <span :for="tagOption in tags()" class="contents">
-            <Checkbox size="sm" :label="tagOption.name" :checked="tagIds().includes(tagOption.id)" @update:checked="chooseTag(tagOption.id, $event)" />
+        <div
+          :if="tags().length === 0"
+          class="text-gray-500 text-sm dark:text-neutral-400"
+        >No tags available.</div>
+        <div
+          :else
+          class="grid gap-2 sm:grid-cols-2"
+        >
+          <span
+            :for="tagOption in tags()"
+            :key="tagOption.id"
+            class="contents"
+          >
+            <Checkbox
+              size="sm"
+              :label="tagOption.name"
+              :checked="tagIds().includes(tagOption.id)"
+              @update:checked="chooseTag(tagOption.id, $event)"
+            />
           </span>
         </div>
       </fieldset>
     </div>
   </form>
 
-  <div :if="error()" role="alert" class="flex flex-wrap gap-3 items-center justify-between mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="error()"
+    role="alert"
+    class="flex flex-wrap gap-3 items-center justify-between mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ error() }}</span>
-    <Button :if="contentLoadFailed()" variant="secondary" size="sm" @click="emit('retry')">Retry loading content</Button>
+    <Button
+      :if="contentLoadFailed()"
+      variant="secondary"
+      size="sm"
+      @click="emit('retry')"
+    >Retry loading content</Button>
   </div>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="close">Cancel</Button>
-      <Button type="submit" form="post-editor-form" :disabled="!valid()" :loading="busy()">
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="post-editor-form"
+        :disabled="!valid()"
+        :loading="busy()"
+      >
         {{ editing() ? 'Save changes' : 'Create post' }}
       </Button>
     </div>

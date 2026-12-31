@@ -241,7 +241,10 @@ onMount(() => {
 })
 </script>
 
-<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+<div
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
   <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar
       activeFolder="inbox"
@@ -252,7 +255,10 @@ onMount(() => {
     />
 
     <div class="flex overflow-hidden flex-1 flex-col min-w-0">
-      <header data-dashboard-page-heading class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+      <header
+        data-dashboard-page-heading
+        class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700"
+      >
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex flex-col gap-2 sm:flex-row sm:gap-4 sm:items-center min-w-0">
             <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Inbox</h1>
@@ -260,11 +266,29 @@ onMount(() => {
           </div>
           <div class="flex gap-2 items-center">
             <div class="inline-flex p-1 bg-gray-100 dark:bg-neutral-800 rounded-md">
-              <button type="button" :aria-pressed="String(filter() === 'all')" :class="'px-3 py-1.5 font-medium text-sm rounded ' + (filter() === 'all' ? 'text-gray-900 dark:text-white bg-white dark:bg-neutral-700 shadow-sm' : 'text-gray-600 dark:text-neutral-300')" @click="setFilter('all')">All</button>
-              <button type="button" :aria-pressed="String(filter() === 'unread')" :class="'px-3 py-1.5 font-medium text-sm rounded ' + (filter() === 'unread' ? 'text-gray-900 dark:text-white bg-white dark:bg-neutral-700 shadow-sm' : 'text-gray-600 dark:text-neutral-300')" @click="setFilter('unread')">Unread</button>
+              <button
+                type="button"
+                :aria-pressed="String(filter() === 'all')"
+                :class="'px-3 py-1.5 font-medium text-sm rounded ' + (filter() === 'all' ? 'text-gray-900 dark:text-white bg-white dark:bg-neutral-700 shadow-sm' : 'text-gray-600 dark:text-neutral-300')"
+                @click="setFilter('all')"
+              >All</button>
+              <button
+                type="button"
+                :aria-pressed="String(filter() === 'unread')"
+                :class="'px-3 py-1.5 font-medium text-sm rounded ' + (filter() === 'unread' ? 'text-gray-900 dark:text-white bg-white dark:bg-neutral-700 shadow-sm' : 'text-gray-600 dark:text-neutral-300')"
+                @click="setFilter('unread')"
+              >Unread</button>
             </div>
-            <Button variant="secondary" :loading="isLoading()" @click="loadInbox">
-              <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+            <Button
+              variant="secondary"
+              :loading="isLoading()"
+              @click="loadInbox"
+            >
+              <span
+                aria-hidden="true"
+                :if="!isLoading()"
+                class="h-4 w-4 i-hugeicons-refresh"
+              ></span>
               Refresh
             </Button>
           </div>
@@ -315,13 +339,26 @@ onMount(() => {
           @send="sendEmail"
         />
 
-        <section :if="!selectedEmail() && !isComposing()" aria-label="Inbox empty selection" class="hidden md:flex flex-col items-center justify-center p-8 md:w-3/5">
+        <section
+          :if="!selectedEmail() && !isComposing()"
+          aria-label="Inbox empty selection"
+          class="hidden md:flex flex-col items-center justify-center p-8 md:w-3/5"
+        >
           <div class="text-center">
-            <span aria-hidden="true" class="block mb-5 mx-auto h-16 w-16 text-blue-500 i-hugeicons-mail-02"></span>
+            <span
+              aria-hidden="true"
+              class="block mb-5 mx-auto h-16 w-16 text-blue-500 i-hugeicons-mail-02"
+            ></span>
             <h2 class="font-semibold text-gray-900 text-xl dark:text-white">No message selected</h2>
             <p class="mt-2 max-w-md text-gray-500 text-sm dark:text-neutral-400">Select a message to read it, or compose a new email.</p>
-            <Button class="mt-5" @click="compose">
-              <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
+            <Button
+              class="mt-5"
+              @click="compose"
+            >
+              <span
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-plus-sign"
+              ></span>
               Compose email
             </Button>
           </div>

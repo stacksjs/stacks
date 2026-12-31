@@ -25,6 +25,7 @@ defineClientPayload({
   ssrTermsVersion,
 })
 </script>
+
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import type { RegisterCredentials } from '../../../../types/dashboard'
@@ -99,6 +100,8 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
   >
     <!-- Forwarded so the page mounting this container can put social
          sign-in inside the card. -->
-    <template #social><slot name="social" /></template>
+    <template #social>
+      <slot name="social" />
+    </template>
   </Register>
 </template>

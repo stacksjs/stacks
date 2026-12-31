@@ -17,15 +17,24 @@ function sectionClass(sectionId: string): string {
 </script>
 
 <aside class="overflow-y-auto flex-shrink-0 w-full md:w-64 border-b border-gray-200 md:border-b-0 md:border-r dark:border-neutral-600">
-  <nav aria-label="Mail settings sections" class="p-4">
+  <nav
+    aria-label="Mail settings sections"
+    class="p-4"
+  >
     <ul class="space-y-1">
-      <li :for="section in sections">
+      <li
+        :for="section in sections"
+        :key="section.id"
+      >
         <button
           type="button"
           :class="'flex items-center px-3 py-3 w-full text-sm rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ' + sectionClass(section.id)"
           @click="emit('select', section.id)"
         >
-          <span aria-hidden="true" :class="section.icon + ' text-lg'"></span>
+          <span
+            aria-hidden="true"
+            :class="section.icon + ' text-lg'"
+          ></span>
           <span class="ml-3">{{ section.name }}</span>
         </button>
       </li>

@@ -1,14 +1,14 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Email Notifications')
+  @title('Dashboard - Email Notifications')
 
-<PageLayout>
-<NotificationDeliveries
-  channel="email"
-  title="Email Notifications"
-  description="Emails that were sent or attempted. Retry the ones that failed."
-/>
-</PageLayout>
+  <PageLayout>
+    <NotificationDeliveries
+      channel="email"
+      title="Email Notifications"
+      description="Emails that were sent or attempted. Retry the ones that failed."
+    />
+  </PageLayout>
 
 @endsection

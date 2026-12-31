@@ -63,21 +63,66 @@ function submit(): void {
   :closable="!busy()"
   @close="close"
 >
-  <form id="author-editor-form" class="grid gap-4" @submit.prevent="submit">
-    <Input v-model:value="name" name="name" label="Name" :required="true" :minLength="5" :maxLength="255" autocomplete="name" />
-    <Input v-model:value="email" name="email" label="Email" type="email" :required="true" autocomplete="email" />
-    <Textarea v-model:value="bio" name="bio" label="Bio" :rows="3" :maxLength="500" />
-    <Input v-model:value="avatar" name="avatar" label="Avatar URL" type="url" inputmode="url" placeholder="https://example.com/avatar.jpg" />
+  <form
+    id="author-editor-form"
+    class="grid gap-4"
+    @submit.prevent="submit"
+  >
+    <Input
+      v-model:value="name"
+      name="name"
+      label="Name"
+      :required="true"
+      :minLength="5"
+      :maxLength="255"
+      autocomplete="name"
+    />
+    <Input
+      v-model:value="email"
+      name="email"
+      label="Email"
+      type="email"
+      :required="true"
+      autocomplete="email"
+    />
+    <Textarea
+      v-model:value="bio"
+      name="bio"
+      label="Bio"
+      :rows="3"
+      :maxLength="500"
+    />
+    <Input
+      v-model:value="avatar"
+      name="avatar"
+      label="Avatar URL"
+      type="url"
+      inputmode="url"
+      placeholder="https://example.com/avatar.jpg"
+    />
   </form>
 
-  <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="error()"
+    role="alert"
+    class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
     {{ error() }}
   </div>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="close">Cancel</Button>
-      <Button type="submit" form="author-editor-form" :disabled="name().trim().length < 5 || !email().trim()" :loading="busy()">
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="close"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="author-editor-form"
+        :disabled="name().trim().length < 5 || !email().trim()"
+        :loading="busy()"
+      >
         {{ author() ? 'Save changes' : 'Create author' }}
       </Button>
     </div>

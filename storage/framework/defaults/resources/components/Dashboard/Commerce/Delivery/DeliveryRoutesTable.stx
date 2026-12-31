@@ -72,9 +72,9 @@ function changeSort(sort: { key: string, direction: string }): void {
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box,
-  and the server pages and sorts what it matches. The table stays mounted
-  while a page loads.
+No `searchable` or `filterable`: the parent dashboard owns the search box,
+and the server pages and sorts what it matches. The table stays mounted
+while a page loads.
 --}}
 <Table
   :framed="false"
@@ -97,7 +97,15 @@ function changeSort(sort: { key: string, direction: string }): void {
   @sort="changeSort"
 >
   <template #cell="{ row, column }">
-    <span :if="column.key === 'delivery_time'" class="tabular-nums whitespace-nowrap" x-text="row.timeLabel"></span>
-    <span :if="column.key === 'total_distance'" class="tabular-nums whitespace-nowrap" x-text="row.distanceLabel"></span>
+    <span
+      :if="column.key === 'delivery_time'"
+      class="tabular-nums whitespace-nowrap"
+      x-text="row.timeLabel"
+    ></span>
+    <span
+      :if="column.key === 'total_distance'"
+      class="tabular-nums whitespace-nowrap"
+      x-text="row.distanceLabel"
+    ></span>
   </template>
 </Table>

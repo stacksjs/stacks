@@ -90,37 +90,98 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="digital-delivery-form" @submit.prevent="submit()">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="digital-delivery-form"
+    @submit.prevent="submit()"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="space-y-4">
-          <div>
-            <Input v-model:value="name" label="Method name" :required="true" :maxLength="255" autocomplete="off" placeholder="Secure download" />
-          </div>
-          <div>
-            <Textarea v-model:value="descriptionText" label="Description" :required="true" :rows="3" placeholder="Explain how customers receive and access files." />
-          </div>
-          <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-            <Input v-model:value="downloadLimit" label="Download limit" type="number" min="0" step="1" inputmode="numeric" placeholder="Unlimited" hint="Leave blank for unlimited downloads." />
-            <Input v-model:value="expiryDays" label="Expiry days" type="number" :required="true" min="0" step="1" inputmode="numeric" hint="Use 0 for access without expiry." />
-          </div>
-          <div class="grid gap-3 grid-cols-1 sm:grid-cols-2">
-            <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
-              <Toggle v-model:checked="requiresLogin" label="Require login" description="Only authenticated customers can download." labelPosition="left" />
-            </div>
-            <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
-              <Toggle v-model:checked="automaticDelivery" label="Automatic delivery" description="Fulfill automatically after payment." labelPosition="left" />
-            </div>
-          </div>
-          <div>
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]" />
-          </div>
+    <div class="space-y-4">
+      <div>
+        <Input
+          v-model:value="name"
+          label="Method name"
+          :required="true"
+          :maxLength="255"
+          autocomplete="off"
+          placeholder="Secure download"
+        />
+      </div>
+      <div>
+        <Textarea
+          v-model:value="descriptionText"
+          label="Description"
+          :required="true"
+          :rows="3"
+          placeholder="Explain how customers receive and access files."
+        />
+      </div>
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <Input
+          v-model:value="downloadLimit"
+          label="Download limit"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          placeholder="Unlimited"
+          hint="Leave blank for unlimited downloads."
+        />
+        <Input
+          v-model:value="expiryDays"
+          label="Expiry days"
+          type="number"
+          :required="true"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          hint="Use 0 for access without expiry."
+        />
+      </div>
+      <div class="grid gap-3 grid-cols-1 sm:grid-cols-2">
+        <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <Toggle
+            v-model:checked="requiresLogin"
+            label="Require login"
+            description="Only authenticated customers can download."
+            labelPosition="left"
+          />
         </div>
-    </form>
+        <div class="p-3 border border-gray-200 rounded-lg dark:border-neutral-700">
+          <Toggle
+            v-model:checked="automaticDelivery"
+            label="Automatic delivery"
+            description="Fulfill automatically after payment."
+            labelPosition="left"
+          />
+        </div>
+      </div>
+      <div>
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="digital-delivery-form" :loading="busy()">{{ mode() === 'edit' ? 'Save changes' : 'Add method' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="digital-delivery-form"
+        :loading="busy()"
+      >{{ mode() === 'edit' ? 'Save changes' : 'Add method' }}</Button>
     </div>
   </template>
 </Modal>

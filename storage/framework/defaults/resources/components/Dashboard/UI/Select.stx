@@ -90,9 +90,17 @@ function handleChange(event: Event): void {
 
 <div class="relative">
   <template :if="liveLabel()">
-    <label :for="selectId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
+    <label
+      :for="selectId()"
+      class="block mb-1.5 font-medium text-[13px] tracking-tight"
+      :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'"
+    >
       <span :text="liveLabel()"></span>
-      <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-600 dark:text-red-400">*</span>
+      <span
+        :if="liveRequired()"
+        aria-hidden="true"
+        class="ml-0.5 text-red-600 dark:text-red-400"
+      >*</span>
     </label>
   </template>
 
@@ -113,7 +121,11 @@ function handleChange(event: Event): void {
       :disabled="liveDisabled()"
       :required="liveRequired()"
     >
-      <option :if="livePlaceholder()" value="" :disabled="liveRequired()">{{ livePlaceholder() }}</option>
+      <option
+        :if="livePlaceholder()"
+        value=""
+        :disabled="liveRequired()"
+      >{{ livePlaceholder() }}</option>
       <option
         :for="option in liveOptions()"
         :key="optionValue(option)"
@@ -124,13 +136,30 @@ function handleChange(event: Event): void {
         {{ optionLabel(option) }}
       </option>
     </select>
-    <div aria-hidden="true" class="flex absolute inset-y-0 right-0 items-center pr-2 pointer-events-none">
-      <div aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></div>
+    <div
+      aria-hidden="true"
+      class="flex absolute inset-y-0 right-0 items-center pr-2 pointer-events-none"
+    >
+      <div
+        aria-hidden="true"
+        class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"
+      ></div>
     </div>
   </div>
 
-  <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
-  <p :if="!liveError() && liveHint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
+  <p
+    :if="liveError()"
+    :id="errorId()"
+    role="alert"
+    class="mt-1.5 text-[12px] text-red-600 dark:text-red-400"
+    :text="liveError()"
+  ></p>
+  <p
+    :if="!liveError() && liveHint()"
+    :id="hintId()"
+    class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400"
+    :text="liveHint()"
+  ></p>
 </div>
 
 <style>

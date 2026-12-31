@@ -33,17 +33,48 @@ const gridClass = derived(() => GRIDS[Number(columns())] || GRIDS[4])
 const cardClass = derived(() => `flex flex-col p-5 ${height() || ''}`.trim())
 </script>
 
-<div role="status" data-dashboard-skeleton :class="gridClass()">
-  <span class="sr-only" :text="label()"></span>
-  <div :for="card in cardList()" :key="card" aria-hidden="true" class="min-w-0">
+<div
+  role="status"
+  data-dashboard-skeleton
+  :class="gridClass()"
+>
+  <span
+    class="sr-only"
+    :text="label()"
+  ></span>
+  <div
+    :for="card in cardList()"
+    :key="card"
+    aria-hidden="true"
+    class="min-w-0"
+  >
     <Card padding="none">
       <div :class="cardClass()">
         <div class="flex gap-3 items-center min-w-0">
-          <span :if="mark()" data-dashboard-bone class="flex-none h-9 w-9" style="border-radius: 8px"></span>
+          <span
+            :if="mark()"
+            data-dashboard-bone
+            class="flex-none h-9 w-9"
+            style="border-radius: 8px"
+          ></span>
           <div class="flex-1 min-w-0">
-            <span data-dashboard-bone class="h-3.5" :style="'max-width: 10rem; width: ' + skeletonSize(card, 2)"></span>
-            <span :if="stat()" data-dashboard-bone class="mt-3 h-6 w-20"></span>
-            <span :for="line in lineList()" :key="line" data-dashboard-bone class="mt-2.5 h-3" :style="'width: ' + skeletonSize(card + line, 5)"></span>
+            <span
+              data-dashboard-bone
+              class="h-3.5"
+              :style="'max-width: 10rem; width: ' + skeletonSize(card, 2)"
+            ></span>
+            <span
+              :if="stat()"
+              data-dashboard-bone
+              class="mt-3 h-6 w-20"
+            ></span>
+            <span
+              :for="line in lineList()"
+              :key="line"
+              data-dashboard-bone
+              class="mt-2.5 h-3"
+              :style="'width: ' + skeletonSize(card + line, 5)"
+            ></span>
           </div>
         </div>
       </div>

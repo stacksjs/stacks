@@ -115,13 +115,19 @@ const formError = requestContext.formError()
     <CheckoutSteps current="shipping" />
 
     @if (formError)
-      <p role="alert" class="mb-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl">{{ formError }}</p>
+      <p
+        role="alert"
+        class="mb-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl"
+      >{{ formError }}</p>
     @endif
 
     @if (items.length === 0 || !cart?.email)
       <div class="p-12 text-center border border-dashed border-stone-300 rounded-3xl">
         <p class="text-stone-500">Start at the contact step.</p>
-        <a href="/checkout/contact" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full">Go to contact</a>
+        <a
+          href="/checkout/contact"
+          class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full"
+        >Go to contact</a>
       </div>
     @else
       <div class="grid gap-10 items-start md:grid-cols-[1fr_360px]">
@@ -129,51 +135,146 @@ const formError = requestContext.formError()
           <h1 class="font-bold text-3xl text-stone-900 tracking-tight">Shipping address</h1>
           <p class="mt-2 text-stone-600">Where should we ship your order?</p>
 
-          <form action="/api/checkout/shipping" method="POST" class="mt-8 space-y-5">
+          <form
+            action="/api/checkout/shipping"
+            method="POST"
+            class="mt-8 space-y-5"
+          >
             <div>
-              <label for="shipping-name" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Full name</label>
-              <input id="shipping-name" type="text" name="shipping_name" required autocomplete="name" value="{{ shipName.value }}" aria-invalid="{{ shipName.error ? 'true' : 'false' }}" aria-describedby="{{ shipName.error ? 'shipping-name-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <label
+                for="shipping-name"
+                class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+              >Full name</label>
+              <input
+                id="shipping-name"
+                type="text"
+                name="shipping_name"
+                required
+                autocomplete="name"
+                value="{{ shipName.value }}"
+                aria-invalid="{{ shipName.error ? 'true' : 'false' }}"
+                aria-describedby="{{ shipName.error ? 'shipping-name-error' : '' }}"
+                class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
+              >
               @if (shipName.error)
-                <p id="shipping-name-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipName.error }}</p>
+                <p
+                  id="shipping-name-error"
+                  role="alert"
+                  class="mt-2 text-red-700 text-sm"
+                >{{ shipName.error }}</p>
               @endif
             </div>
 
             <div>
-              <label for="shipping-address" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Street address</label>
-              <input id="shipping-address" type="text" name="shipping_address" required autocomplete="street-address" value="{{ shipAddress.value }}" aria-invalid="{{ shipAddress.error ? 'true' : 'false' }}" aria-describedby="{{ shipAddress.error ? 'shipping-address-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <label
+                for="shipping-address"
+                class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+              >Street address</label>
+              <input
+                id="shipping-address"
+                type="text"
+                name="shipping_address"
+                required
+                autocomplete="street-address"
+                value="{{ shipAddress.value }}"
+                aria-invalid="{{ shipAddress.error ? 'true' : 'false' }}"
+                aria-describedby="{{ shipAddress.error ? 'shipping-address-error' : '' }}"
+                class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
+              >
               @if (shipAddress.error)
-                <p id="shipping-address-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipAddress.error }}</p>
+                <p
+                  id="shipping-address-error"
+                  role="alert"
+                  class="mt-2 text-red-700 text-sm"
+                >{{ shipAddress.error }}</p>
               @endif
             </div>
 
             <div class="grid gap-4 grid-cols-2">
               <div>
-                <label for="shipping-city" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">City</label>
-                <input id="shipping-city" type="text" name="shipping_city" required autocomplete="address-level2" value="{{ shipCity.value }}" aria-invalid="{{ shipCity.error ? 'true' : 'false' }}" aria-describedby="{{ shipCity.error ? 'shipping-city-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label
+                  for="shipping-city"
+                  class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+                >City</label>
+                <input
+                  id="shipping-city"
+                  type="text"
+                  name="shipping_city"
+                  required
+                  autocomplete="address-level2"
+                  value="{{ shipCity.value }}"
+                  aria-invalid="{{ shipCity.error ? 'true' : 'false' }}"
+                  aria-describedby="{{ shipCity.error ? 'shipping-city-error' : '' }}"
+                  class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
+                >
                 @if (shipCity.error)
-                  <p id="shipping-city-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipCity.error }}</p>
+                  <p
+                    id="shipping-city-error"
+                    role="alert"
+                    class="mt-2 text-red-700 text-sm"
+                  >{{ shipCity.error }}</p>
                 @endif
               </div>
               <div>
-                <label for="shipping-state" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">State</label>
-                <input id="shipping-state" type="text" name="shipping_state" required autocomplete="address-level1" value="{{ shipState.value }}" aria-invalid="{{ shipState.error ? 'true' : 'false' }}" aria-describedby="{{ shipState.error ? 'shipping-state-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label
+                  for="shipping-state"
+                  class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+                >State</label>
+                <input
+                  id="shipping-state"
+                  type="text"
+                  name="shipping_state"
+                  required
+                  autocomplete="address-level1"
+                  value="{{ shipState.value }}"
+                  aria-invalid="{{ shipState.error ? 'true' : 'false' }}"
+                  aria-describedby="{{ shipState.error ? 'shipping-state-error' : '' }}"
+                  class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
+                >
                 @if (shipState.error)
-                  <p id="shipping-state-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipState.error }}</p>
+                  <p
+                    id="shipping-state-error"
+                    role="alert"
+                    class="mt-2 text-red-700 text-sm"
+                  >{{ shipState.error }}</p>
                 @endif
               </div>
             </div>
 
             <div class="max-w-[200px]">
-              <label for="shipping-zip" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">ZIP / Postal</label>
-              <input id="shipping-zip" type="text" name="shipping_zip" required autocomplete="postal-code" value="{{ shipZip.value }}" aria-invalid="{{ shipZip.error ? 'true' : 'false' }}" aria-describedby="{{ shipZip.error ? 'shipping-zip-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <label
+                for="shipping-zip"
+                class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+              >ZIP / Postal</label>
+              <input
+                id="shipping-zip"
+                type="text"
+                name="shipping_zip"
+                required
+                autocomplete="postal-code"
+                value="{{ shipZip.value }}"
+                aria-invalid="{{ shipZip.error ? 'true' : 'false' }}"
+                aria-describedby="{{ shipZip.error ? 'shipping-zip-error' : '' }}"
+                class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
+              >
               @if (shipZip.error)
-                <p id="shipping-zip-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipZip.error }}</p>
+                <p
+                  id="shipping-zip-error"
+                  role="alert"
+                  class="mt-2 text-red-700 text-sm"
+                >{{ shipZip.error }}</p>
               @endif
             </div>
 
             <div class="flex gap-4 items-center justify-between pt-2">
-              <a href="/checkout/contact" class="text-sm text-stone-500 hover:text-stone-900">← Back</a>
-              <button type="submit" class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors">
+              <a
+                href="/checkout/contact"
+                class="text-sm text-stone-500 hover:text-stone-900"
+              >← Back</a>
+              <button
+                type="submit"
+                class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors"
+              >
                 Continue to payment
               </button>
             </div>

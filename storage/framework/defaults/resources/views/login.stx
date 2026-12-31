@@ -61,7 +61,10 @@ const socialSignIn = configuredSocialProviders().map(provider => ({
     @if (socialSignIn.length)
       <div class="mt-6">
         <div class="relative">
-          <div class="flex absolute inset-0 items-center" aria-hidden="true">
+          <div
+            class="flex absolute inset-0 items-center"
+            aria-hidden="true"
+          >
             <div class="w-full border-neutral-200 border-t dark:border-neutral-700"></div>
           </div>
           <div class="flex relative justify-center text-sm">
@@ -75,7 +78,10 @@ const socialSignIn = configuredSocialProviders().map(provider => ({
               href="{{ provider.href }}"
               class="flex gap-2 items-center justify-center px-3 py-2 font-medium text-neutral-900 text-sm dark:text-white bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-300 rounded-lg dark:border-neutral-600"
             >
-              <i class="h-5 w-5 {{ provider.icon }}" aria-hidden="true"></i>
+              <i
+                class="h-5 w-5 {{ provider.icon }}"
+                aria-hidden="true"
+              ></i>
               <span>{{ provider.label }}</span>
             </a>
           @endforeach

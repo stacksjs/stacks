@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const DASHBOARD = join(import.meta.dir, '../../storage/framework/defaults/resources/components/Dashboard')
-const read = (rel: string) => readFileSync(join(DASHBOARD, rel), 'utf8')
+const read = (rel: string) => dashboardSource(join(DASHBOARD, rel), 'utf8')
 
 function walkStx(dir: string): string[] {
   const out: string[] = []
+
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
     if (entry.isDirectory())
@@ -14,6 +16,7 @@ function walkStx(dir: string): string[] {
     else if (entry.name.endsWith('.stx'))
       out.push(full)
   }
+
   return out
 }
 
@@ -104,14 +107,17 @@ describe('Round 3 Phase 6a: Commerce, Delivery, Marketing & Settings polish', ()
   it('marks decorative icons aria-hidden across all active Commerce & Delivery components', () => {
     const files = walkStx(join(DASHBOARD, 'Commerce')).filter(f => !f.endsWith('DeliveryPagination.stx'))
     const unhidden: string[] = []
+
     for (const file of files) {
-      const source = readFileSync(file, 'utf8')
+      const source = dashboardSource(file, 'utf8')
       const matches = source.match(/<(?:span|div|i)\b[^>]*i-hugeicons-[^>]*>/g) || []
+
       for (const tag of matches) {
         if (!tag.includes('aria-hidden') && !tag.includes('aria-label') && !tag.includes('role='))
           unhidden.push(`${file.split('Commerce/')[1]}: ${tag}`)
       }
     }
+
     expect(unhidden).toEqual([])
   })
 

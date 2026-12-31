@@ -76,8 +76,19 @@ function onKey(event: KeyboardEvent): void {
 }
 </script>
 
-<div ref="nativeSegmented" role="tablist" :aria-label="ariaLabel()" class="native-segmented" :class="className()" @keydown="onKey">
-  <span aria-hidden="true" class="native-segmented-thumb" :style="thumbStyle()"></span>
+<div
+  ref="nativeSegmented"
+  role="tablist"
+  :aria-label="ariaLabel()"
+  class="native-segmented"
+  :class="className()"
+  @keydown="onKey"
+>
+  <span
+    aria-hidden="true"
+    class="native-segmented-thumb"
+    :style="thumbStyle()"
+  ></span>
   <button
     :for="(option, index) in options()"
     :key="option.value"

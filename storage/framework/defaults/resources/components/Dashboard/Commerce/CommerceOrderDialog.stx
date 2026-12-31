@@ -192,32 +192,151 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="order-form" @submit.prevent="submit">
-        <ul :if="errorMessages().length > 0" role="alert" class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-          <li :for="message in errorMessages()" :key="message">{{ message }}</li>
-        </ul>
-        <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-          <div class="block">
-            <Input v-model:value="customerQuery" label="Customer" type="search" name="customer_search" ariaLabel="Search customers by name or email" placeholder="Search by name or email" @input="searchCustomersSoon()" />
-            <div class="mt-2"><Select v-model:value="customerId" ariaLabel="Customer" placeholder="" :options="[{ value: '', label: 'Unassigned customer' }, ...customers().map(option => ({ value: option.id, label: option.label }))]" /></div>
-            <p :if="moreCustomersLabel()" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" :text="moreCustomersLabel()"></p>
-          </div>
-          <Select v-model:value="status" label="Status" :required="true" placeholder="" :options="[...statuses().map(option => ({ value: option, label: label(option) }))]" />
-          <Select v-model:value="orderType" label="Order type" :required="true" placeholder="" :options="[...orderTypes().map(option => ({ value: option, label: label(option) }))]" />
-          <Input v-model:value="currency" label="Currency" :minLength="3" :maxLength="3" :required="true" :spellcheck="false" :monospace="true" class="uppercase" />
-          <Input v-model:value="totalAmount" label="Total amount" type="number" min="0" :step="moneyInputStep(currency())" :required="true" />
-          <Input v-model:value="taxAmount" label="Tax amount" type="number" min="0" :step="moneyInputStep(currency())" />
-          <Input v-model:value="discountAmount" label="Discount amount" type="number" min="0" :step="moneyInputStep(currency())" />
-          <Input v-model:value="deliveryFee" label="Delivery fee" type="number" min="0" :step="moneyInputStep(currency())" />
-          <Input v-model:value="tipAmount" label="Tip amount" type="number" min="0" :step="moneyInputStep(currency())" />
-          <Input v-model:value="estimatedDeliveryTime" label="Estimated delivery time" type="datetime-local" />
-          <Input v-model:value="couponId" label="Coupon relation ID" type="number" min="1" step="1" />
-          <Input v-model:value="appliedCouponId" label="Applied coupon reference" :monospace="true" />
-          <div class="sm:col-span-2"><Textarea v-model:value="deliveryAddress" label="Delivery address" :rows="3" /></div>
-          <div class="sm:col-span-2"><Textarea v-model:value="specialInstructions" label="Special instructions" :rows="3" /></div>
+  <form
+    id="order-form"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="mb-5 p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="message in errorMessages()"
+        :key="message"
+      >{{ message }}</li>
+    </ul>
+    <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+      <div class="block">
+        <Input
+          v-model:value="customerQuery"
+          label="Customer"
+          type="search"
+          name="customer_search"
+          ariaLabel="Search customers by name or email"
+          placeholder="Search by name or email"
+          @input="searchCustomersSoon()"
+        />
+        <div class="mt-2">
+          <Select
+            v-model:value="customerId"
+            ariaLabel="Customer"
+            placeholder=""
+            :options="[{ value: '', label: 'Unassigned customer' }, ...customers().map(option => ({ value: option.id, label: option.label }))]"
+          />
         </div>
-    </form>
+        <p
+          :if="moreCustomersLabel()"
+          class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+          :text="moreCustomersLabel()"
+        ></p>
+      </div>
+      <Select
+        v-model:value="status"
+        label="Status"
+        :required="true"
+        placeholder=""
+        :options="[...statuses().map(option => ({ value: option, label: label(option) }))]"
+      />
+      <Select
+        v-model:value="orderType"
+        label="Order type"
+        :required="true"
+        placeholder=""
+        :options="[...orderTypes().map(option => ({ value: option, label: label(option) }))]"
+      />
+      <Input
+        v-model:value="currency"
+        label="Currency"
+        :minLength="3"
+        :maxLength="3"
+        :required="true"
+        :spellcheck="false"
+        :monospace="true"
+        class="uppercase"
+      />
+      <Input
+        v-model:value="totalAmount"
+        label="Total amount"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+        :required="true"
+      />
+      <Input
+        v-model:value="taxAmount"
+        label="Tax amount"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+      />
+      <Input
+        v-model:value="discountAmount"
+        label="Discount amount"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+      />
+      <Input
+        v-model:value="deliveryFee"
+        label="Delivery fee"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+      />
+      <Input
+        v-model:value="tipAmount"
+        label="Tip amount"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+      />
+      <Input
+        v-model:value="estimatedDeliveryTime"
+        label="Estimated delivery time"
+        type="datetime-local"
+      />
+      <Input
+        v-model:value="couponId"
+        label="Coupon relation ID"
+        type="number"
+        min="1"
+        step="1"
+      />
+      <Input
+        v-model:value="appliedCouponId"
+        label="Applied coupon reference"
+        :monospace="true"
+      />
+      <div class="sm:col-span-2">
+        <Textarea
+          v-model:value="deliveryAddress"
+          label="Delivery address"
+          :rows="3"
+        />
+      </div>
+      <div class="sm:col-span-2">
+        <Textarea
+          v-model:value="specialInstructions"
+          label="Special instructions"
+          :rows="3"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
-    <div class="flex gap-2 justify-end w-full"><Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button><Button type="submit" form="order-form" :loading="busy()" :disabled="!valid()">{{ mode() === 'edit' ? 'Save order' : 'Add order' }}</Button></div>
+    <div class="flex gap-2 justify-end w-full">
+      <Button
+        variant="secondary"
+        :disabled="busy()"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="order-form"
+        :loading="busy()"
+        :disabled="!valid()"
+      >{{ mode() === 'edit' ? 'Save order' : 'Add order' }}</Button>
+    </div>
   </template>
 </Modal>

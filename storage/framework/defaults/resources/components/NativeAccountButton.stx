@@ -47,13 +47,31 @@ function tapAccount(): void {
 }
 </script>
 
-<a :href="accountHref()" class="native-account-button" draggable="false" data-stx-link data-stx-prefetch="eager" @click="tapAccount()">
+<a
+  :href="accountHref()"
+  class="native-account-button"
+  draggable="false"
+  data-stx-link
+  data-stx-prefetch="eager"
+  @click="tapAccount()"
+>
   <span class="native-account-label">{{ accountLabel() }}<span :if="accountCount()">, {{ accountCount() }}</span></span>
-  <span aria-hidden="true" class="native-account-face" :style="accountPhoto()">
+  <span
+    aria-hidden="true"
+    class="native-account-face"
+    :style="accountPhoto()"
+  >
     <span :if="!accountImage() && accountInitials()">{{ accountInitials() }}</span>
-    <i :if="!accountImage() && !accountInitials()" class="i-lucide-circle-user-round native-account-glyph"></i>
+    <i
+      :if="!accountImage() && !accountInitials()"
+      class="i-lucide-circle-user-round native-account-glyph"
+    ></i>
   </span>
-  <span :if="accountCount()" aria-hidden="true" class="native-account-badge"></span>
+  <span
+    :if="accountCount()"
+    aria-hidden="true"
+    class="native-account-badge"
+  ></span>
 </a>
 
 <style>

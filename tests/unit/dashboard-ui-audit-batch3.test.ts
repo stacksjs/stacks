@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { sanitizeInboxHtml } from '../../storage/framework/defaults/app/Actions/Dashboard/Email/sanitize-inbox-html'
 import { getDashboardSectionLanding } from '../../storage/framework/defaults/resources/functions/dashboard/section-landing'
@@ -8,7 +8,7 @@ import { resolveSettingsPaneLabels } from '../../storage/framework/defaults/reso
 import { buildWebSidebarSections, resolveDashboardIcon } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 
 function read(path: string): string {
-  return readFileSync(resolve(path), 'utf8')
+  return dashboardSource(resolve(path), 'utf8')
 }
 
 describe('Dashboard UI Audit Batch 3', () => {

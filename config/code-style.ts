@@ -189,31 +189,15 @@ const config: PickierOptions & LintConfig = {
       'strict-lint': 0,
       'unmanaged-timer': 0,
 
-      // config/ui.ts sets none of strict/root/pagesDir. Pinning root+pagesDir
-      // changes how stx resolves topology, so it wants its own dev+build pass
-      // rather than being swept in with a lint change.
-      'stx-config-keys': 3,
+      'stx-config-keys': 0,
+      'doctype-no-nolayout': 0,
+      'style-block': 0,
+      'dom-guard': 0,
+      'plain-internal-anchor': 0,
 
-      // The marketing and desktop shells still own their DOCTYPE. Blocked on
-      // stacksjs/stx#1798 (generateDocumentShell htmlAttrs) - without it,
-      // removing the shell drops the class the landing-page tokens are scoped to.
-      'doctype-no-nolayout': 5,
-
-      // Two templates still carry a <style> block; the destination is
-      // config/css.ts preflights.
-      'style-block': 2,
-
-      // coming-soon.stx and index.stx are still imperative.
-      'dom-guard': 3,
-
-      // Mostly the desktop demo components, plus pre-hydration display:none
-      // whose sanctioned form is a :class with literal branches.
-      'inline-style-attr': 49,
-
-      // One unrouted <a href="/"> left (index.stx's brand link). Anchors
-      // carrying data-stx-link or data-no-router are not counted: both already
-      // declare what they are.
-      'plain-internal-anchor': 1,
+      // Computed demo timeline styles and desktop window/icon geometry.
+      // Remove these as the demos move to class-based position presets.
+      'inline-style-attr': 14,
     },
   },
 }

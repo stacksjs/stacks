@@ -123,6 +123,9 @@ function changeSort(sort: { key: string, direction: string }): void {
   @sort="changeSort"
 >
   <template #cell="{ row }">
-    <span class="text-neutral-500 text-sm whitespace-nowrap dark:text-neutral-400" x-text="row.lastSeenLabel"></span>
+    <span
+      class="text-neutral-500 text-sm whitespace-nowrap dark:text-neutral-400"
+      x-text="row.lastSeenLabel"
+    ></span>
   </template>
 </Table>

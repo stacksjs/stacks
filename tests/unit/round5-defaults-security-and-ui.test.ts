@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { createHmac, createSign, generateKeyPairSync } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join, resolve } from 'node:path'
 import { Rbac, setRbacStore } from '@stacksjs/auth/rbac'
 import * as commerceModule from '@stacksjs/commerce'
@@ -12,7 +13,7 @@ import { signWebhook } from '@stacksjs/security'
 const REPO_ROOT = resolve(import.meta.dir, '../..')
 
 function readRepoFile(relPath: string): string {
-  return readFileSync(join(REPO_ROOT, relPath), 'utf8')
+  return dashboardSource(join(REPO_ROOT, relPath), 'utf8')
 }
 
 function makeMockRequest(options: {
@@ -44,15 +45,18 @@ function makeMockRequest(options: {
     if (key in query) return query[key]
     if (options.body && typeof options.body === 'object' && key in (options.body as Record<string, unknown>))
       return (options.body as Record<string, unknown>)[key]
+
     return new URL(url).searchParams.get(key) ?? undefined
   }
   req.all = () => ({ ...(typeof options.body === 'object' && options.body ? options.body : {}), ...query })
   req.only = (keys: string[]) => {
     const all = req.all() as Record<string, unknown>
     const out: Record<string, unknown> = {}
+
     for (const k of keys) {
       if (k in all) out[k] = all[k]
     }
+
     return out
   }
   req.user = async () => options.user ?? null
@@ -262,6 +266,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       }
       finally {
         ingestSpy.mockRestore()
+
         for (const [key, val] of Object.entries(savedEnv)) {
           if (val === undefined) delete process.env[key]
           else process.env[key] = val
@@ -300,12 +305,14 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
 
         // Second delivery with identical event id is caught as duplicate
         let caught: unknown
+
         try {
           await VerifyWebhook.handle(makeReq())
         }
         catch (err) {
           caught = err
         }
+
         expect(caught instanceof Response).toBe(true)
         expect((caught as Response).status).toBe(200)
         expect(await (caught as Response).json()).toMatchObject({ duplicate: true })
@@ -424,6 +431,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
         const src = readRepoFile(`storage/framework/defaults/app/Actions/Commerce/${rel}`)
         expect(src, `${rel} must not pass request.all() to toSnakeCaseKeys`).not.toContain('toSnakeCaseKeys(request.all())')
         expect(src, `${rel} must use request.only([...])`).toContain('toSnakeCaseKeys(request.only([')
+
         for (const field of serverOwned) {
           if (assignedOnPurpose[rel]?.includes(field))
             expect(src, `${rel} is where ${field} is set`).toContain(`'${field}'`)
@@ -440,6 +448,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
         expect(src).toContain("commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })")
         expect(src).toContain("errors: { current_balance: ['Current balance cannot exceed initial balance.'] }")
       }
+
       expect(readRepoFile('storage/framework/defaults/app/Actions/Commerce/GiftCardStoreAction.ts')).toContain('currentBalance > initialBalance')
       expect(readRepoFile('storage/framework/defaults/app/Actions/Commerce/GiftCardUpdateAction.ts')).toContain('mergedCurrent > mergedInitial')
 
@@ -459,6 +468,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
         (await import('../../storage/framework/defaults/app/Models/commerce/Payment')).default,
         (await import('../../storage/framework/defaults/app/Models/commerce/Transaction')).default,
       ]
+
       for (const model of financialModels) {
         expect(model.traits.useApi.routes, model.name).toEqual(['index', 'show'])
       }
@@ -540,6 +550,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       const rows = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, name: `Tax ${i + 1}` }))
       const fetchSpy = spyOn(commerceModule.tax, 'fetchAll')
         .mockImplementation(async (limit = rows.length, offset = 0) => rows.slice(offset, offset + limit) as any)
+
       try {
         const defaultRes = await TaxRateIndexAction.handle(makeMockRequest())
         const defaultJson = await defaultRes.json() as unknown[]
@@ -626,6 +637,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
           getUserDirectPermissions: async () => [],
           getRolePermissions: async () => [],
         } as any)
+
         Rbac.flushCache()
         const adminUser = { id: 99, email: 'admin@example.com' }
 
@@ -714,7 +726,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
     it('ships default order-confirmation.stx without PetStore copy and never re-reads {{ in a product name', async () => {
       const tplPath = join(REPO_ROOT, 'storage/framework/defaults/resources/emails/order-confirmation.stx')
       expect(existsSync(tplPath)).toBe(true)
-      const tpl = readFileSync(tplPath, 'utf8')
+      const tpl = dashboardSource(tplPath, 'utf8')
       expect(tpl).toContain("props.appName || 'Stacks'")
       expect(tpl).not.toContain('PetStore')
 

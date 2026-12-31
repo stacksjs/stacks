@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Content Authors')
+  @title('Dashboard - Content Authors')
 
-<PageLayout maxWidth="full">
-  <AuthorsDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <AuthorsDashboard />
+  </PageLayout>
 
 @endsection

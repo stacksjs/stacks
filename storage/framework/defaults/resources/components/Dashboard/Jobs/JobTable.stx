@@ -38,14 +38,33 @@ function attemptsLabel(job: DashboardJob): string {
 }
 </script>
 
-<div data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-  <div :if="loading()"><SkeletonTable label="Loading jobs" :framed="false" :rows="6" :columns="7" /></div>
-  <div :if="!loading() && rows().length === 0" class="px-5 py-12 text-center">
-    <div aria-hidden="true" class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-layers-01"></div>
+<div
+  data-dashboard-card="default"
+  class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+>
+  <div :if="loading()">
+    <SkeletonTable
+      label="Loading jobs"
+      :framed="false"
+      :rows="6"
+      :columns="7"
+    />
+  </div>
+  <div
+    :if="!loading() && rows().length === 0"
+    class="px-5 py-12 text-center"
+  >
+    <div
+      aria-hidden="true"
+      class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-layers-01"
+    ></div>
     <p class="font-semibold text-gray-900 dark:text-white">{{ emptyTitle() }}</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Jobs appear here after they are dispatched through the configured queue.</p>
   </div>
-  <div :if="rows().length > 0" class="overflow-x-auto">
+  <div
+    :if="rows().length > 0"
+    class="overflow-x-auto"
+  >
     <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
       <thead class="bg-gray-50 dark:bg-neutral-700/50">
         <tr>
@@ -55,11 +74,16 @@ function attemptsLabel(job: DashboardJob): string {
           <th class="px-4 py-3 font-medium text-gray-500 text-right text-xs uppercase whitespace-nowrap dark:text-neutral-300">Attempts</th>
           <th class="px-4 py-3 font-medium text-gray-500 text-right text-xs uppercase whitespace-nowrap dark:text-neutral-300">Duration</th>
           <th class="px-4 py-3 font-medium text-gray-500 text-left text-xs uppercase whitespace-nowrap dark:text-neutral-300">Created</th>
-          <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
+          <th class="px-4 py-3">
+            <span class="sr-only">Actions</span>
+          </th>
         </tr>
       </thead>
       <tbody class="divide-gray-200 divide-y dark:divide-neutral-700">
-        <tr :for="job in rows()" :key="job.id">
+        <tr
+          :for="job in rows()"
+          :key="job.id"
+        >
           <td class="px-4 py-3">
             <p class="font-medium text-gray-900 text-sm dark:text-white">{{ job.name }}</p>
             <p class="mt-0.5 font-mono text-gray-500 text-xs dark:text-neutral-400">{{ job.id }}</p>
@@ -73,10 +97,22 @@ function attemptsLabel(job: DashboardJob): string {
           <td class="px-4 py-3 text-gray-500 text-left text-sm whitespace-nowrap dark:text-neutral-300">{{ formatDate(job.created_at) }}</td>
           <td class="px-4 py-3 text-right">
             <div class="inline-flex gap-3 items-center">
-              <StxLink :to="'/jobs/' + encodeURIComponent(job.id)" :aria-label="'View job ' + job.name" :title="'View job ' + job.name" class="inline-flex items-center justify-center h-7 w-7 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md">
-                <span aria-hidden="true" class="block h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"></span>
+              <StxLink
+                :to="'/jobs/' + encodeURIComponent(job.id)"
+                :aria-label="'View job ' + job.name"
+                :title="'View job ' + job.name"
+                class="inline-flex items-center justify-center h-7 w-7 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md"
+              >
+                <span
+                  aria-hidden="true"
+                  class="block h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"
+                ></span>
               </StxLink>
-              <Button :if="job.status === 'failed'" size="sm" @click="emit('retry', job.id)">
+              <Button
+                :if="job.status === 'failed'"
+                size="sm"
+                @click="emit('retry', job.id)"
+              >
                 Retry
               </Button>
             </div>

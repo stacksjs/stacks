@@ -9,7 +9,10 @@ const backgroundImage = props.backgroundImage || '/svgs/404.svg'
   <div class="flex relative z-10 flex-1 flex-col sm:justify-center md:flex-none px-4 py-10 md:px-28 bg-white shadow-2xl">
     <main class="mx-auto sm:px-4 md:px-0 max-w-md w-full md:max-w-sm md:w-96">
       <div class="flex">
-        <a href="/" aria-label="Home">
+        <a
+          href="/"
+          aria-label="Home"
+        >
           <Logo class="h-10 w-auto" />
         </a>
       </div>
@@ -28,12 +31,19 @@ const backgroundImage = props.backgroundImage || '/svgs/404.svg'
 
       <!-- The Stacks cobalt, from the logo's plate. White on #1747c9 is
         7.55:1 and on the #0f359d hover 10.41:1, so both states clear AA. -->
-      <a href="/" class="inline-block mt-10 px-4 py-2 text-white bg-[#1747c9] hover:bg-[#0f359d] rounded">
+      <a
+        href="/"
+        class="inline-block mt-10 px-4 py-2 text-white bg-[#1747c9] hover:bg-[#0f359d] rounded"
+      >
         Go back home
       </a>
     </main>
   </div>
   <div class="hidden sm:contents lg:block lg:relative lg:flex-1">
-    <img class="absolute inset-0 object-cover h-full w-full" src="{{ backgroundImage }}" alt="">
+    <img
+      class="absolute inset-0 object-cover h-full w-full"
+      src="{{ backgroundImage }}"
+      alt=""
+    >
   </div>
 </div>

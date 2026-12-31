@@ -15,13 +15,19 @@ const { links = [
   <Container>
     <nav class="flex relative z-50 justify-between">
       <div class="flex items-center md:gap-x-12">
-        <a href="/" aria-label="Home">
+        <a
+          href="/"
+          aria-label="Home"
+        >
           <Logo class="pb-1 h-10 w-auto" />
         </a>
 
         <div class="hidden md:flex md:gap-x-6">
           @foreach(links as link)
-            <a href="{{ link.href }}" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/80 rounded-lg transition-colors duration-150 ease-in-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+            <a
+              href="{{ link.href }}"
+              class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 active:bg-slate-200/80 hover:bg-slate-100 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none duration-150 ease-in-out transition-colors motion-reduce:transition-none"
+            >
               {{ link.label }}
             </a>
           @endforeach
@@ -30,12 +36,18 @@ const { links = [
 
       <div class="flex gap-x-5 items-center md:gap-x-8">
         <div class="hidden md:block">
-          <a href="https://github.com/stacksjs/stacks/releases" class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/80 rounded-lg transition-colors duration-150 ease-in-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+          <a
+            href="https://github.com/stacksjs/stacks/releases"
+            class="inline-block px-2 py-1 text-slate-700 text-sm hover:text-slate-900 active:bg-slate-200/80 hover:bg-slate-100 rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:outline-none duration-150 ease-in-out transition-colors motion-reduce:transition-none"
+          >
             Changelog
           </a>
         </div>
 
-        <a href="/docs" class="inline-flex items-center justify-center px-4 py-2 font-semibold text-sm text-white active:text-blue-100 hover:text-white bg-blue-600 active:bg-blue-800 hover:bg-blue-500 hover:shadow-md hover:shadow-blue-600/20 active:scale-[0.98] motion-reduce:active:scale-100 rounded-full transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus:outline-none">
+        <a
+          href="/docs"
+          class="inline-flex items-center justify-center px-4 py-2 font-semibold text-sm text-white active:text-blue-100 hover:text-white bg-blue-600 active:bg-blue-800 hover:bg-blue-500 rounded-full focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 focus:outline-none hover:shadow-blue-600/20 hover:shadow-md duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.98] motion-reduce:active:scale-100"
+        >
           <span>
             Learn More
           </span>

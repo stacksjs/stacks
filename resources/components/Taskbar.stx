@@ -34,32 +34,59 @@ function handleNotifications(): void {
 <template>
   <div class="taskbar">
     @if (showStartMenu)
-    <button type="button" class="start-button" @click="handleStartMenu">
-      <div class="start-button-flag">
-        <div class="flag-red"></div>
-        <div class="flag-green"></div>
-        <div class="flag-blue"></div>
-        <div class="flag-yellow"></div>
-      </div>
-      <span>Start</span>
-    </button>
+      <button
+        type="button"
+        class="start-button"
+        @click="handleStartMenu"
+      >
+        <div class="start-button-flag">
+          <div class="flag-red"></div>
+          <div class="flag-green"></div>
+          <div class="flag-blue"></div>
+          <div class="flag-yellow"></div>
+        </div>
+        <span>Start</span>
+      </button>
     @endif
 
     <div class="quick-launch">
       <slot name="quick-launch" />
     </div>
 
-    <div class="taskbar-windows" id="taskbar-windows">
+    <div
+      class="taskbar-windows"
+      id="taskbar-windows"
+    >
       <slot name="taskbar-windows" />
     </div>
 
     <div class="system-tray">
       <slot name="system-tray">
-        <button type="button" class="tray-icon" aria-label="Notifications" @click="handleNotifications">🔔</button>
-        <a class="tray-icon" href="https://github.com/stacksjs/stacks" target="_blank" rel="noopener noreferrer" aria-label="Stacks on GitHub">💻</a>
-        <a class="tray-icon" href="https://stacksjs.com/discord" target="_blank" rel="noopener noreferrer" aria-label="Stacks Discord">💬</a>
+        <button
+          type="button"
+          class="tray-icon"
+          aria-label="Notifications"
+          @click="handleNotifications"
+        >🔔</button>
+        <a
+          class="tray-icon"
+          href="https://github.com/stacksjs/stacks"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Stacks on GitHub"
+        >💻</a>
+        <a
+          class="tray-icon"
+          href="https://stacksjs.com/discord"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Stacks Discord"
+        >💬</a>
       </slot>
-      <div class="clock" id="clock"></div>
+      <div
+        class="clock"
+        id="clock"
+      ></div>
     </div>
   </div>
 </template>

@@ -9,6 +9,7 @@ export const ssrAuth = authI18n.messages
 export const ssrLoginHref = localizeAuthHref('/login', authI18n.localePrefix)
 defineClientPayload({ ssrAuth, ssrLoginHref })
 </script>
+
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
@@ -126,30 +127,56 @@ effect(() => {
     @submit="handleTwoFactorSubmit($event)"
     @restart="restartLogin"
   />
-  <main :else class="flex items-center justify-center px-6 min-h-[100dvh] text-neutral-900 dark:text-neutral-100">
+  <main
+    :else
+    class="flex items-center justify-center px-6 min-h-[100dvh] text-neutral-900 dark:text-neutral-100"
+  >
     <div class="max-w-sm w-full text-center">
-      <div :if="status() === 'failed'" role="alert">
+      <div
+        :if="status() === 'failed'"
+        role="alert"
+      >
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-red-50 dark:bg-red-950/50 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-red-500 dark:text-red-400 i-hugeicons-alert-02"></span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 text-red-500 dark:text-red-400 i-hugeicons-alert-02"
+          ></span>
         </div>
         <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.failedTitle }}</h1>
         <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ message() }}</p>
-        <a href="{{ ssrLoginHref }}" class="inline-block mt-6 px-5 py-2.5 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-colors">{{ ssrAuth.common.backToSignIn }}</a>
+        <a
+          href="{{ ssrLoginHref }}"
+          class="inline-block mt-6 px-5 py-2.5 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-colors"
+        >{{ ssrAuth.common.backToSignIn }}</a>
       </div>
-      <div :else-if="status() === 'working' || status() === 'done'" role="status" aria-live="polite">
+      <div
+        :else-if="status() === 'working' || status() === 'done'"
+        role="status"
+        aria-live="polite"
+      >
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-neutral-500 dark:text-neutral-400 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 text-neutral-500 dark:text-neutral-400 motion-safe:animate-spin i-hugeicons-loading-03"
+          ></span>
         </div>
         <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.workingTitle }}</h1>
         <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ ssrAuth.magicLink.workingBody }}</p>
       </div>
       <div :else>
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-neutral-600 dark:text-neutral-300 i-hugeicons-mail-open-01"></span>
+          <span
+            aria-hidden="true"
+            class="h-6 w-6 text-neutral-600 dark:text-neutral-300 i-hugeicons-mail-open-01"
+          ></span>
         </div>
         <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.readyTitle }}</h1>
         <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ ssrAuth.magicLink.readyBody }}</p>
-        <button type="button" @click="consume" class="mt-6 px-6 py-3 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-transform active:scale-[0.98]">{{ ssrAuth.magicLink.continueButton }}</button>
+        <button
+          type="button"
+          @click="consume"
+          class="mt-6 px-6 py-3 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-transform active:scale-[0.98]"
+        >{{ ssrAuth.magicLink.continueButton }}</button>
       </div>
     </div>
   </main>

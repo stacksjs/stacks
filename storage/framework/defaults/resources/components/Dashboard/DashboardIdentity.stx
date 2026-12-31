@@ -14,7 +14,7 @@ export const identityIcon = icon
   href="/"
   data-stx-link
   data-dashboard-identity
-  class="flex gap-2 items-center mb-1 px-[18px] h-[30px] text-neutral-900 dark:text-white no-underline"
+  class="flex gap-2 items-center mb-1 px-[18px] h-[30px] no-underline text-neutral-900 dark:text-white"
 >
   <img
     src="{{ identityIcon }}"

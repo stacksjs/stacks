@@ -73,15 +73,44 @@ function tapBarButton(): void {
 }
 </script>
 
-<a :href="barHref()" class="native-bar-button" :class="barVariant() === 'accent' ? 'native-bar-accent' : ''" draggable="false" data-stx-link data-stx-prefetch="eager" @click="tapBarButton()">
+<a
+  :href="barHref()"
+  class="native-bar-button"
+  :class="barVariant() === 'accent' ? 'native-bar-accent' : ''"
+  draggable="false"
+  data-stx-link
+  data-stx-prefetch="eager"
+  @click="tapBarButton()"
+>
   <span class="native-bar-label">{{ barLabel() }}<span :if="barCount()">, {{ barCount() }} unread</span></span>
-  <span :if="barImage()" aria-hidden="true" class="native-bar-photo" :style="barPhoto()"></span>
-  <span :if="!barImage() && barTitle()" aria-hidden="true" class="native-bar-title">{{ barTitle() }}</span>
+  <span
+    :if="barImage()"
+    aria-hidden="true"
+    class="native-bar-photo"
+    :style="barPhoto()"
+  ></span>
+  <span
+    :if="!barImage() && barTitle()"
+    aria-hidden="true"
+    class="native-bar-title"
+  >{{ barTitle() }}</span>
   <!-- :show, not :if: an :if branch is re-rendered in the browser, where the
        server's glyphClass doesn't exist, and the glyph silently never drew. -->
-  <i :show="!barImage() && !barTitle()" aria-hidden="true" class="{{ glyphClass }}"></i>
-  <span :if="barCount() && !barDot()" aria-hidden="true" class="native-bar-count">{{ barCount() }}</span>
-  <span :if="barCount() && barDot()" aria-hidden="true" class="native-bar-dot"></span>
+  <i
+    :show="!barImage() && !barTitle()"
+    aria-hidden="true"
+    class="{{ glyphClass }}"
+  ></i>
+  <span
+    :if="barCount() && !barDot()"
+    aria-hidden="true"
+    class="native-bar-count"
+  >{{ barCount() }}</span>
+  <span
+    :if="barCount() && barDot()"
+    aria-hidden="true"
+    class="native-bar-dot"
+  ></span>
 </a>
 
 <style>

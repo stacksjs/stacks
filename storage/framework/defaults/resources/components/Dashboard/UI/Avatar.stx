@@ -69,6 +69,7 @@ export const bgColors = [
 
 defineClientPayload({ bgColors })
 </script>
+
 <script client>
 const avatarSrc = useReactiveProp('src', {{ src }})
 const avatarAlt = useReactiveProp('alt', {{ alt }})
@@ -108,26 +109,44 @@ const statusColorClass = derived(() => {
   return map[String(avatarStatus() || '')] || ''
 })
 </script>
-<div class="inline-flex relative flex-shrink-0">
-      <img
-        :if="showImage()"
-        src="{{ src }}"
-        :src="avatarSrc()"
-        alt="{{ alt || name || 'Avatar' }}"
-        :alt="avatarDescription()"
-        class="object-cover {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}"
-        @error="imgFailed.set(true)"
-      >
-      <div :if="!showImage()" role="img" :aria-label="avatarDescription()" :class="avatarColor()" class="inline-flex items-center justify-center font-medium {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}">
-          <span :if="avatarFallback()" aria-hidden="true" :text="avatarFallback()">{{ initials }}</span>
-          <span :if="!avatarFallback()" aria-hidden="true" class="h-1/2 w-1/2 text-neutral-400 i-hugeicons-user"></span>
-      </div>
 
-      <span
-        :if="statusColorClass()"
-        aria-hidden="true"
-        class="absolute bottom-0 right-0 rounded-full ring-2 ring-white dark:ring-neutral-900 {{ statusSizes[size] }}"
-        :class="statusColorClass()"
-      ></span>
-      <span :if="statusColorClass()" class="sr-only">Status: {{ avatarStatus() }}</span>
+<div class="inline-flex relative flex-shrink-0">
+  <img
+    :if="showImage()"
+    src="{{ src }}"
+    :src="avatarSrc()"
+    alt="{{ alt || name || 'Avatar' }}"
+    :alt="avatarDescription()"
+    class="object-cover {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}"
+    @error="imgFailed.set(true)"
+  >
+  <div
+    :if="!showImage()"
+    role="img"
+    :aria-label="avatarDescription()"
+    :class="avatarColor()"
+    class="inline-flex items-center justify-center font-medium {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}"
+  >
+    <span
+      :if="avatarFallback()"
+      aria-hidden="true"
+      :text="avatarFallback()"
+    >{{ initials }}</span>
+    <span
+      :if="!avatarFallback()"
+      aria-hidden="true"
+      class="h-1/2 w-1/2 text-neutral-400 i-hugeicons-user"
+    ></span>
   </div>
+
+  <span
+    :if="statusColorClass()"
+    aria-hidden="true"
+    class="absolute bottom-0 right-0 rounded-full ring-2 ring-white dark:ring-neutral-900 {{ statusSizes[size] }}"
+    :class="statusColorClass()"
+  ></span>
+  <span
+    :if="statusColorClass()"
+    class="sr-only"
+  >Status: {{ avatarStatus() }}</span>
+</div>

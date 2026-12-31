@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Outbound Webhooks')
-<PageLayout>
-  <WebhooksDashboard />
-</PageLayout>
+  @title('Dashboard - Outbound Webhooks')
+  <PageLayout>
+    <WebhooksDashboard />
+  </PageLayout>
 @endsection

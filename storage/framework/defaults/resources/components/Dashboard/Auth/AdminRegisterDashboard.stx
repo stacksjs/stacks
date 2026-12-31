@@ -9,4 +9,8 @@ export const adminPrivacyUrl = terms ? terms.privacyUrl ?? '' : '/privacy'
 export const adminTermsVersion = terms?.version ?? ''
 </script>
 
-<RegisterDashboard terms-url="{{ adminTermsUrl }}" privacy-url="{{ adminPrivacyUrl }}" terms-version="{{ adminTermsVersion }}" />
+<RegisterDashboard
+  terms-url="{{ adminTermsUrl }}"
+  privacy-url="{{ adminPrivacyUrl }}"
+  terms-version="{{ adminTermsVersion }}"
+/>

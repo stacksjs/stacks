@@ -19,21 +19,24 @@ const { icon, label, onclick, hasSubmenu } = withDefaults(
 
 <template>
   @if (hasSubmenu)
-  <div class="context-menu-item has-submenu">
-    @if (icon)
-    <div class="context-menu-item-icon">{{ icon }}</div>
-    @endif
-    <div>{{ label }}</div>
-    <div class="context-submenu">
-      <slot />
+    <div class="context-menu-item has-submenu">
+      @if (icon)
+        <div class="context-menu-item-icon">{{ icon }}</div>
+      @endif
+      <div>{{ label }}</div>
+      <div class="context-submenu">
+        <slot />
+      </div>
     </div>
-  </div>
   @else
-  <button class="context-menu-item" @if (onclick)onclick="{{ onclick }}"@endif>
-    @if (icon)
-    <div class="context-menu-item-icon">{{ icon }}</div>
-    @endif
-    <div>{{ label }}</div>
-  </button>
+    <button
+      class="context-menu-item"
+      @if (onclick)onclick="{{ onclick }}"@endif
+    >
+      @if (icon)
+        <div class="context-menu-item-icon">{{ icon }}</div>
+      @endif
+      <div>{{ label }}</div>
+    </button>
   @endif
 </template>

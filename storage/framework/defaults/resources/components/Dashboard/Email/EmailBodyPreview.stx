@@ -32,6 +32,12 @@ function previewHtml(): string {
     referrerpolicy="no-referrer"
     class="block h-full min-h-[36rem] w-full bg-white border-0"
   ></iframe>
-  <pre :if="!html() && text()" class="overflow-y-auto p-6 h-full font-sans text-gray-900 text-sm whitespace-pre-wrap dark:text-neutral-100">{{ text() }}</pre>
-  <p :if="!html() && !text()" class="p-8 text-center text-gray-500 text-sm dark:text-neutral-400">This message has no body.</p>
+  <pre
+    :if="!html() && text()"
+    class="overflow-y-auto p-6 h-full font-sans text-gray-900 text-sm whitespace-pre-wrap dark:text-neutral-100"
+  >{{ text() }}</pre>
+  <p
+    :if="!html() && !text()"
+    class="p-8 text-center text-gray-500 text-sm dark:text-neutral-400"
+  >This message has no body.</p>
 </div>

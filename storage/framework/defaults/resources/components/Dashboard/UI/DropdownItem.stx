@@ -41,6 +41,7 @@ function getClasses() {
 
 const classes = getClasses()
 </script>
+
 <script client>
 const liveHref = useReactiveProp('href', '')
 const liveIcon = useReactiveProp('icon', '')
@@ -82,53 +83,65 @@ const itemClass = derived(() => {
 })
 </script>
 @if(href && !disabled)
-    <a
-      role="menuitem"
-      tabindex="-1"
-      :href="liveDisabled() ? undefined : (liveHref() || '{{ href }}')"
-      :aria-disabled="liveDisabled() ? 'true' : undefined"
-      class="{{ classes }}"
-      :class="itemClass()"
+  <a
+    role="menuitem"
+    tabindex="-1"
+    :href="liveDisabled() ? undefined : (liveHref() || '{{ href }}')"
+    :aria-disabled="liveDisabled() ? 'true' : undefined"
+    class="{{ classes }}"
+    :class="itemClass()"
+  >
+    <!-- Leading icon slot or icon prop -->
+    <span
+      aria-hidden="true"
+      class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70"
     >
-      <!-- Leading icon slot or icon prop -->
-      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70">
-        <slot name="icon">
-          <span :if="liveIcon()" :class="'h-4 w-4 ' + liveIcon()"></span>
-        </slot>
-      </span>
+      <slot name="icon">
+        <span
+          :if="liveIcon()"
+          :class="'h-4 w-4 ' + liveIcon()"
+        ></span>
+      </slot>
+    </span>
 
-      <!-- Content -->
-      <span class="flex-1 truncate">
-        <slot />
-      </span>
+    <!-- Content -->
+    <span class="flex-1 truncate">
+      <slot />
+    </span>
 
-      <!-- Trailing content slot (for shortcuts, badges, etc.) -->
-      <slot name="trailing" />
-    </a>
-  @else
-    <button
-      role="menuitem"
-      type="button"
-      tabindex="-1"
-      class="{{ classes }}"
-      :class="itemClass()"
-      :disabled="liveDisabled()"
-      :aria-disabled="liveDisabled() ? 'true' : undefined"
-      @if(disabled) disabled aria-disabled="true" @endif
+    <!-- Trailing content slot (for shortcuts, badges, etc.) -->
+    <slot name="trailing" />
+  </a>
+@else
+  <button
+    role="menuitem"
+    type="button"
+    tabindex="-1"
+    class="{{ classes }}"
+    :class="itemClass()"
+    :disabled="liveDisabled()"
+    :aria-disabled="liveDisabled() ? 'true' : undefined"
+    @if(disabled) disabled aria-disabled="true" @endif
+  >
+    <!-- Leading icon slot or icon prop -->
+    <span
+      aria-hidden="true"
+      class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70"
     >
-      <!-- Leading icon slot or icon prop -->
-      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70">
-        <slot name="icon">
-          <span :if="liveIcon()" :class="'h-4 w-4 ' + liveIcon()"></span>
-        </slot>
-      </span>
+      <slot name="icon">
+        <span
+          :if="liveIcon()"
+          :class="'h-4 w-4 ' + liveIcon()"
+        ></span>
+      </slot>
+    </span>
 
-      <!-- Content -->
-      <span class="flex-1 truncate">
-        <slot />
-      </span>
+    <!-- Content -->
+    <span class="flex-1 truncate">
+      <slot />
+    </span>
 
-      <!-- Trailing content slot (for shortcuts, badges, etc.) -->
-      <slot name="trailing" />
-    </button>
-  @endif
+    <!-- Trailing content slot (for shortcuts, badges, etc.) -->
+    <slot name="trailing" />
+  </button>
+@endif

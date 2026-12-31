@@ -1,7 +1,13 @@
-<script component type="application/json">
+<script
+  component
+  type="application/json"
+>
 {"tag":"hq-support-ticket-form","shadowDOM":"open","properties":{"apiUrl":{"type":"string","default":""},"projectId":{"type":"string","default":""},"sessionToken":{"type":"string","attribute":false,"reflect":false},"typeId":{"type":"string","default":""},"types":{"type":"array","attribute":false,"reflect":false},"fields":{"type":"array","attribute":false,"reflect":false},"pending":{"type":"boolean","attribute":false,"reflect":false},"loading":{"type":"boolean","attribute":false,"reflect":false},"blocked":{"type":"boolean","default":true,"attribute":false,"reflect":false},"ready":{"type":"boolean","attribute":false,"reflect":false},"loadError":{"type":"boolean","attribute":false,"reflect":false},"notice":{"type":"string","attribute":false,"reflect":false}},"events":{"delivery":{},"error":{},"ready":{}}}
 </script>
+
 <script client>
+import { escapeHtml } from '@stacksjs/stx/jsx-runtime'
+
 interface PublicField { key: string, label: string, type: string, visibility?: string, required?: boolean, default?: unknown, options?: string[] }
 interface PublicType { id: string, name: string, fields: PublicField[] }
 interface InputField { key: string, label: string, type: string, required: boolean, value: string, options: { value: string, selected: boolean }[] }
@@ -188,18 +194,113 @@ function shutdown(): void {
 }
 function onDisconnect() { if (this._observe) this.removeEventListener('stx:updated', this._observe); this.shutdown() }
 </script>
+
 <template>
-<form @submit.prevent="submit" @input="edit"><h2>Get help from the team</h2><fieldset :disabled="this.blocked">@if(this.types.length > 0)<label for="ticket-type">Request type</label><select id="ticket-type" name="type" @change="chooseType">@foreach(this.types as type)@if(type.id === this.typeId)<option value="{{ type.id }}" selected>{{ type.name }}</option>@else<option value="{{ type.id }}">{{ type.name }}</option>@endif@endforeach</select>@endif<label for="ticket-subject">Subject</label><input id="ticket-subject" name="subject" required maxlength="200" placeholder="What do you need help with?" value="{{ this._subject || '' }}"><label for="ticket-body">Details</label><textarea id="ticket-body" name="body" required maxlength="10000" rows="5" placeholder="Include the steps you took and what you expected.">{{ this._body || '' }}</textarea>
-@foreach(this.fields as field)<label for="custom__{{ field.key }}">{{ field.label }}{{ field.required ? ' *' : '' }}</label>
-@if(field.type === 'enum')<select id="custom__{{ field.key }}" name="custom__{{ field.key }}" aria-required="{{ field.required }}"><option value="">Choose an answer</option>@foreach(field.options as option)@if(option.selected)<option value="{{ option.value }}" selected>{{ option.value }}</option>@else<option value="{{ option.value }}">{{ option.value }}</option>@endif@endforeach</select>
-@elseif(field.type === 'boolean')<select id="custom__{{ field.key }}" name="custom__{{ field.key }}" aria-required="{{ field.required }}"><option value="">Choose an answer</option>@if(field.value === 'true')<option value="true" selected>Yes</option>@else<option value="true">Yes</option>@endif@if(field.value === 'false')<option value="false" selected>No</option>@else<option value="false">No</option>@endif</select>
-@elseif(field.type === 'number')<input id="custom__{{ field.key }}" name="custom__{{ field.key }}" type="number" step="any" value="{{ field.value }}" aria-required="{{ field.required }}">
-@elseif(field.type === 'integer')<input id="custom__{{ field.key }}" name="custom__{{ field.key }}" type="number" step="1" value="{{ field.value }}" aria-required="{{ field.required }}">
-@elseif(field.type === 'email')<input id="custom__{{ field.key }}" name="custom__{{ field.key }}" type="email" value="{{ field.value }}" aria-required="{{ field.required }}">
-@elseif(field.type === 'date')<input id="custom__{{ field.key }}" name="custom__{{ field.key }}" type="date" value="{{ field.value }}" aria-required="{{ field.required }}">
-@else<input id="custom__{{ field.key }}" name="custom__{{ field.key }}" maxlength="4000" value="{{ field.value }}" aria-required="{{ field.required }}">@endif@endforeach
-<p role="status" aria-live="polite">{{ this.notice }}</p><button type="submit">{{ this.pending ? 'Submitting...' : this.loading ? 'Loading forms...' : 'Submit ticket' }}</button></fieldset><button type="button" class="refresh" @click="refresh" :disabled="this.pending">{{ this.loadError ? 'Retry loading ticket forms' : 'Refresh ticket forms' }}</button></form>
+  <form
+    @submit.prevent="submit"
+    @input="edit"
+  >
+    <h2>Get help from the team</h2>
+    <fieldset :disabled="this.blocked">@if(this.types.length > 0)<label for="ticket-type">Request type</label>
+      <select
+        id="ticket-type"
+        name="type"
+        @change="chooseType"
+      >@foreach(this.types as type)@if(type.id === this.typeId)<option
+        value="{{ type.id }}"
+        selected
+      >{{ type.name }}</option>@else<option value="{{ type.id }}">{{ type.name }}</option>@endif@endforeach</select>@endif<label for="ticket-subject">Subject</label>
+    <input
+      id="ticket-subject"
+      name="subject"
+      required
+      maxlength="200"
+      placeholder="What do you need help with?"
+      value="{{ this._subject || '' }}"
+    >
+    <label for="ticket-body">Details</label>
+    <textarea
+      id="ticket-body"
+      name="body"
+      required
+      maxlength="10000"
+      rows="5"
+      placeholder="Include the steps you took and what you expected."
+    >{!! escapeHtml(this._body || '') !!}</textarea>
+    @foreach(this.fields as field)<label for="custom__{{ field.key }}">{{ field.label }}{{ field.required ? ' *' : '' }}</label>
+      @if(field.type === 'enum')<select
+        id="custom__{{ field.key }}"
+        name="custom__{{ field.key }}"
+        aria-required="{{ field.required }}"
+        >
+        <option value="">Choose an answer</option>@foreach(field.options as option)@if(option.selected)<option
+          value="{{ option.value }}"
+          selected
+        >{{ option.value }}</option>@else<option value="{{ option.value }}">{{ option.value }}</option>@endif@endforeach</select>
+      @elseif(field.type === 'boolean')<select
+        id="custom__{{ field.key }}"
+        name="custom__{{ field.key }}"
+        aria-required="{{ field.required }}"
+        >
+        <option value="">Choose an answer</option>@if(field.value === 'true')<option
+          value="true"
+          selected
+        >Yes</option>@else<option value="true">Yes</option>@endif@if(field.value === 'false')<option
+        value="false"
+        selected
+      >No</option>@else<option value="false">No</option>@endif</select>
+  @elseif(field.type === 'number')<input
+    id="custom__{{ field.key }}"
+    name="custom__{{ field.key }}"
+    type="number"
+    step="any"
+    value="{{ field.value }}"
+    aria-required="{{ field.required }}"
+    >
+  @elseif(field.type === 'integer')<input
+    id="custom__{{ field.key }}"
+    name="custom__{{ field.key }}"
+    type="number"
+    step="1"
+    value="{{ field.value }}"
+    aria-required="{{ field.required }}"
+    >
+  @elseif(field.type === 'email')<input
+    id="custom__{{ field.key }}"
+    name="custom__{{ field.key }}"
+    type="email"
+    value="{{ field.value }}"
+    aria-required="{{ field.required }}"
+    >
+  @elseif(field.type === 'date')<input
+    id="custom__{{ field.key }}"
+    name="custom__{{ field.key }}"
+    type="date"
+    value="{{ field.value }}"
+    aria-required="{{ field.required }}"
+    >
+  @else<input
+    id="custom__{{ field.key }}"
+    name="custom__{{ field.key }}"
+    maxlength="4000"
+    value="{{ field.value }}"
+    aria-required="{{ field.required }}"
+    >@endif@endforeach
+    <p
+      role="status"
+      aria-live="polite"
+    >{{ this.notice }}</p>
+    <button type="submit">{{ this.pending ? 'Submitting...' : this.loading ? 'Loading forms...' : 'Submit ticket' }}</button>
+  </fieldset>
+  <button
+    type="button"
+    class="refresh"
+    @click="refresh"
+    :disabled="this.pending"
+  >{{ this.loadError ? 'Retry loading ticket forms' : 'Refresh ticket forms' }}</button>
+</form>
 </template>
+
 <style>
 :host{display:block;font:14px Geist,system-ui,sans-serif;color:#20332f}*{box-sizing:border-box}fieldset{border:0;padding:0;margin:0;min-width:0}h2{font-size:20px;letter-spacing:-.5px;margin:0 0 24px}label{display:block;font-size:12px;font-weight:600;margin:16px 0 8px}input,textarea,select{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid #cddbd3;border-radius:9px;padding:12px}textarea{resize:vertical}p{color:#53665d;line-height:1.5}button{font:inherit;border:0;border-radius:9px;background:#126d60;color:#fff;padding:12px 18px;cursor:pointer}fieldset:disabled,button:disabled{opacity:.55}button:disabled{cursor:not-allowed}.refresh{background:transparent;color:#126d60;padding:12px 0;font-size:12px}input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #68bcab;outline-offset:3px}
 </style>

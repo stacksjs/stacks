@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Cloud')
+  @title('Dashboard - Cloud')
 
-<PageLayout maxWidth="full">
-  <CloudDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <CloudDashboard />
+  </PageLayout>
 
 @endsection

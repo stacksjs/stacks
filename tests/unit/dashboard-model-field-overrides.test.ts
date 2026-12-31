@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { dashboardSource } from './dashboard-source'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -47,6 +48,7 @@ const Order = () => ({
 describe('a model\'s field overrides, through the dashboard\'s actions', () => {
   it('reach the list, the form and a refused write', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stacks-field-overrides-'))
+
     try {
       const config = join(directory, 'bunfig.toml')
       await writeFile(config, 'preload = []\n')
@@ -56,6 +58,7 @@ describe('a model\'s field overrides, through the dashboard\'s actions', () => {
         stderr: 'pipe',
       })
       const watchdog = setTimeout(() => child.kill(), 50_000)
+
       try {
         const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
         expect(code, `${stdout}\n${stderr}`).toBe(0)
@@ -388,7 +391,7 @@ describe('the fields the shipped models describe', () => {
 // relied on.
 describe('the pages', () => {
   const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
-  const read = async (path: string) => (await import('node:fs')).readFileSync(path, 'utf8')
+  const read = async (path: string) => dashboardSource(path, 'utf8')
 
   it('the list draws a cell as its format says, and lines amounts up on the right', async () => {
     const list = await read(`${components}/ModelRecordsDashboard.stx`)

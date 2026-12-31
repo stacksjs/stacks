@@ -122,87 +122,174 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Buddy" description="Ask framework questions through your configured Stacks AI provider.">
-  <div class="flex gap-2 items-center">
-    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !chatState() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : (chatState()?.configured ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950'))">
-      <span aria-hidden="true" :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !chatState() ? 'bg-neutral-400' : (chatState()?.configured ? 'bg-green-500' : 'bg-amber-500'))"></span>
-      {{ isLoading() && !chatState() ? 'Checking provider...' : (providerName() + ' ' + (chatState()?.configured ? 'ready' : 'needs configuration')) }}
-    </span>
-    <Button :if="messages().length > 0" variant="secondary" size="sm" :disabled="isSending() || isClearing()" @click="clearError.set(''); confirmClearOpen.set(true)">
-      Clear
-    </Button>
-  </div>
+  <PageHeader
+    title="Buddy"
+    description="Ask framework questions through your configured Stacks AI provider."
+  >
+    <div class="flex gap-2 items-center">
+      <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !chatState() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : (chatState()?.configured ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950'))">
+        <span
+          aria-hidden="true"
+          :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !chatState() ? 'bg-neutral-400' : (chatState()?.configured ? 'bg-green-500' : 'bg-amber-500'))"
+        ></span>
+        {{ isLoading() && !chatState() ? 'Checking provider...' : (providerName() + ' ' + (chatState()?.configured ? 'ready' : 'needs configuration')) }}
+      </span>
+      <Button
+        :if="messages().length > 0"
+        variant="secondary"
+        size="sm"
+        :disabled="isSending() || isClearing()"
+        @click="clearError.set(''); confirmClearOpen.set(true)"
+      >
+        Clear
+      </Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadChat" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="isLoading()"
+    @retry="loadChat"
+  />
 
-  <div :if="!isLoading() && chatState() && !chatState()?.configured" class="p-5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded-lg dark:border-amber-900">
+  <div
+    :if="!isLoading() && chatState() && !chatState()?.configured"
+    class="p-5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded-lg dark:border-amber-900"
+  >
     <div class="flex gap-3">
-      <span aria-hidden="true" class="mt-0.5 h-5 w-5 text-amber-700 dark:text-amber-400 i-hugeicons-key-01"></span>
+      <span
+        aria-hidden="true"
+        class="mt-0.5 h-5 w-5 text-amber-700 dark:text-amber-400 i-hugeicons-key-01"
+      ></span>
       <div>
         <h2 class="font-semibold text-amber-900 dark:text-amber-200">Configure {{ providerName() }}</h2>
         <p class="mt-1 text-amber-800 text-sm dark:text-amber-300">
           {{ chatState()?.problem }} Secrets remain server-side and are never returned to this page.
         </p>
-        <code :if="chatState()?.missingKey" class="inline-block mt-3 px-2 py-1 font-mono text-amber-900 text-xs dark:text-amber-200 bg-amber-100 dark:bg-amber-950 rounded">
+        <code
+          :if="chatState()?.missingKey"
+          class="inline-block mt-3 px-2 py-1 font-mono text-amber-900 text-xs dark:text-amber-200 bg-amber-100 dark:bg-amber-950 rounded"
+        >
           {{ chatState()?.missingKey }}
         </code>
-        <StxLink to="/settings/environment" class="inline-flex items-center ml-3 font-medium text-amber-800 text-sm dark:text-amber-300">
+        <StxLink
+          to="/settings/environment"
+          class="inline-flex items-center ml-3 font-medium text-amber-800 text-sm dark:text-amber-300"
+        >
           Open environment
-          <span aria-hidden="true" class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
+          <span
+            aria-hidden="true"
+            class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"
+          ></span>
         </StxLink>
       </div>
     </div>
   </div>
 
-  <section data-dashboard-card="default" class="flex overflow-hidden flex-col min-h-[36rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="flex overflow-hidden flex-col min-h-[36rem] bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <div class="flex items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Framework conversation</h2>
         <p class="text-gray-500 text-xs dark:text-neutral-400">Session history is held by the running Buddy process.</p>
       </div>
-      <div :if="chatState()?.repository" class="text-right">
+      <div
+        :if="chatState()?.repository"
+        class="text-right"
+      >
         <p class="font-medium text-gray-700 text-xs dark:text-neutral-200">{{ chatState()?.repository?.name }}</p>
         <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ chatState()?.repository?.branch }}</p>
       </div>
     </div>
 
-    <div ref="buddyMessageLog" class="overflow-y-auto flex-1 p-5" role="log" aria-live="polite" aria-label="Buddy conversation">
-      <div :if="isLoading()"><SkeletonList label="Loading Buddy" :rows="3" mark="avatar" :framed="false" /></div>
+    <div
+      ref="buddyMessageLog"
+      class="overflow-y-auto flex-1 p-5"
+      role="log"
+      aria-live="polite"
+      aria-label="Buddy conversation"
+    >
+      <div :if="isLoading()">
+        <SkeletonList
+          label="Loading Buddy"
+          :rows="3"
+          mark="avatar"
+          :framed="false"
+        />
+      </div>
 
-      <div :if="!isLoading() && !loadError() && messages().length === 0" class="flex flex-col items-center justify-center h-full text-center">
-        <div aria-hidden="true" class="flex items-center justify-center h-11 w-11 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg i-hugeicons-ai-chat-02"></div>
+      <div
+        :if="!isLoading() && !loadError() && messages().length === 0"
+        class="flex flex-col items-center justify-center h-full text-center"
+      >
+        <div
+          aria-hidden="true"
+          class="flex items-center justify-center h-11 w-11 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg i-hugeicons-ai-chat-02"
+        ></div>
         <h3 class="mt-4 font-semibold text-gray-900 dark:text-white">Start with a Stacks question</h3>
         <p class="mt-1 max-w-lg text-gray-500 text-sm dark:text-neutral-400">Buddy answers questions only from this page. It does not edit files or run commands.</p>
         <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-5 max-w-2xl w-full">
-          <Button variant="outline" fullWidth @click="setSuggestion('How do I create a model that generates authenticated CRUD APIs?')">
+          <Button
+            variant="outline"
+            fullWidth
+            @click="setSuggestion('How do I create a model that generates authenticated CRUD APIs?')"
+          >
             Model with authenticated APIs
           </Button>
-          <Button variant="outline" fullWidth @click="setSuggestion('How should I build a reactive form with stx signals?')">
+          <Button
+            variant="outline"
+            fullWidth
+            @click="setSuggestion('How should I build a reactive form with stx signals?')"
+          >
             Reactive stx form
           </Button>
         </div>
       </div>
 
-      <div :if="messages().length > 0" class="mx-auto space-y-4 max-w-4xl">
-        <div :for="message in messages()" :class="'flex ' + (message.role === 'user' ? 'justify-end' : 'justify-start')">
+      <div
+        :if="messages().length > 0"
+        class="mx-auto space-y-4 max-w-4xl"
+      >
+        <div
+          :for="(message, turn) in messages()"
+          :key="message.role + ':' + turn"
+          :class="'flex ' + (message.role === 'user' ? 'justify-end' : 'justify-start')"
+        >
           <div :class="'max-w-[85%] px-4 py-3 text-sm whitespace-pre-wrap rounded-lg ' + (message.role === 'user' ? 'text-white bg-blue-600' : 'text-gray-800 dark:text-neutral-100 bg-gray-100 dark:bg-neutral-700')">
             <div>{{ message.content }}</div>
-            <div :if="message.role === 'assistant'" class="flex justify-end -mr-1 mt-2">
-              <CopyButton :value="message.content" label="Copy" ariaLabel="Copy Buddy answer" />
+            <div
+              :if="message.role === 'assistant'"
+              class="flex justify-end -mr-1 mt-2"
+            >
+              <CopyButton
+                :value="message.content"
+                label="Copy"
+                ariaLabel="Copy Buddy answer"
+              />
             </div>
           </div>
         </div>
-        <div :if="isSending()" class="flex justify-start">
+        <div
+          :if="isSending()"
+          class="flex justify-start"
+        >
           <div class="inline-flex items-center px-4 py-3 text-gray-500 text-sm dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-lg">
-            <span aria-hidden="true" class="mr-2 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+            <span
+              aria-hidden="true"
+              class="mr-2 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"
+            ></span>
             Buddy is thinking
           </div>
         </div>
       </div>
     </div>
 
-    <form class="p-4 bg-gray-50 dark:bg-neutral-800 border-gray-200 border-t dark:border-neutral-700" @submit.prevent="sendMessage">
+    <form
+      class="p-4 bg-gray-50 dark:bg-neutral-800 border-gray-200 border-t dark:border-neutral-700"
+      @submit.prevent="sendMessage"
+    >
       <div class="flex gap-3 items-end mx-auto max-w-4xl">
         <textarea
           ref="buddyPromptInput"
@@ -215,12 +302,23 @@ onMount(() => {
           class="block px-3 py-2 min-h-20 w-full text-gray-900 text-sm dark:text-white placeholder:text-gray-400 dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600 disabled:opacity-60 resize-y"
           @keydown="handlePromptKeydown"
         ></textarea>
-        <Button type="submit" :disabled="!chatState()?.configured || prompt().trim().length < 3" :loading="isSending()">
-          <span :if="!isSending()" aria-hidden="true" class="h-4 w-4 i-hugeicons-sent"></span>
+        <Button
+          type="submit"
+          :disabled="!chatState()?.configured || prompt().trim().length < 3"
+          :loading="isSending()"
+        >
+          <span
+            :if="!isSending()"
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-sent"
+          ></span>
           Send
         </Button>
       </div>
-      <p :if="prompt().trim().length > 0 && prompt().trim().length < 3" class="mt-1.5 mx-auto max-w-4xl text-gray-500 text-xs dark:text-neutral-400">
+      <p
+        :if="prompt().trim().length > 0 && prompt().trim().length < 3"
+        class="mt-1.5 mx-auto max-w-4xl text-gray-500 text-xs dark:text-neutral-400"
+      >
         Enter at least 3 characters to send.
       </p>
     </form>

@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Content Comments')
+  @title('Dashboard - Content Comments')
 
-<PageLayout maxWidth="full">
-  <CommentsDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <CommentsDashboard />
+  </PageLayout>
 
 @endsection

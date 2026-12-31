@@ -1,13 +1,13 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Customer Reviews')
+  @title('Dashboard - Customer Reviews')
 
-<PageLayout maxWidth="full">
-  <CommerceReviewsDashboard
-    title="Customer Reviews"
-    description="Approve customer reviews and choose which ones to feature."
-  />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <CommerceReviewsDashboard
+      title="Customer Reviews"
+      description="Approve customer reviews and choose which ones to feature."
+    />
+  </PageLayout>
 
 @endsection

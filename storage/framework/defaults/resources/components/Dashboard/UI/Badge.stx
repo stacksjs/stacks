@@ -20,6 +20,7 @@ const { variant = 'default', size = 'sm', rounded = 'full', outline = false, dot
 const badgeClass = badgeClasses(variant, size, rounded, outline)
 const dotClass = badgeDotClasses(variant)
 </script>
+
 <script client>
 import { badgeClassToggles, badgeDotClassToggles, badgeShowsDot } from '../../../../functions/dashboard-badge'
 
@@ -35,7 +36,18 @@ const liveBadgeClass = derived(() => badgeClassToggles(liveVariant(), liveSize()
 const liveDotClass = derived(() => badgeDotClassToggles(liveVariant()))
 const showDot = derived(() => badgeShowsDot(liveDot()))
 </script>
-<span data-dashboard-badge="{{ variant }}" :data-dashboard-badge="liveVariant()" class="{{ badgeClass }}" :class="liveBadgeClass()">
-    <span :if="showDot()" aria-hidden="true" class="{{ dotClass }}" :class="liveDotClass()"></span>
-    <slot />
-  </span>
+
+<span
+  data-dashboard-badge="{{ variant }}"
+  :data-dashboard-badge="liveVariant()"
+  class="{{ badgeClass }}"
+  :class="liveBadgeClass()"
+>
+  <span
+    :if="showDot()"
+    aria-hidden="true"
+    class="{{ dotClass }}"
+    :class="liveDotClass()"
+  ></span>
+  <slot />
+</span>

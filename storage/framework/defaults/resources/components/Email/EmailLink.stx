@@ -17,6 +17,10 @@ const color = props.color || '#3451b2'
 const underline = props.underline !== false && !(typeof props.underline === 'string' && props.underline.trim().toLowerCase() === 'false')
 const decoration = underline ? 'underline' : 'none'
 </script>
-<a href="{{ href }}" style="color:{{ color }};text-decoration:{{ decoration }};">
+
+<a
+  href="{{ href }}"
+  style="color:{{ color }};text-decoration:{{ decoration }};"
+>
   <slot />
 </a>

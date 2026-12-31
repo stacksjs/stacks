@@ -133,31 +133,87 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="delivery-route-form" @submit.prevent="submit()">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="delivery-route-form"
+    @submit.prevent="submit()"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="space-y-4">
-          <div>
-            <Select v-model:value="courierId" label="Courier" :required="true" placeholder="Select a courier" :options="[...couriers().map(courier => ({ value: courier.id, label: `${courier.name} - ${courier.vehicle_number}` }))]" />
-          </div>
-          <div :if="selectedCourier()" class="flex gap-3 items-center p-3 text-gray-600 text-sm dark:text-neutral-300 bg-gray-50 dark:bg-neutral-900/60 border border-gray-200 rounded-lg dark:border-neutral-700">
-            <span aria-hidden="true" class="h-5 w-5 text-blue-600 i-hugeicons-delivery-truck-02"></span>
-            <span><strong class="text-gray-900 dark:text-white">{{ selectedCourier()?.vehicle_number }}</strong> will be stored as the route vehicle snapshot.</span>
-          </div>
-          <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-            <Input v-model:value="stops" label="Stops" type="number" :required="true" min="0" step="1" inputmode="numeric" />
-            <Input v-model:value="deliveryTime" label="Time, minutes" type="number" :required="true" min="0" step="1" inputmode="numeric" />
-            <Input v-model:value="totalDistance" label="Distance, miles" type="number" :required="true" min="0" step="1" inputmode="numeric" />
-          </div>
-          <div>
-            <Input v-model:value="lastActive" label="Last active" type="datetime-local" :required="true" />
-          </div>
-        </div>
-    </form>
+    <div class="space-y-4">
+      <div>
+        <Select
+          v-model:value="courierId"
+          label="Courier"
+          :required="true"
+          placeholder="Select a courier"
+          :options="[...couriers().map(courier => ({ value: courier.id, label: `${courier.name} - ${courier.vehicle_number}` }))]"
+        />
+      </div>
+      <div
+        :if="selectedCourier()"
+        class="flex gap-3 items-center p-3 text-gray-600 text-sm dark:text-neutral-300 bg-gray-50 dark:bg-neutral-900/60 border border-gray-200 rounded-lg dark:border-neutral-700"
+      >
+        <span
+          aria-hidden="true"
+          class="h-5 w-5 text-blue-600 i-hugeicons-delivery-truck-02"
+        ></span>
+        <span><strong class="text-gray-900 dark:text-white">{{ selectedCourier()?.vehicle_number }}</strong> will be stored as the route vehicle snapshot.</span>
+      </div>
+      <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
+        <Input
+          v-model:value="stops"
+          label="Stops"
+          type="number"
+          :required="true"
+          min="0"
+          step="1"
+          inputmode="numeric"
+        />
+        <Input
+          v-model:value="deliveryTime"
+          label="Time, minutes"
+          type="number"
+          :required="true"
+          min="0"
+          step="1"
+          inputmode="numeric"
+        />
+        <Input
+          v-model:value="totalDistance"
+          label="Distance, miles"
+          type="number"
+          :required="true"
+          min="0"
+          step="1"
+          inputmode="numeric"
+        />
+      </div>
+      <div>
+        <Input
+          v-model:value="lastActive"
+          label="Last active"
+          type="datetime-local"
+          :required="true"
+        />
+      </div>
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-      <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-      <Button type="submit" form="delivery-route-form" :loading="busy()">{{ mode() === 'edit' ? 'Save changes' : 'Add route' }}</Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="delivery-route-form"
+        :loading="busy()"
+      >{{ mode() === 'edit' ? 'Save changes' : 'Add route' }}</Button>
     </div>
   </template>
 </Modal>

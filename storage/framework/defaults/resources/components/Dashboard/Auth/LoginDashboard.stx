@@ -23,6 +23,7 @@ export const ssrLocale = authI18n.locale
 export const ssrAuth = authI18n.messages
 defineClientPayload({ ssrAuth, ssrDefaultRedirect, ssrEyebrow, ssrIcon, ssrPasskeys })
 </script>
+
 <script client>
 import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import type { AuthUser } from '../../../../types/dashboard'
@@ -221,44 +222,52 @@ function restartLogin(): void {
 
 <template>
   @if(ssrNeedsFirstAccount)
-  <AuthCard title="Set up your admin panel" icon="i-hugeicons-cube">
-    <p class="text-sm">This admin panel has no accounts yet. Run <code>buddy admin:setup</code> on the server to create the first one.</p>
-  </AuthCard>
+    <AuthCard
+      title="Set up your admin panel"
+      icon="i-hugeicons-cube"
+    >
+      <p class="text-sm">This admin panel has no accounts yet. Run <code>buddy admin:setup</code> on the server to create the first one.</p>
+    </AuthCard>
   @else
-  <!-- Shown, not conditional: the form is what every visit starts on, so it
+    <!-- Shown, not conditional: the form is what every visit starts on, so it
        is in the page the server sends. A conditional wrapped it in a
        template the browser does not render, and the page painted empty until
        the client mounted it, with the footer jumping down the screen. Hidden
        while the second factor is asked for, it keeps what was typed. -->
-  <div :show="!challengeToken()" x-no-cloak>
-    <Login
-      icon="{{ ssrIcon }}"
-      :icon="icon()"
-      eyebrow="{{ ssrEyebrow }}"
-      :eyebrow="eyebrow()"
+    <div
+      :show="!challengeToken()"
+      x-no-cloak
+    >
+      <Login
+        icon="{{ ssrIcon }}"
+        :icon="icon()"
+        eyebrow="{{ ssrEyebrow }}"
+        :eyebrow="eyebrow()"
+        locale="{{ ssrLocale }}"
+        registration-disabled="{{ ssrRegistrationDisabled }}"
+        @submit="handleLogin"
+        @passkey="handlePasskey"
+        show-passkey="{{ ssrPasskeys ? 'true' : '' }}"
+        :showPasskey="showPasskey()"
+        :isLoading="isLoading()"
+        :error="error()"
+        :notice="notice()"
+        :data-auth-status="isLoading() ? 'loading' : 'ready'"
+      >
+        <!-- Forwarded so the page mounting this container can put social
+           sign-in inside the card. -->
+        <template #social>
+          <slot name="social" />
+        </template>
+      </Login>
+    </div>
+    <TwoFactorLogin
+      :if="challengeToken()"
       locale="{{ ssrLocale }}"
-      registration-disabled="{{ ssrRegistrationDisabled }}"
-      @submit="handleLogin"
-      @passkey="handlePasskey"
-      show-passkey="{{ ssrPasskeys ? 'true' : '' }}"
-      :showPasskey="showPasskey()"
+      @submit="handleTwoFactor"
+      @restart="restartLogin"
       :isLoading="isLoading()"
       :error="error()"
-      :notice="notice()"
-      :data-auth-status="isLoading() ? 'loading' : 'ready'"
-    >
-      <!-- Forwarded so the page mounting this container can put social
-           sign-in inside the card. -->
-      <template #social><slot name="social" /></template>
-    </Login>
-  </div>
-  <TwoFactorLogin
-    :if="challengeToken()"
-    locale="{{ ssrLocale }}"
-    @submit="handleTwoFactor"
-    @restart="restartLogin"
-    :isLoading="isLoading()"
-    :error="error()"
-  />
+    />
   @endif
 </template>

@@ -137,45 +137,133 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Queue" description="Recorded queue state and shared worker heartbeats.">
-  <div class="flex flex-wrap gap-2 items-center">
-    <span role="status" :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !stats() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : queueConnected() ? 'text-green-800 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')">
-      <span aria-hidden="true" :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !stats() ? 'bg-neutral-400' : queueConnected() ? 'bg-green-500' : 'bg-red-500')"></span>
-      {{ isLoading() && !stats() ? 'Checking queue' : queueConnected() ? 'Queue connected' : 'Queue unavailable' }}
-    </span>
-    <Button variant="secondary" :loading="isLoading()" @click="loadQueue">
-      <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-  </div>
+  <PageHeader
+    title="Queue"
+    description="Recorded queue state and shared worker heartbeats."
+  >
+    <div class="flex flex-wrap gap-2 items-center">
+      <span
+        role="status"
+        :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !stats() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : queueConnected() ? 'text-green-800 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')"
+      >
+        <span
+          aria-hidden="true"
+          :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !stats() ? 'bg-neutral-400' : queueConnected() ? 'bg-green-500' : 'bg-red-500')"
+        ></span>
+        {{ isLoading() && !stats() ? 'Checking queue' : queueConnected() ? 'Queue connected' : 'Queue unavailable' }}
+      </span>
+      <Button
+        variant="secondary"
+        :loading="isLoading()"
+        @click="loadQueue"
+      >
+        <span
+          :if="!isLoading()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
+        Refresh
+      </Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadQueue" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="isLoading()"
+    @retry="loadQueue"
+  />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded jobs</p>
-      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.totalJobs || 0) }}</p>
-      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
+      <p
+        :if="stats() || !isLoading()"
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      >{{ formatNumber(stats()?.totalJobs || 0) }}</p>
+      <span
+        :else
+        role="status"
+        data-dashboard-skeleton
+        class="block mt-2.5"
+      ><span class="sr-only">Loading</span>
+      <span
+        aria-hidden="true"
+        data-dashboard-bone
+        class="h-7 w-16"
+      ></span></span>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Active jobs</p>
-      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.activeJobs || 0) }}</p>
-      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
+      <p
+        :if="stats() || !isLoading()"
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      >{{ formatNumber(stats()?.activeJobs || 0) }}</p>
+      <span
+        :else
+        role="status"
+        data-dashboard-skeleton
+        class="block mt-2.5"
+      ><span class="sr-only">Loading</span>
+      <span
+        aria-hidden="true"
+        data-dashboard-bone
+        class="h-7 w-16"
+      ></span></span>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Failed jobs</p>
-      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(stats()?.failedJobs || 0) }}</p>
-      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
+      <p
+        :if="stats() || !isLoading()"
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      >{{ formatNumber(stats()?.failedJobs || 0) }}</p>
+      <span
+        :else
+        role="status"
+        data-dashboard-skeleton
+        class="block mt-2.5"
+      ><span class="sr-only">Loading</span>
+      <span
+        aria-hidden="true"
+        data-dashboard-bone
+        class="h-7 w-16"
+      ></span></span>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+    >
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Average processing</p>
-      <p :if="stats() || !isLoading()" class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ processingTime(stats()?.averageProcessingTimeMs || 0) }}</p>
-      <span :else role="status" data-dashboard-skeleton class="block mt-2.5"><span class="sr-only">Loading</span><span aria-hidden="true" data-dashboard-bone class="h-7 w-16"></span></span>
+      <p
+        :if="stats() || !isLoading()"
+        class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white"
+      >{{ processingTime(stats()?.averageProcessingTimeMs || 0) }}</p>
+      <span
+        :else
+        role="status"
+        data-dashboard-skeleton
+        class="block mt-2.5"
+      ><span class="sr-only">Loading</span>
+      <span
+        aria-hidden="true"
+        data-dashboard-bone
+        class="h-7 w-16"
+      ></span></span>
     </div>
   </section>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Queue breakdown</h2>
@@ -183,37 +271,77 @@ onMount(() => {
       </div>
       <p class="text-gray-500 text-sm dark:text-neutral-400">{{ stats()?.throughputPerMinute || 0 }} jobs/min across reporting workers</p>
     </div>
-    <div :if="!isLoading() && !loadError() && queueRows().length === 0" class="px-5 py-12 text-center">
-      <div aria-hidden="true" class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-queue-02"></div>
+    <div
+      :if="!isLoading() && !loadError() && queueRows().length === 0"
+      class="px-5 py-12 text-center"
+    >
+      <div
+        aria-hidden="true"
+        class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-queue-02"
+      ></div>
       <p class="font-semibold text-gray-900 dark:text-white">No queues have recorded jobs</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Dispatch a job to populate queue metrics.</p>
     </div>
     <div :if="isLoading() || queueRows().length > 0">
-      <Table :framed="false" :columns="QUEUE_COLUMNS" :data="queueRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
+      <Table
+        :framed="false"
+        :columns="QUEUE_COLUMNS"
+        :data="queueRows()"
+        :loading="isLoading()"
+        row-key="name"
+        paginated
+        :page-size="25"
+      />
     </div>
   </section>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"
+  >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Workers</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ workerRunning() ? 'A worker is running' : 'No worker is currently running' }} · {{ activeWorkerJobs() }} active jobs</p>
       </div>
-      <Button :disabled="(stats()?.failedJobs || 0) === 0" :loading="isRetrying()" @click="openRetryFailed">
-        <span :if="!isRetrying()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        :disabled="(stats()?.failedJobs || 0) === 0"
+        :loading="isRetrying()"
+        @click="openRetryFailed"
+      >
+        <span
+          :if="!isRetrying()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Retry failed jobs
       </Button>
     </div>
-    <div :if="!isLoading() && !loadError() && !workersMigrated()" role="status" class="px-5 py-12 text-center">
+    <div
+      :if="!isLoading() && !loadError() && !workersMigrated()"
+      role="status"
+      class="px-5 py-12 text-center"
+    >
       <p class="font-semibold text-gray-900 dark:text-white">Worker telemetry is not set up yet</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Workers report here through the <code>queue_workers</code> table. Run <code>./buddy migrate</code> to create it.</p>
     </div>
-    <div :if="!isLoading() && !loadError() && workersMigrated() && workerRows().length === 0" class="px-5 py-12 text-center">
+    <div
+      :if="!isLoading() && !loadError() && workersMigrated() && workerRows().length === 0"
+      class="px-5 py-12 text-center"
+    >
       <p class="font-semibold text-gray-900 dark:text-white">No workers tracked in this process</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Start a queue worker to populate heartbeat and processing metrics.</p>
     </div>
     <div :if="(isLoading() && workersMigrated()) || workerRows().length > 0">
-      <Table :framed="false" :columns="WORKER_COLUMNS" :data="workerTableRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
+      <Table
+        :framed="false"
+        :columns="WORKER_COLUMNS"
+        :data="workerTableRows()"
+        :loading="isLoading()"
+        row-key="name"
+        paginated
+        :page-size="25"
+      />
     </div>
   </section>
 

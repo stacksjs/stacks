@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
 function readSource(relPath: string): string {
-  return readFileSync(resolve(ROOT, relPath), 'utf8')
+  return dashboardSource(resolve(ROOT, relPath), 'utf8')
 }
 
 describe('Round 4 Commit 5a: Feature Dashboards P1 Fixes (#110-#118)', () => {

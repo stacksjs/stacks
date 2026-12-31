@@ -5,6 +5,7 @@ interface CallToActionProps {
 
 const { backgroundImage = '/images/background-call-to-action.jpg' } = defineProps<CallToActionProps>()
 </script>
+
 <section
   id="get-started-today"
   class="overflow-hidden relative py-32 bg-blue-600"
@@ -22,7 +23,10 @@ const { backgroundImage = '/images/background-call-to-action.jpg' } = defineProp
       <p class="mt-4 text-lg text-white tracking-tight">
         It's time to put away the worries of later when you scale up because everything is built right out of the box. We believe your focus is to just build and grow your business.
       </p>
-      <a href="/docs" class="inline-flex items-center justify-center mt-10 px-4 py-2 font-semibold text-slate-900 text-sm active:text-slate-700 bg-white active:bg-blue-100 hover:bg-blue-50 hover:shadow-md active:scale-[0.98] motion-reduce:active:scale-100 rounded-full transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus:outline-none">
+      <a
+        href="/docs"
+        class="inline-flex items-center justify-center mt-10 px-4 py-2 font-semibold text-slate-900 text-sm active:text-slate-700 bg-white active:bg-blue-100 hover:bg-blue-50 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus:outline-none hover:shadow-md duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.98] motion-reduce:active:scale-100"
+      >
         View Documentation
       </a>
     </div>

@@ -6,8 +6,11 @@ export const custom = dashboardBrand().custom
 </script>
 
 @if(custom)
-<header data-dashboard-guest-brand><DashboardBrand /></header>
-<style>
+  <header data-dashboard-guest-brand>
+    <DashboardBrand />
+  </header>
+
+  <style>
 [data-dashboard-guest-brand] {
   position: absolute;
   inset-inline: 0;

@@ -20,57 +20,57 @@ interface PricingProps {
 const { title = 'Pricing', description = '', plans = [] } = defineProps<PricingProps>()
 </script>
 @if(plans.length)
-<section
-  id="pricing"
-  aria-label="Pricing"
-  class="py-20 sm:py-32 bg-slate-900"
->
-  <Container>
-    <div class="md:text-center">
-      <h2 class="font-display text-3xl text-white tracking-tight sm:text-4xl">
-        {{ title }}
-      </h2>
-      @if(description)
-        <p class="mt-4 text-lg text-slate-400">{{ description }}</p>
-      @endif
-    </div>
-    <div class="grid gap-y-10 grid-cols-1 lg:grid-cols-3 xl:gap-x-8 -mx-4 mt-16 sm:mx-auto lg:-mx-8 xl:mx-0 max-w-2xl lg:max-w-none">
-      @foreach(plans as plan)
-        <section
-          class="flex flex-col rounded-3xl px-6 sm:px-8 {{ plan.featured ? 'order-first bg-blue-600 py-8 lg:order-none' : 'lg:py-8' }}"
-        >
-          <h3 class="mt-5 font-display text-lg text-white">
-            {{ plan.name }}
-          </h3>
-          @if(plan.description)
-            <p class="mt-2 text-base {{ plan.featured ? 'text-white' : 'text-slate-400' }}">
-              {{ plan.description }}
+  <section
+    id="pricing"
+    aria-label="Pricing"
+    class="py-20 sm:py-32 bg-slate-900"
+  >
+    <Container>
+      <div class="md:text-center">
+        <h2 class="font-display text-3xl text-white tracking-tight sm:text-4xl">
+          {{ title }}
+        </h2>
+        @if(description)
+          <p class="mt-4 text-lg text-slate-400">{{ description }}</p>
+        @endif
+      </div>
+      <div class="grid gap-y-10 grid-cols-1 lg:grid-cols-3 xl:gap-x-8 -mx-4 mt-16 sm:mx-auto lg:-mx-8 xl:mx-0 max-w-2xl lg:max-w-none">
+        @foreach(plans as plan)
+          <section
+            class="flex flex-col rounded-3xl px-6 sm:px-8 {{ plan.featured ? 'order-first bg-blue-600 py-8 lg:order-none' : 'lg:py-8' }}"
+          >
+            <h3 class="mt-5 font-display text-lg text-white">
+              {{ plan.name }}
+            </h3>
+            @if(plan.description)
+              <p class="mt-2 text-base {{ plan.featured ? 'text-white' : 'text-slate-400' }}">
+                {{ plan.description }}
+              </p>
+            @endif
+            <p class="order-first font-display font-light text-5xl text-white tracking-tight">
+              {{ plan.price }}
             </p>
-          @endif
-          <p class="order-first font-display font-light text-5xl text-white tracking-tight">
-            {{ plan.price }}
-          </p>
-          <ul
-            role="list"
-            class="order-last mt-10 flex flex-col gap-y-3 text-sm {{ plan.featured ? 'text-white' : 'text-slate-200' }}"
-          >
-            @foreach((plan.features || []) as feature)
-              <li class="flex">
-                <span class="i-hugeicons-checkmark-circle-02 h-5 w-5 {{ plan.featured ? 'text-white' : 'text-slate-400' }}"></span>
-                <span class="ml-4">{{ feature }}</span>
-              </li>
-            @endforeach
-          </ul>
-          <a
-            href="{{ plan.href }}"
-            class="mt-8 inline-flex items-center justify-center rounded-full py-2 px-4 text-sm font-semibold focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 {{ plan.featured ? 'bg-white text-slate-900 hover:bg-blue-50' : 'ring-1 ring-slate-700 text-white hover:ring-slate-500' }}"
-            aria-label="Get started with the {{ plan.name }} plan for {{ plan.price }}"
-          >
-            Get started
-          </a>
-        </section>
-      @endforeach
-    </div>
-  </Container>
-</section>
+            <ul
+              role="list"
+              class="order-last mt-10 flex flex-col gap-y-3 text-sm {{ plan.featured ? 'text-white' : 'text-slate-200' }}"
+            >
+              @foreach((plan.features || []) as feature)
+                <li class="flex">
+                  <span class="i-hugeicons-checkmark-circle-02 h-5 w-5 {{ plan.featured ? 'text-white' : 'text-slate-400' }}"></span>
+                  <span class="ml-4">{{ feature }}</span>
+                </li>
+              @endforeach
+            </ul>
+            <a
+              href="{{ plan.href }}"
+              class="mt-8 inline-flex items-center justify-center rounded-full py-2 px-4 text-sm font-semibold focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 {{ plan.featured ? 'bg-white text-slate-900 hover:bg-blue-50' : 'ring-1 ring-slate-700 text-white hover:ring-slate-500' }}"
+              aria-label="Get started with the {{ plan.name }} plan for {{ plan.price }}"
+            >
+              Get started
+            </a>
+          </section>
+        @endforeach
+      </div>
+    </Container>
+  </section>
 @endif

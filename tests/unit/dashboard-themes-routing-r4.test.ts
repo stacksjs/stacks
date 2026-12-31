@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { badgeClasses } from '../../storage/framework/defaults/functions/dashboard-badge'
 import { buttonVariantClasses } from '../../storage/framework/defaults/functions/dashboard-button'
@@ -10,7 +10,7 @@ import { webSidebarMatchPrefixMap } from '../../storage/framework/defaults/resou
 const ROOT = resolve(import.meta.dir, '../..')
 
 function readSource(relPath: string): string {
-  return readFileSync(resolve(ROOT, relPath), 'utf8')
+  return dashboardSource(resolve(ROOT, relPath), 'utf8')
 }
 
 describe('Round 4 Commit 4c: Theme CSS, Contrast, Sidebar Active Matching & View Consistency (#155-#157, #162-#169, #175-#176)', () => {

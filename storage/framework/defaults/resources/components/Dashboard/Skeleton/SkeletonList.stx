@@ -18,16 +18,46 @@ const frameClass = derived(() => framed()
   : 'overflow-hidden')
 </script>
 
-<div role="status" data-dashboard-skeleton :class="frameClass()">
-  <span class="sr-only" :text="label()"></span>
-  <div aria-hidden="true" class="divide-black/5 divide-y dark:divide-white/5">
-    <div :for="row in rowList()" :key="row" class="flex gap-3 items-center px-4 py-3.5">
-      <span :if="mark() !== 'none'" data-dashboard-bone class="flex-none h-8 w-8" :style="markStyle()"></span>
+<div
+  role="status"
+  data-dashboard-skeleton
+  :class="frameClass()"
+>
+  <span
+    class="sr-only"
+    :text="label()"
+  ></span>
+  <div
+    aria-hidden="true"
+    class="divide-black/5 divide-y dark:divide-white/5"
+  >
+    <div
+      :for="row in rowList()"
+      :key="row"
+      class="flex gap-3 items-center px-4 py-3.5"
+    >
+      <span
+        :if="mark() !== 'none'"
+        data-dashboard-bone
+        class="flex-none h-8 w-8"
+        :style="markStyle()"
+      ></span>
       <div class="flex-1 min-w-0">
-        <span data-dashboard-bone class="h-3.5" :style="'width: ' + skeletonSize(row, 0)"></span>
-        <span data-dashboard-bone class="mt-2 h-3" :style="'max-width: 60%; width: ' + skeletonSize(row, 2)"></span>
+        <span
+          data-dashboard-bone
+          class="h-3.5"
+          :style="'width: ' + skeletonSize(row, 0)"
+        ></span>
+        <span
+          data-dashboard-bone
+          class="mt-2 h-3"
+          :style="'max-width: 60%; width: ' + skeletonSize(row, 2)"
+        ></span>
       </div>
-      <span data-dashboard-bone class="flex-none h-3 w-12"></span>
+      <span
+        data-dashboard-bone
+        class="flex-none h-3 w-12"
+      ></span>
     </div>
   </div>
 </div>

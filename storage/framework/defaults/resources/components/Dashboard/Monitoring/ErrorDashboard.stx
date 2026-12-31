@@ -1,30 +1,69 @@
 @import('../UI/Badge', '../UI/Button', '../UI/Card', '../UI/Select', '../UI/CopyButton')
 <div class="flex flex-col gap-6 p-6">
 
-  <PageHeader title="Error Tracking" description="Monitor and manage application errors. Similar errors are grouped together." />
+  <PageHeader
+    title="Error Tracking"
+    description="Monitor and manage application errors. Similar errors are grouped together."
+  />
 
-  <div :show="hasStats" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-    <StatsCard title="Total Errors" icon="i-hugeicons-bug-01" iconBg="primary">
+  <div
+    :show="hasStats"
+    class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+  >
+    <StatsCard
+      title="Total Errors"
+      icon="i-hugeicons-bug-01"
+      iconBg="primary"
+    >
       <template #value>{{ totalErrorsLabel() }}</template>
     </StatsCard>
-    <StatsCard title="Unresolved" icon="i-hugeicons-alert-02" iconBg="danger">
+    <StatsCard
+      title="Unresolved"
+      icon="i-hugeicons-alert-02"
+      iconBg="danger"
+    >
       <template #value>{{ unresolvedLabel() }}</template>
     </StatsCard>
-    <StatsCard title="Last 24 Hours" trendLabel="vs previous period" icon="i-hugeicons-time-02" iconBg="primary">
+    <StatsCard
+      title="Last 24 Hours"
+      trendLabel="vs previous period"
+      icon="i-hugeicons-time-02"
+      iconBg="primary"
+    >
       <template #value>{{ last24hLabel() }}</template>
       <template #trend>
         <span :class="'inline-flex items-center font-medium text-[12px] ' + (trendValue() > 0 ? 'text-red-700 dark:text-red-400' : trendValue() < 0 ? 'text-green-700 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400')">
-          <span :if="trendValue() !== 0" aria-hidden="true" :class="'mr-0.5 h-3.5 w-3.5 ' + (trendValue() > 0 ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02')"></span>
+          <span
+            :if="trendValue() !== 0"
+            aria-hidden="true"
+            :class="'mr-0.5 h-3.5 w-3.5 ' + (trendValue() > 0 ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02')"
+          ></span>
           {{ Math.abs(trendValue()) }}%
         </span>
       </template>
     </StatsCard>
-    <StatsCard title="Resolved" icon="i-hugeicons-checkmark-circle-02" iconBg="success">
+    <StatsCard
+      title="Resolved"
+      icon="i-hugeicons-checkmark-circle-02"
+      iconBg="success"
+    >
       <template #value>{{ resolvedStatsLabel() }}</template>
     </StatsCard>
   </div>
 
-  <div :if="loadError()" role="alert" class="flex flex-wrap gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" :loading="loading()" @click="retryLoad()">Retry</Button></div>
+  <div
+    :if="loadError()"
+    role="alert"
+    class="flex flex-wrap gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
+    <span>{{ loadError() }}</span>
+    <Button
+      variant="secondary"
+      size="sm"
+      :loading="loading()"
+      @click="retryLoad()"
+    >Retry</Button>
+  </div>
 
   <Card padding="none">
     <template #header>
@@ -32,17 +71,37 @@
         <h2 class="font-semibold text-lg text-neutral-900 dark:text-white">Issues</h2>
         <div class="flex flex-col gap-3 sm:flex-row">
           <div class="w-full sm:w-64">
-            <Input v-model:value="searchQuery" ariaLabel="Search errors" placeholder="Search errors..." size="sm">
+            <Input
+              v-model:value="searchQuery"
+              ariaLabel="Search errors"
+              placeholder="Search errors..."
+              size="sm"
+            >
               <template #iconLeft>
-                <div aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></div>
+                <div
+                  aria-hidden="true"
+                  class="h-4 w-4 i-hugeicons-search-01"
+                ></div>
               </template>
             </Input>
           </div>
           <div class="w-full sm:w-40">
-            <Select v-model:value="statusFilter" :options="statusOptions" ariaLabel="Error status" placeholder="" size="sm" />
+            <Select
+              v-model:value="statusFilter"
+              :options="statusOptions"
+              ariaLabel="Error status"
+              placeholder=""
+              size="sm"
+            />
           </div>
           <div class="w-full sm:w-40">
-            <Select v-model:value="typeFilter" :options="typeOptions" ariaLabel="Error type" placeholder="" size="sm" />
+            <Select
+              v-model:value="typeFilter"
+              :options="typeOptions"
+              ariaLabel="Error type"
+              placeholder=""
+              size="sm"
+            />
           </div>
         </div>
       </div>
@@ -68,8 +127,17 @@
     />
   </Card>
 
-  <Modal :isOpen="isDetailModalOpen()" :title="detailTitle" size="lg" :closable="!mutating()" @close="closeDetailModal">
-    <div :show="hasSelectedError" class="space-y-6">
+  <Modal
+    :isOpen="isDetailModalOpen()"
+    :title="detailTitle"
+    size="lg"
+    :closable="!mutating()"
+    @close="closeDetailModal"
+  >
+    <div
+      :show="hasSelectedError"
+      class="space-y-6"
+    >
       <div>
         <h3 class="mb-2 font-medium text-neutral-500 text-sm dark:text-neutral-400">Message</h3>
         <p class="p-3 text-neutral-900 dark:text-white bg-neutral-50 dark:bg-neutral-800 rounded-lg">{{ selectedMessage() }}</p>
@@ -93,7 +161,11 @@
       <div :show="hasStackTrace">
         <div class="flex items-center justify-between mb-2">
           <h3 class="font-medium text-neutral-500 text-sm dark:text-neutral-400">Stack Trace</h3>
-          <CopyButton :value="selectedStackTrace()" label="Copy" ariaLabel="Copy stack trace" />
+          <CopyButton
+            :value="selectedStackTrace()"
+            label="Copy"
+            ariaLabel="Copy stack trace"
+          />
         </div>
         <pre class="overflow-x-auto p-4 max-h-64 font-mono text-neutral-100 text-xs bg-neutral-900 dark:bg-black rounded-lg">{{ selectedStackTrace() }}</pre>
       </div>
@@ -107,42 +179,91 @@
     <template #footer>
       <div class="flex flex-wrap gap-2 items-center justify-between w-full">
         <div class="flex flex-wrap gap-2 items-center">
-          <Button :show="selectedIsUnresolved" variant="primary" size="sm" :disabled="mutating()" @click="resolveSelected()">
+          <Button
+            :show="selectedIsUnresolved"
+            variant="primary"
+            size="sm"
+            :disabled="mutating()"
+            @click="resolveSelected()"
+          >
             <template #iconLeft>
-              <div aria-hidden="true" class="h-4 w-4 i-hugeicons-checkmark-circle-02"></div>
+              <div
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-checkmark-circle-02"
+              ></div>
             </template>
             Resolve
           </Button>
-          <Button :show="selectedIsUnresolved" variant="outline" size="sm" :disabled="mutating()" @click="ignoreSelected()">
+          <Button
+            :show="selectedIsUnresolved"
+            variant="outline"
+            size="sm"
+            :disabled="mutating()"
+            @click="ignoreSelected()"
+          >
             <template #iconLeft>
-              <div aria-hidden="true" class="h-4 w-4 i-hugeicons-view-off"></div>
+              <div
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-view-off"
+              ></div>
             </template>
             Ignore
           </Button>
-          <Button :show="selectedIsResolvedOrIgnored" variant="outline" size="sm" :disabled="mutating()" @click="unresolveSelected()">
+          <Button
+            :show="selectedIsResolvedOrIgnored"
+            variant="outline"
+            size="sm"
+            :disabled="mutating()"
+            @click="unresolveSelected()"
+          >
             <template #iconLeft>
-              <div aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></div>
+              <div
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-refresh"
+              ></div>
             </template>
             Unresolve
           </Button>
         </div>
         <div class="flex flex-wrap gap-2 items-center">
-          <Button variant="danger" size="sm" :disabled="mutating()" @click="deleteSelected()">
+          <Button
+            variant="danger"
+            size="sm"
+            :disabled="mutating()"
+            @click="deleteSelected()"
+          >
             <template #iconLeft>
-              <div aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></div>
+              <div
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-delete-02"
+              ></div>
             </template>
             Delete
           </Button>
-          <Button variant="ghost" size="sm" :disabled="mutating()" @click="closeDetailModal">Close</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="mutating()"
+            @click="closeDetailModal"
+          >Close</Button>
         </div>
       </div>
     </template>
   </Modal>
 
-  <Modal :isOpen="showDeleteModal()" title="Delete Error Group" size="sm" :closable="!deleting()" @close="closeDeleteModal">
+  <Modal
+    :isOpen="showDeleteModal()"
+    title="Delete Error Group"
+    size="sm"
+    :closable="!deleting()"
+    @close="closeDeleteModal"
+  >
     <div class="text-center">
       <div class="flex items-center justify-center mb-4 mx-auto h-12 w-12 bg-red-100 dark:bg-red-900/30 rounded-full">
-        <div aria-hidden="true" class="h-6 w-6 text-red-600 dark:text-red-400 i-hugeicons-alert-02"></div>
+        <div
+          aria-hidden="true"
+          class="h-6 w-6 text-red-600 dark:text-red-400 i-hugeicons-alert-02"
+        ></div>
       </div>
       <p class="text-neutral-600 text-sm dark:text-neutral-300">
         Are you sure you want to delete all <strong>{{ deleteCount() }}</strong> occurrences of this error? This action cannot be undone.
@@ -152,8 +273,17 @@
 
     <template #footer>
       <div class="flex gap-3 items-center justify-end w-full">
-        <Button variant="ghost" :disabled="deleting()" @click="closeDeleteModal()">Cancel</Button>
-        <Button variant="danger" :loading="deleting()" :disabled="deleting()" @click="confirmDelete()">Delete All</Button>
+        <Button
+          variant="ghost"
+          :disabled="deleting()"
+          @click="closeDeleteModal()"
+        >Cancel</Button>
+        <Button
+          variant="danger"
+          :loading="deleting()"
+          :disabled="deleting()"
+          @click="confirmDelete()"
+        >Delete All</Button>
       </div>
     </template>
   </Modal>

@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Gift Cards')
+  @title('Dashboard - Gift Cards')
 
-<PageLayout maxWidth="full">
-  <CommerceGiftCardsDashboard />
-</PageLayout>
+  <PageLayout maxWidth="full">
+    <CommerceGiftCardsDashboard />
+  </PageLayout>
 
 @endsection

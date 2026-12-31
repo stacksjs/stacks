@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +25,7 @@ import { modelRelatedAddsHere, modelRelatedRowActions } from '../../storage/fram
 describe('a team\'s members, through a real server', () => {
   it('are added, edited and deleted with what the panel carries', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stacks-related-rows-'))
+
     try {
       const config = join(directory, 'bunfig.toml')
       await writeFile(config, 'preload = []\n')
@@ -34,6 +35,7 @@ describe('a team\'s members, through a real server', () => {
         stderr: 'pipe',
       })
       const watchdog = setTimeout(() => child.kill(), 50_000)
+
       try {
         const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
         expect(code, `${stdout}\n${stderr}`).toBe(0)
@@ -163,7 +165,7 @@ describe('the page', () => {
   const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
 
   it('a panel opens its form over the page and saves one row at a time', () => {
-    const panels = readFileSync(`${components}/ModelRelatedPanels.stx`, 'utf8')
+    const panels = dashboardSource(`${components}/ModelRelatedPanels.stx`, 'utf8')
     expect(panels).toContain(':row-actions="rowActions(panel)"')
     expect(panels).toContain('@row-action="act(panel, $event)"')
     expect(panels).toContain('openEditor({ panel, id }, modelFormValues(panel.fields ?? [], panel.values?.[String(id)] ?? {}))')
@@ -173,18 +175,18 @@ describe('the page', () => {
     expect(panels).toContain('<Button variant="primary" type="submit" form="related-row-form" :loading="saving()">')
     // Told, so the page reads its panels again.
     expect((panels.match(/emit\('changed'\)/g) || []).length).toBe(2)
-    expect(readFileSync(`${components}/ModelRecordDetail.stx`, 'utf8')).toContain('@changed="reloadRelated"')
+    expect(dashboardSource(`${components}/ModelRecordDetail.stx`, 'utf8')).toContain('@changed="reloadRelated"')
   })
 
   it('which record a new row belongs to is the page\'s to say, and an edit sends only what changed', () => {
-    const client = readFileSync('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
+    const client = dashboardSource('storage/framework/defaults/functions/dashboard-model-record.ts', 'utf8')
     expect(client).toContain('[editor.panel.field]: Number.isSafeInteger(parent) && parent > 0 ? parent : parentId,')
     expect(client).toContain('const changes = modelFormPayload(fields, values, initial)')
     expect(client).toContain('return { ok: true, changed: false }')
   })
 
   it('the model\'s own pages and a panel ask for a model\'s fields through one function', () => {
-    expect(readFileSync('storage/framework/defaults/app/Actions/Dashboard/Models/ModelShowAction.ts', 'utf8')).toContain('const formFields = (): ModelCreateField[] => modelFormFields(Model, reachable)')
-    expect(readFileSync('storage/framework/defaults/app/Actions/Dashboard/Models/model-related.ts', 'utf8')).toContain('const form = modelFormFields(Related, reachable)')
+    expect(dashboardSource('storage/framework/defaults/app/Actions/Dashboard/Models/ModelShowAction.ts', 'utf8')).toContain('const formFields = (): ModelCreateField[] => modelFormFields(Model, reachable)')
+    expect(dashboardSource('storage/framework/defaults/app/Actions/Dashboard/Models/model-related.ts', 'utf8')).toContain('const form = modelFormFields(Related, reachable)')
   })
 })

@@ -69,7 +69,10 @@ const {
   @endif
 
   <dl class="space-y-3 text-sm {{ showItems ? '' : 'mt-4' }}">
-    <div class="flex justify-between"><dt class="text-stone-600">Subtotal</dt><dd class="font-semibold text-stone-900">{{ subtotalLabel }}</dd></div>
+    <div class="flex justify-between">
+      <dt class="text-stone-600">Subtotal</dt>
+      <dd class="font-semibold text-stone-900">{{ subtotalLabel }}</dd>
+    </div>
     @if (discountLabel)
       <div class="flex gap-3 justify-between">
         <dt class="text-stone-600">
@@ -81,9 +84,15 @@ const {
         <dd class="font-semibold text-emerald-700">{{ discountLabel }}</dd>
       </div>
     @endif
-    <div class="flex justify-between"><dt class="text-stone-600">Shipping</dt><dd class="font-semibold text-stone-900">{{ shippingLabel }}</dd></div>
+    <div class="flex justify-between">
+      <dt class="text-stone-600">Shipping</dt>
+      <dd class="font-semibold text-stone-900">{{ shippingLabel }}</dd>
+    </div>
     @if (taxLabel)
-      <div class="flex justify-between"><dt class="text-stone-600">Tax</dt><dd class="font-semibold text-stone-900">{{ taxLabel }}</dd></div>
+      <div class="flex justify-between">
+        <dt class="text-stone-600">Tax</dt>
+        <dd class="font-semibold text-stone-900">{{ taxLabel }}</dd>
+      </div>
     @endif
   </dl>
 
@@ -99,9 +108,15 @@ const {
   </div>
 
   @if (ctaHref && ctaLabel)
-    <a href="{{ ctaHref }}" class="block mt-6 px-6 py-3 w-full font-semibold text-center text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">{{ ctaLabel }}</a>
+    <a
+      href="{{ ctaHref }}"
+      class="block mt-6 px-6 py-3 w-full font-semibold text-center text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors"
+    >{{ ctaLabel }}</a>
   @endif
   @if (secondaryHref && secondaryLabel)
-    <a href="{{ secondaryHref }}" class="block mt-3 px-6 py-3 w-full font-semibold text-center text-sm text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">{{ secondaryLabel }}</a>
+    <a
+      href="{{ secondaryHref }}"
+      class="block mt-3 px-6 py-3 w-full font-semibold text-center text-sm text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors"
+    >{{ secondaryLabel }}</a>
   @endif
 </aside>

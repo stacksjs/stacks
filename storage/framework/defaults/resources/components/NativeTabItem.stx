@@ -50,7 +50,10 @@ const hasBadge = badge !== '' && badge !== 0 && badge !== '0'
   data-native-tab-symbol="{{ symbol }}"
 >
   <span class="native-tab-glyph">
-    <i aria-hidden="true" class="{{ icon }} native-tab-icon"></i>
+    <i
+      aria-hidden="true"
+      class="{{ icon }} native-tab-icon"
+    ></i>
     @if(hasBadge)
       <span class="native-tab-badge">{{ badge }}</span>
     @endif

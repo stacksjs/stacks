@@ -14,57 +14,152 @@ const landing = derived(() => getDashboardSectionLanding(section, authStore.role
 const primary = derived(() => landing().primary)
 </script>
 
-<div class="dashboard-section-landing" data-dashboard-section-page data-section-id="{{ hub.id }}">
+<div
+  class="dashboard-section-landing"
+  data-dashboard-section-page
+  data-section-id="{{ hub.id }}"
+>
   <div class="dashboard-section-stage">
-    <header data-dashboard-page-heading class="dashboard-section-intro">
+    <header
+      data-dashboard-page-heading
+      class="dashboard-section-intro"
+    >
       <h1 data-dashboard-ink>{{ hub.label }}</h1>
-      <p :if="landing().introduction" data-dashboard-muted :text="landing().introduction"></p>
+      <p
+        :if="landing().introduction"
+        data-dashboard-muted
+        :text="landing().introduction"
+      ></p>
     </header>
 
     <div class="dashboard-section-art">
-      <div class="dashboard-section-orb" aria-hidden="true">
+      <div
+        class="dashboard-section-orb"
+        aria-hidden="true"
+      >
         <span class="{{ hub.icon }}"></span>
       </div>
-      <div :if="primary()" class="dashboard-section-primary">
-        <a :href="primary()?.href" data-stx-link data-dashboard-section-primary
-          :aria-label="'Open ' + primary()?.label">
-          <span class="i-f7-arrow-right" aria-hidden="true"></span>
+      <div
+        :if="primary()"
+        class="dashboard-section-primary"
+      >
+        <a
+          :href="primary()?.href"
+          data-stx-link
+          data-dashboard-section-primary
+          :aria-label="'Open ' + primary()?.label"
+        >
+          <span
+            class="i-f7-arrow-right"
+            aria-hidden="true"
+          ></span>
           Open
         </a>
-        <span data-dashboard-muted :text="primary()?.label"></span>
+        <span
+          data-dashboard-muted
+          :text="primary()?.label"
+        ></span>
       </div>
     </div>
 
-    <nav :if="landing().featured.length > 0" class="dashboard-section-features" aria-label="Featured pages">
-      <a :for="page in landing().featured" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
-        <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
+    <nav
+      :if="landing().featured.length > 0"
+      class="dashboard-section-features"
+      aria-label="Featured pages"
+    >
+      <a
+        :for="page in landing().featured"
+        :key="page.id"
+        :href="page.href"
+        data-stx-link
+        class="dashboard-section-row"
+        data-dashboard-destination
+      >
+        <span
+          class="dashboard-section-row-icon"
+          aria-hidden="true"
+        ><span :class="page.icon"></span></span>
         <span class="dashboard-section-row-copy">
           <strong :text="page.label"></strong>
-          <span :if="page.description" data-dashboard-muted :text="page.description"></span>
+          <span
+            :if="page.description"
+            data-dashboard-muted
+            :text="page.description"
+          ></span>
         </span>
-        <span class="dashboard-section-chevron i-f7-chevron-right" aria-hidden="true"></span>
+        <span
+          class="dashboard-section-chevron i-f7-chevron-right"
+          aria-hidden="true"
+        ></span>
       </a>
     </nav>
-    <p :if="!authStore.loading() && !primary()" class="dashboard-section-features" data-dashboard-muted>No pages are available in this section.</p>
+    <p
+      :if="!authStore.loading() && !primary()"
+      class="dashboard-section-features"
+      data-dashboard-muted
+    >No pages are available in this section.</p>
   </div>
 
-  <div :if="landing().groups.length > 0" class="dashboard-section-panels">
-    <section :for="group in landing().groups" :key="group.title" class="dashboard-section-panel">
-      <h2 data-dashboard-ink :text="group.title"></h2>
-      <a :for="page in group.first" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
-        <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
+  <div
+    :if="landing().groups.length > 0"
+    class="dashboard-section-panels"
+  >
+    <section
+      :for="group in landing().groups"
+      :key="group.title"
+      class="dashboard-section-panel"
+    >
+      <h2
+        data-dashboard-ink
+        :text="group.title"
+      ></h2>
+      <a
+        :for="page in group.first"
+        :key="page.id"
+        :href="page.href"
+        data-stx-link
+        class="dashboard-section-row"
+        data-dashboard-destination
+      >
+        <span
+          class="dashboard-section-row-icon"
+          aria-hidden="true"
+        ><span :class="page.icon"></span></span>
         <span class="dashboard-section-row-copy">
           <strong :text="page.label"></strong>
-          <span :if="page.description && group.title !== 'Model records'" data-dashboard-muted :text="page.description"></span>
+          <span
+            :if="page.description && group.title !== 'Model records'"
+            data-dashboard-muted
+            :text="page.description"
+          ></span>
         </span>
-        <span class="dashboard-section-chevron i-f7-chevron-right" aria-hidden="true"></span>
+        <span
+          class="dashboard-section-chevron i-f7-chevron-right"
+          aria-hidden="true"
+        ></span>
       </a>
-      <details :if="group.more.length > 0" class="dashboard-section-more">
+      <details
+        :if="group.more.length > 0"
+        class="dashboard-section-more"
+      >
         <summary :text="'Show ' + group.more.length + ' more'"></summary>
-        <a :for="page in group.more" :key="page.id" :href="page.href" data-stx-link class="dashboard-section-row" data-dashboard-destination>
-          <span class="dashboard-section-row-icon" aria-hidden="true"><span :class="page.icon"></span></span>
+        <a
+          :for="page in group.more"
+          :key="page.id"
+          :href="page.href"
+          data-stx-link
+          class="dashboard-section-row"
+          data-dashboard-destination
+        >
+          <span
+            class="dashboard-section-row-icon"
+            aria-hidden="true"
+          ><span :class="page.icon"></span></span>
           <span class="dashboard-section-row-copy"><strong :text="page.label"></strong></span>
-          <span class="dashboard-section-chevron i-f7-chevron-right" aria-hidden="true"></span>
+          <span
+            class="dashboard-section-chevron i-f7-chevron-right"
+            aria-hidden="true"
+          ></span>
         </a>
       </details>
     </section>

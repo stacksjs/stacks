@@ -175,7 +175,9 @@ function bootTheme(): void {
 /**
  * The whole `<script>` element, ready for `{!! themeBootScript !!}`.
  *
+ * Keep this bootstrap synchronous during static builds. The theme must run
+ * before the first paint and before any islands mount.
  * Bun has already compiled this module by the time `toString()` runs, so the
  * text it returns is JavaScript with the annotations gone.
  */
-export const themeBootScript = `<script>(${bootTheme.toString()})()</script>`
+export const themeBootScript = `<script stx-inline>(${bootTheme.toString()})()</script>`

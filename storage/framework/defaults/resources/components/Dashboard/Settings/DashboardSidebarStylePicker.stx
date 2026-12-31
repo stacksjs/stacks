@@ -148,38 +148,61 @@ const selectStyle = appearance.setSidebarStyle
 </style>
 
 <template>
-<SettingsGroup header="Sidebar style">
-  <div class="grid gap-3 grid-cols-2 p-3" role="group" aria-label="Sidebar style" @keydown="moveDashboardCardFocus($event)">
-    <button :for="option in styleOptions"
-      type="button"
-      class="flex flex-col gap-2 p-3 w-full text-left rounded-xl appearance-option"
-      :data-selected="String(!usingThemeDefault() && sidebarStyle() === option.id)"
-      :aria-pressed="String(!usingThemeDefault() && sidebarStyle() === option.id)"
-      @click="selectStyle(option.id)"
+  <SettingsGroup header="Sidebar style">
+    <div
+      class="grid gap-3 grid-cols-2 p-3"
+      role="group"
+      aria-label="Sidebar style"
+      @keydown="moveDashboardCardFocus($event)"
     >
-      <span class="appearance-preview" :data-style="option.id" aria-hidden="true">
-        <span class="appearance-preview-nav">
-          <span class="appearance-preview-row is-active"></span>
-          <span class="appearance-preview-row"></span>
-          <span class="appearance-preview-row"></span>
-          <span class="appearance-preview-row is-short"></span>
-        </span>
-        <span class="appearance-preview-main"></span>
-      </span>
-
-      <span class="flex gap-2 items-center">
+      <button
+        :for="option in styleOptions"
+        :key="option.id"
+        type="button"
+        class="flex flex-col gap-2 p-3 w-full text-left rounded-xl appearance-option"
+        :data-selected="String(!usingThemeDefault() && sidebarStyle() === option.id)"
+        :aria-pressed="String(!usingThemeDefault() && sidebarStyle() === option.id)"
+        @click="selectStyle(option.id)"
+      >
         <span
-          class="flex-none h-4 w-4 appearance-check i-hugeicons-checkmark-circle-02"
+          class="appearance-preview"
+          :data-style="option.id"
           aria-hidden="true"
-        ></span>
-        <span class="font-medium text-neutral-900 text-sm dark:text-white">{{ option.label }}</span>
-      </span>
-      <span class="leading-relaxed text-neutral-500 text-xs dark:text-neutral-400">{{ option.description }}</span>
-    </button>
-  </div>
-  <div :if="!usesOriginalTheme()" class="pb-3 px-3">
-    <p :if="usingThemeDefault()" class="text-sm" data-dashboard-muted>Using the theme’s layout.</p>
-    <button :if="!usingThemeDefault()" type="button" class="font-medium text-sm underline" @click="appearance.useThemeSidebar()">Use theme layout</button>
-  </div>
-</SettingsGroup>
+        >
+          <span class="appearance-preview-nav">
+            <span class="appearance-preview-row is-active"></span>
+            <span class="appearance-preview-row"></span>
+            <span class="appearance-preview-row"></span>
+            <span class="appearance-preview-row is-short"></span>
+          </span>
+          <span class="appearance-preview-main"></span>
+        </span>
+
+        <span class="flex gap-2 items-center">
+          <span
+            class="flex-none h-4 w-4 appearance-check i-hugeicons-checkmark-circle-02"
+            aria-hidden="true"
+          ></span>
+          <span class="font-medium text-neutral-900 text-sm dark:text-white">{{ option.label }}</span>
+        </span>
+        <span class="leading-relaxed text-neutral-500 text-xs dark:text-neutral-400">{{ option.description }}</span>
+      </button>
+    </div>
+    <div
+      :if="!usesOriginalTheme()"
+      class="pb-3 px-3"
+    >
+      <p
+        :if="usingThemeDefault()"
+        class="text-sm"
+        data-dashboard-muted
+      >Using the theme’s layout.</p>
+      <button
+        :if="!usingThemeDefault()"
+        type="button"
+        class="font-medium text-sm underline"
+        @click="appearance.useThemeSidebar()"
+      >Use theme layout</button>
+    </div>
+  </SettingsGroup>
 </template>

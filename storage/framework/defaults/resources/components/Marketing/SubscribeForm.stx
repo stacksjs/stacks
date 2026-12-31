@@ -18,6 +18,8 @@ const initial = {
 </script>
 
 <script client>
+import { useTimeoutFn } from '@stacksjs/composables/useTimeoutFn'
+
 /*
  * A newsletter signup, answered in place. Drop it on any page:
  *
@@ -145,7 +147,7 @@ async function submit(): Promise<void> {
     return
 
   sending.set(true)
-  const [answer] = await Promise.all([send(), new Promise(resolve => setTimeout(resolve, minimumSpin))])
+  const [answer] = await Promise.all([send(), new Promise<void>((resolve) => { useTimeoutFn(resolve, minimumSpin) })])
   outcome.set(answer)
   sending.set(false)
 
@@ -166,23 +168,84 @@ async function submit(): Promise<void> {
   :aria-busy="sending() ? 'true' : 'false'"
   @submit.prevent="submit()"
 >
-  <input type="hidden" name="source" value="{{ initial.source }}" :value="source()">
-  <input type="hidden" name="list" value="{{ initial.list }}" :value="list()">
-  <input type="hidden" name="return" value="{{ initial.returnTo }}" :value="returnTo()">
-  <input class="subscribe-form__sr" type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" x-model="website">
-  <label class="subscribe-form__intro {{ initial.intro ? '' : 'subscribe-form__sr' }}" :class="intro() ? '' : 'subscribe-form__sr'" for="{{ initial.inputId }}" :for="emailInputId()" :text="intro() || 'Email address'">{{ initial.intro || 'Email address' }}</label>
+  <input
+    type="hidden"
+    name="source"
+    value="{{ initial.source }}"
+    :value="source()"
+  >
+  <input
+    type="hidden"
+    name="list"
+    value="{{ initial.list }}"
+    :value="list()"
+  >
+  <input
+    type="hidden"
+    name="return"
+    value="{{ initial.returnTo }}"
+    :value="returnTo()"
+  >
+  <input
+    class="subscribe-form__sr"
+    type="text"
+    name="website"
+    value=""
+    tabindex="-1"
+    autocomplete="off"
+    aria-hidden="true"
+    x-model="website"
+  >
+  <label
+    class="subscribe-form__intro {{ initial.intro ? '' : 'subscribe-form__sr' }}"
+    :class="intro() ? '' : 'subscribe-form__sr'"
+    for="{{ initial.inputId }}"
+    :for="emailInputId()"
+    :text="intro() || 'Email address'"
+  >{{ initial.intro || 'Email address' }}</label>
   <div class="subscribe-form__row">
-    <input id="{{ initial.inputId }}" :id="emailInputId()" ref="emailInput" class="subscribe-form__field" type="email" name="email" placeholder="{{ initial.placeholder }}" :placeholder="placeholder()" autocomplete="email" required x-model.trim="email">
-    <button type="submit" class="subscribe-form__button {{ initial.buttonClass }}" :class="(tone() === 'outline' ? 'subscribe-form__button--outline ' : '') + buttonClass()" :disabled="sending()">
-      <span class="subscribe-form__spinner" aria-hidden="true"></span>
+    <input
+      id="{{ initial.inputId }}"
+      :id="emailInputId()"
+      ref="emailInput"
+      class="subscribe-form__field"
+      type="email"
+      name="email"
+      placeholder="{{ initial.placeholder }}"
+      :placeholder="placeholder()"
+      autocomplete="email"
+      required
+      x-model.trim="email"
+    >
+    <button
+      type="submit"
+      class="subscribe-form__button {{ initial.buttonClass }}"
+      :class="(tone() === 'outline' ? 'subscribe-form__button--outline ' : '') + buttonClass()"
+      :disabled="sending()"
+    >
+      <span
+        class="subscribe-form__spinner"
+        aria-hidden="true"
+      ></span>
       <span :text="label()">{{ initial.label }}</span>
     </button>
   </div>
-  <p class="subscribe-form__notice" :class="noticeClass()" role="status" aria-live="polite">
-    <i aria-hidden="true" :class="noticeIcon()"></i>
+  <p
+    class="subscribe-form__notice"
+    :class="noticeClass()"
+    role="status"
+    aria-live="polite"
+  >
+    <i
+      aria-hidden="true"
+      :class="noticeIcon()"
+    ></i>
     <span>{{ noticeText() }}</span>
   </p>
-  <p class="subscribe-form__fine" :class="outcome() || !fine() ? 'subscribe-form__fine--gone' : ''">{{ fine() }}</p>
+  <p
+    class="subscribe-form__fine"
+    :class="outcome() || !fine() ? 'subscribe-form__fine--gone' : ''"
+  >{{ fine() }}</p>
 </form>
 
 <style>

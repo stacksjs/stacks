@@ -12,9 +12,9 @@ const {
 </script>
 
 @if (message)
-<div class="bg-stone-900 text-stone-100 text-xs {{ className }}">
-  <div class="mx-auto px-6 py-2 max-w-6xl text-center tracking-wide">
-    {{ message }}
+  <div class="bg-stone-900 text-stone-100 text-xs {{ className }}">
+    <div class="mx-auto px-6 py-2 max-w-6xl text-center tracking-wide">
+      {{ message }}
+    </div>
   </div>
-</div>
 @endif

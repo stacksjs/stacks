@@ -100,7 +100,10 @@ function handleKeydown(event: KeyboardEvent): void {
 </script>
 
 <div>
-  <div :if="headerVisible()" class="flex items-center justify-between mb-1.5">
+  <div
+    :if="headerVisible()"
+    class="flex items-center justify-between mb-1.5"
+  >
     <label
       :if="liveLabel()"
       :for="textareaId()"
@@ -108,7 +111,11 @@ function handleKeydown(event: KeyboardEvent): void {
       :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'"
     >
       <span :text="liveLabel()"></span>
-      <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-600 dark:text-red-400">*</span>
+      <span
+        :if="liveRequired()"
+        aria-hidden="true"
+        class="ml-0.5 text-red-600 dark:text-red-400"
+      >*</span>
     </label>
     <span
       :if="liveShowCount() && liveMaxLength()"
@@ -145,10 +152,24 @@ function handleKeydown(event: KeyboardEvent): void {
     ></textarea>
   </div>
 
-  <div :if="liveError() || liveHint() || (liveShowCount() && !liveMaxLength())" class="flex gap-3 items-baseline justify-between mt-1.5">
+  <div
+    :if="liveError() || liveHint() || (liveShowCount() && !liveMaxLength())"
+    class="flex gap-3 items-baseline justify-between mt-1.5"
+  >
     <div class="min-w-0">
-      <p :if="liveError()" :id="errorId()" role="alert" class="text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
-      <p :if="!liveError() && liveHint()" :id="hintId()" class="text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
+      <p
+        :if="liveError()"
+        :id="errorId()"
+        role="alert"
+        class="text-[12px] text-red-600 dark:text-red-400"
+        :text="liveError()"
+      ></p>
+      <p
+        :if="!liveError() && liveHint()"
+        :id="hintId()"
+        class="text-[12px] text-stone-500 dark:text-neutral-400"
+        :text="liveHint()"
+      ></p>
     </div>
     <span
       :if="liveShowCount() && !liveMaxLength()"

@@ -105,10 +105,21 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Operations" description="Run and control application schedules through the same registry used by Buddy.">
+  <PageHeader
+    title="Operations"
+    description="Run and control application schedules through the same registry used by Buddy."
+  >
     <template #actions>
-      <Button variant="secondary" :loading="isLoading()" @click="loadOperations">
-        <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        variant="secondary"
+        :loading="isLoading()"
+        @click="loadOperations"
+      >
+        <span
+          :if="!isLoading()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </template>
@@ -116,21 +127,59 @@ onMount(() => {
 
   <OperationsNavigation active="scheduler" />
 
-  <div :if="loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button size="sm" variant="secondary" @click="loadOperations">Try again</Button>
+    <Button
+      size="sm"
+      variant="secondary"
+      @click="loadOperations"
+    >Try again</Button>
   </div>
 
-  <section aria-label="Scheduler summary" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <StatsCard title="Registered tasks" :value="String(summary().total)" icon="i-hugeicons-calendar-03" iconBg="primary" :loading="isLoading()" />
-    <StatsCard title="Active" :value="String(summary().active)" icon="i-hugeicons-play" iconBg="success" :loading="isLoading()" />
-    <StatsCard title="Paused" :value="String(summary().paused)" icon="i-hugeicons-pause" iconBg="warning" :loading="isLoading()" />
-    <StatsCard title="Next run" :value="formatDate(summary().nextRun)" icon="i-hugeicons-clock-01" iconBg="neutral" :loading="isLoading()" />
+  <section
+    aria-label="Scheduler summary"
+    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+  >
+    <StatsCard
+      title="Registered tasks"
+      :value="String(summary().total)"
+      icon="i-hugeicons-calendar-03"
+      iconBg="primary"
+      :loading="isLoading()"
+    />
+    <StatsCard
+      title="Active"
+      :value="String(summary().active)"
+      icon="i-hugeicons-play"
+      iconBg="success"
+      :loading="isLoading()"
+    />
+    <StatsCard
+      title="Paused"
+      :value="String(summary().paused)"
+      icon="i-hugeicons-pause"
+      iconBg="warning"
+      :loading="isLoading()"
+    />
+    <StatsCard
+      title="Next run"
+      :value="formatDate(summary().nextRun)"
+      icon="i-hugeicons-clock-01"
+      iconBg="neutral"
+      :loading="isLoading()"
+    />
   </section>
 
   <section aria-labelledby="scheduled-tasks-heading">
     <div class="mb-3">
-      <h2 id="scheduled-tasks-heading" class="font-semibold text-gray-900 dark:text-white">Scheduled tasks</h2>
+      <h2
+        id="scheduled-tasks-heading"
+        class="font-semibold text-gray-900 dark:text-white"
+      >Scheduled tasks</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Pauses persist across scheduler processes. Manual runs use normal overlap and error guards.</p>
     </div>
     <SchedulerTaskTable

@@ -7,6 +7,7 @@ interface HeroProps {
 
 const { title = '', description = '', link = '' } = defineProps<HeroProps>()
 </script>
+
 <div class="flex flex-col gap-3 items-center">
   <div class="dropdownWrapper">
     <div class="toast"></div>
@@ -29,6 +30,7 @@ const { title = '', description = '', link = '' } = defineProps<HeroProps>()
     Github
   </a>
 </div>
+
 <style>
 .dropdownWrapper {
   display: flex;

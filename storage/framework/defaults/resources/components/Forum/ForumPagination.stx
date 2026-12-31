@@ -11,38 +11,48 @@ const { currentPage = 1, totalPages = 1, pages = [], sort = '' } = defineProps<F
 
 const keepSort = sort ? `&sort=${encodeURIComponent(sort)}` : ''
 </script>
+
 <div class="flex items-center justify-center mt-8">
-    <nav class="flex gap-1 items-center" aria-label="Pagination">
-      <a
-        href="?page={{ currentPage > 1 ? currentPage - 1 : 1 }}{{ keepSort }}"
-        aria-label="Previous page"
-        aria-disabled="{{ currentPage == 1 ? 'true' : 'false' }}"
-        class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == 1 ? 'opacity-50 pointer-events-none' : '' }}"
-        data-action="prev-page"
-      >
-        <span aria-hidden="true" class="i-hugeicons-arrow-left"></span>
-      </a>
+  <nav
+    class="flex gap-1 items-center"
+    aria-label="Pagination"
+  >
+    <a
+      href="?page={{ currentPage > 1 ? currentPage - 1 : 1 }}{{ keepSort }}"
+      aria-label="Previous page"
+      aria-disabled="{{ currentPage == 1 ? 'true' : 'false' }}"
+      class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == 1 ? 'opacity-50 pointer-events-none' : '' }}"
+      data-action="prev-page"
+    >
+      <span
+        aria-hidden="true"
+        class="i-hugeicons-arrow-left"
+      ></span>
+    </a>
 
-      @foreach(pages as page)
-        <a
-          href="?page={{ page }}{{ keepSort }}"
-          aria-current="{{ currentPage == page ? 'page' : 'false' }}"
-          class="w-10 h-10 flex items-center justify-center rounded-md {{ currentPage == page ? 'bg-primary text-white' : 'border hover:bg-gray-100' }}"
-          data-action="go-to-page"
-          data-page="{{ page }}"
-        >
-          {{ page }}
-        </a>
-      @endforeach
-
+    @foreach(pages as page)
       <a
-        href="?page={{ currentPage < totalPages ? currentPage + 1 : totalPages }}{{ keepSort }}"
-        aria-label="Next page"
-        aria-disabled="{{ currentPage == totalPages ? 'true' : 'false' }}"
-        class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == totalPages ? 'opacity-50 pointer-events-none' : '' }}"
-        data-action="next-page"
+        href="?page={{ page }}{{ keepSort }}"
+        aria-current="{{ currentPage == page ? 'page' : 'false' }}"
+        class="w-10 h-10 flex items-center justify-center rounded-md {{ currentPage == page ? 'bg-primary text-white' : 'border hover:bg-gray-100' }}"
+        data-action="go-to-page"
+        data-page="{{ page }}"
       >
-        <span aria-hidden="true" class="i-hugeicons-arrow-right"></span>
+        {{ page }}
       </a>
-    </nav>
-  </div>
+    @endforeach
+
+    <a
+      href="?page={{ currentPage < totalPages ? currentPage + 1 : totalPages }}{{ keepSort }}"
+      aria-label="Next page"
+      aria-disabled="{{ currentPage == totalPages ? 'true' : 'false' }}"
+      class="w-10 h-10 flex items-center justify-center rounded-md border hover:bg-gray-100 {{ currentPage == totalPages ? 'opacity-50 pointer-events-none' : '' }}"
+      data-action="next-page"
+    >
+      <span
+        aria-hidden="true"
+        class="i-hugeicons-arrow-right"
+      ></span>
+    </a>
+  </nav>
+</div>

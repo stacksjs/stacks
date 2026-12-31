@@ -53,49 +53,106 @@ onMount(() => { void loadBilling() })
 <div class="dashboard-settings-stack">
   <div :if="authenticated()">
     <SettingsGroup>
-      <SettingsRow label="Billing details" setting="refresh-billing">
-        <Button variant="secondary" size="sm" :loading="loading()" @click="loadBilling()">
+      <SettingsRow
+        label="Billing details"
+        setting="refresh-billing"
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          :loading="loading()"
+          @click="loadBilling()"
+        >
           Refresh
         </Button>
       </SettingsRow>
     </SettingsGroup>
   </div>
 
-  <section :if="loading()" role="status" data-dashboard-skeleton class="flex flex-col gap-5 p-6" data-settings-panel>
+  <section
+    :if="loading()"
+    role="status"
+    data-dashboard-skeleton
+    class="flex flex-col gap-5 p-6"
+    data-settings-panel
+  >
     <span class="sr-only">Loading billing details</span>
-    <div :for="row in [0, 1, 2, 3]" aria-hidden="true" class="flex gap-4 items-center justify-between">
+    <div
+      :for="row in [0, 1, 2, 3]"
+      :key="row"
+      aria-hidden="true"
+      class="flex gap-4 items-center justify-between"
+    >
       <div class="flex-1 min-w-0">
-        <span data-dashboard-bone class="h-3.5" :style="'width: ' + (30 + (row % 3) * 12) + '%'"></span>
-        <span data-dashboard-bone class="mt-2 h-3 w-1/2"></span>
+        <span
+          data-dashboard-bone
+          class="h-3.5"
+          :style="'width: ' + (30 + (row % 3) * 12) + '%'"
+        ></span>
+        <span
+          data-dashboard-bone
+          class="mt-2 h-3 w-1/2"
+        ></span>
       </div>
-      <span data-dashboard-bone class="flex-none h-8 w-24" style="border-radius: 8px"></span>
+      <span
+        data-dashboard-bone
+        class="flex-none h-8 w-24"
+        style="border-radius: 8px"
+      ></span>
     </div>
   </section>
 
-  <ErrorBanner :if="!loading() && loadError()" :message="loadError()" :loading="loading()" @retry="loadBilling()" />
+  <ErrorBanner
+    :if="!loading() && loadError()"
+    :message="loadError()"
+    :loading="loading()"
+    @retry="loadBilling()"
+  />
 
-  <section :else-if="!loading() && !authenticated()" class="p-8 text-center" data-settings-panel>
-    <span aria-hidden="true" class="inline-block h-8 w-8 text-gray-400 i-hugeicons-square-lock-02"></span>
+  <section
+    :else-if="!loading() && !authenticated()"
+    class="p-8 text-center"
+    data-settings-panel
+  >
+    <span
+      aria-hidden="true"
+      class="inline-block h-8 w-8 text-gray-400 i-hugeicons-square-lock-02"
+    ></span>
     <h2 class="mt-3 font-semibold text-gray-900 text-lg dark:text-white">Sign in to view billing</h2>
     <p class="mt-2 mx-auto max-w-lg text-gray-500 text-sm dark:text-neutral-400">Billing APIs are scoped to the authenticated user. No account or payment data is exposed to an anonymous dashboard session.</p>
-    <div class="mt-5"><Button tag="a" href="/login"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>Sign in</Button></div>
-  </section>
+    <div class="mt-5">
+      <Button
+        tag="a"
+        href="/login"
+      ><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-login-03"
+    ></span>Sign in</Button>
+  </div>
+</section>
 
-  <template :else-if="!loading()">
-    <div :if="!loadError() && unavailable().length" role="status" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
-      <p class="font-semibold">Some provider-backed details are unavailable.</p>
-      <ul class="mt-2 pl-5 space-y-1 list-disc">
-        <li :for="message in unavailable()">{{ message }}</li>
-      </ul>
+<template :else-if="!loading()">
+  <div
+    :if="!loadError() && unavailable().length"
+    role="status"
+    class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+  >
+    <p class="font-semibold">Some provider-backed details are unavailable.</p>
+    <ul class="mt-2 pl-5 space-y-1 list-disc">
+      <li
+        :for="message in unavailable()"
+        :key="message"
+      >{{ message }}</li>
+    </ul>
+  </div>
+
+  <template :if="!loadError()">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <BillingPlanSummary :subscription="subscription()" />
+      <BillingPaymentMethodsPanel :methods="paymentMethods()" />
     </div>
 
-    <template :if="!loadError()">
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BillingPlanSummary :subscription="subscription()" />
-        <BillingPaymentMethodsPanel :methods="paymentMethods()" />
-      </div>
-
-      <BillingTransactionHistory :transactions="transactions()" />
-    </template>
+    <BillingTransactionHistory :transactions="transactions()" />
   </template>
+</template>
 </div>

@@ -192,17 +192,37 @@ function handleSubmit(): void {
   })
 }
 </script>
-<AuthCard title="{{ ssrTitle }}" :title="title()" subtitle="{{ ssrSubtitle }}" :subtitle="subtitle()" icon="{{ ssrIcon }}" :icon="icon()" eyebrow="{{ ssrEyebrow }}" :eyebrow="eyebrow()">
+
+<AuthCard
+  title="{{ ssrTitle }}"
+  :title="title()"
+  subtitle="{{ ssrSubtitle }}"
+  :subtitle="subtitle()"
+  icon="{{ ssrIcon }}"
+  :icon="icon()"
+  eyebrow="{{ ssrEyebrow }}"
+  :eyebrow="eyebrow()"
+>
 
   <!-- Register Form -->
-  <div data-auth-surface class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
+  <div
+    data-auth-surface
+    class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20"
+  >
     <!-- Error Message -->
-      <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
-        <div class="flex gap-2 items-center">
-          <div class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle" aria-hidden="true"></div>
-          <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
-        </div>
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800"
+    >
+      <div class="flex gap-2 items-center">
+        <div
+          class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"
+          aria-hidden="true"
+        ></div>
+        <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
       </div>
+    </div>
 
     <form @submit.prevent="handleSubmit">
       <!-- Name Field -->
@@ -255,25 +275,43 @@ function handleSubmit(): void {
           :disabled="isLoading()"
         />
         <!-- Password Strength Indicator -->
-          <div :if="password().length > 0" class="mt-2">
+        <div
+          :if="password().length > 0"
+          class="mt-2"
+        >
+          <div
+            role="progressbar"
+            aria-label="{{ ssrAuth.strength.ariaLabel }}"
+            :aria-valuenow="passwordStrength()"
+            aria-valuemin="0"
+            aria-valuemax="4"
+            :aria-valuetext="passwordStrengthLabel()"
+            class="flex gap-1"
+          >
             <div
-              role="progressbar"
-              aria-label="{{ ssrAuth.strength.ariaLabel }}"
-              :aria-valuenow="passwordStrength()"
-              aria-valuemin="0"
-              aria-valuemax="4"
-              :aria-valuetext="passwordStrengthLabel()"
-              class="flex gap-1"
-            >
-              <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 1 ? (passwordStrength() <= 1 ? 'bg-red-500' : passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>
-              <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 2 ? (passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>
-              <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 3 ? (passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>
-              <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 4 ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'"></div>
-            </div>
-            <p class="mt-1 text-xs" :class="passwordStrength() <= 1 ? 'text-red-500' : passwordStrength() === 2 ? 'text-orange-500' : passwordStrength() === 3 ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-500'">
-              {{ passwordStrengthLabel() }}
-            </p>
+              class="flex-1 h-1 rounded-full"
+              :class="passwordStrength() >= 1 ? (passwordStrength() <= 1 ? 'bg-red-500' : passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"
+            ></div>
+            <div
+              class="flex-1 h-1 rounded-full"
+              :class="passwordStrength() >= 2 ? (passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"
+            ></div>
+            <div
+              class="flex-1 h-1 rounded-full"
+              :class="passwordStrength() >= 3 ? (passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"
+            ></div>
+            <div
+              class="flex-1 h-1 rounded-full"
+              :class="passwordStrength() >= 4 ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'"
+            ></div>
           </div>
+          <p
+            class="mt-1 text-xs"
+            :class="passwordStrength() <= 1 ? 'text-red-500' : passwordStrength() === 2 ? 'text-orange-500' : passwordStrength() === 3 ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-500'"
+          >
+            {{ passwordStrengthLabel() }}
+          </p>
+        </div>
       </div>
 
       <!-- Confirm Password Field -->
@@ -295,10 +333,22 @@ function handleSubmit(): void {
       </div>
 
       <!-- Honeypot: hidden from people, filled by bots. See app/Middleware/Honeypot.ts. -->
-      <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" @input="honeypot.set($event.target.value)">
+      <input
+        type="text"
+        name="website"
+        tabindex="-1"
+        autocomplete="off"
+        aria-hidden="true"
+        class="hidden"
+        @input="honeypot.set($event.target.value)"
+      >
 
       <!-- Terms Checkbox, when there are terms to agree to -->
-      <div :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif class="mb-6">
+      <div
+        :show="termsUrl()"
+        @if(ssrTermsUrl)x-no-cloak@endif
+        class="mb-6"
+      >
         <label class="flex gap-2 items-start cursor-pointer">
           <input
             type="checkbox"
@@ -308,12 +358,28 @@ function handleSubmit(): void {
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
             {{ ssrAuth.register.agreePrefix }}
-            <a href="{{ ssrTermsUrl }}" :href="termsHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a>
+            <a
+              href="{{ ssrTermsUrl }}"
+              :href="termsHref()"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-blue-600 dark:text-blue-400 hover:text-blue-500"
+            >{{ ssrAuth.register.termsOfService }}</a>
             {{ ssrAuth.register.agreeAnd }}
-            <a href="{{ ssrPrivacyUrl }}" :href="privacyHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a>
+            <a
+              href="{{ ssrPrivacyUrl }}"
+              :href="privacyHref()"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-blue-600 dark:text-blue-400 hover:text-blue-500"
+            >{{ ssrAuth.register.privacyPolicy }}</a>
           </span>
         </label>
-          <p :if="fieldError('terms')" role="alert" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>
+        <p
+          :if="fieldError('terms')"
+          role="alert"
+          class="mt-1 text-red-600 text-sm dark:text-red-400"
+        >{{ fieldError('terms') }}</p>
       </div>
 
       <!-- Submit Button -->
@@ -330,19 +396,28 @@ function handleSubmit(): void {
     </form>
 
     {{--
-      Anything that belongs with the credentials, inside the same card:
-      the social sign-in buttons the /register page fills this with. It is
-      a slot because the provider list has to be computed server-side by
-      `configuredSocialProviders()`, and this component is client-only.
+    Anything that belongs with the credentials, inside the same card:
+    the social sign-in buttons the /register page fills this with. It is
+    a slot because the provider list has to be computed server-side by
+    `configuredSocialProviders()`, and this component is client-only.
     --}}
     <slot name="social" />
   </div>
 
   <!-- Login Link -->
-    <p :show="showLogin()" @if(ssrShowLogin)x-no-cloak@endif data-auth-footer class="mt-6 text-center text-sm">
-      {{ ssrAuth.register.haveAccount }}
-      <a href="{{ ssrLoginHref }}" :href="signInHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
-        {{ ssrAuth.register.signInLink }}
-      </a>
-    </p>
+  <p
+    :show="showLogin()"
+    @if(ssrShowLogin)x-no-cloak@endif
+    data-auth-footer
+    class="mt-6 text-center text-sm"
+  >
+    {{ ssrAuth.register.haveAccount }}
+    <a
+      href="{{ ssrLoginHref }}"
+      :href="signInHref()"
+      class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300"
+    >
+      {{ ssrAuth.register.signInLink }}
+    </a>
+  </p>
 </AuthCard>

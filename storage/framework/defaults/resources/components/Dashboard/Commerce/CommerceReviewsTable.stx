@@ -102,8 +102,8 @@ function changeSort(sort: { key: string, direction: string }): void {
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box
-  and the filter selects, and the server pages and sorts what they match.
+No `searchable` or `filterable`: the parent dashboard owns the search box
+and the filter selects, and the server pages and sorts what they match.
 --}}
 <Table
   :sort-reset-key="sortResetKey()"
@@ -129,19 +129,42 @@ function changeSort(sort: { key: string, direction: string }): void {
 >
   <template #cell="{ row, column }">
     <template :if="column.key === 'customerLabel'">
-      <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.customerLabel"></p>
-      <p :if="row.customerEmail" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" x-text="row.customerEmail"></p>
-      <span :if="row.verifiedPurchase" class="inline-flex items-center mt-2 font-medium text-green-700 text-xs dark:text-green-300">
-        <span aria-hidden="true" class="mr-1 h-3.5 w-3.5 i-hugeicons-checkmark-badge-01"></span>
+      <p
+        class="font-medium text-gray-900 text-sm dark:text-white"
+        x-text="row.customerLabel"
+      ></p>
+      <p
+        :if="row.customerEmail"
+        class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+        x-text="row.customerEmail"
+      ></p>
+      <span
+        :if="row.verifiedPurchase"
+        class="inline-flex items-center mt-2 font-medium text-green-700 text-xs dark:text-green-300"
+      >
+        <span
+          aria-hidden="true"
+          class="mr-1 h-3.5 w-3.5 i-hugeicons-checkmark-badge-01"
+        ></span>
         Verified purchase
       </span>
     </template>
     <template :if="column.key === 'rating'">
       <div class="max-w-lg min-w-72">
-        <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.titleLabel"></p>
-        <p class="mt-1 line-clamp-2 text-gray-500 text-sm dark:text-neutral-400" x-text="row.contentLabel"></p>
+        <p
+          class="font-medium text-gray-900 text-sm dark:text-white"
+          x-text="row.titleLabel"
+        ></p>
+        <p
+          class="mt-1 line-clamp-2 text-gray-500 text-sm dark:text-neutral-400"
+          x-text="row.contentLabel"
+        ></p>
         <div class="flex flex-wrap gap-x-3 gap-y-1 items-center mt-2 text-gray-500 text-xs dark:text-neutral-500">
-          <span :aria-label="row.starsLabel" class="text-amber-700 dark:text-amber-400 text-sm" x-text="row.stars"></span>
+          <span
+            :aria-label="row.starsLabel"
+            class="text-amber-700 text-sm dark:text-amber-400"
+            x-text="row.stars"
+          ></span>
           <span x-text="row.helpfulLabel"></span>
           <span x-text="row.unhelpfulLabel"></span>
           <span x-text="row.dateLabel"></span>

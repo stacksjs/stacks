@@ -6,5 +6,10 @@ export const introduction = settingsPanes.find(item => item.id === pane)
 </script>
 
 @if(introduction?.description)
-  <SettingsPaneHeader :title="introduction.label" :description="introduction.description" :icon="introduction.icon" :tone="introduction.tone" />
+  <SettingsPaneHeader
+    :title="introduction.label"
+    :description="introduction.description"
+    :icon="introduction.icon"
+    :tone="introduction.tone"
+  />
 @endif

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -100,12 +100,14 @@ describe('which filters a list offers', () => {
     }) as Record<string, any>
     let offered = 0
     let withNone = 0
+
     for (const [name, model] of Object.entries(models)) {
       const { filters, problems } = modelFilters(model, modelSchemaColumns(model))
       expect(problems, name).toEqual([])
       if (filters.length === 0)
         withNone++
       offered += filters.length
+
       for (const filter of filters) {
         expect(filter.label, `${name}.${filter.name}`).toBeTruthy()
         if (filter.kind === 'choice')
@@ -116,6 +118,7 @@ describe('which filters a list offers', () => {
       // No model has to declare them: none of the shipped ones does.
       expect(model?.dashboard?.filters, name).toBeUndefined()
     }
+
     expect(Object.keys(models).length).toBeGreaterThan(100)
     expect(offered).toBeGreaterThan(300)
     // A model with timestamps always has when it was created to narrow by.
@@ -199,6 +202,7 @@ describe('how a filter narrows the query', () => {
     }
     return query
   }
+
   const { filters } = modelFilters(order, columns)
   const apply = (values: string) => {
     const query = recorder()
@@ -363,13 +367,13 @@ describe('a filter\'s value on the page', () => {
 
 describe('the list page', () => {
   const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
-  const list = readFileSync(`${components}/ModelRecordsDashboard.stx`, 'utf8')
-  const panel = readFileSync(`${components}/ModelFilterPanel.stx`, 'utf8')
+  const list = dashboardSource(`${components}/ModelRecordsDashboard.stx`, 'utf8')
+  const panel = dashboardSource(`${components}/ModelFilterPanel.stx`, 'utf8')
 
   it('asks through the panel, not a row of text boxes under the headings', () => {
     expect((list.match(/<tr\b/g) || []).length).toBe(2)
     expect(list).not.toContain('onFilterInput')
-    expect(list).toContain('<ModelFilterPanel\n    :if="migrated() && showFilters() && filterable().length > 0"')
+    expect(list).toContain('<ModelFilterPanel :if="migrated() && showFilters() && filterable().length > 0"')
     expect(list).toContain('filterable.set(data.filterable ?? [])')
     // The button is there when there is something to narrow by, or something narrowing.
     expect(list).toContain(':if="migrated() && (filterable().length > 0 || activeFilterCount() > 0)"')
@@ -400,6 +404,7 @@ describe('the list page', () => {
 describe('through the list endpoint, against a real database', () => {
   it('each list offers its filters and each comparison finds its rows', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stacks-model-filters-'))
+
     try {
       const config = join(directory, 'bunfig.toml')
       await writeFile(config, 'preload = []\n')
@@ -409,6 +414,7 @@ describe('through the list endpoint, against a real database', () => {
         stderr: 'pipe',
       })
       const watchdog = setTimeout(() => child.kill(), 50_000)
+
       try {
         const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
         expect(code, `${stdout}\n${stderr}`).toBe(0)

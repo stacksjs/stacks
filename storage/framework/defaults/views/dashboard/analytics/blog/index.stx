@@ -1,14 +1,14 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Blog Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="pages"
-    scope="blog"
-    title="Blog Analytics"
-    description="Visits to your blog."
-    emptyMessage="No successful blog page requests were recorded for this period."
-  />
-</PageLayout>
+  @title('Dashboard - Blog Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="pages"
+      scope="blog"
+      title="Blog Analytics"
+      description="Visits to your blog."
+      emptyMessage="No successful blog page requests were recorded for this period."
+    />
+  </PageLayout>
 @endsection

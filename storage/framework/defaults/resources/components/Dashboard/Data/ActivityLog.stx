@@ -154,32 +154,59 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+  >
     <div>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Activity Log</h1>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">What happened in your application, and who did it.</p>
     </div>
     <div class="flex flex-none gap-2 items-center">
-      <Button variant="secondary" :loading="loading()" @click="loadRecords">
-        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadRecords"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </div>
   </header>
 
   <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-    <StatsCard title="Total Activity Log" icon="i-hugeicons-activity-03" iconBg="primary">
+    <StatsCard
+      title="Total Activity Log"
+      icon="i-hugeicons-activity-03"
+      iconBg="primary"
+    >
       <template #value>{{ statValue('total') }}</template>
     </StatsCard>
-    <StatsCard title="Last 24 Hours" icon="i-hugeicons-clock-01" iconBg="primary">
+    <StatsCard
+      title="Last 24 Hours"
+      icon="i-hugeicons-clock-01"
+      iconBg="primary"
+    >
       <template #value>{{ statValue('last24Hours') }}</template>
     </StatsCard>
-    <StatsCard title="Last 7 Days" icon="i-hugeicons-calendar-03" iconBg="primary">
+    <StatsCard
+      title="Last 7 Days"
+      icon="i-hugeicons-calendar-03"
+      iconBg="primary"
+    >
       <template #value>{{ statValue('last7Days') }}</template>
     </StatsCard>
   </div>
 
-  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadRecords" />
+  <ErrorBanner
+    :message="loadError()"
+    :loading="loading()"
+    @retry="loadRecords"
+  />
 
   <Card padding="none">
     <div class="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
@@ -187,7 +214,13 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">Activity Log</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ countLabel() }}</p>
       </div>
-      <div class="w-full sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search activity log" ariaLabel="Search activity log" /></div>
+      <div class="w-full sm:w-72">
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search activity log"
+          ariaLabel="Search activity log"
+        />
+      </div>
     </div>
 
     <Table

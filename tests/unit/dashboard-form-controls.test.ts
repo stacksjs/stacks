@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 /**
@@ -12,7 +13,7 @@ import { join } from 'node:path'
  * shared ones now, so a field looks and behaves the same wherever it is.
  */
 const DASHBOARD = join(import.meta.dir, '../../storage/framework/defaults/resources/components/Dashboard')
-const read = (file: string) => readFileSync(join(DASHBOARD, file), 'utf8')
+const read = (file: string) => dashboardSource(join(DASHBOARD, file), 'utf8')
 const components = (readdirSync(DASHBOARD, { recursive: true }) as string[]).filter(file => file.endsWith('.stx')).sort()
 const commerceDialogs = components.filter(file => file.startsWith('Commerce/') && file.endsWith('Dialog.stx'))
 
@@ -28,6 +29,7 @@ describe('commerce dialogs', () => {
     expect(commerceDialogs.length).toBeGreaterThan(40)
     const native: Record<string, number> = {}
     let shared = 0
+
     for (const file of commerceDialogs) {
       const source = read(file)
       const found = (source.match(/<(?:input|select|textarea)\b/g) || []).length
@@ -35,6 +37,7 @@ describe('commerce dialogs', () => {
         native[file] = found
       shared += (source.match(/<(?:Input|Select|Textarea)\b/g) || []).length
     }
+
     expect(native).toEqual({})
     // Every one of them moved, none was dropped: 166 controls were counted
     // before; the Discount and Upsell dialogs (stacksjs/stacks commerce
@@ -49,15 +52,18 @@ describe('commerce dialogs', () => {
     const taken = modalNames()
     expect(taken).toEqual(expect.arrayContaining(['title', 'description', 'size', 'position', 'role']))
     const collisions: string[] = []
+
     for (const file of components) {
       const source = read(file)
       if (!source.includes('<Modal'))
         continue
+
       for (const [, name] of source.matchAll(/v-model:(?:value|checked)="([\w$]+)"/g)) {
         if (taken.includes(name!))
           collisions.push(`${file}: ${name}`)
       }
     }
+
     expect(collisions).toEqual([])
   })
 
@@ -127,6 +133,7 @@ describe('dialogs outside commerce', () => {
       const native: Record<string, number> = {}
       let shared = 0
       let checkboxes = 0
+
       for (const file of dialogs) {
         const source = read(file)
         const found = (source.match(/<(?:input|select|textarea)\b/g) || []).length
@@ -135,6 +142,7 @@ describe('dialogs outside commerce', () => {
         shared += (source.match(/<(?:Input|Select|Textarea)\b/g) || []).length
         checkboxes += (source.match(/<Checkbox\b/g) || []).length
       }
+
       const kept = Object.fromEntries(Object.entries(NATIVE_KEPT).filter(([file]) => file.startsWith(area)).map(([file, entry]) => [file, entry.count]))
       expect(native).toEqual(kept)
       expect({ shared, checkboxes }).toEqual(expected)
@@ -146,11 +154,13 @@ describe('dialogs outside commerce', () => {
     const dialogs = components.filter(file => file.endsWith('Dialog.stx'))
     expect(dialogs.length).toBeGreaterThan(60)
     const native: Record<string, number> = {}
+
     for (const file of dialogs) {
       const found = (read(file).match(/<(?:input|select|textarea)\b/g) || []).length
       if (found > 0)
         native[file] = found
     }
+
     expect(native).toEqual(Object.fromEntries(Object.entries(NATIVE_KEPT).map(([file, entry]) => [file, entry.count])))
   })
 
@@ -219,6 +229,7 @@ it('keeps the page builder dropdowns scoped to file selection and editing', () =
 describe('list pages', () => {
   it('filter with the shared search box and dropdown', () => {
     const found: Record<string, { selects: number, searches: number }> = {}
+
     for (const file of components.filter(file => !file.startsWith('UI/'))) {
       const source = read(file)
       const selects = (source.match(/<select\b/g) || []).length
@@ -226,6 +237,7 @@ describe('list pages', () => {
       if (selects || searches)
         found[file] = { selects, searches }
     }
+
     expect(found).toEqual(Object.fromEntries(Object.entries(NATIVE_FILTER_CONTROLS_KEPT).map(([file, entry]) => [file, { selects: entry.selects, searches: entry.searches }])))
     for (const entry of Object.values(NATIVE_FILTER_CONTROLS_KEPT))
       expect(entry.because.length).toBeGreaterThan(20)
@@ -249,6 +261,7 @@ describe('list pages', () => {
 describe('the shared controls', () => {
   it('the input passes on what the browser holds a value to', () => {
     const input = read('UI/Input.stx')
+
     for (const binding of [
       ':min="bound(liveMin())"',
       ':max="bound(liveMax())"',

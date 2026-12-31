@@ -54,13 +54,16 @@ function closeMobileNav(): void {
       <span class="font-bold text-xl tracking-tight">{{ brandName }}</span>
     </a>
 
-    <nav class="hidden md:flex gap-8 items-center font-medium text-sm text-stone-600" data-stx-nav>
+    <nav
+      class="hidden md:flex gap-8 items-center font-medium text-sm text-stone-600"
+      data-stx-nav
+    >
       @foreach (links as link)
         <a
           href="{{ link.href }}"
           data-stx-link
           data-stx-active-class="text-stone-900"
-          class="relative focus-visible:text-stone-900 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 rounded-sm transition-colors duration-150 ease-in-out motion-reduce:transition-none [&.text-stone-900]:after:-bottom-2 [&.text-stone-900]:after:absolute [&.text-stone-900]:after:bg-stone-900 [&.text-stone-900]:after:content-[''] [&.text-stone-900]:after:h-0.5 [&.text-stone-900]:after:left-0 [&.text-stone-900]:after:right-0 [&.text-stone-900]:after:rounded-full"
+          class="relative focus-visible:text-stone-900 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 duration-150 ease-in-out transition-colors motion-reduce:transition-none [&.text-stone-900]:after:-bottom-2 [&.text-stone-900]:after:absolute [&.text-stone-900]:after:bg-stone-900 [&.text-stone-900]:after:content-[''] [&.text-stone-900]:after:h-0.5 [&.text-stone-900]:after:left-0 [&.text-stone-900]:after:right-0 [&.text-stone-900]:after:rounded-full"
         >{{ link.label }}</a>
       @endforeach
     </nav>
@@ -68,15 +71,33 @@ function closeMobileNav(): void {
     <div class="flex gap-3 items-center">
       <button
         type="button"
-        class="inline-flex md:hidden items-center justify-center p-2 text-stone-700 hover:text-stone-900 hover:bg-stone-100 active:bg-stone-200/70 active:scale-[0.98] motion-reduce:active:scale-100 border border-stone-300 hover:border-stone-400 rounded-full transition-all duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900"
+        class="inline-flex md:hidden items-center justify-center p-2 text-stone-700 hover:text-stone-900 active:bg-stone-200/70 hover:bg-stone-100 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-400 duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.98] motion-reduce:active:scale-100"
         aria-label="Toggle navigation menu"
         :aria-expanded="mobileNavOpen() ? 'true' : 'false'"
         aria-controls="storefront-mobile-nav"
         @click="toggleMobileNav"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-          <path :if="!mobileNavOpen()" stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-          <path :if="mobileNavOpen()" stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          class="h-5 w-5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="2"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            :if="!mobileNavOpen()"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"
+          />
+          <path
+            :if="mobileNavOpen()"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M6 18L18 6M6 6l12 12"
+          />
         </svg>
       </button>
 
@@ -84,15 +105,36 @@ function closeMobileNav(): void {
         href="/cart"
         data-stx-link
         data-stx-active-class="text-stone-900 border-stone-900"
-        class="inline-flex relative gap-2 items-center px-4 py-2 font-medium text-sm text-stone-700 hover:text-stone-900 hover:bg-stone-100 active:bg-stone-200/70 active:scale-[0.98] motion-reduce:active:scale-100 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 transition-all duration-150 ease-in-out motion-reduce:transition-none"
+        class="inline-flex relative gap-2 items-center px-4 py-2 font-medium text-sm text-stone-700 hover:text-stone-900 active:bg-stone-200/70 hover:bg-stone-100 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 hover:border-stone-900 duration-150 ease-in-out transition-all motion-reduce:transition-none active:scale-[0.98] motion-reduce:active:scale-100"
         aria-label="View cart"
         :aria-label="cartLabel()"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c.51 0 .956-.343 1.087-.835l1.872-7.024A1.125 1.125 0 0019.797 5.25H5.106M7.5 14.25L5.106 5.25M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" /></svg>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          class="h-4 w-4"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="2"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c.51 0 .956-.343 1.087-.835l1.872-7.024A1.125 1.125 0 0019.797 5.25H5.106M7.5 14.25L5.106 5.25M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"
+          />
+        </svg>
         <span>Cart</span>
         {{-- `hidden` sits on a wrapper: on the badge itself its own display class wins. --}}
-        <span data-stx-cart-count @if (!(cartCount > 0)) hidden @endif :hidden="headerCartCount() === 0">
-          <span class="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-stone-900 text-[10px] font-bold text-stone-50" :text="headerCartCount()">{{ cartCount }}</span>
+        <span
+          data-stx-cart-count
+          @if (!(cartCount > 0)) hidden @endif
+          :hidden="headerCartCount() === 0"
+        >
+          <span
+            class="inline-flex items-center justify-center px-1.5 h-5 min-w-[20px] font-bold text-[10px] text-stone-50 bg-stone-900 rounded-full"
+            :text="headerCartCount()"
+          >{{ cartCount }}</span>
         </span>
       </a>
     </div>
@@ -109,7 +151,7 @@ function closeMobileNav(): void {
         href="{{ link.href }}"
         data-stx-link
         data-stx-active-class="font-semibold text-stone-900"
-        class="block py-2 font-medium text-sm text-stone-700 hover:text-stone-900 transition-colors duration-150 ease-in-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 rounded-sm"
+        class="block py-2 font-medium text-sm text-stone-700 hover:text-stone-900 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/30 duration-150 ease-in-out transition-colors motion-reduce:transition-none"
         @click="closeMobileNav"
       >{{ link.label }}</a>
     @endforeach

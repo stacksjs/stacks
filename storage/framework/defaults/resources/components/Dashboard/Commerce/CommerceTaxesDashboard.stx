@@ -2,7 +2,7 @@
 <script client>
 import type { TaxRateRecord, TaxRateSummary } from '../../../../app/Actions/Dashboard/Commerce/tax-rate-records'
 import { taxTypeLabel } from '../../../../functions/commerce/tax-types'
-import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, DashboardApiError } from '../../../../functions/dashboard-api'
 import { pushToast } from '../../../../functions/toasts'
 
 interface TaxRateIndexResponse {
@@ -207,46 +207,122 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Tax rates" description="The tax rates used at checkout.">
-  <div class="flex gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadTaxes">
-      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
-      Refresh
-    </Button>
-    <Button @click="openAdd()">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
-      Add tax rate
-    </Button>
-  </div>
+  <PageHeader
+    title="Tax rates"
+    description="The tax rates used at checkout."
+  >
+    <div class="flex gap-2">
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadTaxes"
+      >
+        <span
+          aria-hidden="true"
+          :if="!loading()"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
+        Refresh
+      </Button>
+      <Button @click="openAdd()">
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-add-01"
+        ></span>
+        Add tax rate
+      </Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadTaxes()" />
-  <div :if="summary().defaultConflicts > 0" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
-    <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
+  <ErrorBanner
+    :message="loadError()"
+    @retry="loadTaxes()"
+  />
+  <div
+    :if="summary().defaultConflicts > 0"
+    class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+  >
+    <span
+      aria-hidden="true"
+      class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"
+    ></span>
     <p>{{ summary().defaultConflicts + 1 }} tax rates are marked as default. Save the intended default to clear the others.</p>
   </div>
 
-  <MetricCards label="Tax rate metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
+  <MetricCards
+    label="Tax rate metrics"
+    columns="grid-cols-2 lg:grid-cols-4"
+    :items="metricCards()"
+  />
 
   <section class="flex flex-col gap-3">
     <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5">
-      <div class="sm:col-span-2"><SearchFilter v-model:searchValue="search" placeholder="Search tax rates" ariaLabel="Search tax rates" /></div>
-      <Select v-model:value="statusFilter" ariaLabel="Tax status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]" />
-      <Select v-model:value="countryFilter" ariaLabel="Tax country" placeholder="" :options="[{ value: 'all', label: 'All countries' }, ...countries().map(country => ({ value: country, label: country }))]" />
-      <Select v-model:value="typeFilter" ariaLabel="Tax type" placeholder="" :options="[{ value: 'all', label: 'All tax types' }, ...taxTypes().map(type => ({ value: type, label: taxTypeLabel(type) }))]" />
+      <div class="sm:col-span-2">
+        <SearchFilter
+          v-model:searchValue="search"
+          placeholder="Search tax rates"
+          ariaLabel="Search tax rates"
+        />
+      </div>
+      <Select
+        v-model:value="statusFilter"
+        ariaLabel="Tax status"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]"
+      />
+      <Select
+        v-model:value="countryFilter"
+        ariaLabel="Tax country"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All countries' }, ...countries().map(country => ({ value: country, label: country }))]"
+      />
+      <Select
+        v-model:value="typeFilter"
+        ariaLabel="Tax type"
+        placeholder=""
+        :options="[{ value: 'all', label: 'All tax types' }, ...taxTypes().map(type => ({ value: type, label: taxTypeLabel(type) }))]"
+      />
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-gray-500 text-sm dark:text-neutral-400">{{ visibleRecords().length }} matching tax rates</p>
       <label class="flex gap-2 items-center text-gray-500 text-sm dark:text-neutral-400">
         Sort
-        <Select v-model:value="sort" ariaLabel="Sort" size="sm" placeholder="" :options="[{ value: 'name', label: 'Name' }, { value: 'rate', label: 'Highest rate' }, { value: 'country', label: 'Country' }, { value: 'newest', label: 'Newest' }]" />
+        <Select
+          v-model:value="sort"
+          ariaLabel="Sort"
+          size="sm"
+          placeholder=""
+          :options="[{ value: 'name', label: 'Name' }, { value: 'rate', label: 'Highest rate' }, { value: 'country', label: 'Country' }, { value: 'newest', label: 'Newest' }]"
+        />
       </label>
     </div>
 
-    <CommerceTaxesTable :sort-reset-key="sort()" :page-reset-key="JSON.stringify([search(), statusFilter(), countryFilter(), typeFilter(), sort()])" :records="visibleRecords()" :loading="loading()" @edit="openEdit" @delete="openDelete" />
+    <CommerceTaxesTable
+      :sort-reset-key="sort()"
+      :page-reset-key="JSON.stringify([search(), statusFilter(), countryFilter(), typeFilter(), sort()])"
+      :records="visibleRecords()"
+      :loading="loading()"
+      @edit="openEdit"
+      @delete="openDelete"
+    />
   </section>
 </div>
 
-<CommerceTaxDialog :open="dialogOpen()" :mode="dialogMode()" :record="editingRecord()" :types="taxTypes()" :busy="saving()" :errors="validationErrors()" @submit="saveTax" @close="closeDialog()" />
-<CommerceTaxDeleteDialog :open="Boolean(deletingRecord())" :record="deletingRecord()" :busy="deleting()" @confirm="deleteTax()" @close="closeDelete()" />
+<CommerceTaxDialog
+  :open="dialogOpen()"
+  :mode="dialogMode()"
+  :record="editingRecord()"
+  :types="taxTypes()"
+  :busy="saving()"
+  :errors="validationErrors()"
+  @submit="saveTax"
+  @close="closeDialog()"
+/>
+<CommerceTaxDeleteDialog
+  :open="Boolean(deletingRecord())"
+  :record="deletingRecord()"
+  :busy="deleting()"
+  @confirm="deleteTax()"
+  @close="closeDelete()"
+/>

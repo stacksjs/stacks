@@ -34,11 +34,13 @@ const { solutions = [
   },
 ], isOpen = false } = defineProps<PopoverDemoProps>()
 </script>
+
 <div class="max-w-4xl">
   <DocsPlayground>
     <div class="items-center mx-auto my-12 space-y-4 h-[150px] w-3/5">
       <div class="relative">
         <button
+          type="button"
           class="group inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-all duration-200 {{ isOpen ? 'text-white' : 'text-white/90' }}"
           data-action="toggle-popover"
         >
@@ -56,9 +58,22 @@ const { solutions = [
                     class="flex items-center -m-3 p-2 hover:bg-gray-50 rounded-lg focus-visible:ring focus-visible:ring-orange-500/50 focus:outline-none duration-150 ease-in-out transition"
                   >
                     <div class="flex items-center justify-center shrink-0 h-10 w-10 sm:h-12 sm:w-12 text-white">
-                      <div class="h-12 w-12 rounded-lg" style="background: {{ item.iconBg }}">
-                        <svg class="p-2 h-full w-full" viewBox="0 0 24 24" fill="none" stroke="{{ item.iconStroke }}" stroke-width="1.5">
-                          <circle cx="12" cy="12" r="8" />
+                      <div
+                        class="h-12 w-12 rounded-lg"
+                        style="background: {{ item.iconBg }}"
+                      >
+                        <svg
+                          class="p-2 h-full w-full"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="{{ item.iconStroke }}"
+                          stroke-width="1.5"
+                        >
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="8"
+                          />
                         </svg>
                       </div>
                     </div>

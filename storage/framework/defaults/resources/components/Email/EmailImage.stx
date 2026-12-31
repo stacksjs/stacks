@@ -22,4 +22,11 @@ const width = props.width || ''
 const height = props.height || ''
 const display = props.display || 'block'
 </script>
-<img src="{{ src }}" alt="{{ alt }}" @if(width) width="{{ width }}" @endif @if(height) height="{{ height }}" @endif style="display:{{ display }};border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;max-width:100%;height:auto;" />
+
+<img
+  src="{{ src }}"
+  alt="{{ alt }}"
+  @if(width) width="{{ width }}" @endif
+  @if(height) height="{{ height }}" @endif
+  style="display:{{ display }};border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;max-width:100%;height:auto;"
+/>

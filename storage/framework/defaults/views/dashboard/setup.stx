@@ -1,6 +1,6 @@
 @extends('layouts/guest')
 
 @section('content')
-@title('Dashboard setup')
-<DashboardSetup />
+  @title('Dashboard setup')
+  <DashboardSetup />
 @endsection

@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ErrorPageConfig, QueryInfo, RequestContext, RoutingContext, UserContext } from './error-page'
+import { installErrorPageControls } from './error-page-client'
 import { buildErrorPageViewModel } from './error-page-view-model'
 
 const VIEWS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'views/errors')
@@ -12,6 +13,7 @@ async function getRenderTemplate() {
     const mod = await import('@stacksjs/stx')
     renderTemplateFn = mod.renderTemplate
   }
+
   return renderTemplateFn
 }
 
@@ -26,11 +28,12 @@ export async function renderDevErrorPage(opts: {
   queries?: QueryInfo[]
   context?: Record<string, unknown>
 }): Promise<string> {
+
   const viewModel = await buildErrorPageViewModel(opts)
   const renderTemplate = await getRenderTemplate()
 
   return renderTemplate(join(VIEWS_DIR, 'show.stx'), {
-    context: viewModel as unknown as Record<string, unknown>,
+    context: { ...viewModel, errorPageControls: `(${installErrorPageControls.toString()})()` },
     layout: join(VIEWS_DIR, 'layout.stx'),
     injectCSS: true,
     templateOnly: true,

@@ -22,4 +22,9 @@ const accept = Object.keys(FEEDBACK_ATTACHMENT_TYPES).join(',')
  */
 </script>
 
-<FeedbackForm maxTitle="{{ FEEDBACK_MAX_TITLE }}" maxDescription="{{ FEEDBACK_MAX_DESCRIPTION }}" maxBytes="{{ FEEDBACK_ATTACHMENT_MAX_BYTES }}" accept="{{ accept }}" />
+<FeedbackForm
+  maxTitle="{{ FEEDBACK_MAX_TITLE }}"
+  maxDescription="{{ FEEDBACK_MAX_DESCRIPTION }}"
+  maxBytes="{{ FEEDBACK_ATTACHMENT_MAX_BYTES }}"
+  accept="{{ accept }}"
+/>

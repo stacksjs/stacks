@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
-const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
+const read = (rel: string) => dashboardSource(join(ROOT, rel), 'utf8')
 
 describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and loadSeq guards', () => {
   it('kanbanStore guards openCard patches/rollbacks by cardId, splits createError, adds boardsRequest, and encodes IDs', () => {
@@ -108,6 +108,7 @@ describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and 
       'storage/framework/defaults/resources/components/Dashboard/Teams/TeamPeopleDashboard.stx',
       'storage/framework/defaults/resources/components/Dashboard/Data/ActivityLog.stx',
     ]
+
     for (const file of files) {
       const src = read(file)
       expect(src).toContain('let loadSeq = 0')

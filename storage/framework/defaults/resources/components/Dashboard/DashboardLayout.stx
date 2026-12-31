@@ -30,7 +30,11 @@ useEventListener('craft:ready', ensureCraftNativeSidebarMarker)
 <div class="min-h-screen bg-white dark:bg-neutral-950">
   @if(showSidebar)
     <MobileSidebar>
-      <Sidebar placement="static" width="320" className="h-full max-w-full" />
+      <Sidebar
+        placement="static"
+        width="320"
+        className="h-full max-w-full"
+      />
     </MobileSidebar>
     <div class="hidden lg:block">
       <Sidebar />

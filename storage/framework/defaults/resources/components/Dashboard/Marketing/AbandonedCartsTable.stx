@@ -75,8 +75,8 @@ const rows = derived(() => records().map(record => ({
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box
-  and the filter selects. Table pages the whole filtered list the parent passes.
+No `searchable` or `filterable`: the parent dashboard owns the search box
+and the filter selects. Table pages the whole filtered list the parent passes.
 --}}
 <Table
   :sort-reset-key="sortResetKey()"
@@ -90,6 +90,9 @@ const rows = derived(() => records().map(record => ({
   empty-description="Nothing matches these filters, which, for once, is the good outcome."
 >
   <template #cell="{ row }">
-    <p class="text-gray-900 text-sm dark:text-white" x-text="row.idleLabel"></p>
+    <p
+      class="text-gray-900 text-sm dark:text-white"
+      x-text="row.idleLabel"
+    ></p>
   </template>
 </Table>

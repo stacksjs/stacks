@@ -1,14 +1,14 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Commerce Web Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="pages"
-    scope="commerce"
-    title="Commerce Web Analytics"
-    description="Visits to your storefront."
-    emptyMessage="No successful storefront or commerce page requests were recorded for this period."
-  />
-</PageLayout>
+  @title('Dashboard - Commerce Web Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="pages"
+      scope="commerce"
+      title="Commerce Web Analytics"
+      description="Visits to your storefront."
+      emptyMessage="No successful storefront or commerce page requests were recorded for this period."
+    />
+  </PageLayout>
 @endsection

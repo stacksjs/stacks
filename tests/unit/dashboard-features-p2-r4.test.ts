@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
 const COMP = join(ROOT, 'storage/framework/defaults/resources/components/Dashboard')
 
 function read(rel: string): string {
-  return readFileSync(join(COMP, rel), 'utf8')
+  return dashboardSource(join(COMP, rel), 'utf8')
 }
 
 describe('Round 4 Feature Dashboards P2 Fixes (#129-#141)', () => {

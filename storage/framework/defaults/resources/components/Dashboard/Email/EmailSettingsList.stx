@@ -16,11 +16,17 @@ function addItem(): void {
 }
 </script>
 
-<section data-dashboard-card="default" class="p-6 bg-white dark:bg-neutral-800 rounded-lg">
+<section
+  data-dashboard-card="default"
+  class="p-6 bg-white dark:bg-neutral-800 rounded-lg"
+>
   <h2 class="font-medium text-gray-900 text-lg dark:text-white">{{ title() }}</h2>
   <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ description() }}</p>
 
-  <form class="flex gap-2 mt-4" @submit.prevent="addItem()">
+  <form
+    class="flex gap-2 mt-4"
+    @submit.prevent="addItem()"
+  >
     <input
       x-model="input"
       :placeholder="placeholder()"
@@ -28,19 +34,41 @@ function addItem(): void {
       class="block flex-1 px-3 py-2 min-w-0 text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500"
     />
     <Button type="submit">
-      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
+      <span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-plus-sign"
+      ></span>
       Add
     </Button>
   </form>
 
-  <ul :if="items.length > 0" class="mt-4 divide-gray-200 divide-y dark:divide-neutral-600">
-    <li :for="item in items" class="flex items-center justify-between py-3">
+  <ul
+    :if="items.length > 0"
+    class="mt-4 divide-gray-200 divide-y dark:divide-neutral-600"
+  >
+    <li
+      :for="item in items"
+      :key="item"
+      class="flex items-center justify-between py-3"
+    >
       <span class="min-w-0 text-gray-700 text-sm truncate dark:text-neutral-200">{{ item }}</span>
-      <Button variant="danger" size="sm" iconOnly :ariaLabel="'Remove ' + item" @click="emit('remove', item)">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
+      <Button
+        variant="danger"
+        size="sm"
+        iconOnly
+        :ariaLabel="'Remove ' + item"
+        @click="emit('remove', item)"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-cancel-01"
+        ></span>
       </Button>
     </li>
   </ul>
 
-  <p :if="items.length === 0" class="mt-4 py-5 text-center text-gray-500 text-sm dark:text-neutral-400">No entries configured.</p>
+  <p
+    :if="items.length === 0"
+    class="mt-4 py-5 text-center text-gray-500 text-sm dark:text-neutral-400"
+  >No entries configured.</p>
 </section>

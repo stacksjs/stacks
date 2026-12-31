@@ -62,11 +62,30 @@ defineClientPayload({ sidebarRoleMap, sidebarMatchPrefixes, sidebarSections, ava
 </script>
 
 @head
-<link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml" data-dashboard-app-icon>
-<link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" data-dashboard-app-icon>
-<link rel="stylesheet" href="/__deps/dashboard-theme.css">
-<link rel="stylesheet" href="/__deps/dashboard-icons.css">
+<link
+  rel="icon"
+  href="/images/logos/favicon.svg"
+  type="image/svg+xml"
+  data-dashboard-app-icon
+>
+<link
+  rel="icon"
+  href="/images/logos/favicon-dark.svg"
+  type="image/svg+xml"
+  media="(prefers-color-scheme: dark)"
+  data-dashboard-app-icon
+>
+<link
+  rel="stylesheet"
+  href="/__deps/dashboard-theme.css"
+>
+<link
+  rel="stylesheet"
+  href="/__deps/dashboard-icons.css"
+>
+
 <script src="/__deps/dashboard-preferences.js"></script>
+
 <script src="/__deps/dashboard-theme.js"></script>
 @endhead
 
@@ -74,18 +93,18 @@ defineClientPayload({ sidebarRoleMap, sidebarMatchPrefixes, sidebarSections, ava
      expands directives, so a directive written inside it reaches the browser as
      text. Here it becomes a synchronous script ahead of the first painted element. -->
 @appearanceBootstrap({
-  storageKey: 'stacks-dashboard-appearance',
-  appearance: {
-    key: 'sidebarStyle',
-    attribute: 'appearance',
-    allowed: ['macos', 'arc'],
-    default: 'macos',
-  },
-  colorMode: {
-    key: 'colorMode',
-    attribute: 'color-mode',
-    default: 'system',
-  },
+storageKey: 'stacks-dashboard-appearance',
+appearance: {
+key: 'sidebarStyle',
+attribute: 'appearance',
+allowed: ['macos', 'arc'],
+default: 'macos',
+},
+colorMode: {
+key: 'colorMode',
+attribute: 'color-mode',
+default: 'system',
+},
 })
 
 <style>
@@ -600,7 +619,7 @@ html[data-stx-sidebar-collapsed="true"] [data-dashboard-top-bar] {
 // A package specifier for the same reason as the sidebar import above.
 import type { ToastType } from '@stacksjs/defaults/functions/toasts'
 import type { CraftSidebarSelectEvent } from '@stacksjs/defaults/functions/craft'
-import { useToasts, dismissToast, pauseToast, resumeToast } from '@stacksjs/defaults/functions/toasts'
+import { dismissToast, pauseToast, resumeToast, useToasts } from '@stacksjs/defaults/functions/toasts'
 import { openGlobalSearch } from '@stacksjs/defaults/functions/search'
 import { ensureCraftNativeSidebarMarker, useCraftSidebarSelection } from '@stacksjs/defaults/functions/craft'
 import { dashboardNavigationPath } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
@@ -788,7 +807,6 @@ function applySectionVisibility() {
 // leaving hidden sections visible until something else happens to touch the
 // signal. `onMount` below runs it again once the panes exist.
 effect(applySectionVisibility)
-
 
 const shortcutGroups = filterDashboardShortcutGroups(availableShortcutPaths)
 const shortcutHandler = createDashboardShortcutHandler({
@@ -1050,54 +1068,142 @@ onDestroy(() => {
         <SidebarHeader windowControls="native">
           <template #actions>
             <div class="dashboard-sidebar-chrome-actions">
-              <Button class="dashboard-hide-sidebar" variant="ghost" size="sm" iconOnly ariaLabel="Hide sidebar" @click="toggleDashboardSidebar()">
-                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-sidebar-left"></span>
+              <Button
+                class="dashboard-hide-sidebar"
+                variant="ghost"
+                size="sm"
+                iconOnly
+                ariaLabel="Hide sidebar"
+                @click="toggleDashboardSidebar()"
+              >
+                <span
+                  aria-hidden="true"
+                  class="h-4 w-4 i-hugeicons-sidebar-left"
+                ></span>
               </Button>
               <span class="flex-1"></span>
-              <Button variant="ghost" size="sm" iconOnly ariaLabel="Keyboard shortcuts" ariaHasPopup="dialog" @click="shortcutsHelpOpen.set(true)">
-                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-command"></span>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                ariaLabel="Keyboard shortcuts"
+                ariaHasPopup="dialog"
+                @click="shortcutsHelpOpen.set(true)"
+              >
+                <span
+                  aria-hidden="true"
+                  class="h-4 w-4 i-hugeicons-command"
+                ></span>
               </Button>
             </div>
           </template>
         </SidebarHeader>
       </div>
       <div class="dashboard-sidebar-search">
-        <Button variant="ghost" fullWidth ariaLabel="Open command palette" title="Search (⌘K)" @click="openGlobalSearch()">
-          <span aria-hidden="true" class="h-3.5 w-3.5 opacity-70 i-hugeicons-search-01"></span>
+        <Button
+          variant="ghost"
+          fullWidth
+          ariaLabel="Open command palette"
+          title="Search (⌘K)"
+          @click="openGlobalSearch()"
+        >
+          <span
+            aria-hidden="true"
+            class="h-3.5 w-3.5 opacity-70 i-hugeicons-search-01"
+          ></span>
           <span>Search</span>
           <kbd>⌘K</kbd>
         </Button>
       </div>
       @if(dashboardProject.enabled)
-        <ProjectSwitcher :name="dashboardProject.name" :icon="appIcon" />
+        <ProjectSwitcher
+          :name="dashboardProject.name"
+          :icon="appIcon"
+        />
       @elseif(brand.custom)
-        <DashboardIdentity :name="brand.name" :icon="appIcon" />
+        <DashboardIdentity
+          :name="brand.name"
+          :icon="appIcon"
+        />
       @endif
     </template>
     <div data-dashboard-sidebar-tree>
-      <SidebarSections :sections="sidebarSections" theme="macos" />
+      <SidebarSections
+        :sections="sidebarSections"
+        theme="macos"
+      />
     </div>
     <DashboardSectionSidebar :sectionHubs="sectionHubs" />
     <template #footer>
       <div class="dashboard-sidebar-footer">
         @if(settingsAvailable)
-        <Button variant="ghost" size="sm" iconOnly ariaLabel="Settings" title="Settings (⌘,)" @click="openSettings()">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-settings-01"></span>
-        </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            ariaLabel="Settings"
+            title="Settings (⌘,)"
+            @click="openSettings()"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-settings-01"
+            ></span>
+          </Button>
         @endif
         @if(sidebarSortable)
-        <div :if="auth.canOrderSidebar()" class="text-neutral-600 text-xs dark:text-neutral-300" data-sidebar-order-controls data-dashboard-muted :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'">
-          <p role="status" aria-live="polite" :title="sidebarOrderStatus.message" :text="sidebarOrderStatus.message"></p>
-          <Button :if="sidebarOrderStatus.ready" variant="ghost" size="sm" iconOnly title="Reset order" :disabled="sidebarOrderStatus.saving" @click="sidebarOrder.reset()">
-            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-turn-backward"></span>
-            <span class="sr-only">Reset order</span>
-          </Button>
-          <Button :if="sidebarOrderStatus.ready" class="dashboard-sidebar-order-mode" variant="ghost" size="sm" :title="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'" @click="sidebarReordering.set(!sidebarReordering())">
-            <span aria-hidden="true" :class="sidebarReordering() ? 'h-4 w-4 i-hugeicons-tick-02' : 'h-4 w-4 i-hugeicons-sorting-05'"></span>
-            <span class="sr-only" :text="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'">Reorder sidebar</span>
-          </Button>
-          <Button :if="!sidebarOrderStatus.ready" variant="ghost" size="xs" @click="sidebarOrder.load()">Retry loading order</Button>
-        </div>
+          <div
+            :if="auth.canOrderSidebar()"
+            class="text-neutral-600 text-xs dark:text-neutral-300"
+            data-sidebar-order-controls
+            data-dashboard-muted
+            :data-sidebar-order-editing="sidebarReordering() ? 'true' : 'false'"
+          >
+            <p
+              role="status"
+              aria-live="polite"
+              :title="sidebarOrderStatus.message"
+              :text="sidebarOrderStatus.message"
+            ></p>
+            <Button
+              :if="sidebarOrderStatus.ready"
+              variant="ghost"
+              size="sm"
+              iconOnly
+              title="Reset order"
+              :disabled="sidebarOrderStatus.saving"
+              @click="sidebarOrder.reset()"
+            >
+              <span
+                aria-hidden="true"
+                class="h-4 w-4 i-hugeicons-arrow-turn-backward"
+              ></span>
+              <span class="sr-only">Reset order</span>
+            </Button>
+            <Button
+              :if="sidebarOrderStatus.ready"
+              class="dashboard-sidebar-order-mode"
+              variant="ghost"
+              size="sm"
+              :title="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'"
+              @click="sidebarReordering.set(!sidebarReordering())"
+            >
+              <span
+                aria-hidden="true"
+                :class="sidebarReordering() ? 'h-4 w-4 i-hugeicons-tick-02' : 'h-4 w-4 i-hugeicons-sorting-05'"
+              ></span>
+              <span
+                class="sr-only"
+                :text="sidebarReordering() ? 'Done reordering' : 'Reorder sidebar'"
+              >Reorder sidebar</span>
+            </Button>
+            <Button
+              :if="!sidebarOrderStatus.ready"
+              variant="ghost"
+              size="xs"
+              @click="sidebarOrder.load()"
+            >Retry loading order</Button>
+          </div>
         @endif
       </div>
     </template>
@@ -1107,7 +1213,11 @@ onDestroy(() => {
 <!-- The drawer holds the same Sidebar as the window, moved in while it is open
     (`showSidebarInDrawer`). A second Sidebar here rendered all its rows again
     on every page and doubled each page's first render (stacksjs/stacks#3177). -->
-<MobileSidebar :pageTitle="currentPage().label" @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
+<MobileSidebar
+  :pageTitle="currentPage().label"
+  @open="showSidebarInDrawer()"
+  @close="returnSidebarFromDrawer()"
+>
   <template #actions>
     <div class="flex gap-1 items-center ml-auto">
       <Button
@@ -1118,10 +1228,16 @@ onDestroy(() => {
         title="Search (⌘K)"
         @click="openGlobalSearch()"
       >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-search-01"
+        ></span>
       </Button>
       @if(showWorkspaceNav)
-        <nav aria-label="Workspace" data-dashboard-top-nav>
+        <nav
+          aria-label="Workspace"
+          data-dashboard-top-nav
+        >
           <DashboardGitHubIssuesLink />
         </nav>
       @endif
@@ -1129,32 +1245,89 @@ onDestroy(() => {
       <DashboardAccountMenu />
     </div>
   </template>
-  <div data-dashboard-mobile-sidebar class="h-full"></div>
+  <div
+    data-dashboard-mobile-sidebar
+    class="h-full"
+  ></div>
 </MobileSidebar>
 
-<main data-stx-content id="dashboard-main" tabindex="-1" data-dashboard-content>
+<main
+  data-stx-content
+  id="dashboard-main"
+  tabindex="-1"
+  data-dashboard-content
+>
   <div data-stx-scroll="dashboard">
-    <div class="flex sticky top-14 z-40 lg:top-0 flex-col" data-dashboard-sticky-header>
+    <div
+      class="flex sticky top-14 z-40 lg:top-0 flex-col"
+      data-dashboard-sticky-header
+    >
       <ImpersonationBanner />
-      <div class="hidden lg:flex gap-1 items-center pl-4 pr-2 h-11 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+      <div
+        class="hidden lg:flex gap-1 items-center pl-4 pr-2 h-11 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800"
+        data-dashboard-top-bar
+      >
         <div data-dashboard-sidebar-closed-only>
-          <Button class="dashboard-show-sidebar" variant="ghost" size="sm" iconOnly ariaLabel="Show sidebar" @click="toggleDashboardSidebar()">
-            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-sidebar-left"></span>
+          <Button
+            class="dashboard-show-sidebar"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            ariaLabel="Show sidebar"
+            @click="toggleDashboardSidebar()"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-sidebar-left"
+            ></span>
           </Button>
         </div>
-        <div class="dashboard-page-crumb" data-dashboard-page-crumb>
-          <span :if="currentPage().icon" aria-hidden="true" data-dashboard-page-icon :class="currentPage().icon"></span>
-          <span :if="currentPage().section" data-dashboard-muted :text="currentPage().section"></span>
-          <span :if="currentPage().section" aria-hidden="true" data-dashboard-muted>/</span>
-          <span data-dashboard-ink class="font-medium" :text="currentPage().label"></span>
+        <div
+          class="dashboard-page-crumb"
+          data-dashboard-page-crumb
+        >
+          <span
+            :if="currentPage().icon"
+            aria-hidden="true"
+            data-dashboard-page-icon
+            :class="currentPage().icon"
+          ></span>
+          <span
+            :if="currentPage().section"
+            data-dashboard-muted
+            :text="currentPage().section"
+          ></span>
+          <span
+            :if="currentPage().section"
+            aria-hidden="true"
+            data-dashboard-muted
+          >/</span>
+          <span
+            data-dashboard-ink
+            class="font-medium"
+            :text="currentPage().label"
+          ></span>
         </div>
         <div data-dashboard-sidebar-closed-only>
-          <Button variant="ghost" size="sm" iconOnly ariaLabel="Open command palette" title="Search (⌘K)" @click="openGlobalSearch()">
-            <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            ariaLabel="Open command palette"
+            title="Search (⌘K)"
+            @click="openGlobalSearch()"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-search-01"
+            ></span>
           </Button>
         </div>
         @if(showWorkspaceNav)
-          <nav aria-label="Workspace" data-dashboard-top-nav>
+          <nav
+            aria-label="Workspace"
+            data-dashboard-top-nav
+          >
             <DashboardGitHubIssuesLink />
           </nav>
         @endif
@@ -1163,81 +1336,136 @@ onDestroy(() => {
       </div>
     </div>
     @slot('content')
-  </div>
-</main>
+    </div>
+  </main>
 
-<GlobalSearch />
+  <GlobalSearch />
 
-<Modal
-  :isOpen="shortcutsHelpOpen()"
-  title="Keyboard Shortcuts"
-  description="Navigate the dashboard faster from the keyboard."
-  size="md"
-  @close="shortcutsHelpOpen.set(false)"
->
-  <div class="flex flex-col gap-5">
-    <section :for="group in shortcutGroups" :key="group.title" class="flex flex-col gap-2">
-      <h3 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">{{ group.title }}</h3>
-      <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
-        <div :for="item in group.items" :key="item.keys.join('+')" class="flex gap-4 items-center justify-between py-2">
-          <span class="text-neutral-700 text-sm dark:text-neutral-200">{{ item.description }}</span>
-          <span class="flex gap-1 items-center shrink-0">
-            <kbd :for="key in item.keys" :key="key" class="px-1.5 py-0.5 font-mono text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">{{ key }}</kbd>
-          </span>
+  <Modal
+    :isOpen="shortcutsHelpOpen()"
+    title="Keyboard Shortcuts"
+    description="Navigate the dashboard faster from the keyboard."
+    size="md"
+    @close="shortcutsHelpOpen.set(false)"
+  >
+    <div class="flex flex-col gap-5">
+      <section
+        :for="group in shortcutGroups"
+        :key="group.title"
+        class="flex flex-col gap-2"
+      >
+        <h3 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">{{ group.title }}</h3>
+        <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
+          <div
+            :for="item in group.items"
+            :key="item.keys.join('+')"
+            class="flex gap-4 items-center justify-between py-2"
+          >
+            <span class="text-neutral-700 text-sm dark:text-neutral-200">{{ item.description }}</span>
+            <span class="flex gap-1 items-center shrink-0">
+              <kbd
+                :for="key in item.keys"
+                :key="key"
+                class="px-1.5 py-0.5 font-mono text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700"
+              >{{ key }}</kbd>
+            </span>
+          </div>
         </div>
-      </div>
-    </section>
-  </div>
-</Modal>
+      </section>
+    </div>
+  </Modal>
 
-<!-- Global toast container. Top-right stack below the sticky header, or along the bottom on a phone, where
+  <!-- Global toast container. Top-right stack below the sticky header, or along the bottom on a phone, where
     the top right is the page title. Newest at the bottom, promoted via
     popover="manual" above native <dialog> modals and MobileSidebar. -->
-<div ref="dashboardToastHost" popover="manual" data-dashboard-toasts class="flex fixed inset-auto overflow-visible right-4 z-[110] lg:top-14 flex-col gap-2 m-0 p-0 max-w-sm w-[calc(100%-2rem)] bg-transparent border-0 pointer-events-none">
-  <div aria-live="assertive" aria-atomic="false" class="flex flex-col gap-2">
+  <div
+    ref="dashboardToastHost"
+    popover="manual"
+    data-dashboard-toasts
+    class="flex fixed inset-auto overflow-visible right-4 z-[110] lg:top-14 flex-col gap-2 m-0 p-0 max-w-sm w-[calc(100%-2rem)] bg-transparent border-0 pointer-events-none"
+  >
     <div
-      :for="toast in toasts().filter(item => item.type === 'error' || item.type === 'warning')"
-      :key="toast.id"
-      role="alert"
-      :class="toastWrapperClass(toast.type)"
-      @mouseenter="pauseToast(toast.id)"
-      @mouseleave="resumeToast(toast.id)"
-      @focusin="pauseToast(toast.id)"
-      @focusout="resumeToast(toast.id)"
+      aria-live="assertive"
+      aria-atomic="false"
+      class="flex flex-col gap-2"
     >
-      <div class="flex gap-3 items-start p-4">
-        <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
-        <div class="flex-1 min-w-0">
-          <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
-          <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
+      <div
+        :for="toast in toasts().filter(item => item.type === 'error' || item.type === 'warning')"
+        :key="toast.id"
+        role="alert"
+        :class="toastWrapperClass(toast.type)"
+        @mouseenter="pauseToast(toast.id)"
+        @mouseleave="resumeToast(toast.id)"
+        @focusin="pauseToast(toast.id)"
+        @focusout="resumeToast(toast.id)"
+      >
+        <div class="flex gap-3 items-start p-4">
+          <div
+            aria-hidden="true"
+            :class="toastIconClass(toast.type)"
+          ></div>
+          <div class="flex-1 min-w-0">
+            <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
+            <p
+              :if="toast.detail"
+              class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400"
+            >{{ toast.detail }}</p>
+          </div>
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
+            ariaLabel="Dismiss notification"
+            @click="dismissToast(toast.id)"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-cancel-01"
+            ></span>
+          </Button>
         </div>
-        <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
-        </Button>
+      </div>
+    </div>
+    <div
+      aria-live="polite"
+      aria-atomic="false"
+      class="flex flex-col gap-2"
+    >
+      <div
+        :for="toast in toasts().filter(item => item.type !== 'error' && item.type !== 'warning')"
+        :key="toast.id"
+        role="status"
+        :class="toastWrapperClass(toast.type)"
+        @mouseenter="pauseToast(toast.id)"
+        @mouseleave="resumeToast(toast.id)"
+        @focusin="pauseToast(toast.id)"
+        @focusout="resumeToast(toast.id)"
+      >
+        <div class="flex gap-3 items-start p-4">
+          <div
+            aria-hidden="true"
+            :class="toastIconClass(toast.type)"
+          ></div>
+          <div class="flex-1 min-w-0">
+            <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
+            <p
+              :if="toast.detail"
+              class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400"
+            >{{ toast.detail }}</p>
+          </div>
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
+            ariaLabel="Dismiss notification"
+            @click="dismissToast(toast.id)"
+          >
+            <span
+              aria-hidden="true"
+              class="h-4 w-4 i-hugeicons-cancel-01"
+            ></span>
+          </Button>
+        </div>
       </div>
     </div>
   </div>
-  <div aria-live="polite" aria-atomic="false" class="flex flex-col gap-2">
-    <div
-      :for="toast in toasts().filter(item => item.type !== 'error' && item.type !== 'warning')"
-      :key="toast.id"
-      role="status"
-      :class="toastWrapperClass(toast.type)"
-      @mouseenter="pauseToast(toast.id)"
-      @mouseleave="resumeToast(toast.id)"
-      @focusin="pauseToast(toast.id)"
-      @focusout="resumeToast(toast.id)"
-    >
-      <div class="flex gap-3 items-start p-4">
-        <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
-        <div class="flex-1 min-w-0">
-          <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
-          <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
-        </div>
-        <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
-        </Button>
-      </div>
-    </div>
-  </div>
-</div>

@@ -1,6 +1,6 @@
 {{-- The body of a post page, included by resources/views/blog/[slug].stx
-  only once the post exists, so it can declare `post` as present rather than
-  re-checking it on every line. --}}
+only once the post exists, so it can declare `post` as present rather than
+re-checking it on every line. --}}
 <script server>
 import type { BlogArticle, BlogCard } from '../data/blog'
 
@@ -11,9 +11,18 @@ declare const more: BlogCard[]
 
 <article class="post site-shell">
   <header class="post-head">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <a href="/blog">Blog</a>
-      <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+    <nav
+      class="breadcrumb"
+      aria-label="Breadcrumb"
+    >
+      <a
+        data-no-router
+        href="/blog"
+      >Blog</a>
+      <i
+        class="i-hugeicons-arrow-right-01"
+        aria-hidden="true"
+      ></i>
       <span aria-current="page">{{ post.title }}</span>
     </nav>
     <p class="post-meta">
@@ -25,15 +34,32 @@ declare const more: BlogCard[]
     <p class="post-deck">{{ post.description }}</p>
     <div class="post-byline">
       @if (post.byTeam)
-        <span class="post-avatar post-avatar--mark" aria-hidden="true"><img src="/images/logos/favicon.svg" alt="" width="26" height="26"></span>
+        <span
+          class="post-avatar post-avatar--mark"
+          aria-hidden="true"
+        ><img
+          src="/images/logos/favicon.svg"
+          alt=""
+          width="26"
+          height="26"
+          >
+        </span>
       @else
-        <span class="post-avatar" aria-hidden="true">{{ post.authorInitials }}</span>
+        <span
+          class="post-avatar"
+          aria-hidden="true"
+        >{{ post.authorInitials }}</span>
       @endif
       <span class="post-author">{{ post.author }}</span>
     </div>
     @if (post.image)
       <figure class="post-cover">
-        <img src="{{ post.image }}" alt="{{ post.imageAlt }}" loading="eager" decoding="async">
+        <img
+          src="{{ post.image }}"
+          alt="{{ post.imageAlt }}"
+          loading="eager"
+          decoding="async"
+        >
       </figure>
     @endif
   </header>
@@ -43,54 +69,104 @@ declare const more: BlogCard[]
       {!! post.html !!}
     </div>
 
-    <aside class="post-aside" aria-label="About this post">
+    <aside
+      class="post-aside"
+      aria-label="About this post"
+    >
       <div class="aside-card">
         <span class="aside-kicker">Road to 1.0</span>
         <p>Get release notes and new engineering posts as they ship.</p>
-        <a class="button primary" href="#subscribe">Subscribe</a>
+        <a
+          class="button primary"
+          href="#subscribe"
+        >Subscribe</a>
       </div>
       <div class="aside-share">
         <span class="aside-label">Share</span>
         <div class="share-row">
           @foreach (shares as share)
-            <a class="share-link" href="{{ share.href }}" target="_blank" rel="noopener noreferrer" aria-label="{{ share.label }}" title="{{ share.label }}"><i class="{{ share.icon }}" aria-hidden="true"></i></a>
-          @endforeach
-        </div>
+            <a
+              class="share-link"
+              href="{{ share.href }}"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="{{ share.label }}"
+              title="{{ share.label }}"
+            ><i
+              class="{{ share.icon }}"
+              aria-hidden="true"
+          ></i></a>
+        @endforeach
       </div>
-    </aside>
-  </div>
+    </div>
+  </aside>
+</div>
 
-  <section class="post-signup" id="subscribe" aria-labelledby="signup-heading">
-    <div class="post-signup-copy">
-      <span class="signup-badge"><i class="i-hugeicons-mail-01" aria-hidden="true"></i>Release notes</span>
-      <h2 id="signup-heading" class="signup-title">Follow the road to 1.0.</h2>
+<section
+  class="post-signup"
+  id="subscribe"
+  aria-labelledby="signup-heading"
+>
+  <div class="post-signup-copy">
+    <span class="signup-badge"><i
+        class="i-hugeicons-mail-01"
+        aria-hidden="true"
+      ></i>Release notes</span>
+      <h2
+        id="signup-heading"
+        class="signup-title"
+      >Follow the road to 1.0.</h2>
       <p class="signup-copy">Leave your email for new release notes, guides, and milestones as Stacks moves toward 1.0.</p>
     </div>
     @include('blog-subscribe')
   </section>
 
   @if (more.length)
-    <section class="post-more" aria-labelledby="more-heading">
+    <section
+      class="post-more"
+      aria-labelledby="more-heading"
+    >
       <div class="blog-list-head">
-        <h2 id="more-heading" class="blog-list-title">Keep reading</h2>
-        <a class="blog-rss" href="/blog">All posts<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></a>
-      </div>
-      <div class="post-grid">
-        @foreach (more as other)
-          <a class="post-card" href="{{ other.url }}">
-            @if (other.image)
-              <div class="post-card-media">
-                <img class="post-card-cover" src="{{ other.image }}" alt="{{ other.imageAlt }}" loading="lazy" decoding="async">
-              </div>
-            @endif
-            <p class="post-meta">
-              <time datetime="{{ other.date }}">{{ other.dateLabel }}</time>
-              <span aria-hidden="true">·</span>
-              <span>{{ other.minutes }} min read</span>
-            </p>
-            <h3 class="post-card-title">{{ other.title }}</h3>
-            <p class="post-card-excerpt">{{ other.description }}</p>
-            <span class="read-link">Read<i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i></span>
+        <h2
+          id="more-heading"
+          class="blog-list-title"
+        >Keep reading</h2>
+        <a
+          class="blog-rss"
+          href="/blog"
+        >All posts<i
+          class="i-hugeicons-arrow-right-01"
+          aria-hidden="true"
+      ></i></a>
+    </div>
+    <div class="post-grid">
+      @foreach (more as other)
+        <a
+          class="post-card"
+          href="{{ other.url }}"
+        >
+          @if (other.image)
+            <div class="post-card-media">
+              <img
+                class="post-card-cover"
+                src="{{ other.image }}"
+                alt="{{ other.imageAlt }}"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+          @endif
+          <p class="post-meta">
+            <time datetime="{{ other.date }}">{{ other.dateLabel }}</time>
+            <span aria-hidden="true">·</span>
+            <span>{{ other.minutes }} min read</span>
+          </p>
+          <h3 class="post-card-title">{{ other.title }}</h3>
+          <p class="post-card-excerpt">{{ other.description }}</p>
+          <span class="read-link">Read<i
+              class="i-hugeicons-arrow-right-01"
+              aria-hidden="true"
+            ></i></span>
           </a>
         @endforeach
       </div>

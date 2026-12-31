@@ -1,13 +1,13 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Page Analytics')
-<PageLayout>
-  <WebAnalyticsBreakdown
-    kind="pages"
-    title="Page Analytics"
-    description="Which pages people visit."
-    emptyMessage="Open application pages through the instrumented server to begin collecting page traffic."
-  />
-</PageLayout>
+  @title('Dashboard - Page Analytics')
+  <PageLayout>
+    <WebAnalyticsBreakdown
+      kind="pages"
+      title="Page Analytics"
+      description="Which pages people visit."
+      emptyMessage="Open application pages through the instrumented server to begin collecting page traffic."
+    />
+  </PageLayout>
 @endsection

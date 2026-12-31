@@ -47,6 +47,10 @@ const sizeStyles: Record<string, string> = {
 }
 const sizeStyle = sizeStyles[size] || sizeStyles.md
 </script>
-<p class="{{ role }}" style="margin:0 0 {{ spacing }} 0;text-align:{{ align }};color:{{ color }};{{ sizeStyle }}">
+
+<p
+  class="{{ role }}"
+  style="margin:0 0 {{ spacing }} 0;text-align:{{ align }};color:{{ color }};{{ sizeStyle }}"
+>
   <slot />
 </p>

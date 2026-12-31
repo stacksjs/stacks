@@ -95,13 +95,19 @@ const formError = requestContext.formError()
     <CheckoutSteps current="contact" />
 
     @if (formError)
-      <p role="alert" class="mb-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl">{{ formError }}</p>
+      <p
+        role="alert"
+        class="mb-6 px-4 py-3 font-medium text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl"
+      >{{ formError }}</p>
     @endif
 
     @if (items.length === 0)
       <div class="p-12 text-center border border-dashed border-stone-300 rounded-3xl">
         <p class="text-stone-500">Your cart is empty.</p>
-        <a href="/products" class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full">Browse the shop</a>
+        <a
+          href="/products"
+          class="inline-flex mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full"
+        >Browse the shop</a>
       </div>
     @else
       <div class="grid gap-10 items-start md:grid-cols-[1fr_360px]">
@@ -109,9 +115,16 @@ const formError = requestContext.formError()
           <h1 class="font-bold text-3xl text-stone-900 tracking-tight">Contact</h1>
           <p class="mt-2 text-stone-600">We'll send your receipt and tracking here.</p>
 
-          <form action="/api/checkout/contact" method="POST" class="mt-8 space-y-5">
+          <form
+            action="/api/checkout/contact"
+            method="POST"
+            class="mt-8 space-y-5"
+          >
             <div>
-              <label for="checkout-email" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Email</label>
+              <label
+                for="checkout-email"
+                class="font-semibold text-stone-500 text-xs tracking-wider uppercase"
+              >Email</label>
               <input
                 id="checkout-email"
                 type="email"
@@ -124,12 +137,22 @@ const formError = requestContext.formError()
                 class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
               >
               @if (emailError)
-                <p id="checkout-email-error" role="alert" class="mt-2 text-red-700 text-sm">{{ emailError }}</p>
+                <p
+                  id="checkout-email-error"
+                  role="alert"
+                  class="mt-2 text-red-700 text-sm"
+                >{{ emailError }}</p>
               @endif
             </div>
             <div class="flex gap-4 items-center justify-between">
-              <a href="/cart" class="text-sm text-stone-500 hover:text-stone-900">← Back to cart</a>
-              <button type="submit" class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors">
+              <a
+                href="/cart"
+                class="text-sm text-stone-500 hover:text-stone-900"
+              >← Back to cart</a>
+              <button
+                type="submit"
+                class="px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full transition-colors"
+              >
                 Continue to shipping
               </button>
             </div>

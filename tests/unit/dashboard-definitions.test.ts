@@ -6,12 +6,12 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 import { taxTypeLabel } from '../../storage/framework/defaults/functions/commerce/tax-types'
 
 const components = resolve('storage/framework/defaults/resources/components/Dashboard')
-const source = (file: string) => readFileSync(resolve(components, file), 'utf8')
+const source = (file: string) => dashboardSource(resolve(components, file), 'utf8')
 
 describe('dashboard definitions', () => {
   test('a known tax type reads with its meaning, and anything else as written', () => {

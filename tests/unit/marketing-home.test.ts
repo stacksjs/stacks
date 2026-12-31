@@ -144,7 +144,7 @@ describe('breadcrumb structured data', () => {
 
       expect(source).toContain(`breadcrumbJsonLd([{ name: '${hub}', path: '/${view}' }`)
       expect(source).toContain('class="breadcrumb"')
-      expect(source).toContain(`<a href="/${view}">${hub}</a>`)
+      expect(source.replace(/\s+/g, ' ').replace(/ >/g, '>')).toContain(`<a data-no-router href="/${view}">${hub}</a>`)
     })
   }
 })

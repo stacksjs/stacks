@@ -176,98 +176,250 @@ useEventListener('keydown', (event: KeyboardEvent) => {
 </script>
 
 <template>
-<div class="dashboard-settings-stack">
-  @if(paneHeader)
-    <SettingsPaneHeader :title="paneHeader.label" :description="paneHeader.description" :icon="paneHeader.icon" :tone="paneHeader.tone" />
-  @endif
+  <div class="dashboard-settings-stack">
+    @if(paneHeader)
+      <SettingsPaneHeader
+        :title="paneHeader.label"
+        :description="paneHeader.description"
+        :icon="paneHeader.icon"
+        :tone="paneHeader.tone"
+      />
+    @endif
 
-  <div :if="files().length > 1">
-    <SettingsGroup>
-      <SettingsRow label="Configuration file">
-        <SettingsPicker :options="fileOptions()" :value="selected()" ariaLabel="Configuration file"
-          :disabled="saving() || confirming()" @change="openFile($event)" />
-      </SettingsRow>
-    </SettingsGroup>
-  </div>
-
-  <div :if="loading()"><SkeletonDetail label="Loading configuration" :fields="6" :columns="1" /></div>
-  <div :if="error()" class="flex flex-wrap gap-3 items-center justify-between my-1 px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/50" role="alert">
-    <p :text="error()"></p>
-    <div class="flex flex-wrap gap-2 items-center">
-      <Button :if="!current() && !loading()" variant="secondary" size="sm" @click="selected() ? openFile(selected(), true) : loadSection()">Retry</Button>
-      <Button :if="current() && isDirty()" variant="secondary" size="sm" @click="requestDiscard('reload')">Reopen file</Button>
+    <div :if="files().length > 1">
+      <SettingsGroup>
+        <SettingsRow label="Configuration file">
+          <SettingsPicker
+            :options="fileOptions()"
+            :value="selected()"
+            ariaLabel="Configuration file"
+            :disabled="saving() || confirming()"
+            @change="openFile($event)"
+          />
+        </SettingsRow>
+      </SettingsGroup>
     </div>
-  </div>
-  <p :if="!loading() && !error() && files().length === 0" class="dashboard-config-intro">This project has no configuration files in this section.</p>
-  <p :if="message()" class="text-green-700 text-sm dark:text-green-400" role="status" :text="message()"></p>
 
-  <div :if="current()" class="min-w-0">
-    <SettingsGroup>
-      <form @submit.prevent="save()">
-        <div class="dashboard-config-header">
-          <div class="min-w-0">
-            <h2 :text="selectedFile()?.title"></h2>
-            <p class="dashboard-config-path" data-config-path :text="'config/' + selected() + '.ts'"></p>
-          </div>
-          <div class="flex flex-wrap gap-2 items-center">
-            <SegmentedControl v-model:value="visibleMode" :options="editorModes()" label="Configuration editor" variant="mac"
-              :disabled="saving() || confirming()" @change="requestMode($event)" />
-            <Button :if="isDirty() && (!dnsFile() || mode() === 'source')" type="button" variant="secondary" size="sm" :disabled="saving() || confirming()" @click="requestDiscard('reload')">Revert</Button>
-            <Button :if="!dnsFile() || mode() === 'source'" type="submit" size="sm" :loading="saving()" :disabled="saving() || !isDirty()">Save changes</Button>
-          </div>
-        </div>
-
-        <div :if="mode() === 'source'" class="flex flex-col gap-2 p-4 pt-0">
-          <p :if="current()?.diagnostic" class="text-amber-700 text-sm dark:text-amber-300" :text="current()?.diagnostic"></p>
-          <SettingsCodeEditor v-model:value="sourceDraft" language="typescript" :label="'config/' + selected() + '.ts'" :readonly="saving()" @save="save()" />
-        </div>
-
-        <div :if="mode() === 'fields' && !dnsFile()" class="min-w-0">
-          <div class="dashboard-config-field-tools">
-            <p class="dashboard-config-intro">Use TypeScript for expressions, environment bindings, and new keys.</p>
-            <div :if="fields().length > 6">
-              <SearchFilter v-model:searchValue="fieldQuery" placeholder="Filter fields" ariaLabel="Filter configuration fields" />
-            </div>
-          </div>
-          <p :if="displayRows().length === 0" class="pb-4 px-4 text-neutral-500 text-sm dark:text-neutral-400"
-            :text="fieldQuery() ? 'No matching fields' : 'Open TypeScript to edit this file.'"></p>
-
-          <div :for="(field, index) in displayRows()" :key="field.key">
-            <h3 :if="field.sectionHeading" class="dashboard-config-subheading" :text="field.sectionHeading"></h3>
-            <SettingsRow :if="field.type === 'boolean'" :label="field.label" :description="field.description">
-              <Switch v-model:checked="drafts[field.key]" :label="field.accessibleLabel" variant="mac" :disabled="saving()" />
-            </SettingsRow>
-            <div :if="field.type !== 'boolean'" class="dashboard-config-field" :data-config-type="field.type">
-              <template :if="field.type === 'null'">
-                <span class="dashboard-config-field-label" :title="field.key" :text="field.label"></span>
-                <span class="dashboard-config-intro">Unset</span>
-              </template>
-              <template :if="field.type !== 'null'">
-                <div class="min-w-0">
-                  <label :for="'dashboard-config-field-' + index" class="dashboard-config-field-label" :title="field.key" :text="field.label"></label>
-                  <p :if="field.description" :id="'dashboard-config-help-' + index" class="dashboard-config-field-description" :text="field.description"></p>
-                </div>
-                <input :if="field.type === 'number'" :id="'dashboard-config-field-' + index" data-dashboard-field type="number" step="any" required
-                  :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
-                  class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
-                <input :if="field.type !== 'number'" :id="'dashboard-config-field-' + index" data-dashboard-field :type="fieldInputType(field)" autocomplete="off"
-                  :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
-                  class="dashboard-config-input" x-model="drafts[field.key]" :disabled="saving()">
-              </template>
-            </div>
-          </div>
-          <div :if="filteredFields().length > fieldLimit()" class="p-3">
-            <Button variant="secondary" size="sm" @click="fieldLimit.update(limit => limit + 40)">Show more fields</Button>
-          </div>
-        </div>
-      </form>
-      <div :if="dnsFile() && mode() === 'fields'">
-        <DnsRecordsSettings @saved="setDocument($event)" />
+    <div :if="loading()">
+      <SkeletonDetail
+        label="Loading configuration"
+        :fields="6"
+        :columns="1"
+      />
+    </div>
+    <div
+      :if="error()"
+      class="flex flex-wrap gap-3 items-center justify-between my-1 px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/50"
+      role="alert"
+    >
+      <p :text="error()"></p>
+      <div class="flex flex-wrap gap-2 items-center">
+        <Button
+          :if="!current() && !loading()"
+          variant="secondary"
+          size="sm"
+          @click="selected() ? openFile(selected(), true) : loadSection()"
+        >Retry</Button>
+        <Button
+          :if="current() && isDirty()"
+          variant="secondary"
+          size="sm"
+          @click="requestDiscard('reload')"
+        >Reopen file</Button>
       </div>
-    </SettingsGroup>
-  </div>
+    </div>
+    <p
+      :if="!loading() && !error() && files().length === 0"
+      class="dashboard-config-intro"
+    >This project has no configuration files in this section.</p>
+    <p
+      :if="message()"
+      class="text-green-700 text-sm dark:text-green-400"
+      role="status"
+      :text="message()"
+    ></p>
 
-  <ConfirmDialog :isOpen="Boolean(pending())" :title="discardTitle" :description="discardDescription"
-    confirmLabel="Discard Changes" variant="warning" @close="pending.set(null)" @confirm="discardAndContinue()" />
-</div>
+    <div
+      :if="current()"
+      class="min-w-0"
+    >
+      <SettingsGroup>
+        <form @submit.prevent="save()">
+          <div class="dashboard-config-header">
+            <div class="min-w-0">
+              <h2 :text="selectedFile()?.title"></h2>
+              <p
+                class="dashboard-config-path"
+                data-config-path
+                :text="'config/' + selected() + '.ts'"
+              ></p>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+              <SegmentedControl
+                v-model:value="visibleMode"
+                :options="editorModes()"
+                label="Configuration editor"
+                variant="mac"
+                :disabled="saving() || confirming()"
+                @change="requestMode($event)"
+              />
+              <Button
+                :if="isDirty() && (!dnsFile() || mode() === 'source')"
+                type="button"
+                variant="secondary"
+                size="sm"
+                :disabled="saving() || confirming()"
+                @click="requestDiscard('reload')"
+              >Revert</Button>
+              <Button
+                :if="!dnsFile() || mode() === 'source'"
+                type="submit"
+                size="sm"
+                :loading="saving()"
+                :disabled="saving() || !isDirty()"
+              >Save changes</Button>
+            </div>
+          </div>
+
+          <div
+            :if="mode() === 'source'"
+            class="flex flex-col gap-2 p-4 pt-0"
+          >
+            <p
+              :if="current()?.diagnostic"
+              class="text-amber-700 text-sm dark:text-amber-300"
+              :text="current()?.diagnostic"
+            ></p>
+            <SettingsCodeEditor
+              v-model:value="sourceDraft"
+              language="typescript"
+              :label="'config/' + selected() + '.ts'"
+              :readonly="saving()"
+              @save="save()"
+            />
+          </div>
+
+          <div
+            :if="mode() === 'fields' && !dnsFile()"
+            class="min-w-0"
+          >
+            <div class="dashboard-config-field-tools">
+              <p class="dashboard-config-intro">Use TypeScript for expressions, environment bindings, and new keys.</p>
+              <div :if="fields().length > 6">
+                <SearchFilter
+                  v-model:searchValue="fieldQuery"
+                  placeholder="Filter fields"
+                  ariaLabel="Filter configuration fields"
+                />
+              </div>
+            </div>
+            <p
+              :if="displayRows().length === 0"
+              class="pb-4 px-4 text-neutral-500 text-sm dark:text-neutral-400"
+              :text="fieldQuery() ? 'No matching fields' : 'Open TypeScript to edit this file.'"
+            ></p>
+
+            <div
+              :for="(field, index) in displayRows()"
+              :key="field.key"
+            >
+              <h3
+                :if="field.sectionHeading"
+                class="dashboard-config-subheading"
+                :text="field.sectionHeading"
+              ></h3>
+              <SettingsRow
+                :if="field.type === 'boolean'"
+                :label="field.label"
+                :description="field.description"
+              >
+                <Switch
+                  v-model:checked="drafts[field.key]"
+                  :label="field.accessibleLabel"
+                  variant="mac"
+                  :disabled="saving()"
+                />
+              </SettingsRow>
+              <div
+                :if="field.type !== 'boolean'"
+                class="dashboard-config-field"
+                :data-config-type="field.type"
+              >
+                <template :if="field.type === 'null'">
+                  <span
+                    class="dashboard-config-field-label"
+                    :title="field.key"
+                    :text="field.label"
+                  ></span>
+                  <span class="dashboard-config-intro">Unset</span>
+                </template>
+                <template :if="field.type !== 'null'">
+                  <div class="min-w-0">
+                    <label
+                      :for="'dashboard-config-field-' + index"
+                      class="dashboard-config-field-label"
+                      :title="field.key"
+                      :text="field.label"
+                    ></label>
+                    <p
+                      :if="field.description"
+                      :id="'dashboard-config-help-' + index"
+                      class="dashboard-config-field-description"
+                      :text="field.description"
+                    ></p>
+                  </div>
+                  <input
+                    :if="field.type === 'number'"
+                    :id="'dashboard-config-field-' + index"
+                    data-dashboard-field
+                    type="number"
+                    step="any"
+                    required
+                    :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
+                    class="dashboard-config-input"
+                    x-model="drafts[field.key]"
+                    :disabled="saving()"
+                  >
+                  <input
+                    :if="field.type !== 'number'"
+                    :id="'dashboard-config-field-' + index"
+                    data-dashboard-field
+                    :type="fieldInputType(field)"
+                    autocomplete="off"
+                    :aria-describedby="field.description ? 'dashboard-config-help-' + index : null"
+                    class="dashboard-config-input"
+                    x-model="drafts[field.key]"
+                    :disabled="saving()"
+                  >
+                </template>
+              </div>
+            </div>
+            <div
+              :if="filteredFields().length > fieldLimit()"
+              class="p-3"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                @click="fieldLimit.update(limit => limit + 40)"
+              >Show more fields</Button>
+            </div>
+          </div>
+        </form>
+        <div :if="dnsFile() && mode() === 'fields'">
+          <DnsRecordsSettings @saved="setDocument($event)" />
+        </div>
+      </SettingsGroup>
+    </div>
+
+    <ConfirmDialog
+      :isOpen="Boolean(pending())"
+      :title="discardTitle"
+      :description="discardDescription"
+      confirmLabel="Discard Changes"
+      variant="warning"
+      @close="pending.set(null)"
+      @confirm="discardAndContinue()"
+    />
+  </div>
 </template>

@@ -254,102 +254,369 @@ function errorMessages(): string[] {
   :closable="!busy()"
   @close="emit('close')"
 >
-  <form id="discount-form" class="flex flex-col gap-6" @submit.prevent="submit">
-    <ul :if="errorMessages().length > 0" role="alert" class="p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-      <li :for="message in errorMessages()" :key="message">{{ message }}</li>
+  <form
+    id="discount-form"
+    class="flex flex-col gap-6"
+    @submit.prevent="submit"
+  >
+    <ul
+      :if="errorMessages().length > 0"
+      role="alert"
+      class="p-3 space-y-1 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >
+      <li
+        :for="message in errorMessages()"
+        :key="message"
+      >{{ message }}</li>
     </ul>
 
-    <section class="grid gap-4 grid-cols-1 sm:grid-cols-2" aria-label="Discount">
-      <div class="sm:col-span-2"><Input v-model:value="titleText" label="Title" hint="What shoppers see beside the saving, e.g. BUY 4, GET 4 FREE | 50% OFF" :maxLength="255" :required="true" /></div>
-      <Select v-model:value="method" label="Method" placeholder="" :options="[{ value: 'automatic', label: 'Automatic: applies by itself' }, { value: 'code', label: 'Discount code: shopper enters it' }]" />
-      <div :if="method() === 'code'"><Input v-model:value="code" label="Code" :maxLength="64" :required="true" :spellcheck="false" :monospace="true" class="uppercase" placeholder="WELCOME10" /></div>
+    <section
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2"
+      aria-label="Discount"
+    >
+      <div class="sm:col-span-2">
+        <Input
+          v-model:value="titleText"
+          label="Title"
+          hint="What shoppers see beside the saving, e.g. BUY 4, GET 4 FREE | 50% OFF"
+          :maxLength="255"
+          :required="true"
+        />
+      </div>
+      <Select
+        v-model:value="method"
+        label="Method"
+        placeholder=""
+        :options="[{ value: 'automatic', label: 'Automatic: applies by itself' }, { value: 'code', label: 'Discount code: shopper enters it' }]"
+      />
+      <div :if="method() === 'code'">
+        <Input
+          v-model:value="code"
+          label="Code"
+          :maxLength="64"
+          :required="true"
+          :spellcheck="false"
+          :monospace="true"
+          class="uppercase"
+          placeholder="WELCOME10"
+        />
+      </div>
       <div :else></div>
       <div class="sm:col-span-2">
-        <Select v-model:value="type" label="Type" placeholder="" :options="TYPE_OPTIONS" />
+        <Select
+          v-model:value="type"
+          label="Type"
+          placeholder=""
+          :options="TYPE_OPTIONS"
+        />
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ TYPE_HINTS[type()] }}</p>
       </div>
     </section>
 
-    <section :if="isType('percentage', 'fixed_amount')" class="grid gap-4 grid-cols-1 sm:grid-cols-2" aria-label="Value">
-      <div :if="isType('percentage')"><Input v-model:value="value" label="Percent off" type="number" min="1" max="100" step="1" :required="true" /></div>
-      <div :else><Input v-model:value="value" label="Amount off" type="number" min="0" :step="moneyInputStep(currency())" :required="true" :hint="'In ' + currency()" /></div>
-      <Select v-model:value="scope" label="Applies to" placeholder="" :options="[{ value: 'order', label: 'The entire order' }, { value: 'product', label: 'Specific products' }]" />
-      <div :if="scope() === 'product'" class="flex flex-col gap-3 sm:col-span-2">
-        <CommerceProductPicker label="Products" :selected="targetProducts()" emptyLabel="Choose at least one product" :error="errors().target || ''" @change="setTargetProducts" />
-        <div :if="isType('fixed_amount')"><Toggle v-model:checked="perItem" label="Take the amount off each item" description="Off: the amount comes off once across the chosen products." labelPosition="left" /></div>
+    <section
+      :if="isType('percentage', 'fixed_amount')"
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2"
+      aria-label="Value"
+    >
+      <div :if="isType('percentage')">
+        <Input
+          v-model:value="value"
+          label="Percent off"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          :required="true"
+        />
+      </div>
+      <div :else>
+        <Input
+          v-model:value="value"
+          label="Amount off"
+          type="number"
+          min="0"
+          :step="moneyInputStep(currency())"
+          :required="true"
+          :hint="'In ' + currency()"
+        />
+      </div>
+      <Select
+        v-model:value="scope"
+        label="Applies to"
+        placeholder=""
+        :options="[{ value: 'order', label: 'The entire order' }, { value: 'product', label: 'Specific products' }]"
+      />
+      <div
+        :if="scope() === 'product'"
+        class="flex flex-col gap-3 sm:col-span-2"
+      >
+        <CommerceProductPicker
+          label="Products"
+          :selected="targetProducts()"
+          emptyLabel="Choose at least one product"
+          :error="errors().target || ''"
+          @change="setTargetProducts"
+        />
+        <div :if="isType('fixed_amount')">
+          <Toggle
+            v-model:checked="perItem"
+            label="Take the amount off each item"
+            description="Off: the amount comes off once across the chosen products."
+            labelPosition="left"
+          />
+        </div>
       </div>
     </section>
 
-    <section :if="isType('buy_x_get_y')" class="grid gap-4 grid-cols-1 sm:grid-cols-2" aria-label="Buy X get Y">
+    <section
+      :if="isType('buy_x_get_y')"
+      class="grid gap-4 grid-cols-1 sm:grid-cols-2"
+      aria-label="Buy X get Y"
+    >
       <div class="flex flex-col gap-3 p-4 border border-gray-200 rounded-lg dark:border-neutral-700">
         <p class="font-semibold text-gray-900 text-sm dark:text-white">Customer buys</p>
-        <Input v-model:value="buyQuantity" label="Quantity" type="number" min="1" step="1" :required="true" />
-        <CommerceProductPicker label="Of these products" :selected="buyProducts()" emptyLabel="Any product" @change="setBuyProducts" />
+        <Input
+          v-model:value="buyQuantity"
+          label="Quantity"
+          type="number"
+          min="1"
+          step="1"
+          :required="true"
+        />
+        <CommerceProductPicker
+          label="Of these products"
+          :selected="buyProducts()"
+          emptyLabel="Any product"
+          @change="setBuyProducts"
+        />
       </div>
       <div class="flex flex-col gap-3 p-4 border border-gray-200 rounded-lg dark:border-neutral-700">
         <p class="font-semibold text-gray-900 text-sm dark:text-white">Customer gets</p>
         <div class="grid gap-3 grid-cols-2">
-          <Input v-model:value="getQuantity" label="Quantity" type="number" min="1" step="1" :required="true" />
-          <Input v-model:value="getPercent" label="Percent off" type="number" min="1" max="100" step="1" hint="100 is free" :required="true" />
+          <Input
+            v-model:value="getQuantity"
+            label="Quantity"
+            type="number"
+            min="1"
+            step="1"
+            :required="true"
+          />
+          <Input
+            v-model:value="getPercent"
+            label="Percent off"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            hint="100 is free"
+            :required="true"
+          />
         </div>
-        <CommerceProductPicker label="Of these products" :selected="getProducts()" emptyLabel="The same products as the purchase" @change="setGetProducts" />
+        <CommerceProductPicker
+          label="Of these products"
+          :selected="getProducts()"
+          emptyLabel="The same products as the purchase"
+          @change="setGetProducts"
+        />
       </div>
-      <Input v-model:value="maxApplications" label="Uses per order" type="number" min="1" step="1" placeholder="Unlimited" hint="How many times one order can get it" />
+      <Input
+        v-model:value="maxApplications"
+        label="Uses per order"
+        type="number"
+        min="1"
+        step="1"
+        placeholder="Unlimited"
+        hint="How many times one order can get it"
+      />
     </section>
 
-    <section :if="isType('volume')" class="flex flex-col gap-3" aria-label="Volume tiers">
+    <section
+      :if="isType('volume')"
+      class="flex flex-col gap-3"
+      aria-label="Volume tiers"
+    >
       <div class="flex items-center justify-between">
         <p class="font-semibold text-gray-900 text-sm dark:text-white">Tiers</p>
-        <Button size="sm" variant="secondary" @click="addTier()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add tier</Button>
-      </div>
-      <ol class="flex flex-col gap-2">
-        <li :for="(tier, index) in tiers()" :key="index" class="flex gap-3 items-end">
-          <Input :value="tier.minQuantity" label="Buy at least" type="number" min="1" step="1" @update:value="setTier(index, 'minQuantity', $event)" />
-          <Input :value="tier.percent" label="Percent off" type="number" min="1" max="100" step="1" @update:value="setTier(index, 'percent', $event)" />
-          <Button variant="secondary" :disabled="tiers().length === 1" ariaLabel="Remove tier" @click="removeTier(index)"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></span></Button>
-        </li>
-      </ol>
-      <p :if="errors().tiers" class="text-red-600 text-xs dark:text-red-400">{{ errors().tiers }}</p>
-      <CommerceProductPicker label="On these products" :selected="targetProducts()" emptyLabel="Every product counts toward the tiers" @change="setTargetProducts" />
-    </section>
-
-    <section :if="isType('free_shipping')" class="grid gap-4 grid-cols-1 sm:grid-cols-2" aria-label="Free shipping">
-      <Input v-model:value="maxShipping" label="Only for rates up to" type="number" min="0" :step="moneyInputStep(currency())" placeholder="Any rate" :hint="'In ' + currency()" />
-    </section>
-
-    <section class="flex flex-col gap-3" aria-label="Requirements">
-      <p class="font-semibold text-gray-900 text-sm dark:text-white">Requirements and limits</p>
-      <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-        <Input v-model:value="minimumSubtotal" label="Minimum purchase" type="number" min="0" :step="moneyInputStep(currency())" placeholder="None" />
-        <Input v-model:value="minimumQuantity" label="Minimum items" type="number" min="0" step="1" placeholder="None" />
-        <div :if="!isType('free_shipping')"><Input v-model:value="maxAmount" label="Most it can take off" type="number" min="0" :step="moneyInputStep(currency())" placeholder="No cap" /></div>
-        <Input v-model:value="usageLimit" label="Total uses" type="number" min="1" step="1" placeholder="Unlimited" />
-        <Input v-model:value="startsAt" label="Starts" type="date" />
-        <Input v-model:value="endsAt" label="Ends" type="date" />
-      </div>
-    </section>
-
-    <section class="flex flex-col gap-3 p-4 border border-gray-200 rounded-lg dark:border-neutral-700" aria-label="Combinations">
-      <div>
-        <p class="font-semibold text-gray-900 text-sm dark:text-white">Combines with</p>
-        <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Two discounts apply together only when both allow it. Otherwise the one worth more wins.</p>
-      </div>
-      <div class="grid gap-3 grid-cols-1 sm:grid-cols-3">
-        <Toggle v-model:checked="combineProduct" label="Product discounts" />
-        <Toggle v-model:checked="combineOrder" label="Order discounts" />
-        <Toggle v-model:checked="combineShipping" label="Shipping discounts" />
-      </div>
-    </section>
-
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-gray-50 dark:bg-neutral-900/50 rounded-lg">
-      <Toggle v-model:checked="isActive" label="Enabled" description="A disabled discount is kept but never applied." labelPosition="left" />
-      <div :if="preview()" class="flex gap-2 items-center">
-        <span class="text-gray-500 text-xs dark:text-neutral-400">Storefront badge</span>
-        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"></span>{{ preview() }}</span>
-      </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          @click="addTier()"
+        ><span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-add-01"
+      ></span>Add tier</Button>
     </div>
-  </form>
-  <template #footer>
-    <div class="flex gap-2 justify-end w-full"><Button variant="secondary" :disabled="busy()" @click="emit('close')">Cancel</Button><Button type="submit" form="discount-form" :loading="busy()" :disabled="!valid()">{{ mode() === 'edit' ? 'Save discount' : 'Add discount' }}</Button></div>
-  </template>
+    <ol class="flex flex-col gap-2">
+      <li
+        :for="(tier, index) in tiers()"
+        :key="index"
+        class="flex gap-3 items-end"
+      >
+        <Input
+          :value="tier.minQuantity"
+          label="Buy at least"
+          type="number"
+          min="1"
+          step="1"
+          @update:value="setTier(index, 'minQuantity', $event)"
+        />
+        <Input
+          :value="tier.percent"
+          label="Percent off"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          @update:value="setTier(index, 'percent', $event)"
+        />
+        <Button
+          variant="secondary"
+          :disabled="tiers().length === 1"
+          ariaLabel="Remove tier"
+          @click="removeTier(index)"
+        ><span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-delete-02"
+      ></span></Button>
+    </li>
+  </ol>
+  <p
+    :if="errors().tiers"
+    class="text-red-600 text-xs dark:text-red-400"
+  >{{ errors().tiers }}</p>
+  <CommerceProductPicker
+    label="On these products"
+    :selected="targetProducts()"
+    emptyLabel="Every product counts toward the tiers"
+    @change="setTargetProducts"
+  />
+</section>
+
+<section
+  :if="isType('free_shipping')"
+  class="grid gap-4 grid-cols-1 sm:grid-cols-2"
+  aria-label="Free shipping"
+>
+  <Input
+    v-model:value="maxShipping"
+    label="Only for rates up to"
+    type="number"
+    min="0"
+    :step="moneyInputStep(currency())"
+    placeholder="Any rate"
+    :hint="'In ' + currency()"
+  />
+</section>
+
+<section
+  class="flex flex-col gap-3"
+  aria-label="Requirements"
+>
+  <p class="font-semibold text-gray-900 text-sm dark:text-white">Requirements and limits</p>
+  <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
+    <Input
+      v-model:value="minimumSubtotal"
+      label="Minimum purchase"
+      type="number"
+      min="0"
+      :step="moneyInputStep(currency())"
+      placeholder="None"
+    />
+    <Input
+      v-model:value="minimumQuantity"
+      label="Minimum items"
+      type="number"
+      min="0"
+      step="1"
+      placeholder="None"
+    />
+    <div :if="!isType('free_shipping')">
+      <Input
+        v-model:value="maxAmount"
+        label="Most it can take off"
+        type="number"
+        min="0"
+        :step="moneyInputStep(currency())"
+        placeholder="No cap"
+      />
+    </div>
+    <Input
+      v-model:value="usageLimit"
+      label="Total uses"
+      type="number"
+      min="1"
+      step="1"
+      placeholder="Unlimited"
+    />
+    <Input
+      v-model:value="startsAt"
+      label="Starts"
+      type="date"
+    />
+    <Input
+      v-model:value="endsAt"
+      label="Ends"
+      type="date"
+    />
+  </div>
+</section>
+
+<section
+  class="flex flex-col gap-3 p-4 border border-gray-200 rounded-lg dark:border-neutral-700"
+  aria-label="Combinations"
+>
+  <div>
+    <p class="font-semibold text-gray-900 text-sm dark:text-white">Combines with</p>
+    <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Two discounts apply together only when both allow it. Otherwise the one worth more wins.</p>
+  </div>
+  <div class="grid gap-3 grid-cols-1 sm:grid-cols-3">
+    <Toggle
+      v-model:checked="combineProduct"
+      label="Product discounts"
+    />
+    <Toggle
+      v-model:checked="combineOrder"
+      label="Order discounts"
+    />
+    <Toggle
+      v-model:checked="combineShipping"
+      label="Shipping discounts"
+    />
+  </div>
+</section>
+
+<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-gray-50 dark:bg-neutral-900/50 rounded-lg">
+  <Toggle
+    v-model:checked="isActive"
+    label="Enabled"
+    description="A disabled discount is kept but never applied."
+    labelPosition="left"
+  />
+  <div
+    :if="preview()"
+    class="flex gap-2 items-center"
+  >
+    <span class="text-gray-500 text-xs dark:text-neutral-400">Storefront badge</span>
+    <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span
+        aria-hidden="true"
+        class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"
+      ></span>{{ preview() }}</span>
+    </div>
+  </div>
+</form>
+<template #footer>
+  <div class="flex gap-2 justify-end w-full">
+    <Button
+      variant="secondary"
+      :disabled="busy()"
+      @click="emit('close')"
+    >Cancel</Button>
+    <Button
+      type="submit"
+      form="discount-form"
+      :loading="busy()"
+      :disabled="!valid()"
+    >{{ mode() === 'edit' ? 'Save discount' : 'Add discount' }}</Button>
+  </div>
+</template>
 </Modal>

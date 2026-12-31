@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'bun:test'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { renderTemplate } from '@stacksjs/stx'
@@ -87,6 +88,7 @@ describe('what a page is told, from the model its address names', () => {
     const warnings: string[] = []
     const original = console.warn
     console.warn = (message: unknown) => { warnings.push(String(message)) }
+
     try {
       expect(dashboardModelRegions('coupon', models)).toEqual({ ...NONE, recordTop: 'CouponUse' })
       dashboardModelRegions('coupon', models)
@@ -94,6 +96,7 @@ describe('what a page is told, from the model its address names', () => {
     finally {
       console.warn = original
     }
+
     expect(warnings).toEqual(['[dashboard] Coupon dashboard.regions: \'footer\' is not a place a component can be put: listTop, listBottom, recordTop, recordBottom. It is left out.'])
   })
 
@@ -113,28 +116,31 @@ describe('what a page is told, from the model its address names', () => {
 
   // stacksjs/stacks#3299: the framework's own use of a region, and the only one.
   it('a shipped model places a shipped component, and every one it names exists', () => {
-    const shipped = readFileSync('storage/framework/defaults/resources/functions/dashboard/regions.ts', 'utf8')
+    const shipped = dashboardSource('storage/framework/defaults/resources/functions/dashboard/regions.ts', 'utf8')
     expect(shipped).toContain('loadDiscoveredModels()')
     for (const model of ['User', 'Team', 'Subscriber'])
-      expect(readFileSync(`storage/framework/defaults/app/Models/${model}.ts`, 'utf8')).toContain('regions: { listTop: \'DataStatCards\' },')
+      expect(dashboardSource(`storage/framework/defaults/app/Models/${model}.ts`, 'utf8')).toContain('regions: { listTop: \'DataStatCards\' },')
     for (const model of ['Campaign', 'FailedJob'])
-      expect(readFileSync(`storage/framework/defaults/app/Models/${model}.ts`, 'utf8')).not.toContain('regions:')
+      expect(dashboardSource(`storage/framework/defaults/app/Models/${model}.ts`, 'utf8')).not.toContain('regions:')
 
     const models = 'storage/framework/defaults/app/Models'
     const dashboard = 'storage/framework/defaults/resources/components/Dashboard'
     const files = (readdirSync(dashboard, { recursive: true }) as string[]).filter(file => file.endsWith('.stx'))
     const placed = new Set<string>()
+
     for (const file of (readdirSync(models, { recursive: true }) as string[]).filter(file => file.endsWith('.ts'))) {
-      const declared = /regions: \{([^}]*)\}/.exec(readFileSync(join(models, file), 'utf8'))
+      const declared = /regions: \{([^}]*)\}/.exec(dashboardSource(join(models, file), 'utf8'))
       for (const [, component] of (declared?.[1] ?? '').matchAll(/: '(\w+)'/g))
         placed.add(component!)
     }
+
     expect([...placed]).toEqual(['DataStatCards'])
+
     for (const component of placed) {
       const found = files.filter(file => file.split('/').pop() === `${component}.stx`)
       // One file of that name, in the shipped components and not an app's folder.
       expect(found, component).toHaveLength(1)
-      const source = readFileSync(join(dashboard, found[0]!), 'utf8')
+      const source = dashboardSource(join(dashboard, found[0]!), 'utf8')
       const script = source.slice(0, source.indexOf('</script>'))
       // Its script is set up on every model page that has its place, whether
       // or not it is put there. Nothing at the top of it may ask or watch.
@@ -145,7 +151,7 @@ describe('what a page is told, from the model its address names', () => {
   })
 
   it('the stat cards watch the list only while they are on the page', () => {
-    const cards = readFileSync('storage/framework/defaults/resources/components/Dashboard/Data/DataStatCards.stx', 'utf8')
+    const cards = dashboardSource('storage/framework/defaults/resources/components/Dashboard/Data/DataStatCards.stx', 'utf8')
     const script = cards.slice(0, cards.indexOf('</script>'))
     const mounted = script.slice(script.indexOf('onMount(() => {'), script.indexOf('onDestroy(() => {'))
     expect(mounted).toContain('void loadStatNumbers()')
@@ -155,7 +161,7 @@ describe('what a page is told, from the model its address names', () => {
     expect(script).toContain('const statModel = useReactiveProp(\'model\', \'\')')
     expect(script).toContain('const shown = STAT_CARDS[statModel()]')
     // Looped on a wrapper: on the card itself the loop loses its item (stacksjs/stx#2185).
-    expect(cards).toContain('<div :for="card in statCards()" class="contents">')
+    expect(cards).toContain('<div :for="card in statCards()" :key="card.key" class="contents">')
   })
 })
 
@@ -239,7 +245,7 @@ describe('what a placed component can read', () => {
     modelPageStore.listChanged('team')
     expect(list.changes()).toBe(start + 2)
     // The list says so in the three places it changes a record, and tells no host.
-    const source = readFileSync('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx', 'utf8')
+    const source = dashboardSource('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx', 'utf8')
     expect((source.match(/modelPageStore\.listChanged\(slug\(\)\)/g) || []).length).toBe(3)
     expect(source).not.toContain('defineEmits')
   })
@@ -258,11 +264,13 @@ describe('a component chosen by name while the page is drawn', () => {
   copyFileSync('storage/framework/defaults/resources/components/Dashboard/Models/ModelRegionFor.stx', join(components, 'ModelRegionFor.stx'))
 
   let pages = 0
+
   async function render(body: string, exports = ''): Promise<string> {
     const page = join(scratch, `page-${pages++}.stx`)
     writeFileSync(page, `${exports ? `<script server>\n${exports}\n</script>\n` : ''}<main>\n${body}\n</main>\n`)
     return renderTemplate(page, { options: { componentsDir: components } })
   }
+
   const declared = 'export const placed = \'OrderTimeline\'\nexport const slug = \'order\''
 
   it('is drawn, with what the server knows handed to it', async () => {
@@ -298,14 +306,14 @@ describe('a component chosen by name while the page is drawn', () => {
 
   it('one wrapper per model that places a component there, from a loop on the server', async () => {
     const html = await render(
-      '@foreach(placed as entry)\n<ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach',
+      '@foreach(placed as entry)\n  <ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach',
       'export const place = \'recordTop\'\nexport const placed = [{ model: \'order\', component: \'OrderTimeline\' }, { model: \'coupon\', component: \'OrderTimeline\' }]',
     )
     expect((html.match(/data-timeline/g) || []).length).toBe(2)
     expect(html).toContain('data-model="order"')
     expect(html).toContain('data-model="coupon"')
     // And none at all for a place nobody fills.
-    const none = await render('@foreach(placed as entry)\n<ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach', 'export const place = \'listTop\'\nexport const placed = []')
+    const none = await render('@foreach(placed as entry)\n  <ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach', 'export const place = \'listTop\'\nexport const placed = []')
     expect(none).not.toContain('data-model-region')
     expect(none).toContain('<main>')
   })
@@ -314,7 +322,7 @@ describe('a component chosen by name while the page is drawn', () => {
 describe('the pages', () => {
   const views = 'storage/framework/defaults/views/dashboard'
   const components = 'storage/framework/defaults/resources/components/Dashboard'
-  const read = (path: string) => readFileSync(path, 'utf8')
+  const read = (path: string) => dashboardSource(path, 'utf8')
 
   it('a record\'s page has a place above its fields and one under everything', () => {
     const page = read(`${components}/Models/ModelRecordDetail.stx`)
@@ -352,22 +360,22 @@ describe('the pages', () => {
   it('the server draws every model\'s component for a place, and the page mounts the one for its model', () => {
     const region = read(`${components}/Models/ModelRegion.stx`)
     expect(region).toContain('const placed = dashboardRegionEntries(place)')
-    expect(region).toContain('@foreach(placed as entry)\n<ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach')
+    expect(region).toContain('@foreach(placed as entry)\n  <ModelRegionFor model="{{ entry.model }}" component="{{ entry.component }}" place="{{ place }}" />\n@endforeach')
     // Nothing in it asks the address: it is the same for every one.
     expect(region).not.toContain('params')
 
     const wrapper = read(`${components}/Models/ModelRegionFor.stx`)
     // In its own template, not in a slot: stx leaves a named component in
-    // another component's slot undrawn. And in the open and close form.
-    expect(wrapper).toContain('<div :if="mounted()" data-model-region :data-region="atPlace()" :data-region-model="forModel()">\n  <component :is="component" :model="model" :region="place"></component>\n</div>')
+    // another component's slot undrawn. The dynamic component has no children.
+    expect(wrapper).toContain('<div :if="mounted()" data-model-region :data-region="atPlace()" :data-region-model="forModel()">\n  <Component :is="component" :model="model" :region="place" />\n</div>')
     expect(wrapper).not.toContain('<slot')
-    expect(wrapper).not.toMatch(/<component[^>]*\/>/)
+    expect(wrapper.match(/<component\b/gi)).toHaveLength(1)
     // Mounted only while the page is showing that model, by what the page said it shows.
     expect(wrapper).toContain('const showing = derived(() => atPlace().startsWith(\'record\') ? modelPageStore.record()?.slug ?? \'\' : modelPageStore.list()?.slug ?? \'\')')
     expect(wrapper).toContain('const mounted = derived(() => forModel() !== \'\' && showing() === forModel())')
-    // The only two places the dashboard chooses a component by name.
+    // Only this wrapper chooses a component by name.
     const named = readdirSync(components, { recursive: true, withFileTypes: true })
-      .filter(entry => entry.isFile() && entry.name.endsWith('.stx') && read(join(entry.parentPath, entry.name)).includes('<component :is='))
+      .filter(entry => entry.isFile() && entry.name.endsWith('.stx') && /<component\s+:is=/i.test(read(join(entry.parentPath, entry.name))))
       .map(entry => entry.name)
     expect(named).toEqual(['ModelRegionFor.stx'])
   })

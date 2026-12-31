@@ -28,25 +28,43 @@ const year = props.year || new Date().getFullYear()
   <EmailText>Thank you for signing up. We're excited to have you on board. Your account is ready to go.</EmailText>
 
   @if(appUrl)
-  <EmailButton href="{{ appUrl }}" bg="{{ primaryColor }}">Get Started</EmailButton>
+    <EmailButton
+      href="{{ appUrl }}"
+      bg="{{ primaryColor }}"
+    >Get Started</EmailButton>
   @endif
 
   <EmailDivider />
 
-  <EmailText size="lg" spacing="10px">What's next?</EmailText>
+  <EmailText
+    size="lg"
+    spacing="10px"
+  >What's next?</EmailText>
   <EmailList spacing="20px">
     <li style="margin-bottom:6px;padding-left:2px;">Complete your profile</li>
     <li style="margin-bottom:6px;padding-left:2px;">Explore the workspace</li>
     <li style="margin-bottom:0;padding-left:2px;">Check out our documentation</li>
   </EmailList>
 
-  <EmailText size="sm" spacing="0">If you have any questions, reach out to support. We're here to help.</EmailText>
+  <EmailText
+    size="sm"
+    spacing="0"
+  >If you have any questions, reach out to support. We're here to help.</EmailText>
 
   <template #footer>
     <tr>
-      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
-        <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">This is an automated message from {{ appName }}. Please do not reply to this email.</p>
-        <p class="email-muted" style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;">&copy; {{ year }} {{ appName }}. All rights reserved.</p>
+      <td
+        class="email-card-footer"
+        style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;"
+      >
+        <p
+          class="email-muted"
+          style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;"
+        >This is an automated message from {{ appName }}. Please do not reply to this email.</p>
+        <p
+          class="email-muted"
+          style="margin:8px 0 0 0;color:#a1a1aa;font-size:11px;line-height:1.5;text-align:center;"
+        >&copy; {{ year }} {{ appName }}. All rights reserved.</p>
       </td>
     </tr>
   </template>

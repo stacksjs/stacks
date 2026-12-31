@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { join } from 'node:path'
 
 const ROOT = join(import.meta.dir, '../..')
-const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
+const read = (rel: string) => dashboardSource(join(ROOT, rel), 'utf8')
 
 describe('Phase 5c-1: false-healthy empty state prevention and ErrorBanner standardization', () => {
   it('Quarantine, Insights, ErrorDashboard, Queue, FileManager, and BillingSettings suppress false-healthy empty states on error', () => {

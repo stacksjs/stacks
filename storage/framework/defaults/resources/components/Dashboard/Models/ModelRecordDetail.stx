@@ -254,86 +254,226 @@ onDestroy(() => {
 })
 </script>
 
-<div ref="recordContent" class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+<div
+  ref="recordContent"
+  class="flex flex-col gap-6"
+>
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+  >
     <div class="min-w-0">
-      <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-        <StxLink :to="backHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400">{{ listLabel() }}</StxLink>
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+      <nav
+        aria-label="Breadcrumb"
+        class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400"
+      >
+        <StxLink
+          :to="backHref()"
+          class="font-medium hover:text-blue-600 dark:hover:text-blue-400"
+        >{{ listLabel() }}</StxLink>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-arrow-right-01"
+        ></span>
         <span aria-current="page">View</span>
       </nav>
       <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">View {{ modelName() }}</h1>
     </div>
-    <div :if="record()" class="flex flex-wrap gap-2 items-center sm:justify-end">
-      <span :for="action in actions()" :key="action.name" class="contents">
-        <Button variant="outline" :disabled="running() !== ''" @click="startAction(action)">
-          <span aria-hidden="true" :class="running() === action.name ? 'h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"></span>
+    <div
+      :if="record()"
+      class="flex flex-wrap gap-2 items-center sm:justify-end"
+    >
+      <span
+        :for="action in actions()"
+        :key="action.name"
+        class="contents"
+      >
+        <Button
+          variant="outline"
+          :disabled="running() !== ''"
+          @click="startAction(action)"
+        >
+          <span
+            aria-hidden="true"
+            :class="running() === action.name ? 'h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"
+          ></span>
           {{ action.label }}
         </Button>
       </span>
-      <Button :if="canDelete()" variant="outline" @click="confirmingDelete.set(true)">
-        <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"></span>
+      <Button
+        :if="canDelete()"
+        variant="outline"
+        @click="confirmingDelete.set(true)"
+      >
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-delete-02"
+        ></span>
         Delete
       </Button>
-      <Button :if="canEdit()" variant="primary" @click="editRecord">Edit</Button>
+      <Button
+        :if="canEdit()"
+        variant="primary"
+        @click="editRecord"
+      >Edit</Button>
     </div>
   </header>
 
   <!-- What the model places above its record: `dashboard.regions.recordTop`. -->
   <ModelRegion place="recordTop" />
 
-  <SkeletonDetail :if="loading() && !record()" label="Loading record" />
+  <SkeletonDetail
+    :if="loading() && !record()"
+    label="Loading record"
+  />
 
-  <div :if="!loading() && loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+  <div
+    :if="!loading() && loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadRecord">Try again</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadRecord"
+    >Try again</Button>
   </div>
 
-  <div :if="record()?.anonymized" role="note" class="flex gap-3 items-start px-4 py-3 text-neutral-700 text-sm dark:text-neutral-200 bg-neutral-100 dark:bg-white/5 border border-neutral-200 rounded-lg dark:border-neutral-700">
-    <span aria-hidden="true" class="flex-none mt-0.5 h-4 w-4 text-neutral-500 i-hugeicons-user-remove-01"></span>
+  <div
+    :if="record()?.anonymized"
+    role="note"
+    class="flex gap-3 items-start px-4 py-3 text-neutral-700 text-sm dark:text-neutral-200 bg-neutral-100 dark:bg-white/5 border border-neutral-200 rounded-lg dark:border-neutral-700"
+  >
+    <span
+      aria-hidden="true"
+      class="flex-none mt-0.5 h-4 w-4 text-neutral-500 i-hugeicons-user-remove-01"
+    ></span>
     <span>This account was anonymized. Its name and email were removed and it can no longer sign in. Records that refer to it were kept.</span>
   </div>
 
-  <div :if="record()" :class="contentClass()" :aria-busy="loading() ? 'true' : null" data-record-content>
-    <div :for="section in sections()" :key="section.id" class="min-w-0">
+  <div
+    :if="record()"
+    :class="contentClass()"
+    :aria-busy="loading() ? 'true' : null"
+    data-record-content
+  >
+    <div
+      :for="section in sections()"
+      :key="section.id"
+      class="min-w-0"
+    >
       <Card padding="none">
         <h2 class="px-6 py-4 font-semibold text-base text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-700">{{ section.title }}</h2>
         <dl :class="section.columns === 2 ? 'grid gap-x-8 gap-y-6 grid-cols-1 sm:grid-cols-2 p-6' : 'flex flex-col gap-6 p-6'">
-          <div :for="detail in section.details" :key="detail.name" :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'">
+          <div
+            :for="detail in section.details"
+            :key="detail.name"
+            :class="detail.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'"
+          >
             <dt class="font-medium text-neutral-900 text-sm dark:text-white">{{ detail.label }}</dt>
             <dd class="mt-1.5 text-sm">
-              <span :if="detail.kind === 'boolean'" class="inline-flex gap-1.5 items-center text-neutral-700 dark:text-neutral-200">
-                <span aria-hidden="true" :class="detail.yes ? 'h-5 w-5 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02' : 'h-5 w-5 text-neutral-400 dark:text-neutral-500 i-hugeicons-cancel-circle'"></span>
+              <span
+                :if="detail.kind === 'boolean'"
+                class="inline-flex gap-1.5 items-center text-neutral-700 dark:text-neutral-200"
+              >
+                <span
+                  aria-hidden="true"
+                  :class="detail.yes ? 'h-5 w-5 text-green-700 dark:text-green-400 i-hugeicons-checkmark-circle-02' : 'h-5 w-5 text-neutral-400 dark:text-neutral-500 i-hugeicons-cancel-circle'"
+                ></span>
                 {{ detail.value }}
               </span>
-              <ModelBadge :if="detail.kind === 'badge'" :text="detail.value" :tone="detail.tone || 'neutral'" />
-              <div :if="detail.kind === 'json'" class="flex flex-col gap-2">
+              <ModelBadge
+                :if="detail.kind === 'badge'"
+                :text="detail.value"
+                :tone="detail.tone || 'neutral'"
+              />
+              <div
+                :if="detail.kind === 'json'"
+                class="flex flex-col gap-2"
+              >
                 <div class="flex justify-end">
-                  <CopyButton :value="detail.value" :label="'Copy ' + detail.label" />
+                  <CopyButton
+                    :value="detail.value"
+                    :label="'Copy ' + detail.label"
+                  />
                 </div>
                 <pre class="overflow-x-auto p-3 font-mono text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900 rounded-lg">{{ detail.value }}</pre>
               </div>
-              <StxLink :if="detail.kind === 'link'" :to="detail.href" class="inline-flex gap-1.5 items-center font-medium text-blue-600 dark:text-blue-400 hover:underline">
+              <StxLink
+                :if="detail.kind === 'link'"
+                :to="detail.href"
+                class="inline-flex gap-1.5 items-center font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
                 {{ detail.value }}
-                <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-arrow-right-01"></span>
+                <span
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 i-hugeicons-arrow-right-01"
+                ></span>
               </StxLink>
-              <a :if="detail.kind === 'external'" :href="detail.href" target="_blank" rel="noopener noreferrer" class="inline-flex gap-1.5 items-center max-w-full font-medium text-blue-600 dark:text-blue-400 hover:underline">
+              <a
+                :if="detail.kind === 'external'"
+                :href="detail.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex gap-1.5 items-center max-w-full font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
                 <span class="truncate">{{ detail.value }}</span>
-                <span aria-hidden="true" class="flex-none h-3.5 w-3.5 i-hugeicons-link-square-02"></span>
+                <span
+                  aria-hidden="true"
+                  class="flex-none h-3.5 w-3.5 i-hugeicons-link-square-02"
+                ></span>
               </a>
-              <a :if="detail.kind === 'image' && !failedImages()[detail.href]" :href="detail.href" target="_blank" rel="noopener noreferrer" class="inline-flex overflow-hidden relative items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700" :class="loadedImages()[detail.href] ? '' : 'h-16 w-16'">
-                <span :if="!loadedImages()[detail.href]" aria-hidden="true" class="h-6 w-6 text-neutral-400 dark:text-neutral-500 i-hugeicons-image-01"></span>
-                <img :src="detail.href" :alt="detail.label" loading="lazy" :data-record-image="detail.href" @load="markImageLoaded(detail.href)" @error="markImageFailed(detail.href)" :class="loadedImages()[detail.href] ? 'block object-contain max-h-40 max-w-full' : 'absolute inset-0 h-full w-full opacity-0'" />
+              <a
+                :if="detail.kind === 'image' && !failedImages()[detail.href]"
+                :href="detail.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex overflow-hidden relative items-center justify-center bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700"
+                :class="loadedImages()[detail.href] ? '' : 'h-16 w-16'"
+              >
+                <span
+                  :if="!loadedImages()[detail.href]"
+                  aria-hidden="true"
+                  class="h-6 w-6 text-neutral-400 dark:text-neutral-500 i-hugeicons-image-01"
+                ></span>
+                <img
+                  :src="detail.href"
+                  :alt="detail.label"
+                  loading="lazy"
+                  :data-record-image="detail.href"
+                  @load="markImageLoaded(detail.href)"
+                  @error="markImageFailed(detail.href)"
+                  :class="loadedImages()[detail.href] ? 'block object-contain max-h-40 max-w-full' : 'absolute inset-0 h-full w-full opacity-0'"
+                />
               </a>
-              <span :if="detail.kind === 'image' && failedImages()[detail.href]" class="inline-flex gap-1.5 items-center text-neutral-500 text-xs dark:text-neutral-400">
-                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-image-not-found-01"></span>
+              <span
+                :if="detail.kind === 'image' && failedImages()[detail.href]"
+                class="inline-flex gap-1.5 items-center text-neutral-500 text-xs dark:text-neutral-400"
+              >
+                <span
+                  aria-hidden="true"
+                  class="h-4 w-4 i-hugeicons-image-not-found-01"
+                ></span>
                 Image unavailable
               </span>
-              <span :if="detail.kind === 'code'" class="inline-flex flex-wrap gap-2 items-center">
-                <code :if="detail.kind === 'code'" class="px-1.5 py-0.5 break-all font-mono text-[13px] text-neutral-800 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded">{{ detail.value }}</code>
-                <CopyButton :value="detail.value" :label="'Copy ' + detail.label" />
+              <span
+                :if="detail.kind === 'code'"
+                class="inline-flex flex-wrap gap-2 items-center"
+              >
+                <code
+                  :if="detail.kind === 'code'"
+                  class="px-1.5 py-0.5 break-all font-mono text-[13px] text-neutral-800 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded"
+                >{{ detail.value }}</code>
+                <CopyButton
+                  :value="detail.value"
+                  :label="'Copy ' + detail.label"
+                />
               </span>
-              <span :if="detail.kind === 'text'" :class="detail.empty ? 'text-neutral-400 dark:text-neutral-500' : 'break-words whitespace-pre-line text-neutral-700 dark:text-neutral-200'">{{ detail.value }}</span>
+              <span
+                :if="detail.kind === 'text'"
+                :class="detail.empty ? 'text-neutral-400 dark:text-neutral-500' : 'break-words whitespace-pre-line text-neutral-700 dark:text-neutral-200'"
+              >{{ detail.value }}</span>
             </dd>
           </div>
         </dl>
@@ -341,9 +481,17 @@ onDestroy(() => {
     </div>
   </div>
 
-  <div :if="record() && relatedError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+  <div
+    :if="record() && relatedError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900"
+  >
     <span>{{ relatedError() }}</span>
-    <Button variant="secondary" size="sm" @click="reloadRelated">Try again</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="reloadRelated"
+    >Try again</Button>
   </div>
 
   <ModelRelatedPanels

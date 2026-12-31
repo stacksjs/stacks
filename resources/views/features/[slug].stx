@@ -29,6 +29,13 @@ import { formatInlineCode, highlight, highlightCli } from '../../data/highlight'
 import { adminShowcase } from '../../data/home'
 import { breadcrumbJsonLd } from '../../data/schema'
 
+// STX evaluates the paths hook separately from the page's server bindings.
+export async function getStaticPaths() {
+  const { features } = await import(`${process.cwd()}/resources/data/features.ts`)
+
+  return features.map(({ slug }: { slug: string }) => ({ params: { slug } }))
+}
+
 const requestedSlug = String(params?.slug || '')
 const feature = featureBySlug(requestedSlug)
 
@@ -72,6 +79,7 @@ const related = feature
 
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -89,7 +97,10 @@ const related = feature
                 class="breadcrumb"
                 aria-label="Breadcrumb"
               >
-                <a href="/features">Features</a>
+                <a
+                  data-no-router
+                  href="/features"
+                >Features</a>
                 <i
                   class="i-hugeicons-arrow-right-01"
                   aria-hidden="true"
@@ -287,10 +298,7 @@ const related = feature
             aria-labelledby="start-heading"
           >
             <div class="rise signup-panel">
-              <div
-                class="section-head"
-                style="margin-bottom: 0"
-              >
+              <div class="section-head">
                 <h2
                   id="start-heading"
                   class="section-title"

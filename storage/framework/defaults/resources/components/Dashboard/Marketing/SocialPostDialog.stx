@@ -80,28 +80,78 @@ function submit(): void {
   :closable="!busy()"
   @close="emit('close')"
 >
-    <form id="social-post-form" @submit.prevent="submit">
-        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+  <form
+    id="social-post-form"
+    @submit.prevent="submit"
+  >
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
+    >{{ error() }}</div>
 
-        <div class="grid gap-4">
-          <Textarea v-model:value="content" label="Content" :rows="5" :maxLength="2000" :required="true" :showCount="true" />
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Select v-model:value="platform" label="Platform" placeholder="" :options="[{ value: 'twitter', label: 'Twitter' }, { value: 'facebook', label: 'Facebook' }, { value: 'instagram', label: 'Instagram' }, { value: 'linkedin', label: 'LinkedIn' }, { value: 'tiktok', label: 'TikTok' }, { value: 'youtube', label: 'YouTube' }]" />
-            <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'published', label: 'Published' }, { value: 'failed', label: 'Failed' }]" />
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <Input v-model:value="scheduledAt" label="Schedule time" type="datetime-local" :required="status() === 'scheduled'" />
-            <Select v-model:value="userId" label="Owner" placeholder="" :options="[{ value: '', label: 'Unassigned' }, ...users().map(user => ({ value: user.id, label: user.name + (user.email ? ' - ' + user.email : '') }))]" />
-          </div>
-          <Input v-model:value="imageUrl" label="Image URL" type="url" inputmode="url" :maxLength="2000" placeholder="https://example.com/image.jpg" />
-        </div>
-    </form>
+    <div class="grid gap-4">
+      <Textarea
+        v-model:value="content"
+        label="Content"
+        :rows="5"
+        :maxLength="2000"
+        :required="true"
+        :showCount="true"
+      />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Select
+          v-model:value="platform"
+          label="Platform"
+          placeholder=""
+          :options="[{ value: 'twitter', label: 'Twitter' }, { value: 'facebook', label: 'Facebook' }, { value: 'instagram', label: 'Instagram' }, { value: 'linkedin', label: 'LinkedIn' }, { value: 'tiktok', label: 'TikTok' }, { value: 'youtube', label: 'YouTube' }]"
+        />
+        <Select
+          v-model:value="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'draft', label: 'Draft' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'published', label: 'Published' }, { value: 'failed', label: 'Failed' }]"
+        />
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Input
+          v-model:value="scheduledAt"
+          label="Schedule time"
+          type="datetime-local"
+          :required="status() === 'scheduled'"
+        />
+        <Select
+          v-model:value="userId"
+          label="Owner"
+          placeholder=""
+          :options="[{ value: '', label: 'Unassigned' }, ...users().map(user => ({ value: user.id, label: user.name + (user.email ? ' - ' + user.email : '') }))]"
+        />
+      </div>
+      <Input
+        v-model:value="imageUrl"
+        label="Image URL"
+        type="url"
+        inputmode="url"
+        :maxLength="2000"
+        placeholder="https://example.com/image.jpg"
+      />
+    </div>
+  </form>
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
-        <Button :disabled="busy()" variant="secondary" @click="emit('close')">Cancel</Button>
-        <Button type="submit" form="social-post-form" :disabled="busy() || !content().trim() || (status() === 'scheduled' && !scheduledAt())" :loading="busy()">
-          {{ mode() === 'edit' ? 'Save social post' : 'Add social post' }}
-        </Button>
+      <Button
+        :disabled="busy()"
+        variant="secondary"
+        @click="emit('close')"
+      >Cancel</Button>
+      <Button
+        type="submit"
+        form="social-post-form"
+        :disabled="busy() || !content().trim() || (status() === 'scheduled' && !scheduledAt())"
+        :loading="busy()"
+      >
+        {{ mode() === 'edit' ? 'Save social post' : 'Add social post' }}
+      </Button>
     </div>
   </template>
 </Modal>

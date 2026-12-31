@@ -61,6 +61,9 @@ describe('native skill discovery coverage', () => {
 
       writeFileSync(entry, 'export const alpha = 1\nexport const beta = 2\n')
       expect(renderNativeCatalog(fixture)).toContain('widgets exports: alpha, beta')
+
+      writeFileSync(entry, 'export const __first = 1\nexport const __second = 2\n')
+      expect(renderNativeCatalog(fixture)).toContain('widgets exports: `__first`, `__second`')
     }
     finally {
       rmSync(fixture, { recursive: true, force: true })

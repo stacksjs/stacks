@@ -30,7 +30,10 @@ function selectThumb(src: string): void {
 }
 </script>
 
-<div class="space-y-4" data-stx-gallery>
+<div
+  class="space-y-4"
+  data-stx-gallery
+>
   <div class="aspect-square overflow-hidden bg-stone-100 rounded-3xl">
     <img
       src="{{ image }}"
@@ -57,7 +60,11 @@ function selectThumb(src: string): void {
           aria-label="View image {{ i + 1 }}"
           @click="selectThumb('{{ thumb }}')"
         >
-          <img src="{{ thumb }}" alt="" class="object-cover h-full w-full">
+          <img
+            src="{{ thumb }}"
+            alt=""
+            class="object-cover h-full w-full"
+          >
         </button>
       @endforeach
     </div>

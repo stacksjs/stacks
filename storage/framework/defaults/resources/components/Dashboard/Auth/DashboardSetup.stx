@@ -75,21 +75,80 @@ async function submit(): Promise<void> {
 }
 </script>
 
-<AuthCard title="Set up your dashboard" subtitle="Create the first administrator account." icon="i-hugeicons-cube">
-  <div data-auth-surface class="p-6 border rounded-2xl">
-    <p :if="status() === 'checking'" role="status">Checking the setup link…</p>
-    <p :if="status() !== 'checking' && error()" role="alert" class="mb-4 text-sm">{{ error() }}</p>
+<AuthCard
+  title="Set up your dashboard"
+  subtitle="Create the first administrator account."
+  icon="i-hugeicons-cube"
+>
+  <div
+    data-auth-surface
+    class="p-6 border rounded-2xl"
+  >
+    <p
+      :if="status() === 'checking'"
+      role="status"
+    >Checking the setup link…</p>
+    <p
+      :if="status() !== 'checking' && error()"
+      role="alert"
+      class="mb-4 text-sm"
+    >{{ error() }}</p>
 
-    <form :if="status() === 'ready'" class="flex flex-col gap-4" @submit.prevent="submit">
-      <Input name="name" label="Name" autocomplete="name" v-model:value="name" :disabled="submitting()" required />
-      <Input name="email" type="email" label="Email address" autocomplete="email" v-model:value="email" :disabled="submitting()" required />
-      <Input name="password" type="password" label="Password" autocomplete="new-password" :placeholder="`At least ${minimumLength()} characters`" v-model:value="password" :disabled="submitting()" required />
-      <Input name="password_confirmation" type="password" label="Confirm password" autocomplete="new-password" v-model:value="confirmation" :disabled="submitting()" required />
-      <Button type="submit" variant="primary" class="w-full" :disabled="submitting()">
+    <form
+      :if="status() === 'ready'"
+      class="flex flex-col gap-4"
+      @submit.prevent="submit"
+    >
+      <Input
+        name="name"
+        label="Name"
+        autocomplete="name"
+        v-model:value="name"
+        :disabled="submitting()"
+        required
+      />
+      <Input
+        name="email"
+        type="email"
+        label="Email address"
+        autocomplete="email"
+        v-model:value="email"
+        :disabled="submitting()"
+        required
+      />
+      <Input
+        name="password"
+        type="password"
+        label="Password"
+        autocomplete="new-password"
+        :placeholder="`At least ${minimumLength()} characters`"
+        v-model:value="password"
+        :disabled="submitting()"
+        required
+      />
+      <Input
+        name="password_confirmation"
+        type="password"
+        label="Confirm password"
+        autocomplete="new-password"
+        v-model:value="confirmation"
+        :disabled="submitting()"
+        required
+      />
+      <Button
+        type="submit"
+        variant="primary"
+        class="w-full"
+        :disabled="submitting()"
+      >
         {{ submitting() ? 'Creating account…' : 'Create administrator account' }}
       </Button>
     </form>
 
-    <a :if="status() === 'invalid'" href="/login" class="underline">Back to sign-in</a>
+    <a
+      :if="status() === 'invalid'"
+      href="/login"
+      class="underline"
+    >Back to sign-in</a>
   </div>
 </AuthCard>

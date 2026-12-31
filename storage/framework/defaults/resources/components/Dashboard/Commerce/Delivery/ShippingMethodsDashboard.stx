@@ -195,25 +195,80 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <TabNavigation model-value="methods" />
 
-  <PageHeader title="Shipping methods" description="Set rates, turn methods on or off, and choose the zones they cover.">
-  <div class="flex gap-2">
-    <Button :loading="loading()" variant="secondary" @click="loadMethods()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add method</Button>
-  </div>
+  <PageHeader
+    title="Shipping methods"
+    description="Set rates, turn methods on or off, and choose the zones they cover."
+  >
+    <div class="flex gap-2">
+      <Button
+        :loading="loading()"
+        variant="secondary"
+        @click="loadMethods()"
+      ><span
+        :if="!loading()"
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-refresh"
+    ></span>Refresh</Button>
+    <Button @click="openCreate()"><span
+        aria-hidden="true"
+        class="h-4 w-4 i-hugeicons-add-01"
+      ></span>Add method</Button>
+    </div>
   </PageHeader>
 
-  <ErrorBanner :message="loadError()" @retry="loadMethods()" />
+  <ErrorBanner
+    :message="loadError()"
+    @retry="loadMethods()"
+  />
 
-  <MetricCards label="Shipping method metrics" columns="grid-cols-1 sm:grid-cols-3" :items="metricCards()" />
+  <MetricCards
+    label="Shipping method metrics"
+    columns="grid-cols-1 sm:grid-cols-3"
+    :items="metricCards()"
+  />
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700">
+  <section
+    data-dashboard-card="default"
+    class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-xl dark:border-neutral-700"
+  >
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-700">
-      <div><h2 class="font-semibold text-gray-900 dark:text-white">Configured methods</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
-      <SearchFilter placeholder="Search shipping methods" class="w-full sm:w-80" @search="handleSearch" />
+      <div>
+        <h2 class="font-semibold text-gray-900 dark:text-white">Configured methods</h2>
+        <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p>
+      </div>
+      <SearchFilter
+        placeholder="Search shipping methods"
+        class="w-full sm:w-80"
+        @search="handleSearch"
+      />
     </div>
-    <ShippingMethodsTable :methods="filteredRecords()" :default-currency="defaultCurrency()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
+    <ShippingMethodsTable
+      :methods="filteredRecords()"
+      :default-currency="defaultCurrency()"
+      :loading="loading()"
+      :page-reset-key="search()"
+      @edit="openEdit"
+      @delete="requestDelete"
+    />
   </section>
 </div>
 
-<ShippingMethodDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :default-currency="defaultCurrency()" :busy="saving()" :error="editorError()" @submit="saveMethod" @invalid="setEditorError" @close="closeEditor()" />
-<ShippingMethodDeleteDialog :open="Boolean(deleting())" :record="deleting()" :busy="deleteBusy()" :error="deleteError()" @confirm="confirmDelete()" @close="closeDelete()" />
+<ShippingMethodDialog
+  :open="editorOpen()"
+  :mode="editorMode()"
+  :record="editing()"
+  :default-currency="defaultCurrency()"
+  :busy="saving()"
+  :error="editorError()"
+  @submit="saveMethod"
+  @invalid="setEditorError"
+  @close="closeEditor()"
+/>
+<ShippingMethodDeleteDialog
+  :open="Boolean(deleting())"
+  :record="deleting()"
+  :busy="deleteBusy()"
+  :error="deleteError()"
+  @confirm="confirmDelete()"
+  @close="closeDelete()"
+/>

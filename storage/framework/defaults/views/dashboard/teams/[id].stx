@@ -1,10 +1,10 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Team Members')
+  @title('Dashboard - Team Members')
 
-<PageLayout>
-  <TeamPeopleDashboard />
-</PageLayout>
+  <PageLayout>
+    <TeamPeopleDashboard />
+  </PageLayout>
 
 @endsection

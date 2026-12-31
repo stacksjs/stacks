@@ -2,9 +2,9 @@
 
 @section('content')
 
-@title('Dashboard - Abandoned Carts')
-<PageLayout>
-  <AbandonedCartsDashboard />
-</PageLayout>
+  @title('Dashboard - Abandoned Carts')
+  <PageLayout>
+    <AbandonedCartsDashboard />
+  </PageLayout>
 
 @endsection

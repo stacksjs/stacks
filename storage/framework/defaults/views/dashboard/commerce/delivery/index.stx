@@ -2,9 +2,9 @@
 
 @section('content')
 
-@title('Dashboard - Commerce Delivery')
-<PageLayout maxWidth="full">
-  <DeliveryOverviewDashboard />
-</PageLayout>
+  @title('Dashboard - Commerce Delivery')
+  <PageLayout maxWidth="full">
+    <DeliveryOverviewDashboard />
+  </PageLayout>
 
 @endsection

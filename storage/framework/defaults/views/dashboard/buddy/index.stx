@@ -1,8 +1,8 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Buddy')
-<PageLayout>
-  <BuddyAssistant />
-</PageLayout>
+  @title('Dashboard - Buddy')
+  <PageLayout>
+    <BuddyAssistant />
+  </PageLayout>
 @endsection

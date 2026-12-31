@@ -150,7 +150,10 @@ onMount(() => {
 </script>
 
 <div class="flex flex-col gap-6">
-  <header data-dashboard-page-heading class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+  <header
+    data-dashboard-page-heading
+    class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+  >
     <div>
       <div class="flex gap-2 items-center">
         <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">DNS</h1>
@@ -159,117 +162,221 @@ onMount(() => {
       <p class="mt-1 max-w-2xl text-neutral-500 text-sm dark:text-neutral-400">DNS declarations from config/dns.ts and the project domain from config/cloud.ts.</p>
     </div>
     <div class="flex flex-wrap gap-2 items-center">
-      <Button tag="a" href="/settings/config/dns">Edit in Settings</Button>
-      <Button variant="secondary" :loading="loading()" @click="loadDns">
-        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button
+        tag="a"
+        href="/settings/config/dns"
+      >Edit in Settings</Button>
+      <Button
+        variant="secondary"
+        :loading="loading()"
+        @click="loadDns"
+      >
+        <span
+          :if="!loading()"
+          aria-hidden="true"
+          class="h-4 w-4 i-hugeicons-refresh"
+        ></span>
         Refresh
       </Button>
     </div>
   </header>
 
-  <div :if="loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-xl dark:border-red-900">
+  <div
+    :if="loadError()"
+    role="alert"
+    class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-xl dark:border-red-900"
+  >
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadDns">Try again</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      @click="loadDns"
+    >Try again</Button>
   </div>
 
   <section class="grid gap-3 grid-cols-2 xl:grid-cols-4">
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+    >
       <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400">Domains</p>
       <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ domains().length }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+    >
       <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400">Records</p>
       <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ records().length }}</p>
     </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400"><abbr title="The servers that answer DNS lookups for your domain" class="no-underline cursor-help">Nameservers</abbr></p>
-      <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ nameservers().length }}</p>
-    </div>
-    <div data-dashboard-card="default" class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400"><abbr title="The ID of the record set your DNS provider keeps for this domain, such as a Route 53 hosted zone" class="no-underline cursor-help">Hosted zone</abbr></p>
-      <p class="mt-2 font-medium text-neutral-900 text-sm truncate dark:text-white">{{ primaryDomain()?.hostedZoneId || 'Not set' }}</p>
-    </div>
-  </section>
-
-  <section class="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.6fr)]">
-    <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <div class="flex gap-3 items-start justify-between">
-        <div>
-          <h2 class="font-semibold text-neutral-900 dark:text-white">Configured entry point</h2>
-          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Read from your configuration. This page does not look the domain up live or check your DNS provider.</p>
-        </div>
-        <CloudStatusBadge :status="primaryDomain() ? 'configured' : 'inactive'" />
+    <div
+      data-dashboard-card="default"
+      class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+    >
+      <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400"><abbr
+          title="The servers that answer DNS lookups for your domain"
+          class="no-underline cursor-help"
+        >Nameservers</abbr></p>
+        <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ nameservers().length }}</p>
       </div>
-      <div :if="primaryDomain()" class="flex gap-4 items-center mt-5 p-4 bg-blue-50 dark:bg-blue-950/25 border border-blue-100 rounded-xl dark:border-blue-900/50">
-        <span class="flex items-center justify-center shrink-0 h-10 w-10 text-blue-600 dark:text-blue-300 bg-white/80 dark:bg-black/20 rounded-xl"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-globe"></span></span>
-        <div class="min-w-0">
-          <p class="font-semibold text-neutral-900 truncate dark:text-white">{{ primaryDomain()?.domain }}</p>
-          <p class="mt-1 font-mono text-neutral-500 text-xs truncate dark:text-neutral-400">{{ primaryDomain()?.hostedZoneId || 'No hosted zone ID configured' }}</p>
+      <div
+        data-dashboard-card="default"
+        class="p-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+      >
+        <p class="text-neutral-500 text-xs uppercase dark:text-neutral-400"><abbr
+            title="The ID of the record set your DNS provider keeps for this domain, such as a Route 53 hosted zone"
+            class="no-underline cursor-help"
+          >Hosted zone</abbr></p>
+          <p class="mt-2 font-medium text-neutral-900 text-sm truncate dark:text-white">{{ primaryDomain()?.hostedZoneId || 'Not set' }}</p>
         </div>
-      </div>
-      <EmptyState :if="!loading() && !primaryDomain()" icon="i-hugeicons-globe-x" title="No project domain configured" description="Add infrastructure.dns.domain to config/cloud.ts." />
-    </div>
+      </section>
 
-    <div data-dashboard-card="default" class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <h2 class="font-semibold text-neutral-900 dark:text-white">Record distribution</h2>
-      <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Exact counts from config/dns.ts.</p>
-      <div class="mt-5 space-y-3">
-        <div :for="item in typeCounts()" class="grid gap-3 grid-cols-[3.5rem_minmax(0,1fr)_2rem] items-center">
-          <abbr :title="typeMeaning(item.type)" class="font-mono font-semibold no-underline text-neutral-700 text-xs dark:text-neutral-300 cursor-help">{{ item.type }}</abbr>
-          <div class="overflow-hidden h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full">
-            <div :class="'h-full rounded-full ' + typeColor(item.type)" :style="{ width: typeWidth(item) }"></div>
+      <section class="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.6fr)]">
+        <div
+          data-dashboard-card="default"
+          class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+        >
+          <div class="flex gap-3 items-start justify-between">
+            <div>
+              <h2 class="font-semibold text-neutral-900 dark:text-white">Configured entry point</h2>
+              <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Read from your configuration. This page does not look the domain up live or check your DNS provider.</p>
+            </div>
+            <CloudStatusBadge :status="primaryDomain() ? 'configured' : 'inactive'" />
           </div>
-          <span class="font-mono text-neutral-500 text-right text-xs dark:text-neutral-400">{{ item.count }}</span>
-        </div>
-      </div>
-    </div>
-  </section>
+          <div
+            :if="primaryDomain()"
+            class="flex gap-4 items-center mt-5 p-4 bg-blue-50 dark:bg-blue-950/25 border border-blue-100 rounded-xl dark:border-blue-900/50"
+          >
+            <span class="flex items-center justify-center shrink-0 h-10 w-10 text-blue-600 dark:text-blue-300 bg-white/80 dark:bg-black/20 rounded-xl"><span
+                aria-hidden="true"
+                class="h-5 w-5 i-hugeicons-globe"
+              ></span></span>
+              <div class="min-w-0">
+                <p class="font-semibold text-neutral-900 truncate dark:text-white">{{ primaryDomain()?.domain }}</p>
+                <p class="mt-1 font-mono text-neutral-500 text-xs truncate dark:text-neutral-400">{{ primaryDomain()?.hostedZoneId || 'No hosted zone ID configured' }}</p>
+              </div>
+            </div>
+            <EmptyState
+              :if="!loading() && !primaryDomain()"
+              icon="i-hugeicons-globe-x"
+              title="No project domain configured"
+              description="Add infrastructure.dns.domain to config/cloud.ts."
+            />
+          </div>
 
-  <section>
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div>
-        <h2 class="font-semibold text-neutral-900 dark:text-white">Configured records</h2>
-        <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The records declared in config/dns.ts. Changes made directly at your DNS provider do not appear here.</p>
-      </div>
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div class="sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search records" ariaLabel="Search DNS records" /></div>
-        <div class="shrink-0 sm:w-44">
-          <Select v-model:value="typeFilter" ariaLabel="Filter DNS record type" placeholder="" :options="[{ value: 'all', label: 'All types' }, { value: 'A', label: 'A (IPv4 address)' }, { value: 'AAAA', label: 'AAAA (IPv6 address)' }, { value: 'CNAME', label: 'CNAME (alias)' }, { value: 'MX', label: 'MX (mail server)' }, { value: 'TXT', label: 'TXT (text)' }]" />
-        </div>
-      </div>
-    </div>
+          <div
+            data-dashboard-card="default"
+            class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+          >
+            <h2 class="font-semibold text-neutral-900 dark:text-white">Record distribution</h2>
+            <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Exact counts from config/dns.ts.</p>
+            <div class="mt-5 space-y-3">
+              <div
+                :for="item in typeCounts()"
+                :key="item.type"
+                class="grid gap-3 grid-cols-[3.5rem_minmax(0,1fr)_2rem] items-center"
+              >
+                <abbr
+                  :title="typeMeaning(item.type)"
+                  class="font-mono font-semibold no-underline text-neutral-700 text-xs dark:text-neutral-300 cursor-help"
+                >{{ item.type }}</abbr>
+                <div class="overflow-hidden h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full">
+                  <div
+                    :class="'h-full rounded-full ' + typeColor(item.type)"
+                    :style="{ width: typeWidth(item) }"
+                  ></div>
+                </div>
+                <span class="font-mono text-neutral-500 text-right text-xs dark:text-neutral-400">{{ item.count }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
 
-    <div data-dashboard-card="default" class="mt-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <Table
-        :columns="COLUMNS"
-        :data="recordRows()"
-        :loading="loading()"
-        :row-actions="ROW_ACTIONS"
-        action-label-key="name"
-        row-key="rowId"
-        paginated
-        :page-size="25"
-        :empty-title="records().length ? 'No matching DNS records' : 'No DNS records configured'"
-        :empty-description="records().length ? 'Adjust the search or record type filter.' : 'Add records to config/dns.ts, then refresh this page.'"
-        @row-action="handleRowAction"
-      />
-    </div>
-  </section>
+        <section>
+          <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 class="font-semibold text-neutral-900 dark:text-white">Configured records</h2>
+              <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The records declared in config/dns.ts. Changes made directly at your DNS provider do not appear here.</p>
+            </div>
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div class="sm:w-72">
+                <SearchFilter
+                  v-model:searchValue="search"
+                  placeholder="Search records"
+                  ariaLabel="Search DNS records"
+                />
+              </div>
+              <div class="shrink-0 sm:w-44">
+                <Select
+                  v-model:value="typeFilter"
+                  ariaLabel="Filter DNS record type"
+                  placeholder=""
+                  :options="[{ value: 'all', label: 'All types' }, { value: 'A', label: 'A (IPv4 address)' }, { value: 'AAAA', label: 'AAAA (IPv6 address)' }, { value: 'CNAME', label: 'CNAME (alias)' }, { value: 'MX', label: 'MX (mail server)' }, { value: 'TXT', label: 'TXT (text)' }]"
+                />
+              </div>
+            </div>
+          </div>
 
-  <section data-dashboard-card="default" class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-    <header class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
-      <div><h2 class="font-semibold text-neutral-900 dark:text-white">Nameservers</h2><p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">The servers your domain hands DNS lookups to.</p></div>
-      <span class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ nameservers().length }}</span>
-    </header>
-    <div :if="nameservers().length > 0" class="grid gap-3 sm:grid-cols-2 p-5">
-      <div :for="nameserver in nameservers()" class="flex gap-3 items-center p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
-        <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-400 i-hugeicons-server-stack-01"></span>
-        <code class="break-all text-neutral-700 text-xs dark:text-neutral-300">{{ nameserver }}</code>
+          <div
+            data-dashboard-card="default"
+            class="mt-4 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+          >
+            <Table
+              :columns="COLUMNS"
+              :data="recordRows()"
+              :loading="loading()"
+              :row-actions="ROW_ACTIONS"
+              action-label-key="name"
+              row-key="rowId"
+              paginated
+              :page-size="25"
+              :empty-title="records().length ? 'No matching DNS records' : 'No DNS records configured'"
+              :empty-description="records().length ? 'Adjust the search or record type filter.' : 'Add records to config/dns.ts, then refresh this page.'"
+              @row-action="handleRowAction"
+            />
+          </div>
+        </section>
+
+        <section
+          data-dashboard-card="default"
+          class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700"
+        >
+          <header class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-neutral-700">
+            <div>
+              <h2 class="font-semibold text-neutral-900 dark:text-white">Nameservers</h2>
+              <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">The servers your domain hands DNS lookups to.</p>
+            </div>
+            <span class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ nameservers().length }}</span>
+          </header>
+          <div
+            :if="nameservers().length > 0"
+            class="grid gap-3 sm:grid-cols-2 p-5"
+          >
+            <div
+              :for="nameserver in nameservers()"
+              :key="nameserver"
+              class="flex gap-3 items-center p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg"
+            >
+              <span
+                aria-hidden="true"
+                class="shrink-0 h-4 w-4 text-neutral-400 i-hugeicons-server-stack-01"
+              ></span>
+              <code class="break-all text-neutral-700 text-xs dark:text-neutral-300">{{ nameserver }}</code>
+            </div>
+          </div>
+          <p
+            :if="nameservers().length === 0"
+            class="p-5 text-neutral-500 text-sm dark:text-neutral-400"
+          >No nameservers configured.</p>
+          <p
+            :if="generatedAt()"
+            class="px-5 py-3 text-neutral-500 text-xs dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/50 border-neutral-100 border-t dark:border-neutral-800"
+          >Snapshot {{ formatDate(generatedAt()) }}</p>
+        </section>
+
+        <DnsRecordDialog
+          :open="Boolean(selectedRecord())"
+          :record="selectedRecord()"
+          @close="closeRecord"
+        />
       </div>
-    </div>
-    <p :if="nameservers().length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No nameservers configured.</p>
-    <p :if="generatedAt()" class="px-5 py-3 text-neutral-500 text-xs dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/50 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
-  </section>
-
-  <DnsRecordDialog :open="Boolean(selectedRecord())" :record="selectedRecord()" @close="closeRecord" />
-</div>

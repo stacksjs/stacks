@@ -89,9 +89,9 @@ function changeSort(sort: { key: string, direction: string }): void {
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box,
-  and the server pages and sorts what it matches. The table stays mounted
-  while a page loads.
+No `searchable` or `filterable`: the parent dashboard owns the search box,
+and the server pages and sorts what it matches. The table stays mounted
+while a page loads.
 --}}
 <Table
   :framed="false"

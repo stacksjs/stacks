@@ -1,11 +1,11 @@
 @extends('layouts/default')
 
 @section('content')
-@title('Dashboard - Models')
-<PageLayout>
-  <ModelsOverview
-    title="Models"
-    description="Every model in your application, how many records it has, and its API."
-  />
-</PageLayout>
+  @title('Dashboard - Models')
+  <PageLayout>
+    <ModelsOverview
+      title="Models"
+      description="Every model in your application, how many records it has, and its API."
+    />
+  </PageLayout>
 @endsection

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { dashboardSource } from './dashboard-source'
 import { resolve } from 'node:path'
 
 /**
@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
  * against real pages; these pin what that run relied on.
  */
 function source(path: string): string {
-  return readFileSync(resolve(path), 'utf8')
+  return dashboardSource(resolve(path), 'utf8')
 }
 
 const components = 'storage/framework/defaults/resources/components/Dashboard'

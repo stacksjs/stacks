@@ -17,6 +17,13 @@ import { formatInlineCode, highlight, highlightCli } from '../../data/highlight'
 import { breadcrumbJsonLd } from '../../data/schema'
 import { useCaseBySlug } from '../../data/use-cases'
 
+// STX evaluates the paths hook separately from the page's server bindings.
+export async function getStaticPaths() {
+  const { useCases } = await import(`${process.cwd()}/resources/data/use-cases.ts`)
+
+  return useCases.map(({ slug }: { slug: string }) => ({ params: { slug } }))
+}
+
 const requestedSlug = String(params?.slug || '')
 const useCase = useCaseBySlug(requestedSlug)
 
@@ -66,6 +73,7 @@ const related = useCase
   : []
 </script>
 
+@nolayout
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -83,7 +91,10 @@ const related = useCase
                 class="breadcrumb"
                 aria-label="Breadcrumb"
               >
-                <a href="/use-cases">Use cases</a>
+                <a
+                  data-no-router
+                  href="/use-cases"
+                >Use cases</a>
                 <i
                   class="i-hugeicons-arrow-right-01"
                   aria-hidden="true"
@@ -271,10 +282,7 @@ const related = useCase
             aria-labelledby="start-heading"
           >
             <div class="rise signup-panel">
-              <div
-                class="section-head"
-                style="margin-bottom: 0"
-              >
+              <div class="section-head">
                 <h2
                   id="start-heading"
                   class="section-title"

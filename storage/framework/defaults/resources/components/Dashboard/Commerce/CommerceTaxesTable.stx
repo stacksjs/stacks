@@ -50,8 +50,8 @@ function handleRowAction(payload: { action: string, row: TaxRateRecord }): void 
 </script>
 
 {{--
-  No `searchable` or `filterable`: the parent dashboard owns the search box
-  and the filter selects. Paging is what was missing, and Table brings it.
+No `searchable` or `filterable`: the parent dashboard owns the search box
+and the filter selects. Paging is what was missing, and Table brings it.
 --}}
 <Table
   :sort-reset-key="sortResetKey()"
@@ -69,11 +69,29 @@ function handleRowAction(payload: { action: string, row: TaxRateRecord }): void 
 >
   <template #cell="{ row }">
     <div class="flex flex-wrap gap-2 items-center">
-      <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.name"></p>
-      <span :if="row.isDefault" class="px-2 py-0.5 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-full">Default</span>
-      <span :if="row.code" class="px-2 py-0.5 font-mono text-gray-600 text-xs dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-full" x-text="row.code"></span>
-      <span :if="row.exemptible" class="px-2 py-0.5 font-medium text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-full" x-tooltip="Not charged to a customer who qualifies for an exemption" title="Not charged to a customer who qualifies for an exemption">Exemptible</span>
+      <p
+        class="font-medium text-gray-900 text-sm dark:text-white"
+        x-text="row.name"
+      ></p>
+      <span
+        :if="row.isDefault"
+        class="px-2 py-0.5 font-medium text-blue-700 text-xs dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-full"
+      >Default</span>
+      <span
+        :if="row.code"
+        class="px-2 py-0.5 font-mono text-gray-600 text-xs dark:text-neutral-300 bg-gray-100 dark:bg-neutral-700 rounded-full"
+        x-text="row.code"
+      ></span>
+      <span
+        :if="row.exemptible"
+        class="px-2 py-0.5 font-medium text-amber-700 text-xs dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 rounded-full"
+        x-tooltip="Not charged to a customer who qualifies for an exemption"
+        title="Not charged to a customer who qualifies for an exemption"
+      >Exemptible</span>
     </div>
-    <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400" x-text="taxTypeLabel(row.type || '')"></p>
+    <p
+      class="mt-1 text-gray-500 text-xs dark:text-neutral-400"
+      x-text="taxTypeLabel(row.type || '')"
+    ></p>
   </template>
 </Table>

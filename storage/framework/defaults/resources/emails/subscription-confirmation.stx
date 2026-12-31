@@ -33,15 +33,27 @@ const preheader = props.preheader || `Thanks for subscribing to ${appName}.`
   <EmailText>You are on the {{ appName }} list. We will write when there is something worth reading, and never more than that.</EmailText>
 
   @if (appUrl)
-    <EmailButton href="{{ appUrl }}" bg="{{ primaryColor }}">Visit {{ appName }}</EmailButton>
+    <EmailButton
+      href="{{ appUrl }}"
+      bg="{{ primaryColor }}"
+    >Visit {{ appName }}</EmailButton>
   @endif
 
   <EmailDivider />
-  <EmailText size="sm" spacing="0">You are getting this because {{ email }} subscribed. Changed your mind? <a href="{{ unsubscribeUrl }}" style="color:#71717a;text-decoration:underline;">Unsubscribe</a> in one click.</EmailText>
+  <EmailText
+    size="sm"
+    spacing="0"
+  >You are getting this because {{ email }} subscribed. Changed your mind? <a
+    href="{{ unsubscribeUrl }}"
+    style="color:#71717a;text-decoration:underline;"
+>Unsubscribe</a> in one click.</EmailText>
 
-  <template #footer>
-    <tr>
-      <td class="email-muted" style="padding:16px 40px 20px;border-top:1px solid #e4e4e7;color:#a1a1aa;font-size:11px;text-align:center;">&copy; {{ year }} {{ appName }}</td>
-    </tr>
-  </template>
+<template #footer>
+  <tr>
+    <td
+      class="email-muted"
+      style="padding:16px 40px 20px;border-top:1px solid #e4e4e7;color:#a1a1aa;font-size:11px;text-align:center;"
+    >&copy; {{ year }} {{ appName }}</td>
+  </tr>
+</template>
 </EmailLayout>

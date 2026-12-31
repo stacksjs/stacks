@@ -36,7 +36,10 @@ function handleRestart(): void {
 </script>
 
 <template>
-  <div class="start-menu" id="{{ id }}" style="display: none;">
+  <div
+    class="start-menu"
+    id="{{ id }}"
+  >
     <div class="start-menu-header">
       <div class="start-menu-user-image">{{ userImage }}</div>
       <div class="start-menu-user-name">{{ userName }}</div>
@@ -49,7 +52,10 @@ function handleRestart(): void {
         </div>
         <div class="start-menu-separator"></div>
         <slot name="all-programs">
-          <button type="button" class="start-menu-item all-programs">
+          <button
+            type="button"
+            class="start-menu-item all-programs"
+          >
             <span>All Programs</span>
             <span class="arrow">▸</span>
           </button>
@@ -63,11 +69,19 @@ function handleRestart(): void {
 
     <div class="start-menu-footer">
       <slot name="footer">
-        <button type="button" class="start-menu-footer-btn" @click="handleLogOff">
+        <button
+          type="button"
+          class="start-menu-footer-btn"
+          @click="handleLogOff"
+        >
           <span class="footer-icon">🔑</span>
           <span>Log Off</span>
         </button>
-        <button type="button" class="start-menu-footer-btn" @click="handleRestart">
+        <button
+          type="button"
+          class="start-menu-footer-btn"
+          @click="handleRestart"
+        >
           <span class="footer-icon">🔄</span>
           <span>Restart</span>
         </button>

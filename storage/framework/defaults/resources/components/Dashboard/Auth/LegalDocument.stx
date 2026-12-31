@@ -14,8 +14,14 @@ const { eyebrow, title, summary } = defineProps<LegalDocumentProps>()
   <div class="px-5 py-10 sm:px-8 sm:py-14 min-h-screen">
     <article class="mx-auto max-w-3xl">
       <header class="pb-8 border-b border-neutral-200/80 dark:border-neutral-800">
-        <a href="/register" class="inline-flex gap-2 items-center text-neutral-500 text-sm dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors">
-          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-left-02"></span>
+        <a
+          href="/register"
+          class="inline-flex gap-2 items-center text-neutral-500 text-sm dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors"
+        >
+          <span
+            aria-hidden="true"
+            class="h-4 w-4 i-hugeicons-arrow-left-02"
+          ></span>
           Registration
         </a>
         <p class="mt-10 font-semibold text-blue-600 text-xs tracking-[0.16em] uppercase dark:text-blue-400">{{ eyebrow }}</p>
@@ -29,7 +35,11 @@ const { eyebrow, title, summary } = defineProps<LegalDocumentProps>()
 
       <footer class="flex flex-col gap-4 items-start sm:flex-row sm:items-center sm:justify-between pt-6 border-neutral-200/80 border-t dark:border-neutral-800">
         <p class="text-neutral-500 text-sm dark:text-neutral-400">Questions should be directed to your application administrator.</p>
-        <Button tag="a" href="/register" variant="secondary">
+        <Button
+          tag="a"
+          href="/register"
+          variant="secondary"
+        >
           Back to registration
         </Button>
       </footer>

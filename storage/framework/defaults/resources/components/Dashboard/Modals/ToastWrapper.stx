@@ -19,7 +19,10 @@ const containerClass = derived(() => [
 const wrapperStyle = derived(() => `max-width: ${Math.max(16, Number(liveWidth()) || 30)}rem`)
 </script>
 
-<div :class="containerClass()" aria-live="polite">
+<div
+  :class="containerClass()"
+  aria-live="polite"
+>
   <div
     class="overflow-hidden w-full bg-white dark:bg-neutral-700 ring-1 ring-black/5 rounded-lg shadow-lg pointer-events-auto"
     :style="wrapperStyle()"
@@ -37,7 +40,10 @@ const wrapperStyle = derived(() => `max-width: ${Math.max(16, Number(liveWidth()
         ariaLabel="Dismiss notification"
         @click="emit('close')"
       >
-        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></span>
+        <span
+          aria-hidden="true"
+          class="h-5 w-5 i-hugeicons-cancel-01"
+        ></span>
       </Button>
     </div>
   </div>

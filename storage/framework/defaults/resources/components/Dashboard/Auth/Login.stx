@@ -133,18 +133,44 @@ function handleSubmit(): void {
 }
 </script>
 
-<AuthCard title="{{ ssrTitle }}" :title="title()" subtitle="{{ ssrSubtitle }}" :subtitle="subtitle()" icon="{{ ssrIcon }}" :icon="icon()" eyebrow="{{ ssrEyebrow }}" :eyebrow="eyebrow()">
+<AuthCard
+  title="{{ ssrTitle }}"
+  :title="title()"
+  subtitle="{{ ssrSubtitle }}"
+  :subtitle="subtitle()"
+  icon="{{ ssrIcon }}"
+  :icon="icon()"
+  eyebrow="{{ ssrEyebrow }}"
+  :eyebrow="eyebrow()"
+>
 
-  <div data-auth-surface class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
-    <div :if="notice() && !error()" role="status" class="mb-4 p-3 bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 rounded-lg dark:border-neutral-700">
+  <div
+    data-auth-surface
+    class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20"
+  >
+    <div
+      :if="notice() && !error()"
+      role="status"
+      class="mb-4 p-3 bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 rounded-lg dark:border-neutral-700"
+    >
       <div class="flex gap-2 items-center">
-        <span aria-hidden="true" class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-information-circle"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-information-circle"
+        ></span>
         <p class="text-neutral-700 text-sm dark:text-neutral-300">{{ notice() }}</p>
       </div>
     </div>
-    <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
+    <div
+      :if="error()"
+      role="alert"
+      class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800"
+    >
       <div class="flex gap-2 items-center">
-        <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
+        <span
+          aria-hidden="true"
+          class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"
+        ></span>
         <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
       </div>
     </div>
@@ -183,7 +209,11 @@ function handleSubmit(): void {
       </div>
 
       <div class="flex items-center justify-between mb-6">
-        <label :show="showRememberMe()" @if(ssrShowRememberMe)x-no-cloak@endif class="flex gap-2 items-center cursor-pointer">
+        <label
+          :show="showRememberMe()"
+          @if(ssrShowRememberMe)x-no-cloak@endif
+          class="flex gap-2 items-center cursor-pointer"
+        >
           <input
             type="checkbox"
             class="h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0 cursor-pointer disabled:cursor-not-allowed"
@@ -193,7 +223,12 @@ function handleSubmit(): void {
           <span class="text-neutral-600 text-sm dark:text-neutral-400">{{ ssrAuth.login.rememberMe }}</span>
         </label>
 
-        <a :show="showForgotPassword()" @if(ssrShowForgotLink)x-no-cloak@endif href="{{ ssrForgotHref }}" class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+        <a
+          :show="showForgotPassword()"
+          @if(ssrShowForgotLink)x-no-cloak@endif
+          href="{{ ssrForgotHref }}"
+          class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300"
+        >
           {{ ssrAuth.login.forgotPassword }}
         </a>
       </div>
@@ -219,25 +254,37 @@ function handleSubmit(): void {
       @click="handlePasskey"
       data-auth-passkey
     >
-      <i class="h-5 w-5 i-hugeicons-finger-print" aria-hidden="true"></i>
+      <i
+        class="h-5 w-5 i-hugeicons-finger-print"
+        aria-hidden="true"
+      ></i>
       <span>{{ ssrAuth.login.passkey }}</span>
     </button>
 
     {{--
-      Anything that belongs with the credentials, inside the same card:
-      the social sign-in buttons the /login page fills this with. It is a
-      slot because the provider list has to be computed server-side by
-      `configuredSocialProviders()`, and this component is client-only.
+    Anything that belongs with the credentials, inside the same card:
+    the social sign-in buttons the /login page fills this with. It is a
+    slot because the provider list has to be computed server-side by
+    `configuredSocialProviders()`, and this component is client-only.
     --}}
     <slot name="social" />
   </div>
 
   @if(ssrRegistrationAvailable)
-  <p :show="showSignUp()" @if(ssrShowSignUp)x-no-cloak@endif data-auth-footer class="mt-6 text-center text-sm">
-    {{ ssrAuth.login.noAccount }}
-    <a href="{{ ssrRegisterHref }}" :href="signUpHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
-      {{ ssrAuth.login.signUpLink }}
-    </a>
-  </p>
+    <p
+      :show="showSignUp()"
+      @if(ssrShowSignUp)x-no-cloak@endif
+      data-auth-footer
+      class="mt-6 text-center text-sm"
+    >
+      {{ ssrAuth.login.noAccount }}
+      <a
+        href="{{ ssrRegisterHref }}"
+        :href="signUpHref()"
+        class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300"
+      >
+        {{ ssrAuth.login.signUpLink }}
+      </a>
+    </p>
   @endif
 </AuthCard>
