@@ -181,14 +181,18 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null
 }
 
-/** Recursively overlay `over` onto `base`, treating explicit `undefined` as omitted. */
+/** Recursively overlay `over` onto `base`, letting `base` win over explicit `undefined` while preserving property presence. */
 function overlayRecords(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base }
 
   for (const key of Object.keys(over)) {
     const next = over[key]
-    if (next === undefined)
+
+    if (next === undefined) {
+      if (!(key in out))
+        out[key] = undefined
       continue
+    }
 
     const prev = out[key]
     out[key] = isPlainRecord(prev) && isPlainRecord(next)

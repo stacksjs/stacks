@@ -164,6 +164,21 @@ describe('mergeLoadedConfigSection (stacksjs/stacks#3791)', () => {
     expect(unsetEnv).toEqual({ name: 'LocalApp', key: 'only-key' })
     expect(unsetEnv.env).toBeUndefined()
     expect(unsetEnv.debug).toBeUndefined()
+
+    // Explicit `key: undefined` (for example `key: env.APP_KEY` when APP_KEY is unset) keeps property presence
+    // when another env var triggers overlay, so pre-load shape assertions never drop declared keys.
+    const unsetKeyWithOtherEnv = withEnv({
+      APP_ENV: 'testing',
+      APP_KEY: undefined,
+      DEBUG: undefined,
+    }, () => mergeLoadedConfigSection('app', {
+      name: 'Stacks',
+      key: undefined,
+    }) as Record<string, unknown>)
+
+    expect(unsetKeyWithOtherEnv).toHaveProperty('key')
+    expect(unsetKeyWithOtherEnv.key).toBeUndefined()
+    expect(unsetKeyWithOtherEnv.env).toBe('testing')
   })
 
   test('preserves env-inferred email sender on partial config/email.ts without clobbering explicit overrides', () => {
