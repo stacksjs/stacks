@@ -321,12 +321,13 @@ async function configureAuthRoutesEnv(projectRoot: string, dryRun: boolean): Pro
 
 /** Inject `default-redirect="/home"` onto `<LoginDashboard ...>` / `<RegisterDashboard ...>` in copied auth pages. */
 function injectHomeRedirect(pageName: string, code: string): string {
-  if (pageName === 'login' && code.includes('<LoginDashboard') && !code.includes('default-redirect='))
-    return code.replace('<LoginDashboard ', '<LoginDashboard default-redirect="/home" ')
-  if (pageName === 'register' && code.includes('<RegisterDashboard') && !code.includes('default-redirect='))
-    return code.replace('<RegisterDashboard ', '<RegisterDashboard default-redirect="/home" ')
+  if ((pageName !== 'login' && pageName !== 'register') || code.includes('default-redirect='))
+    return code
 
-  return code
+  // Repeat the existing attribute separator so wrapped tags keep their indentation.
+  const tag = pageName === 'login' ? /<LoginDashboard(?=(\s+)|\/?>)/ : /<RegisterDashboard(?=(\s+)|\/?>)/
+
+  return code.replace(tag, (opening, spacing) => `${opening}${spacing || ' '}default-redirect="/home"`)
 }
 
 /** Wire `<AuthNav />` into the starter `resources/views/layouts/default.stx` if not already present. */

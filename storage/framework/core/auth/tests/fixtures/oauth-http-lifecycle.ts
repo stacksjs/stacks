@@ -76,6 +76,7 @@ const challenge = await createS256CodeChallenge(verifier)
 async function nextStepTwoFactorToken(secret: string): Promise<string> {
   const realNow = Date.now
   Date.now = () => realNow() + 30_000
+
   try {
     return await generateTwoFactorToken(secret)
   }
@@ -142,6 +143,7 @@ try {
       isSubjectEligible: resolveOAuthProviderConfig(config.auth.oauthProvider)!.subjectEligibility!,
     }) : { ok: false as const, reason: 'invalid_token' as const }
     if (!authorization.ok) return oauthBearerAuthorizationErrorResponse(authorization)
+
     return { subject: authorization.token.subjectId, canReadIssues: true, canWriteIssues: authorization.token.scopes.includes('issues:write') }
   })
   router.get('/fixture/workspaces/{workspace}/issues', async (request) => {
@@ -158,6 +160,7 @@ try {
       : { ok: false as const, reason: 'invalid_token' as const }
     if (!authorization.ok)
       return oauthBearerAuthorizationErrorResponse(authorization)
+
     return { subject: authorization.token.subjectId, workspace: workspaceId }
   })
 
@@ -178,6 +181,7 @@ try {
   router.post('/spa/token', spa.token).parseBody(false).skipCsrf()
 
   const server = await router.serve({ port: 0, hostname: '127.0.0.1' })
+
   try {
     const issuer = `http://127.0.0.1:${server.port}`
     let activeWorkspace = { id: 'workspace-a', label: 'Workspace A' }
@@ -601,7 +605,7 @@ try {
     })
     assert.equal(denialPage.status, 200, await denialPage.clone().text())
     const denialHtml = await denialPage.text()
-    const denialRequestId = /name="request_id" value="([A-Za-z0-9_-]{43})"/.exec(denialHtml)?.[1]
+    const denialRequestId = /name="request_id"\s+value="([A-Za-z0-9_-]{43})"/.exec(denialHtml)?.[1]
     assert(denialRequestId, 'denial page did not contain the opaque request id')
     const denialBody = new URLSearchParams({ _token: csrfToken, request_id: denialRequestId, decision: 'deny' })
     const deny = async () => await fetch(`${issuer}/oauth/authorize`, {
@@ -636,9 +640,9 @@ try {
     )
     const consentHtml = await consentPage.text()
     assert.match(consentHtml, /HTTP lifecycle client/)
-    const consentCsrfToken = /name="_token" value="([a-f0-9]{64})"/.exec(consentHtml)?.[1]
+    const consentCsrfToken = /name="_token"\s+value="([a-f0-9]{64})"/.exec(consentHtml)?.[1]
     assert.equal(consentCsrfToken, csrfToken, 'consent form did not render the browser CSRF token')
-    const requestId = /name="request_id" value="([A-Za-z0-9_-]{43})"/.exec(consentHtml)?.[1]
+    const requestId = /name="request_id"\s+value="([A-Za-z0-9_-]{43})"/.exec(consentHtml)?.[1]
     assert(requestId, 'consent page did not contain the opaque request id')
 
     const approval = await fetch(`${issuer}/oauth/authorize`, {
@@ -689,6 +693,7 @@ try {
         headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
       })
       assert.equal(response.status, status)
+
       if (status === 200) {
         assert.deepEqual(await response.json(), {
           subject: 1,
@@ -736,7 +741,7 @@ try {
     assert.equal(workspaceChangePage.status, 200, await workspaceChangePage.clone().text())
     const workspaceChangeHtml = await workspaceChangePage.text()
     assert.match(workspaceChangeHtml, /Workspace A/)
-    const workspaceChangeRequestId = /name="request_id" value="([A-Za-z0-9_-]{43})"/.exec(workspaceChangeHtml)?.[1]
+    const workspaceChangeRequestId = /name="request_id"\s+value="([A-Za-z0-9_-]{43})"/.exec(workspaceChangeHtml)?.[1]
     assert(workspaceChangeRequestId)
     const workspaceChangeBody = new URLSearchParams({
       _token: csrfToken,
@@ -1171,7 +1176,7 @@ try {
     })
     assert.equal(ineligibleConsentPage.status, 200, await ineligibleConsentPage.clone().text())
     const ineligibleConsentHtml = await ineligibleConsentPage.text()
-    const ineligibleRequestId = /name="request_id" value="([A-Za-z0-9_-]{43})"/.exec(ineligibleConsentHtml)?.[1]
+    const ineligibleRequestId = /name="request_id"\s+value="([A-Za-z0-9_-]{43})"/.exec(ineligibleConsentHtml)?.[1]
     assert(ineligibleRequestId)
     oauthSubjectActive = false
     const ineligibleApproval = await fetch(`${issuer}/oauth/authorize`, {

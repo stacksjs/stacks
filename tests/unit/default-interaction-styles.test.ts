@@ -5,6 +5,18 @@ import { buttonVariantClasses } from '../../storage/framework/defaults/functions
 
 const read = (path: string) => readFileSync(resolve(path), 'utf8')
 
+// Class sorting can move utilities around. They must still apply to the same element.
+function hasInteractionClasses(source: string, transition?: string): boolean {
+  const required = ['duration-150', 'ease-in-out', 'motion-reduce:transition-none']
+  if (transition)
+    required.push(transition)
+
+  return Array.from(source.matchAll(/\sclass="([^"]*)"/g)).some(([, value = '']) => {
+    const classes = new Set(value.split(/\s+/))
+    return required.every(token => classes.has(token))
+  })
+}
+
 describe('default 150ms button, link, tab, and nav micro-interaction contracts', () => {
   test('design-tokens.css defines 150ms ease-in-out interaction tokens with reduced-motion and disabled guards', () => {
     const css = read('storage/framework/defaults/styles/design-tokens.css')
@@ -56,7 +68,7 @@ describe('default 150ms button, link, tab, and nav micro-interaction contracts',
     expect(dropdown).toContain('transition-colors duration-150 ease-in-out motion-reduce:transition-none')
 
     const quickLinks = read('storage/framework/defaults/resources/components/Dashboard/UI/QuickLinks.stx')
-    expect(quickLinks).toContain('transition-all duration-150 ease-in-out motion-reduce:transition-none')
+    expect(hasInteractionClasses(quickLinks, 'transition-all')).toBe(true)
 
     const authCard = read('storage/framework/defaults/resources/components/Dashboard/Auth/AuthCard.stx')
     expect(authCard).toContain('transition: color 150ms ease-in-out, opacity 150ms ease-in-out;')
@@ -75,7 +87,7 @@ describe('default 150ms button, link, tab, and nav micro-interaction contracts',
     expect(layout).toContain('@media (prefers-reduced-motion: reduce)')
 
     const starterIndex = read('storage/framework/defaults/scaffold/resources/views/index.stx')
-    expect(starterIndex).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+    expect(hasInteractionClasses(starterIndex)).toBe(true)
 
     for (const file of [
       'storage/framework/defaults/resources/components/Marketing/NavLink.stx',
@@ -87,7 +99,7 @@ describe('default 150ms button, link, tab, and nav micro-interaction contracts',
       'storage/framework/defaults/resources/components/Storefront/Footer.stx',
     ]) {
       const source = read(file)
-      expect(source, file).toContain('duration-150 ease-in-out motion-reduce:transition-none')
+      expect(hasInteractionClasses(source), file).toBe(true)
       expect(source, file).toContain('focus-visible:')
     }
 

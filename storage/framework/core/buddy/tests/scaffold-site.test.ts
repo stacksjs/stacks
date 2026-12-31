@@ -108,7 +108,7 @@ describe('a scaffolded app does not inherit stacksjs.com', () => {
 
     expect(head).toContain('config.app.name')
     expect(head).toContain('config.app.url')
-    expect(head).toContain('rel="canonical" href="{{ canonicalUrl }}"')
+    expect(head).toMatch(/rel="canonical"\s+href="\{\{ canonicalUrl \}\}"/)
     expect(head).not.toContain('application/ld+json')
   })
 
@@ -126,7 +126,7 @@ describe('a scaffolded app does not inherit stacksjs.com', () => {
     expect(layout).toContain('<!DOCTYPE html>')
     expect(layout).toContain('@include(\'head\')')
     expect(layout).toContain('href="#main"')
-    expect(layout).toContain('<main id="main"')
+    expect(layout).toMatch(/<main\s+id="main"/)
     expect(layout).toContain('@yield(\'content\')')
   })
 
@@ -164,6 +164,7 @@ describe('a scaffolded app does not inherit stacksjs.com', () => {
       const found = new RegExp(`^  ${key}: '([^']+)',$`, 'm').exec(ui)?.[1]
       if (!found)
         throw new Error(`config/ui.ts sets no ${key}`)
+
       return found
     }
 

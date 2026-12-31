@@ -59,6 +59,7 @@ export const SITE_ONLY_PATHS: readonly string[] = [
   'resources/assets/scripts/site-mode.js',
   'public/assets/styles/blog.css',
   'public/assets/styles/home.css',
+  'public/assets/styles/coming-soon.css',
   'public/assets/styles/marketing.css',
   'public/assets/styles/theme.css',
   // The site described to answer engines and agents. It is built from the

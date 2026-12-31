@@ -1,5 +1,5 @@
 import type { UiConfig } from '@stacksjs/types'
-import app from './app'
+import app, { siteUrl } from './app'
 
 /**
  * STX Configuration for Stacks
@@ -13,7 +13,7 @@ export default {
   root: 'resources',
   pagesDir: 'views',
   strict: true,
-  site: { url: process.env.SITE_URL || 'https://stacksjs.com' },
+  site: { url: siteUrl },
 
   // Where stx keeps everything it generates: the compiled-template cache, the
   // ts-css CSS cache, client-script bundles, the route manifest and route

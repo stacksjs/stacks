@@ -13,6 +13,7 @@ async function inBrowser(body: string, run: (cdp: any) => Promise<void>): Promis
   const root = await mkdtemp(join(tmpdir(), 'stacks-interactive-'))
   let server: ReturnType<typeof Bun.serve> | undefined
   let browser: Awaited<ReturnType<typeof launch>> | undefined
+
   try {
     const html = await processDirectives(`<!doctype html><html><body>${body}</body></html>`, {}, join(root, 'Page.stx'), { ...defaultConfig, root, componentsDir: components, cache: false }, new Set())
     server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) })
@@ -71,6 +72,6 @@ test.skipIf(!findChrome())('forum: post buttons tell the page which post, and so
 
 test('page builder sections can be chosen from the keyboard', async () => {
   const source = await readFile(join(components, 'Dashboard/Library/PageBuilderDashboard.stx'), 'utf8')
-  expect(source).toMatch(/<button type="button" data-outline-select/)
+  expect(source).toMatch(/<button\s+type="button"\s+data-outline-select/)
   expect(source).toMatch(/:data-canvas-block="block\.id"[\s\S]{0,300}tabindex="0"[\s\S]{0,300}@keydown="handleCanvasBlockKeydown\(block\.id, \$event\)"/)
 })

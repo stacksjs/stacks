@@ -35,6 +35,7 @@ describe('OAuth consent view', () => {
     // Asked for as a page: no action, so no `consent`. It must not throw on the
     // undeclared name, and must not print the form or its request handle.
     let html = ''
+
     try {
       html = String(await renderTemplate(VIEW, {}))
     }
@@ -42,6 +43,7 @@ describe('OAuth consent view', () => {
       // notFound() may surface as a thrown 404 signal from a bare render.
       expect(String((error as Error)?.message ?? error)).not.toContain('consent is not defined')
     }
+
     expect(html).not.toContain('name="request_id"')
     expect(html).not.toContain('wants to connect')
   })
@@ -62,8 +64,8 @@ describe('OAuth consent view', () => {
     const html = await render()
 
     expect(html).toContain('action="https://id.example.com/oauth/authorize"')
-    expect(html).toContain('name="_token" value="csrf-proof"')
-    expect(html).toContain(`name="request_id" value="${'r'.repeat(43)}"`)
+    expect(html).toMatch(/name="_token"\s+value="csrf-proof"/)
+    expect(html).toMatch(/name="request_id"\s+value="r{43}"/)
     expect(html).toMatch(/name="decision"\s+value="approve"/)
     expect(html).toMatch(/name="decision"\s+value="deny"/)
     for (const authority of ['redirect_uri', 'code_challenge', 'subject_id', 'workspace_id'])

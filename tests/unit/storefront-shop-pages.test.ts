@@ -43,6 +43,7 @@ beforeAll(async () => {
   const line = child.stdout.toString().split('\n').find(output => output.startsWith('RESULT'))
   if (!line)
     throw new Error(child.stderr.toString())
+
   const built = JSON.parse(line.slice('RESULT'.length)) as { sql: string[], cookie: string }
   cookie = `stacks_cart=${built.cookie}`
 
@@ -75,9 +76,11 @@ beforeAll(async () => {
     stderr: log,
   })
   const deadline = Date.now() + 60_000
+
   while (!await fetch(`${base}/products`).then(response => response.ok, () => false)) {
     if (server.exitCode !== null || Date.now() > deadline)
       throw new Error(`the view server did not answer:\n${(await log.text()).slice(-3000)}`)
+
     await Bun.sleep(200)
   }
 }, 90_000)
@@ -121,10 +124,10 @@ describe('the shop', () => {
     const bowl = await page('/products/stoneware-bowl')
     expect(bowl.status).toBe(200)
     expect(bowl.html).toContain('<title>Stoneware bowl</title>')
-    expect(bowl.html).toMatch(/name="description" content="Thrown by hand\. 100% clay\."/)
+    expect(bowl.html).toMatch(/name="description"\s+content="Thrown by hand\. 100% clay\."/)
     expect(text(main(bowl.html))).toContain('Stoneware bowl $19.99 Thrown by hand. 100% clay.')
-    expect(main(bowl.html)).toMatch(/<form action="\/api\/cart\/add" method="POST"/)
-    expect(main(bowl.html)).toMatch(/name="slug" value="stoneware-bowl"/)
+    expect(main(bowl.html)).toMatch(/<form\s+action="\/api\/cart\/add"\s+method="POST"/)
+    expect(main(bowl.html)).toMatch(/name="slug"\s+value="stoneware-bowl"/)
     expect(main(bowl.html)).toMatch(/name="quantity"[^>]*max="5"/)
 
     const cloth = await page('/products/linen-cloth')

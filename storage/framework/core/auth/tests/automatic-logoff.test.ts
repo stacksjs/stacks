@@ -14,6 +14,7 @@ import { join } from 'node:path'
  */
 test('automatic logoff follows the compliance profile', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'stacks-automatic-logoff-'))
+
   try {
     const database = join(directory, 'auth.sqlite')
     const config = join(directory, 'bunfig.toml')
@@ -23,6 +24,7 @@ test('automatic logoff follows the compliance profile', async () => {
       stdout: 'pipe', stderr: 'pipe',
     })
     const watchdog = setTimeout(() => child.kill(), 40_000)
+
     try {
       const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
       expect(code, `${stdout}\n${stderr}`).toBe(0)
@@ -49,5 +51,5 @@ test('the sign-in card shows why automatic logoff sent the visitor there', () =>
 
   const card = read('Login.stx')
   expect(card).toContain("const notice = useReactiveProp<string>('notice', '')")
-  expect(card).toMatch(/<div :if="notice\(\) && !error\(\)" role="status"[^>]*>[\s\S]*?\{\{ notice\(\) \}\}/)
+  expect(card).toMatch(/<div\s+:if="notice\(\) && !error\(\)"\s+role="status"[^>]*>[\s\S]*?\{\{ notice\(\) \}\}/)
 })

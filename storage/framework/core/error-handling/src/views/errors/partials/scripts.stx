@@ -1,1 +1,5 @@
-<script>{!! errorPageControls !!}</script>
+<script server>
+declare const errorPageControls: string
+</script>
+
+{!! errorPageControls !!}

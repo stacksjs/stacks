@@ -1,6 +1,9 @@
 import type { AppConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
+// The static build uses the deployment origin for its sitemap and robots file.
+export const siteUrl = process.env.SITE_URL || env.APP_URL
+
 /**
  * **Application Configuration**
  *

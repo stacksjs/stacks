@@ -33,7 +33,7 @@ export async function renderDevErrorPage(opts: {
   const renderTemplate = await getRenderTemplate()
 
   return renderTemplate(join(VIEWS_DIR, 'show.stx'), {
-    context: { ...viewModel, errorPageControls: `(${installErrorPageControls.toString()})()` },
+    context: { ...viewModel, errorPageControls: `<script>(${installErrorPageControls.toString()})()</script>` },
     layout: join(VIEWS_DIR, 'layout.stx'),
     injectCSS: true,
     templateOnly: true,

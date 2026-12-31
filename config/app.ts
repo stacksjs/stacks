@@ -1,6 +1,9 @@
 import type { AppConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
+// Canonical origin for static builds. APP_URL can point at the local dev server.
+export const siteUrl = process.env.SITE_URL || 'https://stacksjs.com'
+
 /**
  * **Application Configuration**
  *

@@ -36,6 +36,7 @@ const MESSAGE = 'Enter a valid email address.'
 function cartCookie(): string {
   const previous = process.env.APP_KEY
   process.env.APP_KEY = APP_KEY
+
   try {
     return `stacks_cart=${signedCart.sign('cart-token-refused')}`
   }
@@ -61,7 +62,7 @@ function readShipField(html: string, field: string): { value: string | null, inv
 
 /** The message a page shows for its whole form, before any field. */
 function readFormError(html: string): string | null {
-  return /<p\b[^>]*\brole="alert" class="mb-6[^"]*"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
+  return /<p\b[^>]*\brole="alert"\s+class="mb-6[^"]*"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
 }
 
 /** A form posted by a browser from one of this server's pages. */
@@ -97,7 +98,7 @@ function removed(path = '/cart'): string {
 
 /** The notice a page shows, or null when it shows none. */
 function readNotice(html: string): string | null {
-  return /<p role="status"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
+  return /<p\s+role="status"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
 }
 
 /** What the router seals when it refuses the contact step's form. */
@@ -211,6 +212,7 @@ for (const server of servers) {
         stdout: 'pipe',
         stderr: 'pipe',
       })
+
       for (const stream of [child.stdout, child.stderr] as ReadableStream<Uint8Array>[]) {
         void (async () => {
           const decoder = new TextDecoder()
@@ -220,11 +222,14 @@ for (const server of servers) {
       }
 
       const deadline = Date.now() + 170_000
+
       while (Date.now() < deadline) {
         if (child.exitCode !== null)
           throw new Error(`${server.name} exited with ${child.exitCode}:\n${output.slice(-4000)}`)
+
         try {
           const response = await fetch(`${base}/checkout/contact`, { headers: { cookie: cartCookie() } })
+
           if (response.status === 200) {
             await response.text()
             return
@@ -233,6 +238,7 @@ for (const server of servers) {
         catch {}
         await Bun.sleep(250)
       }
+
       throw new Error(`${server.name} did not render /checkout/contact in time:\n${output.slice(-4000)}`)
     }, 180_000)
 
@@ -241,6 +247,7 @@ for (const server of servers) {
         child.kill()
         await child.exited
       }
+
       rmSync(dir, { recursive: true, force: true })
     })
 

@@ -65,11 +65,11 @@ describe('the default sign-in and register pages', () => {
   it('hand it to each other', async () => {
     const login = await defaults('resources/components/Dashboard/Auth/Login.stx')
     expect(login).toContain('withAuthReturn(localizeAuthHref(\'/register\', ssrLocalePrefix), requestedAuthReturn(useRoute().query))')
-    expect(login).toContain('href="{{ ssrRegisterHref }}" :href="signUpHref()"')
+    expect(login).toMatch(/href="\{\{ ssrRegisterHref \}\}"\s+:href="signUpHref\(\)"/)
 
     const register = await defaults('resources/components/Dashboard/Auth/Register.stx')
     expect(register).toContain('withAuthReturn(localizeAuthHref(\'/login\', ssrLocalePrefix), requestedAuthReturn(useRoute().query))')
-    expect(register).toContain('href="{{ ssrLoginHref }}" :href="signInHref()"')
+    expect(register).toMatch(/href="\{\{ ssrLoginHref \}\}"\s+:href="signInHref\(\)"/)
   })
 
   it('agree with the social callback about what a return may be', async () => {

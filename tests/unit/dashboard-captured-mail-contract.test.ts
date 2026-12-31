@@ -28,7 +28,7 @@ describe('dashboard captured mail contract', () => {
     expect(view).not.toContain('<script client>')
     expect(dashboard).toContain('<CapturedMailList')
     expect(dashboard).toContain('<CapturedMailDetail')
-    expect(dashboard).toContain('<Button variant="secondary"')
+    expect(dashboard).toMatch(/<Button\s+variant="secondary"/)
     expect(dashboard).not.toMatch(/\b(?:document|window)\./)
     expect(list).toContain("useReactiveProp<CapturedMailSummary[]>('messages', [])")
     expect(list).toContain("emit('select', message)")

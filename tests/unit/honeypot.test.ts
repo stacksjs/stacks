@@ -61,12 +61,14 @@ describe('the honeypot middleware', () => {
   test('reads a request that only has get()', async () => {
     const body: Record<string, unknown> = { _hp: 'filled' }
     let status = 200
+
     try {
       await Honeypot.handle({ get: (key: string) => body[key] } as never)
     }
     catch (error) {
       status = Number((error as { status?: number, statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode)
     }
+
     expect(status).toBe(422)
   })
 })
@@ -136,7 +138,7 @@ describe('where the honeypot is wired', () => {
 
   test('the sign-up form has the hidden input and sends its fields', () => {
     const form = read('storage/framework/defaults/resources/components/Dashboard/Auth/Register.stx')
-    expect(form).toMatch(/<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" @input="honeypot\.set\(\$event\.target\.value\)">/)
+    expect(form).toMatch(/<input\s+type="text"\s+name="website"\s+tabindex="-1"\s+autocomplete="off"\s+aria-hidden="true"\s+class="hidden"\s+@input="honeypot\.set\(\$event\.target\.value\)"\s*>/)
     expect(form).toContain('...honeypot.fields()')
   })
 })
