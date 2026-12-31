@@ -68,12 +68,16 @@ syntax alone does not establish support.
 - The generated utility sheet (`<link data-crosswind>`) injects LAST after linked stylesheets, so single-class utilities silently beat equal-specificity custom CSS (for example `.flex` beats `[hidden]`). Raise specificity or use `[hidden] { display: none !important; }`, and avoid custom class names that collide with utility names (such as `.invert`, which applies `filter: invert(100%)`).
 - Never ship a `<select>` with the browser's arrow: it sits hard against the
   border, and Safari and Chrome ignore `padding-right` for it. Check that
-  `config/css.ts` has `preflights: [selectPreflight]` (exported by
-  `@stacksjs/ts-css/engine` 0.3.34 and up, on in new projects); it draws one
-  evenly spaced caret in the text's color on every plain select and survives
-  an app's own `background:` and `padding:` shorthands. Do not hand-roll a
-  chevron per project. `form-select` brings the same caret with a full field
-  style; `appearance-none` opts out for a select that draws its own.
+  `config/css.ts` has `preflights: [selectPreflight, interactionPreflight]`
+  (`selectPreflight` from `@stacksjs/ts-css/engine` 0.3.34+ draws one evenly
+  spaced caret in the text's color on every plain select; `interactionPreflight`
+  and `INTERACTION_SHORTCUTS` from `@stacksjs/defaults/styles/interaction`
+  provide the zero-specificity `150ms ease-in-out` baseline, `--t-interactive`
+  token on `html`, `:focus-visible` ring, disabled guard, reduced-motion-safe
+  arrow nudge, and `link-underline` / `link-quiet` / `link-fade` shortcuts). Do
+  not copy-paste a per-app `resources/data/interaction-css.ts` or hand-roll a
+  select chevron. `form-select` brings the same caret with a full field style;
+  `appearance-none` opts out for a select that draws its own.
 - A fade on a sideways-scrolling row marks hidden content, so fade only the
   side that has more: none on the left at the start, none on the right at the
   end. A color dot never stands alone: put the word it stands for beside it,

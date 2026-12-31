@@ -1,4 +1,5 @@
 import type { CssOptions } from '@stacksjs/ts-css/engine'
+import { INTERACTION_SHORTCUTS, interactionPreflight } from '@stacksjs/defaults/styles/interaction'
 import { selectPreflight } from '@stacksjs/ts-css/engine'
 
 /**
@@ -30,11 +31,19 @@ export default {
    * for.
    */
   /*
-   * One caret for every plain `<select>`. The browser's own sits hard against
-   * the border and ignores padding, which each app then found out for itself.
-   * `appearance-none` or `appearance-auto` on a select opts it out.
+   * Shared link shortcuts (`link-underline`, `link-quiet`, `link-fade`) from
+   * `@stacksjs/defaults/styles/interaction`. Registered as shortcuts rather
+   * than preflight rules so unlayered utilities outrank scoped marketing CSS.
    */
-  preflights: [selectPreflight],
+  shortcuts: {
+    ...INTERACTION_SHORTCUTS,
+  },
+  /*
+   * One caret for every plain `<select>` plus the zero-specificity 150ms
+   * interaction preflight (`--t-interactive`, focus-visible ring, disabled
+   * guards, and reduced-motion-safe arrow nudge).
+   */
+  preflights: [selectPreflight, interactionPreflight],
   minify: false,
 
   /*

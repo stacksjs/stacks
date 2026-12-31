@@ -39,6 +39,8 @@
     "./resources/plugins/preloader": "./resources/plugins/preloader.ts",
     "./functions/*.ts": "./functions/*.ts",
     "./functions/*": "./functions/*.ts",
+    "./styles/interaction.ts": "./styles/interaction.ts",
+    "./styles/interaction": "./styles/interaction.ts",
     "./types/*.ts": "./types/*.ts",
     "./types/*": "./types/*.ts",
     "./package.json": "./package.json",

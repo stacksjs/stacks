@@ -108,6 +108,8 @@
       "@stacksjs/defaults/functions/*.ts": ["./defaults/functions/*.ts"],
       "@stacksjs/defaults/package.json": ["./core/defaults/package.json"],
       "@stacksjs/defaults/resources/plugins/preloader": ["./defaults/resources/plugins/preloader.ts"],
+      "@stacksjs/defaults/styles/interaction": ["./defaults/styles/interaction.ts"],
+      "@stacksjs/defaults/styles/interaction.ts": ["./defaults/styles/interaction.ts"],
       "@stacksjs/defaults/types/*": ["./defaults/types/*.ts"],
       "@stacksjs/defaults/types/*.ts": ["./defaults/types/*.ts"],
       "@stacksjs/deploy": ["./core/deploy/index.ts"],
