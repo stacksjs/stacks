@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.51...v0.76.52)
+
+## ✨ Features
+
+- **core**: add Job indexes and origin, SQL, Stripe, and push helpers ([9ded365](https://github.com/stacksjs/stacks/commit/9ded365)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **core**: harden auto-CRUD, scheduler, webhooks, zip, push, throttle ([61e5d9d](https://github.com/stacksjs/stacks/commit/61e5d9d)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: harden magic-link, OAuth revoke, 2FA, leases, and Connect ([c7a9381](https://github.com/stacksjs/stacks/commit/c7a9381)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.50...v0.76.51)
 
 ## ✨ Features
