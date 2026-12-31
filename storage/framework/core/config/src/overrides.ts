@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { projectPath } from '@stacksjs/path/project'
-import { defaults } from './defaults'
+import { defaults, deriveProjectDefaults } from './defaults'
 import type { BundledConfig, ConfigSource } from './sources'
 import { plainEnv } from './plain-env'
 import type { ConfigValidationIssue } from './validators'
@@ -62,6 +62,24 @@ const READY_KEY = OVERRIDES_READY_KEY
  * APP_NAME / APP_ENV win where set - without depending on any of that.
  */
 export function defaultsForOverrides(): StacksConfig {
+  const derived = deriveProjectDefaults({
+    packageName: defaults.app?.name,
+    env: key => plainEnv(key) || undefined,
+  })
+  const envAppEnv = plainEnv('APP_ENV')?.trim() || 'production'
+  const rawDebug = plainEnv('DEBUG')?.trim()
+  const envDebug = envAppEnv === 'production'
+    ? false
+    : rawDebug !== undefined
+      ? rawDebug.toLowerCase() === 'true'
+      : defaults.app?.debug ?? true
+  const hasEmailEnvInference = Boolean(
+    plainEnv('MAIL_FROM_NAME')?.trim()
+    || plainEnv('MAIL_FROM_ADDRESS')?.trim()
+    || plainEnv('APP_NAME')?.trim()
+    || derived.emailFromAddress !== defaults.email?.from?.address,
+  )
+
   return {
     ai: {},
     analytics: {},
@@ -82,7 +100,13 @@ export function defaultsForOverrides(): StacksConfig {
     app: {
       ...defaults.app,
       name: plainEnv('APP_NAME') || defaults.app?.name || 'Stacks',
-      env: plainEnv('APP_ENV') || 'production',
+      env: envAppEnv,
+      url: plainEnv('APP_URL') || defaults.app?.url || 'stacks.localhost',
+      debug: envDebug,
+      key: plainEnv('APP_KEY') || defaults.app?.key || '',
+      maintenanceMode: plainEnv('APP_MAINTENANCE') === 'true' || defaults.app?.maintenanceMode || false,
+      comingSoonMode: plainEnv('APP_COMING_SOON') === 'true' || defaults.app?.comingSoonMode || false,
+      comingSoonSecret: plainEnv('APP_COMING_SOON_SECRET') || defaults.app?.comingSoonSecret || '',
     },
     auth: {},
     cache: {},
@@ -96,7 +120,14 @@ export function defaultsForOverrides(): StacksConfig {
     debugbar: {},
     dns: {},
     realtime: {},
-    email: {},
+    email: hasEmailEnvInference
+      ? {
+          from: {
+            name: derived.emailFromName,
+            address: derived.emailFromAddress,
+          },
+        }
+      : {},
     errors: {},
     featureFlags: {},
     malware: {},

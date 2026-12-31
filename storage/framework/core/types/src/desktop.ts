@@ -27,6 +27,24 @@ import type { MobilePrivacyManifest } from './mobile'
  * scaffolds that).
  */
 export interface DesktopConfig {
+  /** Shared display name inherited by `macos` and `webview` when omitted. Inferred from `APP_NAME` or `package.json`. */
+  appName?: string
+  /** Shared reverse-DNS identifier (for example `org.example.app`) inherited by `macos.bundleId` and `webview.appId`. */
+  bundleId?: string
+  /** Shared Apple Developer team ID inherited by `macos.teamId` and `webview.appStore.teamId` (falls back to `APPLE_TEAM_ID`). */
+  teamId?: string
+  /** Shared marketing version inherited by `macos.version` and `webview.version` (falls back to `package.json`). */
+  version?: string
+  /** Shared hosted site URL or homepage inherited by `macos.url`, `webview.homepage`, and inferred `updates.feedUrl`. */
+  url?: string
+  /** Shared 1024px app icon path inherited by `macos.icon` and `webview.icon` (probed from conventional paths when omitted). */
+  icon?: string
+  /** Shared custom URL schemes inherited by `macos.urlSchemes` and `webview.urlSchemes`. */
+  urlSchemes?: string[]
+  /** Shared Ed25519 in-app updater settings inherited by `macos.updates` and `webview.updates`. */
+  updates?: DesktopUpdatesConfig
+  /** Shared Apple privacy manifest inherited by `macos.privacy`. */
+  privacy?: MobilePrivacyManifest
   macos?: MacosDesktopConfig
   /** Package a local app with the conventional app/Desktop/launcher.ts entry. */
   launcher?: DesktopLauncherConfig
@@ -244,8 +262,10 @@ export interface DesktopUpdatesConfig {
   /**
    * Where the app asks for updates. `/{platform}/{arch}` is appended, so
    * `https://example.com/api/updates` is asked as `.../api/updates/darwin/arm64`.
+   * When omitted on a config that declares `url` or `homepage`, inferred as
+   * `<origin>/api/updates`.
    */
-  feedUrl: string
+  feedUrl?: string
   /**
    * The Ed25519 public keys the app trusts, by key id (`buddy
    * desktop:update:keypair` prints one). Compiled into the app; the private
@@ -274,14 +294,15 @@ export interface DesktopUpdatesConfig {
 export type WebviewUpdatesConfig = DesktopUpdatesConfig
 
 export interface WebviewDesktopConfig {
-  /** The name people see: the window, the bundle, the installer. */
-  appName: string
+  /** The name people see: the window, the bundle, the installer. Inherited from `DesktopConfig.appName` or inferred from `APP_NAME` / `package.json`. */
+  appName?: string
   /**
    * Reverse-DNS identity (`org.example.app`): the bundle identifier on macOS,
    * the desktop file and package id on Linux, and what makes a second launch
-   * find the first on every platform.
+   * find the first on every platform. Inherited from `DesktopConfig.bundleId`
+   * or inferred from `homepage` / `url` / `package.json`.
    */
-  appId: string
+  appId?: string
   /** Defaults to the project's package.json version. */
   version?: string
   /**
@@ -464,10 +485,10 @@ export interface MacosWindowConfig {
 }
 
 export interface MacosDesktopConfig {
-  /** The name people see: the bundle, the menu bar, the window title. */
-  appName: string
-  /** Reverse-DNS bundle identifier, e.g. `com.example.library`. */
-  bundleId: string
+  /** The name people see: the bundle, the menu bar, the window title. Inherited from `DesktopConfig.appName` or inferred from `APP_NAME` / `package.json`. */
+  appName?: string
+  /** Reverse-DNS bundle identifier, e.g. `com.example.library`. Inherited from `DesktopConfig.bundleId` or inferred from `url` / `package.json`. */
+  bundleId?: string
   /** The Apple Developer team (10 characters); not a secret. Needed to sign for the Mac App Store. */
   teamId?: string
   /** Marketing version. Defaults to the project's package.json version. */
@@ -504,8 +525,9 @@ export interface MacosDesktopConfig {
    * - a screen-to-file map (`{ Main: 'resources/native/Main.stx' }`)
    * - or a route-to-screen map (`{ '/': 'Main', '/places/:slug': 'Place' }`), which
    *   populates both the compiled screens and `routes` automatically.
+   * When omitted in a project directory, `.stx` files in `nativeScreensDir` are discovered automatically.
    */
-  nativeScreens: string[] | Record<string, string>
+  nativeScreens?: string[] | Record<string, string>
   /** Optional URL path-to-screen map for in-window macOS navigation (e.g. `{ '/places/:slug': 'Place' }`). */
   routes?: Record<string, string>
   /** Where named screens live. Default `resources/native`. */

@@ -23,32 +23,85 @@ export const FRAMEWORK_DEFAULTS = {
   fallbackDomain: 'stacks.localhost',
 } as const
 
+export interface DerivedProjectDefaults {
+  name: string
+  slug: string
+  url: string
+  env: string
+  debug: boolean
+  emailFromName: string
+  emailFromAddress: string
+}
+
+function extractPublicHostname(rawUrl: string | undefined): string | null {
+  const trimmed = rawUrl?.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || /^\d+(?:\.\d+){3}$/.test(host))
+      return null
+    return host.includes('.') ? host : null
+  }
+  catch {
+    return null
+  }
+}
+
 /**
- * Derive sane app defaults (name, url) from the project's package.json so
- * a fresh project gets `Drivly` / `drivly.localhost` instead of the
- * generic `Stacks` / `stacks.localhost` placeholders.
+ * Derive sane app and email defaults from `package.json` and environment
+ * variables so a fresh project gets its real display name, domain, safe
+ * production debug flag, and `no-reply@<domain>` sender without boilerplate.
  *
- * Falls back to "Stacks"/"stacks.localhost" when package.json is absent
- * or unreadable — `.env` and `config/app.ts` always win over both.
+ * Explicit `.env` values and `config/*.ts` files always win over derived values.
  */
-function deriveAppDefaults(): { name: string, url: string } {
+export function deriveProjectDefaults(options: {
+  packageName?: string
+  env?: (key: string) => string | undefined
+} = {}): DerivedProjectDefaults {
+  const readEnv = options.env ?? (key => plainEnv(key) || undefined)
+  const rawPkg = (options.packageName ?? '').trim()
+  const slug = rawPkg
+    ? rawPkg.replace(/^@[^/]+\//, '').toLowerCase()
+    : 'stacks'
+  const pkgDisplayName = rawPkg
+    ? slug.replace(/[-_]+/g, ' ').replace(/(^|\s)\w/g, c => c.toUpperCase())
+    : 'Stacks'
+  const envName = readEnv('APP_NAME')?.trim()
+  const name = envName || pkgDisplayName
+  const appEnv = readEnv('APP_ENV')?.trim() || 'local'
+  const url = readEnv('APP_URL')?.trim() || `${slug}.localhost`
+  const rawDebug = readEnv('DEBUG')?.trim()
+  // Never leave debug enabled in production even if DEBUG=true leaks into env.
+  const debug = appEnv === 'production'
+    ? false
+    : rawDebug !== undefined
+      ? rawDebug.toLowerCase() === 'true'
+      : true
+  const emailFromName = readEnv('MAIL_FROM_NAME')?.trim() || name
+  const publicHost = extractPublicHostname(url)
+  const emailFromAddress = readEnv('MAIL_FROM_ADDRESS')?.trim()
+    || (publicHost ? `no-reply@${publicHost}` : FRAMEWORK_DEFAULTS.noReplyEmail)
+
+  return { name, slug, url, env: appEnv, debug, emailFromName, emailFromAddress }
+}
+
+function readPackageName(): string | undefined {
   try {
     const pkgPath = projectPath('package.json')
     // eslint-disable-next-line ts/no-require-imports
     const pkg = require(pkgPath) as { name?: string }
-    const raw = (pkg.name ?? '').trim()
-    if (!raw) return { name: 'Stacks', url: 'stacks.localhost' }
-    // Strip @scope/, replace separators, capitalise.
-    const slug = raw.replace(/^@[^/]+\//, '').toLowerCase()
-    const name = slug.replace(/[-_]+/g, ' ').replace(/(^|\s)\w/g, c => c.toUpperCase())
-    return { name, url: `${slug}.localhost` }
+    return pkg.name
   }
   catch {
-    return { name: 'Stacks', url: 'stacks.localhost' }
+    return undefined
   }
 }
 
-const appDefaults = deriveAppDefaults()
+const appDefaults = deriveProjectDefaults({
+  packageName: readPackageName(),
+  env: () => undefined,
+})
 
 export const defaults: StacksOptions = {
   cms: { enabled: false },
@@ -170,9 +223,9 @@ export const defaults: StacksOptions = {
   app: {
     name: appDefaults.name,
     description: 'A Stacks application.',
-    env: 'local',
+    env: appDefaults.env,
     url: appDefaults.url,
-    debug: true,
+    debug: appDefaults.debug,
     key: '',
     timezone: FRAMEWORK_DEFAULTS.timezone,
     locale: 'en',
@@ -397,8 +450,8 @@ export const defaults: StacksOptions = {
 
   email: {
     from: {
-      name: 'Stacks',
-      address: FRAMEWORK_DEFAULTS.noReplyEmail,
+      name: appDefaults.emailFromName,
+      address: appDefaults.emailFromAddress,
     },
 
     mailboxes: [],

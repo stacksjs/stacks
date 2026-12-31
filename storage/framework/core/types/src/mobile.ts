@@ -277,8 +277,10 @@ export interface IosMobileConfig {
   /** Build-owned App Intents and home-screen actions, routed into the app. */
   appShortcuts?: Array<{ id: string, title: string, subtitle?: string, symbol: string, url: string, phrases: string[] }>
   nativeFonts?: NativeFontsConfig
-  appName: string
-  bundleId: string
+  /** Display name inherited from `MobileConfig.appName` or inferred from `APP_NAME` / `package.json`. */
+  appName?: string
+  /** Reverse-DNS bundle ID inherited from `MobileConfig.bundleId`, `IOS_BUNDLE_ID`, or inferred from `url` / `package.json`. */
+  bundleId?: string
   version?: string
   buildNumber?: string
   /**
@@ -537,8 +539,10 @@ export interface AndroidMobileConfig {
     strokeWidth?: number
   }
   nativeFonts?: NativeFontsConfig
-  appName: string
-  packageName: string
+  /** Display name inherited from `MobileConfig.appName` or inferred from `APP_NAME` / `package.json`. */
+  appName?: string
+  /** Reverse-DNS package name inherited from `MobileConfig.bundleId`, `ANDROID_PACKAGE_NAME`, or inferred from `url` / `package.json`. */
+  packageName?: string
   version?: string
   versionCode?: number
   minSdk?: number
@@ -805,6 +809,62 @@ export interface TvosMobileConfig {
 }
 
 export interface MobileConfig {
+  /** Shared display name inherited by `ios`, `android`, and `tvos` when omitted. Inferred from `APP_NAME` or `package.json`. */
+  appName?: string
+  /** Shared reverse-DNS identifier inherited by `ios.bundleId`, `android.packageName`, and `tvos.bundleId`. */
+  bundleId?: string
+  /** Shared marketing version inherited by `ios.version` and `android.version` (falls back to `package.json`). */
+  version?: string
+  /** Shared build number inherited by `ios.buildNumber` (string) and `android.versionCode` (integer). */
+  buildNumber?: string | number
+  /** Shared Apple Developer team ID inherited by `ios.teamId` and `tvos.teamId` (falls back to `APPLE_TEAM_ID`). */
+  teamId?: string
+  /** Shared hosted site / API URL inherited by `ios.url` and `android.url` (falls back to `MOBILE_URL` or `APP_URL`). */
+  url?: string
+  /** Shared renderer mode (`'web'` or `'native'`) inherited by `ios.renderer` and `android.renderer`. */
+  renderer?: 'web' | 'native'
+  /** Shared route-to-screen map inherited by `ios.nativeScreens` and `android.nativeScreens`. */
+  nativeScreens?: Record<string, string>
+  /** Shared native screens directory inherited by `ios` and `android` (auto-probes `resources/native/mobile`, then `resources/native`). */
+  nativeScreensDir?: string
+  /** Shared route parameter constraints inherited by `ios` and `android`. */
+  nativeScreenConstraints?: NativeRouteConstraints
+  /** Shared app-lifecycle native script path inherited by `ios` and `android`. */
+  nativeApp?: string
+  /** Shared localized native messages config inherited by `ios` and `android`. */
+  nativeMessages?: NativeMessagesConfig
+  /** Shared custom native font declarations inherited by `ios` and `android`. */
+  nativeFonts?: NativeFontsConfig
+  /** Shared native tab bar items inherited by `ios.tabs` and `android.tabs`. */
+  tabs?: Array<{ id: string, title: string, symbol?: string }>
+  /** Shared appearance mode (`'light'`, `'dark'`, `'system'`) inherited by `ios` and `android`. */
+  appearance?: 'light' | 'dark' | 'system'
+  /** Shared dark mode flag inherited by `ios` and `android`. */
+  darkMode?: boolean
+  /** Shared light background hex color inherited by `ios` and `android`. */
+  backgroundColor?: string
+  /** Shared dark background hex color inherited by `ios` and `android`. */
+  backgroundColorDark?: string
+  /** Shared native chrome accent tint (`#RRGGBB`) inherited by `ios` and `android`. */
+  tintColor?: string
+  /** Shared native chrome font family stack inherited by `ios` and `android`. */
+  fontFamily?: string
+  /** Shared native navigation heading font family stack inherited by `ios` and `android`. */
+  headingFontFamily?: string
+  /** Shared app icon path inherited by `ios.appIcon` and `android.appIcon` (probed from conventional paths when omitted). */
+  appIcon?: string
+  /** Shared launch splash config inherited by `ios.splash` and `android.splash`. */
+  splash?: MobileSplashConfig | false
+  /** Shared custom URI schemes inherited by `ios.urlSchemes` and `android.urlSchemes`. */
+  urlSchemes?: string[]
+  /** Shared trusted origins inherited by `ios.trustedOrigins` and `android.trustedOrigins`. */
+  trustedOrigins?: string[]
+  /** Shared capabilities merged underneath platform-specific `capabilities`. */
+  capabilities?: MobileCapabilities
+  /** Shared Apple privacy manifest inherited by `ios.privacy`. */
+  privacy?: MobilePrivacyManifest
+  /** Shared supported orientations inherited by `ios.orientations`. */
+  orientations?: MobileOrientation[]
   ios?: IosMobileConfig
   android?: AndroidMobileConfig
   tvos?: TvosMobileConfig
