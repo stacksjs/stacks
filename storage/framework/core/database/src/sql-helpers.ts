@@ -217,6 +217,7 @@ export function parseSqlDateTime(value: unknown): Date | null {
     .replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T')
     .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s+([+-]\d{2}(?::?\d{2})?)$/i, '$1$2')
     .replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/i, '$1$2:00')
+
   // Text that is not a SQL or ISO date-time, such as what `String(date)`
   // gives (`Sun Dec 20 2026 06:46:24 GMT-0800 (...)`), names its own zone:
   // a `Z` appended to it read the local clock time as UTC.
@@ -224,6 +225,7 @@ export function parseSqlDateTime(value: unknown): Date | null {
     const parsed = new Date(trimmed)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   }
+
   // No `Z` and no `±HH:MM` / `±HHMM` offset means the value is UTC by
   // convention, so say so explicitly rather than letting JS assume local.
   if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized))
@@ -479,4 +481,42 @@ export function rowText(value: unknown): string {
 export function rowNum(value: unknown): number {
   const n = Number(value ?? 0)
   return Number.isFinite(n) ? n : 0
+}
+
+/**
+ * Normalize a SQL timestamp or Date value from Postgres, MySQL, or SQLite into
+ * a canonical UTC ISO-8601 string (`YYYY-MM-DDTHH:mm:ss.sssZ`), or `null` when
+ * empty or unparseable.
+ */
+export function toSqlIso(value: unknown, options: { allowDateOnly?: boolean } = {}): string | null {
+  if (value === null || value === undefined || value === '')
+    return null
+
+  if (value instanceof Date) {
+    const ms = value.getTime()
+    return Number.isFinite(ms) ? value.toISOString() : null
+  }
+
+  const raw = String(value).trim()
+  if (!raw)
+    return null
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    if (!options.allowDateOnly) return null
+
+    const d = new Date(`${raw}T00:00:00.000Z`)
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null
+  }
+
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(raw) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+    ? `${raw.replace(' ', 'T')}Z`
+    : raw
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
+}
+
+/** Convert a SQL timestamp or Date value to UTC epoch milliseconds, or `null`. */
+export function toSqlEpochMs(value: unknown, options: { allowDateOnly?: boolean } = {}): number | null {
+  const iso = toSqlIso(value, options)
+  return iso ? Date.parse(iso) : null
 }

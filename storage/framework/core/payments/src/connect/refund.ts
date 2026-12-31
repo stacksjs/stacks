@@ -121,6 +121,23 @@ export function connectRefundParams(source: RefundSource, options: ConnectRefund
 }
 
 /**
+ * True when a Stripe error is a definitive non-retryable rejection (bad request,
+ * card error, permission/auth refusal) rather than a transient network/5xx error.
+ */
+export function isDefinitiveStripeError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+
+  const rec = error as Record<string, unknown>
+  if (typeof rec.definitive === 'boolean') return rec.definitive
+
+  const type = String(rec.type ?? '')
+  return type === 'StripeInvalidRequestError'
+    || type === 'StripeCardError'
+    || type === 'StripePermissionError'
+    || type === 'StripeAuthenticationError'
+}
+
+/**
  * Refund a PaymentIntent (`pi_...`) or Charge (`ch_...`, `py_...`), reversing
  * the merchant's transfer and the platform's fee when it was a destination
  * charge. Retrieves the object first (one extra read) to find out.

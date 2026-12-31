@@ -9,6 +9,10 @@ const definition = {
   primaryKey: 'id',
   autoIncrement: true,
 
+  indexes: [
+    { name: 'failed_jobs_queue_created_idx', columns: ['queue', 'created_at'] },
+  ],
+
   traits: {
     useUuid: true,
     useTimestamps: true,
@@ -82,6 +86,7 @@ const definition = {
 
     failed_at: {
       fillable: true,
+      type: 'timestamp',
       validation: {
         rule: schema.timestamp() as TimestampValidatorType,
       },

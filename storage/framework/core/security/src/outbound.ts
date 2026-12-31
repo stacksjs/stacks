@@ -162,6 +162,47 @@ export function isPrivateAddress(address: string): boolean {
 
 const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.localdomain', '.arpa']
 
+/** True when `host` is a loopback hostname (`localhost`, `127.0.0.1`, `::1`, or `*.localhost`). */
+export function isLoopbackHostname(host: string): boolean {
+  const normalized = host.trim().replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
+  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1' || normalized.endsWith('.localhost')
+}
+
+export interface SafeOriginOptions {
+  /** Allow `http://` only for loopback hosts (`localhost`, `127.0.0.1`, `::1`). Defaults to `false`. */
+  allowLoopbackHttp?: boolean
+  /** Reject URLs with non-empty path, query, or hash (require pure origin). Defaults to `false`. */
+  requireRootPath?: boolean
+}
+
+/**
+ * Parse and validate an origin URL (`https://`, or loopback `http://` when
+ * `allowLoopbackHttp` is true) without credentials. Returns `null` if invalid.
+ */
+export function parseSafeOrigin(raw: string, options: SafeOriginOptions = {}): URL | null {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed) return null
+
+  let parsed: URL
+
+  try {
+    parsed = new URL(trimmed)
+  }
+  catch {
+    return null
+  }
+
+  if (parsed.username || parsed.password) return null
+
+  const isHttps = parsed.protocol === 'https:'
+  const isLoopbackHttp = Boolean(options.allowLoopbackHttp) && parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname)
+  if (!isHttps && !isLoopbackHttp) return null
+  if (options.requireRootPath && ((parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash))
+    return null
+
+  return parsed
+}
+
 /**
  * What is wrong with an outbound URL before any lookup: not a URL, a scheme
  * other than https (and http when allowed), a username or password in it, or

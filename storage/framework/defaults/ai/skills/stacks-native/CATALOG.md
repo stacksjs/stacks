@@ -688,9 +688,9 @@ payments modules: payment-intent, payment, reversals, subscription-state, termin
 ## @stacksjs/push
 
 push skill: `stacks-push`
-push exports: apns, apnsPoolSize, buildVapidHeaders, closeApnsPool, configureAPNS, configureApnsPool, configureExpo, configureFCM, configureWebPush
-push exports: craftActivityState, encryptPayload, expo, fcm, generateVapidKeys, isDeadPushToken, isUnregisteredApplePush, resetWebPushConfiguration
-push exports: resolvePushType, send, sendLiveActivity, sendWebPush
+push exports: apns, apnsPoolSize, buildVapidHeaders, classifyPushFailure, closeApnsPool, configureAPNS, configureApnsPool, configureExpo, configureFCM
+push exports: configureWebPush, craftActivityState, encryptPayload, expo, fcm, generateVapidKeys, isDeadPushToken, isUnregisteredApplePush
+push exports: resetWebPushConfiguration, resolvePushType, send, sendLiveActivity, sendWebPush
 push modules: app-config, drivers/apns, drivers/expo, drivers/fcm, drivers/index, drivers/web-push
 
 ## @stacksjs/query-builder

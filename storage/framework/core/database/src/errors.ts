@@ -61,6 +61,11 @@ export function normalizeDatabaseError(error: unknown): NormalizedDatabaseError 
   return new NormalizedDatabaseError('UNKNOWN', message, error)
 }
 
+/** Convenience predicate over {@link normalizeDatabaseError} for portable error-code checks. */
+export function isDatabaseError(error: unknown, code: NormalizedDatabaseErrorCode): boolean {
+  return normalizeDatabaseError(error).code === code
+}
+
 export interface DatabaseRetryOptions {
   maxAttempts?: number
   baseDelayMs?: number

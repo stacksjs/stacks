@@ -545,4 +545,77 @@ export type {
   APNSPushType,
   CraftActivityState,
 } from './drivers/apns'
+export type PushFailureKind =
+  | 'dead_token'
+  | 'credential_refused'
+  | 'topic_mismatch'
+  | 'payload_invalid'
+  | 'rate_limited'
+  | 'transient'
+
+export interface PushFailureClassification {
+  kind: PushFailureKind
+  retryable: boolean
+  reason?: string
+}
+
+/**
+ * Classify a push provider delivery failure into a portable failure kind so
+ * callers can delete dead tokens, alert on credential/topic misconfigurations,
+ * and retry only transient or rate-limited failures.
+ */
+export function classifyPushFailure(driver: PushDriver, result: unknown): PushFailureClassification {
+  const rec = (result && typeof result === 'object' ? result : {}) as Record<string, unknown>
+  const status = typeof rec.status === 'number' ? rec.status : (typeof rec.statusCode === 'number' ? rec.statusCode : undefined)
+  const reason = String(rec.reason ?? rec.error ?? rec.code ?? rec.message ?? '').trim()
+  const lower = reason.toLowerCase()
+
+  if (rec.expired === true || status === 410 || (driver === 'web-push' && status === 404))
+    return { kind: 'dead_token', retryable: false, reason: reason || 'expired' }
+
+  if (driver === 'apns') {
+    if (reason === 'Unregistered' || reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic') {
+      if (reason === 'DeviceTokenNotForTopic') return { kind: 'topic_mismatch', retryable: false, reason }
+
+      return { kind: 'dead_token', retryable: false, reason }
+    }
+
+    if (reason === 'TopicDisallowed') return { kind: 'topic_mismatch', retryable: false, reason }
+    if (status === 403 || reason === 'InvalidProviderToken' || reason === 'ExpiredProviderToken' || reason === 'BadCertificate' || reason === 'BadCertificateEnvironment')
+      return { kind: 'credential_refused', retryable: false, reason: reason || 'apns_auth' }
+    if (reason === 'PayloadTooLarge' || reason === 'PayloadEmpty' || reason === 'BadCollapseId' || reason === 'BadMessageId')
+      return { kind: 'payload_invalid', retryable: false, reason }
+  }
+
+  if (driver === 'fcm') {
+    if (lower.includes('unregistered') || lower.includes('notregistered') || lower.includes('invalidregistration'))
+      return { kind: 'dead_token', retryable: false, reason }
+    if (lower.includes('sender_id_mismatch') || lower.includes('mismatchedcredential'))
+      return { kind: 'topic_mismatch', retryable: false, reason }
+    if (status === 401 || status === 403 || lower.includes('third_party_auth_error') || lower.includes('unauthenticated'))
+      return { kind: 'credential_refused', retryable: false, reason: reason || 'fcm_auth' }
+    if (status === 400 || lower.includes('invalid_argument'))
+      return { kind: 'payload_invalid', retryable: false, reason }
+  }
+
+  if (driver === 'expo') {
+    if (lower.includes('devicenotregistered'))
+      return { kind: 'dead_token', retryable: false, reason }
+    if (lower.includes('invalidcredentials'))
+      return { kind: 'credential_refused', retryable: false, reason }
+    if (lower.includes('messagetoolarge'))
+      return { kind: 'payload_invalid', retryable: false, reason }
+    if (lower.includes('messagerateexceeded'))
+      return { kind: 'rate_limited', retryable: true, reason }
+  }
+
+  if (status === 429 || lower.includes('toomanyrequests') || lower.includes('rate_limit') || lower.includes('quota_exceeded'))
+    return { kind: 'rate_limited', retryable: true, reason: reason || 'rate_limited' }
+
+  if (status === 401 || status === 403)
+    return { kind: 'credential_refused', retryable: false, reason: reason || `http_${status}` }
+
+  return { kind: 'transient', retryable: true, reason: reason || undefined }
+}
+
 export { apns, expo, fcm }
