@@ -184,6 +184,37 @@ describe('inferred desktop defaults', () => {
     expect(validateWebviewDesktop(webview!)).toEqual([])
   })
 
+  test('derives inferred urlSchemes from resolved appName rather than env APP_NAME (stacksjs/stacks#3792)', async () => {
+    const root = makeProject({
+      'package.json': JSON.stringify({ name: 'the-open-times', version: '1.0.0', homepage: 'https://postline.app' }),
+      'resources/desktop/icon.png': 'png',
+      'resources/native/desktop/Main.stx': '<template />',
+    })
+
+    const inferred = inferDesktopProjectDefaults(root, {
+      APP_NAME: 'The Open Times',
+    })
+    expect(inferred.urlScheme).toBe('theopentimes')
+
+    // Per-target explicit appName drives urlSchemes on both macos and webview.
+    const macos = resolveMacosDesktop({ appName: 'Postline' }, '1.0.0', { inferred })
+    expect(macos.appName).toBe('Postline')
+    expect(macos.urlSchemes).toEqual(['postline'])
+
+    const webview = resolveWebviewDesktop({ appName: 'Postline' }, '1.0.0', {}, { inferred })
+    expect(webview.appName).toBe('Postline')
+    expect(webview.urlSchemes).toEqual(['postline'])
+
+    // Shared top-level appName also drives urlSchemes when targets omit appName and urlSchemes.
+    const shared: DesktopConfig = { appName: 'Postline', macos: {}, webview: {} }
+    expect(resolveMacosDesktop({}, '1.0.0', { shared, inferred }).urlSchemes).toEqual(['postline'])
+    expect(resolveWebviewDesktop({}, '1.0.0', {}, { shared, inferred }).urlSchemes).toEqual(['postline'])
+
+    // Explicit urlSchemes still wins over derived appName scheme.
+    expect(resolveMacosDesktop({ appName: 'Postline', urlSchemes: ['postline-beta'] }, '1.0.0', { inferred }).urlSchemes).toEqual(['postline-beta'])
+    expect(resolveWebviewDesktop({ appName: 'Postline', urlSchemes: ['postline-beta'] }, '1.0.0', {}, { inferred }).urlSchemes).toEqual(['postline-beta'])
+  })
+
   test('Pass 2 infers transparent titlebar, trafficLights, env updates, conventional assets, Assets.car CFBundleIconName, and webview agent/category', () => {
     const root = makeProject({
       'package.json': JSON.stringify({

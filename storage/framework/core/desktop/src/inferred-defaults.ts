@@ -383,7 +383,8 @@ export function mergeSharedMacosDesktopConfig(
   const nativeScreens = macos.nativeScreens ?? (discoveredScreens?.length ? discoveredScreens : inferred?.nativeScreens)
   const rawUpdates = macos.updates ?? shared?.updates
   const updates = resolveUpdatesWithFeedUrl(rawUpdates, url ?? shared?.url ?? inferred?.url, inferred)
-  const urlSchemes = macos.urlSchemes ?? shared?.urlSchemes ?? (inferred?.urlScheme ? [inferred.urlScheme] : undefined)
+  const inferredUrlScheme = inferred ? (deriveUrlScheme(appName) ?? inferred.urlScheme) : undefined
+  const urlSchemes = macos.urlSchemes ?? shared?.urlSchemes ?? (inferredUrlScheme ? [inferredUrlScheme] : undefined)
   const privacy = macos.privacy ?? shared?.privacy ?? (inferred ? DEFAULT_APPLE_PRIVACY_MANIFEST : undefined)
   const agent = macos.agent === true && inferred?.macosAgentEntry
     ? { entry: inferred.macosAgentEntry }
@@ -450,7 +451,8 @@ export function mergeSharedWebviewDesktopConfig(
   const icon = webview.icon ?? shared?.icon ?? inferred?.icon
   const rawUpdates = webview.updates ?? shared?.updates
   const updates = resolveUpdatesWithFeedUrl(rawUpdates, homepage ?? shared?.url ?? inferred?.url, inferred)
-  const urlSchemes = webview.urlSchemes ?? shared?.urlSchemes ?? (inferred?.urlScheme ? [inferred.urlScheme] : undefined)
+  const inferredUrlScheme = inferred ? (deriveUrlScheme(appName) ?? inferred.urlScheme) : undefined
+  const urlSchemes = webview.urlSchemes ?? shared?.urlSchemes ?? (inferredUrlScheme ? [inferredUrlScheme] : undefined)
   const teamId = webview.appStore?.teamId ?? shared?.teamId ?? inferred?.teamId
   const appStore = webview.appStore || teamId
     ? { ...(webview.appStore ?? {}), ...(teamId && !webview.appStore?.teamId ? { teamId } : {}) }
