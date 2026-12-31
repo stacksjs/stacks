@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.48...v0.76.49)
+
+## 🐛 Bug Fixes
+
+- **defaults**: import Dashboard Modal and bind HomeTeam member ([ffccba7](https://github.com/stacksjs/stacks/commit/ffccba7)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.47...v0.76.48)
 
 ## ✨ Features
