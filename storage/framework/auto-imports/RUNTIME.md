@@ -67,41 +67,41 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
 | `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `decrement`, `del` |
 | `auto-imports/functions.ts` | `deleteBlogPost`, `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `dismissToast` |
-| `auto-imports/functions.ts` | `downloadDashboardInboxAttachment`, `ensureCraftNativeSidebarMarker`, `errorGroupParams`, `escapeDashboardCsvCell` |
-| `auto-imports/functions.ts` | `fetchAuditOperations`, `fetchBillingOverview`, `fetchBlogPost`, `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics` |
-| `auto-imports/functions.ts` | `fetchCapturedMail`, `fetchCapturedMailMessage`, `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome` |
-| `auto-imports/functions.ts` | `fetchDashboardInbox`, `fetchDashboardInboxBody`, `fetchDashboardQueries`, `fetchDashboardQuery`, `fetchDashboardStats` |
-| `auto-imports/functions.ts` | `fetchDeployScript`, `fetchDeployment`, `fetchDeploymentTerminal`, `fetchDeployments`, `fetchErrorGroupPage` |
-| `auto-imports/functions.ts` | `fetchEventAnalytics`, `fetchGlobalSearch`, `fetchInboxActivity`, `fetchIncidentOperations`, `fetchJob`, `fetchJobDefinitions` |
-| `auto-imports/functions.ts` | `fetchJobStats`, `fetchJobs`, `fetchMailPreference`, `fetchMarkdownPreview`, `fetchMigrationOperations` |
-| `auto-imports/functions.ts` | `fetchModelCapabilities`, `fetchModelCreateForm`, `fetchModelOptions`, `fetchModelOverview`, `fetchModelRecord` |
-| `auto-imports/functions.ts` | `fetchModelRelated`, `fetchNotificationDeliveries`, `fetchNotificationDeliveryHistory`, `fetchNotificationDeliveryOverview` |
-| `auto-imports/functions.ts` | `fetchProjects`, `fetchQueueStats`, `fetchQueueWorkers`, `fetchRealtimeDashboard`, `fetchRecoveryOperations` |
-| `auto-imports/functions.ts` | `fetchRemoteRegistry`, `fetchSalesAnalytics`, `fetchSchedulerOperations`, `fetchSearchEngineInventory`, `fetchWebAnalytics` |
-| `auto-imports/functions.ts` | `filterDashboardShortcutGroups`, `filterProjects`, `fontClassFor`, `fontStyleFor`, `formErrorMessages`, `formatTableCsvValue` |
-| `auto-imports/functions.ts` | `get`, `goToProject`, `increment`, `insertBuilderBlockAfter`, `inviteUser`, `isCraftNative`, `isDark` |
-| `auto-imports/functions.ts` | `isEditableKeyboardTarget`, `isLoginResponse`, `isShortcutEditableTarget`, `isTwoFactorChallenge`, `keepAlive`, `localDay` |
-| `auto-imports/functions.ts` | `localizeAuthHref`, `mapDashboardInboxEntry`, `markdownPreviewDocument`, `matchesDashboardShortcut` |
-| `auto-imports/functions.ts` | `matchesTableColumnFilter`, `midSentence`, `modelActionAsks`, `modelActionIconClass`, `modelActionInput`, `modelActionNotice` |
-| `auto-imports/functions.ts` | `modelActionsFor`, `modelBadgeTone`, `modelBulkActionConfirm`, `modelBulkActionScope`, `modelBulkActions` |
-| `auto-imports/functions.ts` | `modelBulkDeleteConfirm`, `modelBulkDeleteTargets`, `modelBulkNotice`, `modelBulkRun`, `modelBulkTargets`, `modelByteSize` |
-| `auto-imports/functions.ts` | `modelCellDisplay`, `modelColumnIsDate`, `modelColumnIsNumeric`, `modelDeleteNotice`, `modelDeleteWarning` |
-| `auto-imports/functions.ts` | `modelDraftChangeCount`, `modelDraftIsNew`, `modelDraftKey`, `modelDraftListRows`, `modelDraftPut`, `modelDraftRemove` |
-| `auto-imports/functions.ts` | `modelDraftRestore`, `modelDraftRowLabel`, `modelDraftStored`, `modelDraftValues`, `modelDuration`, `modelFieldColumn` |
-| `auto-imports/functions.ts` | `modelFieldError`, `modelFieldInputValue`, `modelFieldPayloadValue`, `modelFileIsImage`, `modelFileName`, `modelFilterChosen` |
-| `auto-imports/functions.ts` | `modelFilterDay`, `modelFilterDays`, `modelFilterIsSet`, `modelFilterPresetDays`, `modelFilterRange`, `modelFilterSummary` |
-| `auto-imports/functions.ts` | `modelFilterToggle`, `modelFilterValue`, `modelFiltersSet`, `modelFormFieldsFor`, `modelFormPayload`, `modelFormPrefill` |
-| `auto-imports/functions.ts` | `modelFormValues`, `modelFormattedValue`, `modelListAddress`, `modelListColumnNames`, `modelListFilters`, `modelNameFromSlug` |
-| `auto-imports/functions.ts` | `modelPath`, `modelRecordBackHref`, `modelRecordCreateHref`, `modelRecordEditHref`, `modelRecordHref`, `modelRecordListLabel` |
-| `auto-imports/functions.ts` | `modelRecordSections`, `modelRecordTitle`, `modelRelatedAddsHere`, `modelRelatedCreateHref`, `modelRelatedListHref` |
-| `auto-imports/functions.ts` | `modelRelatedRowActions`, `modelRelatedSaveChanges`, `modelRelationCell`, `modelWriteFailure`, `normalizeDeployment` |
-| `auto-imports/functions.ts` | `normalizeDeploymentDetail`, `normalizeDeploymentList`, `normalizeInboxPreview`, `openGlobalSearch`, `openProject` |
-| `auto-imports/functions.ts` | `openTerminalSession`, `pageControls`, `palettePresetFor`, `parseDashboardDate`, `parseInboxSender`, `patch`, `pauseToast` |
-| `auto-imports/functions.ts` | `planRecoveryRestore`, `post`, `preferredDark`, `previewDeploymentRollback`, `projectLocation`, `protectRecoveryPoint` |
-| `auto-imports/functions.ts` | `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `readEveryPage`, `reconcileMigrationLedger` |
-| `auto-imports/functions.ts` | `recordAnalyticsEvent`, `redoBuilderHistory`, `registerRemoteTerminal`, `reorderBuilderBlocks`, `requestRemoteCommand` |
-| `auto-imports/functions.ts` | `requestedAuthReturn`, `reset`, `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n`, `resumeToast` |
-| `auto-imports/functions.ts` | `retryFailedJobs`, `retryJob`, `retryNotificationDelivery`, `retryQueueFailures`, `routePreviewForViewPath` |
+| `auto-imports/functions.ts` | `downloadDashboardInboxAttachment`, `emailCellAlignment`, `emailTableAttributes`, `ensureCraftNativeSidebarMarker` |
+| `auto-imports/functions.ts` | `errorGroupParams`, `escapeDashboardCsvCell`, `fetchAuditOperations`, `fetchBillingOverview`, `fetchBlogPost` |
+| `auto-imports/functions.ts` | `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics`, `fetchCapturedMail`, `fetchCapturedMailMessage` |
+| `auto-imports/functions.ts` | `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome`, `fetchDashboardInbox`, `fetchDashboardInboxBody` |
+| `auto-imports/functions.ts` | `fetchDashboardQueries`, `fetchDashboardQuery`, `fetchDashboardStats`, `fetchDeployScript`, `fetchDeployment` |
+| `auto-imports/functions.ts` | `fetchDeploymentTerminal`, `fetchDeployments`, `fetchErrorGroupPage`, `fetchEventAnalytics`, `fetchGlobalSearch` |
+| `auto-imports/functions.ts` | `fetchInboxActivity`, `fetchIncidentOperations`, `fetchJob`, `fetchJobDefinitions`, `fetchJobStats`, `fetchJobs` |
+| `auto-imports/functions.ts` | `fetchMailPreference`, `fetchMarkdownPreview`, `fetchMigrationOperations`, `fetchModelCapabilities`, `fetchModelCreateForm` |
+| `auto-imports/functions.ts` | `fetchModelOptions`, `fetchModelOverview`, `fetchModelRecord`, `fetchModelRelated`, `fetchNotificationDeliveries` |
+| `auto-imports/functions.ts` | `fetchNotificationDeliveryHistory`, `fetchNotificationDeliveryOverview`, `fetchProjects`, `fetchQueueStats` |
+| `auto-imports/functions.ts` | `fetchQueueWorkers`, `fetchRealtimeDashboard`, `fetchRecoveryOperations`, `fetchRemoteRegistry`, `fetchSalesAnalytics` |
+| `auto-imports/functions.ts` | `fetchSchedulerOperations`, `fetchSearchEngineInventory`, `fetchWebAnalytics`, `filterDashboardShortcutGroups` |
+| `auto-imports/functions.ts` | `filterProjects`, `fontClassFor`, `fontStyleFor`, `formErrorMessages`, `formatTableCsvValue`, `get`, `goToProject` |
+| `auto-imports/functions.ts` | `increment`, `insertBuilderBlockAfter`, `inviteUser`, `isCraftNative`, `isDark`, `isEditableKeyboardTarget`, `isLoginResponse` |
+| `auto-imports/functions.ts` | `isShortcutEditableTarget`, `isTwoFactorChallenge`, `keepAlive`, `localDay`, `localizeAuthHref`, `mapDashboardInboxEntry` |
+| `auto-imports/functions.ts` | `markdownPreviewDocument`, `matchesDashboardShortcut`, `matchesTableColumnFilter`, `midSentence`, `modelActionAsks` |
+| `auto-imports/functions.ts` | `modelActionIconClass`, `modelActionInput`, `modelActionNotice`, `modelActionsFor`, `modelBadgeTone`, `modelBulkActionConfirm` |
+| `auto-imports/functions.ts` | `modelBulkActionScope`, `modelBulkActions`, `modelBulkDeleteConfirm`, `modelBulkDeleteTargets`, `modelBulkNotice` |
+| `auto-imports/functions.ts` | `modelBulkRun`, `modelBulkTargets`, `modelByteSize`, `modelCellDisplay`, `modelColumnIsDate`, `modelColumnIsNumeric` |
+| `auto-imports/functions.ts` | `modelDeleteNotice`, `modelDeleteWarning`, `modelDraftChangeCount`, `modelDraftIsNew`, `modelDraftKey`, `modelDraftListRows` |
+| `auto-imports/functions.ts` | `modelDraftPut`, `modelDraftRemove`, `modelDraftRestore`, `modelDraftRowLabel`, `modelDraftStored`, `modelDraftValues` |
+| `auto-imports/functions.ts` | `modelDuration`, `modelFieldColumn`, `modelFieldError`, `modelFieldInputValue`, `modelFieldPayloadValue`, `modelFileIsImage` |
+| `auto-imports/functions.ts` | `modelFileName`, `modelFilterChosen`, `modelFilterDay`, `modelFilterDays`, `modelFilterIsSet`, `modelFilterPresetDays` |
+| `auto-imports/functions.ts` | `modelFilterRange`, `modelFilterSummary`, `modelFilterToggle`, `modelFilterValue`, `modelFiltersSet`, `modelFormFieldsFor` |
+| `auto-imports/functions.ts` | `modelFormPayload`, `modelFormPrefill`, `modelFormValues`, `modelFormattedValue`, `modelListAddress`, `modelListColumnNames` |
+| `auto-imports/functions.ts` | `modelListFilters`, `modelNameFromSlug`, `modelPath`, `modelRecordBackHref`, `modelRecordCreateHref`, `modelRecordEditHref` |
+| `auto-imports/functions.ts` | `modelRecordHref`, `modelRecordListLabel`, `modelRecordSections`, `modelRecordTitle`, `modelRelatedAddsHere` |
+| `auto-imports/functions.ts` | `modelRelatedCreateHref`, `modelRelatedListHref`, `modelRelatedRowActions`, `modelRelatedSaveChanges`, `modelRelationCell` |
+| `auto-imports/functions.ts` | `modelWriteFailure`, `normalizeDeployment`, `normalizeDeploymentDetail`, `normalizeDeploymentList`, `normalizeInboxPreview` |
+| `auto-imports/functions.ts` | `openGlobalSearch`, `openProject`, `openTerminalSession`, `pageControls`, `palettePresetFor`, `parseDashboardDate` |
+| `auto-imports/functions.ts` | `parseInboxSender`, `patch`, `pauseToast`, `planRecoveryRestore`, `post`, `preferredDark`, `previewDeploymentRollback` |
+| `auto-imports/functions.ts` | `projectLocation`, `protectRecoveryPoint`, `publicApplicationUrl`, `pushBuilderHistory`, `pushToast`, `put`, `readEveryPage` |
+| `auto-imports/functions.ts` | `reconcileMigrationLedger`, `recordAnalyticsEvent`, `redoBuilderHistory`, `registerRemoteTerminal`, `reorderBuilderBlocks` |
+| `auto-imports/functions.ts` | `requestRemoteCommand`, `requestedAuthReturn`, `reset`, `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n` |
+| `auto-imports/functions.ts` | `resumeToast`, `retryFailedJobs`, `retryJob`, `retryNotificationDelivery`, `retryQueueFailures`, `routePreviewForViewPath` |
 | `auto-imports/functions.ts` | `runDeploymentRollback`, `runModelAction`, `runModelActionOnEach`, `runRecoveryPolicy`, `runRecoveryRetention` |
 | `auto-imports/functions.ts` | `runSchedulerTask`, `safeAuthRedirect`, `safeAuthReturn`, `safeHttpUrl`, `saveBlogPost`, `saveMailPreference` |
 | `auto-imports/functions.ts` | `saveModelRecordWithRelated`, `saveModelRelated`, `scrollElementIntoView`, `sendInboxEmail`, `sendTerminalInput` |
