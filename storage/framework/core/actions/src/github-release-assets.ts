@@ -43,3 +43,111 @@ export async function attachGitHubReleaseAssets(options: { cwd: string, tag: str
   }
   return links
 }
+
+const BINARY_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.dmg': 'application/x-apple-diskimage',
+  '.exe': 'application/vnd.microsoft.portable-executable',
+  '.msi': 'application/x-msi',
+  '.pkg': 'application/octet-stream',
+  '.appimage': 'application/octet-stream',
+  '.deb': 'application/vnd.debian.binary-package',
+  '.rpm': 'application/x-rpm',
+  '.gz': 'application/gzip',
+  '.zip': 'application/zip',
+  '.ipa': 'application/octet-stream',
+  '.apk': 'application/vnd.android.package-archive',
+  '.aab': 'application/octet-stream',
+  '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+const ALLOWED_BINARY_NAME = /^[\w.+-]+\.(?:dmg|exe|msi|pkg|AppImage|deb|rpm|tar\.gz|zip|ipa|apk|aab|json|txt)$/
+
+/** Resolve the HTTP Content-Type for a release binary or installer filename. */
+export function releaseBinaryContentType(filename: string): string {
+  const lower = filename.toLowerCase()
+  for (const [ext, contentType] of Object.entries(BINARY_CONTENT_TYPES)) {
+    if (lower.endsWith(ext)) return contentType
+  }
+  return 'application/octet-stream'
+}
+
+/**
+ * Attach built desktop/CLI binaries, installers (`.dmg`, `.exe`, `.msi`,
+ * `.AppImage`, `.deb`, `.rpm`, `.tar.gz`, `.zip`, `.ipa`, `.apk`, `.aab`),
+ * `update.json`, and optional `SHA256SUMS.txt` to an existing GitHub release.
+ * Skips assets already uploaded with the same name and size.
+ */
+export async function attachGitHubReleaseBinaries(options: {
+  cwd: string
+  tag: string
+  files: string[]
+  checksums?: boolean
+  token?: string
+  fetch?: typeof globalThis.fetch
+}): Promise<string[]> {
+  const uniqueFiles = [...new Set(options.files.map(file => file.trim()).filter(Boolean))]
+  if (!uniqueFiles.length || uniqueFiles.length > 50)
+    throw new Error('Release binaries require one to fifty unique files')
+
+  const entries = await Promise.all(uniqueFiles.map(async (file) => {
+    const path = resolve(options.cwd, file)
+    const stat = await lstat(path)
+    const name = basename(path)
+    if (!stat.isFile() || stat.isSymbolicLink() || !ALLOWED_BINARY_NAME.test(name))
+      throw new Error(`Unsupported release binary asset: ${name}`)
+    const bytes = await readFile(path)
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    return { name, bytes, sha256, contentType: releaseBinaryContentType(name) }
+  }))
+
+  const shouldGenerateChecksums = options.checksums !== false && !entries.some(item => item.name === 'SHA256SUMS.txt')
+  if (shouldGenerateChecksums) {
+    const manifest = `${entries.map(item => `${item.sha256}  ${item.name}`).join('\n')}\n`
+    const manifestBytes = Buffer.from(manifest, 'utf8')
+    entries.push({
+      name: 'SHA256SUMS.txt',
+      bytes: manifestBytes,
+      sha256: createHash('sha256').update(manifestBytes).digest('hex'),
+      contentType: 'text/plain; charset=utf-8',
+    })
+  }
+
+  const remote = Bun.spawnSync(['git', 'remote', 'get-url', 'origin'], { cwd: options.cwd, stdout: 'pipe', stderr: 'pipe' })
+  const repository = parseGitHubRemote(remote.stdout.toString())
+  if (!repository) throw new Error('Release binaries require a GitHub origin')
+  const token = options.token ?? resolveGitHubToken()
+  if (!token) throw new Error('Attaching release binaries requires a GitHub release token')
+  const headers = githubHeaders(token)
+  const request = async (url: string, init: RequestInit = {}) => {
+    const response = await (options.fetch ?? fetch)(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(120_000), headers: { ...headers, ...init.headers } })
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new Error(`GitHub release binary request failed: HTTP ${response.status}`)
+    }
+    return JSON.parse(new TextDecoder().decode(await boundedBody(response, 2 * 1024 * 1024))) as Record<string, unknown>
+  }
+
+  const base = `https://api.github.com/repos/${repository.owner}/${repository.repo}/releases`
+  const release = await request(`${base}/tags/${encodeURIComponent(options.tag)}`)
+  if (!Number.isSafeInteger(release.id) || (release.id as number) <= 0 || !Array.isArray(release.assets))
+    throw new Error('GitHub release has no valid asset inventory')
+
+  const existingAssets = release.assets as Array<{ name?: string, size?: number, browser_download_url?: string }>
+  const links: string[] = []
+  for (const item of entries) {
+    const existing = existingAssets.find(asset => asset.name === item.name && asset.size === item.bytes.length && typeof asset.browser_download_url === 'string')
+    if (existing?.browser_download_url) {
+      links.push(existing.browser_download_url)
+      continue
+    }
+    const uploaded = await request(
+      `https://uploads.github.com/repos/${repository.owner}/${repository.repo}/releases/${release.id}/assets?name=${encodeURIComponent(item.name)}`,
+      { method: 'POST', headers: { 'Content-Type': item.contentType }, body: item.bytes },
+    )
+    if (typeof uploaded.browser_download_url !== 'string')
+      throw new Error(`GitHub release binary upload returned no download URL for ${item.name}`)
+    links.push(uploaded.browser_download_url)
+  }
+  return links
+}

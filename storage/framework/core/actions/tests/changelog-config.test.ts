@@ -18,3 +18,17 @@ test('reads project-specific changelog settings with command overrides', async (
     rmSync(project, { recursive: true, force: true })
   }
 })
+
+test('infers GitHub repo URL from origin and hides author emails when config/changelog.ts is absent', async () => {
+  const project = mkdtempSync(join(tmpdir(), 'changelog-inferred-'))
+  try {
+    Bun.spawnSync(['git', 'init', '--quiet'], { cwd: project })
+    Bun.spawnSync(['git', 'remote', 'add', 'origin', 'git@github.com:stacksjs/bughq.git'], { cwd: project })
+    const config = await loadChangelogConfig(project, { output: false })
+    expect(config.hideAuthorEmail).toBe(true)
+    expect(config.repo).toBe('https://github.com/stacksjs/bughq')
+  }
+  finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
