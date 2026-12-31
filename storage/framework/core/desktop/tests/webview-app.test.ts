@@ -222,7 +222,11 @@ describe('what a build is made from', () => {
 
     const linux = webviewPackageConfig(config, 'linux-arm64', { binary: '/out/fettler', outDir: '/out/packages' })
     expect(linux.platforms).toEqual(['linux'])
-    expect(linux.linux).toEqual({ appImage: true, deb: true, rpm: true, categories: ['Development'], urlSchemes: ['fettler'], debDependencies: ['libwebkit2gtk-4.1-0'] })
+    expect(linux.linux).toEqual({ packageName: 'fettler', arch: 'arm64', appImage: true, deb: true, rpm: true, categories: ['Development'], urlSchemes: ['fettler'], debDependencies: ['libwebkit2gtk-4.1-0'] })
+
+    const game = resolveWebviewDesktop({ ...base, appName: 'The Settlers III Remake', windows: { msi: false, zip: true }, linux: { categories: ['Game', 'StrategyGame'], rpm: false } }, '0.2.1')
+    expect((webviewPackageConfig(game, 'win32-x64', { binary: 'C:/out/App.exe', outDir: 'C:/out/packages' }).windows as Record<string, unknown>)).toMatchObject({ msi: false, zip: true, architecture: 'x64' })
+    expect((webviewPackageConfig(game, 'linux-x64', { binary: '/out/app', outDir: '/out/packages' }).linux as Record<string, unknown>)).toMatchObject({ packageName: 'the-settlers-iii-remake', arch: 'x64', appImage: true, deb: true, rpm: false, categories: ['Game', 'StrategyGame'] })
   })
 
   test('signtool signs with SHA-256 and a timestamp', () => {

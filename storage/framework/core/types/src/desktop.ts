@@ -357,6 +357,10 @@ export interface WebviewDesktopConfig {
    */
   appStore?: WebviewAppStoreConfig
   windows?: {
+    /** Build an MSI installer (requires WiX v3 or v4). Default `true`. */
+    msi?: boolean
+    /** Build a portable ZIP archive. Default `true`. */
+    zip?: boolean
     /**
      * Extra files installed beside the executable, relative to the project root.
      * `WebView2Loader.dll` needs no entry: it is taken from beside the Craft runtime.
@@ -366,6 +370,14 @@ export interface WebviewDesktopConfig {
     certificatePath?: string
   }
   linux?: {
+    /** Explicit lowercase package/binary slug (defaults to the app's slug). */
+    packageName?: string
+    /** Build a Linux AppImage bundle. Default `true`. */
+    appImage?: boolean
+    /** Build a Debian/Ubuntu `.deb` package. Default `true`. */
+    deb?: boolean
+    /** Build a Fedora/RHEL `.rpm` package. Default `true`. */
+    rpm?: boolean
     /** Freedesktop categories. Default `['Development']`. */
     categories?: string[]
     debDependencies?: string[]
