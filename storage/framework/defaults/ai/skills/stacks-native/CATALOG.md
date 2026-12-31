@@ -545,7 +545,7 @@ logging exports: listChannels, log, logger, normalizeContext, normalizeError, pa
 logging exports: registerChannel, registerTransport, renderNormalizedError, report, resetScrubKeys, resetTracing, resolveLogSettings, runProcessors
 logging exports: runWithTraceContext, scrubRecord, scrubValue, setReportErrors, setScrubbing, shareContext, stack, struct, suppressedAtCurrentLevel, transports
 logging exports: unregisterChannel, withLogContext, withSpan
-logging modules: channels, retention, scrub, sensitive-fields, tracing, transports
+logging modules: channels, retention, scrub, sensitive-fields, testing, tracing, transports
 
 ## @stacksjs/malware
 
