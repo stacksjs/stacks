@@ -103,13 +103,14 @@ describe('home-app runtime metadata and archive resolution (#3770)', () => {
     expect(HOME_APP_TAG).toBe('v0.1.1')
 
     for (const [target, asset] of Object.entries(HOME_APP_ASSETS)) {
-      expect(asset.url).toStartWith(`https://github.com/${HOME_APP_REPO}/releases/download/v`)
+      const expectedArchive = target === 'windows-x64' ? 'home-windows-x64.zip' : `home-${target}.tar.gz`
+      expect(asset.releaseTag).toMatch(/^v\d+\.\d+\.\d+$/)
+      expect(asset.url).toBe(`https://github.com/${HOME_APP_REPO}/releases/download/${asset.releaseTag}/${expectedArchive}`)
       expect(asset.url).not.toContain('home-app-v0.3.6')
       expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/)
       expect(asset.archiveSha256).toMatch(/^[a-f0-9]{64}$/)
       expect(asset.archiveEntry).toBe(target === 'windows-x64' ? 'home.exe' : 'home')
       expect(asset.archiveFormat).toBe(target === 'windows-x64' ? 'zip' : 'tar.gz')
-      expect(asset.releaseTag).toMatch(/^v\d+\.\d+\.\d+$/)
     }
   })
 
