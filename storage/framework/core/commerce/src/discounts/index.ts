@@ -19,7 +19,6 @@
 import type { ApplyDiscountsInput, AppliedDiscount, DiscountResult, DiscountRule, DiscountTarget, VolumeTier } from './engine'
 import type { CouponRow, DiscountRow } from './rules'
 import { db, getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
-import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { applyDiscounts } from './engine'
 import { isMissingTableError } from '../utils/missing-table'

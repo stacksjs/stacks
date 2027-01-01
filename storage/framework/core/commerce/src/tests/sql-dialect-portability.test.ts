@@ -121,6 +121,6 @@ describe('raw SQL is dialect-portable', () => {
     expect(usingHelpers.length).toBeGreaterThan(0)
 
     for (const { path, source } of usingHelpers)
-      expect(`${path}: ${source.includes('env.DB_CONNECTION')}`).toBe(`${path}: true`)
+      expect(`${path}: ${/env\.DB_CONNECTION|getDatabaseDialect\(\)/.test(source)}`).toBe(`${path}: true`)
   })
 })
