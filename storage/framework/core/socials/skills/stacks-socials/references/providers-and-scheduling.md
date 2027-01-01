@@ -31,7 +31,7 @@
 - **Mastodon:** 3rd arg `(idempotencyKey, visibility, spoilerText, language)` + `instanceLimits()`.
 - **Bluesky:** uploads `external.thumb` for link cards; 3rd arg `{ rkey }` from `blueskyRecordKey()` for idempotent retries; Unicode hashtags (`#café`, `#日本`); images drop link cards with warning; custom PDS auto-resolved via `resolveBlueskyService` from DID doc in `createSession`.
 - **Instagram:** waits for media containers `FINISHED` (`containerTimeoutMs`, default 5m), JPEG-only images with alt text, paginates all Facebook Pages.
-- **Threads:** `deletePost` (`threads_delete`, 100/day).
+- **Threads:** text posts pass valid http(s) `external.uri` as `link_attachment` (images omit it with warning); `deletePost` (`threads_delete`, 100/day).
 - **LinkedIn:** company Page posting when `did` (`memberUrn`) is `urn:li:organization` (`w_organization_social`); `listOrganizations(accessToken)` (`rw_organization_admin`); version defaults to `LINKEDIN_API_VERSION`. Non-fatal degradations appear in `PublishedPost.warnings`.
 
 ## Polls, quotes, videos, comments, errors, and engagement metrics

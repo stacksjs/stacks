@@ -22,6 +22,32 @@ export const THREADS_MAX_IMAGES = 20
 /** Threads' limit for an image description. */
 export const THREADS_MAX_ALT_TEXT = 1000
 
+/**
+ * Validate a Threads `link_attachment` URL: must be a syntactically valid
+ * `http:` or `https:` URL with a hostname, no control characters, and no
+ * embedded credentials. Returns the trimmed URL or `undefined`.
+ */
+export function normalizeThreadsLinkAttachment(rawUri: string | undefined): string | undefined {
+  const trimmed = rawUri?.trim()
+  // eslint-disable-next-line no-control-regex
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
+    return undefined
+
+  let parsed: URL
+
+  try {
+    parsed = new URL(trimmed)
+  }
+  catch {
+    return undefined
+  }
+
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password)
+    return undefined
+
+  return trimmed
+}
+
 export interface ThreadsLongLivedToken {
   accessToken: string
   expiresIn?: number
@@ -271,6 +297,11 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
 
     // 1) Create the container: one per carousel item, then one that holds them.
     let creationId: string
+    const warnings: string[] = []
+
+    if (images.length > 0 && post.external) {
+      warnings.push('Threads published the attached images and omitted the link attachment.')
+    }
 
     if (images.length > 1) {
       const children: string[] = []
@@ -282,7 +313,17 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       creationId = await create({ ...imageFields(images[0]!), ...postFields })
     }
     else {
-      creationId = await create({ media_type: 'TEXT', ...postFields })
+      const linkAttachment = normalizeThreadsLinkAttachment(post.external?.uri)
+
+      if (post.external?.uri?.trim() && !linkAttachment) {
+        warnings.push('Threads ignored the link attachment because it is not a valid http(s) URL.')
+      }
+
+      creationId = await create({
+        media_type: 'TEXT',
+        ...postFields,
+        ...(linkAttachment ? { link_attachment: linkAttachment } : {}),
+      })
     }
 
     // 2) For media posts (single image or carousel), wait until Threads has
@@ -318,6 +359,7 @@ export class ThreadsPublishingDriver implements SocialPublishingDriver, SocialDe
       uri: published.id,
       cid: published.id,
       url: permalink?.permalink,
+      ...(warnings.length ? { warnings } : {}),
     }
   }
 

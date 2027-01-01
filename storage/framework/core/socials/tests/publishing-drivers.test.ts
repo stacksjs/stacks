@@ -850,6 +850,88 @@ describe('Threads', () => {
     expect(sent.some(s => s.url.endsWith('/threads_publish'))).toBe(false)
     expect(made.waited.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(10_000)
   })
+
+  it('passes link_attachment on TEXT containers when external.uri is a valid http(s) URL (stacksjs/stacks#3794)', async () => {
+    const sent = api()
+    const result = await new ThreadsPublishingDriver().publish(identity, {
+      text: 'Clean caption without raw URL',
+      external: { uri: '  https://postline.app/releases/1.0?ref=threads  ', title: 'Postline 1.0' },
+      reply: { root: { uri: 'post1', cid: 'post1' }, parent: { uri: 'post8', cid: 'post8' } },
+    })
+
+    expect(form(sent[0]!)).toEqual({
+      media_type: 'TEXT',
+      text: 'Clean caption without raw URL',
+      reply_to_id: 'post8',
+      link_attachment: 'https://postline.app/releases/1.0?ref=threads',
+    })
+    expect(sent.some(s => s.url.includes('fields=status'))).toBe(false)
+    expect(result).toEqual({ provider: 'threads', uri: 'post9', cid: 'post9', url: 'https://threads.net/@glenn/post/9' })
+
+    const httpSent = api()
+    await new ThreadsPublishingDriver().publish(identity, {
+      text: 'HTTP link',
+      external: { uri: 'http://example.com/article', title: 'Example' },
+    })
+    expect(form(httpSent[0]!)).toEqual({
+      media_type: 'TEXT',
+      text: 'HTTP link',
+      link_attachment: 'http://example.com/article',
+    })
+  })
+
+  it('omits link_attachment when images are attached on IMAGE or CAROUSEL posts (stacksjs/stacks#3794)', async () => {
+    const singleSent = api()
+    const singleResult = await new ThreadsPublishingDriver().publish(identity, {
+      text: 'Photo with link',
+      media: [{ url: 'https://cdn.example/1.png' }],
+      external: { uri: 'https://postline.app', title: 'Postline' },
+    })
+
+    expect(form(singleSent[0]!)).toEqual({
+      media_type: 'IMAGE',
+      image_url: 'https://cdn.example/1.png',
+      text: 'Photo with link',
+    })
+    expect(singleResult.warnings).toEqual(['Threads published the attached images and omitted the link attachment.'])
+
+    const carouselSent = api()
+    const carouselResult = await new ThreadsPublishingDriver().publish(identity, {
+      text: 'Carousel with link',
+      media: [{ url: 'https://cdn.example/1.png' }, { url: 'https://cdn.example/2.png' }],
+      external: { uri: 'https://postline.app', title: 'Postline' },
+    })
+
+    const containers = carouselSent.filter(s => s.url.endsWith('/threads')).map(form)
+
+    for (const payload of containers) {
+      expect(payload.link_attachment).toBeUndefined()
+    }
+
+    expect(carouselResult.warnings).toEqual(['Threads published the attached images and omitted the link attachment.'])
+  })
+
+  it('omits link_attachment for invalid, non-http(s), or credential-bearing external.uri values (stacksjs/stacks#3794)', async () => {
+    for (const uri of [
+      'javascript:alert(1)',
+      'data:text/html,hi',
+      'ftp://example.com/file',
+      '//evil.example/path',
+      '/relative/path',
+      'https://user:pass@example.com/secret',
+      'https://example.com/\nline',
+      'not a url',
+    ]) {
+      const sent = api()
+      const result = await new ThreadsPublishingDriver().publish(identity, {
+        text: 'Hello',
+        external: { uri, title: 'Bad link' },
+      })
+
+      expect(form(sent[0]!)).toEqual({ media_type: 'TEXT', text: 'Hello' })
+      expect(result.warnings).toEqual(['Threads ignored the link attachment because it is not a valid http(s) URL.'])
+    }
+  })
 })
 
 describe('Mastodon normalizeInstance', () => {
