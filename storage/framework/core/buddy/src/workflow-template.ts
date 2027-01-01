@@ -105,7 +105,7 @@ export function renderReviewOsWorkflow(config: WorkflowConfig): string {
   // provisioning tools. A checkout action here would clean those files again.
   const checkout = { depth: 0 }
   const bootstrap = () => [
-    { name: 'Set up the pinned tools', uses: 'pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0', with: { version: config.pantry ?? '0.11.239', install: 'false', packages: `bun.sh@${config.bun ?? '1.4.4'}` } },
+    { name: 'Set up the pinned tools', uses: 'pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811', with: { version: config.pantry ?? '0.11.240', install: 'false', packages: `bun.sh@${config.bun ?? '1.4.4'}` } },
     { name: 'Install the frozen application dependencies', run: 'bun install --frozen-lockfile' },
     { name: 'Prepare declared application inputs', run: './buddy workflow:step prepare' },
   ]

@@ -62,7 +62,7 @@
     "@stacksjs/hq": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/tunnel": "workspace:*",
-    "ts-pantry": "^0.11.239"
+    "ts-pantry": "^0.11.240"
   },
   "devDependencies": {
     "@stacksjs/alias": "workspace:*",

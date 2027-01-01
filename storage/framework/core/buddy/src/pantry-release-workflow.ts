@@ -8,8 +8,8 @@
  * `release-attach-changelog: section`, plus binary/installer attachment.
  */
 
-export const PANTRY_RELEASE_ACTION_SHA = 'ef9d492ee366febb53b100ae6b69af84a805c7a0'
-export const PANTRY_RELEASE_ACTION_VERSION = '0.11.239'
+export const PANTRY_RELEASE_ACTION_SHA = 'e9b3c9baf80a75c2650f0bb5dbf509158d874811'
+export const PANTRY_RELEASE_ACTION_VERSION = '0.11.240'
 export const PANTRY_RELEASE_ACTION_REF = `pantry-pm/pantry/packages/action@${PANTRY_RELEASE_ACTION_SHA}`
 
 export const DEFAULT_RELEASE_BINARY_GLOBS: readonly string[] = [
@@ -50,7 +50,7 @@ export interface PantryReleaseWorkflowOptions {
   name?: string
   /** Tag glob trigger (default `v*`). */
   tagPattern?: string
-  /** Pinned Pantry version (default `0.11.239`). */
+  /** Pinned Pantry version (default `0.11.240`). */
   pantryVersion?: string
   /** Pinned Pantry action ref (default pinned commit SHA). */
   pantryActionRef?: string
