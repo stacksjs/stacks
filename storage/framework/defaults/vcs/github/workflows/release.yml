@@ -146,14 +146,18 @@ jobs:
               fi
             done
           fi
+          has_binaries=false
           for dir in release storage/framework/runtime/release-binaries; do
             if [ -d "$dir" ]; then
-              find "$dir" -maxdepth 2 -type f \( \
+              while IFS= read -r file; do
+                cp "$file" storage/framework/runtime/release-assets/
+                has_binaries=true
+              done < <(find "$dir" -maxdepth 2 -type f \( \
                 -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.pkg' \
                 -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \
                 -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.ipa' -o -name '*.apk' -o -name '*.aab' \
                 -o -name 'update.json' -o -name 'SHA256SUMS*' -o -name 'checksums*' \
-              \) -exec cp {} storage/framework/runtime/release-assets/ \;
+              \))
             fi
           done
           if [ -n "$(ls -A storage/framework/runtime/release-assets 2>/dev/null)" ]; then
@@ -163,15 +167,20 @@ jobs:
             echo "files=none" >> "$GITHUB_OUTPUT"
             echo "checksums=false" >> "$GITHUB_OUTPUT"
           fi
+          echo "publish_pantry=$has_binaries" >> "$GITHUB_OUTPUT"
       - name: Publish GitHub release with Pantry
         uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
           version: '0.11.240'
           install: 'false'
+          token: ${{ secrets.PANTRY_TOKEN }}
           release: 'true'
           release-tag: ${{ needs.accept.outputs.tag }}
           release-files: ${{ steps.assets.outputs.files }}
           release-checksums: ${{ steps.assets.outputs.checksums }}
           release-changelog: auto
           release-attach-changelog: section
+          release-pantry: ${{ steps.assets.outputs.publish_pantry }}
+          release-pantry-domain: ${{ vars.PANTRY_DOMAIN }}
+          release-source-revision: ${{ github.sha }}
           release-token: ${{ secrets.GITHUB_TOKEN }}

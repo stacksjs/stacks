@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { scanWorkflow } from '@stacksjs/security/scan'
 import { DEFAULT_LIBRARY_SOURCE_CI } from '../../actions/src/library/release-plan'
 
 type Step = { name?: string, id?: string, run?: string, uses?: string, if?: string, env?: Record<string, string>, with?: Record<string, unknown> }
@@ -48,16 +49,22 @@ test('default tag lifecycle uses current verifier, read-only acceptance and publ
   expect(stage.run).toContain('*.exe')
   expect(stage.run).toContain('*.dmg')
   const pantryRelease = release.jobs.release!.steps.find(step => step.name === 'Publish GitHub release with Pantry')!
-  expect(pantryRelease.uses).toMatch(/^pantry-pm\/pantry\/packages\/action@[0-9a-f]{40}$/)
+  expect(pantryRelease.uses).toBe('pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811')
   expect(pantryRelease.with).toMatchObject({
+    version: '0.11.240',
     install: 'false',
+    token: '${{ secrets.PANTRY_TOKEN }}',
     release: 'true',
     'release-tag': '${{ needs.accept.outputs.tag }}',
     'release-files': '${{ steps.assets.outputs.files }}',
     'release-checksums': '${{ steps.assets.outputs.checksums }}',
     'release-changelog': 'auto',
     'release-attach-changelog': 'section',
+    'release-pantry': '${{ steps.assets.outputs.publish_pantry }}',
+    'release-pantry-domain': '${{ vars.PANTRY_DOMAIN }}',
+    'release-source-revision': '${{ github.sha }}',
     'release-token': '${{ secrets.GITHUB_TOKEN }}',
   })
+  expect(scanWorkflow('.github/workflows/release.yml', readFileSync(join(templates, 'release.yml'), 'utf8'))).toEqual([])
   expect(Object.values(release.jobs).flatMap(job => job.steps).some(step => /build:libs|libs:build|pm pack|release:prepare/.test(step.run ?? ''))).toBe(false)
 })

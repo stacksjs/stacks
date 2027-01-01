@@ -1,16 +1,50 @@
 /**
- * Reusable Pantry-powered GitHub Release workflow generator and conventional
- * changelog section formatter.
+ * Reusable Pantry-powered GitHub Release and Pantry Marketplace workflow
+ * generator plus conventional changelog section formatter.
  *
- * Aligns Stacks apps with the Pantry GitHub Release pattern:
- * `pantry-pm/pantry/packages/action` with `release: 'true'`, `release-files`,
- * `release-checksums: 'true'`, `release-changelog: auto`, and
- * `release-attach-changelog: section`, plus binary/installer attachment.
+ * Aligns Stacks apps with Pantry v0.11.240 (`pantry-pm/pantry/packages/action`):
+ * `release: 'true'`, `release-files`, `release-checksums: 'true'`,
+ * `release-changelog: auto`, `release-attach-changelog: section`, optional
+ * Apple signing (`apple-signing: 'auto'`), and Pantry Marketplace publishing
+ * (`release-pantry: 'true'`, `release-pantry-domain`, `token`).
  */
 
 export const PANTRY_RELEASE_ACTION_SHA = 'e9b3c9baf80a75c2650f0bb5dbf509158d874811'
 export const PANTRY_RELEASE_ACTION_VERSION = '0.11.240'
 export const PANTRY_RELEASE_ACTION_REF = `pantry-pm/pantry/packages/action@${PANTRY_RELEASE_ACTION_SHA}`
+
+/**
+ * Derive a clean Pantry Marketplace binary domain from an app URL or bare
+ * hostname (for example `https://www.querybird.org/` -> `querybird.org`).
+ * Returns `undefined` for loopback, local, IP, or empty inputs so Pantry
+ * falls back cleanly to `github.com/{owner}/{repo}`.
+ */
+export function inferPantryRegistryDomain(urlOrDomain: string | undefined): string | undefined {
+  const trimmed = urlOrDomain?.trim()
+  if (!trimmed) return undefined
+
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '')
+
+    if (
+      !host
+      || host === 'localhost'
+      || host.endsWith('.localhost')
+      || host.endsWith('.local')
+      || /^\d+(?:\.\d+){3}$/.test(host)
+      || host.includes(':')
+      || !host.includes('.')
+    ) {
+      return undefined
+    }
+
+    return host
+  }
+  catch {
+    return undefined
+  }
+}
 
 export const DEFAULT_RELEASE_BINARY_GLOBS: readonly string[] = [
   '*.dmg',
@@ -43,6 +77,8 @@ export interface PantryReleaseArtifactJob {
   artifactName?: string
   /** Optional `timeout-minutes` override (default 30). */
   timeoutMinutes?: number
+  /** Enable Pantry's `apple-signing: 'auto'` on macOS build runners (`'auto'` or `'false'`). */
+  appleSigning?: 'auto' | 'false'
 }
 
 export interface PantryReleaseWorkflowOptions {
@@ -64,13 +100,27 @@ export interface PantryReleaseWorkflowOptions {
   changelog?: 'auto' | 'none'
   /** Pantry changelog attachment mode (default `'section'`). */
   attachChangelog?: 'section' | 'full' | 'none'
+  /** Publish binary/installer artifacts to Pantry's Marketplace registry (`release-pantry: 'true'`). Defaults to `true` when files are attached. */
+  publishToPantry?: boolean
+  /** Explicit Pantry Marketplace domain (`release-pantry-domain`). Omit to let Pantry default to `github.com/{owner}/{repo}`. */
+  pantryDomain?: string
+  /** Optional application URL used to infer `release-pantry-domain` when `pantryDomain` is not set. */
+  appUrl?: string
+  /** Optional target platform(s) for `release-pantry-platform` (omit to let Pantry auto-detect from artifact filenames/.app). */
+  pantryPlatform?: string | readonly string[]
+  /** GitHub Actions secret name supplying the Pantry registry token (default `PANTRY_TOKEN`). */
+  pantryTokenSecret?: string
+  /** Optional fallback release notes passed as `release-notes` when changelog extraction finds nothing. */
+  releaseNotes?: string
+  /** Optional commit SHA expression passed as `release-source-revision` (defaults to `${{ github.sha }}` when publishing to Pantry). */
+  sourceRevision?: string
   /** Optional prerequisite job ids for the publish job. */
   needs?: string[]
 }
 
 /**
- * Render a clean, pinned Pantry GitHub Release workflow YAML matching the
- * Harness gold-standard release layout.
+ * Render a clean, pinned Pantry GitHub Release + Pantry Marketplace workflow
+ * YAML aligned with Pantry v0.11.240 smart multi-platform release defaults.
  */
 export function renderPantryReleaseWorkflow(options: PantryReleaseWorkflowOptions = {}): string {
   const name = options.name?.trim() || 'Release'
@@ -83,6 +133,19 @@ export function renderPantryReleaseWorkflow(options: PantryReleaseWorkflowOption
   const checksums = options.checksums ?? hasFiles
   const changelog = options.changelog ?? 'auto'
   const attachChangelog = options.attachChangelog ?? 'section'
+  const publishToPantry = options.publishToPantry ?? hasFiles
+  const pantryDomain = options.pantryDomain?.trim() || inferPantryRegistryDomain(options.appUrl)
+  const pantryPlatform = Array.isArray(options.pantryPlatform)
+    ? options.pantryPlatform.map(entry => entry.trim()).filter(Boolean).join(', ')
+    : typeof options.pantryPlatform === 'string'
+      ? options.pantryPlatform.trim()
+      : ''
+  const pantryTokenSecret = (options.pantryTokenSecret ?? 'PANTRY_TOKEN').trim()
+  if (publishToPantry && !/^[A-Z_][A-Z0-9_]*$/.test(pantryTokenSecret))
+    throw new Error(`Invalid Pantry token secret name: ${JSON.stringify(pantryTokenSecret)}`)
+
+  const releaseNotes = options.releaseNotes?.trim()
+  const sourceRevision = options.sourceRevision?.trim() || (publishToPantry ? '${{ github.sha }}' : undefined)
 
   const jobs: Record<string, unknown> = {}
 
@@ -91,20 +154,33 @@ export function renderPantryReleaseWorkflow(options: PantryReleaseWorkflowOption
       throw new Error(`Invalid release build job id: ${JSON.stringify(job.id)}`)
 
     const artifactName = job.artifactName ?? `release-${job.id}`
+    const useAppleSigning = job.appleSigning === 'auto'
+    const setupPantryStep: Record<string, unknown> = {
+      ...(useAppleSigning ? { id: 'signing' } : {}),
+      name: 'Setup Pantry',
+      uses: pantryActionRef,
+      with: {
+        version: pantryVersion,
+        install: 'false',
+        ...(useAppleSigning ? { 'apple-signing': 'auto' } : {}),
+      },
+      ...(useAppleSigning
+        ? {
+            env: {
+              APPLE_APPLICATION_CERTIFICATE: '${{ secrets.APPLE_APPLICATION_CERTIFICATE }}',
+              APPLE_CERTIFICATE_PASSWORD: '${{ secrets.APPLE_CERTIFICATE_PASSWORD }}',
+            },
+          }
+        : {}),
+    }
+
     jobs[job.id] = {
       name: job.name,
       'runs-on': job.runsOn,
       'timeout-minutes': job.timeoutMinutes ?? 30,
       steps: [
         { name: 'Checkout Code', uses: 'actions/checkout@v7' },
-        {
-          name: 'Setup Pantry',
-          uses: pantryActionRef,
-          with: {
-            version: pantryVersion,
-            install: 'false',
-          },
-        },
+        setupPantryStep,
         { name: 'Install Dependencies', run: 'bun install --frozen-lockfile' },
         { name: `Build ${job.name}`, run: job.buildCommand },
         {
@@ -137,24 +213,30 @@ export function renderPantryReleaseWorkflow(options: PantryReleaseWorkflowOption
       },
     })),
     {
-      name: 'Publish GitHub Release with Pantry',
+      name: publishToPantry ? 'Publish to Pantry Marketplace & GitHub Release' : 'Publish GitHub Release with Pantry',
       uses: pantryActionRef,
       with: {
         version: pantryVersion,
         install: 'false',
+        ...(publishToPantry ? { token: `\${{ secrets.${pantryTokenSecret} }}` } : {}),
         release: 'true',
         'release-tag': '${{ github.ref_name }}',
         'release-files': releaseFiles,
         'release-checksums': checksums ? 'true' : 'false',
         'release-changelog': changelog,
         ...(attachChangelog !== 'none' ? { 'release-attach-changelog': attachChangelog } : {}),
+        ...(publishToPantry ? { 'release-pantry': 'true' } : {}),
+        ...(publishToPantry && pantryDomain ? { 'release-pantry-domain': pantryDomain } : {}),
+        ...(publishToPantry && pantryPlatform ? { 'release-pantry-platform': pantryPlatform } : {}),
+        ...(releaseNotes ? { 'release-notes': releaseNotes } : {}),
+        ...(sourceRevision ? { 'release-source-revision': sourceRevision } : {}),
         'release-token': '${{ secrets.GITHUB_TOKEN }}',
       },
     },
   ]
 
   jobs.publish = {
-    name: 'GitHub release',
+    name: publishToPantry ? 'Pantry Marketplace & GitHub release' : 'GitHub release',
     ...(publishNeeds.length ? { needs: publishNeeds } : {}),
     'runs-on': 'ubuntu-latest',
     'timeout-minutes': 15,
