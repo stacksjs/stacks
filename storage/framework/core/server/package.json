@@ -74,7 +74,7 @@
     "@stacksjs/router": "workspace:*",
     "@stacksjs/security": "workspace:*",
     "@stacksjs/storage": "workspace:*",
-    "@stacksjs/stx": "^0.2.1111",
+    "@stacksjs/stx": "^0.2.1121",
     "@stacksjs/utils": "workspace:*",
     "bun-plugin-auto-imports": "^0.4.6"
   },
