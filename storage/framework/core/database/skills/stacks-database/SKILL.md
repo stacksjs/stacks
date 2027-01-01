@@ -23,7 +23,7 @@ Load only when your task touches that area:
 
 - Core package: `storage/framework/core/database/src/` (narrow query/transaction entry: `@stacksjs/database/runtime`)
 - Configs: `config/database.ts`, `config/query-builder.ts`
-- Migrations: `database/migrations/` (277 migration files, `.sql` format)
+- Migrations: `database/migrations/` (278 migration files, `.sql` format)
 - ORM implementation: `storage/framework/core/orm/` and `storage/framework/orm/`
 
 ## Global `db` Instance and Sync Execution Contract

@@ -141,7 +141,7 @@ Read `storage/framework/auto-imports/RUNTIME.md` before adding imports in app co
 
 ## Data layer: models, ORM, query builder, migrations
 
-**Migrations are derived from models, never hand-written for model tables.** Models live in `app/Models/` and `storage/framework/defaults/app/Models/` (119 built-ins, grouped into `commerce/`, `Content/`, etc.). 277 migrations ship for the built-in models. See `stacks-models`, `stacks-orm`, `stacks-migrations`, `stacks-database`, `stacks-query-builder`.
+**Migrations are derived from models, never hand-written for model tables.** Models live in `app/Models/` and `storage/framework/defaults/app/Models/` (119 built-ins, grouped into `commerce/`, `Content/`, etc.). 278 migrations ship for the built-in models. See `stacks-models`, `stacks-orm`, `stacks-migrations`, `stacks-database`, `stacks-query-builder`.
 
 ```bash
 buddy generate:migrations     # 1. diff models vs model-snapshot.<dialect>.json, emit SQL
