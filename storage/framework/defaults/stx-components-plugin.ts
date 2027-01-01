@@ -50,11 +50,13 @@ if (!library) {
  *
  * `@stacksjs/config` is imported for the resolution rather than re-implemented,
  * because it carries the guard that refuses a path escaping the package.
+ * Only that one module of it: the whole package loads every config file the
+ * application has, before the first page can be rendered.
  */
 function packageDirs(): string[] {
   try {
     // eslint-disable-next-line ts/no-require-imports
-    const { packageComponentRoots } = require('@stacksjs/config')
+    const { packageComponentRoots } = require('@stacksjs/config/discovered-resources')
     return packageComponentRoots().map((root: { dir: string }) => root.dir)
   }
   catch {
