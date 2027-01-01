@@ -418,7 +418,7 @@ describe('@stacksjs/database deep edge cases', () => {
         const failedRowsBefore = mem.query(`SELECT id FROM outbox_messages WHERE status = 'failed'`).all()
         expect(failedRowsBefore).toHaveLength(1)
 
-        const prunedFailed = await Outbox.prune(0, { now: new Date('2027-01-01T00:00:00.000Z'), includeFailed: true, db: mem })
+        const prunedFailed = await Outbox.prune(0, { now: new Date('2099-01-01T00:00:00.000Z'), includeFailed: true, db: mem })
         expect(prunedFailed).toBe(1)
       }
       finally {

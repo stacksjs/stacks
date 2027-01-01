@@ -75,10 +75,10 @@ describe('entitlements()', () => {
   })
 
   test('a team-owned subscription entitles the team, not the user who pays', async () => {
-    await subscribe({ user_id: 1, owner_type: 'team', owner_id: '7', plan: 'pro_monthly', provider_status: 'active', ends_at: '2027-01-01 00:00:00' })
+    await subscribe({ user_id: 1, owner_type: 'team', owner_id: '7', plan: 'pro_monthly', provider_status: 'active', ends_at: '2099-01-01 00:00:00' })
     const team = await entitlements({ type: 'team', id: 7 })
     expect(team).toMatchObject({ planKey: 'pro', status: 'active', limits: { requests: 100_000, seats: null } })
-    expect(team.periodEnd?.toISOString()).toBe('2027-01-01T00:00:00.000Z')
+    expect(team.periodEnd?.toISOString()).toBe('2099-01-01T00:00:00.000Z')
     expect(await limitFor({ type: 'team', id: 7 }, 'seats')).toBeNull()
     expect(await can({ type: 'team', id: 7 }, 'webhooks')).toBe(true)
     // The payer's own account is still on the free plan.
