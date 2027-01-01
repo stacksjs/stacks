@@ -220,7 +220,9 @@ export async function acquireSchedulerLock(
         const broken = holder.session
         holder.session = null
         holder.heldTasks.clear()
-        await broken?.release?.().catch(() => {})
+        // A client's release may answer at once, or later.
+        try { await broken?.release?.() }
+        catch {}
         throw err
       }
     })
@@ -241,7 +243,9 @@ export async function acquireSchedulerLock(
           finally {
             if (holder.heldTasks.size === 0) {
               holder.session = null
-              await session.release?.().catch(() => {})
+              // A client's release may answer at once, or later.
+              try { await session.release?.() }
+              catch {}
             }
           }
         }

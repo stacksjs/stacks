@@ -408,6 +408,8 @@ export function craftActivityState(state: CraftActivityState): Record<string, un
 
 export interface APNSDeliveryResult { success: boolean, status: number, reason?: string, messageId?: string }
 type Delivery = APNSDeliveryResult
+/** What one try says about the connection, for deciding whether to try again. */
+type Attempt = Delivery & { transportRetryable?: boolean, sessionBroken?: boolean }
 
 const MAX_APNS_CONCURRENT_STREAMS = 50
 const MAX_CACHED_PROVIDER_TOKENS = 256
@@ -454,11 +456,11 @@ function sendOnSession(
   token: string,
   payload: string,
   headers: Record<string, string>,
-): Promise<Delivery & { transportRetryable?: boolean }> {
+): Promise<Attempt> {
   return new Promise((resolve) => {
     let settled = false
     let deadline: ReturnType<typeof setTimeout> | undefined
-    const finish = (delivery: Delivery & { transportRetryable?: boolean }) => {
+    const finish = (delivery: Attempt) => {
       if (settled)
         return
 
@@ -569,7 +571,7 @@ async function deliver(
 
   const sendWithToken = async (deviceToken: string, token: string): Promise<Delivery> => {
     const pooled = acquireApnsSession(authority)
-    let first: Delivery & { transportRetryable?: boolean, sessionBroken?: boolean }
+    let first: Attempt
 
     try {
       first = await sendOnSession(pooled.session, deviceToken, token, payload, headers)
