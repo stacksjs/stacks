@@ -1,5 +1,40 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.52...v0.76.53)
+
+## ✨ Features
+
+- **health**: let a new release get ready before it takes the port ([ea10e7f](https://github.com/stacksjs/stacks/commit/ea10e7f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🐛 Bug Fixes
+
+- **database**: add the failed jobs index, reuse the one jobs has ([81e3908](https://github.com/stacksjs/stacks/commit/81e3908)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **commerce**: drop the unused env import from discounts ([fb33e4f](https://github.com/stacksjs/stacks/commit/fb33e4f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **auth**: record a disabled account refused by its magic link ([8fd3f02](https://github.com/stacksjs/stacks/commit/8fd3f02)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+- **core**: type what a push try and a lock release return ([ceb62e4](https://github.com/stacksjs/stacks/commit/ceb62e4)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ⚡ Performance Improvements
+
+- **defaults**: load only the config module package components need ([8480337](https://github.com/stacksjs/stacks/commit/8480337)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 📝 Documentation
+
+- **ai**: count the new migration ([ec12413](https://github.com/stacksjs/stacks/commit/ec12413)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## ✅ Tests
+
+- **core**: move dates that have passed ([fb59e0f](https://github.com/stacksjs/stacks/commit/fb59e0f)) _(by [Chris Breuer](https://github.com/chrisbbreuer))_
+
+## 🔧 Chores
+
+- **deps**: move to stx 0.2.1121 cohort ([ff3472c](https://github.com/stacksjs/stacks/commit/ff3472c)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_
+- **deps**: update non-major deps, actions, and Pantry 0.11.240 ([8b1f720](https://github.com/stacksjs/stacks/commit/8b1f720)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3789](https://github.com/stacksjs/stacks/issues/3789), [#3790](https://github.com/stacksjs/stacks/issues/3790))
+
+## Contributors
+
+- _[Chris Breuer](https://github.com/chrisbbreuer)_
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.51...v0.76.52)
 
 ## ✨ Features
