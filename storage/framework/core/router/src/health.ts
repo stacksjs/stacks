@@ -301,12 +301,22 @@ export interface HealthConfig {
   cacheMs?: number
   /** Default per-probe deadline, in ms. Default 1500. */
   timeoutMs?: number
+  /**
+   * How long a deployed API process may check its own readiness before it
+   * takes the port, in ms. Default 0: it listens at once.
+   *
+   * A new release shares the port with the one it replaces, so from the moment
+   * it listens it gets half of the connections, ready or not. With a limit here
+   * the old one answers alone until the new one is ready. When the time is up
+   * it listens all the same, since a dependency that is down is down for both.
+   */
+  readyBeforeListenMs?: number
   /** Probes to register, by name. */
   probes?: Record<string, HealthProbeRegistrationOptions & { run: () => Promise<unknown> }>
 }
 
 const registry = new Map<string, RegisteredHealthProbe>()
-const healthSettings: { cacheMs: number, timeoutMs: number } = { cacheMs: 2000, timeoutMs: 1500 }
+const healthSettings: { cacheMs: number, timeoutMs: number, readyBeforeListenMs: number } = { cacheMs: 2000, timeoutMs: 1500, readyBeforeListenMs: 0 }
 const BUILT_IN = new Set(['database', 'cache', 'queue'])
 
 /**
@@ -357,12 +367,14 @@ export function registeredHealthProbes(): RegisteredHealthProbe[] {
   return [...registry.values()]
 }
 
-/** Set the readiness cache interval and the default probe deadline. */
-export function configureHealth(settings: Pick<HealthConfig, 'cacheMs' | 'timeoutMs'>): void {
+/** Set the readiness cache interval, the default probe deadline and the wait before listening. */
+export function configureHealth(settings: Pick<HealthConfig, 'cacheMs' | 'timeoutMs' | 'readyBeforeListenMs'>): void {
   if (settings.cacheMs !== undefined)
     healthSettings.cacheMs = Math.max(0, settings.cacheMs)
   if (settings.timeoutMs !== undefined)
     healthSettings.timeoutMs = Math.max(1, settings.timeoutMs)
+  if (settings.readyBeforeListenMs !== undefined)
+    healthSettings.readyBeforeListenMs = Math.max(0, settings.readyBeforeListenMs)
   readinessCache = undefined
 }
 
@@ -371,6 +383,7 @@ export function resetHealthProbes(): void {
   registry.clear()
   healthSettings.cacheMs = 2000
   healthSettings.timeoutMs = 1500
+  healthSettings.readyBeforeListenMs = 0
   readinessCache = undefined
   loggedFailures = ''
   healthConfigLoad = undefined
@@ -487,6 +500,46 @@ export async function checkReadiness(
   }
 
   return run
+}
+
+/** What {@link readyBeforeListening} found. */
+export interface ReadyBeforeListening {
+  ready: boolean
+  /** How often readiness was checked. 0 when the app sets no `readyBeforeListenMs`. */
+  checks: number
+  ms: number
+}
+
+/**
+ * Check readiness until it passes, for a process that has not taken its port
+ * yet: the first run opens the connections, files and caches the probes touch,
+ * so the first visitor does not wait for them. Does nothing unless
+ * `config/health.ts` sets `readyBeforeListenMs`, and never throws.
+ */
+export async function readyBeforeListening(
+  options: { limitMs?: number, pauseMs?: number, components?: HealthComponent[], now?: () => number, sleep?: (ms: number) => Promise<void> } = {},
+): Promise<ReadyBeforeListening> {
+  const now = options.now ?? Date.now
+  const sleep = options.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
+  const startedAt = now()
+  await loadHealthConfig()
+  const limitMs = options.limitMs ?? healthSettings.readyBeforeListenMs
+  let checks = 0
+
+  while (limitMs > 0) {
+    checks++
+    const report = await checkReadiness({ cacheMs: 0, ...(options.components ? { components: options.components } : {}) }).catch(() => undefined)
+    if (report && healthReportStatusCode(report) === 200)
+      return { ready: true, checks, ms: now() - startedAt }
+
+    const left = limitMs - (now() - startedAt)
+    if (left <= 0)
+      break
+
+    await sleep(Math.min(options.pauseMs ?? 250, left))
+  }
+
+  return { ready: false, checks, ms: now() - startedAt }
 }
 
 // Ready-made probes. Each returns a function for `registerHealthProbe`.

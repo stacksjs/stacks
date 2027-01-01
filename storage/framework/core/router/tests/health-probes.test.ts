@@ -8,9 +8,11 @@ import {
   checkApplicationComponents,
   checkReadiness,
   fileExistsHealthProbe,
+  HealthProbeFailure,
   healthReportStatusCode,
   livenessReport,
   objectStorageHealthProbe,
+  readyBeforeListening,
   registeredHealthProbes,
   registerHealthProbe,
   resetHealthProbes,
@@ -108,6 +110,38 @@ describe('checkReadiness', () => {
     clock += 200
     await checkReadiness({ cacheMs: 500, now })
     expect(runs).toBe(2)
+  })
+
+  it('checks a process before it listens, until it is ready or the time is up', async () => {
+    let clock = 0
+    const now = () => clock
+    const sleep = async (ms: number) => { clock += ms }
+    let runs = 0
+    const warming = { name: 'index', required: true, run: async () => {
+      if (++runs < 3)
+        throw new HealthProbeFailure('warming')
+    } }
+    // Nothing is checked unless the app asks for it.
+    expect(await readyBeforeListening({ components: [warming], now, sleep })).toMatchObject({ ready: false, checks: 0 })
+    expect(runs).toBe(0)
+
+    expect(await readyBeforeListening({ limitMs: 10_000, components: [warming], now, sleep })).toEqual({ ready: true, checks: 3, ms: 500 })
+
+    // A dependency that stays down does not keep the process from listening for ever.
+    clock = 0
+    const down = { name: 'db', required: true, run: async () => { throw new Error('refused') } }
+    const gaveUp = await readyBeforeListening({ limitMs: 1_000, components: [down], now, sleep })
+    expect(gaveUp).toEqual({ ready: false, checks: 5, ms: 1_000 })
+    // An optional one never holds it up.
+    expect(await readyBeforeListening({ limitMs: 1_000, components: [{ ...down, required: false }], now, sleep })).toMatchObject({ ready: true, checks: 1 })
+  })
+
+  it('takes the wait before listening from config/health.ts', async () => {
+    registerHealthProbe('index', async () => true, { required: true })
+    applyHealthConfig({ readyBeforeListenMs: 50 })
+    expect((await readyBeforeListening({ components: registeredHealthProbes() })).checks).toBe(1)
+    resetHealthProbes()
+    expect((await readyBeforeListening({ components: [] })).checks).toBe(0)
   })
 
   it('reports each probe\'s status and duration, and no secret', async () => {

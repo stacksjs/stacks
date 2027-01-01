@@ -298,7 +298,7 @@ export type { StrictIntegerParamOptions, StrictQueryErrorCode } from './query'
 
 // Shared dependency probes used by the public load-balancer endpoint and
 // authenticated operational dashboards.
-export { applyHealthConfig, cacheHealthComponent, cacheHealthProbe, checkApplicationComponents, checkApplicationHealth, checkReadiness, configuredHealthComponents, configureHealth, databaseHealthComponent, databaseHealthProbe, fileExistsHealthProbe, HealthProbeFailure, healthReport, healthReportStatusCode, livenessReport, loadHealthConfig, objectStorageHealthProbe, queueHealthComponent, queueHealthProbe, registeredHealthProbes, registerHealthProbe, resetHealthProbes, runHealthProbes, unregisterHealthProbe } from './health'
+export { applyHealthConfig, cacheHealthComponent, cacheHealthProbe, checkApplicationComponents, checkApplicationHealth, checkReadiness, configuredHealthComponents, configureHealth, databaseHealthComponent, databaseHealthProbe, fileExistsHealthProbe, HealthProbeFailure, healthReport, healthReportStatusCode, livenessReport, loadHealthConfig, objectStorageHealthProbe, readyBeforeListening, queueHealthComponent, queueHealthProbe, registeredHealthProbes, registerHealthProbe, resetHealthProbes, runHealthProbes, unregisterHealthProbe } from './health'
 export type { ApplicationHealthCheck, ApplicationHealthReport, ApplicationHealthResult, HealthComponent, HealthComponentReport, HealthConfig, HealthProbe, HealthProbeOptions, HealthProbeRegistrationOptions, RegisteredHealthProbe } from './health'
 
 // Export the streaming-response helper for SSE / NDJSON / chunked

@@ -21,7 +21,7 @@ import process from 'node:process'
 import { config, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { appPath, frameworkPath, packagedDefaultsRoot } from '@stacksjs/path'
-import { disableViewRouting, registerPeerSource, route } from '@stacksjs/router'
+import { disableViewRouting, readyBeforeListening, registerPeerSource, route } from '@stacksjs/router'
 import { serverRequestBodyOptions } from '@stacksjs/server/request-body'
 import { ensureDiscoveredPackages } from '../discover-packages'
 import { reportApiReady, resolveApiHost } from '../helpers/api-host'
@@ -210,6 +210,16 @@ await registerServerPulseQueryBridge()
 const isDeployed = isDeployedEnvironment()
 const isManaged = process.env.STACKS_SERVE_WORKER === '1' && typeof process.send === 'function'
 const timeouts = resolveServerTimeouts(config.server)
+
+// From the moment this process listens it shares the port with the release it
+// replaces. An app whose first answers are slow sets `readyBeforeListenMs` in
+// config/health.ts, and the old release answers alone until this one is ready.
+if (isDeployed && !relayPort) {
+  const waited = await readyBeforeListening()
+  if (waited.checks > 0)
+    log[waited.ready ? 'info' : 'warn'](`[Stacks API] ${waited.ready ? 'Ready' : 'Not ready, listening all the same'} after ${waited.checks} check${waited.checks === 1 ? '' : 's'} in ${waited.ms} ms`)
+}
+
 const server = await route.serve({
   ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
   idleTimeout: timeouts.idleTimeout,

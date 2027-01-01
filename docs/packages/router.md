@@ -610,6 +610,19 @@ export default {
 A `readinessOnly` probe gates `/api/health/ready` but is left out of the `/health` component
 report that the default `HealthAction` serves.
 
+A deploy starts the new release beside the old one, on the same port. From the moment the new process
+listens it gets half of the connections, also when its first answers are slow: a large index to open,
+a cache to read. Set `readyBeforeListenMs` in `config/health.ts` and the API process checks its own
+readiness before it listens, until it passes or the time is up. The old release answers alone meanwhile.
+ts-cloud gives a new process three minutes to take the port, so stay well below that.
+
+```typescript
+// config/health.ts
+export default {
+  readyBeforeListenMs: 60_000,
+}
+```
+
 Point a deploy's post-release health check (ts-cloud's per-site `healthCheck.path`) and the rpx
 gateway's upstream checks at `/api/health/ready`, so traffic only reaches a box that can serve it.
 Point anything that restarts a process (systemd watchdogs, container liveness) at
