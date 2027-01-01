@@ -10,7 +10,7 @@ const definition = {
   autoIncrement: true,
 
   indexes: [
-    { name: 'jobs_queue_reserved_available_idx', columns: ['queue', 'reserved_at', 'available_at'] },
+    { name: 'jobs_queue_availability_index', columns: ['queue', 'reserved_at', 'available_at'] },
   ],
 
   traits: {

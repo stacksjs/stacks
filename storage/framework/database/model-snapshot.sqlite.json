@@ -1454,6 +1454,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "failed_jobs_queue_created_idx",
+            "columns": [
+              "queue",
+              "created_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -6714,7 +6722,17 @@
             "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "jobs_queue_availability_index",
+            "columns": [
+              "queue",
+              "reserved_at",
+              "available_at"
+            ],
+            "type": "index"
+          }
+        ]
       },
       {
         "table": "notification_deliveries",
@@ -15681,7 +15699,7 @@
       }
     ]
   },
-  "hash": "3340d8f7e261e59ed12be7fc6b84a3fb27e4e18bd618f002fcd14e237001abc9",
+  "hash": "f53909b86cbd04ae3866d1c369b38366ab0b513126d420718bf68d70c9d376f7",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-30T21:35:22.357Z"
+  "updatedAt": "2027-01-01T02:43:01.054Z"
 }
