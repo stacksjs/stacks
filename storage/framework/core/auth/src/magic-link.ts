@@ -6,6 +6,7 @@ import { log } from '@stacksjs/logging'
 import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from './credential-user'
 import { authLinkBase } from './link-url'
 import { RateLimiter } from './rate-limiter'
+import { announceSecurityEvent } from './security-events'
 
 /**
  * Magic-link (passwordless) sign-in.
@@ -291,9 +292,10 @@ export async function withMagicLink<T>(
     const grant = await claimMagicLink(hashed)
     if (!grant.ok) return { result: grant }
 
-    if (!owner || isDisabledAccount(owner as Record<string, unknown>) || String(owner.id) !== String(grant.userId)
+    const disabled = !!owner && isDisabledAccount(owner as Record<string, unknown>)
+    if (!owner || disabled || String(owner.id) !== String(grant.userId)
       || String(owner.email).trim().toLowerCase() !== grant.email.trim().toLowerCase())
-      return { result: { ok: false as const, reason: 'no-user' as const } }
+      return { result: { ok: false as const, reason: 'no-user' as const }, disabled }
 
     try {
       const value = await db.transaction(() => complete(grant))
@@ -302,6 +304,9 @@ export async function withMagicLink<T>(
     catch (error) { return { error } }
   })
   if ('error' in outcome) throw outcome.error
+  // Refused here, before `Auth.loginUsingId` could record it (stacksjs/stacks#3605).
+  if ('disabled' in outcome && outcome.disabled)
+    announceSecurityEvent('user:login-failed', { id: Number(pending.user_id), email: null, reason: 'disabled' })
   return outcome.result
 }
 
