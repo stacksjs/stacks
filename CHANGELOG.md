@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.53...v0.76.54)
+
+## ✨ Features
+
+- **socials**: pass link_attachment in ThreadsPublishingDriver.publish ([c40d113](https://github.com/stacksjs/stacks/commit/c40d113)) _(by [Glenn Michael Torregosa](https://github.com/glennmichael123))_ ([#3794](https://github.com/stacksjs/stacks/issues/3794))
+
+## Contributors
+
+- _[Glenn Michael Torregosa](https://github.com/glennmichael123)_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.76.52...v0.76.53)
 
 ## ✨ Features
