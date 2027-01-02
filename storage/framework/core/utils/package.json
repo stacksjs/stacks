@@ -78,7 +78,7 @@
     "@stacksjs/arrays": "workspace:*",
     "@stacksjs/lint": "workspace:*",
     "better-dx": "^0.2.47",
-    "filesize": "^11.0.45",
+    "filesize": "^11.0.46",
     "markdown-table": "^3.0.4"
   }
 }

@@ -81,12 +81,12 @@
     "@node-saml/node-saml": "^5.2.0",
     "@xmldom/xmldom": "^0.9.12",
     "better-dx": "^0.2.47",
-    "xml-crypto": "^6.4.0"
+    "xml-crypto": "^6.4.4"
   },
   "peerDependencies": {
     "@node-saml/node-saml": "^5.2.0",
     "@xmldom/xmldom": "^0.9.12",
-    "xml-crypto": "^6.4.0"
+    "xml-crypto": "^6.4.4"
   },
   "peerDependenciesMeta": {
     "@node-saml/node-saml": {
